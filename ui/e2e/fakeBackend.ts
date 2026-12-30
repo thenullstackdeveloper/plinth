@@ -631,6 +631,10 @@ export type FakeEditor = {
   readOnly?: boolean;
   /** What a button can open; those of `DEFAULT_EDITOR` when absent. */
   launchers?: Editor["launchers"];
+  /** How much fits the panel, its window and the sidebar; that of `DEFAULT_EDITOR` when absent. */
+  limits?: Partial<Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCols" | "maxSidebar">>;
+  /** What `check_edit` says of a draft that no longer has the button `id`. */
+  without?: { id: string; problem: EditProblem }[];
   /** What `check_edit` says is wrong with every draft. */
   problem?: EditProblem;
   /** Why `save_edit` refuses every draft. */
@@ -771,7 +775,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
-  editorSays: Pick<FakeEditor, "problem" | "refuse" | "changed" | "still" | "notShown">;
+  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
   keyLabels: Record<string, string>;
   hold: HeldCommand[];
@@ -806,11 +810,13 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       ...DEFAULT_EDITOR,
       template: options.editor?.template ?? DEFAULT_EDITOR.template,
       ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
+      ...options.editor?.limits,
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
     editorSays: {
       problem: options.editor?.problem,
+      without: options.editor?.without,
       refuse: options.editor?.refuse,
       changed: options.editor?.changed,
       still: options.editor?.still,
@@ -1617,16 +1623,23 @@ export function fakeWindow(
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
           const { draft } = args as { draft: EditTemplate };
-          const nameless = draft.buttons.find(({ label }) => label.trim() === "");
-          if (nameless === undefined) return null;
-          return {
-            reason: "no-name",
-            message: "The button needs a name.",
+          const of = (reason: string, message: string, { id }: { id: string }): EditProblem => ({
+            reason,
+            message,
             original: null,
-            button: nameless.id,
+            button: id,
             gesture: null,
             step: null,
-          } satisfies EditProblem;
+          });
+          const isNew = (id: string) => !editorNow().template.buttons.some((button) => button.id === id);
+          for (const button of draft.buttons) {
+            if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
+            if (isNew(button.id) && button.tap === null && !button.shows) {
+              return of("no-action", "Choose what the button does.", button);
+            }
+          }
+          const cut = setup.editorSays.without?.find(({ id }) => !draft.buttons.some((button) => button.id === id));
+          return cut?.problem ?? null;
         }
         case "save_edit": {
           await whileHeld(cmd);

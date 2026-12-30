@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, OnPanel, Place,
+    changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, EditTemplate,
+    OnPanel, Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
 use plinth_infra::strict_yaml;
@@ -2055,4 +2056,154 @@ fn an_unknown_action_is_kept() {
     let map = button(&mut root, "map");
     assert_eq!((map.get("action"), &map["keys"]), (None, &json!("m")));
     assert_eq!(map["long_press"], json!({ "keys": "n" }));
+}
+
+/// `yaml` opened by who reads in `language`.
+fn opened_in(yaml: &str, language: &str) -> EditTemplate {
+    open(
+        &TemplatePackage::single_file(yaml),
+        &reading_in(Some(language)),
+    )
+    .unwrap()
+    .template
+}
+
+fn name_in(yaml: &str, language: &str, id: &str) -> String {
+    let buttons = opened_in(yaml, language).buttons;
+    let button = buttons.into_iter().find(|button| button.id == id);
+    button.unwrap().label
+}
+
+/// `yaml` once who reads in `language` calls the button `id` `name`: opened,
+/// changed and written, as the settings do it.
+fn renamed(yaml: &str, language: &str, id: &str, name: &str) -> String {
+    let from = opened_in(yaml, language);
+    let mut draft = from.clone();
+    let button = draft.buttons.iter_mut().find(|button| button.id == id);
+    button.unwrap().label = name.into();
+    changed(yaml, &changes(&from, &draft), Some(language))
+}
+
+/// `yaml` read, with `name` at `pointer`, where there is a text already.
+fn with_name(yaml: &str, pointer: &str, name: &str) -> Value {
+    let mut root = read(yaml);
+    let place = root.pointer_mut(pointer).unwrap();
+    assert!(place.is_string(), "{pointer}: {place}");
+    *place = json!(name);
+    root
+}
+
+/// The button `edit` of [`NEW_WAY`] and `find` of [`OLD_WAY`] are the first ones.
+const FIRST: &str = "/pages/0/components/0";
+
+#[test]
+fn the_name_changes_in_the_language_shown() {
+    for (yaml, id, language, place) in [
+        (NEW_WAY, "edit", "en", "label/en"),
+        (NEW_WAY, "edit", "es", "label/es"),
+        (OLD_WAY, "find", "en", "label"),
+        (OLD_WAY, "find", "es", "languages/es/label"),
+        (OLD_WAY, "find", "de", "languages/de/label"),
+    ] {
+        let text = renamed(yaml, language, id, "Another");
+        let case = format!("{id} in {language}");
+        assert_eq!(
+            read(&text),
+            with_name(yaml, &format!("{FIRST}/{place}"), "Another"),
+            "{case}"
+        );
+        assert_eq!(name_in(&text, language, id), "Another", "{case}");
+    }
+}
+
+#[test]
+fn the_other_languages_stay() {
+    for (yaml, id, languages) in [
+        (NEW_WAY, "edit", &["en", "es"][..]),
+        (OLD_WAY, "find", &["en", "es", "de"][..]),
+    ] {
+        for mine in languages {
+            let text = renamed(yaml, mine, id, "Another");
+            for other in languages.iter().filter(|other| *other != mine) {
+                assert_eq!(
+                    name_in(&text, other, id),
+                    name_in(yaml, other, id),
+                    "{id} in {other}, changed in {mine}"
+                );
+            }
+            assert_eq!(comments(&text), comments(yaml), "{id} in {mine}");
+        }
+    }
+}
+
+#[test]
+fn a_name_not_in_my_language_changes_the_english() {
+    let edit = |language: &str| {
+        let buttons = opened_in(NEW_WAY, language).buttons;
+        buttons
+            .into_iter()
+            .find(|button| button.id == "edit")
+            .unwrap()
+    };
+    // It is said, so that the card can say it too.
+    assert_eq!(edit("fr").label, "Select all");
+    assert_eq!(edit("fr").label_language, Some(tag("en")));
+
+    // The first two have no French, each in its way; the last one has no languages.
+    for (yaml, id, pointer) in [
+        (NEW_WAY, "edit", format!("{FIRST}/label/en")),
+        (OLD_WAY, "find", format!("{FIRST}/label")),
+        (NEW_WAY, "run", "/pages/0/components/1/label".into()),
+    ] {
+        let text = renamed(yaml, "fr", id, "Another");
+        assert_eq!(read(&text), with_name(yaml, &pointer, "Another"), "{id}");
+        assert_eq!(name_in(&text, "en", id), "Another", "{id}");
+        assert_eq!(name_in(&text, "es", id), {
+            match id {
+                "run" => "Another".to_string(),
+                _ => name_in(yaml, "es", id),
+            }
+        });
+    }
+}
+
+/// A page with a button, and nothing of the sidebar, which a template has to have.
+const WITHOUT_SIDEBAR: &str = r#"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+"#;
+
+#[test]
+fn an_empty_sidebar_takes_a_button() {
+    for sidebar in [
+        "sidebar: { default_side: right }\n",
+        "sidebar: { default_side: right, components: [] }\n",
+        "sidebar:\n  default_side: right\n",
+        "sidebar:\n  default_side: right\n  components: []\n",
+    ] {
+        for (end, yaml) in both_ends(&format!("{WITHOUT_SIDEBAR}{sidebar}")) {
+            let from = opened_in(&yaml, "en");
+            assert!(from.buttons.iter().all(|b| b.place != Place::Sidebar));
+            let mut draft = from.clone();
+            let mut new = new_button("button_1", Place::Sidebar);
+            new.cell = cell(0, 0);
+            draft.buttons.push(new.clone());
+
+            let text = changed(&yaml, &changes(&from, &draft), Some("en"));
+
+            assert_eq!(loads(&text), Ok(()), "{sidebar} ({end})");
+            let there: Vec<EditButton> = opened_in(&text, "en")
+                .buttons
+                .into_iter()
+                .filter(|button| button.place == Place::Sidebar)
+                .collect();
+            assert_eq!(there, [new], "{sidebar} ({end})");
+            let mut others = read(&text);
+            others["sidebar"] = read(&yaml)["sidebar"].clone();
+            assert_eq!(others, read(&yaml), "{sidebar} ({end})");
+        }
+    }
 }

@@ -594,3 +594,56 @@ test("a_macro_made_in_the_editor_types_in_notepad", async ({ editor }) => {
     await kill(notepad.pid);
   }
 });
+
+// For the end of ui/e2e/real/editor.real.mjs: `test`, `save`, `key`, `text`, `shot`, `TAKEN`, `X` and what it
+// imports are the ones there.
+
+test("a_new_button_works", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const small = settings.locator(".editor-panel");
+  await small.locator(".editor-panel__page").getByRole("button", { name: "Add a button here", exact: true }).first().click();
+  const name = settings.getByRole("textbox", { name: "Name", exact: true });
+  await expect(name).toBeFocused();
+  await expect(save(settings), "it has no name and does nothing").toBeDisabled();
+  await name.fill("Fishing");
+  await settings
+    .getByRole("group", { name: "What it does", exact: true })
+    .getByRole("button", { name: "Key", exact: true })
+    .click();
+  // It may be waiting already: pressed again, it would stop.
+  if ((await key(settings).textContent()) !== "Press the key…") await key(settings).click();
+  await expect(key(settings)).toHaveText("Press the key…");
+  await chord(X);
+  await expect(key(settings)).toHaveText("X", TAKEN);
+  await expect(small.getByRole("button", { name: "Fishing", exact: true })).toBeVisible();
+  await shot(settings, "editor-new-button");
+
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  // Everything there was is still there, in its order, and the button is all there is more.
+  const after = text(plinth).split("\n");
+  const more = [...after];
+  let from = 0;
+  for (const line of before.split("\n")) {
+    const at = more.indexOf(line, from);
+    expect(at, `\`${line}\` stays`).not.toBe(-1);
+    more.splice(at, 1);
+    from = at;
+  }
+  expect(more.join("\n")).toMatch(/\bid: "?button_1\b/);
+  expect(more.join("\n")).toContain("Fishing");
+
+  // The settings go over the panel: it could not be pressed.
+  await closeWindow(await settingsWindow(plinth.child.pid));
+  const notepad = await openNotepad();
+  try {
+    const { x, y } = await centerOf(page, "Fishing");
+    await click(x, y);
+    await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("x");
+  } finally {
+    await kill(notepad.pid);
+  }
+});

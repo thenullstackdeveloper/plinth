@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
 
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
+import { freeCells } from "../../buttonPlaces";
 import { useKeyLabels } from "../../keyNames";
-import { changeButton, pageTabs, useEditorStore } from "../../store/editorStore";
+import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
 import { ButtonCard } from "./ButtonCard";
 import { ButtonList } from "./ButtonList";
 import { EditorPanel } from "./EditorPanel";
+import { PageSize } from "./PageSize";
 import { SaveBar } from "./SaveBar";
 
 /**
@@ -19,7 +21,7 @@ import { SaveBar } from "./SaveBar";
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, change, error } = state;
+  const { editor, template, open, choose, showPage, change, add, remove, resize, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -71,6 +73,8 @@ export function ButtonsView() {
   }
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   const readOnly = editor.readOnly !== null;
+  const page = template.pages.find(({ place }) => placeKey(place) === state.page);
+  const free = page && freeCells(template, page).at(0);
   return (
     <div className="editor">
       <div className="editor__columns">
@@ -97,7 +101,28 @@ export function ButtonsView() {
             page={state.page}
             chosen={state.chosen}
             onChoose={choose}
+            maxSidebar={editor.maxSidebar}
+            onAdd={readOnly ? undefined : add}
           />
+          {page !== undefined && (
+            <div className="editor__under">
+              <PageSize
+                template={template}
+                page={page}
+                limits={editor}
+                disabled={readOnly}
+                onResize={(rows, cols) => resize(page.place, rows, cols)}
+              />
+              <button
+                type="button"
+                className="settings-window__button"
+                disabled={readOnly || free === undefined}
+                onClick={() => free !== undefined && add(page.place, ...free)}
+              >
+                {say.addButton}
+              </button>
+            </div>
+          )}
           <ButtonList
             template={template}
             images={editor.images}
@@ -120,6 +145,8 @@ export function ButtonsView() {
               saved={editor.template}
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
+              refused={state.refused}
+              onRemove={() => void remove(chosen.id)}
               onChange={(button, join) =>
                 change((before) => changeButton(before, button.id, () => button), { join })
               }

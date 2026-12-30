@@ -632,4 +632,33 @@ mod tests {
         let why = "action `demo.x` has no key bound to it";
         check(&[(Failure::Technical(why), why, why)]);
     }
+
+    #[test]
+    fn why_a_button_cannot_go_is_said_in_each_language() {
+        let no_way_in = EditError::NoWayIn("Raid".into());
+        let no_way_out = EditError::NoWayOut("Raid".into());
+        let empty_page = EditError::EmptyPage("Combat".into());
+        let edit = |error| Failure::Edit {
+            name: "mine",
+            error,
+        };
+        let table = [
+            (
+                edit(&no_way_in),
+                "Nothing would open the folder `Raid`.",
+                "Nada abriría la carpeta `Raid`.",
+            ),
+            (
+                edit(&no_way_out),
+                "There would be no way back from the folder `Raid`.",
+                "No habría forma de volver de la carpeta `Raid`.",
+            ),
+            (
+                edit(&empty_page),
+                "The page `Combat` would have no buttons.",
+                "La página `Combat` se quedaría sin botones.",
+            ),
+        ];
+        check(&table);
+    }
 }

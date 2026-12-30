@@ -256,7 +256,7 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     all.extend(
         to.pages
             .iter()
-            .filter(|page| natural_size(page, to) != (page.rows, page.cols))
+            .filter(|page| natural_size(page, from, to) != (page.rows, page.cols))
             .map(|page| Change::Grid {
                 place: page.place.clone(),
                 rows: page.rows,
@@ -274,14 +274,15 @@ fn by_id(template: &EditTemplate) -> BTreeMap<&str, &EditButton> {
         .collect()
 }
 
-/// The rows and the columns `page` has by itself: where the buttons `template`
-/// has on it end, and at least what it declares.
-fn natural_size(page: &EditPage, template: &EditTemplate) -> (u16, u16) {
-    template
-        .buttons
+/// The rows and the columns `page` of `to` has by itself: where its buttons end,
+/// and at least what it declares in `from`, which is what its file says.
+fn natural_size(page: &EditPage, from: &EditTemplate, to: &EditTemplate) -> (u16, u16) {
+    let declared = from.pages.iter().find(|one| one.place == page.place);
+    let least = declared.map_or((0, 0), |page| (page.min_rows, page.min_cols));
+    to.buttons
         .iter()
         .filter(|button| button.place == page.place)
-        .fold((page.min_rows, page.min_cols), |(rows, cols), button| {
+        .fold(least, |(rows, cols), button| {
             let cell = button.cell;
             (
                 rows.max(cell.row.saturating_add(cell.row_span)),
@@ -316,6 +317,15 @@ pub enum EditError {
     /// The panel is locked, and no button would unlock it.
     #[error("the panel is locked and no button would unlock it")]
     NoUnlock,
+    /// Nothing opens the folder any more, by its name.
+    #[error("nothing would open the folder `{0}`")]
+    NoWayIn(String),
+    /// There is no way back from the folder, by its name.
+    #[error("there would be no way back from the folder `{0}`")]
+    NoWayOut(String),
+    /// The page is left without buttons, by its name, or its id without one.
+    #[error("the page `{0}` would have no buttons")]
+    EmptyPage(String),
     /// It does not load.
     #[error("{0}")]
     Template(TemplateError),
@@ -330,5 +340,103 @@ pub enum EditError {
 impl From<TemplateError> for EditError {
     fn from(error: TemplateError) -> Self {
         Self::Template(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn menus() -> Place {
+        Place::Page {
+            folder: None,
+            page: "menus".into(),
+        }
+    }
+
+    fn button(id: &str, row: u16, col: u16) -> EditButton {
+        EditButton {
+            id: id.into(),
+            place: menus(),
+            cell: Cell {
+                row,
+                col,
+                row_span: 1,
+                col_span: 1,
+            },
+            label: id.into(),
+            label_language: None,
+            tap: Some(EditAction::Keys(vec!["m".into()])),
+            long_press: None,
+            double_tap: None,
+            faces: Vec::new(),
+            shows: false,
+            has_look: false,
+            keys_language: None,
+            changes_every_language: false,
+            on_panel: OnPanel::Shown,
+            icon: None,
+        }
+    }
+
+    /// A page of two rows and three columns that declares no size: `far` is what
+    /// makes it that large.
+    fn two_by_three() -> EditTemplate {
+        EditTemplate {
+            pages: vec![EditPage {
+                place: menus(),
+                name: Some("Menus".into()),
+                rows: 2,
+                cols: 3,
+                min_rows: 0,
+                min_cols: 0,
+            }],
+            folders: Vec::new(),
+            buttons: vec![
+                button("map", 0, 0),
+                button("build", 0, 1),
+                button("far", 1, 2),
+            ],
+            long_press_ms: 400,
+            double_tap_ms: 300,
+        }
+    }
+
+    fn without(id: &str) -> EditTemplate {
+        let mut draft = two_by_three();
+        draft.buttons.retain(|button| button.id != id);
+        draft
+    }
+
+    fn remove(id: &str) -> Change {
+        Change::Remove { id: id.into() }
+    }
+
+    #[test]
+    fn the_size_stays_when_the_farthest_button_goes() {
+        let from = two_by_three();
+        assert_eq!(
+            changes(&from, &without("far")),
+            [
+                remove("far"),
+                Change::Grid {
+                    place: menus(),
+                    rows: 2,
+                    cols: 3,
+                },
+            ]
+        );
+        // Another one leaves the page as large as it was by itself.
+        assert_eq!(changes(&from, &without("build")), [remove("build")]);
+    }
+
+    #[test]
+    fn a_button_in_a_gap_does_not_write_a_size() {
+        let mut draft = two_by_three();
+        draft.buttons.push(button("button_1", 1, 1));
+        assert_eq!(
+            changes(&two_by_three(), &draft),
+            [Change::Add(button("button_1", 1, 1))]
+        );
     }
 }

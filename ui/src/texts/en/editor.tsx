@@ -124,6 +124,24 @@ export const editor = {
   msOf: (ms: number, most: number): string => `${ms} of ${most} ms`,
   msUnit: "ms",
   stepsOf: (n: number, most: number): string => `${n} of ${most} steps`,
+  /** A button that has no name yet, and what changes which buttons there are. */
+  newButton: "New button",
+  name: "Name",
+  /** `yours` and `other` are languages, by their names. */
+  notInYours: (yours: string, other: string): string => `This button has no name in ${yours}. You are changing the ${other} one.`,
+  keysByLanguage: "Its keys change with the language of Windows. Another key changes only yours; another kind of action changes it in every language.",
+  addHere: "Add a button here",
+  addButton: "Add a button",
+  removeButton: "Remove the button",
+  /** The size of a page. */
+  sizeOfPage: "Size of the page",
+  rows: "Rows",
+  columns: "Columns",
+  rowLess: "One row less",
+  rowMore: "One row more",
+  columnLess: "One column less",
+  columnMore: "One column more",
+  notInWindow: "This page does not fit in the window of 900 × 300.",
   /** A key of the numeric pad, and the keys that have a name and not a sign, by how a template writes them. */
   numpad: (sign: string): string => `Num ${sign}`,
   keys: {

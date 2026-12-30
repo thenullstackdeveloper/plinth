@@ -1580,6 +1580,66 @@ main:has(> .panel) {
   box-shadow: 0 0 0 1px var(--plinth-color-surface-accent);
 }
 
+.editor-panel__gap {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed var(--plinth-color-border-default);
+  border-radius: 6px;
+  background: none;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.editor__under {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.page-size {
+  display: flex;
+  gap: 12px;
+}
+
+.page-size__side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--settings-hint);
+}
+
+.page-size__now {
+  min-width: 16px;
+  text-align: center;
+}
+
+.page-size__step {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.page-size__step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .editor-panel__button[data-more]::after {
   position: absolute;
   top: 2px;
@@ -1829,6 +1889,28 @@ main:has(> .panel) {
   gap: 6px 10px;
 }
 
+.editor-card__top {
+  align-self: stretch;
+}
+
+.editor-card__top > .settings-window__button {
+  margin-left: auto;
+}
+
+.editor__name {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 120px;
+  max-width: 260px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+}
+
 .editor__number {
   box-sizing: border-box;
   width: 96px;
@@ -1941,13 +2023,17 @@ main:has(> .panel) {
   flex: 1;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
   min-width: 0;
   padding: 4px 0;
 }
 
 .step-row .key-field__key {
-  min-width: 120px;
+  min-width: 100px;
+}
+
+.step-row .key-field {
+  gap: 4px;
 }
 
 .step-row .settings-window__select {
@@ -1955,7 +2041,12 @@ main:has(> .panel) {
 }
 
 .step-row .editor__number {
-  width: 72px;
+  width: 62px;
+  padding: 0 4px;
+}
+
+.step-row .editor__field {
+  gap: 4px;
 }
 
 .step-row__tools {
@@ -1966,7 +2057,7 @@ main:has(> .panel) {
 .step-row__tool {
   display: grid;
   place-items: center;
-  width: 28px;
+  width: 26px;
   height: 28px;
   padding: 0;
   border: 0;
@@ -2216,6 +2307,9 @@ main:has(> .panel) {
 .editor-gestures__one:focus-visible,
 .editor-choices__one:focus-visible,
 .editor__number:focus-visible,
+.editor__name:focus-visible,
+.editor-panel__gap:focus-visible,
+.page-size__step:focus-visible,
 .step-row__tool:focus-visible,
 .editor__search:focus-visible,
 .editor-panel__button:focus-visible,

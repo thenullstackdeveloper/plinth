@@ -64,6 +64,27 @@ export function inOrder(template: EditTemplate): EditButton[] {
   return [...template.buttons].sort((a, b) => place(a) - place(b) || a.row - b.row || a.col - b.col);
 }
 
+/** `button_1`, or the first one after it that is in neither of the templates: one taken away keeps its name until it is saved. */
+export function freshId(template: EditTemplate, saved: EditTemplate | null): string {
+  const taken = new Set([...template.buttons, ...(saved?.buttons ?? [])].map(({ id }) => id));
+  let n = 1;
+  while (taken.has(`button_${n}`)) n += 1;
+  return `button_${n}`;
+}
+
+/** What a page or a folder is left without, as Rust says it: a change that does it is not made. */
+const CUT_OFF = ["no-way-in", "no-way-out", "empty-page"];
+
+/** `template` with what its new buttons lack, so that nothing else wrong with it is hidden. */
+function finished(template: EditTemplate): EditTemplate {
+  const buttons = template.buttons.map((button) => ({
+    ...button,
+    label: button.label.trim() === "" ? button.id : button.label,
+    tap: button.tap ?? (button.shows ? null : { kind: "keys" as const, keys: ["a"] }),
+  }));
+  return { ...template, buttons };
+}
+
 const same = (a: EditTemplate, b: EditTemplate) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** How long after the last change the draft is checked. */
@@ -93,6 +114,8 @@ type EditorState = {
   dirty: boolean;
   /** What is wrong with the draft, as Rust said last. */
   problem: EditProblem | null;
+  /** Why the last thing asked was not done, until the next one. */
+  refused: Reason | null;
   canUndo: boolean;
   canRedo: boolean;
   /** The template on the panel now. */
@@ -119,6 +142,12 @@ type EditorState = {
    * a name, are undone at once.
    */
   change(fn: (template: EditTemplate) => EditTemplate, options?: { join?: string }): void;
+  /** Puts a new button there, without a name or an action, and chooses it. */
+  add(place: EditPlace, row: number, col: number): void;
+  /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
+  remove(id: string): Promise<void>;
+  /** Gives a page that many rows and columns. */
+  resize(place: EditPlace, rows: number, cols: number): void;
   /** Goes back to before the last change, with what was chosen then. */
   undo(): void;
   redo(): void;
@@ -135,7 +164,7 @@ type EditorState = {
 };
 
 /** What the draft is without a template, and right after opening one. */
-const UNTOUCHED = { dirty: false, problem: null, canUndo: false, canRedo: false, changedOutside: false, error: null };
+const UNTOUCHED = { dirty: false, problem: null, refused: null, canUndo: false, canRedo: false, changedOutside: false, error: null };
 
 export const useEditorStore = create<EditorState>()((set, get) => {
   /** The last time it was opened: an older answer that comes later is not shown. */
@@ -189,6 +218,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       canUndo: past.length > 0,
       canRedo: next.length > 0,
       justSaved: null,
+      refused: null,
       // A file that is another one now is still so, whatever is changed: it is answered.
       ...(changedOutside ? { error } : { error: null }),
       ...(!dirty && { problem: null }),
@@ -201,6 +231,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   const now = (): Moment | null => {
     const { template, chosen, page } = get();
     return template === null ? null : { template, chosen, page };
+  };
+  /** Makes `template` the draft, with `chosen` as its button: a step to undo. */
+  const changeTo = (template: EditTemplate, chosen: string | null) => {
+    const before = now();
+    if (before === null) return;
+    const after = { ...before, template, chosen };
+    past.push({ before, after });
+    next = [];
+    joining = undefined;
+    show(after);
   };
   const readPanel = async () => {
     try {
@@ -227,6 +267,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const turn = ++opening;
       void readPanel();
       const isLate = () => turn !== opening || get().dirty || get().saving;
+      // What the panel shows now may change what is wrong with the draft: its size, or its lock.
+      if (get().dirty) checkSoon();
       if (isLate()) return;
       try {
         const editor = await panelApi.openEditor();
@@ -263,7 +305,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const button = get().template?.buttons.find((one) => one.id === id);
       if (button === undefined) return;
       joining = undefined;
-      set({ chosen: id, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
+      set({ chosen: id, refused: null, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
     },
 
     showPage(key) {
@@ -282,6 +324,59 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       next = [];
       joining = join;
       show(after);
+    },
+
+    add(place, row, col) {
+      const { template, saved } = get();
+      if (template === null) return;
+      const button: EditButton = {
+        id: freshId(template, saved),
+        place,
+        row,
+        col,
+        rowSpan: 1,
+        colSpan: 1,
+        label: "",
+        labelLanguage: null,
+        tap: null,
+        longPress: null,
+        doubleTap: null,
+        faces: [],
+        shows: false,
+        hasLook: false,
+        keysLanguage: null,
+        changesEveryLanguage: false,
+        onPanel: { kind: "shown" },
+        icon: null,
+      };
+      changeTo({ ...template, buttons: [...template.buttons, button] }, button.id);
+    },
+
+    async remove(id) {
+      const { editor, template } = get();
+      const gone = template?.buttons.find((button) => button.id === id);
+      if (editor === null || template === null || gone === undefined) return;
+      const without = { ...template, buttons: template.buttons.filter((button) => button !== gone) };
+      try {
+        const problem = await panelApi.checkEdit(editor.key, editor.revision, finished(without));
+        // It was changed while it was being asked.
+        if (get().template !== template) return;
+        if (problem !== null && CUT_OFF.includes(problem.reason)) return set({ refused: problem });
+      } catch (e) {
+        return set({ refused: reasonOf(e) });
+      }
+      const place = placeKey(gone.place);
+      const left = inOrder(without).filter((button) => placeKey(button.place) === place);
+      const next = left.find(({ row, col }) => row > gone.row || (row === gone.row && col > gone.col)) ?? left.at(-1);
+      changeTo(without, next?.id ?? inOrder(without)[0]?.id ?? null);
+    },
+
+    resize(place, rows, cols) {
+      const key = placeKey(place);
+      get().change((template) => ({
+        ...template,
+        pages: template.pages.map((page) => (placeKey(page.place) === key ? { ...page, rows, cols } : page)),
+      }));
     },
 
     undo() {

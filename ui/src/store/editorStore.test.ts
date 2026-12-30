@@ -383,6 +383,21 @@ for (const { name, first, second } of [
   });
 }
 
+test("what is wrong is asked again when the panel changes, which may have mended it", async () => {
+  check = async () => NO_KEY;
+  setKey("map", "h");
+  await pass(CHECK_MS);
+  expect(store().problem).toEqual(NO_KEY);
+
+  // The panel has another template, where this one no longer has to fit.
+  onPanel = OTHER;
+  check = async () => null;
+  await store().open();
+  await pass(CHECK_MS);
+  expect(store().problem).toBeNull();
+  expect(keysOf("map")).toEqual(["h"]);
+});
+
 test("a check that answers after another change says nothing of it", async () => {
   let answer: (problem: EditProblem | null) => void = () => {};
   check = () => new Promise((done) => (answer = done));

@@ -14,7 +14,7 @@ use crate::template_change::{
     action_field, at, button_lists, entry_of, has_keys_apart, items, read_action, text, Seg,
 };
 use crate::template_dir::TemplatePackage;
-use crate::template_text::{EditLanguages, TemplateText};
+use crate::template_text::{comments_of, EditLanguages, TemplateText};
 
 /// The text of a template when it was opened: it is written only over that.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,18 +68,14 @@ pub fn edited(
 /// Whether every comment that fills a line of `before` is in `after`: what they
 /// say is no part of the value, so nothing else would tell that one is lost.
 fn keeps_the_comments(before: &str, after: &str) -> bool {
-    let comments = |text: &str| {
-        let lines = text.lines().map(str::trim);
-        let mut all: Vec<String> = lines
-            .filter(|line| line.starts_with('#'))
-            .map(str::to_string)
-            .collect();
-        all.sort();
+    let sorted = |text| {
+        let mut all = comments_of(text);
+        all.sort_unstable();
         all
     };
-    let mut left = comments(after).into_iter();
+    let mut left = sorted(after).into_iter();
     // Both in order: each one is found after the one before.
-    comments(before)
+    sorted(before)
         .iter()
         .all(|comment| left.any(|other| other == *comment))
 }
@@ -182,7 +178,12 @@ fn text_in(
         let entry = node.get("languages")?.get(language.as_str())?;
         Some((text(entry, field)?, Some(language.clone())))
     });
-    apart.or_else(|| Some((text(node, field)?, None)))
+    // Beside texts in other languages, its own is the English one.
+    let entries = node.get("languages").and_then(Value::as_object);
+    let is_english =
+        entries.is_some_and(|all| all.values().any(|entry| entry.get(field).is_some()));
+    let tag = is_english.then(|| LanguageTag::parse("en").ok()).flatten();
+    apart.or_else(|| Some((text(node, field)?, tag)))
 }
 
 fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<EditButton> {
@@ -341,21 +342,62 @@ mod tests {
         }
     }
 
-    /// Two buttons that share a line: the comment in the one that goes has
-    /// nowhere to stay.
+    /// Two buttons that share a line.
     #[test]
-    fn a_change_that_would_lose_a_comment_is_not_made() {
+    fn a_comment_of_the_one_that_goes_stays_between_the_others() {
         let revision = Revision::new(
             "pages: [{ id: main, components: [{ id: map, position: { row: 0, col: 0 }, keys: [\n  # as in the game\n  \"m\" ] }, { id: bag, position: { row: 0, col: 1 }, keys: \"b\" }] }]\n",
         );
         let remove = |id: &str| [Change::Remove { id: id.into() }];
         let languages = EditLanguages::default();
-        assert_eq!(
-            edited(&revision, &remove("map"), &languages),
-            Err(EditError::NotWhatWasAsked)
+        for id in ["map", "bag"] {
+            let text = edited(&revision, &remove(id), &languages).unwrap();
+            assert_eq!(comments_of(&text), ["# as in the game"], "{id}: {text}");
+        }
+    }
+
+    /// Its texts in other languages are beside its own, which is the English one.
+    #[test]
+    fn a_name_beside_those_of_other_languages_is_the_english_one() {
+        let revision = with(
+            "      - id: map\n        position: { row: 0, col: 0 }\n        keys: \"m\"\n        label: \"Map\"\n        languages: { fr: { label: \"Carte\" } }\n",
         );
-        let text = edited(&revision, &remove("bag"), &languages).unwrap();
-        assert!(text.contains("# as in the game"), "{text}");
+        let spanish = EditLanguages {
+            texts: LanguageTag::parse("es").ok(),
+            ..EditLanguages::default()
+        };
+        let package = TemplatePackage::single_file(revision.text());
+        let button = open(&package, &spanish).unwrap().template.buttons[0].clone();
+        assert_eq!(button.label, "Map");
+        let language = button.label_language.unwrap();
+        assert_eq!(language.as_str(), "en");
+
+        let named = Change::Label {
+            id: "map".into(),
+            text: "Atlas".into(),
+            language: Some(language),
+        };
+        let text = edited(&revision, &[named], &spanish).unwrap();
+        assert!(
+            text.contains("label: \"Atlas\"") || text.contains("label: Atlas"),
+            "{text}"
+        );
+        assert!(text.contains("Carte") && !text.contains("en:"), "{text}");
+    }
+
+    /// A line of a text can start as a comment does.
+    #[test]
+    fn a_text_in_lines_is_not_taken_for_comments() {
+        let revision = with(
+            "      - id: map\n        position: { row: 0, col: 0 }\n        keys: \"m\"\n        label: |\n          # 1\n          Map\n",
+        );
+        let named = Change::Label {
+            id: "map".into(),
+            text: "Atlas".into(),
+            language: None,
+        };
+        let text = edited(&revision, &[named], &EditLanguages::default()).unwrap();
+        assert!(text.contains("Atlas") && !text.contains("# 1"), "{text}");
     }
 
     /// YAML lets a key go after a `?`, which nobody writes and the cut does not know.

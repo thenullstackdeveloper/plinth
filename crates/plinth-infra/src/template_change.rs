@@ -538,10 +538,12 @@ fn label_edits(
         }
         (_, Some(language)) if at(doc, &join(button, &["languages"])).is_some() => {
             let entry = join(button, &["languages", language.as_str()]);
-            if at(doc, &entry).is_none() {
-                return vec![Edit::Set(entry, json!({ "label": text }))];
+            match at(doc, &entry) {
+                Some(_) => Some(join(&entry, &["label"])),
+                // The button's own is the English one.
+                None if language.is_english() => Some(own),
+                None => return vec![Edit::Set(entry, json!({ "label": text }))],
             }
-            Some(join(&entry, &["label"]))
         }
         _ => Some(own),
     };

@@ -13,7 +13,7 @@ const meta = {
   title: "Components/ButtonCard",
   component: ButtonCard,
   parameters: { window: "settings" },
-  args: { template, button: MAP, image: images[0], launchers, readOnly: false, onChange: fn() },
+  args: { template, button: MAP, image: images[0], launchers, readOnly: false, onChange: fn(), onRemove: fn() },
   // Alone in its window, whose colours and letters it takes.
   render: (args) => (
     <main className="settings-window">

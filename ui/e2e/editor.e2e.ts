@@ -2336,6 +2336,76 @@ for (const { name, steps, change, count, ms, isOver, message } of [
   });
 }
 
+for (const press of ["F5", "Control+KeyR"]) {
+  test(`${press} held down as the key of a new step does nothing else`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const seen: KeyboardEvent[] = [];
+      Object.assign(window, { seenKeys: seen });
+      window.addEventListener("keydown", (event) => seen.push(event), { capture: true });
+    });
+    await openButtons(page, withSteps([tapOne("i")]));
+    await onPanel(page, "Map").click();
+    await adder(page, "Map", "Key").click();
+    const keys = press.split("+");
+    const last = keys[keys.length - 1];
+    for (const key of keys) await page.keyboard.down(key);
+    // Its row is a step already, and the field that took it is not there.
+    await expect(macroRows(page, "Map")).toHaveCount(2);
+    for (let time = 0; time < 2; time += 1) await page.keyboard.down(last);
+    const seen = await page.evaluate(() =>
+      (window as unknown as { seenKeys: KeyboardEvent[] }).seenKeys
+        .slice(-3)
+        .map((event) => [event.code, event.repeat, event.defaultPrevented]),
+    );
+    expect(seen).toEqual([
+      [last, false, true],
+      [last, true, true],
+      [last, true, true],
+    ]);
+    for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    await expectSteps(page, "Map", [{ key: "I" }, { key: press === "F5" ? "F5" : "Ctrl + R" }]);
+  });
+}
+
+test("the key of a new step is chosen from the list, which stays with another window in front", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i")]));
+  await onPanel(page, "Map").click();
+  await adder(page, "Map", "Key").click();
+  await macroRow(page, "Map", 2).getByRole("button", { name: "Choose from the list of keys", exact: true }).click();
+  await picker(page).getByText("Function", { exact: true }).click();
+  await expect(picker(page)).toBeVisible();
+  // As when another window comes to the front: the focus goes, and to nothing of the page.
+  await searchKey(page).evaluate((field) => void field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await expect(picker(page)).toBeVisible();
+  await keyIn(page, "Function", "F13").click();
+  await expect(picker(page)).toHaveCount(0);
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "F13" }]);
+
+  // Closed with none, its row is still there until it is left.
+  await adder(page, "Map", "Key").click();
+  await macroRow(page, "Map", 3).getByRole("button", { name: "Choose from the list of keys", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(macroRows(page, "Map")).toHaveCount(3);
+  await search(page).click();
+  await expect(macroRows(page, "Map")).toHaveCount(2);
+});
+
+test("recording says which keys it cannot take, and goes on", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i")]));
+  await onPanel(page, "Map").click();
+  await startRecording(page, "Map");
+  await altGrWith(page, "KeyE", "€");
+  await expect(line(page, "Map", "Plinth does not combine AltGr with another key.")).toBeVisible();
+  await send(page, [["keydown", { code: "BrowserSearch", key: "BrowserSearch" }]]);
+  await expect(line(page, "Map", "That key cannot be used.")).toBeVisible();
+  await expect(line(page, "Map", "Plinth does not combine AltGr with another key.")).toHaveCount(0);
+  await expect(macroRows(page, "Map")).toHaveCount(1);
+  await page.keyboard.press("h");
+  await expect(line(page, "Map", "That key cannot be used.")).toHaveCount(0);
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "H" }]);
+});
+
 test("recording_adds_each_key", async ({ page }) => {
   await openButtons(page);
   await onPanel(page, "Build").click();
@@ -2670,4 +2740,521 @@ test("a drag that is left, or ends where it began, changes nothing", async ({ pa
   await page.mouse.move(x, end, { steps: 10 });
   await page.mouse.up();
   await expectSteps(page, "Map", [{ key: "K" }, { key: "L" }, { key: "I" }]);
+});
+
+type Limits = Partial<Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCols" | "maxSidebar">>;
+
+/** The backend with `buttons` and `pages` in place of those of the template. */
+const withTemplate = (its: Partial<Editor["template"]>, limits: Limits = {}): FakeOptions => ({
+  editor: { template: { ...DEFAULT_EDITOR.template, ...its }, limits },
+});
+
+const anyCard = (page: Page): Locator => page.locator(".editor-card");
+const nameField = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("textbox", { name: "Name", exact: true });
+
+const GAP = { name: "Add a button here", exact: true };
+const gaps = (page: Page): Locator => panel(page).getByRole("button", GAP);
+const pageGaps = (page: Page): Locator => page.locator(".editor-panel__page").getByRole("button", GAP);
+const sidebarGaps = (page: Page): Locator => page.locator(".editor-panel__sidebar").getByRole("button", GAP);
+const addButton = (page: Page): Locator => page.getByRole("button", { name: "Add a button", exact: true });
+const removeButton = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("button", { name: "Remove the button", exact: true });
+
+/** The free cell of the page in the column of the button `column` and the row of the button `line`. */
+async function gapAt(page: Page, column: string, beside: string): Promise<Locator> {
+  const [across, down] = [await boxOf(onPanel(page, column)), await boxOf(onPanel(page, beside))];
+  for (const gap of await pageGaps(page).all()) {
+    const { x, y } = await boxOf(gap);
+    if (Math.abs(x - across.x) < 3 && Math.abs(y - down.y) < 3) return gap;
+  }
+  throw new Error(`there is no gap in the column of ${column} beside ${beside}`);
+}
+
+/** Gives the button `label`, which does nothing yet, the key `press`. */
+async function giveKey(page: Page, label: string, press: string): Promise<void> {
+  await kindOf(page, label, "Key").click();
+  const key = keyOf(page, label);
+  // It may be waiting already: pressed again, it would stop.
+  if ((await key.textContent()) !== WAITING) await key.click();
+  await expect(key).toHaveText(WAITING);
+  await page.keyboard.press(press);
+  await expect(key).not.toHaveText(WAITING);
+}
+
+/** Saves, and gives the whole template that was sent. */
+async function savedTemplate(page: Page): Promise<Editor["template"]> {
+  const before = (await saved(page)).length;
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(before + 1);
+  return ((await saved(page))[before] as unknown as { draft: Editor["template"] }).draft;
+}
+
+const find = (template: Editor["template"], id: string): EditButton | undefined =>
+  template.buttons.find((button) => button.id === id);
+
+const problemOf = (reason: string, message: string) => ({
+  reason,
+  message,
+  original: null,
+  button: null,
+  gesture: null,
+  step: null,
+});
+
+// --- The name ---
+
+test("a name is changed as it is written, and is undone at once", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await expect(nameField(page, "Map")).toHaveValue("Map");
+  // On the right of what it says, so that the caret goes at the end.
+  const { width, height } = await boxOf(nameField(page, "Map"));
+  await nameField(page, "Map").click({ position: { x: width - 8, y: height / 2 } });
+  // The card changes its name with each letter, and the field keeps the focus.
+  await page.keyboard.type(" of Azeroth");
+  await expect(nameField(page, "Map of Azeroth")).toHaveValue("Map of Azeroth");
+  await expect(nameField(page, "Map of Azeroth")).toBeFocused();
+  await expect(onPanel(page, "Map of Azeroth")).toBeVisible();
+  await expect(row(page, "Map of Azeroth")).toHaveCount(1);
+
+  // The name of another button is another step.
+  await onPanel(page, "Build").click();
+  await nameField(page, "Build").fill("Works");
+  await undoButton(page).click();
+  await expect(nameField(page, "Build")).toHaveValue("Build");
+  await expect(onPanel(page, "Map of Azeroth")).toBeVisible();
+  await undoButton(page).click();
+  await expect(nameField(page, "Map")).toHaveValue("Map");
+  await expect(undoButton(page)).toBeDisabled();
+
+  await redoButton(page).click();
+  const sent = await savedTemplate(page);
+  expect(find(sent, "map")).toMatchObject({ label: "Map of Azeroth", labelLanguage: null, tap: { kind: "keys", keys: ["m"] } });
+  expect(find(sent, "build")?.label).toBe("Build");
+});
+
+test("the name is the first thing of the card", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  const name = await boxOf(nameField(page, "Map"));
+  const gestures = await boxOf(card(page, "Map").getByRole("tablist", { name: "Gestures", exact: true }));
+  const remove = await boxOf(removeButton(page, "Map"));
+  expect(name.y).toBeLessThan(gestures.y);
+  expect(remove.x, "and taking it away is after it, in its line").toBeGreaterThan(name.x + name.width);
+});
+
+const NOT_IN_ENGLISH = "This button has no name in English. You are changing the Spanish one.";
+
+test("a name in another language says which one is changed", async ({ page }) => {
+  await openButtons(page, withButton("build", { label: "Obra", labelLanguage: "es" }));
+  await onPanel(page, "Obra").click();
+  await expect(line(page, "Obra", NOT_IN_ENGLISH)).toBeVisible();
+  await nameField(page, "Obra").fill("Casa");
+  await expect(line(page, "Casa", NOT_IN_ENGLISH)).toBeVisible();
+  expect(find(await savedTemplate(page), "build")).toMatchObject({ label: "Casa", labelLanguage: "es" });
+});
+
+for (const { name, labelLanguage } of [
+  { name: "in the language of Plinth", labelLanguage: "en" },
+  { name: "that is the same in every language", labelLanguage: null },
+]) {
+  test(`a name ${name} says nothing of languages`, async ({ page }) => {
+    await openButtons(page, withButton("map", { labelLanguage }));
+    await onPanel(page, "Map").click();
+    await expect(nameField(page, "Map")).toBeVisible();
+    await expect(card(page, "Map").getByText(/has no name in/)).toHaveCount(0);
+  });
+}
+
+test("changing the language of Plinth halfway loses no name, and each stays in its own", async ({ page }) => {
+  await openButtons(page, {
+    ...withButton("map", { labelLanguage: "en" }),
+    language: { offered: TEN_LANGUAGES },
+  });
+  await onPanel(page, "Map").click();
+  await nameField(page, "Map").fill("Chart");
+  await emitLanguageChanged(page, "es");
+  const inSpanish = page.getByRole("button", { name: "Guardar", exact: true });
+  await expect(inSpanish).toBeEnabled();
+
+  // Now it says whose name it is, with the languages as they are called in Spanish.
+  const field = anyCard(page).getByRole("textbox");
+  await expect(field).toHaveValue("Chart");
+  await expect(anyCard(page)).toContainText(/español/);
+  await expect(anyCard(page)).toContainText(/inglés/);
+  await field.fill("Charts");
+  await inSpanish.click();
+  await expect.poll(async () => (await saved(page)).length).toBe(1);
+  const { draft } = (await saved(page))[0] as unknown as { draft: Editor["template"] };
+  expect(find(draft, "map")).toMatchObject({ label: "Charts", labelLanguage: "en" });
+});
+
+const BY_LANGUAGE =
+  "Its keys change with the language of Windows. Another key changes only yours; another kind of action changes it in every language.";
+
+test("a button whose keys change with the language says it before what it does", async ({ page }) => {
+  await openButtons(page, withButton("map", { keysLanguage: "en", changesEveryLanguage: true }));
+  await onPanel(page, "Map").click();
+  await expect(line(page, "Map", BY_LANGUAGE)).toBeVisible();
+  const [note, does] = [await boxOf(line(page, "Map", BY_LANGUAGE)), await boxOf(whatItDoes(page, "Map"))];
+  expect(note.y).toBeLessThan(does.y);
+  await onPanel(page, "Build").click();
+  await expect(card(page, "Build")).toBeVisible();
+  await expect(line(page, "Build", BY_LANGUAGE)).toHaveCount(0);
+});
+
+// --- New buttons ---
+
+test("a_button_is_added_in_a_gap", async ({ page }) => {
+  await openButtons(page);
+  await expect(pageGaps(page)).toHaveCount(2);
+  await (await gapAt(page, "Build", "Heal")).click();
+
+  await expect(card(page, "New button")).toBeVisible();
+  await expect(onPanel(page, "New button")).toHaveAttribute("aria-pressed", "true");
+  await expect(row(page, "New button")).toHaveCount(1);
+  await expect(pageGaps(page)).toHaveCount(1);
+  await expect(nameField(page, "New button")).toBeFocused();
+  await expect(nameField(page, "New button")).toHaveValue("");
+  await expect(gestureTab(page, "New button", "Tap")).toHaveText(/^Tap\s*Nothing$/);
+  await expectPressed(whatItDoes(page, "New button"), null);
+
+  // The focus is in the name: it is only typed.
+  await page.keyboard.type("Fishing");
+  await expect(card(page, "Fishing")).toBeVisible();
+  await expect(onPanel(page, "New button")).toHaveCount(0);
+  await giveKey(page, "Fishing", "n");
+  await expect(row(page, "Fishing")).toHaveText(/^Fishing\s*N$/);
+
+  const sent = await savedTemplate(page);
+  expect(sent.buttons).toHaveLength(DEFAULT_EDITOR.template.buttons.length + 1);
+  expect(find(sent, "button_1")).toMatchObject({
+    place: { kind: "page", folder: null, page: "menus" },
+    row: 1,
+    col: 1,
+    rowSpan: 1,
+    colSpan: 1,
+    label: "Fishing",
+    tap: { kind: "keys", keys: ["n"] },
+  });
+  expect(sent.pages).toEqual(DEFAULT_EDITOR.template.pages);
+});
+
+test("adding, naming and giving a key are three steps", async ({ page }) => {
+  await openButtons(page);
+  await addButton(page).click();
+  await page.keyboard.type("Fishing");
+  await giveKey(page, "Fishing", "n");
+  await undoButton(page).click();
+  await expect(gestureTab(page, "Fishing", "Tap")).toHaveText(/^Tap\s*Nothing$/);
+  await undoButton(page).click();
+  await expect(nameField(page, "New button")).toHaveValue("");
+  await undoButton(page).click();
+  await expect(onPanel(page, "New button")).toHaveCount(0);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+});
+
+test("Add a button fills the free cells by rows, until there is none", async ({ page }) => {
+  await openButtons(page);
+  for (const [label, press] of [
+    ["One", "1"],
+    ["Two", "2"],
+  ]) {
+    await addButton(page).click();
+    await expect(nameField(page, "New button")).toBeFocused();
+    await page.keyboard.type(label);
+    await giveKey(page, label, press);
+  }
+  await expect(pageGaps(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeDisabled();
+  const sent = await savedTemplate(page);
+  expect(find(sent, "button_1")).toMatchObject({ label: "One", row: 0, col: 2 });
+  expect(find(sent, "button_2")).toMatchObject({ label: "Two", row: 1, col: 1 });
+
+  // It is of the page shown.
+  await tab(page, "Combat").click();
+  await expect(addButton(page)).toBeDisabled();
+});
+
+test("a cell a large button covers is not free", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  // Map covers the cell under it, and Build the one on its right.
+  const spans: Record<string, Partial<EditButton>> = { map: { rowSpan: 2 }, build: { colSpan: 2 } };
+  const buttons = template.buttons.filter(({ id }) => id !== "heal").map((button) => ({ ...button, ...spans[button.id] }));
+  await openButtons(page, withTemplate({ buttons }));
+  await expect(pageGaps(page)).toHaveCount(1);
+  await addButton(page).click();
+  await page.keyboard.type("Fishing");
+  await giveKey(page, "Fishing", "n");
+  expect(find(await savedTemplate(page), "button_1")).toMatchObject({ row: 1, col: 1 });
+});
+
+test("the sidebar takes buttons while another one fits", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const lock = template.buttons.find(({ id }) => id === "lock");
+  if (lock === undefined) throw new Error("there is no lock");
+  // The second slot is free, between two buttons.
+  const buttons = [...template.buttons, { ...lock, id: "last", label: "Last", row: 2 }];
+  await openButtons(page, withTemplate({ buttons }, { maxSidebar: 3 }));
+  await expect(sidebarGaps(page)).toHaveCount(1);
+  await sidebarGaps(page).click();
+  await expect(sidebarGaps(page)).toHaveCount(0);
+  await page.keyboard.type("Fishing");
+  await giveKey(page, "Fishing", "n");
+  await expect(sidebarGaps(page), "there is no room for a fourth").toHaveCount(0);
+  expect(find(await savedTemplate(page), "button_1")).toMatchObject({ place: { kind: "sidebar" }, row: 1, col: 0 });
+});
+
+test("an empty sidebar can be added to", async ({ page }) => {
+  const buttons = DEFAULT_EDITOR.template.buttons.filter(({ id }) => id !== "lock");
+  await openButtons(page, withTemplate({ buttons }));
+  await expect(sidebarGaps(page)).toHaveCount(1);
+  await sidebarGaps(page).click();
+  await page.keyboard.type("Fishing");
+  await giveKey(page, "Fishing", "n");
+  await expect(sidebarGaps(page), "and there is room for more").toHaveCount(1);
+  expect(find(await savedTemplate(page), "button_1")).toMatchObject({ place: { kind: "sidebar" }, row: 0, col: 0 });
+});
+
+test("it_cannot_be_saved_without_a_name", async ({ page }) => {
+  await openButtons(page);
+  await addButton(page).click();
+  await expect(foot(page)).toHaveText("New button: The button needs a name.");
+  await expect(foot(page)).toHaveAttribute("role", "alert");
+  await expect(save(page)).toBeDisabled();
+  await expect(marked(page)).toHaveCount(1);
+  await expect(marked(page)).toContainText("New button");
+
+  // With a name, what is missing is what it does.
+  await page.keyboard.type("Fishing");
+  await expect(foot(page)).toHaveText("Fishing: Choose what the button does.");
+  await expect(save(page)).toBeDisabled();
+  await giveKey(page, "Fishing", "n");
+  await expect(foot(page)).toHaveText("There are unsaved changes.");
+  await expect(save(page)).toBeEnabled();
+
+  // Spaces are no name.
+  await nameField(page, "Fishing").fill("  ");
+  await expect(foot(page)).toContainText("The button needs a name.");
+  await expect(save(page)).toBeDisabled();
+  expect(await saved(page)).toEqual([]);
+});
+
+// --- Taking buttons away ---
+
+test("a_button_is_removed_and_comes_back", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  await removeButton(page, "Build").click();
+  await expect(onPanel(page, "Build")).toHaveCount(0);
+  await expect(row(page, "Build")).toHaveCount(0);
+  await expect(card(page, "Build")).toHaveCount(0);
+  await expect(anyCard(page), "another one is chosen").toHaveCount(1);
+  await expect(pageGaps(page)).toHaveCount(3);
+
+  await undoButton(page).click();
+  await expect(card(page, "Build")).toBeVisible();
+  await expect(onPanel(page, "Build")).toHaveAttribute("aria-pressed", "true");
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+
+  await redoButton(page).click();
+  await expect(onPanel(page, "Build")).toHaveCount(0);
+  const { buttons } = await savedTemplate(page);
+  expect(buttons).toEqual(DEFAULT_EDITOR.template.buttons.filter(({ id }) => id !== "build"));
+});
+
+for (const { name, of, id, label, problem } of [
+  {
+    name: "the_last_button_of_a_page_stays",
+    of: "Combat",
+    id: "attack",
+    label: "Attack",
+    problem: problemOf("empty-page", "The page `Combat` would have no buttons."),
+  },
+  {
+    name: "the_only_way_in_stays",
+    of: "Menus",
+    id: "open_raid",
+    label: "Raid",
+    problem: problemOf("no-way-in", "Nothing would open the folder `Raid`."),
+  },
+  {
+    name: "the_only_way_out_stays",
+    of: "Raid › Marks",
+    id: "back",
+    label: "Back",
+    problem: problemOf("no-way-out", "There would be no way back from the folder `Raid`."),
+  },
+]) {
+  test(name, async ({ page }) => {
+    await openButtons(page, { editor: { without: [{ id, problem }] } });
+    // One that is not finished does not hide it.
+    await addButton(page).click();
+    await expect(foot(page)).toHaveText("New button: The button needs a name.");
+    await tab(page, of).click();
+    await onPanel(page, label).click();
+    const said = card(page, label).getByRole("alert");
+    await expect(said).toHaveCount(0);
+
+    await removeButton(page, label).click();
+    await expect(said).toHaveText(problem.message);
+    await expect(onPanel(page, label)).toBeVisible();
+    await expect(row(page, label)).toHaveCount(1);
+
+    // It is said until something else is done.
+    await onPanel(page, "Lock").click();
+    await onPanel(page, label).click();
+    await expect(card(page, label)).toBeVisible();
+    await expect(said).toHaveCount(0);
+
+    // Nothing was done: what there is to undo is the new button.
+    await undoButton(page).click();
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(save(page)).toBeDisabled();
+  });
+}
+
+test("without the button that unlocks it, a locked panel is not saved", async ({ page }) => {
+  const problem = problemOf("no-unlock", "The panel is locked, and no button would unlock it.");
+  await openButtons(page, { editor: { without: [{ id: "lock", problem }] } });
+  await onPanel(page, "Lock").click();
+  await removeButton(page, "Lock").click();
+  await expect(onPanel(page, "Lock")).toHaveCount(0);
+  await expect(foot(page)).toHaveText(problem.message);
+  await expect(foot(page)).toHaveAttribute("role", "alert");
+  await expect(save(page)).toBeDisabled();
+  await undoButton(page).click();
+  await expect(onPanel(page, "Lock")).toBeVisible();
+  await expect(foot(page)).toHaveText("Everything is saved.");
+});
+
+// --- The size of the page ---
+
+const size = (page: Page): Locator => page.getByRole("group", { name: "Size of the page", exact: true });
+type SizeButton = "One row less" | "One row more" | "One column less" | "One column more";
+const sizeButton = (page: Page, name: SizeButton): Locator => size(page).getByRole("button", { name, exact: true });
+const TOO_LARGE = "This page does not fit in the window of 900 × 300.";
+const tooLarge = (page: Page): Locator => page.getByText(TOO_LARGE, { exact: true });
+
+/** Checks the numbers of rows and columns, as they are read. */
+async function expectSize(page: Page, rowsThere: number, colsThere: number): Promise<void> {
+  await expect(size(page)).toHaveText(new RegExp(`Rows\\D*${rowsThere}(?!\\d).*Columns\\D*${colsThere}(?!\\d)`, "s"));
+}
+
+/** Checks which of the four can be used. */
+async function expectCan(page: Page, can: Record<SizeButton, boolean>): Promise<void> {
+  for (const [name, isOn] of Object.entries(can) as [SizeButton, boolean][]) {
+    if (isOn) await expect(sizeButton(page, name), name).toBeEnabled();
+    else await expect(sizeButton(page, name), name).toBeDisabled();
+  }
+}
+
+test("a_row_with_buttons_stays", async ({ page }) => {
+  await openButtons(page);
+  await expectSize(page, 2, 3);
+  // Heal and Raid are in the last row, and Raid in the last column.
+  await expectCan(page, { "One row less": false, "One row more": true, "One column less": false, "One column more": true });
+
+  // An empty one goes as it came.
+  await sizeButton(page, "One row more").click();
+  await expectSize(page, 3, 3);
+  await expect(pageGaps(page)).toHaveCount(5);
+  await expect(sizeButton(page, "One row less")).toBeEnabled();
+  await sizeButton(page, "One row less").click();
+  await expectSize(page, 2, 3);
+  await expect(sizeButton(page, "One row less")).toBeDisabled();
+  await expect(save(page), "it is as it was").toBeDisabled();
+
+  // Without Raid the page is as large, and its last column can go.
+  await onPanel(page, "Raid").click();
+  await removeButton(page, "Raid").click();
+  await expect(onPanel(page, "Raid")).toHaveCount(0);
+  await expectSize(page, 2, 3);
+  await expectCan(page, { "One row less": false, "One row more": true, "One column less": true, "One column more": true });
+  await sizeButton(page, "One column less").click();
+  await expectSize(page, 2, 2);
+  await expect(sizeButton(page, "One column less")).toBeDisabled();
+  const { pages } = await savedTemplate(page);
+  expect(pages.map(({ rows, cols }) => [rows, cols])).toEqual([[2, 2], [1, 1], [1, 2]]);
+});
+
+test("a row or a column a large button reaches stays", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const [menus, ...others] = template.pages;
+  // Map, alone on its page, begins in the first cell and ends in the last.
+  const buttons = template.buttons
+    .filter(({ id }) => !["build", "heal", "open_raid"].includes(id))
+    .map((button) => (button.id === "map" ? { ...button, rowSpan: 2, colSpan: 3 } : button));
+  await openButtons(page, withTemplate({ buttons, pages: [{ ...menus, rows: 2, cols: 3 }, ...others] }));
+  await expectCan(page, { "One row less": false, "One row more": true, "One column less": false, "One column more": true });
+});
+
+test("the only row and the only column stay, also when they are empty", async ({ page }) => {
+  const buttons = DEFAULT_EDITOR.template.buttons.filter(({ id }) => id !== "attack");
+  await openButtons(page, withTemplate({ buttons }));
+  await tab(page, "Combat").click();
+  await expectSize(page, 1, 1);
+  await expectCan(page, { "One row less": false, "One row more": true, "One column less": false, "One column more": true });
+});
+
+test("the_size_stops_at_what_fits", async ({ page }) => {
+  await openButtons(page, withTemplate({}, { maxRows: 3, maxCols: 5 }));
+  await sizeButton(page, "One row more").click();
+  await expectSize(page, 3, 3);
+  await expectCan(page, { "One row less": true, "One row more": false, "One column less": false, "One column more": true });
+  await sizeButton(page, "One column more").click();
+  await sizeButton(page, "One column more").click();
+  await expectSize(page, 3, 5);
+  await expectCan(page, { "One row less": true, "One row more": false, "One column less": true, "One column more": false });
+});
+
+test("a_page_grows_and_warns_about_the_window", async ({ page }) => {
+  await openButtons(page, withTemplate({}, { maxRows: 6, maxCols: 6, windowRows: 3, windowCols: 4 }));
+  await sizeButton(page, "One row more").click();
+  await sizeButton(page, "One column more").click();
+  await expectSize(page, 3, 4);
+  await expect(tooLarge(page), "it is as large as the window").toHaveCount(0);
+
+  // Each of the two is enough.
+  await sizeButton(page, "One column more").click();
+  await expect(tooLarge(page)).toBeVisible();
+  await sizeButton(page, "One column less").click();
+  await expect(tooLarge(page)).toHaveCount(0);
+  await sizeButton(page, "One row more").click();
+  await expectSize(page, 4, 4);
+  await expect(tooLarge(page)).toBeVisible();
+
+  // It is of that page, and it is only a warning.
+  await tab(page, "Combat").click();
+  await expect(tooLarge(page)).toHaveCount(0);
+  await expect(save(page)).toBeEnabled();
+  const { pages } = await savedTemplate(page);
+  expect(pages.map(({ rows, cols }) => [rows, cols])).toEqual([[4, 4], [1, 1], [1, 2]]);
+});
+
+test("each row that is added is undone alone", async ({ page }) => {
+  await openButtons(page);
+  await sizeButton(page, "One row more").click();
+  await sizeButton(page, "One row more").click();
+  await expectSize(page, 4, 3);
+  await undoButton(page).click();
+  await expectSize(page, 3, 3);
+  await undoButton(page).click();
+  await expectSize(page, 2, 3);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("in a template that is only to be read nothing is named, added, removed or resized", async ({ page }) => {
+  await openButtons(page, { editor: { readOnly: true } });
+  await onPanel(page, "Build").click();
+  await expect(nameField(page, "Build")).toHaveValue("Build");
+  await expect(nameField(page, "Build")).not.toBeEditable();
+  await expect(removeButton(page, "Build")).toBeDisabled();
+  await expect(addButton(page)).toBeDisabled();
+  // The gaps may be there, but do nothing.
+  for (const gap of await gaps(page).all()) await expect(gap).toBeDisabled();
+  await expectCan(page, { "One row less": false, "One row more": false, "One column less": false, "One column more": false });
 });

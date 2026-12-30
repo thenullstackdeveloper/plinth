@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
-import { isModifier, keyOf } from "../../keyCapture";
+import { isModifier, keyOf, takeUntilUp } from "../../keyCapture";
 import { chordNames, useSay } from "../../keyNames";
 import { KeyPicker } from "./KeyPicker";
 import { Sign } from "./Signs";
@@ -33,8 +33,6 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
   const [choosing, setChoosing] = useState(false);
   /** The modifier that went down last with no key after it: let go, it is the key. */
   const alone = useRef<string | null>(null);
-  /** The key that was taken, until it is let go: held, it goes on coming, and F5 would load the window again. */
-  const taken = useRef<string | null>(null);
 
   const start = () => {
     alone.current = null;
@@ -55,20 +53,16 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
   }, [waiting]);
 
   const take = (event: KeyboardEvent) => {
-    if (!waiting && event.code !== taken.current) return;
+    if (!waiting) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!waiting) {
-      if (event.type === "keyup") taken.current = null;
-      return;
-    }
     // The key that started it, still down.
     if (event.repeat) return;
     if (event.type === "keyup" && alone.current !== event.code) return;
     if (event.type === "keydown") alone.current = isModifier(event.code) ? event.code : null;
     const captured = keyOf(event.nativeEvent);
     if (captured.kind === "waiting") return;
-    taken.current = event.type === "keyup" ? null : event.code;
+    if (event.type === "keydown") takeUntilUp(event.code);
     setWaiting(false);
     if (captured.kind === "keys") onKeys(captured.keys);
     else if (captured.kind === "altgr") setNote({ why: "altGr", instead: `ctrl+alt+${captured.key}` });
@@ -80,7 +74,8 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
     <div
       className="key-field"
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) onGiveUp?.();
+        // The list is over the window: the focus comes back from it.
+        if (!choosing && !event.currentTarget.contains(event.relatedTarget)) onGiveUp?.();
       }}
     >
       <button
@@ -93,10 +88,7 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
         onClick={start}
         onKeyDown={take}
         onKeyUp={take}
-        onBlur={() => {
-          taken.current = null;
-          setWaiting(false);
-        }}
+        onBlur={() => setWaiting(false)}
       >
         {waiting && say.pressing}
         {!waiting && names.length === 0 && say.choose}

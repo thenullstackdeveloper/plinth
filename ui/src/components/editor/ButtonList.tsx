@@ -41,7 +41,7 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
   const isListed = (button: EditButton) => {
     const place = placeKey(button.place);
     if (wanted === "") return place === page || place === "sidebar";
-    return [calledAs(button), ...does(button)].some((text) => text.toLowerCase().includes(wanted));
+    return [calledAs(button, say), ...does(button)].some((text) => text.toLowerCase().includes(wanted));
   };
   const listed = inOrder(template).filter(isListed);
   return (
@@ -70,7 +70,7 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
               <span className="editor-list__icon">
                 <ButtonIcon image={button.icon === null ? undefined : images[button.icon]} />
               </span>
-              <span className="editor-list__name">{calledAs(button)}</span>{" "}
+              <span className="editor-list__name">{calledAs(button, say)}</span>{" "}
               <span className="editor-list__does">
                 {does(button).map((line) => (
                   <span key={line}>{line}</span>

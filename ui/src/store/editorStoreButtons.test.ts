@@ -1,0 +1,327 @@
+// It goes in ui/src/store/, next to editorStore.test.ts.
+import { invoke } from "@tauri-apps/api/core";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import type { EditButton, EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import editorFixture from "../testing/fixtures/editor.json";
+import { changeButton, freshId, placeKey, useEditorStore } from "./editorStore";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
+
+const invokeMock = vi.mocked(invoke);
+
+/** How long after the last change the draft is checked. */
+const CHECK_MS = 150;
+
+const EDITOR = editorFixture as Editor;
+const MENUS: EditPlace = { kind: "page", folder: null, page: "menus" };
+const SIDEBAR: EditPlace = { kind: "sidebar" };
+
+const problem = (reason: string, message: string, button: string | null = null): EditProblem => ({
+  reason,
+  message,
+  original: null,
+  button,
+  gesture: null,
+  step: null,
+});
+const NO_WAY_IN = problem("no-way-in", "Nothing would open the folder `Raid`.");
+const NO_WAY_OUT = problem("no-way-out", "There would be no way back from the folder `Raid`.");
+const EMPTY_PAGE = problem("empty-page", "The page `Combat` would have no buttons.");
+
+/** The template the panel has, as its file is now. */
+let onPanel: Editor;
+/** What `check_edit` answers to a draft. */
+let check: (draft: EditTemplate) => EditProblem | null | Promise<EditProblem | null>;
+
+type SentDraft = { key: string | null; revision: number; draft: EditTemplate };
+
+async function backend(cmd: string, args: unknown): Promise<unknown> {
+  switch (cmd) {
+    case "open_editor":
+      return structuredClone(onPanel);
+    case "list_templates":
+      return {
+        active: { key: onPanel.key, label: onPanel.label },
+        app: null,
+        waiting: null,
+        locked: false,
+        question: null,
+        builtin: [],
+        user: [{ key: onPanel.key, label: onPanel.label }],
+      };
+    case "check_edit":
+      return check((args as SentDraft).draft);
+    case "save_edit": {
+      const { key, revision, draft } = structuredClone(args) as SentDraft;
+      onPanel = { ...onPanel, revision: revision + 1, template: draft };
+      return { key, label: onPanel.label, revision: revision + 1, notShown: null, still: null };
+    }
+    case "editor_unsaved":
+      return null;
+    default:
+      throw new Error(`unexpected command ${cmd}`);
+  }
+}
+
+const store = () => useEditorStore.getState();
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+/** The drafts sent to be checked, in order. */
+const checked = (): SentDraft[] =>
+  invokeMock.mock.calls.filter(([cmd]) => cmd === "check_edit").map(([, args]) => structuredClone(args) as SentDraft);
+
+const draft = (): EditTemplate => {
+  const { template } = store();
+  if (template === null) throw new Error("nothing is open");
+  return template;
+};
+const ids = (template = draft()) => template.buttons.map(({ id }) => id);
+const buttonOf = (id: string, template = draft()): EditButton | undefined => template.buttons.find((one) => one.id === id);
+const sizeOf = (n: number): number[] => [draft().pages[n].rows, draft().pages[n].cols];
+
+const setLabel = (id: string, label: string) =>
+  store().change((template) => changeButton(template, id, (button) => ({ ...button, label })));
+
+/** `template` with a button called `id` in the gap of the first row. */
+const having = (template: EditTemplate, ...more: string[]): EditTemplate => ({
+  ...template,
+  buttons: [...template.buttons, ...more.map((id) => ({ ...template.buttons[0], id, row: 0, col: 2 }))],
+});
+
+/** Opens `editor` as the one on the panel, with nothing done to it. */
+async function start(editor: Editor): Promise<void> {
+  onPanel = structuredClone(editor);
+  useEditorStore.setState(useEditorStore.getInitialState(), true);
+  await store().open();
+  await pass(CHECK_MS);
+  invokeMock.mockClear();
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  check = () => null;
+  invokeMock.mockReset();
+  invokeMock.mockImplementation(backend);
+  await start(EDITOR);
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
+
+test("a_new_button_has_a_free_id", () => {
+  const { template } = EDITOR;
+  expect(freshId(template, template)).toBe("button_1");
+  expect(freshId(template, null)).toBe("button_1");
+  expect(freshId(having(template, "button_1", "button_2"), template)).toBe("button_3");
+  expect(freshId(having(template, "button_2"), template)).toBe("button_1");
+  expect(freshId(having(template, "button_1", "button_3"), template), "the first one free").toBe("button_2");
+  // Each of the two has one the other does not.
+  expect(freshId(having(template, "button_1"), having(template, "button_2"))).toBe("button_3");
+  // What is only alike takes nothing.
+  expect(freshId(having(template, "button_10", "my_button_1"), template)).toBe("button_1");
+});
+
+test("a new button is empty, in its cell, and the one chosen", () => {
+  store().choose("build");
+  store().add(MENUS, 1, 1);
+  expect(ids()).toEqual([...ids(EDITOR.template), "button_1"]);
+  expect(buttonOf("button_1")).toEqual({
+    id: "button_1",
+    place: MENUS,
+    row: 1,
+    col: 1,
+    rowSpan: 1,
+    colSpan: 1,
+    label: "",
+    labelLanguage: null,
+    tap: null,
+    longPress: null,
+    doubleTap: null,
+    faces: [],
+    shows: false,
+    hasLook: false,
+    keysLanguage: null,
+    changesEveryLanguage: false,
+    onPanel: { kind: "shown" },
+    icon: null,
+  } satisfies EditButton);
+  expect(store()).toMatchObject({ chosen: "button_1", page: "/menus", dirty: true, canUndo: true });
+  expect(sizeOf(0)).toEqual([2, 3]);
+
+  store().add(SIDEBAR, 1, 0);
+  expect(buttonOf("button_2")).toMatchObject({ place: SIDEBAR, row: 1, col: 0 });
+  expect(store()).toMatchObject({ chosen: "button_2", page: "/menus" });
+});
+
+test("adding a button is one step, which goes back to the one that was chosen", () => {
+  store().choose("build");
+  store().add(MENUS, 1, 1);
+  store().undo();
+  expect(store().template).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ chosen: "build", dirty: false, canUndo: false });
+  store().redo();
+  expect(store()).toMatchObject({ chosen: "button_1", dirty: true });
+});
+
+test("a new button without a name is checked as any other change", async () => {
+  const noName = problem("no-name", "The button needs a name.", "button_1");
+  check = (sent) => (sent.buttons.some(({ label }) => label === "") ? noName : null);
+  store().add(MENUS, 1, 1);
+  await pass(CHECK_MS);
+  expect(store().problem).toEqual(noName);
+});
+
+test("a_removed_id_is_not_used_again_before_saving", async () => {
+  await start({ ...EDITOR, template: having(EDITOR.template, "button_1") });
+  await store().remove("button_1");
+  expect(ids()).not.toContain("button_1");
+  // The file still has the other one: with its id, it would be that one changed.
+  store().add(MENUS, 0, 2);
+  expect(store().chosen).toBe("button_2");
+  expect(ids()).toContain("button_2");
+  expect(ids()).not.toContain("button_1");
+});
+
+test("removing a button asks first, and is one step to undo", async () => {
+  store().choose("build");
+  await store().remove("build");
+  const [first] = checked();
+  expect(first).toMatchObject({ key: "editor.yaml", revision: 1 });
+  const left = ids(EDITOR.template).filter((id) => id !== "build");
+  expect(ids(first.draft)).toEqual(left);
+
+  expect(ids()).toEqual(left);
+  expect(store()).toMatchObject({ dirty: true, canUndo: true, refused: null });
+  const { chosen } = store();
+  expect(chosen).not.toBe("build");
+  const next = buttonOf(chosen ?? "");
+  expect(next && placeKey(next.place), "another one of the page").toBe("/menus");
+
+  store().undo();
+  expect(store().template).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ chosen: "build", canUndo: false, dirty: false });
+  store().redo();
+  expect(ids()).toEqual(left);
+});
+
+test("a new button that is removed leaves nothing to save", async () => {
+  store().add(MENUS, 1, 1);
+  await store().remove("button_1");
+  expect(store().template).toEqual(EDITOR.template);
+  expect(store().dirty).toBe(false);
+});
+
+for (const { id, why } of [
+  { id: "open_raid", why: NO_WAY_IN },
+  { id: "back", why: NO_WAY_OUT },
+  { id: "attack", why: EMPTY_PAGE },
+]) {
+  test(`a button that cannot go stays, and it is said: ${why.reason}`, async () => {
+    check = (sent) => (buttonOf(id, sent) === undefined ? why : null);
+    store().choose(id);
+    await store().remove(id);
+    expect(store().template).toEqual(EDITOR.template);
+    expect(store()).toMatchObject({ chosen: id, dirty: false, canUndo: false });
+    expect(store().refused).toMatchObject({ message: why.message, original: null });
+    // Nothing is wrong with the draft: it is as it was.
+    await pass(CHECK_MS);
+    expect(store().problem).toBeNull();
+  });
+}
+
+for (const why of [
+  problem("no-unlock", "The panel is locked, and no button would unlock it."),
+  problem("template", "Another thing is wrong.", "map"),
+  problem("does-not-fit", "It does not fit."),
+]) {
+  test(`a button goes though the draft cannot be saved: ${why.reason}`, async () => {
+    check = () => why;
+    await store().remove("lock");
+    expect(ids()).not.toContain("lock");
+    expect(store().refused).toBeNull();
+    await pass(CHECK_MS);
+    expect(store().problem).toEqual(why);
+  });
+}
+
+test("a button that is not finished does not hide why another one cannot go", async () => {
+  // As Rust does: a button without a name or an action is said before a folder with no way in.
+  check = (sent) => {
+    const unfinished = sent.buttons.find(({ label, tap, shows }) => label.trim() === "" || (tap === null && !shows));
+    if (unfinished !== undefined) return problem("no-name", "The button needs a name.", unfinished.id);
+    return buttonOf("open_raid", sent) === undefined ? NO_WAY_IN : null;
+  };
+  store().add(MENUS, 1, 1);
+  store().add(MENUS, 0, 2);
+  setLabel("button_2", "Fishing");
+  const before = structuredClone(draft());
+  await store().remove("open_raid");
+  expect(store().template, "nothing changes, not even those that are not finished").toEqual(before);
+  expect(store().refused).toMatchObject({ message: NO_WAY_IN.message });
+
+  // Those that are finished are sent as they are.
+  const sent = checked().at(-1)?.draft;
+  const isOld = ({ id }: EditButton) => !id.startsWith("button_");
+  expect(sent?.buttons.filter(isOld)).toEqual(EDITOR.template.buttons.filter(({ id }) => id !== "open_raid"));
+
+  // What was put in their place is not kept when one goes either.
+  await store().remove("build");
+  expect(ids()).not.toContain("build");
+  expect(buttonOf("button_1")).toMatchObject({ label: "", tap: null });
+  expect(buttonOf("button_2")).toMatchObject({ label: "Fishing", tap: null });
+});
+
+test("what is changed while a removal is asked about is not lost", async () => {
+  let answer: (problem: EditProblem | null) => void = () => {};
+  check = () => new Promise((done) => (answer = done));
+  const removing = store().remove("build");
+  setLabel("map", "Chart");
+  await pass(0);
+  answer(null);
+  await removing;
+  expect(buttonOf("map")?.label).toBe("Chart");
+});
+
+for (const { name, act } of [
+  { name: "the next change", act: () => setLabel("map", "Chart") },
+  { name: "another button", act: () => store().choose("map") },
+]) {
+  test(`${name} takes away why the last thing was not done`, async () => {
+    check = (sent) => (buttonOf("attack", sent) === undefined ? EMPTY_PAGE : null);
+    store().choose("attack");
+    await store().remove("attack");
+    expect(store().refused).not.toBeNull();
+    act();
+    expect(store().refused).toBeNull();
+  });
+}
+
+test("the_size_stays_when_the_farthest_button_goes", async () => {
+  // It is the only one in the last column.
+  await store().remove("open_raid");
+  expect(ids()).not.toContain("open_raid");
+  expect(sizeOf(0)).toEqual([2, 3]);
+});
+
+test("the size of a page changes alone, and is one step", () => {
+  store().resize(MENUS, 3, 5);
+  const [menus, ...others] = EDITOR.template.pages;
+  expect(store().template).toEqual({ ...EDITOR.template, pages: [{ ...menus, rows: 3, cols: 5 }, ...others] });
+  expect(store()).toMatchObject({ dirty: true, canUndo: true });
+  store().undo();
+  expect(store().template).toEqual(EDITOR.template);
+  expect(store().canUndo).toBe(false);
+
+  // A page of a folder is not the one of the root with its name.
+  store().resize({ kind: "page", folder: "raid", page: "marks" }, 2, 2);
+  expect([0, 1, 2].map(sizeOf)).toEqual([[2, 3], [1, 1], [2, 2]]);
+});
+
+test("the size there is already is no change", () => {
+  store().resize(MENUS, 2, 3);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false });
+});

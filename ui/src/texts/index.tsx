@@ -33,6 +33,11 @@ export function useTexts(): Texts {
   return useContext(TextsContext).texts;
 }
 
+/** The language of now, by its tag. */
+export function useLanguage(): UiLanguage {
+  return useContext(TextsContext).language;
+}
+
 /** Names a language, `pt-BR`, in the one of now: `Brazilian Portuguese`. */
 export function useLanguageNames(): (tag: string) => string {
   const { language } = useContext(TextsContext);

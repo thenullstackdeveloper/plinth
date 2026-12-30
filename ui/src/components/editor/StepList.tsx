@@ -32,6 +32,8 @@ export function StepList({ template, steps, inLoop, disabled, faulty = null, onC
   const say = useSay();
   /** Whether a row waits for its key: it is no step until it has one. */
   const [isAsking, setAsking] = useState(false);
+  /** Why the last key was not recorded. */
+  const [refused, setRefused] = useState<"unknown" | "altGr" | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const hasRoom = steps.length < MOST.steps;
   const add = (step: EditStep, join?: string) => onChange([...steps, step], join);
@@ -130,8 +132,14 @@ export function StepList({ template, steps, inLoop, disabled, faulty = null, onC
           hasRoom={hasRoom}
           disabled={disabled}
           onKey={(key, join) => add({ kind: "keys", keys: [key], holdMs: null }, join)}
+          onRefused={setRefused}
         />
       </div>
+      {refused !== null && (
+        <p className="editor__note" role="status">
+          {say[refused]}
+        </p>
+      )}
       <MacroMeter steps={steps} />
     </>
   );

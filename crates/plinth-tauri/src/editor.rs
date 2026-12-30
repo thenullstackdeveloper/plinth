@@ -13,7 +13,8 @@ use plinth_application::{
     StoreError, TemplateError,
 };
 use plinth_domain::{
-    Action, AppAction, ComponentId, ImageOrigin, LanguageTag, Location, PanelSize, Template,
+    Action, AppAction, ComponentId, DeckId, ImageOrigin, InvalidCode, LanguageTag, Location,
+    PanelSize, Template,
 };
 use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -693,6 +694,9 @@ pub fn check(
     draft: &EditTemplate,
     situation: &Situation,
 ) -> Result<Checked, EditError> {
+    if let Some(name) = emptied_page(draft) {
+        return Err(EditError::EmptyPage(name));
+    }
     named_and_with_an_action(&opened.template, draft)?;
     let asked = changes(&opened.template, draft);
     let yaml = edited(&opened.revision, &asked, &opened.languages)?;
@@ -700,7 +704,7 @@ pub fn check(
         yaml,
         assets: opened.assets.clone(),
     };
-    let loaded = load(&package)?;
+    let loaded = load(&package).map_err(|error| cut_off(error, draft))?;
     let template = open(&package, &opened.languages)?.template;
     if !changes(&template, draft).is_empty() {
         return Err(EditError::NotWhatWasAsked);
@@ -719,6 +723,42 @@ pub fn check(
             not_shown,
         }),
     }
+}
+
+/// The page of `draft` left without buttons, which no template can have, by its
+/// name.
+fn emptied_page(draft: &EditTemplate) -> Option<String> {
+    draft.pages.iter().find_map(|page| {
+        let Place::Page { page: id, .. } = &page.place else {
+            return None;
+        };
+        let has_some = draft.buttons.iter().any(|one| one.place == page.place);
+        (!has_some).then(|| page.name.clone().unwrap_or_else(|| id.clone()))
+    })
+}
+
+/// `error` as people understand it when it is that a folder of `draft` cannot
+/// be opened or left: by its name, and not by the actions that would do it.
+fn cut_off(error: TemplateError, draft: &EditTemplate) -> EditError {
+    let named = |id: &str| {
+        let folder = draft.folders.iter().find(|folder| folder.id == id);
+        let name = folder.and_then(|folder| folder.name.clone());
+        name.unwrap_or_else(|| id.to_string())
+    };
+    if let TemplateError::Invalid(invalid) = &error {
+        match &invalid.code {
+            InvalidCode::FolderUnreachable(folder) => {
+                return EditError::NoWayIn(named(folder.as_str()));
+            }
+            InvalidCode::FolderWithoutExit(view) => {
+                if let DeckId::Folder(folder) = view.deck() {
+                    return EditError::NoWayOut(named(folder.as_str()));
+                }
+            }
+            _ => {}
+        }
+    }
+    EditError::Template(error)
 }
 
 /// What the format lets through and a button of the editor does not: a new one
@@ -798,6 +838,9 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::Changed
         | EditError::NotWhatWasAsked
         | EditError::NoUnlock
+        | EditError::NoWayIn(_)
+        | EditError::NoWayOut(_)
+        | EditError::EmptyPage(_)
         | EditError::System(_) => (None, None),
     };
     let ReasonDto { message, original } = language.reason(&Failure::Edit { name, error });
@@ -810,6 +853,9 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::NoName(_) => "no-name",
             EditError::NoAction(_) => "no-action",
             EditError::NoUnlock => "no-unlock",
+            EditError::NoWayIn(_) => "no-way-in",
+            EditError::NoWayOut(_) => "no-way-out",
+            EditError::EmptyPage(_) => "empty-page",
             EditError::Template(_) => "template",
             EditError::DoesNotFit(_) => "does-not-fit",
             EditError::System(_) => "system",
@@ -2388,5 +2434,292 @@ mod tests {
         let of_the_page = left["pages"][0]["components"].as_array_mut().unwrap();
         of_the_page.retain(|button| button["id"] != "build");
         assert_eq!(said(&bench.file()), left);
+    }
+
+    /// A button of a cell with a key, as the page makes a new one.
+    fn new_button(id: &str, place: Place, row: u16, col: u16) -> EditButton {
+        EditButton {
+            id: id.into(),
+            place,
+            cell: Cell {
+                row,
+                col,
+                row_span: 1,
+                col_span: 1,
+            },
+            label: "Fishing".into(),
+            label_language: None,
+            tap: key("n"),
+            long_press: None,
+            double_tap: None,
+            faces: Vec::new(),
+            shows: false,
+            has_look: false,
+            keys_language: None,
+            changes_every_language: false,
+            on_panel: OnPanel::Shown,
+            icon: None,
+        }
+    }
+
+    fn root_page(page: &str) -> Place {
+        Place::Page {
+            folder: None,
+            page: page.into(),
+        }
+    }
+
+    fn without(template: &EditTemplate, ids: &[&str]) -> EditTemplate {
+        let mut draft = template.clone();
+        draft
+            .buttons
+            .retain(|button| !ids.contains(&button.id.as_str()));
+        assert_eq!(draft.buttons.len() + ids.len(), template.buttons.len());
+        draft
+    }
+
+    /// Checks `draft` on the panel of `bench`, which is `locked` or not.
+    fn judge(
+        bench: &Bench,
+        opened: &Opened,
+        draft: &EditTemplate,
+        locked: bool,
+    ) -> Result<(), EditError> {
+        let mut situation = Situation::of(&*bench.panel.lock().unwrap());
+        situation.locked = locked;
+        check(opened, draft, &situation).map(|_| ())
+    }
+
+    /// What the page gets of `error`: its reason, and what it says.
+    fn told(error: &EditError) -> (&'static str, String) {
+        let problem = problem_of(error, "mine", UiLanguage::English);
+        assert_eq!(problem.original, None);
+        (problem.reason, problem.message)
+    }
+
+    /// The rows and the columns of the page `n`.
+    fn size_of(template: &EditTemplate, n: usize) -> (u16, u16) {
+        (template.pages[n].rows, template.pages[n].cols)
+    }
+
+    #[test]
+    fn a_new_button_is_written_and_goes_to_the_panel() {
+        let bench = Bench::new("new-button", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        let new = [
+            new_button("button_1", root_page("menus"), 1, 1),
+            new_button("button_2", Place::Sidebar, 1, 0),
+        ];
+        draft.buttons.extend(new.clone());
+
+        bench.save(&opened, &draft).unwrap();
+
+        let mut expected = said(TEMPLATE);
+        for (list, row, col, id) in [
+            ("/pages/0/components", 1, 1, "button_1"),
+            ("/sidebar/components", 1, 0, "button_2"),
+        ] {
+            let list = expected.pointer_mut(list).unwrap().as_array_mut().unwrap();
+            list.push(serde_json::json!({
+                "id": id,
+                "position": { "row": row, "col": col },
+                "label": "Fishing",
+                "keys": "n",
+            }));
+        }
+        assert_eq!(said(&bench.file()), expected);
+        let (_, opened) = bench.open();
+        for one in new {
+            assert_eq!(*button(&mut opened.template.clone(), &one.id), one);
+            let panel = bench.panel.lock().unwrap();
+            let id = ComponentId::new(one.id.as_str());
+            assert!(panel.loaded_template().find_component(&id).is_some());
+        }
+    }
+
+    #[test]
+    fn a_page_keeps_its_size_without_its_farthest_button() {
+        let bench = Bench::new("farthest", TEMPLATE);
+        let (_, opened) = bench.open();
+        assert_eq!(size_of(&opened.template, 0), (2, 3));
+        // Another one opens the folder, so that the farthest can go.
+        let mut draft = without(&opened.template, &["open_raid"]);
+        button(&mut draft, "build").tap = Some(EditAction::App("app.open_folder:raid".into()));
+
+        bench.save(&opened, &draft).unwrap();
+
+        let grid = serde_json::json!({ "rows": 2, "cols": 3 });
+        assert_eq!(said(&bench.file())["pages"][0]["grid"], grid);
+        assert_eq!(size_of(&bench.open().1.template, 0), (2, 3));
+    }
+
+    #[test]
+    fn the_size_of_a_page_is_saved_larger_and_smaller() {
+        let bench = Bench::new("size", TEMPLATE);
+        let mut expected = said(TEMPLATE);
+        // The last one is smaller than what the file says by then.
+        for (rows, cols) in [(3, 5), (4, 5), (2, 4)] {
+            let (_, opened) = bench.open();
+            let mut draft = opened.template.clone();
+            (draft.pages[0].rows, draft.pages[0].cols) = (rows, cols);
+
+            let saved = bench.save(&opened, &draft);
+
+            assert!(saved.is_ok(), "{rows} x {cols}: {saved:?}");
+            expected["pages"][0]["grid"] = serde_json::json!({ "rows": rows, "cols": cols });
+            assert_eq!(said(&bench.file()), expected, "only that page changes");
+            assert_eq!(size_of(&bench.open().1.template, 0), (rows, cols));
+        }
+    }
+
+    /// The page keeps what there was before each change, with the least size
+    /// the file asked for then.
+    #[test]
+    fn a_size_that_was_saved_can_be_undone() {
+        let bench = Bench::new("size-undone", TEMPLATE);
+        let (_, first) = bench.open();
+        let mut draft = first.template.clone();
+        draft.pages[0].rows = 4;
+        bench.save(&first, &draft).unwrap();
+        let (_, second) = bench.open();
+        assert_eq!(size_of(&second.template, 0), (4, 3));
+
+        bench.save(&second, &first.template).unwrap();
+
+        assert_eq!(size_of(&bench.open().1.template, 0), (2, 3));
+    }
+
+    #[test]
+    fn the_last_button_of_a_page_stays() {
+        let bench = Bench::new("last-button", TEMPLATE);
+        let (_, opened) = bench.open();
+        let empty = |page: &str| Err::<(), _>(EditError::EmptyPage(page.into()));
+
+        let draft = without(&opened.template, &["attack"]);
+        assert_eq!(judge(&bench, &opened, &draft, false), empty("Combat"));
+        assert_eq!(
+            bench.save(&opened, &draft).unwrap_err(),
+            EditError::EmptyPage("Combat".into())
+        );
+        assert_eq!(bench.file(), TEMPLATE);
+
+        // It is said before anything else that is wrong too.
+        let mut unnamed = draft.clone();
+        button(&mut unnamed, "map").label = String::new();
+        assert_eq!(judge(&bench, &opened, &unnamed, false), empty("Combat"));
+        // The folder has no way back either.
+        let draft = without(&opened.template, &["wolf", "back"]);
+        assert_eq!(judge(&bench, &opened, &draft, false), empty("Marks"));
+        // Taken to another page, it leaves its own as empty.
+        let mut moved = opened.template.clone();
+        let attack = button(&mut moved, "attack");
+        attack.place = root_page("menus");
+        attack.cell.col = 2;
+        assert_eq!(judge(&bench, &opened, &moved, false), empty("Combat"));
+
+        assert_eq!(
+            told(&EditError::EmptyPage("Combat".into())),
+            (
+                "empty-page",
+                "The page `Combat` would have no buttons.".into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_page_without_a_name_is_called_by_its_id() {
+        let bench = Bench::new(
+            "last-unnamed",
+            &with(TEMPLATE, "    name: \"Combat\"\n", ""),
+        );
+        let (_, opened) = bench.open();
+        assert_eq!(
+            judge(
+                &bench,
+                &opened,
+                &without(&opened.template, &["attack"]),
+                false
+            ),
+            Err(EditError::EmptyPage("combat".into()))
+        );
+    }
+
+    #[test]
+    fn the_only_way_in_stays() {
+        let bench = Bench::new("way-in", TEMPLATE);
+        let (_, opened) = bench.open();
+        let no_way = EditError::NoWayIn("Raid".into());
+        let mut draft = without(&opened.template, &["open_raid"]);
+        assert_eq!(judge(&bench, &opened, &draft, false), Err(no_way.clone()));
+        // With another one it can go.
+        button(&mut draft, "build").long_press =
+            Some(EditAction::App("app.open_folder:raid".into()));
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
+        // What it does counts as much as whether it is there.
+        let mut draft = opened.template.clone();
+        button(&mut draft, "open_raid").tap = key("r");
+        assert_eq!(judge(&bench, &opened, &draft, false), Err(no_way.clone()));
+
+        assert_eq!(
+            told(&no_way),
+            ("no-way-in", "Nothing would open the folder `Raid`.".into())
+        );
+    }
+
+    #[test]
+    fn the_only_way_out_stays() {
+        let bench = Bench::new("way-out", TEMPLATE);
+        let (_, opened) = bench.open();
+        let no_way = EditError::NoWayOut("Raid".into());
+        let mut draft = without(&opened.template, &["back"]);
+        assert_eq!(judge(&bench, &opened, &draft, false), Err(no_way.clone()));
+        // One in the sidebar is a way back from every page.
+        let mut home = new_button("button_1", Place::Sidebar, 1, 0);
+        home.tap = Some(EditAction::App("app.home".into()));
+        draft.buttons.push(home);
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
+
+        assert_eq!(
+            told(&no_way),
+            (
+                "no-way-out",
+                "There would be no way back from the folder `Raid`.".into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_folder_without_a_name_is_called_by_its_id() {
+        let bench = Bench::new(
+            "folder-unnamed",
+            &with(TEMPLATE, "    name: \"Raid\"\n", ""),
+        );
+        let (_, opened) = bench.open();
+        for (gone, error) in [
+            ("open_raid", EditError::NoWayIn("raid".into())),
+            ("back", EditError::NoWayOut("raid".into())),
+        ] {
+            let draft = without(&opened.template, &[gone]);
+            assert_eq!(judge(&bench, &opened, &draft, false), Err(error));
+        }
+    }
+
+    #[test]
+    fn a_locked_panel_keeps_a_way_to_unlock() {
+        let bench = Bench::new("unlock", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut draft = without(&opened.template, &["lock"]);
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
+        assert_eq!(
+            judge(&bench, &opened, &draft, true),
+            Err(EditError::NoUnlock)
+        );
+        assert_eq!(told(&EditError::NoUnlock).0, "no-unlock");
+        // A new one that does it is enough, wherever it is.
+        let mut lock = new_button("button_1", root_page("menus"), 1, 1);
+        lock.tap = Some(EditAction::App("app.toggle_lock".into()));
+        draft.buttons.push(lock);
+        assert_eq!(judge(&bench, &opened, &draft, true), Ok(()));
     }
 }

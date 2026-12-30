@@ -7,7 +7,7 @@ const meta = {
   title: "Components/RecordButton",
   component: RecordButton,
   parameters: { window: "settings" },
-  args: { hasRoom: true, onKey: fn() },
+  args: { hasRoom: true, onKey: fn(), onRefused: fn() },
   render: (args) => (
     <main className="settings-window">
       <RecordButton {...args} />

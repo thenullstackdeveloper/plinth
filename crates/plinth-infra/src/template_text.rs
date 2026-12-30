@@ -6,6 +6,8 @@
 //! and writes in its place. It is only a way of writing: whoever saves the
 //! result reads it again and checks its value (`template_edit::edited`).
 
+use std::ops::Range;
+
 use plinth_application::{Change, EditError};
 use plinth_domain::LanguageTag;
 use saphyr_parser::{Event, Parser, ScalarStyle};
@@ -69,6 +71,33 @@ impl TemplateText {
         do_all(left_over(&value, changes), &mut value)?;
         Ok((text, value))
     }
+}
+
+/// The comments that fill a line of `text`, in its order.
+pub(crate) fn comments_of(text: &str) -> Vec<&str> {
+    let texts = tree(text).map_or_else(|_| Vec::new(), |root| root.texts());
+    let lines = comment_lines(text, 0, &texts);
+    lines.map(|(_, line)| line.trim()).collect()
+}
+
+/// The lines of `part`, which starts at `from` of its text, that are a comment,
+/// each with where it starts. One inside a value, of `texts`, is not: a text in
+/// several lines can have one that starts with `#`.
+fn comment_lines<'a, 't>(
+    part: &'a str,
+    from: usize,
+    texts: &'t [Range<usize>],
+) -> impl Iterator<Item = (usize, &'a str)> + use<'a, 't> {
+    part.split_inclusive('\n')
+        .scan(from, |next, line| {
+            let at = *next;
+            *next += line.len();
+            Some((at, line))
+        })
+        .filter(|(at, line)| {
+            let sign = at + line.len() - line.trim_start().len();
+            line.trim_start().starts_with('#') && !texts.iter().any(|text| text.contains(&sign))
+        })
 }
 
 /// A value in the text, by where it starts and ends, in bytes.
@@ -374,6 +403,13 @@ impl Node {
         }
     }
 
+    /// Where each single value in it is.
+    fn texts(&self) -> Vec<Range<usize>> {
+        let mut all = Vec::new();
+        self.each_value(&mut |value| all.push(value.start..value.end));
+        all
+    }
+
     /// Whether everything down to `path` is written in lines.
     fn in_lines(&self, path: &[Seg]) -> bool {
         (0..=path.len()).all(|depth| self.at(&path[..depth]).is_some_and(|node| !node.inline))
@@ -399,8 +435,8 @@ fn takes_lines(root: &Node, path: &[Seg]) -> bool {
 /// A piece of the text and what goes in its place.
 type Cut = (usize, usize, String);
 
-/// The text while it is edited.
-struct Lines<'a>(&'a str);
+/// The text while it is edited, and where each single value of it is.
+struct Lines<'a>(&'a str, Vec<Range<usize>>);
 
 impl Lines<'_> {
     fn start(&self, at: usize) -> usize {
@@ -482,10 +518,9 @@ impl Lines<'_> {
 
     /// Their lines, whole.
     fn comment_lines(&self, from: usize, to: usize) -> impl Iterator<Item = &str> {
-        self.0[from..to]
-            .split_inclusive('\n')
-            .skip(1)
-            .filter(|line| line.trim_start().starts_with('#'))
+        comment_lines(&self.0[from..to], from, &self.1)
+            .filter(move |(at, _)| *at > from)
+            .map(|(_, line)| line)
     }
 
     /// Takes away the lines from `from` to `to`, but not the comments that
@@ -529,7 +564,7 @@ impl Lines<'_> {
 /// The text after `edit`, `value` being what the text says before it.
 fn on_text(edit: &Edit, text: &str, value: &Value) -> Result<String, EditError> {
     let root = tree(text)?;
-    let lines = Lines(text);
+    let lines = Lines(text, root.texts());
     let cuts = match edit {
         Edit::Set(path, new) => set(&root, &lines, path, new),
         Edit::Rename(path, key, new) => rename(&root, &lines, path, key, new),
@@ -677,7 +712,18 @@ fn remove(root: &Node, lines: &Lines<'_>, path: &[Seg]) -> Option<Vec<Cut>> {
 
 fn remove_inline(lines: &Lines<'_>, spans: &[(usize, usize)], index: usize) -> Vec<Cut> {
     let (start, end) = spans[index];
-    let cut = |from: usize, to: usize| (from, to, String::new());
+    // Its comments stay in lines of their own.
+    let cut = |from: usize, to: usize| {
+        let mut kept: String = lines
+            .comment_lines(from, to)
+            .map(|line| format!("{}{}", lines.ending(), line.trim_end()))
+            .collect();
+        if !kept.is_empty() {
+            kept += lines.ending();
+            kept += &" ".repeat(lines.column(start));
+        }
+        (from, to, kept)
+    };
     if let Some(comma) = lines.comma(end) {
         let after = comma + 1;
         // Alone in its lines, they go whole.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
@@ -6,6 +6,7 @@ import { whyAbsent } from "../../buttonAction";
 import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
+import { useLanguage, useLanguageNames } from "../../texts";
 import { ActionPicker } from "./ActionPicker";
 import { ButtonIcon } from "./ButtonIcon";
 import { calledAs } from "./EditorPanel";
@@ -25,7 +26,13 @@ export interface ButtonCardProps {
   problem?: (Reason & Partial<Pick<EditProblem, "gesture" | "step">>) | null;
   /** The button as it is after a change; `join` says that it goes on with the change before. */
   onChange: (button: EditButton, join?: string) => void;
+  /** Why it was not taken away. */
+  refused?: Reason | null;
+  onRemove: () => void;
 }
+
+/** A language without its region: `en` for `en-GB`. */
+const baseOf = (tag: string) => tag.split("-")[0];
 
 /** A button, with what each of its gestures does and how, to change it. */
 export function ButtonCard({
@@ -37,10 +44,22 @@ export function ButtonCard({
   readOnly,
   problem = null,
   onChange,
+  refused = null,
+  onRemove,
 }: ButtonCardProps) {
   const say = useSay();
-  const name = calledAs(button);
+  const name = calledAs(button, say);
   const [gesture, setGesture] = useState<Gesture>("tap");
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const language = useLanguage();
+  const languageName = useLanguageNames();
+  const isNameless = button.label.trim() === "" && button.tap === null;
+  // A new one is written its name first.
+  useEffect(() => {
+    if (isNameless) field.current?.focus();
+    // Only as it is drawn: the card of another button is another one.
+  }, []);
   const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section className="editor-card" aria-label={name}>
@@ -48,6 +67,25 @@ export function ButtonCard({
         <ButtonIcon image={image} />
         {name}
       </h2>
+      <div className="editor__field editor-card__top">
+        <label htmlFor={id}>{say.name}</label>
+        <input
+          ref={field}
+          id={id}
+          type="text"
+          className="editor__name"
+          value={button.label}
+          disabled={readOnly}
+          onChange={(event) => onChange({ ...button, label: event.target.value }, `name:${button.id}`)}
+        />
+        <button type="button" className="settings-window__button" disabled={readOnly} onClick={onRemove}>
+          {say.removeButton}
+        </button>
+      </div>
+      {button.labelLanguage !== null && baseOf(button.labelLanguage) !== baseOf(language) && (
+        <p className="editor__hint">{say.notInYours(languageName(language), languageName(button.labelLanguage))}</p>
+      )}
+      {button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
       {absent !== null && <p className="editor__hint">{absent}</p>}
       <GestureTabs template={template} button={button} gesture={gesture} onGesture={setGesture}>
         <ActionPicker
@@ -83,6 +121,11 @@ export function ButtonCard({
       {problem !== null && (
         <p className="editor__problem">
           <ReasonText reason={problem} />
+        </p>
+      )}
+      {refused !== null && (
+        <p className="editor__problem" role="alert">
+          <ReasonText reason={refused} />
         </p>
       )}
     </section>

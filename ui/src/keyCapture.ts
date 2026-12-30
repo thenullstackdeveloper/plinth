@@ -98,3 +98,26 @@ export function keyOf(event: KeyboardEvent): Captured {
   const held = [event.ctrlKey && "ctrl", event.shiftKey && "shift", event.altKey && "alt", event.metaKey && "win"];
   return { kind: "keys", keys: [...held.filter((name) => name !== false), key].join("+") };
 }
+
+/**
+ * Takes what is left of the key of `code`, that was just taken: held, it goes on coming until it is let go,
+ * and F5 would load the window again. It goes by the window, as what took it may not be there any more.
+ */
+export function takeUntilUp(code: string): void {
+  const take = (event: KeyboardEvent) => {
+    if (event.code !== code) return;
+    // It was let go where nobody saw it, and this is another press.
+    if (event.type === "keydown" && !event.repeat) return stop();
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === "keyup") stop();
+  };
+  const stop = () => {
+    window.removeEventListener("keydown", take, true);
+    window.removeEventListener("keyup", take, true);
+    window.removeEventListener("blur", stop);
+  };
+  window.addEventListener("keydown", take, true);
+  window.addEventListener("keyup", take, true);
+  window.addEventListener("blur", stop);
+}
