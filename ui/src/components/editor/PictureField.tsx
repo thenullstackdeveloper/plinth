@@ -66,6 +66,8 @@ export function MadeSmaller({ picked }: { picked: Picked | null }) {
 export interface PictureFieldProps {
   /** The image there is. */
   image: Picture | null;
+  /** In a state, the one of the button, which is seen without one of its own. */
+  ofButton?: Picture | null;
   /** The images there are, by their `pictureKey`. */
   images: Record<string, EditorImage>;
   /** Whether it is only to be read. */
@@ -77,7 +79,7 @@ export interface PictureFieldProps {
 }
 
 /** The image a button is filled with, to choose one of the user's or to take it away. */
-export function PictureField({ image, images, readOnly, onImage, onPicture }: PictureFieldProps) {
+export function PictureField({ image, ofButton, images, readOnly, onImage, onPicture }: PictureFieldProps) {
   const say = useSay();
   const id = useId();
   const choose = useRef<HTMLButtonElement>(null);
@@ -88,7 +90,9 @@ export function PictureField({ image, images, readOnly, onImage, onPicture }: Pi
     onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
     onImage(picture);
   });
-  const name = image === null ? say.noImage : pictureName(image);
+  const seen = image ?? ofButton ?? null;
+  const name = seen === null ? say.noImage : pictureName(seen);
+  const remove = ofButton === undefined ? say.removeImage : say.backToButton;
   return (
     <>
       <div className="look-panel__row look-panel__image" role="group" aria-labelledby={id}>
@@ -96,11 +100,12 @@ export function PictureField({ image, images, readOnly, onImage, onPicture }: Pi
           {say.image}
         </span>
         <span className="look-panel__tile">
-          <ButtonIcon image={image === null ? undefined : images[pictureKey(image)]} />
+          <ButtonIcon image={seen === null ? undefined : images[pictureKey(seen)]} />
         </span>
         <span className="look-panel__what" title={name}>
           {name}
         </span>
+        {image === null && seen !== null && <span className="editor__hint look-panel__like">{say.likeTheButton}</span>}
         <button
           ref={choose}
           type="button"
@@ -113,8 +118,8 @@ export function PictureField({ image, images, readOnly, onImage, onPicture }: Pi
         <button
           type="button"
           className="settings-window__button look-panel__remove"
-          aria-label={say.removeImage}
-          title={say.removeImage}
+          aria-label={remove}
+          title={remove}
           disabled={readOnly || image === null}
           onClick={() => {
             // With nothing left to take away it is off, and the focus would be nowhere.

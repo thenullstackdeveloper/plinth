@@ -162,6 +162,12 @@ fn number(node: &Value, field: &str) -> Option<u16> {
         .and_then(|n| u16::try_from(n).ok())
 }
 
+/// Whether the `languages` of `node` have a text `field` in any of them.
+fn is_apart(node: &Value, field: &str) -> bool {
+    let entries = node.get("languages").and_then(Value::as_object);
+    entries.is_some_and(|all| all.values().any(|entry| entry.get(field).is_some()))
+}
+
 /// The text `field` of `node` in `language`, or its own, and the language it is
 /// in when it says it.
 fn text_in(
@@ -179,10 +185,9 @@ fn text_in(
         Some((text(entry, field)?, Some(language.clone())))
     });
     // Beside texts in other languages, its own is the English one.
-    let entries = node.get("languages").and_then(Value::as_object);
-    let is_english =
-        entries.is_some_and(|all| all.values().any(|entry| entry.get(field).is_some()));
-    let tag = is_english.then(|| LanguageTag::parse("en").ok()).flatten();
+    let tag = is_apart(node, field)
+        .then(|| LanguageTag::parse("en").ok())
+        .flatten();
     apart.or_else(|| Some((text(node, field)?, tag)))
 }
 
@@ -239,9 +244,6 @@ fn look_of(node: &Value) -> Look {
         })
     };
     let style = node.get("style").and_then(Value::as_object);
-    let entries = node.get("languages").and_then(Value::as_object);
-    let has_apart =
-        entries.is_some_and(|all| all.values().any(|entry| entry.get("sublabel").is_some()));
     Look {
         icon: picture("icon"),
         image: picture("image"),
@@ -256,7 +258,9 @@ fn look_of(node: &Value) -> Look {
         // button. One only in other languages is there all the same.
         sublabel: text_in(node, "sublabel", None)
             .map(|(text, _)| text)
-            .or_else(|| (has_apart || node.get("sublabel").is_some()).then(String::new)),
+            .or_else(|| {
+                (is_apart(node, "sublabel") || node.get("sublabel").is_some()).then(String::new)
+            }),
     }
 }
 
@@ -277,12 +281,18 @@ fn faces_of(node: &Value, languages: &EditLanguages) -> Vec<EditFace> {
                 let limit = state.get("when")?.get(side)?.as_u64()?;
                 Some(format!("{side} {limit}"))
             };
+            let label = text_in(state, "label", languages.texts.as_ref());
+            let (label, label_language) = label.unzip();
             EditFace {
                 value: text(state, "value")
                     .or_else(|| limit("above"))
                     .or_else(|| limit("below"))
                     .unwrap_or_default(),
-                label: text_in(state, "label", languages.texts.as_ref()).map(|(label, _)| label),
+                label,
+                // One it only has in others would be the English one here.
+                label_language: label_language
+                    .flatten()
+                    .or_else(|| is_apart(state, "label").then(LanguageTag::english)),
                 tap: read_action(state, languages.keys.as_ref()),
                 look: look_of(state),
             }
@@ -340,6 +350,7 @@ mod tests {
     fn doing(action: EditAction) -> [Change; 1] {
         [Change::Action {
             id: "map".into(),
+            face: None,
             gesture: EditGesture::Tap,
             action: Some(action),
         }]
@@ -442,7 +453,8 @@ mod tests {
 
         let named = Change::Label {
             id: "map".into(),
-            text: "Atlas".into(),
+            face: None,
+            text: Some("Atlas".into()),
             language: Some(language),
         };
         let text = edited(&revision, &[named], &spanish).unwrap();
@@ -461,7 +473,8 @@ mod tests {
         );
         let named = Change::Label {
             id: "map".into(),
-            text: "Atlas".into(),
+            face: None,
+            text: Some("Atlas".into()),
             language: None,
         };
         let text = edited(&revision, &[named], &EditLanguages::default()).unwrap();
@@ -484,4 +497,39 @@ mod tests {
         let text = edited(&revision, &another_key, &languages).unwrap();
         assert_eq!(text, revision.text().replace("\"m\"", "\"h\""));
     }
+
+    /// The schema has no place for them, so they are refused before they are written.
+    #[test]
+    fn a_state_has_no_gesture_but_the_tap() {
+        let yaml = TEMPLATE_WITH_A_STATE;
+        let change = |face, gesture| {
+            let action = Some(EditAction::Keys(vec!["n".into()]));
+            let id = "map".to_string();
+            let change = Change::Action {
+                id,
+                face,
+                gesture,
+                action,
+            };
+            edited(&Revision::new(yaml), &[change], &EditLanguages::default())
+        };
+        for gesture in [EditGesture::LongPress, EditGesture::DoubleTap] {
+            assert_eq!(change(Some(0), gesture), Err(EditError::NotWhatWasAsked));
+            assert!(change(None, gesture).is_ok(), "the button has it");
+        }
+        assert!(change(Some(0), EditGesture::Tap).is_ok());
+    }
+
+    const TEMPLATE_WITH_A_STATE: &str = r#"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - id: map
+        position: { row: 0, col: 0 }
+        label: "Map"
+        keys: "m"
+        show: { source: self.toggle, states: [{ value: on, label: "On" }] }
+sidebar: { default_side: right, components: [] }
+"#;
 }

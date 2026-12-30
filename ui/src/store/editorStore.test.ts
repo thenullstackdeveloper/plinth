@@ -30,6 +30,7 @@ const NO_KEY: EditProblem = {
   original: null,
   reason: "bad-keys",
   button: "map",
+  face: null,
   gesture: "tap",
   step: null,
 };
@@ -629,6 +630,44 @@ test.each([
   await answering;
   expect(then).toHaveBeenCalledTimes(yes ? 1 : 0);
   expect(store()).toMatchObject({ asking: false, askingFolder: null, dirty: !yes });
+});
+
+// Closing the window asks of the changes, and there are none once they are saved.
+test.each([
+  ["once it is accepted there is nothing to ask", true],
+  ["without it the changes stay, and nobody leaves", false],
+])("leaving while the folder is asked: %s", async (_, yes) => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  const saving = store().save();
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+  store().leave(then);
+  store().answerFolder(yes);
+  await saving;
+  await pass(0);
+  expect(store()).toMatchObject({ askingFolder: null, saving: false, dirty: !yes });
+  if (yes) expect(store().asking).toBe(false);
+  else expect(then).not.toHaveBeenCalled();
+  expect(folders()).toEqual(yes ? [null, "mine"] : [null]);
+});
+
+test("what was asked to leave goes on once the folder is accepted, one time", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  store().answerFolder(true);
+  await saving;
+  expect(then).toHaveBeenCalledTimes(1);
+  // Nothing is left of it for the next time.
+  invokeMock.mockImplementation(backend);
+  setKey("map", "j");
+  await store().save();
+  expect(then).toHaveBeenCalledTimes(1);
 });
 
 // Rust says that the panel changed before it answers that it was saved: the panel shows what was saved.

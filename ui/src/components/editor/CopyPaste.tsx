@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditTemplate } from "../../adapters/panelApi";
+import { shownFace } from "../../buttonStates";
 import { type Gesture, missingTarget, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { WithNames } from "../WithNames";
@@ -10,22 +11,26 @@ export interface CopyPasteProps {
   template: EditTemplate;
   button: EditButton;
   gesture: Gesture;
+  /** The state of the button that is chosen, or null for the button itself. */
+  face?: number | null;
   /** What was copied last, null for nothing yet. */
   copied: EditAction | null;
   disabled?: boolean;
   onCopy: (action: EditAction) => void;
   onPaste: (action: EditAction) => void;
+  /** Goes back to what the button does: only in a state that does something else. */
+  onBack?: () => void;
 }
 
 /** Takes what a gesture does to another one, of any button and any template. What is pasted is on its own. */
-export function CopyPaste({ template, button, gesture, copied, disabled, onCopy, onPaste }: CopyPasteProps) {
+export function CopyPaste({ template, button, gesture, face = null, copied, disabled, onCopy, onPaste, onBack }: CopyPasteProps) {
   const say = useSay();
-  const action = button[gesture];
+  const action = shownFace(button, face)[gesture];
   /** The button as it was when it was copied: another one, or a change, and it is no longer said. */
   const [from, setFrom] = useState<EditButton | null>(null);
   const reason = () => {
     if (copied === null) return null;
-    const why = whyNot(button, gesture, copied);
+    const why = whyNot(button, gesture, copied, face);
     if (why !== null) return say[why];
     const missing = missingTarget(copied, template);
     return missing === null ? null : say.notInTemplate(missing);
@@ -57,6 +62,11 @@ export function CopyPaste({ template, button, gesture, copied, disabled, onCopy,
       >
         {say.paste}
       </button>
+      {onBack !== undefined && (
+        <button type="button" className="settings-window__button" disabled={disabled} onClick={onBack}>
+          {say.backToItsKeys}
+        </button>
+      )}
       {/* There before it says anything: a screen reader only reads what comes into it. */}
       <span role="status">{isJustCopied && say.copied(actionSummary(copied, template, say))}</span>
       {!isJustCopied && why !== null && (

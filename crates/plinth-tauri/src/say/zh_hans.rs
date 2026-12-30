@@ -476,6 +476,9 @@ fn template_error(error: &TemplateError) -> String {
         TemplateError::InStep { id, step, error } => {
             format!("`{id}` 的第 {step} 步：{}", template_error(error))
         }
+        TemplateError::InState { state, error } => {
+            format!("{}（状态 {state}）", template_error(error))
+        }
         TemplateError::InStyle { id, error } => {
             format!("`{id}` 的样式无效：{}", template_error(error))
         }

@@ -149,9 +149,11 @@ pub struct LookDto {
 
 /// What a button shows and sends in one of its states.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EditFaceDto {
     pub value: String,
     pub label: Option<String>,
+    pub label_language: Option<String>,
     pub tap: Option<EditActionDto>,
     pub look: LookDto,
 }
@@ -373,6 +375,7 @@ impl From<EditButton> for EditButtonDto {
                 .map(|face| EditFaceDto {
                     value: face.value,
                     label: face.label,
+                    label_language: tag(face.label_language),
                     tap: face.tap.map(Into::into),
                     look: face.look.into(),
                 })
@@ -414,6 +417,7 @@ impl From<EditButtonDto> for EditButton {
                 .map(|face| EditFace {
                     value: face.value,
                     label: face.label,
+                    label_language: tag(face.label_language),
                     tap: face.tap.map(Into::into),
                     look: face.look.into(),
                 })
@@ -550,6 +554,8 @@ pub struct ProblemDto {
     pub message: String,
     pub original: Option<String>,
     pub button: Option<String>,
+    /// The state of the button it is in, counting from 0, as in the draft.
+    pub face: Option<usize>,
     pub gesture: Option<&'static str>,
     pub step: Option<usize>,
 }
@@ -948,12 +954,17 @@ pub fn check(
     }
 }
 
-/// Whether each button of `template`, and each of its states, looks as the one
-/// of `draft`. What of a look has no change of its own to be written with, or was
+/// Whether each button of `template` looks as the one of `draft`, and each of its
+/// states is as there. What has no change of its own to be written with, or was
 /// written over another button, would be lost in silence.
 fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
-    let faces = |button: &EditButton| -> Vec<Look> {
-        button.faces.iter().map(|face| face.look.clone()).collect()
+    // A name that was taken away is in no language.
+    let faces = |button: &EditButton| -> Vec<EditFace> {
+        let mut faces = button.faces.clone();
+        for face in &mut faces {
+            face.label_language = face.label.as_ref().and(face.label_language.take());
+        }
+        faces
     };
     draft.buttons.iter().all(|one| {
         let there = template.buttons.iter().find(|button| button.id == one.id);
@@ -1233,8 +1244,8 @@ pub async fn find_icons(query: String, from: usize) -> FoundIconsDto {
 
 /// `error` as the page gets it, with the button it is of.
 fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto {
-    let (button, step) = match error {
-        EditError::NoName(id) | EditError::NoAction(id) => (Some(id.clone()), None),
+    let At { button, face, step } = match error {
+        EditError::NoName(id) | EditError::NoAction(id) => At::button(id),
         EditError::Template(error) => place_of(error),
         EditError::DoesNotFit(_)
         | EditError::OriginalGone
@@ -1247,7 +1258,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::NoWayOut(_)
         | EditError::EmptyPage(_)
         | EditError::NeedsFolder(_)
-        | EditError::System(_) => (None, None),
+        | EditError::System(_) => At::default(),
     };
     let ReasonDto { message, original } = language.reason(&Failure::Edit { name, error });
     ProblemDto {
@@ -1271,22 +1282,60 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         message,
         original,
         button,
+        face,
         gesture: None,
         step,
     }
 }
 
-/// The button, and its step, `error` is of.
-fn place_of(error: &TemplateError) -> (Option<String>, Option<usize>) {
+/// Where an error is: in a button, in its state `face`, counting from 0, and in
+/// the step `step` of its macro, counting from 1.
+#[derive(Default)]
+struct At {
+    button: Option<String>,
+    face: Option<usize>,
+    step: Option<usize>,
+}
+
+impl At {
+    fn button(id: &str) -> Self {
+        Self {
+            button: Some(id.to_string()),
+            ..Self::default()
+        }
+    }
+}
+
+/// Where `error` is.
+fn place_of(error: &TemplateError) -> At {
     match error {
-        TemplateError::InStep { id, step, .. } => (Some(id.clone()), Some(*step)),
-        TemplateError::InStyle { id, .. } => (Some(id.clone()), None),
-        TemplateError::InLanguage { error, .. } => place_of(error),
-        TemplateError::Invalid(invalid) => match &invalid.at {
-            Location::Component(id) => (Some(id.as_str().to_string()), None),
-            _ => (None, None),
+        TemplateError::InStep { id, step, .. } => At {
+            step: Some(*step),
+            ..At::button(id)
         },
-        _ => (None, None),
+        TemplateError::InStyle { id, .. } => At::button(id),
+        TemplateError::InLanguage { error, .. } => place_of(error),
+        TemplateError::InState { state, error } => At {
+            face: state.checked_sub(1),
+            ..place_of(error)
+        },
+        TemplateError::Invalid(invalid) => match &invalid.at {
+            Location::Component(id) => At {
+                face: face_of(&invalid.code),
+                ..At::button(id.as_str())
+            },
+            _ => At::default(),
+        },
+        _ => At::default(),
+    }
+}
+
+/// The state of its button `code` is of, counting from 0.
+fn face_of(code: &InvalidCode) -> Option<usize> {
+    match code {
+        InvalidCode::InState { state, .. } => state.checked_sub(1),
+        InvalidCode::InLanguage { code, .. } => face_of(code),
+        _ => None,
     }
 }
 
@@ -1900,6 +1949,7 @@ mod tests {
     use crate::tray::{templates_menu_for, MenuLine};
 
     const TEMPLATE: &str = include_str!("../tests/fixtures/templates/editor.yaml");
+    const STATES: &str = include_str!("../tests/fixtures/templates/editor-states.yaml");
 
     type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
 
@@ -2048,6 +2098,7 @@ mod tests {
             EditFace {
                 value: "on".into(),
                 label: Some("On".into()),
+                label_language: LanguageTag::parse("es").ok(),
                 tap: key("l"),
                 look: Look {
                     icon: Some(Picture::New(7)),
@@ -2058,6 +2109,7 @@ mod tests {
             EditFace {
                 value: "above 80".into(),
                 label: None,
+                label_language: None,
                 tap: None,
                 look: Look::default(),
             },
@@ -2278,6 +2330,170 @@ mod tests {
             problem(|draft| button(draft, "wolf").tap = None),
             ("no-action", of("wolf"), None)
         );
+    }
+
+    /// The states of a button are in the draft from 0, and what is wrong counts them from 1.
+    #[test]
+    fn a_problem_in_a_state_says_which() {
+        let bench = Bench::new("problem-state", STATES);
+        let (_, opened) = bench.open();
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let problem = |change: &dyn Fn(&mut EditTemplate)| {
+            let mut draft = opened.template.clone();
+            change(&mut draft);
+            let error = check(&opened, &draft, &situation).unwrap_err();
+            let problem = problem_of(&error, "mine", UiLanguage::English);
+            (problem.reason, problem.button, problem.face)
+        };
+        let of = |id: &str| Some(id.to_string());
+        for (id, face) in [("light", 0), ("door", 0), ("door", 1), ("heat", 0)] {
+            let too_slow = |draft: &mut EditTemplate| {
+                button(draft, id).faces[face].tap = Some(too_slow());
+            };
+            assert_eq!(problem(&too_slow), ("template", of(id), Some(face)));
+        }
+        // A panel action, which the page does not offer but a paste could bring.
+        let goes = |draft: &mut EditTemplate| {
+            button(draft, "door").faces[1].tap = Some(EditAction::App("app.toggle_lock".into()));
+        };
+        assert_eq!(problem(&goes).1, of("door"));
+        // What is wrong with the button itself is of none of them.
+        let in_the_button = |draft: &mut EditTemplate| {
+            button(draft, "door").tap = Some(too_slow());
+        };
+        assert_eq!(problem(&in_the_button), ("template", of("door"), None));
+        let nameless = |draft: &mut EditTemplate| button(draft, "door").label = " ".into();
+        assert_eq!(problem(&nameless), ("no-name", of("door"), None));
+
+        // In another language too, whichever of the two says it first.
+        let slow = || InvalidCode::SequenceTooSlow {
+            ms: 3870,
+            max: 3000,
+        };
+        let state = |code| InvalidCode::InState {
+            state: 2,
+            code: Box::new(code),
+        };
+        let language = |code| InvalidCode::InLanguage {
+            language: "es".into(),
+            code: Box::new(code),
+        };
+        for (code, face) in [
+            (state(slow()), Some(1)),
+            (language(state(slow())), Some(1)),
+            (state(language(slow())), Some(1)),
+            (language(slow()), None),
+        ] {
+            let invalid = plinth_domain::TemplateInvalid {
+                at: Location::Component(ComponentId::new("door")),
+                code,
+            };
+            let plain = TemplateError::from(invalid);
+            for error in [plain.clone(), plain.in_language("es")] {
+                let problem = problem_of(
+                    &EditError::Template(error.clone()),
+                    "mine",
+                    UiLanguage::English,
+                );
+                assert_eq!(
+                    (problem.button, problem.face),
+                    (of("door"), face),
+                    "{error:?}"
+                );
+            }
+        }
+    }
+
+    /// The step alone does not say which macro of the button it is of.
+    #[test]
+    fn a_step_written_badly_in_a_state_says_which() {
+        let bench = Bench::new("problem-state-step", STATES);
+        let (_, opened) = bench.open();
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let steps = |keys: &str| {
+            let step = |keys: &str| EditStep::Keys {
+                keys: vec![keys.into()],
+                hold_ms: None,
+            };
+            Some(EditAction::Steps(vec![step("m"), step(keys)]))
+        };
+        let problem = |change: &dyn Fn(&mut EditButton)| {
+            let mut draft = opened.template.clone();
+            change(button(&mut draft, "door"));
+            let error = check(&opened, &draft, &situation).unwrap_err();
+            let problem = problem_of(&error, "mine", UiLanguage::Spanish);
+            assert_eq!(problem.button.as_deref(), Some("door"));
+            assert_eq!(problem.step, Some(2));
+            (problem.face, problem.message)
+        };
+        for face in [0, 1] {
+            let (said, message) = problem(&|door| door.faces[face].tap = steps("nokey"));
+            assert_eq!(said, Some(face));
+            assert!(
+                message.contains(&format!("(estado {})", face + 1)),
+                "{message}"
+            );
+        }
+        let (said, message) = problem(&|door| door.tap = steps("nokey"));
+        assert_eq!(said, None);
+        assert!(!message.contains("estado"), "{message}");
+    }
+
+    /// The page keeps in which language it was: it may be written again.
+    #[test]
+    fn a_name_of_a_state_taken_away_in_its_language_is_saved() {
+        let yaml = STATES.replace(
+            r#"label: "Closed""#,
+            r#"label: { en: "Closed", es: "Cerrada" }"#,
+        );
+        assert_ne!(yaml, STATES);
+        let bench = Bench::new("state-nameless", &yaml);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        let shut = &mut button(&mut draft, "door").faces[1];
+        assert!(shut.label_language.is_some());
+        shut.label = None;
+        let checked = bench.save(&opened, &draft).unwrap();
+        let written = said(&checked.package.yaml);
+        let state = &written["pages"][0]["components"][1]["show"]["states"][1];
+        assert_eq!(*state, serde_json::json!({ "value": "off", "keys": "c" }));
+    }
+
+    /// It has one only in Spanish: who reads in another language gives it the one of the rest.
+    #[test]
+    fn a_state_with_a_name_only_in_another_language_can_have_one() {
+        let yaml = STATES.replace(
+            r#"{ when: { below: 10 }, label: "Idle" }"#,
+            r#"{ when: { below: 10 }, languages: { es: { label: "Libre" } } }"#,
+        );
+        assert_ne!(yaml, STATES);
+        let bench = Bench::new("state-named-apart", &yaml);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        let idle = &mut button(&mut draft, "load").faces[1];
+        assert_eq!(idle.label, None);
+        idle.label = Some("Idle".into());
+        let checked = bench.save(&opened, &draft).unwrap();
+        let written = said(&checked.package.yaml);
+        let state = &written["pages"][0]["components"][2]["show"]["states"][1];
+        assert_eq!(state["label"], "Idle");
+        assert_eq!(state["languages"]["es"]["label"], "Libre");
+    }
+
+    /// A macro that takes longer than a press may.
+    fn too_slow() -> EditAction {
+        EditAction::Steps(vec![
+            EditStep::Keys {
+                keys: vec!["m".into()],
+                hold_ms: None,
+            },
+            EditStep::Wait(2000),
+            EditStep::Wait(1100),
+            EditStep::Keys {
+                keys: vec!["n".into()],
+                hold_ms: None,
+            },
+        ])
     }
 
     #[test]
@@ -3081,12 +3297,14 @@ mod tests {
             EditFace {
                 value: "on".into(),
                 label: Some("Stop".into()),
+                label_language: None,
                 tap: key("f13"),
                 look: Look::default(),
             },
             EditFace {
                 value: "off".into(),
                 label: Some("Go".into()),
+                label_language: None,
                 tap: None,
                 look: Look::default(),
             },
@@ -3935,6 +4153,127 @@ sidebar:
         assert_eq!(judge(&bench, &opened, &opened.template, false), Ok(()));
     }
 
+    /// Neither is anything of a state: which there are, when each one shows and in which language it
+    /// is called are not changed here, and saying nothing would lose them.
+    #[test]
+    fn a_state_that_would_be_lost_is_not_written() {
+        type Case<'a> = (&'a str, &'a dyn Fn(&mut Vec<EditFace>));
+        let bench = Bench::new("state-lost", STATES);
+        let (_, opened) = bench.open();
+        let cases: [Case<'_>; 5] = [
+            ("one less", &|faces| {
+                faces.pop();
+            }),
+            ("one more", &|faces| faces.push(faces[0].clone())),
+            ("another order", &|faces| faces.reverse()),
+            ("another value", &|faces| faces[0].value = "above 80".into()),
+            ("another language of its name", &|faces| {
+                faces[0].label_language = LanguageTag::parse("es").ok();
+            }),
+        ];
+        for (what, change) in cases {
+            for other in [false, true] {
+                let mut draft = opened.template.clone();
+                // Alike but for what is looked at here: their names and their keys have a change of their own.
+                let door = button(&mut draft, "door");
+                change(&mut door.faces);
+                if other {
+                    button(&mut draft, "light").tap = key("t");
+                }
+                let why = judge(&bench, &opened, &draft, false);
+                assert_eq!(why, Err(EditError::NotWhatWasAsked), "{what}");
+            }
+        }
+        // And what can be written is not taken for lost.
+        let mut draft = opened.template.clone();
+        let open = &mut button(&mut draft, "door").faces[0];
+        open.label = Some("Ajar".into());
+        open.tap = key("a");
+        open.look.tone = None;
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
+    }
+
+    #[test]
+    fn a_state_is_saved_undone_and_done_again() {
+        let bench = Bench::showing("state-undo", Some("mine.yaml"), None, &[]);
+        std::fs::write(bench.root.join("user/mine.yaml"), STATES).unwrap();
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let changed = of(&first, |draft| {
+            let lit = &mut button(draft, "light").faces[0];
+            lit.tap = Some(EditAction::Steps(vec![
+                EditStep::Wait(20),
+                EditStep::Keys {
+                    keys: vec!["shift+m".into()],
+                    hold_ms: Some(80),
+                },
+            ]));
+            lit.label = None;
+            let shut = &mut button(draft, "door").faces[1];
+            shut.tap = None;
+            shut.look.icon = Some(Picture::Named("lucide:lock".into()));
+            // One that only shows has a name and a look in each, and no keys.
+            button(draft, "load").faces[0].label = Some("Hot".into());
+        });
+        desk.save(&changed).unwrap();
+        let after = desk.text();
+        let now = said(&after);
+        let states = |n: usize| now["pages"][0]["components"][n]["show"]["states"].clone();
+        assert_eq!(
+            states(0)[0],
+            serde_json::json!({
+                "value": "on", "icon": "lucide:lightbulb", "tone": "danger",
+                "steps": [{ "wait_ms": 20 }, { "keys": "shift+m", "hold_ms": 80 }],
+            })
+        );
+        assert_eq!(
+            states(1)[1],
+            serde_json::json!({ "value": "off", "label": "Closed", "icon": "lucide:lock" })
+        );
+        assert_eq!(states(2)[0]["label"], "Hot");
+        assert!(after.contains("# The lamp of the hut."), "{after}");
+        assert_eq!(desk.moment().1, changed.1, "it is opened as it was left");
+        for _ in 0..2 {
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), STATES);
+            desk.save(&changed).unwrap();
+            assert_eq!(desk.text(), after);
+        }
+    }
+
+    /// What the button does goes on to its states but for what they have.
+    #[test]
+    fn what_the_button_does_is_what_its_states_do_but_for_their_own() {
+        let bench = Bench::new("state-follows", STATES);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        for id in ["door", "light"] {
+            let one = button(&mut draft, id);
+            one.tap = key("t");
+            one.look.icon = Some(Picture::Named("lucide:lamp".into()));
+        }
+        let checked = bench.save(&opened, &draft).unwrap();
+        let loaded = load(&checked.package).unwrap();
+        let sends = |id: &str, face: usize| {
+            let button = loaded.find_component(&ComponentId::new(id)).unwrap();
+            let shown = button.with_face(face);
+            let Some(Action::Keys(keys)) = shown.action.clone() else {
+                panic!("`{id}` sends no keys")
+            };
+            (keys.steps().to_vec(), shown.visual.icon)
+        };
+        let chord = |key: &str| vec![plinth_infra::key_names::parse_chord(key).unwrap()];
+        let own = |id: &str| {
+            let button = loaded.find_component(&ComponentId::new(id)).unwrap();
+            button.visual.icon
+        };
+        assert_eq!(sends("door", 0), (chord("t"), own("door")));
+        assert_eq!(sends("door", 1), (chord("c"), own("door")));
+        let (keys, icon) = sends("light", 0);
+        assert_eq!(keys, chord("f14"));
+        assert_ne!(icon, own("light"));
+    }
+
     /// The page has to know of the second text: the button that quits cannot have it.
     #[test]
     fn a_button_with_a_second_text_cannot_quit() {
@@ -4546,6 +4885,84 @@ sidebar:
         assert!(kept_quiet > 0, "every button showed everything");
     }
 
+    /// The card of a button tells what reads badly of the state that is chosen. All of it together is what
+    /// the settings say of the button, but for what it does not show.
+    #[test]
+    fn the_card_says_of_each_state_what_the_settings_say_of_it() {
+        let bench = Bench::new("looks-each-state", STATES);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        // Each one with something of its own that falls short, and `light` lit with nothing.
+        let grey = |look: &mut Look, token: &str, hex: &str| {
+            look.style.insert(token.into(), hex.into());
+        };
+        grey(&mut button(&mut draft, "light").look, BORDER, "#11121a");
+        let lit = &mut button(&mut draft, "light").faces[0].look;
+        grey(lit, BORDER, "#ffffff");
+        let door = button(&mut draft, "door");
+        grey(&mut door.faces[0].look, TEXT, "#30323c");
+        grey(&mut door.faces[1].look, REST, "#e6e8f0");
+        door.faces[1].look.image = Some(Picture::Named("lucide:door-open".into()));
+        let load_ = button(&mut draft, "load");
+        grey(&mut load_.faces[1].look, BORDER, "#11121a");
+        // An image of Plinth is none a template can have: only the card is asked of it.
+        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let over_an_image = &look(&looks, "door", Some(1)).failures;
+        assert_eq!(over_an_image, &[], "nothing can be measured over it");
+        button(&mut draft, "door").faces[1].look.image = None;
+
+        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let pairs = |id: &str, face| -> Vec<String> {
+            let failures = look(&looks, id, face).failures.iter();
+            failures.map(|one| one.foreground.clone()).collect()
+        };
+        assert_eq!(pairs("light", None), [BORDER]);
+        assert_eq!(pairs("light", Some(0)), Vec::<String>::new());
+        assert_eq!(pairs("door", None), Vec::<String>::new());
+        assert!(pairs("door", Some(0)).contains(&TEXT.to_string()));
+        assert!(pairs("door", Some(1)).contains(&TEXT.to_string()));
+        assert_eq!(pairs("load", Some(0)), Vec::<String>::new());
+        assert_eq!(pairs("load", Some(1)), [BORDER]);
+
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let checked = check(&opened, &draft, &situation).unwrap();
+        let in_settings = contrast_failures(&load(&checked.package).unwrap());
+        let mut told = 0;
+        for one in &draft.buttons {
+            let of_it: Vec<ContrastFailureDto> = in_settings
+                .iter()
+                .filter(|f| f.component.as_ref().is_some_and(|id| id.as_str() == one.id))
+                .map(|f| ContrastFailureDto {
+                    component: None,
+                    ..f.into()
+                })
+                .collect();
+            let faces = std::iter::once(None).chain((0..one.faces.len()).map(Some));
+            let mut said = Vec::new();
+            for face in faces {
+                for failure in &look(&looks, &one.id, face).failures {
+                    assert!(of_it.contains(failure), "{}, {face:?}: {failure:?}", one.id);
+                    said.push(failure.clone());
+                }
+            }
+            // None of these has a second text; and an icon, only `light`.
+            let is_shown = |failure: &&ContrastFailureDto| {
+                let token = &failure.foreground;
+                !token.starts_with("color.button.secondary.")
+                    && (one.id == "light" || !token.starts_with("color.button.icon."))
+            };
+            for failure in of_it.iter().filter(is_shown) {
+                assert!(
+                    said.contains(failure),
+                    "{}: {failure:?} is not said",
+                    one.id
+                );
+                told += 1;
+            }
+        }
+        assert!(told >= 5, "only {told}");
+    }
+
     #[test]
     fn the_tone_the_colours_and_the_name_hidden_are_saved_and_undone() {
         let bench = dressed("look-colours", "user");
@@ -5080,6 +5497,52 @@ sidebar:
         assert_eq!(files_in(&bench.root.join("user/mine")).len(), 3);
     }
 
+    /// The image of a state is like that of a button: the file becomes a folder with it, and it can be undone.
+    #[test]
+    fn a_picture_of_a_state_is_saved_and_undone() {
+        let bench = alone("state-picture", &[]);
+        std::fs::write(bench.root.join("user/mine.yaml"), STATES).unwrap();
+        let (dto, opened) = bench.open_shown();
+        let first = dto.revision;
+        let mut draft = opened.template.clone();
+        button(&mut draft, "door").faces[1].look.image = Some(Picture::New(7));
+        button(&mut draft, "light").faces[0].look.icon = Some(Picture::New(7));
+        let pictures = chosen(7, fire());
+        let why = bench.save_pictured(&opened, &draft, &pictures, None);
+        assert_eq!(why.err(), Some(EditError::NeedsFolder("mine".into())));
+        assert_eq!(bench.file(), STATES);
+
+        let saved = bench.save_pictured(&opened, &draft, &pictures, Some("mine"));
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        assert_eq!(saved.pictures, BTreeMap::from([(7, FIRE.to_string())]));
+        assert_eq!(bench.mine(), ["mine/"]);
+        let yaml = bench.folders.read("mine/").unwrap().yaml;
+        let states = |n: usize| said(&yaml)["pages"][0]["components"][n]["show"]["states"].clone();
+        assert_eq!(states(1)[1]["image"], FIRE);
+        assert_eq!(states(1)[0].get("image"), None);
+        assert_eq!(states(0)[0]["icon"], FIRE);
+        let number = keep_saved(&bench.all, first, &opened, saved.checked, &saved.key);
+        assert!(bench.open_shown().0.images.contains_key(FIRE));
+
+        // Undone it is as it was, in its folder; and done again it has the file.
+        let undone = bench.all.get(Some("mine/"), number, first).unwrap();
+        let saved = bench.save_pictured(&undone, &opened.template, &BTreeMap::new(), None);
+        let saved = saved.unwrap();
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, STATES);
+        let number = keep_saved(&bench.all, number, &undone, saved.checked, &saved.key);
+        let again = bench.all.get(Some("mine/"), number, first).unwrap();
+        let file = Some(Picture::File(FIRE.into()));
+        button(&mut draft, "door").faces[1]
+            .look
+            .image
+            .clone_from(&file);
+        button(&mut draft, "light").faces[0].look.icon = file;
+        let saved = bench.save_pictured(&again, &draft, &BTreeMap::new(), None);
+        assert_eq!(saved.unwrap().key, "mine/");
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, yaml);
+    }
+
     /// Being on the panel for a game does not make it what the user chose.
     #[test]
     fn a_folder_does_not_change_what_was_chosen() {
@@ -5300,5 +5763,132 @@ sidebar:
         assert_eq!(bench.mine(), ["mine 2/", "mine.yaml"]);
         assert_eq!(bench.file(), TEMPLATE);
         is_pictured(&bench.folders.read("mine 2/").unwrap().yaml);
+    }
+
+    // --- What the page asks of a state, and what it is answered ---
+
+    /// A draft of [`STATES`] as the page makes it, with what the three commands it is sent to say of it.
+    fn asked_of_states(opened: &Opened, bench: &Bench) -> serde_json::Value {
+        type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
+        let step = |keys: &str| EditStep::Keys {
+            keys: vec![keys.into()],
+            hold_ms: None,
+        };
+        let cases: [Case<'_>; 9] = [
+            ("as it is", &|_| {}),
+            ("another key when it is on", &|draft| {
+                button(draft, "light").faces[0].tap = key("shift+l");
+            }),
+            ("the keys and the name of the button again", &|draft| {
+                let lit = &mut button(draft, "light").faces[0];
+                (lit.tap, lit.label) = (None, None);
+            }),
+            ("a macro and a name when it is off", &|draft| {
+                let shut = &mut button(draft, "door").faces[1];
+                shut.tap = Some(EditAction::Steps(vec![
+                    step("c"),
+                    EditStep::Wait(50),
+                    step("k"),
+                ]));
+                shut.label = Some("Locked".into());
+            }),
+            ("another look over that of the button", &|draft| {
+                let look = &mut button(draft, "light").faces[0].look;
+                look.tone = Some("warning".into());
+                look.icon = None;
+                // The icon follows the text, over the one of the button.
+                look.style = BTreeMap::from([(TEXT.into(), "#101010".into())]);
+            }),
+            ("a text that reads badly in a state", &|draft| {
+                let look = &mut button(draft, "door").faces[0].look;
+                look.style = BTreeMap::from([(TEXT.into(), "#30323c".into())]);
+            }),
+            ("a picture of its own", &|draft| {
+                button(draft, "door").faces[0].look.image = Some(Picture::New(7));
+            }),
+            ("past a limit", &|draft| {
+                let hot = &mut button(draft, "load").faces[0];
+                hot.label = Some("Hot".into());
+                hot.look.icon = Some(Picture::Named("lucide:flame".into()));
+            }),
+            ("a macro that takes too long", &|draft| {
+                button(draft, "door").faces[1].tap = Some(too_slow());
+            }),
+        ];
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let all: Vec<serde_json::Value> = cases
+            .into_iter()
+            .map(|(name, change)| {
+                let mut draft = opened.template.clone();
+                change(&mut draft);
+                let sent = serde_json::to_value(EditTemplateDto::from(draft)).unwrap();
+                // What comes is read as the commands read it.
+                let read: EditTemplateDto = serde_json::from_value(sent.clone()).unwrap();
+                let draft = EditTemplate::from(read);
+                let checked = check_with(opened, &draft, &situation, &chosen(7, fire()));
+                let (written, pictures, problem) = match &checked {
+                    Ok(checked) => (
+                        Some(said(&checked.package.yaml)),
+                        checked.pictures.clone(),
+                        None,
+                    ),
+                    Err(why) => {
+                        let problem = problem_of(why, "mine", UiLanguage::English);
+                        (None, BTreeMap::new(), Some(problem))
+                    }
+                };
+                let mut looks = looks_of(&opened.theme, &draft).unwrap();
+                // As much as any computer agrees on.
+                for failure in looks.buttons.iter_mut().flat_map(|one| &mut one.failures) {
+                    failure.ratio = (failure.ratio * 100.0).round() / 100.0;
+                }
+                serde_json::json!({
+                    "name": name,
+                    "draft": sent,
+                    "looks": looks,
+                    "problem": problem,
+                    // Only the buttons: the rest is as in the file.
+                    "written": written.map(|all| all["pages"][0]["components"].clone()),
+                    "pictures": pictures,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "opened": EditTemplateDto::from(opened.template.clone()),
+            "asked": all,
+        })
+    }
+
+    /// `ui/src/editorStates.test.ts` makes each draft as the window does, and the fake backend of the page
+    /// answers the same to it.
+    #[test]
+    fn what_the_page_asks_of_a_state_is_answered_as_it_reads_it() {
+        let bench = Bench::new("asked-of-states", STATES);
+        let (_, opened) = bench.open();
+        let answered = asked_of_states(&opened, &bench);
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ui/src/testing/fixtures/editor-states.json"
+        );
+        if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
+            // A line for each draft.
+            let asked = answered["asked"].as_array().unwrap().iter();
+            let asked: Vec<String> = asked.map(|one| format!("    {one}")).collect();
+            let text = format!(
+                "{{\n  \"opened\": {},\n  \"asked\": [\n{}\n  ]\n}}\n",
+                answered["opened"],
+                asked.join(",\n")
+            );
+            std::fs::write(path, text).unwrap();
+        }
+        let shared: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let all = |of: &serde_json::Value| of["asked"].as_array().unwrap().clone();
+        for (is, was) in all(&answered).iter().zip(all(&shared)) {
+            for (what, value) in was.as_object().unwrap() {
+                assert_eq!(&is[what], value, "{}: {what}", was["name"]);
+            }
+        }
+        assert_eq!(answered, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
     }
 }

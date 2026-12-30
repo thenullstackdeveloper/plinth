@@ -267,8 +267,15 @@ or moves the panel.
   its own: change either, or take the first one away. With no gap, it says so.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
-- A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in
-  the file, and so is an action this window does not know: it stays as it is.
+- **A button of two states,** or one that changes past a limit, has its **states** over the tabs: `Off` and `On`, or
+  `Normal` and each limit. Choose one, and the small page shows the button so. In a state you change its name, its keys
+  or its macro, and its icon, image, tone and colours.
+- **What a state does not have of its own is the button's.** So what you change in `Off` or in `Normal` changes the
+  others too, but for what they have of their own. An empty name, **Back to the button’s** or taking the icon away go
+  back to what the button has.
+- The long press, the double tap, the size and whether the name is seen are the same in every state, and a state only
+  sends keys. Which states there are, and their limits, are changed by hand, in the file.
+- An action this window does not know stays as it is, and is changed by hand too.
 - **Add a button** puts a new one in the first gap, and so does pressing a gap, which has a `+`; the sidebar has
   one while another button fits. It has only a text: give it a **Name** and something to do, and until then it is
   not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its

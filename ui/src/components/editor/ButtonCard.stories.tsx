@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, mocked } from "storybook/test";
+import { expect, fn, mocked, within } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import type { EditAction, EditButton } from "../../adapters/panelApi";
@@ -108,11 +108,15 @@ export const TwoStates: Story = {
     button: {
       ...MAP,
       shows: true,
-      faces: [{ value: "on", label: "Unmute", tap: { kind: "keys", keys: ["f14"] }, look: NO_LOOK }],
+      faces: [{ value: "on", label: "Unmute", labelLanguage: null, tap: { kind: "keys", keys: ["f14"] }, look: NO_LOOK }],
     },
   },
+  // What each state sent was in a list, only to be read. Now a state is chosen, and the card is of that one.
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("listitem")).toHaveTextContent("on: Unmute — F14");
+    await expect(canvas.queryByRole("listitem")).toBeNull();
+    const states = within(canvas.getByRole("group", { name: "State" })).getAllByRole("button");
+    await expect(states.map((one) => one.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    await expect(canvas.getByRole("button", { name: /^Press (a new|the) key/ })).toHaveTextContent("M");
   },
 };
 

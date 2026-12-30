@@ -183,6 +183,7 @@ fn rule_in(error: &TemplateError) -> Option<&TemplateInvalid> {
         Some(invalid)
     } else if let TemplateError::InLanguage { error, .. }
     | TemplateError::InStep { error, .. }
+    | TemplateError::InState { error, .. }
     | TemplateError::InStyle { error, .. } = error
     {
         rule_in(error)

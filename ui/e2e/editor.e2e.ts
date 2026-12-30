@@ -1,15 +1,15 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import type { Look as ButtonLook, ContrastFailure, EditAction, EditButton, Editor } from "../src/adapters/panelApi";
+import type { Look as ButtonLook, ContrastFailure, EditAction, EditButton, Editor, EditTemplate, LooksDto } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
 import type { UiLanguage } from "../src/texts/languages";
+import statesFixture from "../src/testing/fixtures/editor-states.json" with { type: "json" };
 import rustSays from "../src/testing/fixtures/editor-says.json" with { type: "json" };
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import neon from "../src/testing/fixtures/themes/neon.json" with { type: "json" };
 import { asRead } from "../src/testing/saying";
 import { drawnWrong } from "./drawnWrong";
-import { lookRoom, putLookRoom } from "./lookRoom";
 import {
   calls,
   DEFAULT_EDITOR,
@@ -704,6 +704,7 @@ const BAD_KEY = {
   original: null,
   reason: "bad-keys",
   button: "map",
+  face: null,
   gesture: "tap" as const,
   step: null,
 };
@@ -1948,25 +1949,50 @@ test("a button that shows something only sends keys with its tap", async ({ page
   });
 });
 
-test("a_button_of_two_states_shows_what_it_sends", async ({ page }) => {
-  const faces: EditButton["faces"] = [
-    { value: "on", label: "Mute", tap: { kind: "keys", keys: ["f13"] }, look: NO_LOOK },
-    { value: "off", label: null, tap: null, look: NO_LOOK },
-  ];
-  await openButtons(page, withButton("build", { shows: true, faces, tap: { kind: "keys", keys: ["f14"] } }));
-  await onPanel(page, "Build").click();
-  const states = card(page, "Build").getByRole("list", { name: "What it sends in each state", exact: true });
-  // The second says nothing of its own: it sends what the tap does.
-  await expect(states.getByRole("listitem")).toHaveText(["on: Mute — F13", /^off\b.*\bF14$/]);
-  await expect(states.locator("button, input, select, textarea, [tabindex]"), "it is only read").toHaveCount(0);
+/** A state of a button, with `its` as what it has of its own. */
+const face = (value: string, its: Partial<EditButton["faces"][number]> = {}): EditButton["faces"][number] => ({
+  value,
+  label: null,
+  labelLanguage: null,
+  tap: null,
+  look: NO_LOOK,
+  ...its,
+});
+const oneKey = (key: string): EditAction => ({ kind: "keys", keys: [key] });
 
-  await goToGesture(page, "Build", "Long press");
+/** The states of the button in the card, over its tabs, and the one called `name`. */
+const states = (page: Page): Locator => anyCard(page).getByRole("group", { name: "State", exact: true }).getByRole("button");
+const stateCalled = (page: Page, name: string): Locator => states(page).filter({ hasText: new RegExp(`^${name}$`, "i") });
+async function chooseState(page: Page, name: string): Promise<void> {
+  await expect(stateCalled(page, name)).toBeVisible();
+  await stateCalled(page, name).click();
+  await expect(stateCalled(page, name)).toHaveAttribute("aria-pressed", "true");
+}
+/** The key in the card, whatever the button is called in the state chosen. */
+const keyInCard = (page: Page): Locator => anyCard(page).getByRole("button", { name: /^Press (a new key|the key…)/ });
+const partCalled = (page: Page, name: RegExp): Locator => anyCard(page).getByRole("tab", { name });
+
+// What each state sends was in a list under the card, only to be read. The list is gone: a state is chosen, and the
+// card has its key.
+test("a_button_of_two_states_shows_what_it_sends", async ({ page }) => {
+  const faces = [face("on", { label: "Mute", tap: oneKey("f13") }), face("off")];
+  await openButtons(page, withButton("build", { shows: true, faces, tap: oneKey("f14") }));
+  await small(page, "build").click();
+  await expect(page.getByRole("list", { name: "What it sends in each state", exact: true })).toHaveCount(0);
+  await chooseState(page, "On");
+  await expect(keyInCard(page)).toHaveText("F13");
+  await expect(anyCard(page).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Mute");
+  // The second says nothing of its own: it sends what the tap does.
+  await chooseState(page, "Off");
+  await expect(keyInCard(page)).toHaveText("F14");
+
+  await chooseState(page, "In both");
+  await partCalled(page, /^Long press/).click();
   await kindOf(page, "Build", "Key").click();
-  await keyOf(page, "Build").click();
+  await keyInCard(page).click();
   await page.keyboard.press("n");
-  await goToGesture(page, "Build", "Double tap");
+  await partCalled(page, /^Double tap/).click();
   await kindOf(page, "Build", "Go to…").click();
-  await expect(states.getByRole("listitem")).toHaveCount(2);
   expect(await savedButton(page, "Build")).toMatchObject({
     tap: { kind: "keys", keys: ["f14"] },
     longPress: { kind: "keys", keys: ["n"] },
@@ -1974,8 +2000,8 @@ test("a_button_of_two_states_shows_what_it_sends", async ({ page }) => {
     faces,
   });
 
-  await onPanel(page, "Map").click();
-  await expect(card(page, "Map").getByRole("list", { name: "What it sends in each state", exact: true })).toHaveCount(0);
+  await small(page, "map").click();
+  await expect(states(page)).toHaveCount(0);
 });
 
 test("an action Plinth does not know is read and stays, until another takes its place", async ({ page }) => {
@@ -2880,6 +2906,7 @@ const problemOf = (reason: string, message: string) => ({
   message,
   original: null,
   button: null,
+  face: null,
   gesture: null,
   step: null,
 });
@@ -4842,10 +4869,15 @@ const HELD_KEY = withButton("map", {
   doubleTap: { kind: "app", action: "app.open_folder:raid" },
 });
 
-/** Changes the name of a button, so that there is something to save. */
-async function writeAName(page: Page): Promise<void> {
+/** Changes the name of a button. */
+async function fillAName(page: Page): Promise<void> {
   await small(page, "map").click();
   await page.locator(".editor__name").fill("Chart");
+}
+
+/** Changes the name of a button, so that there is something to save. */
+async function writeAName(page: Page): Promise<void> {
+  await fillAName(page);
   await expect(page.locator(".editor__save")).toBeEnabled();
 }
 
@@ -4928,6 +4960,35 @@ const svgOf = (colour: string): string =>
 const OWN_FIRE: FakePick = { name: "fire.svg", uri: svgOf("#c03010"), width: 8, height: 8 };
 const WATER: FakePick = { name: "water.svg", uri: svgOf("#1030c0"), width: 8, height: 8 };
 const LARGE: FakePick = { name: "photo.jpg", uri: svgOf("#10c030"), width: 1024, height: 683, was: [3000, 2000] };
+
+/** What a state has of its own, all of it. */
+const WORN: Partial<EditButton["faces"][number]> = {
+  look: {
+    ...NO_LOOK,
+    icon: { kind: "named", name: "lucide:hammer" },
+    tone: "warning",
+    style: { "color.button.border": "#ff000080" },
+  },
+};
+/** As many limits as a button can have. */
+const EIGHT_LIMITS = ["above 95", "above 90", "above 85", "above 80", "below 40", "below 30", "below 20", "below 10"].map((value) =>
+  face(value, WORN),
+);
+/** Sixteen steps that a state can have: it goes nowhere. */
+const IN_A_STATE: Steps = ON_A_LOOP.map((step) => (step.kind === "other" ? tapOne("volumeup") : step));
+
+/** What chooses a state, over the tabs, whatever the language: a button for each, or a list. */
+const OVER_THE_TABS = ":not(.editor-gestures__panel *)";
+const stateButtons = (page: Page): Locator => page.locator(`.editor-card button[aria-pressed]${OVER_THE_TABS}`);
+const stateList = (page: Page): Locator => page.locator(`.editor-card select${OVER_THE_TABS}`);
+async function chooseNth(page: Page, at: number): Promise<void> {
+  await expect(stateButtons(page).or(stateList(page)).first()).toBeVisible();
+  if ((await stateList(page).count()) === 1) await stateList(page).selectOption({ index: at });
+  else {
+    await stateButtons(page).nth(at).click();
+    await expect(stateButtons(page).nth(at)).toHaveAttribute("aria-pressed", "true");
+  }
+}
 
 /** What there is to look at in the section of the buttons. */
 const LOOKS: Look[] = [
@@ -5031,16 +5092,64 @@ const LOOKS: Look[] = [
         changesEveryLanguage: true,
         shows: true,
         tap: { kind: "keys", keys: ["f11"] },
-        faces: [
-          { value: "on", label: "Exit full screen", tap: { kind: "keys", keys: ["ctrl+shift+f11"] }, look: NO_LOOK },
-          { value: "off", label: null, tap: null, look: NO_LOOK },
-        ],
+        faces: [face("on", { label: "Exit full screen", tap: oneKey("ctrl+shift+f11") }), face("off")],
       }),
     reach: async (page) => {
       await small(page, "build").click();
-      await expect(page.locator(".editor-card__faces li")).toHaveCount(2);
+      // Two, and both at once.
+      await expect(stateButtons(page)).toHaveCount(3);
     },
   },
+  {
+    name: "what one of two states sends, a macro of sixteen steps",
+    options: () =>
+      withButton("build", {
+        shows: true,
+        tap: oneKey("f11"),
+        faces: [face("on", { label: "Exit full screen", tap: { kind: "steps", steps: IN_A_STATE } })],
+      }),
+    reach: async (page) => {
+      await small(page, "build").click();
+      await chooseNth(page, 1);
+      await expect(page.locator(".step-row")).toHaveCount(16);
+    },
+  },
+  {
+    name: "the long press of a state, which is that of all",
+    options: () => withButton("build", { shows: true, longPress: oneKey("n"), faces: [face("on")] }),
+    reach: async (page) => {
+      await small(page, "build").click();
+      await chooseNth(page, 1);
+      await gestureAt(page, 1).click({ force: true });
+      await expect(gestureAt(page, 1)).toHaveAttribute("aria-selected", "true");
+    },
+  },
+  ...(
+    [
+      ["two states, the button itself", [face("on", WORN)], 0],
+      ["two states, the one it writes", [face("on", WORN)], 1],
+      ["two states written, both at once", [face("on", WORN), face("off", WORN)], 0],
+      ["eight limits, within them", EIGHT_LIMITS, 0],
+      ["eight limits, past one", EIGHT_LIMITS, 1],
+    ] as [string, EditButton["faces"], number][]
+  ).flatMap(([which, faces, at]) =>
+    [
+      { what: "everything hard to read", its: {}, bad: [BAD.name, BAD.second, BAD.icon, BAD.border], lines: 4 },
+      { what: "an image, whose border is not seen", its: { image: FIRE }, bad: [BAD.border], lines: 2 },
+    ].flatMap(({ what, its, bad, lines }) =>
+      [false, true].map((isInAnother) => ({
+        name: `how a button of ${which}, looks, with ${what}${isInAnother ? " and its name in another language" : ""}`,
+        options: (tag: UiLanguage) =>
+          badlyDressed(its, bad, { shows: true, faces, ...(isInAnother && { labelLanguage: tag === "en" ? "es" : "en" }) }),
+        reach: async (page: Page) => {
+          await reachColours(page);
+          await chooseNth(page, at);
+          await expect(page.locator(".look-panel__image")).toBeVisible();
+          await expect(page.locator(".look-warnings__one")).toHaveCount(lines);
+        },
+      })),
+    ),
+  ),
   {
     name: "a button that shows something, with AltGr just pressed",
     options: (tag) =>
@@ -5156,8 +5265,9 @@ const LOOKS: Look[] = [
       editor: { problem: { ...BAD_KEY, reason: "original-gone", message: rustSays[tag].originalGone, button: null, gesture: null } },
     }),
     reach: async (page) => {
-      await writeAName(page);
-      await expect(page.locator(".editor__foot")).toContainText("Plinth");
+      // It can be saved for a moment, until that is said: there may be nobody to see it.
+      await fillAName(page);
+      await expect(page.locator(".editor__foot [role=alert]")).toContainText("Plinth");
       await expect(page.locator(".editor__save")).toBeDisabled();
     },
   },
@@ -5362,7 +5472,7 @@ const isPainted = (page: Page): Promise<void> =>
 
 for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
   test(`nothing_is_cut_and_only_the_lists_scroll in ${tag}`, async ({ context }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     for (const { name, options, reach } of LOOKS) {
       await test.step(name, async () => {
         const page = await context.newPage();
@@ -6333,22 +6443,6 @@ test("a code that is none goes when it is left, and Esc gives the focus back", a
   await expect(undoButton(page), "nothing was changed").toBeDisabled();
 });
 
-/** All a look can have at once, before most of it is there: it goes away when the look itself is measured. */
-for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
-  test(`the_look_fits_in_every_language: ${tag}`, async ({ context }) => {
-    for (const of of ["states", "size"] as const) {
-      const page = await context.newPage();
-      await openButtonsIn(page, tag, {});
-      await small(page, "map").click();
-      await page.evaluate(putLookRoom, lookRoom(tag, of));
-      await expect(page.locator(".room__bad")).toHaveCount(4);
-      await isPainted(page);
-      expect.soft(await page.evaluate(drawnWrong), `${tag}, with its ${of}`).toEqual([]);
-      await page.close();
-    }
-  });
-}
-
 // --- Pictures of the user ---
 
 /** The row of the image of a button, as the one of its icon. */
@@ -6681,6 +6775,500 @@ test("the applications that stay with the file, or a file that stays, are said",
     await expect(alert).toContainText("Saved");
     for (const what of says) await expect(alert).toContainText(what);
     await page2.close();
+  }
+});
+
+// A list that cannot be read says none, and the file is there all the same.
+test("the file that stays is said also when nobody knows which applications have it", async ({ page }) => {
+  const reason = { message: "applications.json could not be read: access is denied.", original: null };
+  await openButtons(page, alone({ still: { applications: [], reason } }));
+  await putImage(page, "Raid");
+  await save(page).click();
+  await folderAnswer(page, "Save").click();
+  const alert = page.locator(".editor__foot [role=alert]");
+  await expect(alert).toContainText("access is denied");
+  await expect(alert).toContainText("The file it was is still there");
+  await expect(alert, "it names none").not.toContainText("These applications");
+});
+
+test("closing while the folder is asked says nothing of changes once they are saved", async ({ page }) => {
+  await openButtons(page, alone());
+  await putImage(page, "Raid");
+  await save(page).click();
+  await expect(folderQuestion(page)).toBeVisible();
+  await emitCloseAsked(page, { kind: "close" });
+  await isPainted(page);
+  await expect(question(page), "one question at a time").toHaveCount(0);
+  await folderAnswer(page, "Save").click();
+  await expect(folderQuestion(page)).toHaveCount(0);
+  await expect(foot(page)).toContainText("Saved");
+  await isPainted(page);
+  await expect(question(page), "there is nothing left to save").toHaveCount(0);
+  await expect(save(page)).toBeDisabled();
+
+  // With the changes still there, nothing closes over them.
+  const other = await page.context().newPage();
+  await openButtons(other, alone());
+  await putImage(other, "Raid");
+  await save(other).click();
+  await emitCloseAsked(other, { kind: "close" });
+  await folderAnswer(other, "Cancel").click();
+  await expect(folderQuestion(other)).toHaveCount(0);
+  await isPainted(other);
+  expect(await argsOf(other, "close_settings")).toEqual([]);
+  await expect(smallImage(other, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+});
+
+// --- The states of a button ---
+
+/** What is said, whatever its other words: what follows the button, and what is the same in every state. */
+const FOLLOWS = /what you change here/i;
+const SAME_IN_ALL = /the same in (both|every state|all)/i;
+const ONLY_KEYS = /a state only sends keys/i;
+const SENDS_NOTHING = /no tap.*states/i;
+/** What takes the keys of a state away, and what is in its look. */
+const backToKeys = (page: Page): Locator => anyCard(page).getByRole("tabpanel").getByRole("button", { name: /^Back to .*button/i });
+const nameInCard = (page: Page): Locator => anyCard(page).getByRole("textbox", { name: "Name", exact: true });
+const partOf = (page: Page, name: string): Locator => anyCard(page).getByRole("tabpanel").getByRole("group", { name, exact: true });
+/** In the rows of the icon and of the image, what takes it away is the last thing. */
+const takeAway = (page: Page, name: "Icon" | "Image"): Locator => partOf(page, name).getByRole("button").last();
+const toneCalled = (page: Page, name: string): Locator => partOf(page, "Tone").getByRole("button", { name, exact: true });
+/** The first one of the tones is none. */
+const noTone = (page: Page): Locator => partOf(page, "Tone").getByRole("button").first();
+const dotted = (page: Page): Locator => partOf(page, "Colours").locator("[data-changed]");
+const smallName = (page: Page, id: string): Locator => small(page, id).locator(".editor-panel__name");
+const faceNow = async (page: Page, id: string, at: number) => {
+  const last = (await argsOf(page, "look_edit")).at(-1) as { draft: EditTemplate } | undefined;
+  return last && find(last.draft, id)?.faces[at];
+};
+const savedFace = async (page: Page, id: string, at: number) => find(await savedTemplate(page), id)?.faces[at];
+const openLookOf = async (page: Page, id: string): Promise<void> => {
+  await small(page, id).click();
+  await partCalled(page, /^Look/).click();
+};
+const icon = (name: string) => ({ kind: "named", name }) as const;
+
+/** `build`, off as it is and on with `its` of its own. */
+const lamp = (its: Partial<EditButton["faces"][number]> = {}, more: Partial<EditButton> = {}): FakeOptions =>
+  withButton("build", { shows: true, faces: [face("on", its)], ...more });
+
+test("the_states_are_over_the_tabs", async ({ page }) => {
+  await openButtons(page, lamp({ tap: oneKey("f13") }));
+  await small(page, "map").click();
+  await expect(states(page), "a button without states has none to choose").toHaveCount(0);
+  await small(page, "build").click();
+  await expect(states(page)).toHaveText([/^off$/i, /^on$/i]);
+  await expect(stateCalled(page, "Off"), "it opens with what it is without the other").toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("list", { name: "What it sends in each state", exact: true })).toHaveCount(0);
+  const [name, state, tabs] = [
+    await boxOf(nameInCard(page)),
+    await boxOf(stateCalled(page, "On")),
+    await boxOf(anyCard(page).getByRole("tablist")),
+  ];
+  expect(state.y, "under the name").toBeGreaterThanOrEqual(name.y + name.height);
+  expect(state.y + state.height, "over the tabs").toBeLessThanOrEqual(tabs.y);
+
+  // It is of the card: it stays from a tab to another, and another button begins with its first one.
+  await chooseState(page, "On");
+  await partCalled(page, /^Look/).click();
+  await expect(stateCalled(page, "On")).toHaveAttribute("aria-pressed", "true");
+  await expect(undoButton(page), "choosing one changes nothing").toBeDisabled();
+  await small(page, "map").click();
+  await small(page, "build").click();
+  await expect(stateCalled(page, "Off")).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const [what, its, names] of [
+  ["only what it is when it is off", { faces: [face("off")] }, ["off", "on"]],
+  ["both", { faces: [face("on"), face("off")] }, ["in both", "off", "on"]],
+  ["one limit", { faces: [face("above 80")] }, ["normal", "above 80"]],
+  ["two limits", { faces: [face("above 80"), face("below 10")] }, ["normal", "above 80", "below 10"]],
+] as [string, Partial<EditButton>, string[]][]) {
+  test(`the states of a button that writes ${what}`, async ({ page }) => {
+    await openButtons(page, withButton("build", { shows: true, ...its }));
+    await small(page, "build").click();
+    await expect(states(page)).toHaveText(names.map((name) => new RegExp(`^${name}$`, "i")));
+    await expect(states(page).first()).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
+test("with more than three states they are in a list", async ({ page }) => {
+  const faces = EIGHT_LIMITS.map((one, at) => ({ ...one, tap: at === 7 ? oneKey("f8") : null }));
+  await openButtons(page, withButton("build", { shows: true, faces }));
+  await small(page, "build").click();
+  const list = anyCard(page).getByRole("combobox", { name: "State", exact: true });
+  await expect(list.locator("option")).toHaveText([/^normal$/i, ...faces.map(({ value }) => new RegExp(`^${value}$`, "i"))]);
+  await expect(list.locator("option:checked")).toHaveText(/^normal$/i);
+  await expect(states(page)).toHaveCount(0);
+  await expect(keyInCard(page)).toHaveText("B");
+  await list.selectOption({ index: 8 });
+  await expect(keyInCard(page)).toHaveText("F8");
+});
+
+test("the_small_panel_shows_the_state_chosen", async ({ page }) => {
+  const own: Partial<ButtonLook> = { icon: icon("game:lorc/crossed-swords"), image: FIRE, tone: "danger" };
+  const { editor } = lamp({ label: "Lit", look: { ...NO_LOOK, ...own } }, { label: "Lamp" });
+  const images = { [FIRE.path]: { uri: FIRE_DRAWN, mask: false }, "game:lorc/crossed-swords": DEFAULT_EDITOR.images["lucide:lock"] };
+  await openButtons(page, { editor: { ...editor, images } });
+  const build = small(page, "build");
+  const drawn = (tone: Record<string, string>) => expectDrawn(page, build, "backgroundColor", colourIn(tone, REST));
+  await build.click();
+  const off = await maskOf(build.locator(".editor-icon"));
+  await expect(smallName(page, "build")).toHaveText("Lamp");
+  await drawn(defaultTheme.vars);
+  await expect(build.locator(".editor-panel__image")).toHaveCount(0);
+
+  await chooseState(page, "On");
+  await expect(smallName(page, "build")).toHaveText("Lit");
+  await drawn(defaultTheme.tones.danger);
+  await expect(build.locator(".editor-panel__image")).toHaveAttribute("src", FIRE_DRAWN);
+  await expect.poll(() => maskOf(build.locator(".editor-icon"))).not.toBe(off);
+
+  // Only while it is chosen, and only that button.
+  await expect(smallName(page, "map")).toHaveText("Map");
+  await chooseState(page, "Off");
+  await expect(smallName(page, "build")).toHaveText("Lamp");
+  await drawn(defaultTheme.vars);
+  await chooseState(page, "On");
+  await small(page, "map").click();
+  await expect(smallName(page, "build")).toHaveText("Lamp");
+  await expect(build.locator(".editor-panel__image")).toHaveCount(0);
+});
+
+test("what_a_state_sends_is_changed", async ({ page }) => {
+  await openButtons(page, lamp({ label: "Lit", labelLanguage: "es", tap: oneKey("f13") }));
+  await small(page, "build").click();
+  const before = DEFAULT_EDITOR.template.buttons.find(({ id }) => id === "build");
+  await chooseState(page, "On");
+  await keyInCard(page).click();
+  await page.keyboard.press("h");
+  await expect(keyInCard(page)).toHaveText("H");
+  await nameInCard(page).fill("Burning");
+  let sent = find(await savedTemplate(page), "build");
+  expect(sent?.faces).toEqual([face("on", { label: "Burning", labelLanguage: "es", tap: oneKey("h") })]);
+  expect(sent, "the button is as it was").toMatchObject({ label: before?.label, tap: before?.tap, look: before?.look });
+  await expect(stateCalled(page, "On"), "saving leaves the card as it is").toHaveAttribute("aria-pressed", "true");
+
+  // A macro, and each thing is undone alone: the letters of a name at once, and never with those of another state.
+  await kindOf(page, "Build", "Macro").click();
+  await adders(page, "Build").first().waitFor();
+  sent = find(await savedTemplate(page), "build");
+  expect(sent?.faces[0].tap).toMatchObject({ kind: "steps", steps: [{ kind: "keys", keys: ["h"] }] });
+  expect(sent?.tap).toEqual(before?.tap);
+  await nameInCard(page).fill("Burning u");
+  await nameInCard(page).fill("Burning up");
+  await chooseState(page, "Off");
+  await nameInCard(page).fill("Builde");
+  await nameInCard(page).fill("Builder");
+  await expect(smallName(page, "build")).toHaveText("Builder");
+  await undoButton(page).click();
+  await expect(smallName(page, "build")).toHaveText("Build");
+  await chooseState(page, "On");
+  await expect(nameInCard(page)).toHaveValue("Burning up");
+  await undoButton(page).click();
+  await expect(nameInCard(page)).toHaveValue("Burning");
+  await undoButton(page).click();
+  await expect(keyInCard(page)).toHaveText("H");
+});
+
+test("what is pasted in a state is of that state", async ({ page }) => {
+  await openButtons(page, lamp());
+  await copy(page, "Map", "M");
+  await small(page, "build").click();
+  await chooseState(page, "On");
+  await anyCard(page).getByRole("button", { name: "Paste", exact: true }).click();
+  await expect(keyInCard(page)).toHaveText("M");
+  const sent = find(await savedTemplate(page), "build");
+  expect([sent?.tap, sent?.faces[0].tap]).toEqual([oneKey("b"), oneKey("m")]);
+});
+
+test("changing_off_changes_on_but_for_its_own", async ({ page }) => {
+  await openButtons(page, lamp({ look: { ...NO_LOOK, icon: icon("lucide:lock") } }));
+  await openLookOf(page, "build");
+  const said = anyCard(page).getByText(FOLLOWS);
+  await expect(said, "it says which one goes with it").toContainText(/\bon\b/i);
+  await toneCalled(page, "Danger").click();
+  await takeAway(page, "Icon").click();
+  await chooseState(page, "On");
+  await expect(said, "nothing follows this one").toHaveCount(0);
+  await expect(toneCalled(page, "Danger"), "it is not its own").toHaveAttribute("aria-pressed", "false");
+  await expectDrawn(page, small(page, "build"), "backgroundColor", colourIn(defaultTheme.tones.danger, REST));
+  await expect(partOf(page, "Icon")).toContainText("lucide:lock");
+  await partCalled(page, /^Tap/).click();
+  await expect(keyInCard(page)).toHaveText("B");
+  await chooseState(page, "Off");
+  await keyInCard(page).click();
+  await page.keyboard.press("j");
+  await nameInCard(page).fill("Lamp");
+  await chooseState(page, "On");
+  await expect(keyInCard(page)).toHaveText("J");
+  await expect(smallName(page, "build")).toHaveText("Lamp");
+  // None of it is written in the state: it would not follow any more.
+  const sent = find(await savedTemplate(page), "build");
+  expect(sent).toMatchObject({ label: "Lamp", tap: oneKey("j"), look: { icon: null, tone: "danger" } });
+  expect(sent?.faces).toEqual([face("on", { look: { ...NO_LOOK, icon: icon("lucide:lock") } })]);
+});
+
+test("changing what is normal changes what is past each limit, and it says so", async ({ page }) => {
+  const faces = [face("above 80", { tap: oneKey("f8") }), face("below 10")];
+  await openButtons(page, withButton("build", { shows: true, faces }));
+  await small(page, "build").click();
+  const said = anyCard(page).getByText(FOLLOWS);
+  await expect(said).toBeVisible();
+  await keyInCard(page).click();
+  await page.keyboard.press("j");
+  await chooseState(page, "below 10");
+  await expect(said).toHaveCount(0);
+  await expect(keyInCard(page)).toHaveText("J");
+  await chooseState(page, "above 80");
+  await expect(keyInCard(page)).toHaveText("F8");
+  expect(find(await savedTemplate(page), "build")?.faces).toEqual(faces);
+});
+
+test("a_state_goes_back_to_the_button", async ({ page }) => {
+  const look: ButtonLook = { ...NO_LOOK, icon: icon("lucide:lock"), image: FIRE, tone: "danger", style: { [BORDER]: "#ff0000" } };
+  await openButtons(page, lamp({ label: "Lit", tap: oneKey("f13"), look }, { look: { ...NO_LOOK, icon: icon("lucide:hammer"), tone: "info" } }));
+  await small(page, "build").click();
+  await expect(backToKeys(page), "the button has nowhere to go back to").toHaveCount(0);
+  await chooseState(page, "On");
+  await nameInCard(page).fill("");
+  await expect(nameInCard(page), "what it is called without one").toHaveAttribute("placeholder", "Build");
+  await expect(smallName(page, "build")).toHaveText("Build");
+  await expect(save(page), "it can be saved without one").toBeEnabled();
+  await backToKeys(page).click();
+  await expect(keyInCard(page)).toHaveText("B");
+  await expect(backToKeys(page)).toHaveCount(0);
+
+  await partCalled(page, /^Look/).click();
+  await takeAway(page, "Icon").click();
+  await expect(partOf(page, "Icon"), "that of the button is seen").toContainText("lucide:hammer");
+  await expect(takeAway(page, "Icon")).toBeDisabled();
+  await takeAway(page, "Image").click();
+  await expect(partOf(page, "Image")).toContainText("No image");
+  await noTone(page).click();
+  await expectDrawn(page, small(page, "build"), "borderTopColor", "#ff0000");
+  await expect(dotted(page)).toHaveText(["Border"]);
+  await partOf(page, "Colours").getByRole("button", { name: /^Back to/ }).click();
+  await expect(dotted(page)).toHaveCount(0);
+  await expectDrawn(page, small(page, "build"), "borderTopColor", colourIn(defaultTheme.tones.info, BORDER));
+  expect(await savedFace(page, "build", 0)).toEqual(face("on"));
+
+  // Undone, each of the seven comes back.
+  for (let turn = 0; turn < 6; turn += 1) await undoButton(page).click();
+  await expect.poll(() => faceNow(page, "build", 0)).toEqual(face("on", { label: "Lit", tap: oneKey("f13"), look }));
+});
+
+test("one thing changed of the look of a state leaves the rest as the button has it", async ({ page }) => {
+  const look: ButtonLook = { ...NO_LOOK, icon: icon("lucide:hammer"), tone: "info", style: { [BORDER]: "#445566" } };
+  await openButtons(page, lamp({}, { look }));
+  await openLookOf(page, "build");
+  await chooseState(page, "On");
+  await expect(dotted(page), "those of the button are not its own").toHaveCount(0);
+  await colourOf(page, "Build", "Background").click();
+  await writeIn(codeOf(page, "Background"), "#101010");
+  await closeColour(page, "Background");
+  await expect(dotted(page)).toHaveText(["Background"]);
+  await expectDrawn(page, small(page, "build"), "borderTopColor", "#445566");
+  const sent = find(await savedTemplate(page), "build");
+  expect(sent?.look).toEqual(look);
+  expect(sent?.faces[0].look).toEqual({ ...NO_LOOK, style: { [REST]: "#101010" } });
+});
+
+test("what_a_state_cannot_have_is_said", async ({ page }) => {
+  await openButtons(page, lamp({}, { longPress: oneKey("n") }));
+  await small(page, "build").click();
+  await chooseState(page, "On");
+  for (const name of ["Open an app", "Go to…", "From Plinth"]) await expectOff(kindOf(page, "Build", name));
+  for (const name of ["While you touch", "Until another tap", "On a loop"]) await expectOff(mode(page, "Build", name));
+  await expect(anyCard(page).getByText(ONLY_KEYS)).not.toHaveCount(0);
+  await expect(anyCard(page), "it is of the state, and not of the button").not.toContainText(REASONS.showsPanel);
+
+  // The other gestures are read, and are those of the button.
+  for (const [tab, does] of [
+    [/^Long press/, "N"],
+    [/^Double tap/, "Nothing"],
+  ] as const) {
+    await partCalled(page, tab).click({ force: true });
+    await expect(partCalled(page, tab)).toContainText(does);
+    await expect(anyCard(page).getByRole("tabpanel")).toContainText(SAME_IN_ALL);
+    await expect(anyCard(page).getByRole("tabpanel").getByRole("button"), "it is only read").toHaveCount(0);
+  }
+  await partCalled(page, /^Look/).click();
+  await expect(anyCard(page).getByRole("tabpanel")).toContainText(SAME_IN_ALL);
+  await expect(partOf(page, "Size")).toHaveCount(0);
+  await expect(anyCard(page).getByRole("checkbox", { name: "Show it on the button", exact: true })).toHaveCount(0);
+  await expect(undoButton(page), "nothing was changed").toBeDisabled();
+
+  // The button itself has it all.
+  await chooseState(page, "Off");
+  await expect(partOf(page, "Size")).toHaveCount(1);
+  await expect(anyCard(page).getByRole("checkbox", { name: "Show it on the button", exact: true })).toHaveCount(1);
+  await partCalled(page, /^Double tap/).click();
+  await kindOf(page, "Build", "Key").click();
+  await expect(keyInCard(page)).toBeVisible();
+});
+
+test("a_state_does_not_take_the_icon_away", async ({ page }) => {
+  const image = { ...NO_LOOK, icon: icon("lucide:hammer"), image: FIRE };
+  await openButtons(page, lamp({}, { look: image }));
+  await openLookOf(page, "build");
+  await chooseState(page, "On");
+  // Those of the button are seen, and there is nothing to take away.
+  await expect(partOf(page, "Icon")).toContainText("lucide:hammer");
+  await expect(partOf(page, "Image")).toContainText("the-gates-of-the-burning-fortress.png");
+  await expect(takeAway(page, "Icon")).toBeDisabled();
+  await expect(takeAway(page, "Image")).toBeDisabled();
+  await expect(anyCard(page).getByRole("tabpanel"), "it says what taking away does").toContainText(/back to .*button/i);
+  await partOf(page, "Icon").getByRole("button").first().click();
+  await iconCalled(page, "lucide:swords").click();
+  await expect(partOf(page, "Icon")).toContainText("lucide:swords");
+  await takeAway(page, "Icon").click();
+  await expect(partOf(page, "Icon"), "it is that of the button again").toContainText("lucide:hammer");
+  await expect(small(page, "build").locator(".editor-icon")).toBeVisible();
+  expect(await faceNow(page, "build", 0)).toEqual(face("on"));
+});
+
+test("a_button_that_only_shows_gives_its_states_no_keys", async ({ page }) => {
+  await openButtons(page, withButton("build", { label: "{value} %", shows: true, tap: null, faces: [face("above 80")] }));
+  await small(page, "build").click();
+  await chooseState(page, "above 80");
+  await expect(anyCard(page).getByText(SENDS_NOTHING)).not.toHaveCount(0);
+  const kinds = anyCard(page).getByRole("tabpanel").getByRole("button");
+  for (const kind of await kinds.all()) {
+    if (await kind.isEnabled()) await kind.click({ force: true });
+  }
+  await expect(keyInCard(page)).toHaveCount(0);
+  await expect(undoButton(page)).toBeDisabled();
+  // Its name and its look are its own.
+  await nameInCard(page).fill("Hot");
+  await partCalled(page, /^Look/).click();
+  await toneCalled(page, "Danger").click();
+  expect(await savedFace(page, "build", 0)).toEqual(face("above 80", { label: "Hot", look: { ...NO_LOOK, tone: "danger" } }));
+});
+
+test("a_problem_in_a_state_opens_it", async ({ page }) => {
+  const slow: EditAction = { kind: "steps", steps: [tapOne("h"), waitFor(2000), tapOne("j")] };
+  const problem = { ...BAD_KEY, message: "`build` takes too long (state 2)", button: "build", face: 1, step: 2 };
+  const faces = [face("on", { tap: slow }), face("off", { tap: slow })];
+  const { editor } = withButton("build", { shows: true, faces, tap: slow });
+  await openButtons(page, { editor: { ...editor, problem } });
+  await small(page, "build").click();
+  await chooseState(page, "On");
+  await nameInCard(page).fill("Lit");
+  await expect(marked(page)).toHaveCount(1);
+  await expect(page.locator(".step-row[data-problem]"), "the step is of the other one").toHaveCount(0);
+
+  await small(page, "map").click();
+  await expect(states(page)).toHaveCount(0);
+  await marked(page).click();
+  await expect(stateCalled(page, "Off")).toHaveAttribute("aria-pressed", "true");
+  await expect(anyCard(page)).toContainText(asRead(problem.message));
+  await expect(page.locator(".step-row[data-problem]")).toHaveCount(1);
+  // The others can be looked at all the same.
+  await chooseState(page, "On");
+  await isPainted(page);
+  await expect(stateCalled(page, "On")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".step-row[data-problem]")).toHaveCount(0);
+});
+
+test("what reads badly in a state is told with that state", async ({ page }) => {
+  const { editor } = lamp({ look: { ...NO_LOOK, style: { [TEXT]: "#30323c" } } });
+  const badly = [
+    { id: "build", face: 0, failures: [BAD.name, BAD.icon] },
+    { id: "build", face: null, failures: [BAD.border] },
+  ];
+  await openButtons(page, { editor: { ...editor, badly } });
+  await openLookOf(page, "build");
+  const told = anyCard(page).locator(".look-warnings__one");
+  await expect(told).toHaveText([/^The border/]);
+  await chooseState(page, "On");
+  await expect(told).toHaveText([/^The name/, /^The icon/]);
+  await chooseState(page, "Off");
+  await expect(told).toHaveText([/^The border/]);
+});
+
+test("over an image of its own a state says that it cannot be measured", async ({ page }) => {
+  await openButtons(page, lamp({ look: { ...NO_LOOK, image: FIRE } }));
+  await openLookOf(page, "build");
+  const told = anyCard(page).getByText("Over an image Plinth cannot measure whether something can be read.", { exact: true });
+  await expect(told).toHaveCount(0);
+  await chooseState(page, "On");
+  await expect(told).toBeVisible();
+});
+
+test("a_state_has_a_picture_of_its_own", async ({ page }) => {
+  const { editor } = lamp();
+  await openButtons(page, alone({ ...editor, folders: ["Nebla"] }));
+  await openLookOf(page, "build");
+  await chooseState(page, "On");
+  const shown = small(page, "build").locator(".editor-panel__image");
+  await partOf(page, "Image").getByRole("button").first().click();
+  await expect(partOf(page, "Image")).toContainText("fire.svg");
+  await expect(shown).toHaveAttribute("src", OWN_FIRE.uri);
+  await chooseState(page, "Off");
+  await expect(shown, "the button has none").toHaveCount(0);
+  await expect(partOf(page, "Image")).toContainText("No image");
+  await chooseState(page, "On");
+
+  // It is a folder with it, as with one of the button.
+  await save(page).click();
+  await expect(folderQuestion(page)).toContainText("Nebla");
+  await folderAnswer(page, "Save").click();
+  await expect(foot(page)).toContainText("Saved");
+  const draft = (at: number) => async () => {
+    const all = (await argsOf(page, "save_edit")) as { draft: EditTemplate }[];
+    return find(all.at(at)?.draft ?? DEFAULT_EDITOR.template, "build");
+  };
+  expect((await draft(-1)())?.faces[0].look.image).toEqual({ kind: "new", id: 1 });
+  expect((await draft(-1)())?.look.image).toBeNull();
+  await expect(shown).toHaveAttribute("src", OWN_FIRE.uri);
+
+  // Undone and done again, by then it is a file.
+  await undoButton(page).click();
+  await expect(shown).toHaveCount(0);
+  await redoButton(page).click();
+  await expect(shown).toHaveAttribute("src", OWN_FIRE.uri);
+  await expect(save(page), "it is as it was saved").toBeDisabled();
+  await nameInCard(page).fill("Lit");
+  expect((await savedFace(page, "build", 0))?.look.image).toEqual({ kind: "file", path: "images/fire.svg" });
+});
+
+test("the states of a template that is only to be read are seen and not changed", async ({ page }) => {
+  const { editor } = lamp({ label: "Lit", tap: oneKey("f13"), look: { ...NO_LOOK, tone: "danger" } });
+  await openButtons(page, { editor: { ...editor, readOnly: true } });
+  await small(page, "build").click();
+  await chooseState(page, "On");
+  await expect(nameInCard(page)).toHaveValue("Lit");
+  await expect(nameInCard(page)).toBeDisabled();
+  await expect(keyInCard(page)).toHaveText("F13");
+  await expect(keyInCard(page)).toBeDisabled();
+  if ((await backToKeys(page).count()) > 0) await expect(backToKeys(page)).toBeDisabled();
+  await partCalled(page, /^Look/).click();
+  for (const one of await anyCard(page).getByRole("tabpanel").getByRole("button").all()) await expect(one).toBeDisabled();
+});
+
+/** What Rust answers to each draft with states the window makes: `what_the_page_asks_of_a_state_is_answered_as_it_reads_it`. */
+const STATES_ASKED = statesFixture as unknown as { opened: EditTemplate; asked: { name: string; draft: EditTemplate; looks: LooksDto }[] };
+
+test("the_backend_of_these_tests_answers_of_the_states_as_rust", async ({ page }) => {
+  for (const { name, draft, looks } of STATES_ASKED.asked) {
+    // It does not measure what reads badly: it is told.
+    const badly = looks.buttons.map(({ button, face, failures }) => ({ id: button, face, failures }));
+    const other = await page.context().newPage();
+    await installFakeBackend(other, { editor: { template: STATES_ASKED.opened, badly } });
+    await other.goto("/#settings");
+    const said = await other.evaluate(
+      (draft) =>
+        (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<LooksDto> } }).__TAURI_INTERNALS__.invoke(
+          "look_edit",
+          { key: "editor.yaml", revision: 1, draft },
+        ),
+      draft,
+    );
+    expect(said.buttons, name).toEqual(looks.buttons);
+    expect(said.tones, name).toEqual(looks.tones);
+    expect(said.panel, name).toEqual(looks.panel);
+    await other.close();
   }
 });
 

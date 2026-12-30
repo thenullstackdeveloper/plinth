@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import { drawnWrong } from "../drawnWrong.ts";
-import { lookRoom, putLookRoom } from "../lookRoom.ts";
 import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
 import {
   altTab,
@@ -24,11 +23,13 @@ import {
   openNotepad,
   openStart,
   pickFile,
+  resize,
   resolution,
   setResolution,
   settingsWindow,
   spanishKeyboard,
   toFront,
+  windowSize,
 } from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
@@ -1152,7 +1153,90 @@ test("a_copy_is_on_the_panel", async ({ editor }) => {
   }
 });
 
-/** A macro of sixteen steps of every kind, one on a loop, and a button of two states with its name and its keys in two languages. */
+/** A button of two states, each with keys of its own, that writes only one of them. */
+const LAMP = `schema_version: "1.0"
+metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
+pages:
+  - id: first
+    components:
+      - id: lamp
+        position: { row: 0, col: 0 }
+        label: "Lamp"
+        keys: "k"  # out
+        show:
+          source: self.toggle
+          states:
+            - { value: on, label: "Lit", keys: "i" }  # it burns
+      - { id: other, position: { row: 0, col: 1 }, keys: "n", label: "Other" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+`;
+
+/** The states of the button that is chosen, by their names. */
+const stateOf = (settings, name) =>
+  settings.locator(".editor-card").getByRole("group", { name: "State", exact: true }).getByRole("button", { name: new RegExp(`^${name}$`, "i") });
+
+test("each_state_sends_its_keys", async () => {
+  let plinth;
+  try {
+    plinth = await startPlinth({
+      template: TEMPLATE,
+      files: { "templates/lamp.yaml": LAMP },
+      prefs: { last_template: "lamp.yaml" },
+      settings: true,
+    });
+    const { page, settingsPage: settings, dir } = plinth;
+    const written = () => readFileSync(join(dir, "templates", "lamp.yaml"), "utf8");
+    await toFront(await settingsWindow(plinth.child.pid));
+    await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+    await settings.waitForSelector(".editor");
+    await settings.locator('.editor-panel [data-button="lamp"]').click();
+    for (const [state, code, shown] of [
+      ["On", H, "H"],
+      ["Off", X, "X"],
+    ]) {
+      await stateOf(settings, state).click();
+      await expect(stateOf(settings, state)).toHaveAttribute("aria-pressed", "true");
+      await key(settings).click();
+      await expect(key(settings)).toHaveText("Press the key…");
+      await chord(code);
+      await expect(key(settings)).toHaveText(shown, TAKEN);
+    }
+    await stateOf(settings, "On").click();
+    await expect(key(settings), "the other one keeps its own").toHaveText("H");
+    await shot(settings, "editor-states");
+    expect(written(), "nothing is written before it is saved").toBe(LAMP);
+    await save(settings).click();
+    await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+    // Only the two keys: the comments and the rest are as they were.
+    expect(written()).toBe(LAMP.replace('"k"', '"x"').replace('"i"', '"h"'));
+
+    // The settings go over the panel: it could not be pressed.
+    await closeWindow(await settingsWindow(plinth.child.pid));
+    const notepad = await openNotepad();
+    try {
+      const off = await centerOf(page, "Lamp");
+      await click(off.x, off.y);
+      await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("x");
+      await expect(page.getByRole("button", { name: "Lit", exact: true })).toBeVisible(TAKEN);
+      const on = await centerOf(page, "Lit");
+      await click(on.x, on.y);
+      await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("xh");
+      await expect(page.getByRole("button", { name: "Lamp", exact: true })).toBeVisible(TAKEN);
+    } finally {
+      await kill(notepad.pid);
+    }
+  } finally {
+    await plinth?.stop();
+  }
+});
+
+/**
+ * A macro of sixteen steps of every kind, one on a loop, a button of two states with its name and its
+ * keys in two languages, and one with as many limits as there can be. Those two have everything hard to read.
+ */
 const WHOLE = `schema_version: "1.0"
 metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
 pages:
@@ -1182,6 +1266,9 @@ pages:
         position: { row: 0, col: 1 }
         keys: { en: "f11", es: "ctrl+f11" }
         label: { en: "Full screen", es: "Pantalla completa" }
+        sublabel: "Of the game"
+        icon: "lucide:maximize"
+        style: { color.button.text.rest: "#30323c", color.button.border: "#11121a" }
         show:
           source: self.toggle
           states:
@@ -1212,6 +1299,24 @@ pages:
             - { keys: "f" }
             - { keys: "g" }
       - { id: open_tools, position: { row: 1, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
+      - id: load
+        position: { row: 0, col: 2 }
+        keys: "f12"
+        label: { en: "Load", es: "Carga" }
+        sublabel: "Of the computer"
+        icon: "lucide:cpu"
+        style: { color.button.text.rest: "#30323c", color.button.border: "#11121a" }
+        show:
+          source: system.cpu
+          states:
+            - { when: { above: 95 }, tone: danger }
+            - { when: { above: 90 }, tone: danger }
+            - { when: { above: 85 }, tone: warning }
+            - { when: { above: 80 }, tone: warning }
+            - { when: { below: 40 }, tone: info }
+            - { when: { below: 30 }, tone: info }
+            - { when: { below: 20 }, tone: success }
+            - { when: { below: 10 }, tone: success }
   - id: second
     components:
       - { id: other, position: { row: 0, col: 0 }, keys: "n", label: "Other" }
@@ -1266,9 +1371,14 @@ for (const [language, tag, title] of [
       await expect(settings.locator("html")).toHaveAttribute("lang", tag);
       await settings.locator(".settings-window__menu button").nth(1).click();
       await expect(settings.locator(".editor-card")).toBeVisible();
-      await expect
-        .poll(() => settings.evaluate(() => ({ width: innerWidth, height: innerHeight })), TAKEN)
-        .toEqual({ width: 1040, height: 660 });
+      // Opened at the panel, where all that is hard to read is listed, the window grew for it: it goes
+      // back to the size it is made with, and one that the user gives stays.
+      const inner = () => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      await expect(async () => {
+        const [outer, { width, height }] = [await windowSize(hwnd), await inner()];
+        await resize(hwnd, outer.width + 1040 - width, outer.height + 660 - height);
+        await expect.poll(inner, { timeout: 1_000 }).toEqual({ width: 1040, height: 660 });
+      }).toPass(TAKEN);
 
       const choose = (id) => settings.locator(`.editor-panel [data-button="${id}"]`).click();
       const look = async (state, name) => {
@@ -1304,10 +1414,13 @@ for (const [language, tag, title] of [
 
       await test.step("a button of two states with a name in another language", async () => {
         await choose("full_screen");
-        await expect(settings.locator(".editor-card__faces li")).toHaveCount(2);
-        // What it says of its name and of its keys.
-        await expect(settings.locator(".editor-card > .editor__hint")).toHaveCount(2);
+        // Both at once, off and on.
+        const states = settings.locator(".editor-card button[aria-pressed]:not(.editor-gestures__panel *)");
+        await expect(states).toHaveCount(3);
         await look("a button of two states with a name in another language", "states");
+        await states.last().click();
+        await expect(states.last()).toHaveAttribute("aria-pressed", "true");
+        await look("one of its two states", "state");
       });
 
       await test.step("how a button looks, and the icons there are", async () => {
@@ -1328,12 +1441,23 @@ for (const [language, tag, title] of [
         await expect(settings.locator(".icon-picker")).toHaveCount(0);
       });
 
-      // All a look can have at once, before most of it is there: it goes away when the look itself is measured.
-      for (const of of ["states", "size"]) {
-        await test.step(`the whole look, with its ${of}`, async () => {
-          await choose(of === "states" ? "open_tools" : "combo");
-          await settings.evaluate(putLookRoom, lookRoom(tag, of));
-          await look(`the whole look, with its ${of}`, `room-${of}`);
+      // All a look can have at once: its states, and four things that Plinth says are hard to read.
+      for (const [id, name] of [
+        ["full_screen", "two states"],
+        ["load", "eight limits"],
+      ]) {
+        await test.step(`the whole look of a button of ${name}`, async () => {
+          await choose(id);
+          await settings.locator(".editor-gestures__one").nth(3).click();
+          const states = settings.locator(".editor-card button[aria-pressed]:not(.editor-gestures__panel *)");
+          const list = settings.locator(".editor-card select:not(.editor-gestures__panel *)");
+          await expect(id === "load" ? list : states.first()).toBeVisible();
+          await expect(settings.locator(".look-warnings__one")).toHaveCount(4, TAKEN);
+          await look(`the whole look of a button of ${name}`, `whole-${id}`);
+          if (id === "load") await list.selectOption({ index: 1 });
+          else await states.last().click();
+          await expect(settings.locator(".look-warnings__one").first()).toBeVisible();
+          await look(`the whole look of a button of ${name}, in one of them`, `whole-${id}-state`);
         });
       }
 

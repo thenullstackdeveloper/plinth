@@ -610,11 +610,20 @@ impl FsTemplateSource {
         };
         states
             .iter()
-            .map(|state| {
+            .enumerate()
+            .map(|(index, state)| {
+                // Which step it is says nothing without the state it is of.
+                let in_state = |error| match error {
+                    TemplateError::InStep { .. } => TemplateError::InState {
+                        state: index + 1,
+                        error: Box::new(error),
+                    },
+                    error => error,
+                };
                 let tap = ["keys", "action", "steps"]
                     .iter()
                     .any(|field| state.get(field).is_some())
-                    .then(|| self.map_action(state, id))
+                    .then(|| self.map_action(state, id).map_err(in_state))
                     .transpose()?;
                 let mut texts = map_texts(state, id)?;
                 texts.languages.extend(map_face_languages(state, id)?);

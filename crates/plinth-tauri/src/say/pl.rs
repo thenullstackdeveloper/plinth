@@ -512,6 +512,9 @@ fn template_error(error: &TemplateError) -> String {
         TemplateError::InStep { id, step, error } => {
             format!("krok {step} w `{id}`: {}", template_error(error))
         }
+        TemplateError::InState { state, error } => {
+            format!("{} (stan {state})", template_error(error))
+        }
         TemplateError::InStyle { id, error } => {
             format!("nieprawidłowy styl w `{id}`: {}", template_error(error))
         }

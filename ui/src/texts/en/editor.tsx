@@ -101,7 +101,21 @@ export const editor = {
   /** Why the panel leaves a button out. */
   noLauncher: (name: string): string => `The panel does not show it: \`${name}\` is not on this computer, or is hidden.`,
   leadsNowhere: "The panel does not show it: where it goes is not on the panel either.",
-  eachState: "What it sends in each state",
+  /** What chooses one of the states of a button, and what goes with it. */
+  state: "State",
+  /** The button itself: past none of its limits, and what is of both when it writes on and off. */
+  stateNormal: "Normal",
+  stateBoth: "In both",
+  /** Which states change with the button, one by its name or all. */
+  alsoChanges: (state: string): string => `What you change here changes “${state}” too, but for what it has of its own.`,
+  alsoChangesAll: "What you change here changes every state, but for what each has of its own.",
+  /** What a state does not have of its own, and going back to it. */
+  likeTheButton: "Like the button",
+  backToButton: "Back to the button’s",
+  backToItsKeys: "Back to the button’s",
+  backToItsColours: "Back to the button’s",
+  sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
+  lookOfState: "The size, and whether the name is seen, are the same in every state. Taking away its icon, its image or its tone goes back to the button’s.",
   stateOn: "on",
   stateOff: "off",
   stateAbove: (value: string): string => `above ${value}`,
@@ -118,6 +132,9 @@ export const editor = {
   oneRuns: "Another gesture of this button already holds or repeats a key.",
   loopGoes: "On a loop a macro only presses keys.",
   needsTap: "The button needs a tap.",
+  stateKeys: "A state only sends keys: one at a time, or a macro.",
+  stateNoTap: "This button has no tap, so its states send nothing.",
+  stateGesture: "It is the same in every state.",
   /** Why a button is not moved. */
   sidebarApart: "A button does not go from the sidebar to a page, nor back.",
   severalUnder: "It does not fit here: there is more than one button under it.",

@@ -538,6 +538,9 @@ fn template_error(error: &TemplateError) -> String {
         TemplateError::InStep { id, step, error } => {
             format!("Schritt {step} von `{id}`: {}", template_error(error))
         }
+        TemplateError::InState { state, error } => {
+            format!("{} (Zustand {state})", template_error(error))
+        }
         TemplateError::InStyle { id, error } => {
             format!(
                 "Der Stil von `{id}` ist ungültig: {}",

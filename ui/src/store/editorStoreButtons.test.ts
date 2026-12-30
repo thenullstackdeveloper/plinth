@@ -23,6 +23,7 @@ const problem = (reason: string, message: string, button: string | null = null):
   message,
   original: null,
   button,
+  face: null,
   gesture: null,
   step: null,
 });

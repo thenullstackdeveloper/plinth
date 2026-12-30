@@ -33,13 +33,23 @@ export type Why =
   /** A macro on a loop that goes somewhere. */
   | "loopGoes"
   /** No tap. */
-  | "needsTap";
+  | "needsTap"
+  /** Anything but keys once or a macro in a state. */
+  | "stateKeys"
+  /** Something for a state of a button without a tap. */
+  | "stateNoTap"
+  /** A long press or a double tap in a state. */
+  | "stateGesture";
 
 const ONLY_TAP = ["app.quit", "app.toggle_lock", "app.toggle_mouse_guard"];
 
 const isOnlyTap = (action: EditAction | null) => action?.kind === "app" && ONLY_TAP.includes(action.action);
 const runs = (action: EditAction | null) =>
   action?.kind === "hold" || action?.kind === "loop" || action?.kind === "repeat";
+
+/** Whether it only sends keys, once each: what a state can do. One the editor does not know is of the game. */
+const onlySends = (action: EditAction) =>
+  action.kind === "keys" || action.kind === "other" || (action.kind === "steps" && !action.steps.some(({ kind }) => kind === "app"));
 
 /**
  * Whether `button` can do without a tap: it shows something, and none of its states sends anything of its own
@@ -48,8 +58,17 @@ const runs = (action: EditAction | null) =>
 const onlyShows = ({ shows, faces }: EditButton) =>
   shows && faces.every(({ value, tap }) => tap === null && value !== "on" && value !== "off");
 
-/** Why `action` cannot be what `gesture` of `button` does; null when it can. No action takes the gesture away. */
-export function whyNot(button: EditButton, gesture: Gesture, action: EditAction | null): Why | null {
+/**
+ * Why `action` cannot be what `gesture` of `button` does, or of its state `face`; null when it can. No action takes
+ * the gesture away; in a state, it is what the button does again.
+ */
+export function whyNot(button: EditButton, gesture: Gesture, action: EditAction | null, face: number | null = null): Why | null {
+  if (face !== null) {
+    if (gesture !== "tap") return "stateGesture";
+    if (action === null) return null;
+    if (button.tap === null) return "stateNoTap";
+    return onlySends(action) ? null : "stateKeys";
+  }
   const isTap = gesture === "tap";
   const others = GESTURES.filter((one) => one !== gesture).map((one) => button[one]);
   const hasOthers = others.some((other) => other !== null);

@@ -377,3 +377,10 @@ components/editor/ColourList.stories.tsx#AllGoBackAndTheFocusStays
 components/editor/LookWarnings.stories.tsx#FourThings
 components/editor/LookWarnings.stories.tsx#OverAnImage
 components/editor/LookWarnings.stories.tsx#ABlankKey
+components/editor/StateTabs.stories.tsx#TwoStates
+components/editor/StateTabs.stories.tsx#BothWritten
+components/editor/StateTabs.stories.tsx#EightLimits
+components/editor/SaveBar.stories.tsx#TheFileStaysToo
+components/editor/LookPanel.stories.tsx#InAState
+components/editor/LookPanel.stories.tsx#AStateGoesBackOneByOne
+components/editor/SaveBar.stories.tsx#WrongInAState

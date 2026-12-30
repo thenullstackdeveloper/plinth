@@ -27,6 +27,7 @@ const problemOf = (reason: string): EditProblem => ({
   message: `It is ${reason}.`,
   original: null,
   button: null,
+  face: null,
   gesture: null,
   step: null,
 });

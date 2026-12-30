@@ -8,6 +8,8 @@ import { NumberField } from "./Fields";
 export interface PressModeProps {
   button: EditButton;
   gesture: Gesture;
+  /** The state of the button it is of, or null for the button itself. */
+  face?: number | null;
   /** What the gesture does now. */
   action: EditAction;
   modes: Mode[];
@@ -21,7 +23,7 @@ export interface PressModeProps {
 }
 
 /** How a key or a macro is pressed: once, while it is touched, until another tap or on a loop, and every how long. */
-export function PressMode({ button, gesture, action, modes, as, first, disabled, onChange }: PressModeProps) {
+export function PressMode({ button, gesture, face = null, action, modes, as, first, disabled, onChange }: PressModeProps) {
   const say = useSay();
   const mode = modeOf(action);
   const every = everyOf(action) ?? first;
@@ -41,11 +43,13 @@ export function PressMode({ button, gesture, action, modes, as, first, disabled,
     <Choices
       name={say.howPressed}
       options={modes.map((value) => {
-        const why = whyNot(button, gesture, as(value, every));
+        const why = whyNot(button, gesture, as(value, every), face);
         return { value, name: names[value], why: why && say[why] };
       })}
       chosen={mode}
       meaning={meanings[mode]}
+      // All of a state has one reason, which is under the kinds of action.
+      areReasonsSaid={face !== null}
       disabled={disabled}
       onChoose={(value) => onChange(as(value, every))}
     >

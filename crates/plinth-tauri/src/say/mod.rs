@@ -217,6 +217,7 @@ impl UiLanguage {
                 | TemplateError::Theme(ThemeProblem::Tokens { .. }) => false,
                 TemplateError::InLanguage { error, .. }
                 | TemplateError::InStep { error, .. }
+                | TemplateError::InState { error, .. }
                 | TemplateError::InStyle { error, .. } => is_said(error),
                 TemplateError::Read(_)
                 | TemplateError::Yaml { .. }

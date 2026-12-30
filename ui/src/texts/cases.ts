@@ -39,6 +39,7 @@ export const cases: Record<string, unknown[][]> = {
   "editor.longPressAt": [[400]],
   "editor.notHere": [["‹name›"]],
   "editor.noLauncher": [["‹name›"]],
+  "editor.alsoChanges": [["‹state›"]],
   "editor.stateAbove": [["‹value›"]],
   "editor.stateBelow": [["‹value›"]],
   "editor.stepsOf": [[1, 16], [3, 16], [16, 16]],
@@ -117,10 +118,10 @@ const BRANDS = [
 
 /** The texts that are written in a language as in English, by their paths. */
 export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
-  es: ["editor.msUnit", "editor.aMacro", ...BRANDS, "settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert", "editor.colourNames.halo"],
-  "pt-BR": ["editor.msUnit", "editor.aMacro", ...BRANDS, "settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH, "editor.colourNames.halo"],
-  fr: ["editor.msUnit", "editor.image", "editor.aMacro", "editor.application", "editor.actionOfPlinth", ...BRANDS, "applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu", "editor.tones.accent", "editor.tones.danger", "editor.colourNames.halo", "editor.colourCode"],
-  de: ["editor.msUnit", "editor.name", "editor.launchers.browser", ...BRANDS, "settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win", "editor.colourCode"],
+  es: ["editor.msUnit", "editor.stateNormal", "editor.aMacro", ...BRANDS, "settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert", "editor.colourNames.halo"],
+  "pt-BR": ["editor.msUnit", "editor.stateNormal", "editor.aMacro", ...BRANDS, "settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH, "editor.colourNames.halo"],
+  fr: ["editor.msUnit", "editor.stateNormal", "editor.image", "editor.aMacro", "editor.application", "editor.actionOfPlinth", ...BRANDS, "applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu", "editor.tones.accent", "editor.tones.danger", "editor.colourNames.halo", "editor.colourCode"],
+  de: ["editor.msUnit", "editor.stateNormal", "editor.name", "editor.launchers.browser", ...BRANDS, "settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win", "editor.colourCode"],
   pl: ["editor.msUnit", ...BRANDS, "panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display", "editor.panel", "editor.folder", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
   ru: [...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
   ko: [...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],

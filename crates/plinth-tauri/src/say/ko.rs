@@ -493,6 +493,9 @@ fn template_error(error: &TemplateError) -> String {
         TemplateError::InStep { id, step, error } => {
             format!("`{id}` 버튼의 {step}단계: {}", template_error(error))
         }
+        TemplateError::InState { state, error } => {
+            format!("{}(상태 {state})", template_error(error))
+        }
         TemplateError::InStyle { id, error } => {
             format!(
                 "`{id}` 버튼의 스타일이 올바르지 않아요: {}",

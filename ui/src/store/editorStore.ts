@@ -106,6 +106,7 @@ function finished(template: EditTemplate, saved: EditTemplate | null): EditTempl
       tap: whereItGoes(button.tap) ?? (button.shows ? null : A_KEY),
       longPress: whereItGoes(button.longPress),
       doubleTap: whereItGoes(button.doubleTap),
+      faces: button.faces.map((face) => ({ ...face, tap: whereItGoes(face.tap) })),
     };
   });
   return { ...template, buttons };
@@ -113,20 +114,28 @@ function finished(template: EditTemplate, saved: EditTemplate | null): EditTempl
 
 const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others. */
+/**
+ * Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others.
+ * Nor is the language of a name that a state does not have any more.
+ */
 function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
   const bare = (template: EditTemplate) => ({
     ...template,
-    buttons: template.buttons.map((button) => ({ ...button, copyOf: null })),
+    buttons: template.buttons.map((button) => ({
+      ...button,
+      copyOf: null,
+      faces: button.faces.map((face) => (face.label === null ? { ...face, labelLanguage: null } : face)),
+    })),
   });
   return a === b || same(bare(a), bare(b));
 }
 
 /** Whether what is in both is called the same: opened again in another language, it is not. */
 function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
-  const said = new Map(a.buttons.map(({ id, label }) => [id, label]));
+  const labels = ({ label, faces }: EditButton) => JSON.stringify([label, faces.map((face) => face.label)]);
+  const said = new Map(a.buttons.map((button) => [button.id, labels(button)]));
   return (
-    b.buttons.every(({ id, label }) => (said.get(id) ?? label) === label) &&
+    b.buttons.every((button) => (said.get(button.id) ?? labels(button)) === labels(button)) &&
     same(a.pages.map(({ name }) => name), b.pages.map(({ name }) => name)) &&
     same(a.folders.map(({ name }) => name), b.folders.map(({ name }) => name))
   );
@@ -678,9 +687,15 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         set({ saving: false, askingFolder: null });
       }
       if (get().error !== null) return;
+      // Leaving was asked meanwhile, and there may be nothing left to ask.
+      if (!get().dirty) set({ asking: false });
       // Without changes, what is shown is the template on the panel.
       isMine = true;
       await get().open();
+      if (get().dirty) return set({ asking: after !== null });
+      const then = after;
+      after = null;
+      then?.();
     },
 
     leave(then) {
@@ -690,7 +705,6 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     async answer(what) {
-      const then = after;
       if (what === "save") {
         await get().save();
         // It says why at the foot, and the question goes: there is something to mend.
@@ -702,6 +716,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       } else if (what === "discard") {
         get().discard();
       }
+      const then = after;
       after = null;
       set({ asking: false });
       if (what !== "stay") then?.();

@@ -2046,6 +2046,10 @@ main:has(> .panel) {
   white-space: nowrap;
 }
 
+.look-panel__like {
+  flex: none;
+}
+
 .look-panel__row > .page-size__side + .page-size__side {
   margin-left: 12px;
 }
@@ -2232,13 +2236,17 @@ main:has(> .panel) {
   width: 96px;
 }
 
+/* One after another, as what is read in a line. */
 .look-warnings {
-  display: flex;
-  flex-direction: column;
   align-self: stretch;
-  gap: 4px;
 }
 
+.look-warnings > .look-warnings__one {
+  padding: 0;
+  border: 0;
+}
+
+.look-warnings:not(:empty),
 .look-warnings__one {
   margin: 0;
   padding-inline-start: 8px;
@@ -2365,20 +2373,31 @@ main:has(> .panel) {
   font: inherit;
 }
 
-.editor-card__faces h3,
-.editor-card__faces ul {
-  margin: 0;
-  font-size: inherit;
+/* What it says goes beside them, in the room they leave. */
+.editor-card__states {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px 14px;
 }
 
-.editor-card__faces ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 16px;
-  padding: 2px 0 0;
-  font-size: var(--settings-hint);
-  line-height: 16px;
-  list-style: none;
+.editor-card__states > .editor__field {
+  flex: none;
+}
+
+/* The names of the limits are short. */
+.editor-card__states > .editor__field > .settings-window__select {
+  width: 160px;
+}
+
+/* As tall as the list, or as two lines of what is said. */
+.editor-card__states .editor-choices__one {
+  min-height: 24px;
+}
+
+.editor-card__states > .editor__hint {
+  flex: 1;
+  min-width: 0;
 }
 
 .editor__sign {

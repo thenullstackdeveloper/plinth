@@ -89,6 +89,13 @@ mod tests {
         }
     }
 
+    fn in_state(error: TemplateError) -> TemplateError {
+        TemplateError::InState {
+            state: 1,
+            error: Box::new(error),
+        }
+    }
+
     fn in_style(error: TemplateError) -> TemplateError {
         TemplateError::InStyle {
             id: "map".into(),
@@ -488,6 +495,12 @@ mod tests {
                 "invalid style on `map`: invalid theme: `base` must be the name of a theme",
                 "el estilo de `map` no es válido: el tema no es válido: \
                  `base` tiene que ser el nombre de un tema",
+            ),
+            (
+                in_state(in_step(unknown_key())),
+                "`map` step 2: unknown key name `nokey` in `ctrl+nokey` (state 1)",
+                "paso 2 de `map`: en `ctrl+nokey`, `nokey` no es el nombre de ninguna tecla \
+                 (estado 1)",
             ),
             (
                 in_step(unknown_key()).in_language("es"),

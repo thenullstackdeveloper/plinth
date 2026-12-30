@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import type { ContrastFailure, Look } from "../../adapters/panelApi";
 import { isBlank } from "../../look";
 import { useNumbers, useTexts } from "../../texts";
@@ -18,7 +20,8 @@ const PARTS = [
 
 /**
  * What is wrong with how a button looks, which can be saved all the same: each thing that reads badly once,
- * by its worst; that over an image it is not known; and that nothing is seen on it.
+ * by its worst; that over an image it is not known; and that nothing is seen on it. They go one after another, in
+ * as few lines as they take.
  */
 export function LookWarnings({ look, failures }: LookWarningsProps) {
   const { editor: say } = useTexts();
@@ -35,9 +38,9 @@ export function LookWarnings({ look, failures }: LookWarningsProps) {
   return (
     <div className="look-warnings" role="status">
       {all.map((text) => (
-        <p key={text} className="look-warnings__one">
-          {text}
-        </p>
+        <Fragment key={text}>
+          <span className="look-warnings__one">{text}</span>{" "}
+        </Fragment>
       ))}
     </div>
   );

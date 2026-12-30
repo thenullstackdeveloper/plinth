@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
+import { shownFace } from "../../buttonStates";
 import { type Say, useSay } from "../../keyNames";
 import { freeCells, resized, type Size, type Spot } from "../../buttonPlaces";
 import { safeImageSrc } from "../../image";
@@ -26,6 +27,8 @@ export interface EditorPanelProps {
   page: string;
   /** The button chosen, by its id. */
   chosen: string | null;
+  /** The state the one chosen is seen in, or null for the button itself. */
+  face?: number | null;
   onChoose: (id: string) => void;
   /** The most buttons the sidebar can have. */
   maxSidebar?: number;
@@ -73,7 +76,7 @@ export function spotOf(key: string): Spot {
  */
 export function EditorPanel(props: EditorPanelProps) {
   const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
-  const { looks = null, pressed = null } = props;
+  const { looks = null, pressed = null, face: chosenFace = null } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
@@ -118,7 +121,9 @@ export function EditorPanel(props: EditorPanelProps) {
     const spot = spotKey({ place, row, col });
     return { "data-spot": spot, "data-drop": over?.spot === spot ? (over.fits ? "yes" : "no") : undefined };
   };
-  const drawn = (button: EditButton) => {
+  const drawn = (written: EditButton) => {
+    const face = written.id === chosen ? chosenFace : null;
+    const button = shownFace(written, face);
     const does = [
       actionSummary(button.tap, template, say),
       button.longPress && say.longPress(actionSummary(button.longPress, template, say)),
@@ -137,7 +142,7 @@ export function EditorPanel(props: EditorPanelProps) {
         className="editor-panel__button"
         style={{
           gridArea: `${button.row + 1} / ${button.col + 1} / span ${button.rowSpan} / span ${button.colSpan}`,
-          ...lookOf(looks, button.id)?.vars,
+          ...lookOf(looks, button.id, face)?.vars,
         }}
         aria-label={calledAs(button, say)}
         title={does.join("\n")}
@@ -156,7 +161,7 @@ export function EditorPanel(props: EditorPanelProps) {
           else onNudge?.(button, rows, cols);
         }}
         data-more={button.longPress !== null || button.doubleTap !== null || undefined}
-        data-absent={whyAbsent(button, launchers, say, saved) !== null || undefined}
+        data-absent={whyAbsent(written, launchers, say, saved) !== null || undefined}
         onClick={() => onChoose(button.id)}
       >
         {picture !== null && <img className="editor-panel__image" src={picture} alt="" draggable={false} />}

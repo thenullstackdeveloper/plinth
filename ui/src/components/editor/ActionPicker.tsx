@@ -18,6 +18,7 @@ import {
   stepsOf,
   toLaunch,
 } from "../../buttonAction";
+import { shownFace } from "../../buttonStates";
 import { type Gesture, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { Choices, Reasons } from "./Choices";
@@ -30,6 +31,8 @@ export interface ActionPickerProps {
   template: EditTemplate;
   button: EditButton;
   gesture: Gesture;
+  /** The state of the button that is chosen, or null for the button itself. */
+  face?: number | null;
   launchers: Launcher[];
   disabled?: boolean;
   /** The step of its macro with something wrong, counting from 1. */
@@ -38,17 +41,17 @@ export interface ActionPickerProps {
   onChange: (action: EditAction | null, join?: string) => void;
 }
 
-/** What a gesture of a button does: which kind of thing, and which one. */
-export function ActionPicker({ template, button, gesture, launchers, disabled, faultyStep, onChange }: ActionPickerProps) {
+/** What a gesture of a button does, or one of its states: which kind of thing, and which one. */
+export function ActionPicker({ template, button, gesture, face = null, launchers, disabled, faultyStep, onChange }: ActionPickerProps) {
   const say = useSay();
-  const action = button[gesture];
+  const action = shownFace(button, face)[gesture];
   /** A key or a macro that was asked for and has nothing yet: what the gesture did stays until it has. */
   const [asked, setAsked] = useState<"keys" | "macro" | null>(null);
   const kind = asked ?? kindOf(action);
   const now = asked === null ? action : null;
   const app = (name: string): EditAction => ({ kind: "app", action: name });
   const reason = (one: EditAction | null) => {
-    const why = whyNot(button, gesture, one);
+    const why = whyNot(button, gesture, one, face);
     return why && say[why];
   };
 
@@ -107,6 +110,7 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, f
         <PressMode
           button={button}
           gesture={gesture}
+          face={face}
           action={now}
           modes={["once", "repeat", "hold", "loop"]}
           as={(mode, every) => pressed(onlyKey(now) ?? "", mode, every)}
@@ -119,7 +123,7 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, f
         <StepList
           template={template}
           steps={stepsOf(now)}
-          inLoop={modeOf(now) === "loop"}
+          inLoop={modeOf(now) === "loop" || face !== null}
           faulty={faultyStep}
           disabled={disabled}
           onChange={(steps, join) => {
@@ -132,6 +136,7 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, f
         <PressMode
           button={button}
           gesture={gesture}
+          face={face}
           action={now}
           modes={now.kind === "repeat" ? ["once", "repeat", "loop"] : ["once", "loop"]}
           as={(mode, every) => macroAs(now, mode, every)}

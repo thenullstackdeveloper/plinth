@@ -519,6 +519,9 @@ fn template_error(error: &TemplateError) -> String {
         TemplateError::InStep { id, step, error } => {
             format!("кнопка `{id}`, шаг {step}: {}", template_error(error))
         }
+        TemplateError::InState { state, error } => {
+            format!("{} (состояние {state})", template_error(error))
+        }
         TemplateError::InStyle { id, error } => {
             format!("ошибка в стиле кнопки `{id}`: {}", template_error(error))
         }

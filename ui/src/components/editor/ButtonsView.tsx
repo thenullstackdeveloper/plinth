@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
-import { useKeyLabels } from "../../keyNames";
+import { shownFace, statesOf } from "../../buttonStates";
+import { useKeyLabels, useSay } from "../../keyNames";
 import { drawingOf } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
 import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
@@ -33,6 +34,7 @@ const SCROLL_MS = 40;
  */
 export function ButtonsView() {
   const { editor: say } = useTexts();
+  const labelled = useSay();
   const state = useEditorStore();
   const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, resizeButton, duplicate, error } = state;
 
@@ -133,6 +135,9 @@ export function ButtonsView() {
     },
   });
 
+  /** The state that is chosen of a button, by its id: null for the button itself. */
+  const [chosenState, setChosenState] = useState<{ id: string; face: number | null } | null>(null);
+
   /** The button whose colour while it is touched is being chosen, by its id. */
   const [touched, setTouched] = useState<string | null>(null);
 
@@ -146,6 +151,16 @@ export function ButtonsView() {
   // What was just read goes before what was kept of when it was chosen.
   const images = { ...state.pictures, ...editor.images };
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
+  // Another button begins with its first one, and a file read again may have fewer.
+  const states = chosen === undefined ? [] : statesOf(chosen, labelled);
+  const isThere = chosenState?.id === chosen?.id && states.some(({ face }) => face === chosenState?.face);
+  const face = (isThere ? chosenState?.face : states[0]?.face) ?? null;
+  /** Chooses a button; one with something wrong, in the state it is in. */
+  const chooseButton = (id: string) => {
+    if (state.problem?.button === id) setChosenState({ id, face: state.problem.face });
+    else if (id !== state.chosen) setChosenState(null);
+    choose(id);
+  };
   const readOnly = editor.readOnly !== null;
   const page = template.pages.find(({ place }) => placeKey(place) === state.page);
   const free = page && freeCells(template, page).at(0);
@@ -177,7 +192,8 @@ export function ButtonsView() {
             saved={editor.template}
             page={state.page}
             chosen={state.chosen}
-            onChoose={choose}
+            face={face}
+            onChoose={chooseButton}
             maxSidebar={editor.maxSidebar}
             dragged={drag.dragged}
             over={drag.at && { spot: spotKey(drag.at.spot), fits: drag.at.fits }}
@@ -212,7 +228,7 @@ export function ButtonsView() {
             page={state.page}
             chosen={state.chosen}
             faulty={state.problem?.button ?? null}
-            onChoose={choose}
+            onChoose={chooseButton}
           />
         </div>
         <div className="editor__main">
@@ -221,7 +237,9 @@ export function ButtonsView() {
               key={chosen.id}
               template={template}
               button={chosen}
-              image={drawingOf(images, chosen.look)}
+              face={face}
+              onFace={(face) => setChosenState({ id: chosen.id, face })}
+              image={drawingOf(images, shownFace(chosen, face).look)}
               images={images}
               launchers={editor.launchers}
               saved={editor.template}

@@ -69,10 +69,11 @@ const EVERY_KIND: EditTemplate = {
         {
           value: "on",
           label: "On",
+          labelLanguage: "es",
           tap: { kind: "keys", keys: ["l"] },
           look: { ...NO_LOOK, icon: { kind: "new", id: 7 }, tone: "danger" },
         },
-        { value: "above 80", label: null, tap: null, look: NO_LOOK },
+        { value: "above 80", label: null, labelLanguage: null, tap: null, look: NO_LOOK },
       ],
     },
     { ...plain("run", 2), tap: { kind: "hold", key: "w" } },
