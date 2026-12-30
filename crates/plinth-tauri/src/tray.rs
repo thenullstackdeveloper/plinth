@@ -214,6 +214,19 @@ pub fn templates_menu_for(
     )
 }
 
+/// The keys of the templates in `dir`, read again on every call: `key_prefix`
+/// plus the name of each. A folder that cannot be listed has none.
+pub(crate) fn keys_in(dir: &TemplateDir, key_prefix: &str) -> Vec<String> {
+    let names = dir.list().unwrap_or_else(|e| {
+        eprintln!("plinth: could not list the templates folder: {e}");
+        Vec::new()
+    });
+    names
+        .iter()
+        .map(|name| format!("{key_prefix}{name}"))
+        .collect()
+}
+
 /// The entries for the templates in `dir`, read again on every call. Each
 /// one's key is `key_prefix` plus its name in the folder; `check` says
 /// whether a template that reads loads, and the entry whose key is `active`
@@ -225,16 +238,8 @@ pub fn template_entries(
     active: Option<&str>,
     language: UiLanguage,
 ) -> Vec<TemplateMenuEntry> {
-    let names = dir.list().unwrap_or_else(|e| {
-        eprintln!("plinth: could not list the templates folder: {e}");
-        Vec::new()
-    });
-    let keys: Vec<String> = names
-        .iter()
-        .map(|name| format!("{key_prefix}{name}"))
-        .collect();
     template_menu_entries(
-        &keys,
+        &keys_in(dir, key_prefix),
         |key| {
             key.strip_prefix(key_prefix)
                 .and_then(|name| dir.read(name).ok())
@@ -407,7 +412,7 @@ pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 /// with the panel's template still checked, and reads `launchers.json` again.
 /// The panel keeps its template; if what it shows changed with the
 /// launchers, the UI is told, and Plinth settings lists the templates again.
-fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
         Ok(mut panel) => {
             let path = launchers_path(app.state::<DataDir>().inner());
@@ -592,7 +597,7 @@ fn put_templates_menu<R: Runtime>(app: &AppHandle<R>, lines: &[MenuLine]) {
 
 /// Creates the user's templates folder if it is missing and opens it in the
 /// file manager. A failure only goes to the log.
-fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
     let dir = &app.state::<TemplateFolders>().user;
     if let Err(e) = dir.ensure_exists() {
         eprintln!("plinth: could not create the templates folder: {e}");

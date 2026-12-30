@@ -56,6 +56,11 @@ export const cases: Record<string, unknown[][]> = {
   "editor.elsewhere": [["‹name›", "‹other›"]],
   "editor.unsavedIn": [["‹name›"]],
   "editor.still": [["‹applications›"]],
+  "library.usedBy": [[["‹one›"]], [["‹one›", "‹other›"]]],
+  "library.putOne": [["‹name›"]],
+  "library.editOne": [["‹name›"]],
+  "library.duplicateOne": [["‹name›"]],
+  "library.copiedSaved": [["‹name›"]],
   "importing.becomes": [
     ["‹profile›", "‹template›", 1, 1],
     ["‹profile›", "‹template›", 1, 12],

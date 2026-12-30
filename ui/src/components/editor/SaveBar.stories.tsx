@@ -4,6 +4,7 @@ import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { useEditorStore } from "../../store/editorStore";
+import { named } from "../../testing/templates";
 import { SaveBar } from "./SaveBar";
 import { saying } from "../../testing/saying";
 
@@ -129,7 +130,7 @@ export const WithAProblem: Story = {
   },
 };
 
-const RAID = { key: "raid.yaml", label: "raid" };
+const RAID = named("raid.yaml", "raid");
 
 export const AnotherOnThePanel: Story = {
   name: "Another on panel",

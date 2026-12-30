@@ -445,8 +445,18 @@ export function setSidebarSide(side: SidebarSide): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_sidebar_side", { side });
 }
 
-/** A template the settings can choose: its key, and its name in the tray's menu, marked there when it does not load or fit. */
-export type TemplateChoice = { key: string; label: string };
+/**
+ * A template the settings can choose: its key, and its name in the tray's menu, marked there when it does not load or
+ * fit. In `builtin` and `user` it says more: the `game` it is for, empty if it cannot be read; the `applications` that
+ * use it, by their names; and the `problem` that keeps it from the panel.
+ */
+export type TemplateChoice = {
+  key: string;
+  label: string;
+  game: string;
+  applications: string[];
+  problem: Reason | null;
+};
 
 /**
  * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
@@ -472,6 +482,26 @@ export function listTemplates(): Promise<TemplateList> {
 /** Puts the template `key` on the panel, or rejects with the reason in text and the panel keeps its own. */
 export function setTemplate(key: string): Promise<void> {
   return invoke<void>("set_template", { key });
+}
+
+/** Copies the template `key`, as its file is, to the user's, and gives the key of the copy; or rejects with the reason. */
+export function duplicateTemplate(key: string): Promise<string> {
+  return invoke<string>("duplicate_template", { key });
+}
+
+/** Asks for a Stream Deck profile and opens its window, as the tray does. */
+export function importProfile(): Promise<void> {
+  return invoke<void>("import_profile");
+}
+
+/** Reads the templates and the launchers again, as the tray does. */
+export function reloadLibrary(): Promise<void> {
+  return invoke<void>("reload_library");
+}
+
+/** Opens the folder of the user's templates, as the tray does. */
+export function openLibraryFolder(): Promise<void> {
+  return invoke<void>("open_library_folder");
 }
 
 /** Fired by Rust when the panel has something to ask, or nothing any more; same name in `applications.rs`. */

@@ -15,6 +15,7 @@ use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsPr
 use super::plural::{plural, Forms};
 use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct BrazilianPortuguese;
@@ -95,6 +96,7 @@ impl Catalogue for BrazilianPortuguese {
             ),
             Failure::Template(refusal) => template(refusal),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => {
@@ -354,6 +356,23 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::System(why) => format!("Nada foi salvo: {why}"),
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(&TemplateRefusal {
+            name: name.into(),
+            why: Refusal::Gone,
+        }),
+        LibraryError::Builtin => {
+            format!("`{name}` vem com o Plinth e não muda: duplique e mude a cópia.")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::Read(error) => format!(
+            "Não foi possível copiar `{name}`: {}",
+            template_error(error)
+        ),
     }
 }
 

@@ -4,7 +4,8 @@
 //!
 //! Plinth writes in it only what the user asks for: a Stream Deck profile they
 //! import and choose to put there, which never goes over a folder that is
-//! there, and a template they change in Plinth settings and save, where only
+//! there; the copy of a template they duplicate in Plinth settings, in a
+//! folder of its own; and a template they change there and save, where only
 //! what they changed is another. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.

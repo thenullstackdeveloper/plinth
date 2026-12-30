@@ -7,6 +7,7 @@ use plinth_infra::launchers::LaunchersFileError;
 
 use super::UiLanguage;
 use crate::import::{ImportError, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 /// One of those reasons.
@@ -31,6 +32,11 @@ pub enum Failure<'a> {
     /// The template `name` was not opened to change it, or what was changed
     /// of it not saved.
     Edit { name: &'a str, error: &'a EditError },
+    /// Something was not done to the whole template `name`.
+    Library {
+        name: &'a str,
+        error: &'a LibraryError,
+    },
     /// A Stream Deck profile cannot be imported.
     Import(&'a ImportError),
     /// Something of an import was not written.
@@ -59,7 +65,7 @@ pub fn log_line(refusal: &TemplateRefusal) -> String {
 #[cfg(test)]
 mod tests {
     use plinth_application::ports::StoreProblem;
-    use plinth_application::{GameKeybindProvider, KeyProblem, TemplateError};
+    use plinth_application::{GameKeybindProvider, KeyProblem, ReadProblem, TemplateError};
     use plinth_domain::{
         FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid, ViewKey,
     };
@@ -184,6 +190,61 @@ mod tests {
             ),
         ];
         check(&table);
+    }
+
+    #[test]
+    fn why_a_whole_template_is_left_as_it_is_is_said_in_each_language() {
+        let of = |error| Failure::Library {
+            name: "raid",
+            error,
+        };
+        let denied = || "Access is denied. (os error 5)".to_string();
+        let not_written = LibraryError::Edit(EditError::System(format!("`raid 2`: {}", denied())));
+        let not_expected = LibraryError::Read(TemplateError::Unexpected("0x80070005".into()));
+        let not_read = LibraryError::Read(TemplateError::Read(ReadProblem::System {
+            path: "raid.yaml".into(),
+            detail: denied(),
+        }));
+        check(&[
+            (
+                of(&LibraryError::NotListed),
+                "`raid` is no longer in its folder",
+                "`raid` ya no está en su carpeta",
+            ),
+            (
+                of(&LibraryError::Builtin),
+                "`raid` comes with Plinth, so it does not change: \
+                 duplicate it and change the copy.",
+                "`raid` viene con Plinth y no se cambia: duplícala y cambia la copia.",
+            ),
+            (
+                of(&not_written),
+                "Nothing was saved: `raid 2`: Access is denied. (os error 5)",
+                "No se ha guardado nada: `raid 2`: Access is denied. (os error 5)",
+            ),
+            (
+                of(&not_read),
+                "`raid` could not be copied: \
+                 `raid.yaml`: Access is denied. (os error 5)",
+                "No se pudo copiar `raid`: \
+                 no se pudo leer `raid.yaml`: Access is denied. (os error 5)",
+            ),
+            // What no language has words for, so all that is left is of each one.
+            (
+                of(&not_expected),
+                "`raid` could not be copied: 0x80070005",
+                "No se pudo copiar `raid`: 0x80070005",
+            ),
+        ]);
+
+        // What its file says has its original in English, as in any other reason.
+        let reason = UiLanguage::Spanish.reason(&of(&not_read));
+        assert_eq!(
+            reason.original.as_deref(),
+            Some("`raid.yaml`: Access is denied. (os error 5)")
+        );
+        assert_eq!(UiLanguage::Spanish.reason(&of(&not_written)).original, None);
+        assert_eq!(UiLanguage::English.reason(&of(&not_read)).original, None);
     }
 
     #[test]

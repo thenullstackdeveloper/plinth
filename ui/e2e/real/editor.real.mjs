@@ -832,7 +832,8 @@ for (const [language, tag, title] of [
       await toFront(hwnd);
       // Nothing is looked for by its text: it is in another language.
       await expect(settings.locator("html")).toHaveAttribute("lang", tag);
-      await settings.locator(".settings-window__menu button").nth(1).click();
+      // The templates have their section between the panel and the buttons now, so this is the third.
+      await settings.locator(".settings-window__menu button").nth(2).click();
       await expect(settings.locator(".editor-card")).toBeVisible();
       await expect
         .poll(() => settings.evaluate(() => ({ width: innerWidth, height: innerHeight })), TAKEN)

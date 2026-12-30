@@ -10,7 +10,9 @@ import {
   closeWindow,
   dialogTexts,
   fileDialog,
+  isAbove,
   monitorNames,
+  pickFile,
   resize,
   resolution,
   setResolution,
@@ -112,7 +114,8 @@ test("the settings open whole where they fit, and as large as the display where 
   await expect(radio(settings, "Window")).toBeChecked();
   // On the panel, with the menu that goes to the applications.
   const menu = settings.getByRole("navigation", { name: "Sections", exact: true });
-  await expect(menu.getByRole("button")).toHaveText(["Panel", "Buttons", "Applications"]);
+  // The templates have their section between the panel and the buttons now.
+  await expect(menu.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications"]);
   await expect(menu.getByRole("button", { name: "Panel", exact: true })).toHaveAttribute("aria-current", "page");
   expect(await scrolling(settings)).toEqual([]);
   await shot(settings, "settings");
@@ -297,6 +300,75 @@ test("the tray and the settings say the same of the templates", async ({ plinth 
   plinth.pickInTray("reload-templates");
   await expect.poll(() => listed(settings, "My templates"), DONE).toEqual(["panel/", "second/"]);
   expect((await plinth.trayTemplates()).map(({ name }) => name)).toContain("second/");
+});
+
+/** Goes to the section of the templates, and gives it. */
+async function openLibrary(settings) {
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  await expect(library).toBeVisible();
+  return library;
+}
+
+test("the_library_reloads_the_templates", async ({ plinth }) => {
+  const { settingsPage: settings, dir } = plinth;
+  await expectTemplate(plinth, "panel", "panel/");
+  const library = await openLibrary(settings);
+  const mine = library.getByRole("list", { name: "My templates", exact: true }).getByRole("listitem");
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toContainText("On the panel");
+
+  cpSync(TEMPLATE, join(dir, "templates", "second"), { recursive: true });
+  const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
+  expect(await inTray()).not.toContain("second/");
+  await library.getByRole("button", { name: "Reload templates", exact: true }).click();
+  await expect(mine).toHaveCount(2, DONE);
+  await expect(mine.filter({ hasText: "second/" })).toHaveCount(1);
+  // The window reads its list by itself when it comes to the front: the tray only when it is told to.
+  await expect.poll(inTray, DONE).toContain("second/");
+  await shot(settings, "settings-library");
+
+  // The panel goes on with its template. The small one is in the section of the panel.
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Panel", exact: true })
+    .click();
+  await expectTemplate(plinth, "panel", "panel/");
+});
+
+test("the_import_opens_from_the_window", async ({ plinth }) => {
+  const { settingsPage: settings, child, dir } = plinth;
+  const library = await openLibrary(settings);
+  const window = await settingsWindow(child.pid);
+  const importPage = () =>
+    settings
+      .context()
+      .browser()
+      .contexts()
+      .flatMap((context) => context.pages())
+      .find((page) => page.url().endsWith("#import"));
+  try {
+    await toFront(window);
+    await library.getByRole("button", { name: "Import Stream Deck profile…", exact: true }).click();
+    const { hwnd } = await fileDialog(child.pid);
+    await expect.poll(async () => (await dialogTexts(hwnd)).title, DONE).toBe("Import Stream Deck profile");
+    // The settings are always on top: under them nobody would see it.
+    expect(await isAbove(hwnd, window), "it is over the settings").toBe(true);
+
+    // One that is no profile is enough to see that the window of the import opens on it.
+    const profile = join(dir, "mine.streamDeckProfile");
+    writeFileSync(profile, "no profile");
+    await pickFile(hwnd, profile);
+    await expect.poll(() => importPage() !== undefined, { ...DONE, message: "the window of the import" }).toBe(true);
+    await expect(importPage().getByText(/mine\.streamDeckProfile/).first()).toBeVisible(DONE);
+    await shot(importPage(), "settings-import");
+  } finally {
+    // The dialog before Plinth, which does not end with one open.
+    await closeDialogs(child.pid).catch(() => {});
+  }
 });
 
 test("a full-screen panel fills its display again when the resolution changes", async ({ plinth }) => {
@@ -777,7 +849,8 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
       expect(await settingsWindow(child.pid, SAID.es.title), "the title of the settings").not.toBe("0");
     });
 
-    await settings.locator(".settings-window__menu-item").nth(2).click();
+    // The templates have their section between the panel and the buttons now, so this is the fourth.
+    await settings.locator(".settings-window__menu-item").nth(3).click();
     await settings.locator(".settings-window__applications > .settings-window__buttons button").click();
     const spanish = await test.step("the dialog too", () => openDialog(titles(SAID.es)));
 

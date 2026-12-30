@@ -17,6 +17,7 @@ import { usePanelStore } from "../store/panelStore";
 import { desktopPanel } from "../testing/desktop";
 import { playWithATouchScreen } from "../testing/docsPlay";
 import defaultTheme from "../testing/fixtures/themes/default.json";
+import { named } from "../testing/templates";
 import { appComponent, component, inRow, viewWith } from "../testing/views";
 import { LANGUAGES } from "../texts/languages";
 import { SettingsApp } from "./App";
@@ -141,7 +142,7 @@ function backend(
     if (cmd === "render_state") return panel?.view ?? panelNow();
     if (cmd === "template_images") return panel?.images ?? {};
     if (cmd === "list_templates") {
-      const desktop = { key: "builtin:desktop/", label: "desktop/" };
+      const desktop = named("builtin:desktop/", "desktop/");
       return { active: desktop, app: null, waiting: null, locked: false, question: null, builtin: [desktop], user: [] };
     }
     if (cmd === "list_applications") return { supported: followsApplications, applications: [], error: null };
@@ -904,7 +905,8 @@ export const InSpanish: Story = {
     await expect(canvas.getByText("Ventana en DISPLAY1")).toBeVisible();
     await expect(await canvas.findByRole("combobox", { name: "Plantilla" })).toBeVisible();
     const menu = within(await canvas.findByRole("navigation", { name: "Secciones" }));
-    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Botones", "Aplicaciones"]);
+    // The templates have their section between the panel and the buttons now.
+    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Plantillas", "Botones", "Aplicaciones"]);
 
     // Each setting with its choices, in the order of the window.
     const groups = canvas.getAllByRole("group").filter((group) => group !== map && group.closest("select") === null);

@@ -43,6 +43,7 @@ mod template_change;
 pub mod template_dir;
 pub mod template_edit;
 pub mod template_fs;
+pub mod template_head;
 pub mod template_text;
 pub mod theme_scalars;
 pub mod win_keys;

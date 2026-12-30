@@ -28,6 +28,7 @@ pub mod displays;
 pub mod editor;
 pub mod import;
 mod instance;
+pub mod library;
 #[cfg(test)]
 mod packaging;
 pub mod panel;
@@ -442,6 +443,10 @@ pub fn run() {
             commands::list_templates,
             commands::set_template,
             commands::template_checks,
+            library::duplicate_template,
+            library::import_profile,
+            library::reload_library,
+            library::open_library_folder,
             editor::open_editor,
             editor::key_labels,
             editor::check_edit,

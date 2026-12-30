@@ -373,6 +373,8 @@ const SETTINGS = [
   "Animations",
   "Language",
   "Template check",
+  // The section of the window with every template is a part of its own now.
+  "Templates",
   "Buttons",
   "Applications",
 ];

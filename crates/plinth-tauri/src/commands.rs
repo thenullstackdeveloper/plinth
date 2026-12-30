@@ -6,11 +6,13 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
+use plinth_application::ports::{
+    ApplicationsStore, DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion,
+};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, InputError,
-    InputSender, KeyEvent,
+    AppFollow, Association, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider,
+    InputError, InputSender, KeyEvent,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
@@ -24,11 +26,13 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::TableLaunchers;
 #[cfg(feature = "test-mode")]
 use plinth_infra::record::{Record, RecordedLaunchers};
+use plinth_infra::template_head::head_of;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::applications::{
-    app_on_panel, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now, Picked,
+    app_on_panel, associations_of, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now,
+    Picked,
 };
 use crate::displays::{in_turn, place_panel_at, placed, platform_display_names, PanelPlace};
 use crate::editor::{asks_first, AfterClose};
@@ -40,11 +44,11 @@ use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, P
 use crate::press_gate::PressGate;
 use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
 use crate::templates::{
-    choose_for_display, parse_template_key, template_loads, Refusal, TemplateFolders,
+    check_template, choose_for_display, parse_template_key, unread, Refusal, TemplateFolders,
     TemplateRefusal, TemplateSource, BUILTIN_PREFIX,
 };
 use crate::tray::{
-    rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
+    keys_in, rebuild_templates_menu, template_label, template_menu_entries, TemplateMenuEntry,
 };
 use crate::window::{
     grow_settings_window, monitor_infos, panel_size, placement, retitle, MonitorInfo,
@@ -1137,6 +1141,25 @@ pub fn template_checks(panel: State<'_, Mutex<AppPanel>>) -> Result<TemplateChec
 pub struct TemplateChoiceDto {
     pub key: String,
     pub label: String,
+    /// What it says it is for. Empty where only its name is told.
+    pub game: String,
+    /// The applications that use it, by the name people know them by.
+    pub applications: Vec<String>,
+    /// Why it cannot be on the panel, if it cannot.
+    pub problem: Option<ReasonDto>,
+}
+
+impl TemplateChoiceDto {
+    /// The template `key`, called `label`, with nothing else told of it.
+    pub fn named(key: &str, label: String) -> Self {
+        Self {
+            key: key.to_string(),
+            label,
+            game: String::new(),
+            applications: Vec::new(),
+            problem: None,
+        }
+    }
 }
 
 /// The templates as Plinth settings lists them, in the two groups of the
@@ -1174,10 +1197,12 @@ pub struct OnPanel<'a> {
 }
 
 /// The templates in `folders` now, checked against a panel of `size`, with
-/// what is `on_panel`. The entries are the tray's ([`template_entries`]), so
-/// both say the same of each template.
+/// what is `on_panel` and the applications that use each one. The entries are
+/// the tray's ([`template_menu_entries`]), so both say the same of each
+/// template. Each one is read once, and what is said of it is of that text.
 pub fn template_list_of(
     folders: &TemplateFolders,
+    associations: &[Association],
     on_panel: OnPanel<'_>,
     size: PanelSize,
     language: UiLanguage,
@@ -1189,27 +1214,40 @@ pub fn template_list_of(
         locked,
         question,
     } = on_panel;
-    let group = |dir, prefix| {
-        template_entries(
-            dir,
-            prefix,
-            |package| template_loads(package, size),
-            active,
-            language,
-        )
-        .into_iter()
-        .filter_map(|entry| {
-            Some(TemplateChoiceDto {
-                key: template_name_from_menu_id(&entry.id)?.to_string(),
-                label: entry.label,
+    let described = |key: &str| {
+        let (game, checked) = match folders.read(key) {
+            Ok(package) => (head_of(&package.yaml).game, check_template(&package, size)),
+            Err(error) => (String::new(), Err(unread(folders, key, error))),
+        };
+        TemplateChoiceDto {
+            game,
+            applications: associations
+                .iter()
+                .filter(|one| one.template == key)
+                .map(|one| one.label.clone())
+                .collect(),
+            problem: checked
+                .err()
+                .map(|why| TemplateRefusal::of(Some(key), why).reason(language)),
+            ..TemplateChoiceDto::named(key, String::new())
+        }
+    };
+    let group = |dir, prefix| -> Vec<TemplateChoiceDto> {
+        keys_in(dir, prefix)
+            .into_iter()
+            .flat_map(|key| {
+                let one = described(&key);
+                let loads = one.problem.is_none();
+                template_menu_entries(&[key], |_| loads, active, language)
+                    .into_iter()
+                    .map(move |TemplateMenuEntry { label, .. }| TemplateChoiceDto {
+                        label,
+                        ..one.clone()
+                    })
             })
-        })
-        .collect()
+            .collect()
     };
-    let choice = |key: &str| TemplateChoiceDto {
-        key: key.to_string(),
-        label: template_label(key).to_string(),
-    };
+    let choice = |key: &str| TemplateChoiceDto::named(key, template_label(key).to_string());
     TemplateListDto {
         active: active.map(choice),
         app: app.map(str::to_string),
@@ -1221,15 +1259,22 @@ pub fn template_list_of(
     }
 }
 
-/// The templates Plinth settings can choose. What it needs of the panel is
-/// copied first, so the disk is read without the panel's lock.
-#[tauri::command]
-pub async fn list_templates(
-    panel: State<'_, Mutex<AppPanel>>,
-    folders: State<'_, TemplateFolders>,
-    follow: State<'_, Mutex<AppFollow>>,
-    app: AppHandle,
-) -> Result<TemplateListDto, String> {
+/// [`template_list_of`] for `panel` as it is now, with the applications
+/// `store` has. What it needs of the panel is copied first, so the disk is
+/// read without its lock.
+pub fn templates_now<I, P, C, S>(
+    folders: &TemplateFolders,
+    store: &dyn ApplicationsStore,
+    panel: &Mutex<Panel<I, P, C, S>>,
+    follow: &Mutex<AppFollow>,
+    language: UiLanguage,
+) -> Result<TemplateListDto, String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
     let (active, last, size, locked) = {
         let panel = panel.lock().map_err(|e| e.to_string())?;
         (
@@ -1245,7 +1290,8 @@ pub async fn list_templates(
         (app_on_panel(&follow, active.as_deref()), question)
     };
     Ok(template_list_of(
-        &folders,
+        folders,
+        &associations_of(store),
         OnPanel {
             active: active.as_deref(),
             last: last.as_deref(),
@@ -1254,8 +1300,21 @@ pub async fn list_templates(
             question: question.as_deref(),
         },
         size,
-        language_now(&app),
+        language,
     ))
+}
+
+/// The templates Plinth settings can choose.
+#[tauri::command]
+pub async fn list_templates(
+    panel: State<'_, Mutex<AppPanel>>,
+    folders: State<'_, TemplateFolders>,
+    follow: State<'_, Mutex<AppFollow>>,
+    applications: State<'_, Arc<dyn ApplicationsStore>>,
+    app: AppHandle,
+) -> Result<TemplateListDto, String> {
+    let store = applications.inner().as_ref();
+    templates_now(&folders, store, &panel, &follow, language_now(&app))
 }
 
 /// Whether the template `key` is one of those listed in `folders`.
@@ -1385,16 +1444,16 @@ mod tests {
     }
     use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::say::UiLanguage;
-    use crate::templates::{columns_template, ten_columns_template, TemplateFolders};
+    use crate::templates::{
+        check_template, columns_template, ten_columns_template, TemplateFolders,
+    };
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
     use plinth_application::ports::{LaunchError, Prefs, StoreError, StoreProblem};
     use plinth_application::testing::{
         FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, FakeReadings,
-        InMemoryConfigStore, RecordingBackground,
+        InMemoryApplications, InMemoryConfigStore, RecordingBackground,
     };
-    use plinth_application::{
-        AppName, Association, Background, Front, FrontApp, Launchers, Run, STEADY,
-    };
+    use plinth_application::{AppName, Background, Front, FrontApp, Launchers, Run, STEADY};
     use plinth_domain::{
         ComponentId, DomainError, LanguageTag, LauncherName, PageId, PanelSize, ScanCode,
     };
@@ -3079,6 +3138,7 @@ sidebar: { default_side: right, components: [] }
     fn list_for(folders: &TemplateFolders, panel: &PickPanel) -> TemplateListDto {
         template_list_of(
             folders,
+            &[],
             OnPanel {
                 active: panel.template_name(),
                 last: panel.last_template(),
@@ -3090,10 +3150,16 @@ sidebar: { default_side: right, components: [] }
     }
 
     fn choice(key: &str, label: &str) -> TemplateChoiceDto {
-        TemplateChoiceDto {
-            key: key.into(),
-            label: label.into(),
+        TemplateChoiceDto::named(key, label.into())
+    }
+
+    /// `list` with the names of the templates alone: what each one says of
+    /// itself, its applications and its problem have their own tests.
+    fn names_of(mut list: TemplateListDto) -> TemplateListDto {
+        for one in list.builtin.iter_mut().chain(&mut list.user) {
+            *one = TemplateChoiceDto::named(&one.key, one.label.clone());
         }
+        list
     }
 
     /// The last template saved by `panel`.
@@ -3101,6 +3167,8 @@ sidebar: { default_side: right, components: [] }
         panel.config().load().unwrap().last_template
     }
 
+    /// The tray says only the names, and the list says more of each template
+    /// now, so it is the names that are the same.
     #[test]
     fn the_templates_are_the_ones_of_the_tray() {
         let ten = ten_columns_template();
@@ -3134,8 +3202,9 @@ sidebar: { default_side: right, components: [] }
 
         let active = Some("features.yaml");
         for size in [PANEL_SIZE, SMALL_DISPLAY] {
-            let list = template_list_of(
+            let list = names_of(template_list_of(
                 &folders,
+                &[],
                 OnPanel {
                     active,
                     last: active,
@@ -3143,7 +3212,7 @@ sidebar: { default_side: right, components: [] }
                 },
                 size,
                 UiLanguage::English,
-            );
+            ));
             assert_eq!(
                 vec![list.builtin, list.user],
                 groups(templates_menu_for(
@@ -3158,8 +3227,9 @@ sidebar: { default_side: right, components: [] }
         }
 
         // What does not load is marked, and what does not fit the panel too.
-        let list = template_list_of(
+        let list = names_of(template_list_of(
             &folders,
+            &[],
             OnPanel {
                 active,
                 last: active,
@@ -3167,7 +3237,7 @@ sidebar: { default_side: right, components: [] }
             },
             PANEL_SIZE,
             UiLanguage::English,
-        );
+        ));
         assert_eq!(
             list,
             TemplateListDto {
@@ -3187,8 +3257,9 @@ sidebar: { default_side: right, components: [] }
                 question: None,
             }
         );
-        let small = template_list_of(
+        let small = names_of(template_list_of(
             &folders,
+            &[],
             OnPanel {
                 active,
                 last: active,
@@ -3196,14 +3267,15 @@ sidebar: { default_side: right, components: [] }
             },
             SMALL_DISPLAY,
             UiLanguage::English,
-        );
+        ));
         assert_eq!(small.user[2], choice("ten.yaml", "ten (invalid)"));
 
         // The folder is read again every time.
         std::fs::write(root.join("user/another.yaml"), FOLDERS_TEMPLATE).unwrap();
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
-        let again = template_list_of(
+        let again = names_of(template_list_of(
             &folders,
+            &[],
             OnPanel {
                 active,
                 last: active,
@@ -3211,7 +3283,7 @@ sidebar: { default_side: right, components: [] }
             },
             PANEL_SIZE,
             UiLanguage::English,
-        );
+        ));
         assert_eq!(
             again.user,
             vec![
@@ -3220,6 +3292,166 @@ sidebar: { default_side: right, components: [] }
                 choice("features.yaml", "features"),
             ]
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A template of one key that says it is for `game`.
+    fn template_for(game: &str) -> String {
+        columns_template(1).replacen("game: WoW", &format!("game: \"{game}\""), 1)
+    }
+
+    #[test]
+    fn each_template_says_its_game_and_its_applications() {
+        let (root, folders) = template_folders(
+            "games",
+            &[
+                ("desktop/template.yaml", &template_for("Desktop")),
+                ("mist.yaml", &template_for("V Rising")),
+            ],
+            &[
+                ("chat.yaml", &template_for("Discord: voice")),
+                ("mist.yaml", &template_for("Enshrouded")),
+            ],
+        );
+        let uses = |program: &str, label: &str, template: &str| Association {
+            app: AppName::new(program).unwrap(),
+            label: label.into(),
+            template: template.into(),
+        };
+        let associations = [
+            uses("zoo.exe", "Zoo", "mist.yaml"),
+            uses("explorer.exe", "Files", "builtin:desktop/"),
+            uses("enshrouded.exe", "Enshrouded", "mist.yaml"),
+            uses("gone.exe", "Gone", "gone.yaml"),
+        ];
+        let list = template_list_of(
+            &folders,
+            &associations,
+            OnPanel {
+                active: Some("mist.yaml"),
+                last: Some("builtin:desktop/"),
+                app: Some("Zoo"),
+                locked: false,
+                question: Some("chat.yaml"),
+            },
+            PANEL_SIZE,
+            UiLanguage::English,
+        );
+
+        let row = |key: &str, label: &str, game: &str, applications: &[&str]| TemplateChoiceDto {
+            game: game.into(),
+            applications: applications.iter().map(|one| one.to_string()).collect(),
+            ..choice(key, label)
+        };
+        assert_eq!(
+            list.builtin,
+            [
+                row("builtin:desktop/", "desktop/", "Desktop", &["Files"]),
+                // The one of the user with its name is another.
+                row("builtin:mist.yaml", "mist", "V Rising", &[]),
+            ]
+        );
+        assert_eq!(
+            list.user,
+            [
+                row("chat.yaml", "chat", "Discord: voice", &[]),
+                // In the order they were added.
+                row("mist.yaml", "mist", "Enshrouded", &["Zoo", "Enshrouded"]),
+            ]
+        );
+        // Where only its name is told there is nothing else.
+        assert_eq!(list.active, Some(choice("mist.yaml", "mist")));
+        assert_eq!(list.waiting, Some(choice("builtin:desktop/", "desktop/")));
+        assert_eq!(list.question, Some(choice("chat.yaml", "chat")));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The list of the window, with what the panel and the applications say
+    /// now: with none of them it would be right too, and say less.
+    #[test]
+    fn the_list_of_the_window_has_the_applications_that_are_kept() {
+        let (root, folders) = template_folders(
+            "kept-applications",
+            &[("desktop/template.yaml", KEYS_TEMPLATE)],
+            &[("mine.yaml", FOLDERS_TEMPLATE)],
+        );
+        let uses = |program: &str, label: &str, template: &str| Association {
+            app: AppName::new(program).unwrap(),
+            label: label.into(),
+            template: template.into(),
+        };
+        let all = vec![
+            uses("game.exe", "The game", "mine.yaml"),
+            uses("files.exe", "Files", "builtin:desktop/"),
+        ];
+        let store = InMemoryApplications::new(all.clone());
+        let panel = Mutex::new(picked_panel(PANEL_SIZE));
+        // Those that are followed are another copy, which is not asked.
+        let follow = Mutex::new(AppFollow::new(Vec::new()));
+        let now = || {
+            let list = templates_now(&folders, &store, &panel, &follow, UiLanguage::English)
+                .expect("it is listed");
+            [&list.builtin[0], &list.user[0]].map(|one| one.applications.clone())
+        };
+        assert_eq!(now(), [vec!["Files".to_string()], vec!["The game".into()]]);
+
+        // They are read again every time.
+        store.save(&all[1..]).unwrap();
+        assert_eq!(now(), [vec!["Files".to_string()], Vec::new()]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn one_that_does_not_load_says_why() {
+        let ten = ten_columns_template();
+        let (root, folders) = template_folders(
+            "says-why",
+            &[],
+            &[
+                ("broken.yaml", SHARED_CELL),
+                ("mine.yaml", FOLDERS_TEMPLATE),
+                ("ten.yaml", &ten),
+                ("words.yaml", "pages: ["),
+            ],
+        );
+        let list = |size, language| {
+            template_list_of(&folders, &[], OnPanel::default(), size, language).user
+        };
+        let shared = "components `a` and `b` share a cell on page main";
+
+        let [broken, mine, ten, words] = &list(PANEL_SIZE, UiLanguage::English)[..] else {
+            panic!("the four are listed");
+        };
+        // The game is said of it all the same.
+        assert_eq!(
+            *broken,
+            TemplateChoiceDto {
+                game: "WoW".into(),
+                problem: Some(ReasonDto {
+                    message: shared.into(),
+                    original: None,
+                }),
+                ..choice("broken.yaml", "broken (invalid)")
+            }
+        );
+        assert_eq!((&mine.problem, &ten.problem), (&None, &None));
+        assert_eq!(words.game, "");
+        assert!(words.problem.is_some(), "it is not YAML");
+
+        // In another language, with the English behind it.
+        let spanish = list(PANEL_SIZE, UiLanguage::Spanish)[0].problem.clone();
+        let spanish = spanish.expect("it does not load in Spanish either");
+        assert_ne!(spanish.message, shared);
+        assert_eq!(spanish.original.as_deref(), Some(shared));
+
+        // One that loads and is larger than the panel says that.
+        let package = folders.read("ten.yaml").unwrap();
+        let why = check_template(&package, SMALL_DISPLAY).expect_err("ten columns do not fit");
+        assert!(matches!(why, Refusal::DoesNotFit(_)), "{why:?}");
+        let why = TemplateRefusal::of(Some("ten.yaml"), why).reason(UiLanguage::English);
+        let small = list(SMALL_DISPLAY, UiLanguage::English);
+        assert_eq!(small[2].label, "ten (invalid)");
+        assert_eq!(small[2].problem, Some(why));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -3241,15 +3473,16 @@ sidebar: { default_side: right, components: [] }
         let list = || {
             template_list_of(
                 &folders,
+                &[],
                 OnPanel::default(),
                 PANEL_SIZE,
                 UiLanguage::English,
             )
         };
-        assert_eq!(list(), expected);
+        assert_eq!(names_of(list()), expected);
         // Nor is a folder that is not there yet an error.
         std::fs::remove_dir_all(root.join("user")).unwrap();
-        assert_eq!(list(), expected);
+        assert_eq!(names_of(list()), expected);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -3259,7 +3492,15 @@ sidebar: { default_side: right, components: [] }
             active: None,
             app: Some("Enshrouded".into()),
             waiting: Some(choice("mine/", "mine/")),
-            builtin: vec![choice("builtin:features.yaml", "features")],
+            builtin: vec![TemplateChoiceDto {
+                game: "WoW".into(),
+                applications: vec!["Enshrouded".into()],
+                problem: Some(ReasonDto {
+                    message: "it lacks `id`".into(),
+                    original: None,
+                }),
+                ..choice("builtin:features.yaml", "features")
+            }],
             user: Vec::new(),
             locked: true,
             question: Some(choice("raid.yaml", "raid")),
@@ -3269,11 +3510,21 @@ sidebar: { default_side: right, components: [] }
             serde_json::json!({
                 "active": null,
                 "app": "Enshrouded",
-                "waiting": { "key": "mine/", "label": "mine/" },
-                "builtin": [{ "key": "builtin:features.yaml", "label": "features" }],
+                "waiting": {
+                    "key": "mine/", "label": "mine/",
+                    "game": "", "applications": [], "problem": null,
+                },
+                "builtin": [{
+                    "key": "builtin:features.yaml", "label": "features",
+                    "game": "WoW", "applications": ["Enshrouded"],
+                    "problem": { "message": "it lacks `id`", "original": null },
+                }],
                 "user": [],
                 "locked": true,
-                "question": { "key": "raid.yaml", "label": "raid" },
+                "question": {
+                    "key": "raid.yaml", "label": "raid",
+                    "game": "", "applications": [], "problem": null,
+                },
             })
         );
     }
@@ -3462,13 +3713,14 @@ sidebar: { default_side: right, components: [] }
         let list = list_for(&folders, &panel);
         assert_eq!(list.active, Some(choice("builtin:keys/", "keys/")));
         assert_eq!(list.waiting, Some(choice("ten.yaml", "ten")));
-        assert_eq!(list.user[1], choice("ten.yaml", "ten (invalid)"));
+        assert_eq!(names_of(list).user[1], choice("ten.yaml", "ten (invalid)"));
 
         // It waits too with the embedded template on the panel, and once it
         // has left its folder.
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
         let embedded = template_list_of(
             &folders,
+            &[],
             OnPanel {
                 last: Some("ten.yaml"),
                 ..OnPanel::default()
@@ -3508,6 +3760,7 @@ sidebar: { default_side: right, components: [] }
         let list = |active, app| {
             template_list_of(
                 &folders,
+                &[],
                 OnPanel {
                     active: Some(active),
                     last: Some("mine.yaml"),
@@ -3655,6 +3908,7 @@ sidebar: { default_side: right, components: [] }
             let mine = Some("mine.yaml");
             template_list_of(
                 &folders,
+                &[],
                 OnPanel {
                     active: mine,
                     last: mine,
@@ -3675,10 +3929,10 @@ sidebar: { default_side: right, components: [] }
             locked,
             question,
         };
-        assert_eq!(list(false, None), expected(false, None));
-        assert_eq!(list(true, None), expected(true, None));
+        assert_eq!(names_of(list(false, None)), expected(false, None));
+        assert_eq!(names_of(list(true, None)), expected(true, None));
         assert_eq!(
-            list(false, Some("builtin:keys/")),
+            names_of(list(false, Some("builtin:keys/"))),
             expected(false, Some(choice("builtin:keys/", "keys/")))
         );
         let _ = std::fs::remove_dir_all(root);

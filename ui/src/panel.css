@@ -1135,6 +1135,125 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* The templates, in two groups: only they scroll, so what is done with all of
+   them stays in view. Where not even they fit, the whole section does. */
+.library {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px var(--settings-side);
+  overflow: auto;
+}
+
+.library__head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.library__head > .settings-window__title,
+.library__said,
+.library__groups p {
+  margin: 0;
+}
+
+.library__said {
+  flex: 1 1 300px;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.library__groups {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+}
+
+.library__group {
+  margin: 12px 0 2px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-text);
+  font-weight: 600;
+}
+
+.library__group:first-child {
+  margin-top: 0;
+}
+
+.library > .settings-window__buttons {
+  flex: none;
+}
+
+.library > .settings-window__buttons > .settings-window__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.template-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 46px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--settings-line);
+}
+
+.template-row__what {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.template-row__what > .settings-window__problem {
+  margin: 0;
+}
+
+.template-row__mark {
+  padding: 0 8px;
+  border: 1px solid var(--plinth-color-surface-accent);
+  border-radius: 10px;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.template-row__tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.template-row__tool:hover:not(:disabled) {
+  background-color: var(--plinth-color-button-background-rest);
+}
+
+.template-row__tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .settings-window__buttons {
   display: flex;
   flex-wrap: wrap;
@@ -1185,7 +1304,8 @@ main:has(> .panel) {
 
 .settings-window__menu-item:focus-visible,
 .settings-window__button:focus-visible,
-.settings-window__open-item:focus-visible {
+.settings-window__open-item:focus-visible,
+.template-row__tool:focus-visible {
   outline: 2px solid var(--plinth-color-text-default);
   outline-offset: 2px;
 }

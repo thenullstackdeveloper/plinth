@@ -352,6 +352,8 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   each piece starts and ends, so the comments, the order and the way the rest is written stay. The text
   that comes out is read again, and has to give the same value: if it does not, nothing is written. A
   template with anchors or aliases is only read. `TemplateDir::write` writes it apart and renames it.
+- `template_head` — `head_of`, what a template says of itself, the game, read from its text alone: one that
+  does not load has it too.
 - `image_check` — `describe` reads an image's `ImageFacts` from its header without decoding it,
   and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
   rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
@@ -476,6 +478,11 @@ boundary and **only sends intent, never keys**.
   One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives
   it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
   (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.
+- `library` — what the section `Templates` of the settings does with whole templates: files, and at once,
+  apart from the draft of `editor`. `duplicate_on` copies one of those listed with `TemplateDir::copy_from`, in
+  turn with the changes of the displays, and touches neither the panel nor the applications. The rest asks for
+  what the tray does; the dialog of the import belongs to the settings, which are always on top, so it opens
+  over them (`import::start_import_over_settings`).
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
@@ -493,7 +500,8 @@ boundary and **only sends intent, never keys**.
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
   `set_motion`, `set_keep_mouse_off`, `set_sidebar_side`, `list_templates` and `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
-  the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but
+  the tray's menu (`tray::template_menu_entries`), and of each template its game, the applications that use it
+  and why it cannot be on the panel, and `set_template` does what a pick there does, but
   answers why it was refused instead of telling the panel, and never waits for the main thread
   while it holds the panel. `set_display_settings` refuses a display the template on screen does
   not fit; the others are never refused for the template (a name the UI never sends is an

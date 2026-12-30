@@ -14,6 +14,7 @@ use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsPr
 
 use super::{Catalogue, Failure, Label};
 use crate::import::{ImportError, ImportProblem, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct Japanese;
@@ -101,6 +102,7 @@ impl Catalogue for Japanese {
             ),
             Failure::Template(refusal) => template(refusal),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("ダイアログを開けませんでした: {why}"),
@@ -349,6 +351,23 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::System(why) => format!("何も保存していません: {why}"),
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(&TemplateRefusal {
+            name: name.into(),
+            why: Refusal::Gone,
+        }),
+        LibraryError::Builtin => {
+            format!("`{name}` は Plinth に付属するテンプレートのため、変更できません。複製して、そのコピーを変更してください。")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::Read(error) => format!(
+            "`{name}` をコピーできませんでした: {}",
+            template_error(error)
+        ),
     }
 }
 

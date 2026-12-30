@@ -67,11 +67,25 @@ pub trait ProfilePicker: Send + Sync {
 /// waited for on the calling thread, which must not be the main one.
 pub struct RfdPicker<R: Runtime> {
     app: AppHandle<R>,
+    /// Whether the profile is asked for over Plinth settings, and not apart.
+    over_settings: bool,
 }
 
 impl<R: Runtime> RfdPicker<R> {
     pub fn new(app: AppHandle<R>) -> Self {
-        Self { app }
+        Self {
+            app,
+            over_settings: false,
+        }
+    }
+
+    /// The one whose profile is asked for from Plinth settings, which are
+    /// always on top: apart, its dialog would open under them.
+    fn over_settings(app: AppHandle<R>) -> Self {
+        Self {
+            app,
+            over_settings: true,
+        }
     }
 
     /// The words of a dialog, in the language Plinth speaks now.
@@ -164,8 +178,17 @@ fn report_dialog(language: UiLanguage, start: Option<&Path>, name: &str) -> rfd:
 
 impl<R: Runtime> ProfilePicker for RfdPicker<R> {
     fn pick_profile(&self) -> Option<PathBuf> {
-        let dialog = profile_dialog(language_now(&self.app));
-        self.wait_for(move || Box::pin(dialog.pick_file()))
+        let mut dialog = profile_dialog(language_now(&self.app));
+        let settings = self
+            .over_settings
+            .then(|| self.app.get_webview_window(SETTINGS_WINDOW_LABEL))
+            .flatten();
+        self.wait_for(move || {
+            if let Some(settings) = &settings {
+                dialog = dialog.set_parent(settings);
+            }
+            Box::pin(dialog.pick_file())
+        })
     }
 
     fn pick_folder(&self, start: Option<&Path>) -> Option<PathBuf> {
@@ -755,6 +778,15 @@ static PICKING: AtomicBool = AtomicBool::new(false);
 /// profile, prepares it and opens the window on it. A dialog cancelled does
 /// nothing.
 pub fn start_import<R: Runtime>(app: &AppHandle<R>) {
+    import_with(app, RfdPicker::new(app.clone()));
+}
+
+/// [`start_import`], for who asks from Plinth settings.
+pub(crate) fn start_import_over_settings<R: Runtime>(app: &AppHandle<R>) {
+    import_with(app, RfdPicker::over_settings(app.clone()));
+}
+
+fn import_with<R: Runtime>(app: &AppHandle<R>, picker: RfdPicker<R>) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(window) = app.get_webview_window(IMPORT_WINDOW_LABEL) {
@@ -766,7 +798,7 @@ pub fn start_import<R: Runtime>(app: &AppHandle<R>) {
         if PICKING.swap(true, Ordering::SeqCst) {
             return;
         }
-        let picked = RfdPicker::new(app.clone()).pick_profile();
+        let picked = picker.pick_profile();
         if let Some(profile) = picked {
             let prepared = prepare_for(&app, &profile);
             replace_pending(&app, Some(prepared));

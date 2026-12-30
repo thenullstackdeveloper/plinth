@@ -112,10 +112,10 @@ pub fn applications_of(
             program: a.app.as_str().to_string(),
             name: a.label,
             problem: problem_of(folders, &a.template, size).map(|why| why.reason(language)),
-            template: TemplateChoiceDto {
-                label: template_label(&a.template).to_string(),
-                key: a.template,
-            },
+            template: TemplateChoiceDto::named(
+                &a.template,
+                template_label(&a.template).to_string(),
+            ),
         })
         .collect();
     ApplicationsDto {
@@ -1630,10 +1630,7 @@ sidebar:
         ApplicationDto {
             program: program.into(),
             name: name.into(),
-            template: TemplateChoiceDto {
-                key: key.into(),
-                label: label.into(),
-            },
+            template: TemplateChoiceDto::named(key, label.into()),
             problem: None,
         }
     }
@@ -2258,7 +2255,11 @@ sidebar:
                 "applications": [{
                     "program": "game.exe",
                     "name": "The game",
-                    "template": { "key": "mist/", "label": "mist/" },
+                    // A template says more of itself now, but not here.
+                    "template": {
+                        "key": "mist/", "label": "mist/",
+                        "game": "", "applications": [], "problem": null,
+                    },
                     "problem": null,
                 }],
                 "error": null,

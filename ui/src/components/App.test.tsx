@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Application, Reason, RenderView, TemplateError, TemplateList, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import { named } from "../testing/templates";
 import { appComponent, component, viewWith } from "../testing/views";
 import { App } from "./App";
 import { asRead, saying } from "../testing/saying";
@@ -494,16 +495,16 @@ test("stops listening when unmounted before listen resolves", async () => {
 
 /** What `list_templates` answers: Plinth's two, `desktop/` on the panel, and one of the user. */
 const templates: TemplateList = {
-  active: { key: "builtin:desktop/", label: "desktop/" },
+  active: named("builtin:desktop/", "desktop/"),
   app: null,
   waiting: null,
   locked: false,
   question: null,
   builtin: [
-    { key: "builtin:desktop/", label: "desktop/" },
-    { key: "builtin:features.yaml", label: "features" },
+    named("builtin:desktop/", "desktop/"),
+    named("builtin:features.yaml", "features"),
   ],
-  user: [{ key: "raid.yaml", label: "raid" }],
+  user: [named("raid.yaml", "raid")],
 };
 
 /** The settings window opens on one display, and every change of the display or the template is refused with `refusal`. */
@@ -552,7 +553,8 @@ test("renders the settings view on #settings, with the panel only as a picture",
   await waitFor(() => expect(container.querySelector(".panel-miniature .panel")?.textContent).toContain("Volume up"));
   expect(container.querySelectorAll(".panel")).toHaveLength(1);
   // None of its keys is a button of the window: only the entries of the menu.
-  expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Buttons"]);
+  // The templates have their section between the panel and the buttons now.
+  expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Templates", "Buttons"]);
   expect(screen.queryByRole("alert")).toBeNull();
   // It listens only to the language, to what asks before losing changes, and to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
@@ -673,7 +675,7 @@ test("the applications say why a template is not on the panel, with its original
   const application = (name: string, problem: Reason | null): Application => ({
     program: `${name}.exe`,
     name,
-    template: { key: "raid.yaml", label: "raid" },
+    template: named("raid.yaml", "raid"),
     problem,
   });
   const applications = [
@@ -699,7 +701,7 @@ test("the applications say why a template is not on the panel, with its original
 test("a change of the applications that is refused is said with its original after it", async () => {
   const refuse = () => Promise.reject(IN_SPANISH);
   const applications: Application[] = [
-    { program: "one.exe", name: "One", template: { key: "raid.yaml", label: "raid" }, problem: null },
+    { program: "one.exe", name: "One", template: named("raid.yaml", "raid"), problem: null },
   ];
   settingsWith({
     list_applications: () => Promise.resolve({ supported: true, applications, error: null }),
@@ -762,7 +764,7 @@ test("the template picked stays shown when another read overtakes the one it ask
 
   await act(async () => lists[0](templates));
   expect(shownIn(picker)).toBe("raid");
-  await act(async () => lists[1]({ ...templates, active: { key: "raid.yaml", label: "raid" } }));
+  await act(async () => lists[1]({ ...templates, active: named("raid.yaml", "raid") }));
   expect(shownIn(picker)).toBe("raid");
   expect(picker.getAttribute("aria-busy")).toBe("false");
 });
@@ -797,7 +799,7 @@ test("the settings window says when the templates could not be listed, and keeps
 
 test("a template that waits is not said to wait for a display when the displays are not known", async () => {
   settingsWith({
-    list_templates: () => Promise.resolve({ ...templates, waiting: { key: "raid.yaml", label: "raid" } }),
+    list_templates: () => Promise.resolve({ ...templates, waiting: named("raid.yaml", "raid") }),
     list_displays: () => Promise.reject("no displays"),
   });
   const { container } = render(<App />);

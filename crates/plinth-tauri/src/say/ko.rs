@@ -14,6 +14,7 @@ use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsPr
 
 use super::{Catalogue, Failure, Label};
 use crate::import::{ImportError, ImportProblem, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct Korean;
@@ -98,6 +99,7 @@ impl Catalogue for Korean {
             ),
             Failure::Template(refusal) => template(refusal),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("대화 상자를 열지 못했어요: {why}"),
@@ -334,6 +336,23 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::System(why) => format!("아무것도 저장하지 않았어요: {why}"),
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(&TemplateRefusal {
+            name: name.into(),
+            why: Refusal::Gone,
+        }),
+        LibraryError::Builtin => {
+            format!("`{name}`: Plinth에 들어 있는 템플릿이라 바꿀 수 없어요. 복제해서 복사본을 바꾸세요.")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::Read(error) => format!(
+            "`{name}` 템플릿을 복사하지 못했어요: {}",
+            template_error(error)
+        ),
     }
 }
 

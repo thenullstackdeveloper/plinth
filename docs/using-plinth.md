@@ -85,11 +85,11 @@ game for a moment. The panel itself never takes the focus.
 
 ## Plinth settings
 
-![Plinth settings: at the top the template, on the left the menu with Panel, Buttons and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
+![Plinth settings: at the top the template, on the left the menu with Panel, Templates, Buttons and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
 
 An ordinary window for the mouse, made for your main display: the template at the top and, on the left,
-a menu with **Panel**, where the panel goes and how it looks, **[Buttons](#buttons-1)**, what each one
-does, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies
+a menu with **Panel**, where the panel goes and how it looks, **[Templates](#templates)**, all there are,
+**[Buttons](#buttons-1)**, what each one does, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies
 at once and is kept for next time, except those of the buttons, which wait for **Save**. If one is refused, the reason is read
 at the foot of the window.
 
@@ -208,6 +208,21 @@ Under them, the languages the template is in, and how many texts each one lacks,
 missing`: those are shown in English. How to write them is in [Languages](templates.md#languages).
 
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
+
+### Templates
+
+Every template there is, yours under **My templates** and those of Plinth under **Built-in**. Each one says
+what game it is for, which applications use it and whether it is on the panel; one that does not load or
+does not fit says why. What is done here is done at once.
+
+- **Put on the panel** changes the one on the panel, as choosing it at the top does. With changes in the
+  buttons that are not saved it asks first, and while the panel is locked it cannot be pressed.
+- **Edit**, on the one that is on the panel, goes to [its buttons](#buttons-1).
+- **Duplicate** makes a copy of one, with its images, among yours. One that does not load or does not fit
+  the panel cannot be copied here. The panel keeps the one it has, and the applications theirs. A template with changes that are not saved is copied as it is saved, and a
+  line says so.
+- **Import Stream Deck profile…**, **Reload templates** and **Open templates folder** do the same as in
+  [the tray](#the-tray-icon).
 
 ### Buttons
 

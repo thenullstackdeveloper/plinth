@@ -72,11 +72,12 @@ async function startCapture(page: Page, label: string): Promise<Locator> {
 }
 
 for (const { name, options, entries } of [
-  { name: "between the panel and the applications", options: {}, entries: ["Panel", "Buttons", "Applications"] },
+  // The templates have their section between the panel and the buttons now.
+  { name: "between the templates and the applications", options: {}, entries: ["Panel", "Templates", "Buttons", "Applications"] },
   {
-    name: "after the panel where the applications are not followed",
+    name: "after the templates where the applications are not followed",
     options: { applications: { supported: false } },
-    entries: ["Panel", "Buttons"],
+    entries: ["Panel", "Templates", "Buttons"],
   },
 ] satisfies { name: string; options: FakeOptions; entries: string[] }[]) {
   test(`the menu has the buttons ${name}`, async ({ page }) => {
@@ -4735,7 +4736,8 @@ async function openButtonsIn(page: Page, tag: UiLanguage, options: FakeOptions):
     ...options,
   });
   await page.goto(`/?lang=${tag}#settings`);
-  await page.locator(".settings-window__menu button").nth(1).click();
+  // The templates have their section between the panel and the buttons now, so this is the third.
+  await page.locator(".settings-window__menu button").nth(2).click();
   await expect(page.locator(".editor-card")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", tag);
 }

@@ -313,12 +313,17 @@ export type HeldCommand =
   | "open_editor"
   | "save_edit";
 
+/** A template by its name alone, as the list gives the one on the panel and the one that waits. */
+export type NamedTemplate = Pick<TemplateChoice, "key" | "label">;
+
 /**
  * A template of a folder, as the list gives it, `(invalid)` included. `refuse` is why it does not
  * load: `set_template` refuses it with that, and its original in English if it has one. Otherwise `shows` is what the panel gets with it; when
  * absent, the panel keeps its buttons.
  */
-export type FakeTemplate = TemplateChoice & {
+export type FakeTemplate = NamedTemplate & {
+  /** What it says it is for; nothing when absent. */
+  game?: string;
   refuse?: string | Reason;
   shows?: FakeOptions;
   /** What the section of the buttons opens with it on the panel; without it, the default template under its key. */
@@ -327,9 +332,9 @@ export type FakeTemplate = TemplateChoice & {
 
 /** The templates of the two folders, the one on the panel, null for the embedded one, the application in use if that one is its own, and the one that waits. */
 export type FakeTemplates = {
-  active: TemplateChoice | null;
+  active: NamedTemplate | null;
   app?: string | null;
-  waiting: TemplateChoice | null;
+  waiting: NamedTemplate | null;
   builtin: FakeTemplate[];
   user: FakeTemplate[];
 };
@@ -1221,6 +1226,14 @@ export function fakeWindow(
 
   /** The name of the template `key`, whether it is in its folder or not, as Rust's `template_label`. */
   const labelOf = (key: string) => key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+  /** A template by its name alone, as Rust's `TemplateChoiceDto::named`. */
+  const named = ({ key, label }: NamedTemplate): TemplateChoice => ({
+    key,
+    label,
+    game: "",
+    applications: [],
+    problem: null,
+  });
   /** The template `key` of the folders, if it is there. */
   const entryOf = (key: string) => [...templates.builtin, ...templates.user].find((template) => template.key === key);
 
@@ -1307,7 +1320,7 @@ export function fakeWindow(
       const label = labelOf(template);
       const why = entry === undefined ? `\`${label}\` is no longer in its folder` : entry.refuse;
       const problem = why === undefined ? null : reason(why);
-      return { program, name, template: { key: template, label }, problem };
+      return { program, name, template: named({ key: template, label }), problem };
     }),
   });
 
@@ -1570,13 +1583,23 @@ export function fakeWindow(
         case "default_theme":
           return setup.defaultTheme;
         case "list_templates": {
-          const choices = (entries: TemplateEntry[]) => entries.map(({ key, label }) => ({ key, label }));
+          const saved = applications.error === null ? applications.saved : [];
+          const choices = (entries: TemplateEntry[]) =>
+            entries.map(
+              ({ key, label, game, refuse }): TemplateChoice => ({
+                key,
+                label,
+                game: game ?? "",
+                applications: saved.filter(({ template }) => template === key).map(({ name }) => name),
+                problem: refuse === undefined ? null : reason(refuse),
+              }),
+            );
           const list: TemplateList = {
-            active: templates.active,
+            active: templates.active && named(templates.active),
             app: templates.app ?? null,
-            waiting: templates.waiting,
+            waiting: templates.waiting && named(templates.waiting),
             locked: state.locked,
-            question: question && { key: question.key, label: question.asked },
+            question: question && named({ key: question.key, label: question.asked }),
             builtin: choices(templates.builtin),
             user: choices(templates.user),
           };
@@ -1588,6 +1611,27 @@ export function fakeWindow(
           // Held, nothing has changed yet: Rust reads and checks the template first.
           await whileHeld(cmd);
           pickTemplate(args.key as string);
+          return null;
+        case "duplicate_template": {
+          const key = args.key as string;
+          const original = entryOf(key);
+          if (original === undefined) throw reason(`\`${labelOf(key)}\` is no longer in its folder`);
+          const base = labelOf(key).replace(/\/$/, "");
+          const taken = (name: string) => templates.user.some((one) => labelOf(one.key).replace(/\/$/, "") === name);
+          let name = base;
+          for (let number = 2; taken(name); number += 1) name = `${base} ${number}`;
+          const copy = { ...original, key: `${name}/`, label: original.label.replace(labelOf(key), `${name}/`) };
+          templates = { ...templates, user: [...templates.user, copy] };
+          emit("settings-changed", null);
+          return copy.key;
+        }
+        case "reload_library":
+          // The menu of the tray is made again, and the window is told, whatever was read.
+          emit("settings-changed", null);
+          return null;
+        case "import_profile":
+        case "open_library_folder":
+          // The dialog, and the folder, are windows of the system.
           return null;
         case "template_question":
           return questionNow();

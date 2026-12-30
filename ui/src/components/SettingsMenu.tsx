@@ -1,9 +1,9 @@
 import { useTexts } from "../texts";
 
 /** The sections of the settings window, as its menu names them. */
-export type SettingsSection = "panel" | "buttons" | "applications";
+export type SettingsSection = "panel" | "library" | "buttons" | "applications";
 
-const SECTIONS: SettingsSection[] = ["panel", "buttons", "applications"];
+const SECTIONS: SettingsSection[] = ["panel", "library", "buttons", "applications"];
 
 /** What the settings window shows under the template: one section at a time. `without` leaves some out. */
 export function SettingsMenu(props: {

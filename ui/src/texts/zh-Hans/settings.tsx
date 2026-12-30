@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const settings: Texts["settings"] = {
   sections: "设置分类",
   panel: "面板",
+  library: "模板",
   buttons: "按钮",
   applications: "应用",
   template: {

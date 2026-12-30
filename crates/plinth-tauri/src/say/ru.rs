@@ -15,6 +15,7 @@ use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsPr
 use super::plural::{plural, Forms};
 use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct Russian;
@@ -123,6 +124,7 @@ impl Catalogue for Russian {
             ),
             Failure::Template(refusal) => template(refusal),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("Не удалось открыть диалоговое окно: {why}"),
@@ -361,6 +363,22 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::System(why) => format!("Ничего не сохранено: {why}"),
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(&TemplateRefusal {
+            name: name.into(),
+            why: Refusal::Gone,
+        }),
+        LibraryError::Builtin => {
+            format!("`{name}` входит в Plinth и не меняется: сделай копию и меняй её.")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::Read(error) => {
+            format!("Не удалось скопировать `{name}`: {}", template_error(error))
+        }
     }
 }
 

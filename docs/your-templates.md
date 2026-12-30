@@ -97,8 +97,9 @@ It fits the 900×300 window with every key size.
 
 ## Your own templates
 
-Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templates**. The tray's
-**Open templates folder** opens it, and creates it if it does not exist yet.
+Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templates**. In the tray, and in
+[Plinth settings](using-plinth.md#templates), **Open templates folder** opens it, and creates it if it does
+not exist yet.
 
 1. Copy a template into your folder: a file ending in `.yaml`, or a whole folder with its
    `template.yaml`. Give it a new name.
@@ -107,9 +108,10 @@ Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templat
 4. Pick it.
 
 **Your edits are safe.** Plinth writes to that folder only when you import a Stream Deck profile there,
-never over a folder that exists, and when you change a template in
-[Plinth settings](using-plinth.md#buttons-1) and save it: it then writes only what you changed, and
-your comments and the rest of the file stay as they are.
+never over a folder that exists, when you duplicate a template in
+[Plinth settings](using-plinth.md#templates), which makes a new folder and leaves the original as it is,
+and when you change one [there](using-plinth.md#buttons-1) and save it: it then writes only what you
+changed, and your comments and the rest of the file stay as they are.
 
 **Updating Plinth keeps them, and so does uninstalling it,** unless you tick **Delete the application data**
 in the uninstaller: that deletes them with your preferences, and of a link only the link. An installer that
@@ -128,7 +130,8 @@ the key in its place, as in `keys: "m"`.
 ![The import window: what the profile becomes, the keys left out and the ones changed, each with the reason, and the buttons Cancel and Import](images/import.png)
 
 1. Export the profile from the Stream Deck app, as a `.streamDeckProfile` file.
-2. In the tray's **Templates** menu, pick **Import Stream Deck profile…** and choose the file.
+2. In the tray's **Templates** menu, or in **Templates** of Plinth settings, pick
+   **Import Stream Deck profile…** and choose the file.
 3. Look at what Plinth shows before it writes anything: the template it makes, and every key it left out
    or changed, with why.
 4. **Import** asks where to put it.

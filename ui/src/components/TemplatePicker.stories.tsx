@@ -6,6 +6,7 @@ import { expect, mocked, waitFor, within } from "storybook/test";
 import type { Display, DisplaySettings, TemplateChoice, TemplateList } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import defaultTheme from "../testing/fixtures/themes/default.json";
+import { named } from "../testing/templates";
 import { component, viewWith } from "../testing/views";
 import { SettingsApp } from "./App";
 import { saying } from "../testing/saying";
@@ -23,12 +24,12 @@ const display: Display = {
   primary: true,
 };
 
-const desktop: TemplateChoice = { key: "builtin:desktop/", label: "desktop/" };
-const features: TemplateChoice = { key: "builtin:features.yaml", label: "features" };
-const raid: TemplateChoice = { key: "raid.yaml", label: "raid" };
+const desktop: TemplateChoice = named("builtin:desktop/", "desktop/");
+const features: TemplateChoice = named("builtin:features.yaml", "features");
+const raid: TemplateChoice = named("raid.yaml", "raid");
 /** One of the user with the name of one of Plinth's. */
-const ownDesktop: TemplateChoice = { key: "desktop/", label: "desktop/" };
-const broken: TemplateChoice = { key: "broken.yaml", label: "broken (invalid)" };
+const ownDesktop: TemplateChoice = named("desktop/", "desktop/");
+const broken: TemplateChoice = named("broken.yaml", "broken (invalid)");
 
 /** The templates the backend holds now: `set_template` changes the one on the panel. */
 let templates: TemplateList;
@@ -188,7 +189,7 @@ export const OneThatDoesNotLoad: Story = {
 export const TheActiveOneIsGone: Story = {
   name: "No longer there",
   beforeEach: () => {
-    backend({ active: { key: "old.yaml", label: "old" }, user: [raid] });
+    backend({ active: named("old.yaml", "old"), user: [raid] });
   },
   play: async ({ canvas }) => {
     const picker = await findPicker(canvas);

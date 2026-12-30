@@ -334,3 +334,10 @@ components/editor/CopyPaste.stories.tsx#NothingCopied
 components/editor/CopyPaste.stories.tsx#NotInTemplate
 components/editor/CopyPaste.stories.tsx#ReadyToPaste
 components/editor/StepList.stories.tsx#WithAProblem
+components/library/LibraryView.stories.tsx#MineAndBuiltIn
+components/library/LibraryView.stories.tsx#WithoutMine
+components/library/LibraryView.stories.tsx#LockedPanel
+components/library/TemplateRow.stories.tsx#NotOnThePanel
+components/library/TemplateRow.stories.tsx#OnThePanel
+components/library/TemplateRow.stories.tsx#DoesNotLoad
+components/library/TemplateRow.stories.tsx#Locked

@@ -1011,7 +1011,7 @@ fn own_name(key: Option<&str>) -> Option<&str> {
 }
 
 /// What a copy of `key` is named after: its name without `/` or `.yaml`.
-fn base_name(key: Option<&str>) -> String {
+pub(crate) fn base_name(key: Option<&str>) -> String {
     let label = label_of(key);
     label.strip_suffix('/').unwrap_or(&label).to_string()
 }
@@ -1141,7 +1141,9 @@ fn write(folder: &TemplateDir, name: &str, yaml: &str) -> Result<(), EditError> 
     folder.write(name, yaml).map_err(not_written)
 }
 
-fn not_written(error: TemplateError) -> EditError {
+/// Why nothing was saved, for what a folder says of a template it did not
+/// write.
+pub(crate) fn not_written(error: TemplateError) -> EditError {
     match error {
         TemplateError::Read(ReadProblem::System { path, detail }) => {
             EditError::System(format!("`{path}`: {detail}"))

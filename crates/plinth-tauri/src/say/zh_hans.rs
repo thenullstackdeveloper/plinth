@@ -14,6 +14,7 @@ use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsPr
 
 use super::{Catalogue, Failure, Label};
 use crate::import::{ImportError, ImportProblem, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct SimplifiedChinese;
@@ -92,6 +93,7 @@ impl Catalogue for SimplifiedChinese {
             ),
             Failure::Template(refusal) => template(refusal),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("无法打开对话框：{why}"),
@@ -312,6 +314,20 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::System(why) => format!("没有保存任何内容：{why}"),
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(&TemplateRefusal {
+            name: name.into(),
+            why: Refusal::Gone,
+        }),
+        LibraryError::Builtin => {
+            format!("`{name}` 是 Plinth 自带的模板，不能更改：请复制一份，再更改副本。")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::Read(error) => format!("无法复制 `{name}`：{}", template_error(error)),
     }
 }
 

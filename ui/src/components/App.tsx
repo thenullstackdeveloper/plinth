@@ -28,6 +28,7 @@ import { ButtonsView } from "./editor/ButtonsView";
 import { UnsavedQuestion } from "./editor/UnsavedDialog";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
+import { LibraryView } from "./library/LibraryView";
 import { Panel } from "./Panel";
 import { type SettingsSection, SettingsMenu } from "./SettingsMenu";
 import { SettingsView } from "./SettingsView";
@@ -146,6 +147,7 @@ export function SettingsApp() {
         <SettingsMenu section={section} without={hasApplications ? [] : ["applications"]} onPick={pick} />
         <div className="settings-window__section">
           {section === "panel" && <SettingsView onError={setError} />}
+          {section === "library" && <LibraryView onError={setError} onEdit={() => pick("buttons")} />}
           {section === "buttons" && <ButtonsView />}
           {section === "applications" && <ApplicationsView onError={setError} />}
         </div>

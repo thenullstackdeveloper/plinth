@@ -7,6 +7,7 @@ use plinth_infra::streamdeck::{NoteReason, ProfileError};
 
 use super::{Catalogue, Failure, Label};
 use crate::import::{ImportError, ImportProblem, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct English;
@@ -67,6 +68,7 @@ impl Catalogue for English {
             ),
             Failure::Template(refusal) => template(refusal),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("the dialog could not be opened: {why}"),
@@ -138,6 +140,20 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Template(error) => error.to_string(),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::System(why) => format!("Nothing was saved: {why}"),
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(&TemplateRefusal {
+            name: name.into(),
+            why: Refusal::Gone,
+        }),
+        LibraryError::Builtin => {
+            format!("`{name}` comes with Plinth, so it does not change: duplicate it and change the copy.")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::Read(error) => format!("`{name}` could not be copied: {}", error),
     }
 }
 

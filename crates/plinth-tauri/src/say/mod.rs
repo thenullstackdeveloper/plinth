@@ -43,6 +43,7 @@ pub use failures::{log_line, Failure};
 pub use labels::Label;
 pub use reading::ReasonDto;
 
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 /// The languages Plinth speaks, in the order its settings list them.
@@ -187,6 +188,10 @@ impl UiLanguage {
         })
         | Failure::Edit {
             error: EditError::Template(error),
+            ..
+        }
+        | Failure::Library {
+            error: LibraryError::Read(error) | LibraryError::Edit(EditError::Template(error)),
             ..
         } = failure
         {

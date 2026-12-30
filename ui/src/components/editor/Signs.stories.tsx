@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { Sign } from "./Signs";
 
-const NAMES = ["up", "down", "copy", "remove", "list", "grip"] as const;
+const NAMES = ["up", "down", "copy", "remove", "list", "grip", "import", "reload", "folder"] as const;
 
 const meta = {
   title: "Components/Signs",
