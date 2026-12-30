@@ -13,7 +13,7 @@ use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
 use super::plural::{plural, Forms};
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -376,6 +376,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` está no painel, que está bloqueado: desbloqueie o painel para excluir o modelo.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("Não foi possível excluir `{name}`. Talvez outro programa esteja usando o modelo: feche esse programa e tente de novo. ({why})")
+        }
+        LibraryError::Bin(why) => format!("Não foi possível excluir `{name}`: {why}"),
         LibraryError::Builtin => {
             format!("`{name}` vem com o Plinth e não muda: duplique e mude a cópia.")
         }

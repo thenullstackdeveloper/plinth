@@ -222,6 +222,8 @@ type EditorState = {
   save(asCopy?: boolean): Promise<void>;
   /** Drops the draft and opens the template as its file is now. */
   readAgain(): Promise<void>;
+  /** Lets the draft of the template `key`, which has been deleted, go with all that can be undone, and opens the one there is. */
+  forgetTemplate(key: string): void;
   /** Does `then`, which would lose the changes: with any, what to do with them is asked first. */
   leave(then: () => void): void;
   /** The answer to what `leave` asked. */
@@ -595,6 +597,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       // Without changes, what is shown is the template on the panel.
       isMine = true;
       await get().open();
+    },
+
+    forgetTemplate(key) {
+      if (get().editor?.key !== key) return;
+      forget();
+      isMine = false;
+      set({ ...UNTOUCHED, editor: null, saved: null, template: null, base: 0, chosen: null, page: "", justSaved: null });
+      void get().open();
     },
 
     leave(then) {

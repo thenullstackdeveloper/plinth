@@ -260,8 +260,8 @@ pub fn run() {
             let data = data.ok_or(NO_CONFIG_DIR)?;
             // The built-in templates are installed next to the executable
             // and renewed with every version; Plinth writes in the user's
-            // own only what they ask for: a profile they import there and a
-            // template they change and save.
+            // own only what they ask for: a profile they import there, a
+            // template they make, change or delete.
             let folders = TemplateFolders {
                 builtin: TemplateDir::new(app.path().resource_dir()?.join("templates")),
                 user: TemplateDir::user_in(&data),
@@ -341,6 +341,7 @@ pub fn run() {
                 applications.as_ref(),
             ))));
             app.manage(applications);
+            app.manage(library::platform_bin(&data));
             app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
@@ -445,6 +446,7 @@ pub fn run() {
             commands::template_checks,
             library::duplicate_template,
             library::create_template,
+            library::delete_template,
             library::rename_template,
             library::import_profile,
             library::reload_library,

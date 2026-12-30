@@ -488,8 +488,9 @@ pub struct SavedDto {
     pub still: Option<StillDto>,
 }
 
-/// Applications that go on with the template of Plinth a copy was made of, as
-/// people call them, and why.
+/// Applications that go on with a template they should not have any more, one of
+/// Plinth a copy was made of or one that was deleted, as people call them, and
+/// why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StillDto {
     pub applications: Vec<String>,

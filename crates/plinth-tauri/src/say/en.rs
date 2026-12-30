@@ -5,7 +5,7 @@ use plinth_domain::{FitArea, InvalidCode, TemplateInvalid, TitleProblem};
 use plinth_infra::launchers::LAUNCHERS_FILE;
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
 
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -160,6 +160,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` is on the panel, which is locked: unlock it to delete it.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("`{name}` could not be deleted. Another program may have it open: close it and try again. ({why})")
+        }
+        LibraryError::Bin(why) => format!("`{name}` could not be deleted: {why}"),
         LibraryError::Builtin => {
             format!("`{name}` comes with Plinth, so it does not change: duplicate it and change the copy.")
         }

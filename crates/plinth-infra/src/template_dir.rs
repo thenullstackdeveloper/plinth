@@ -8,7 +8,11 @@
 //! and the copy of one they duplicate there, each in a folder of its own and
 //! with a title of its own; a template whose title or
 //! game they change there, where only that is another; and a template they
-//! change there and save, where only what they changed is another. A template
+//! change there and save, where only what they changed is another. It takes out
+//! of it only a template they delete there: to the Recycle Bin or, if it cannot
+//! go there and they say so, for good. That one is first called `.x.deleting`,
+//! a name no template has, and what could not be deleted of it is tried again
+//! with the next one. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
 
@@ -30,6 +34,10 @@ const MAX_FOLDER_NAME: usize = 64;
 /// The longest name Plinth gives a folder: with room for the number of
 /// [`free_name`] and more.
 const MAX_GIVEN_NAME: usize = 56;
+
+/// How the name of a template that is being deleted for good ends. It starts
+/// with a dot, so it is in no list.
+const DELETING: &str = ".deleting";
 
 /// `name` as the name of a template folder: only `A-Z a-z 0-9 . _ -` and
 /// spaces, from its first letter or digit, at most [`MAX_GIVEN_NAME`]
@@ -317,6 +325,67 @@ impl TemplateDir {
                 let _ = std::fs::remove_file(&apart);
                 io_err(&file, e)
             })
+    }
+
+    /// Where the template `name` is, by the name `list` gives it: its file or
+    /// its folder. A link, and what is not a template, is refused.
+    pub fn path_of(&self, name: &str) -> Result<PathBuf, TemplateError> {
+        let folder = name.strip_suffix('/');
+        let path = match folder {
+            Some(folder) if is_folder_name(folder) => self.root.join(folder),
+            Some(_) => return Err(not_a_template(name)),
+            None => self.file_path_of(name)?,
+        };
+        // It does not follow links.
+        let meta = std::fs::symlink_metadata(&path).map_err(|e| io_err(&path, e))?;
+        let is_template = match folder {
+            Some(_) => meta.is_dir() && holds_a_template(&path),
+            None => meta.is_file(),
+        };
+        if is_template {
+            Ok(path)
+        } else {
+            Err(not_a_template(name))
+        }
+    }
+
+    /// Deletes the template `name` for good, with all in its folder. It takes
+    /// another name first, so one that something has open stays whole. From
+    /// then on it is deleted, whatever is left of it
+    /// ([`TemplateDir::clear_deleted`]).
+    pub fn remove(&self, name: &str) -> Result<(), TemplateError> {
+        let path = self.path_of(name)?;
+        let name = name.trim_end_matches('/');
+        let named = |n: &str| self.root.join(format!(".{n}{DELETING}"));
+        // One of before that could not be deleted may have the name still.
+        let free = first_free(name, |n| numbered(name, n), |n| !is_there(&named(n)));
+        std::fs::rename(&path, named(&free)).map_err(|e| io_err(&path, e))?;
+        self.clear_deleted();
+        Ok(())
+    }
+
+    /// Deletes what is left of the templates that were deleted for good, those
+    /// something had open or a Plinth that ended half way. No link is followed.
+    /// What cannot be deleted now stays for the next time: it is no template.
+    pub fn clear_deleted(&self) {
+        let entries = std::fs::read_dir(&self.root);
+        for entry in entries.into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let is_left = name
+                .to_str()
+                .is_some_and(|name| name.starts_with('.') && name.ends_with(DELETING));
+            // `DirEntry::file_type` does not follow links, and Plinth leaves none.
+            let Some(kind) = entry.file_type().ok().filter(|_| is_left) else {
+                continue;
+            };
+            let _ = if kind.is_dir() {
+                std::fs::remove_dir_all(entry.path())
+            } else if kind.is_file() {
+                std::fs::remove_file(entry.path())
+            } else {
+                Ok(())
+            };
+        }
     }
 
     /// Whether a new template folder can be called `name`: no folder nor file
@@ -1101,5 +1170,276 @@ mod tests {
         // What it has of them is kept.
         assert_eq!(dir.free_name("Туман Mist"), "Mist");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    // --- A template that is deleted ---
+
+    /// `t/`, with a picture in it and another in a folder of its own, beside
+    /// `a.yaml` and `b.yaml`: the folder of the test, the templates and `t`.
+    fn to_delete(test: &str) -> (PathBuf, TemplateDir, PathBuf) {
+        let base = temp_root(test);
+        let root = base.join("templates");
+        let folder = root.join("t");
+        std::fs::create_dir_all(folder.join("img")).unwrap();
+        for (path, bytes) in [
+            ("a.yaml", b"a: 1\n" as &[u8]),
+            ("b.yaml", b"b: 1\n"),
+            ("t/template.yaml", b"t: 1\n"),
+            ("t/mist.svg", SVG),
+            ("t/img/wolf.svg", SVG),
+        ] {
+            std::fs::write(root.join(path), bytes).unwrap();
+        }
+        (base, TemplateDir::new(root), folder)
+    }
+
+    /// `t/` is as [`to_delete`] made it, and so are the others.
+    fn assert_whole(dir: &TemplateDir, folder: &Path) {
+        assert_eq!(names_in(folder), vec!["img", "mist.svg", "template.yaml"]);
+        assert_eq!(dir.read("t/").unwrap().yaml, "t: 1\n");
+        for picture in ["mist.svg", "img/wolf.svg"] {
+            assert_eq!(std::fs::read(folder.join(picture)).unwrap(), SVG);
+        }
+        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml", "t/"]);
+        assert_eq!(names_in(dir.root()), vec!["a.yaml", "b.yaml", "t"]);
+    }
+
+    #[test]
+    fn where_a_template_is() {
+        let (base, dir, folder) = to_delete("path-of");
+        assert_eq!(dir.path_of("t/"), Ok(folder.clone()));
+        assert_eq!(dir.path_of("a.yaml"), Ok(dir.root().join("a.yaml")));
+
+        std::fs::create_dir(dir.root().join("empty")).unwrap();
+        std::fs::write(dir.root().join("notes.txt"), "mine").unwrap();
+        // The folder of the templates itself and what is out of it, never.
+        for name in [
+            "",
+            "/",
+            ".",
+            "./",
+            "..",
+            "../",
+            "../templates/",
+            "t",
+            "t/img/",
+            "t/mist.svg",
+            "a",
+            "a/",
+            "gone.yaml",
+            "gone/",
+            "empty/",
+            "notes.txt",
+            "C:a.yaml",
+        ] {
+            assert!(dir.path_of(name).is_err(), "{name:?}");
+            assert!(dir.remove(name).is_err(), "{name:?}");
+        }
+        assert_eq!(
+            names_in(dir.root()),
+            vec!["a.yaml", "b.yaml", "empty", "notes.txt", "t"]
+        );
+        std::fs::remove_dir(dir.root().join("empty")).unwrap();
+        std::fs::remove_file(dir.root().join("notes.txt")).unwrap();
+        assert_whole(&dir, &folder);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn what_is_removed_is_gone_with_all_it_had() {
+        let (base, dir, _) = to_delete("remove");
+        // One a Plinth that ended half way left is in the way of nobody.
+        for left in [".t.deleting", ".a.deleting", ".a.yaml.deleting"] {
+            let left = dir.root().join(left);
+            std::fs::create_dir(&left).unwrap();
+            std::fs::write(left.join("old.svg"), SVG).unwrap();
+        }
+        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml", "t/"]);
+
+        assert_eq!(dir.remove("t/"), Ok(()));
+        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]);
+        assert!(!is_there(&dir.root().join(".t.deleting")));
+        assert_eq!(dir.remove("a.yaml"), Ok(()));
+        assert_eq!(dir.list().unwrap(), vec!["b.yaml"]);
+        assert_eq!(dir.read("b.yaml").unwrap().yaml, "b: 1\n");
+        // Again, there is none.
+        assert!(dir.remove("t/").is_err());
+        assert!(dir.remove("a.yaml").is_err());
+        assert_eq!(names_in(&base), vec!["templates"]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// A link to the folder `to`, of the kind anybody can make.
+    #[cfg(any(unix, windows))]
+    fn link_folder(to: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, link).unwrap();
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .args([link, to])
+                .status()
+                .unwrap();
+            assert!(made.success(), "mklink /J failed");
+        }
+    }
+
+    #[test]
+    fn a_link_is_not_followed() {
+        let (base, dir, folder) = to_delete("remove-link");
+        let outside = base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join(FOLDER_TEMPLATE_FILE), "o: 1\n").unwrap();
+        std::fs::write(outside.join("wolf.svg"), SVG).unwrap();
+        let is_outside_whole = || {
+            assert_eq!(names_in(&outside), vec![FOLDER_TEMPLATE_FILE, "wolf.svg"]);
+            assert_eq!(std::fs::read(outside.join("wolf.svg")).unwrap(), SVG);
+        };
+
+        // One that is a link is no template: neither it nor where it leads goes.
+        let link = dir.root().join("link");
+        link_folder(&outside, &link);
+        assert!(dir.path_of("link/").is_err());
+        assert!(dir.remove("link/").is_err());
+        assert!(is_there(&link));
+        is_outside_whole();
+        #[cfg(unix)]
+        {
+            let file = dir.root().join("link.yaml");
+            std::os::unix::fs::symlink(dir.root().join("a.yaml"), &file).unwrap();
+            assert!(dir.path_of("link.yaml").is_err());
+            assert!(dir.remove("link.yaml").is_err());
+            assert!(is_there(&file));
+            assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 1\n");
+        }
+
+        // One in a template goes with it, and what it leads to stays.
+        link_folder(&outside, &folder.join("linked"));
+        assert_eq!(dir.path_of("t/"), Ok(folder.clone()));
+        assert_eq!(dir.remove("t/"), Ok(()));
+        assert!(!is_there(&folder));
+        assert!(!is_there(&dir.root().join(".t.deleting")));
+        is_outside_whole();
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn one_that_cannot_be_moved_stays_whole() {
+        let (base, dir, folder) = to_delete("remove-held");
+
+        // The folder of the templates does not let a name in it change, though
+        // what is inside `t` could go.
+        #[cfg(unix)]
+        let failed = {
+            use std::os::unix::fs::PermissionsExt;
+            let allow = |mode| {
+                let mode = std::fs::Permissions::from_mode(mode);
+                std::fs::set_permissions(dir.root(), mode).unwrap();
+            };
+            allow(0o555);
+            let failed = [dir.remove("t/"), dir.remove("a.yaml")];
+            allow(0o755);
+            failed
+        };
+        // Another program has one of its pictures open, and the other template.
+        #[cfg(windows)]
+        let failed = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let hold = |path: PathBuf| {
+                let mut open = std::fs::OpenOptions::new();
+                open.read(true).share_mode(0).open(path).unwrap()
+            };
+            let _held = [folder.join("img/wolf.svg"), dir.root().join("a.yaml")].map(hold);
+            [dir.remove("t/"), dir.remove("a.yaml")]
+        };
+
+        for failed in failed {
+            assert!(
+                matches!(failed, Err(TemplateError::Read(ReadProblem::System { .. }))),
+                "{failed:?}"
+            );
+        }
+        assert_whole(&dir, &folder);
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 1\n");
+        // Let go, it can be deleted.
+        assert_eq!(dir.remove("t/"), Ok(()));
+        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// Whoever is told it failed has it whole: once some of it is gone, it is
+    /// deleted, even if something of it could not be.
+    #[cfg(unix)]
+    #[test]
+    fn one_told_as_left_is_whole() {
+        use std::os::unix::fs::PermissionsExt;
+        let (base, dir, folder) = to_delete("remove-half");
+        let allow = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // It can take another name, but what is in `img` cannot go.
+        allow(&folder.join("img"), 0o555);
+        let removed = dir.remove("t/");
+        for at in [&folder, &dir.root().join(".t.deleting")] {
+            if is_there(&at.join("img")) {
+                allow(&at.join("img"), 0o755);
+            }
+        }
+        match removed {
+            Ok(()) => assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]),
+            Err(_) => assert_whole(&dir, &folder),
+        }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// What could not be deleted is in the way of nobody, and goes the next time.
+    #[cfg(unix)]
+    #[test]
+    fn what_was_left_goes_the_next_time() {
+        use std::os::unix::fs::PermissionsExt;
+        let (base, dir, folder) = to_delete("remove-left");
+        let allow = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(&folder.join("img"), 0o555);
+        assert_eq!(dir.remove("t/"), Ok(()));
+        let left = dir.root().join(".t.deleting");
+        assert!(is_there(&left.join("img/wolf.svg")));
+        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]);
+        for name in [".t.deleting/", ".t.deleting", "t/"] {
+            assert!(dir.read(name).is_err() && dir.path_of(name).is_err());
+        }
+
+        // Another one called as it was is deleted all the same.
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join(FOLDER_TEMPLATE_FILE), "t: 2\n").unwrap();
+        assert_eq!(dir.remove("t/"), Ok(()));
+        assert_eq!(
+            names_in(dir.root()),
+            vec![".t.deleting", "a.yaml", "b.yaml"]
+        );
+
+        allow(&left.join("img"), 0o755);
+        // What only looks like it is of the user, and so is what a link leads to.
+        let outside = base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("wolf.svg"), SVG).unwrap();
+        link_folder(&outside, &dir.root().join(".link.deleting"));
+        std::fs::write(dir.root().join("my.deleting"), "mine").unwrap();
+        std::fs::write(dir.root().join(".deleting.txt"), "mine").unwrap();
+        dir.clear_deleted();
+        assert_eq!(
+            names_in(dir.root()),
+            vec![
+                ".deleting.txt",
+                ".link.deleting",
+                "a.yaml",
+                "b.yaml",
+                "my.deleting"
+            ]
+        );
+        assert_eq!(names_in(&outside), vec!["wolf.svg"]);
+        let _ = std::fs::remove_dir_all(base);
     }
 }

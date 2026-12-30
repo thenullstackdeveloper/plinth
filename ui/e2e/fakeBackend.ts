@@ -276,6 +276,8 @@ export type FakeOptions = {
   editor?: FakeEditor;
   /** What is written on the keys, by their names in the format; nothing when absent, and each key keeps its name. */
   keyLabels?: Record<string, string>;
+  /** Where what is deleted goes; `works` when absent. */
+  bin?: FakeBin;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
@@ -305,6 +307,8 @@ export const TEN_LANGUAGES: LanguageSettings["offered"] = [
 export type HeldCommand =
   | "list_templates"
   | "set_template"
+  | "duplicate_template"
+  | "delete_template"
   | "list_applications"
   | "open_applications"
   | "choose_application_file"
@@ -313,6 +317,15 @@ export type HeldCommand =
   | "copy_name"
   | "open_editor"
   | "save_edit";
+
+/**
+ * What the Recycle Bin does with a template: takes it, there is `none` for its disk, Windows asks first and the user
+ * says no (`kept`), or fails, with what the system says.
+ */
+export type FakeBin = "works" | "none" | "kept" | { fails: string };
+
+/** What `delete_template` answers, as Rust's `DeletedDto`; `still`, the applications that go on with it, and why. */
+export type FakeDeleted = { kind: "done"; still: Saved["still"] } | { kind: "noBin" } | { kind: "kept" };
 
 /** A template by its name alone, as the list gives the one on the panel and the one that waits. */
 export type NamedTemplate = Pick<TemplateChoice, "key" | "label">;
@@ -822,6 +835,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   /** What is said of a draft made of a text that is not there. */
   originalGone: EditProblem & NotSaved;
   keyLabels: Record<string, string>;
+  bin: FakeBin;
   hold: HeldCommand[];
 };
 
@@ -879,6 +893,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     },
     editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
+    bin: options.bin ?? "works",
     hold: options.hold ?? [],
   };
 }
@@ -1326,8 +1341,9 @@ export function fakeWindow(
     question = null;
     if (change) {
       applications = { ...applications, kept: { ...applications.kept, [applications.inUse ?? ""]: key } };
-      const own = templates.waiting ?? templates.active;
-      templates = { ...templates, active: { key, label: labelOf(key) }, waiting: own?.key === key ? null : own };
+      const own = ownNow();
+      const waiting = hasNoChoice || own?.key === key ? null : own;
+      templates = { ...templates, active: { key, label: labelOf(key) }, waiting };
       putTemplate(entryOf(key)?.data ?? data);
       emit("panel-changed", null);
     }
@@ -1354,6 +1370,7 @@ export function fakeWindow(
       ask(key);
       return tellQuestion();
     }
+    hasNoChoice = false;
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
     emit("panel-changed", null);
@@ -1372,6 +1389,14 @@ export function fakeWindow(
     }),
   });
 
+  /** Whether the template the user chose was deleted, and no other has been chosen: Rust's `last_template` is none. */
+  let hasNoChoice = false;
+  /** The template that comes back once no application has its own on the panel: the user's, or `Desktop`. */
+  const ownNow = (): NamedTemplate | null => {
+    if (!hasNoChoice) return templates.waiting ?? templates.active;
+    const desktop = entryOf("builtin:desktop/");
+    return desktop === undefined ? null : { key: desktop.key, label: labelOf(desktop.key) };
+  };
   /** Whether the lock keeps another template on the panel than the one that rules. */
   let behind = false;
   /**
@@ -1382,7 +1407,7 @@ export function fakeWindow(
   const settle = () => {
     behind = state.locked;
     if (behind) return;
-    const own = templates.waiting ?? templates.active;
+    const own = ownNow();
     const inUse = applications.saved.find(({ program }) => program === applications.inUse);
     const wanted = inUse && (applications.kept?.[inUse.program] ?? inUse.template);
     const entry = wanted === undefined ? undefined : entryOf(wanted);
@@ -1393,7 +1418,7 @@ export function fakeWindow(
       ...templates,
       active,
       app: rules ? inUse.name : null,
-      waiting: active?.key === own?.key ? null : own,
+      waiting: hasNoChoice || active?.key === own?.key ? null : own,
     };
     if (!changes) return;
     putTemplate((active && entryOf(active.key)?.data) ?? setup.data);
@@ -1665,6 +1690,7 @@ export function fakeWindow(
           const key = args.key as string;
           const original = entryOf(key);
           if (original === undefined) throw reason(`\`${labelOf(key)}\` is no longer in its folder`);
+          await whileHeld(cmd);
           // Its title and its folder, with the first number that is free.
           const base = labelOf(key).replace(/\/$/, "");
           let name = base;
@@ -1731,6 +1757,52 @@ export function fakeWindow(
           if (opened !== undefined) editors.set(key, { ...opened, label: title });
           emit("settings-changed", null);
           return null;
+        }
+        case "delete_template": {
+          const { key, forGood } = args as { key: string; forGood: boolean };
+          const label = labelOf(key);
+          if (entryOf(key) === undefined) throw reason(`\`${label}\` is no longer in its folder`);
+          if (key.startsWith("builtin:")) {
+            throw reason(`\`${label}\` comes with Plinth, so it does not change: duplicate it and change the copy.`);
+          }
+          if (state.locked && templates.active?.key === key) {
+            throw reason(`\`${label}\` is on the panel, which is locked: unlock it to delete it.`);
+          }
+          // Held, the bin is busy with it, and it is still there.
+          await whileHeld(cmd);
+          if (!forGood) {
+            if (setup.bin === "none") return { kind: "noBin" } satisfies FakeDeleted;
+            if (setup.bin === "kept") return { kind: "kept" } satisfies FakeDeleted;
+            if (setup.bin !== "works") throw reason(`\`${label}\` could not be deleted: ${setup.bin.fails}`);
+          }
+          // Once it is gone, nothing goes back to it.
+          const having = applications.saved.filter(({ template }) => template === key);
+          const uses = applications.saved.find(({ program }) => program === applications.inUse)?.template;
+          const why = applications.error ?? applications.refuse;
+          const isLeft = having.length > 0 && why !== undefined;
+          const kept = Object.entries(applications.kept ?? {}).filter(([, template]) => template !== key);
+          applications = {
+            ...applications,
+            saved: isLeft ? applications.saved : applications.saved.filter(({ template }) => template !== key),
+            kept: Object.fromEntries(kept),
+          };
+          const wasShown = templates.active?.key === key;
+          if (question !== null && (question.key === key || uses === key || wasShown)) question = null;
+          if (ownNow()?.key === key) {
+            hasNoChoice = true;
+            templates = { ...templates, waiting: null };
+          }
+          templates = { ...templates, user: templates.user.filter((one) => one.key !== key) };
+          editors.delete(key);
+          if (wasShown) {
+            // A lock that came on meanwhile does not keep one that is not there.
+            state.locked = false;
+            settle();
+          }
+          emit("template-question", questionNow());
+          emit("settings-changed", null);
+          const still = isLeft ? { applications: having.map(({ name }) => name), reason: reason(why) } : null;
+          return { kind: "done", still } satisfies FakeDeleted;
         }
         case "reload_library":
           // The menu of the tray is made again, and the window is told, whatever was read.

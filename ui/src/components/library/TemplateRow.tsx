@@ -19,6 +19,8 @@ interface TemplateRowProps {
   onPut: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
+  /** Asks whether to delete it, for one of the user's. */
+  onDelete: () => void;
   /** Gives it the title and the game; one that is null was not touched. */
   onRename: (title: string | null, game: string | null) => void;
 }
@@ -99,9 +101,9 @@ function TitleFields({ title, game, onDone, onLeave }: TitleFieldsProps) {
   );
 }
 
-/** A template of the list, and what can be done with it: with one that cannot be on the panel, nothing until it is mended. */
+/** A template of the list, and what can be done with it: one that cannot be on the panel is only deleted until it is mended. */
 export function TemplateRow(props: TemplateRowProps) {
-  const { template, own, onPanel, locked, renaming, onPut, onEdit, onDuplicate, onRename } = props;
+  const { template, own, onPanel, locked, renaming, onPut, onEdit, onDuplicate, onDelete, onRename } = props;
   const { library: texts } = useTexts();
   const { key, label, game, applications, problem } = template;
   const [isOpen, setIsOpen] = useState(renaming);
@@ -195,6 +197,17 @@ export function TemplateRow(props: TemplateRowProps) {
       >
         <Sign name="copy" />
       </button>
+      {own && (
+        <button
+          type="button"
+          className="template-row__tool"
+          aria-label={texts.deleteOne(label)}
+          title={texts.delete}
+          onClick={onDelete}
+        >
+          <Sign name="remove" />
+        </button>
+      )}
     </li>
   );
 }

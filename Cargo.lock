@@ -2807,6 +2807,7 @@ dependencies = [
  "serde_yaml_ng",
  "thiserror 2.0.20",
  "windows",
+ "windows-core",
  "zip",
 ]
 

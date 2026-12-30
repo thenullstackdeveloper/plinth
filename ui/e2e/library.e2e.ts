@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { comesBackWithout } from "../src/testing/deleting";
 import { asRead } from "../src/testing/saying";
 import { CATALOGUES } from "../src/texts";
 import { LANGUAGES } from "../src/texts/languages";
@@ -9,6 +10,7 @@ import {
   changeTemplates,
   DEFAULT_EDITOR,
   emitAnswered,
+  emitInUse,
   emitLocked,
   type FakeOptions,
   type FakeTemplate,
@@ -756,6 +758,369 @@ test("what is said of a new one goes with the next thing that is done", async ({
   await expect(said(page, "Desktop 3")).toHaveCount(0);
 });
 
+/** The button that deletes the template of a row, and the question before it. */
+const remove = (of: Locator): Locator => of.getByRole("button", { name: /^Delete\b/ });
+const deleteDialog = (page: Page, label: string): Locator =>
+  page.getByRole("dialog", { name: new RegExp(`^Delete\\b.*\\b${label}\\b.*\\?$`) });
+const confirmDelete = (page: Page, label: string): Locator => remove(deleteDialog(page, label));
+
+/** Asks to delete the template `label`, and says yes. */
+async function deleteOne(page: Page, label: string, name = label.replace("/", "")): Promise<void> {
+  await remove(row(page, "My templates", label)).click();
+  await confirmDelete(page, name).click();
+}
+
+/** The one of the game on the panel, or `editor`; the user chose `editor`, and the chat has `other/`. */
+const inGame = (template: string): FakeOptions => ({
+  templates: { ...TWO.templates, user: [EDITOR, OTHER, { key: "raid/", label: "Raid", game: "Palworld" }] },
+  applications: {
+    saved: [
+      { program: "game.exe", name: "The game", template },
+      { program: "chat.exe", name: "The chat", template: "other/" },
+    ],
+  },
+});
+
+test("the_question_says_what_will_happen", async ({ page }) => {
+  await openWithChanges(page, inGame("other/"));
+  // Those of Plinth stay.
+  await expect(remove(row(page, "Built-in", "Desktop"))).toHaveCount(0);
+
+  // On the panel, with changes, and no application has it.
+  await remove(row(page, "My templates", "editor")).click();
+  const mine = deleteDialog(page, "editor");
+  await expect(mine).toContainText(/\bon the panel\b/i);
+  await expect(mine).toContainText(/\bunsaved changes\b/i);
+  await expect(mine).toContainText("Recycle Bin");
+  await expect(mine).not.toContainText("The game");
+  // It is said here, and not asked again.
+  await expect(question(page)).toHaveCount(0);
+  await mine.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Somewhere else, with two applications: the changes are not of it.
+  await remove(row(page, "My templates", "other/")).click();
+  const used = deleteDialog(page, "other");
+  for (const name of ["The game", "The chat"]) await expect(used).toContainText(name);
+  await expect(used).not.toContainText(/\bon the panel\b/i);
+  await expect(used).not.toContainText(/\bunsaved changes\b/i);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Nothing was done, and what was changed is there.
+  expect(await argsOf(page, "delete_template")).toEqual([]);
+  await expect(rows(page, "My templates")).toHaveCount(3);
+  await expectTheDraft(page);
+});
+
+test("it_says_the_applications_do_not_come_back", async ({ page }) => {
+  await openLibrary(page, inGame("other/"));
+  await remove(row(page, "My templates", "Raid")).click();
+  expect(comesBackWithout(await deleteDialog(page, "Raid").innerText()), "nobody has it").toBe(false);
+  await page.keyboard.press("Escape");
+
+  await remove(row(page, "My templates", "other/")).click();
+  expect(comesBackWithout(await deleteDialog(page, "other").innerText())).toBe(true);
+  await confirmDelete(page, "other").click();
+  await expect(row(page, "My templates", "other/")).toHaveCount(0);
+  expect(await argsOf(page, "delete_template")).toEqual([{ key: "other/", forGood: false }]);
+  await section(page, "Applications").click();
+  const applications = page.getByRole("region", { name: "Applications", exact: true });
+  await expect(applications).toBeVisible();
+  for (const name of ["The game", "The chat"]) await expect(applications.getByText(name)).toHaveCount(0);
+
+  // Restored, which tells nobody: it is there once the window has the focus again, and nobody has it.
+  await section(page, "Templates").click();
+  await expect(rows(page, "My templates")).toHaveCount(2);
+  await changeTemplates(page, { user: [EDITOR, OTHER] });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(row(page, "My templates", "other/")).toContainText("V Rising");
+  await expect(row(page, "My templates", "other/")).not.toContainText("Used by");
+});
+
+test("without_a_bin_it_asks_again", async ({ page }) => {
+  await openWithChanges(page, { ...inGame("other/"), bin: "none" });
+  await deleteOne(page, "editor");
+  const again = deleteDialog(page, "editor");
+  await expect(again).toContainText(/\b(for good|permanently)\b/i);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await again.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expectTheDraft(page);
+  expect(await argsOf(page, "delete_template")).toEqual([{ key: "editor.yaml", forGood: false }]);
+
+  // Asked anew it is the first question again; and with a second yes it is gone.
+  await section(page, "Templates").click();
+  await remove(row(page, "My templates", "Raid")).click();
+  await expect(deleteDialog(page, "Raid")).not.toContainText(/\b(for good|permanently)\b/i);
+  await confirmDelete(page, "Raid").click();
+  await expect(deleteDialog(page, "Raid")).toContainText(/\b(for good|permanently)\b/i);
+  await confirmDelete(page, "Raid").click();
+  await expect(row(page, "My templates", "Raid")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await argsOf(page, "delete_template")).slice(1)).toEqual([
+    { key: "raid/", forGood: false },
+    { key: "raid/", forGood: true },
+  ]);
+});
+
+test("deleting_the_one_with_changes_lets_them_go", async ({ page }) => {
+  await openWithChanges(page);
+  await deleteOne(page, "editor");
+  await expect(row(page, "My templates", "editor")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The panel goes to `Desktop`, and so do the buttons, with nothing to undo or to save.
+  await expect(row(page, "Built-in", "Desktop")).toContainText(MARK);
+  await expect(picker(page)).toHaveValue("builtin:desktop/");
+  await section(page, "Buttons").click();
+  await onPanel(page, "Map").click();
+  await expect(keyOfMap(page)).toHaveText("M");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  await expect(page.locator(".editor__other")).toHaveCount(0);
+  await section(page, "Templates").click();
+  await put(row(page, "My templates", "other/")).click();
+  await expect(row(page, "My templates", "other/")).toContainText(MARK);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await argsOf(page, "save_edit")).toEqual([]);
+  expect((await argsOf(page, "editor_unsaved")).at(-1)).toEqual({ unsaved: false });
+});
+
+test("deleting_another_keeps_the_draft", async ({ page }) => {
+  await openWithChanges(page);
+  await deleteOne(page, "other/");
+  await expect(row(page, "My templates", "other/")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expectTheDraft(page);
+});
+
+for (const [what, bin, says] of [
+  ["one that could not be deleted is still there, and why is said", { fails: "The file is in use. (0x80070020)" }, "`editor` could not be deleted: The file is in use. (0x80070020)"],
+  ["a no to Windows leaves it there, and there is nothing to say", "kept", null],
+] as const) {
+  test(what, async ({ page }) => {
+    await openWithChanges(page, { ...inGame("editor.yaml"), bin });
+    await deleteOne(page, "editor");
+    await expect.poll(async () => (await argsOf(page, "delete_template")).length).toBe(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    if (says === null) await expect(page.getByRole("alert")).toHaveCount(0);
+    else await expect(page.getByRole("alert")).toHaveText(asRead(says));
+    await expect(row(page, "My templates", "editor")).toContainText(MARK);
+    await expect(row(page, "My templates", "editor")).toContainText("Used by The game");
+    await expectTheDraft(page);
+  });
+}
+
+test("one on a locked panel is not deleted, and it is said", async ({ page }) => {
+  await openWithChanges(page);
+  await remove(row(page, "My templates", "editor")).click();
+  // It is locked while the question is open.
+  await emitLocked(page, true);
+  await confirmDelete(page, "editor").click();
+  await expect(page.getByRole("alert")).toHaveText(asRead("`editor` is on the panel, which is locked: unlock it to delete it."));
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  // Another one can be.
+  await deleteOne(page, "other/");
+  await expect(row(page, "My templates", "other/")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expectTheDraft(page);
+});
+
+test("deleting the choice behind an application leaves the panel, and says what comes after", async ({ page }) => {
+  await openLibrary(page, inGame("raid/"));
+  await emitInUse(page, "game.exe");
+  await expect(row(page, "My templates", "Raid")).toContainText(MARK);
+  await remove(row(page, "My templates", "other/")).click();
+  await expect(deleteDialog(page, "other")).not.toContainText("Desktop");
+  await page.keyboard.press("Escape");
+
+  await remove(row(page, "My templates", "editor")).click();
+  await expect(deleteDialog(page, "editor")).toContainText("Desktop");
+  await confirmDelete(page, "editor").click();
+  await expect(row(page, "My templates", "editor")).toHaveCount(0);
+  await expect(row(page, "My templates", "Raid")).toContainText(MARK);
+  await expect(line(page)).not.toContainText("editor");
+  await emitInUse(page, null);
+  await expect(row(page, "Built-in", "Desktop")).toContainText(MARK);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the applications that could not be taken from it are told", async ({ page }) => {
+  const why = "applications.json could not be written: the disk is full";
+  const options = inGame("other/");
+  await openLibrary(page, { ...options, applications: { ...options.applications, refuse: why } });
+  await deleteOne(page, "other/");
+  await expect(row(page, "My templates", "other/")).toHaveCount(0);
+  const told = library(page).or(page.locator(".settings-window")).getByText(why).first();
+  await expect(told).toBeInViewport();
+  for (const name of ["The game", "The chat"]) {
+    await expect(page.getByRole("alert").or(page.getByRole("status")).filter({ hasText: name })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+/** Nothing of what it says is looked at to delete it. */
+test("one that does not load can be deleted, and so can one with a title in several languages", async ({ page }) => {
+  const titled: FakeTemplate = { key: "mist/", label: "霧の谷" };
+  await openLibrary(page, { templates: { ...TWO.templates, user: [BROKEN, EDITOR, titled] } });
+  await expect(remove(row(page, "My templates", "broken (invalid)"))).toBeEnabled();
+  await remove(row(page, "My templates", "broken (invalid)")).click();
+  await remove(page.getByRole("dialog")).click();
+  await expect(rows(page, "My templates")).toHaveCount(2);
+  await remove(row(page, "My templates", "霧の谷")).click();
+  await expect(page.getByRole("dialog", { name: /霧の谷/ })).toBeVisible();
+  await remove(page.getByRole("dialog")).click();
+  await expect(rows(page, "My templates")).toHaveCount(1);
+  expect(await argsOf(page, "delete_template")).toEqual([
+    { key: "broken.yaml", forGood: false },
+    { key: "mist/", forGood: false },
+  ]);
+});
+
+/** A copy of `other/` that takes its time, and then what waits for it. */
+async function whileItCopies(page: Page, ask: () => Promise<void>, wait: () => Promise<void>, then: () => Promise<void>): Promise<void> {
+  await holdAnswers(page, "duplicate_template");
+  await duplicate(row(page, "My templates", "other/")).click();
+  await expect.poll(() => heldAnswers(page, "duplicate_template")).toBe(1);
+  await ask();
+  await wait();
+  await letAnswerGo(page, "duplicate_template", 0);
+  await then();
+}
+
+/** What is said yes to is done: a dialog that closed with nothing done would tell nobody. */
+test("a new one waits for what is being done", async ({ page }) => {
+  await openLibrary(page);
+  const create = newDialog(page).getByRole("button", { name: "Create", exact: true });
+  await whileItCopies(
+    page,
+    async () => {
+      await newButton(page).click();
+      await titleIn(newDialog(page)).fill("Night Shift");
+    },
+    async () => {
+      await expect(create).toBeDisabled();
+      await titleIn(newDialog(page)).press("Enter");
+      await expect(newDialog(page)).toBeVisible();
+      expect(await argsOf(page, "create_template")).toEqual([]);
+      await expect(titleIn(newDialog(page))).toHaveValue("Night Shift");
+    },
+    async () => {
+      await expect(create).toBeEnabled();
+      await create.click();
+    },
+  );
+  await expect(picker(page)).toHaveValue("Night Shift/");
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+});
+
+test("one is deleted once what is being done ends", async ({ page }) => {
+  await openLibrary(page);
+  await whileItCopies(
+    page,
+    () => remove(row(page, "My templates", "editor")).click(),
+    async () => {
+      await expect(deleteDialog(page, "editor")).toBeVisible();
+      await expect(confirmDelete(page, "editor")).toBeDisabled();
+      expect(await argsOf(page, "delete_template")).toEqual([]);
+    },
+    async () => {
+      await expect(confirmDelete(page, "editor")).toBeEnabled();
+      await confirmDelete(page, "editor").click();
+    },
+  );
+  await expect(row(page, "My templates", "editor")).toHaveCount(0);
+  expect(await argsOf(page, "delete_template")).toEqual([{ key: "editor.yaml", forGood: false }]);
+});
+
+/** Windows may take a while with many pictures: until it answers, the question is there and is not sent twice. */
+test("one that is being deleted is not asked for again", async ({ page }) => {
+  await openLibrary(page);
+  await holdAnswers(page, "delete_template");
+  await deleteOne(page, "other/");
+  await expect.poll(() => heldAnswers(page, "delete_template")).toBe(1);
+  await expect(confirmDelete(page, "other")).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await letAnswerGo(page, "delete_template", 0);
+  await expect(row(page, "My templates", "other/")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await argsOf(page, "delete_template")).toHaveLength(1);
+});
+
+/** The answer of the bin comes before the second click of two in a row, which would say yes to what nobody has read. */
+test("two clicks in a row do not delete it for good, nor does Enter held down", async ({ page }) => {
+  await openLibrary(page, { ...TWO, bin: "none" });
+  await remove(row(page, "My templates", "other/")).click();
+  await confirmDelete(page, "other").dblclick();
+  await expect(deleteDialog(page, "other")).toContainText(/\bpermanently\b/i);
+  await expect(confirmDelete(page, "other")).toBeEnabled();
+  await page.keyboard.press("Escape");
+
+  await remove(row(page, "My templates", "other/")).click();
+  await confirmDelete(page, "other").focus();
+  await page.keyboard.down("Enter");
+  await expect(deleteDialog(page, "other")).toContainText(/\bpermanently\b/i);
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "My templates", "other/")).toHaveCount(1);
+  const once = { key: "other/", forGood: false };
+  expect(await argsOf(page, "delete_template")).toEqual([once, once]);
+});
+
+/** It would say that it was left, and it is not. */
+test("one that is being deleted cannot be left, and the focus stays", async ({ page }) => {
+  await openLibrary(page, { ...TWO, bin: "none" });
+  await holdAnswers(page, "delete_template");
+  await deleteOne(page, "other/");
+  const dialog = deleteDialog(page, "other");
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+  for (const key of ["Escape", "Escape", "Tab", "Shift+Tab", "Escape"]) await page.keyboard.press(key);
+  await expect(dialog).toBeVisible();
+  await letAnswerGo(page, "delete_template", 0);
+  await expect(dialog).toContainText(/\bpermanently\b/i);
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+});
+
+test("once it is deleted the focus is in the templates", async ({ page }) => {
+  await openLibrary(page);
+  await deleteOne(page, "other/");
+  await expect(row(page, "My templates", "other/")).toHaveCount(0);
+  await expect(newButton(page)).toBeFocused();
+});
+
+/** What the question says is what there is on the panel then. */
+test("the question says which one the panel changes to", async ({ page }) => {
+  const asks = async (label: string, next: string) => {
+    await remove(row(page, "My templates", label)).click();
+    await expect(deleteDialog(page, label.replace("/", ""))).toContainText(`will change to ${next}.`);
+    await confirmDelete(page, label.replace("/", "")).click();
+    await expect(row(page, "My templates", label)).toHaveCount(0);
+    await expect(rows(page, "My templates").or(rows(page, "Built-in")).filter({ hasText: next })).toContainText(MARK);
+  };
+  await openLibrary(page, inGame("raid/"));
+  await emitInUse(page, "game.exe");
+  await expect(row(page, "My templates", "Raid")).toContainText(MARK);
+  // That of the application, and then that of the user.
+  await asks("Raid", "editor");
+  await asks("editor", "Desktop");
+});
+
+test("the focus does not leave the question of deleting one, and goes back to its row", async ({ page }) => {
+  await openLibrary(page);
+  await remove(row(page, "My templates", "other/")).click();
+  const dialog = deleteDialog(page, "other");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    await expect(dialog.locator(":focus"), key).toHaveCount(1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(remove(row(page, "My templates", "other/"))).toBeFocused();
+});
+
 /** Six templates: one on the panel, one that does not load, and some with applications. */
 const SIX: FakeOptions = {
   templates: {
@@ -841,5 +1206,34 @@ for (const { tag } of LANGUAGES) {
     // The template at the head of the window ends in an ellipsis when it is as long as this, wherever it comes from.
     const wrong = (await page.evaluate(drawnWrong)).filter((one) => !one.startsWith(".settings-window__select"));
     expect(wrong).toEqual([]);
+  });
+}
+
+for (const { tag } of LANGUAGES) {
+  test(`deleting a template is asked whole in ${tag}`, async ({ page }) => {
+    const longest = [..."Night Shift of the mist ".repeat(2)].slice(0, 40).join("").replace(/ $/, "n");
+    const long = { key: "long/", label: longest, game: longest };
+    await installFakeBackend(page, {
+      language: { system: tag, offered: LANGUAGES },
+      bin: "none",
+      templates: { active: { key: "long/", label: longest }, builtin: [DESKTOP], user: [long] },
+      applications: { saved: ["Enshrouded", "V Rising", "Discord"].map((name) => ({ program: `${name}.exe`, name, template: "long/" })) },
+    });
+    await page.goto(`/?lang=${tag}#settings`);
+    await page.locator(".settings-window__menu button").nth(1).click();
+    // Nothing is looked for by its text: it is in another language. The last thing of a row is this.
+    await page.locator(".template-row").first().getByRole("button").last().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(longest);
+    await widenLetters(page);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+    const first = await dialog.innerText();
+    for (const name of ["Enshrouded", "V Rising", "Discord"]) expect(first).toContain(name);
+
+    // And that it cannot go to the bin: the button that goes on is the one that is not `Cancel`.
+    await dialog.getByRole("button").filter({ hasNotText: CATALOGUES[tag].library.cancel }).click();
+    await expect.poll(async () => (await dialog.innerText()) !== first).toBe(true);
+    await expect(dialog).toContainText(longest);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
   });
 }

@@ -2592,6 +2592,40 @@ main:has(> .panel) {
   margin: 0;
 }
 
+/* What is asked before a template is deleted, in the width of a dialog that is read. */
+.delete-template {
+  box-sizing: border-box;
+  width: 480px;
+  max-width: calc(100% - 48px);
+}
+
+.delete-template:focus {
+  outline: none;
+}
+
+.delete-template > .unsaved-dialog__title {
+  font-weight: 600;
+}
+
+.delete-template__what {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding-inline-start: 18px;
+  overflow-wrap: anywhere;
+}
+
+.delete-template__yes:enabled {
+  border-color: var(--plinth-color-tone-danger-border);
+  background-color: var(--plinth-color-tone-danger-background-rest);
+  color: var(--plinth-color-tone-danger-icon);
+}
+
+.delete-template > .settings-window__buttons {
+  justify-content: flex-end;
+}
+
 .editor__status {
   margin: 0;
   overflow-wrap: anywhere;

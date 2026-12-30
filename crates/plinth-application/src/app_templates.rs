@@ -171,6 +171,17 @@ impl AppFollow {
         }
     }
 
+    /// The template `key` is no more: what was kept by hand with it is not, and
+    /// a question that names it goes.
+    pub fn forget_template(&mut self, key: &str) {
+        self.kept.retain(|_, (_, template)| template != key);
+        self.question.take_if(|question| {
+            [&question.uses, &question.on_panel, &question.asked]
+                .into_iter()
+                .any(|named| named == key)
+        });
+    }
+
     /// The run of the application in use, with a template or not.
     pub fn last_run(&self) -> Option<&Run> {
         self.current.as_ref().map(|app| &app.run)
@@ -1003,5 +1014,63 @@ mod tests {
         );
         assert!(looks.follow.answer(asked.id, true));
         assert_eq!(looks.follow.wanted(), Some("raid 2/"));
+    }
+
+    // --- A template that is no more ---
+
+    #[test]
+    fn what_was_kept_by_hand_is_forgotten() {
+        // The game keeps `raid.yaml` by hand, and so does another run of it; the
+        // chat keeps another one.
+        let mut looks = Looks::in_game();
+        looks.change_to("raid.yaml", "mist/");
+        looks.rules(1000, app("game.exe", 9));
+        looks.change_to("raid.yaml", "mist/");
+        looks.rules(2000, app("chat.exe", 8));
+        looks.change_to("wide.yaml", "builtin:desktop/");
+        let associations = looks.follow.associations().to_vec();
+
+        // One nobody has changes nothing, and neither does a name like it.
+        for other in ["fog/", "raid/", "builtin:raid.yaml", ""] {
+            looks.follow.forget_template(other);
+        }
+        looks.rules(3000, app("game.exe", 7));
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+
+        looks.follow.forget_template("raid.yaml");
+
+        // Its own comes back at once, and in the run that was not in use too.
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+        assert_eq!(looks.follow.last_run(), Some(&run(7)));
+        looks.rules(4000, app("game.exe", 9));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+        looks.rules(5000, app("chat.exe", 8));
+        assert_eq!(looks.follow.wanted(), Some("wide.yaml"));
+        // Which one each application has is not said here.
+        assert_eq!(looks.follow.associations(), associations);
+    }
+
+    #[test]
+    fn a_question_that_names_it_goes() {
+        // The one the application has, the one on the panel and the one asked for.
+        for named in ["mist/", "fog/", "raid.yaml"] {
+            let mut looks = Looks::in_game();
+            looks.change_to("fog/", "mist/");
+            let question = looks.follow.ask("raid.yaml", "fog/").unwrap();
+            assert_eq!(
+                (question.uses.as_str(), question.on_panel.as_str()),
+                ("mist/", "fog/")
+            );
+
+            for other in ["wide.yaml", "raid/", "builtin:mist/"] {
+                looks.follow.forget_template(other);
+                assert_eq!(looks.follow.question(), Some(&question), "{other}");
+            }
+            looks.follow.forget_template(named);
+
+            assert_eq!(looks.follow.question(), None, "{named}");
+            assert!(!looks.follow.answer(question.id, true), "{named}");
+            assert_ne!(looks.follow.wanted(), Some("raid.yaml"), "{named}");
+        }
     }
 }

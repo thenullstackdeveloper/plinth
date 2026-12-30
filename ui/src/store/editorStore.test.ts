@@ -630,3 +630,86 @@ test("a file that cannot be read again leaves the changes, to save them in a cop
 
   expect(useEditorStore.getState()).toMatchObject({ template, dirty: true, changedOutside: true, error: broken });
 });
+
+test("a template that is deleted takes its draft with it, and what the panel has is opened", async () => {
+  setKey("map", "h");
+  setLabel("map", "Atlas");
+  store().undo();
+  await pass(CHECK_MS);
+  expect(store()).toMatchObject({ dirty: true, canUndo: true, canRedo: true });
+  invokeMock.mockClear();
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+
+  expect(store().editor?.key).toBe("other.yaml");
+  expect(store().template).toEqual(OTHER.template);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false, canRedo: false, problem: null, error: null, justSaved: null });
+  expect(sent("save_edit")).toEqual([]);
+  // Nothing is asked before closing, nor before another template.
+  expect(sent("editor_unsaved")).toEqual([{ unsaved: false }]);
+  const then = vi.fn();
+  store().leave(then);
+  expect(then).toHaveBeenCalledTimes(1);
+  // And there is nothing to go back to.
+  store().undo();
+  store().redo();
+  expect(store().template).toEqual(OTHER.template);
+});
+
+test("one restored after it was deleted is opened as its file is, with nothing to undo", async () => {
+  setKey("map", "h");
+  await store().save();
+  expect(store()).toMatchObject({ dirty: false, canUndo: true });
+  const saved = structuredClone(onPanel);
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+  onPanel = saved;
+  await store().open();
+
+  expect(store().editor?.key).toBe("editor.yaml");
+  expect(keysOf("map")).toEqual(["h"]);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false, canRedo: false });
+});
+
+test("the changes are not kept for one that is deleted, even if no other can be opened", async () => {
+  setKey("map", "h");
+  const broken = { message: "It is not YAML.", original: null };
+  invokeMock.mockImplementation((cmd, args) => (cmd === "open_editor" ? Promise.reject(broken) : backend(cmd, args)));
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false, error: broken });
+  await store().save();
+  expect(sent("save_edit")).toEqual([]);
+});
+
+test("what was done to one that is deleted cannot be undone, even if no other can be opened", async () => {
+  setKey("map", "h");
+  invokeMock.mockImplementation((cmd, args) =>
+    cmd === "open_editor" ? Promise.reject({ message: "It is not YAML.", original: null }) : backend(cmd, args),
+  );
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+  store().undo();
+  expect(store()).toMatchObject({ editor: null, template: null, dirty: false, canRedo: false });
+});
+
+test("another template that is deleted leaves the draft as it is", async () => {
+  setKey("map", "h");
+  setLabel("map", "Atlas");
+  store().undo();
+  await pass(CHECK_MS);
+  const { editor, template, base, chosen, page } = store();
+  for (const key of ["other.yaml", "editor/", "builtin:editor.yaml"]) store().forgetTemplate(key);
+  await pass(CHECK_MS);
+  expect(store()).toMatchObject({ editor, template, base, chosen, page, dirty: true, canUndo: true, canRedo: true });
+  store().redo();
+  expect(labelOf("map")).toBe("Atlas");
+  store().undo();
+  store().undo();
+  expect(keysOf("map")).toEqual(["m"]);
+  expect(store().dirty).toBe(false);
+});

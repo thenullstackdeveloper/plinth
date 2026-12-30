@@ -12,7 +12,7 @@ use plinth_domain::{
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -351,6 +351,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` está en el panel, que está bloqueado: desbloquéalo para borrarla.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("No se pudo borrar `{name}`. Puede que otro programa la tenga abierta: ciérralo y vuelve a intentarlo. ({why})")
+        }
+        LibraryError::Bin(why) => format!("No se pudo borrar `{name}`: {why}"),
         LibraryError::Builtin => {
             format!("`{name}` viene con Plinth y no se cambia: duplícala y cambia la copia.")
         }

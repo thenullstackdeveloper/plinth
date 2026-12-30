@@ -237,6 +237,20 @@ does not fit says why. What is done here is done at once.
   Meanwhile it has the one of the other with a number: `Desktop 2`. One that does not load or does not fit
   the panel cannot be copied here. The panel keeps the one it has, and the applications theirs. A template with changes that are not saved is copied as it is saved, and a
   line says so.
+- **Delete**, the bin on each one of yours, asks first. The question says whether it is on the panel and what comes
+  in its place, which applications use it, and whether changes that are not saved would be lost. It goes to the
+  Recycle Bin of Windows with its images. **To take it back,** restore it there: it is in the list again when you
+  come back to the window. The applications that used it do not get it back.
+  - If it was on the panel, the panel changes to the one of the application in use, for one you put there by hand,
+    or to the one you had chosen; if it was that one, to **Desktop**. If an application has its own on the panel,
+    the panel stays as it is, and **Desktop** comes when you leave the application.
+  - The applications that used it are left without a template and leave [Applications](#applications). If their list
+    cannot be written, Plinth says which ones are still in it.
+  - If Windows cannot take it to the Recycle Bin, as with the bin turned off or on a network drive, nothing is
+    deleted: Plinth asks whether to delete it permanently. If it is too big for the bin, Windows asks before Plinth.
+  - While the panel is locked, the one on it cannot be deleted. If it cannot be deleted, because another program has
+    one of its files open, it stays where it was and Plinth says why.
+  - Those of Plinth cannot be deleted.
 - A template written with YAML shortcuts, the signs `&` and `*`, can only be changed by hand, in its file: it is
   neither renamed nor copied here, and Plinth says so.
 - **Import Stream Deck profile…**, **Reload templates** and **Open templates folder** do the same as in

@@ -1004,6 +1004,16 @@ where
         }
     }
 
+    /// The template `key` is no more: it is not what the user chose, nor is it
+    /// remembered how it was left.
+    pub fn forget_template(&mut self, key: &str) {
+        self.forget_left(key);
+        if self.last_template() == Some(key) {
+            self.last_template = None;
+            self.save_prefs();
+        }
+    }
+
     /// Whether the UI has asked for the view of the template on screen. If
     /// not, whoever presses sees the one before.
     pub fn is_seen(&self) -> bool {
@@ -7142,5 +7152,39 @@ sidebar:
             .unwrap();
         assert_eq!(panel.template_name(), Some("keys.yaml"));
         assert_eq!(panel.last_template(), Some("left 2/"));
+    }
+
+    /// One that is deleted and comes back, from the bin, is as any other: how
+    /// the one before was left is not of it.
+    #[test]
+    fn a_template_that_is_no_more_is_neither_the_choice_nor_remembered() {
+        let mut panel = left_panel();
+        let package = single(LEFT_TEMPLATE);
+        panel.switch_template("left.yaml", &package).unwrap();
+        go_to(&mut panel, 2);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
+        go_to(&mut panel, 1);
+        leave(&mut panel);
+        let (shown, saves) = (panel.render().generation, panel.config().saves());
+
+        // Another one: what the user chose is not touched, nor saved again as another.
+        panel.forget_template("keys.yaml");
+        let saved = |panel: &TestPanel<InMemoryConfigStore>| {
+            let saved = panel.config().load().unwrap().last_template;
+            assert_eq!(saved.as_deref(), panel.last_template());
+            saved
+        };
+        assert_eq!(saved(&panel).as_deref(), Some("left.yaml"));
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 0);
+        leave(&mut panel);
+
+        panel.forget_template("left.yaml");
+        assert_eq!(saved(&panel), None);
+        assert!(panel.config().saves() > saves);
+        // What is on the panel is for others to say.
+        assert_eq!(panel.render().generation, shown + 2);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 0);
     }
 }

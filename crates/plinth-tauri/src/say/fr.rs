@@ -13,7 +13,7 @@ use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
 use super::plural::{plural, Forms};
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -390,6 +390,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` est sur le panneau, qui est verrouillé : déverrouillez-le pour supprimer ce modèle.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("Impossible de supprimer `{name}`. Un autre programme l’utilise peut-être : fermez ce programme et réessayez. ({why})")
+        }
+        LibraryError::Bin(why) => format!("Impossible de supprimer `{name}` : {why}"),
         LibraryError::Builtin => {
             format!("`{name}` est fourni avec Plinth et ne change pas : dupliquez-le et modifiez la copie.")
         }

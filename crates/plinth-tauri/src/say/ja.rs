@@ -12,7 +12,7 @@ use plinth_domain::{
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -371,6 +371,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` はロック中のパネルに表示されています。削除するには、ロックを解除してください。")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("`{name}` を削除できませんでした。別のアプリが使用している可能性があります。そのアプリを閉じてから、もう一度お試しください。({why})")
+        }
+        LibraryError::Bin(why) => format!("`{name}` を削除できませんでした: {why}"),
         LibraryError::Builtin => {
             format!("`{name}` は Plinth に付属するテンプレートのため、変更できません。複製して、そのコピーを変更してください。")
         }

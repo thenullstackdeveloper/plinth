@@ -117,6 +117,11 @@ when you change its title or its game there, and when you change one [there](usi
 and save it: it then writes only what you changed, and your comments and the rest of the file stay as
 they are. The name of the folder or of the file never changes.
 
+**It takes a template away only when you [delete it there](using-plinth.md#templates) and say yes.** It goes
+to the Recycle Bin of Windows, whole. If Windows cannot take it there, Plinth asks again, and with another yes it
+is deleted permanently. Then a folder called `.name.deleting` may stay for a while, if something had one of its
+files open: it is what is left of it, and Plinth deletes it the next time you delete a template.
+
 **Updating Plinth keeps them, and so does uninstalling it,** unless you tick **Delete the application data**
 in the uninstaller: that deletes them with your preferences, and of a link only the link. An installer that
 uninstalls Plinth keeps them even so, and a message says where they are.

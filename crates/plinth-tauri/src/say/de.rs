@@ -13,7 +13,7 @@ use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
 use super::plural::{plural, Forms};
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -387,6 +387,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` ist auf dem Panel, und das ist gesperrt: Entsperre es, um sie zu löschen.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("`{name}` konnte nicht gelöscht werden. Vielleicht hat ein anderes Programm sie geöffnet: Schließe es und versuche es noch einmal. ({why})")
+        }
+        LibraryError::Bin(why) => format!("`{name}` konnte nicht gelöscht werden: {why}"),
         LibraryError::Builtin => {
             format!("`{name}` gehört zu Plinth und wird nicht geändert: Dupliziere sie und ändere die Kopie.")
         }

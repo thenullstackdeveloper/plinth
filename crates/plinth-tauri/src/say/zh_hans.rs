@@ -12,7 +12,7 @@ use plinth_domain::{
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -334,6 +334,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` 在面板上，而面板已锁定：解锁后才能删除。")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("无法删除 `{name}`。可能有其他程序正在使用它：请关闭该程序后重试。（{why}）")
+        }
+        LibraryError::Bin(why) => format!("无法删除 `{name}`：{why}"),
         LibraryError::Builtin => {
             format!("`{name}` 是 Plinth 自带的模板，不能更改：请复制一份，再更改副本。")
         }

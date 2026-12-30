@@ -3,6 +3,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   type Created,
   createTemplate,
+  type Deleted,
+  deleteTemplate,
   duplicateTemplate,
   importProfile,
   listTemplates,
@@ -22,6 +24,7 @@ import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { Sign } from "../editor/Signs";
 import { WithNames } from "../WithNames";
+import { DeleteDialog, nextOnPanel } from "./DeleteDialog";
 import { NewTemplateDialog } from "./NewTemplateDialog";
 import { TemplateRow } from "./TemplateRow";
 
@@ -72,6 +75,7 @@ export function LibraryView(props: {
   const view = useRef<HTMLElement>(null);
   /** Whether something is being answered: until then nothing else is asked. */
   const busy = useRef(false);
+  const [isBusy, setIsBusy] = useState(false);
   /** The template that was copied without the changes it has here. */
   const [copiedSaved, setCopiedSaved] = useState<string | null>(null);
   /** The button that put a template on the panel goes with it: the focus goes to the one that takes its place. */
@@ -88,11 +92,29 @@ export function LibraryView(props: {
   const [copied, setCopied] = useState<string | null>(null);
   /** Whether a new one is being asked for. */
   const [isAsking, setIsAsking] = useState(false);
+  /**
+   * The template that may be deleted, once that is said yes to: with `noBin` it cannot go to the Recycle Bin, which
+   * is only known of the one that was tried; `isSent`, while Rust is at it.
+   */
+  const [deleting, setDeleting] = useState<{ key: string; noBin: boolean; isSent: boolean } | null>(null);
+  /** The one that has just been deleted, whose row goes with the focus. */
+  const [gone, setGone] = useState<string | null>(null);
+  const newOne = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (gone === null || list?.user.some(({ key }) => key === gone)) return;
+    if (document.activeElement === document.body) newOne.current?.focus();
+    setGone(null);
+  }, [gone, list]);
+  // One that is gone from the list is not asked about, and would not be if it came back.
+  useEffect(() => {
+    setDeleting((one) => (list?.user.some(({ key }) => key === one?.key) ? one : null));
+  }, [list]);
 
   /** Whether `request` was done. */
   const ask = async (request: () => Promise<unknown>) => {
     if (busy.current) return false;
     busy.current = true;
+    setIsBusy(true);
     onError(null);
     setCopiedSaved(null);
     try {
@@ -103,6 +125,7 @@ export function LibraryView(props: {
       return false;
     } finally {
       busy.current = false;
+      setIsBusy(false);
       await read();
     }
   };
@@ -136,6 +159,28 @@ export function LibraryView(props: {
     if (await ask(() => renameTemplate(key, newTitle, game))) void useEditorStore.getState().readPanel();
   };
 
+  /** Said yes to: the second time, with `noBin`, it is for good. */
+  const remove = async ({ key, noBin }: { key: string; noBin: boolean }) => {
+    let answer = null as Deleted | null;
+    setDeleting({ key, noBin, isSent: true });
+    await ask(async () => {
+      try {
+        answer = await deleteTemplate(key, noBin);
+      } finally {
+        setDeleting(answer?.kind === "noBin" ? { key, noBin: true, isSent: false } : null);
+      }
+      if (answer.kind !== "done") return;
+      useEditorStore.getState().forgetTemplate(key);
+      setGone(key);
+      const { still } = answer;
+      if (still === null) return;
+      const { message, original } = still.reason;
+      onError({ message: `${texts.stillUsed(still.applications)} ${message}`, original });
+    });
+  };
+
+  const { editor, dirty } = useEditorStore();
+  const asked = deleting === null ? undefined : list?.user.find(({ key }) => key === deleting.key);
   const group = (name: string, templates: TemplateChoice[], own: boolean) => (
     <>
       <h3 className="library__group" id={`${title}-${own}`}>
@@ -155,6 +200,7 @@ export function LibraryView(props: {
               onPut={() => useEditorStore.getState().leave(() => void put(template.key))}
               onEdit={onEdit}
               onDuplicate={() => void duplicate(template)}
+              onDelete={() => setDeleting({ key: template.key, noBin: false, isSent: false })}
               renaming={template.key === copied}
               onRename={(newTitle, game) => void rename(template.key, newTitle, game)}
             />
@@ -173,6 +219,7 @@ export function LibraryView(props: {
           {copiedSaved !== null && <WithNames text={texts.copiedSaved(copiedSaved)} />}
         </p>
         <button
+          ref={newOne}
           type="button"
           className="settings-window__button editor__save library__new"
           disabled={list === null}
@@ -205,7 +252,20 @@ export function LibraryView(props: {
         </button>
       </div>
       {isAsking && list !== null && (
-        <NewTemplateDialog templates={list} onCreate={askToCreate} onClose={() => setIsAsking(false)} />
+        <NewTemplateDialog templates={list} busy={isBusy} onCreate={askToCreate} onClose={() => setIsAsking(false)} />
+      )}
+      {deleting !== null && list !== null && asked !== undefined && (
+        <DeleteDialog
+          template={asked}
+          onPanel={list.active?.key === asked.key}
+          next={nextOnPanel(asked.key, list)}
+          isChoice={list.waiting?.key === asked.key}
+          hasChanges={dirty && editor?.key === asked.key}
+          noBin={deleting.noBin}
+          busy={deleting.isSent ? "this" : isBusy ? "other" : null}
+          onDelete={() => void remove(deleting)}
+          onClose={() => setDeleting(null)}
+        />
       )}
     </section>
   );

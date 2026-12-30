@@ -24,6 +24,7 @@ const meta = {
     onPut: fn(),
     onEdit: fn(),
     onDuplicate: fn(),
+    onDelete: fn(),
     onRename: fn(),
   },
   render: (args) => (

@@ -334,6 +334,13 @@ components/editor/CopyPaste.stories.tsx#NothingCopied
 components/editor/CopyPaste.stories.tsx#NotInTemplate
 components/editor/CopyPaste.stories.tsx#ReadyToPaste
 components/editor/StepList.stories.tsx#WithAProblem
+components/library/DeleteDialog.stories.tsx#NowhereElse
+components/library/DeleteDialog.stories.tsx#OnThePanel
+components/library/DeleteDialog.stories.tsx#UsedByApplications
+components/library/DeleteDialog.stories.tsx#WithChanges
+components/library/DeleteDialog.stories.tsx#BehindAnApplication
+components/library/DeleteDialog.stories.tsx#WithoutABin
+components/library/DeleteDialog.stories.tsx#Left
 components/library/LibraryView.stories.tsx#MineAndBuiltIn
 components/library/LibraryView.stories.tsx#WithoutMine
 components/library/LibraryView.stories.tsx#LockedPanel

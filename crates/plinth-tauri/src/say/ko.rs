@@ -12,7 +12,7 @@ use plinth_domain::{
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -354,6 +354,15 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!(
+                "`{name}` 템플릿이 잠긴 패널에 표시 중이에요. 삭제하려면 패널 잠금을 해제하세요."
+            )
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("`{name}` 템플릿을 삭제하지 못했어요. 다른 프로그램이 사용 중일 수 있어요. 그 프로그램을 닫고 다시 시도하세요. ({why})")
+        }
+        LibraryError::Bin(why) => format!("`{name}` 템플릿을 삭제하지 못했어요: {why}"),
         LibraryError::Builtin => {
             format!("`{name}`: Plinth에 들어 있는 템플릿이라 바꿀 수 없어요. 복제해서 복사본을 바꾸세요.")
         }

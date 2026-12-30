@@ -65,6 +65,11 @@ export const cases: Record<string, unknown[][]> = {
   "library.madeAs": [["‹asked›", "‹title›"]],
   "library.madeLocked": [["‹title›"]],
   "library.madeNotPut": [["‹title›"]],
+  "library.deleteOne": [["‹name›"]],
+  "library.deleteAsk": [["‹name›"]],
+  "library.deleteShown": [["‹next›"]],
+  "library.deleteUsed": [[["‹one›"]], [["‹one›", "‹other›"]]],
+  "library.stillUsed": [[["‹one›"]], [["‹one›", "‹other›"]]],
   "importing.becomes": [
     ["‹profile›", "‹template›", 1, 1],
     ["‹profile›", "‹template›", 1, 12],

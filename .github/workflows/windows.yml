@@ -62,6 +62,20 @@ jobs:
       - name: Tests
         run: cargo test --workspace --features plinth-application/testing
 
+      # They change the settings of the bin of the user, which Windows may keep for as long as a
+      # program runs: each one on its own, and only here, whose Windows is thrown away.
+      - name: Tests of the Recycle Bin that is off, full or on the network
+        timeout-minutes: 5
+        run: |
+          $listed = cargo test --workspace --features plinth-application/testing --lib -- --ignored --list recycle_bin
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $tests = @($listed | Select-String '^(\S+): test$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+          if ($tests.Count -lt 5) { throw "only $($tests.Count) tests of the bin were found" }
+          foreach ($test in $tests) {
+            cargo test --workspace --features plinth-application/testing --lib -- --ignored --exact --nocapture $test
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
       - name: Architectural fitness test
         shell: bash
         run: ./scripts/fitness.sh

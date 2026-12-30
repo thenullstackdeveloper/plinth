@@ -46,6 +46,9 @@ export const openCharmap = () => openProgram("charmap.exe");
 /** Opens a folder in a window of its own, in front, and gives that window. `closeWindow` closes it. */
 export const openFolder = () => windows("open-folder");
 
+/** Takes the folder `path` back from the Recycle Bin, where it was deleted to, and waits until it is there. */
+export const undelete = (path) => windows("undelete", 0, "-Text", path);
+
 /** Asks the window `hwnd` to close, and waits until it has. */
 export const closeWindow = (hwnd) => windows("close-window", hwnd);
 

@@ -74,6 +74,12 @@ impl DataDir {
         &self.import
     }
 
+    /// Where what the user deletes goes on a system whose bin Plinth does not
+    /// use ([`crate::recycle_bin::FolderBin`]).
+    pub fn deleted_dir(&self) -> PathBuf {
+        self.path.join("deleted")
+    }
+
     /// Where the webview keeps its own data. `None` for the user's: the
     /// webview's default place.
     pub fn webview_dir(&self) -> Option<PathBuf> {
@@ -188,6 +194,7 @@ mod tests {
 
         assert_eq!(data.path(), dir);
         assert_eq!(data.import_dir(), dir.join("import"));
+        assert_eq!(data.deleted_dir(), dir.join("deleted"));
         assert_eq!(data.webview_dir(), Some(dir.join("webview")));
         assert_eq!(TemplateDir::user_in(&data).root(), dir.join("templates"));
         assert_eq!(launchers_path(&data), dir.join("launchers.json"));

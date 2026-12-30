@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
@@ -25,6 +25,7 @@ import {
   settingsWindow,
   spanishKeyboard,
   toFront,
+  undelete,
 } from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
@@ -283,6 +284,58 @@ test("a_blank_one_is_on_the_panel", async ({ editor }) => {
   expect(readFileSync(join(dir, "templates", "Night Shift", "template.yaml"), "utf8")).toContain('name: "Night Shift"');
   expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template).toBe("Night Shift/");
   expect(text(plinth)).toBe(before);
+});
+
+/** The Recycle Bin is the one of Windows: what is there is taken back whole, and no other of it is touched. */
+test("one_restored_is_listed_again", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, dir, child, settingsPage: settings } = plinth;
+  const templates = join(dir, "templates");
+  const folder = join(templates, "panel");
+  const files = () => Object.fromEntries(readdirSync(folder).sort().map((name) => [name, readFileSync(join(folder, name))]));
+  const before = files();
+  expect(Object.keys(before), "it has a picture").toEqual(["moving.svg", "template.yaml"]);
+  const chosen = () => JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template;
+  const key = page.getByRole("button", { name: "Key", exact: true });
+  await expect(key).toBeVisible();
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  const row = library.getByRole("listitem").filter({ has: settings.getByText(`${basename(folder)}/`, { exact: true }) });
+  await expect(row).toContainText("On the panel");
+  await row.getByRole("button", { name: /^Delete\b/ }).click();
+  const dialog = settings.getByRole("dialog", { name: /^Delete\b.*\bpanel\b/ });
+  await shot(settings, "library-delete");
+  await dialog.getByRole("button", { name: /^Delete\b/ }).click();
+
+  // It is not asked again: it went to the bin, and the panel to `Desktop`.
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await expect(key).toHaveCount(0, TAKEN);
+  await expect(settings.getByRole("combobox", { name: "Template", exact: true })).toHaveValue("builtin:desktop/");
+  expect(existsSync(folder)).toBe(false);
+  expect(readdirSync(templates), "nor is anything of it left").toEqual([]);
+  expect(chosen()).not.toBe("panel/");
+
+  await undelete(folder);
+  expect(files()).toEqual(before);
+  // Nobody tells Plinth: it looks again when its window has the focus back.
+  const notepad = await openNotepad();
+  try {
+    await toFront(await settingsWindow(child.pid));
+    await expect(row).toBeVisible(TAKEN);
+    await expect(row).not.toContainText("On the panel");
+    await shot(settings, "library-restored");
+    // It can be put on the panel, as any other.
+    await row.getByRole("button", { name: /^Put\b.*\bon the panel\b/ }).click();
+    await expect(key).toBeVisible(TAKEN);
+  } finally {
+    await kill(notepad.pid);
+  }
 });
 
 const question = (settings, name = "panel") =>

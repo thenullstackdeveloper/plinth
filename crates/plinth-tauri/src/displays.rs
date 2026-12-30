@@ -357,7 +357,7 @@ where
 }
 
 /// [`on_displays_changed`]'s work, with its turn already taken.
-fn follow_now<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn follow_now<R: Runtime>(app: &AppHandle<R>) {
     let monitors = match system_monitors(app) {
         Ok(monitors) => monitors,
         Err(e) => {

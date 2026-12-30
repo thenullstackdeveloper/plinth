@@ -72,7 +72,9 @@ pub fn log_line(refusal: &TemplateRefusal) -> String {
 #[cfg(test)]
 mod tests {
     use plinth_application::ports::StoreProblem;
-    use plinth_application::{GameKeybindProvider, KeyProblem, ReadProblem, TemplateError};
+    use plinth_application::{
+        BinError, GameKeybindProvider, KeyProblem, ReadProblem, TemplateError,
+    };
     use plinth_domain::{
         FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid,
         TitleProblem, ViewKey,
@@ -211,6 +213,7 @@ mod tests {
         let not_written = LibraryError::Edit(EditError::System(format!("`raid 2`: {}", denied())));
         let taken = LibraryError::TitleTaken("Mist".into());
         let not_expected = LibraryError::Read(TemplateError::Unexpected("0x80070005".into()));
+        let not_binned = LibraryError::Bin(BinError("The disk is full. (0x80070070)".into()));
         let not_read = LibraryError::Read(TemplateError::Read(ReadProblem::System {
             path: "raid.yaml".into(),
             detail: denied(),
@@ -266,6 +269,16 @@ mod tests {
                 "`raid` usa atajos de YAML, los signos & y *. \
                  Solo se puede cambiar a mano, en su archivo.",
             ),
+            (
+                of(&LibraryError::Locked),
+                "`raid` is on the panel, which is locked: unlock it to delete it.",
+                "`raid` está en el panel, que está bloqueado: desbloquéalo para borrarla.",
+            ),
+            (
+                of(&not_binned),
+                "`raid` could not be deleted: The disk is full. (0x80070070)",
+                "No se pudo borrar `raid`: The disk is full. (0x80070070)",
+            ),
             // What no language has words for, so all that is left is of each one.
             (
                 of(&not_expected),
@@ -282,6 +295,23 @@ mod tests {
         );
         assert_eq!(UiLanguage::Spanish.reason(&of(&not_written)).original, None);
         assert_eq!(UiLanguage::English.reason(&of(&not_read)).original, None);
+    }
+
+    /// The bin of Windows gives a number and no words for one that is open
+    /// somewhere else, which is why most are not deleted.
+    #[test]
+    fn a_number_alone_is_said_with_what_to_do() {
+        let error = LibraryError::Bin(BinError("0x80270028".into()));
+        check(&[(
+            Failure::Library {
+                name: "raid",
+                error: &error,
+            },
+            "`raid` could not be deleted. Another program may have it open: \
+             close it and try again. (0x80270028)",
+            "No se pudo borrar `raid`. Puede que otro programa la tenga abierta: \
+             ciérralo y vuelve a intentarlo. (0x80270028)",
+        )]);
     }
 
     #[test]

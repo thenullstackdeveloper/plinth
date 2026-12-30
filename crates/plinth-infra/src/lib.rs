@@ -35,6 +35,7 @@ pub mod mouse_guard;
 pub mod open_apps;
 pub mod readings;
 pub mod record;
+pub mod recycle_bin;
 #[cfg(test)]
 mod schema_walk;
 pub mod screen_watch;

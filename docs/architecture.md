@@ -483,7 +483,15 @@ boundary and **only sends intent, never keys**.
   turn with the changes of the displays, and touches neither the panel nor the applications. `create_on` does it
   too, with another title, or with the text `plinth_infra::blank_template` gives; `create_template` then picks
   the new one as `set_template` does, in a turn of its own, and says what came of it (`CreatedDto`): one that
-  cannot be on the panel stays made. The rest asks for
+  cannot be on the panel stays made. `delete_template` has three steps (`delete_in_turns`): `to_delete` looks at
+  it in a turn; without the turn or any lock, `Bin::put` takes it to the Recycle Bin, since Windows may ask the
+  user there; and once it is gone, in another turn, `forget_on` takes it from the applications, from `AppFollow`
+  and from the panel, and `displays::follow_now` puts the one that comes if it was there. What is not gone is not
+  forgotten. `WindowsBin` (`plinth_infra::recycle_bin`) is an `IFileOperation` on a thread of its own, whose
+  `PreDeleteItem` refuses what Windows would destroy instead of recycling: the answer is `noBin`, and the window
+  asks again before it sends `for_good`, which is `TemplateDir::remove`: a rename to `.x.deleting`, which fails
+  whole if something is open, and then the delete. Elsewhere the bin is the folder `deleted` of the data
+  (`FolderBin`). The rest asks for
   what the tray does; the dialog of the import belongs to the settings, which are always on top, so it opens
   over them (`import::start_import_over_settings`).
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the

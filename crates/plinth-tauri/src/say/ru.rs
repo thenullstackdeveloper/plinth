@@ -13,7 +13,7 @@ use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
 use super::plural::{plural, Forms};
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
 use crate::templates::Refusal;
@@ -383,6 +383,13 @@ fn bad_title(problem: TitleProblem) -> &'static str {
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
         LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("Шаблон `{name}` на панели, а она заблокирована: разблокируй её, чтобы удалить шаблон.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("Не удалось удалить `{name}`. Возможно, шаблон открыт в другой программе: закрой её и попробуй ещё раз. ({why})")
+        }
+        LibraryError::Bin(why) => format!("Не удалось удалить `{name}`: {why}"),
         LibraryError::Builtin => {
             format!("`{name}` входит в Plinth и не меняется: сделай копию и меняй её.")
         }

@@ -34,7 +34,7 @@ mod zh_hans;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
-use plinth_application::{EditError, TemplateError, ThemeProblem};
+use plinth_application::{BinError, EditError, TemplateError, ThemeProblem};
 use plinth_domain::{choose, LanguageTag, TemplateInvalid};
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
 use tauri::{Manager, Runtime};
@@ -59,6 +59,12 @@ pub enum UiLanguage {
     SimplifiedChinese,
     Japanese,
     Korean,
+}
+
+/// Whether Windows gave only the number of an error, `0x80270028`, as those of
+/// the Recycle Bin are: it has no words for them.
+fn is_only_a_code(why: &BinError) -> bool {
+    why.0.starts_with("0x")
 }
 
 /// Every text of one language.

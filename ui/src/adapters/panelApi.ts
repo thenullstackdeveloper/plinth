@@ -518,6 +518,21 @@ export function renameTemplate(key: string, title: string | null, game: string |
   return invoke<void>("rename_template", { key, title, game });
 }
 
+/**
+ * What came of deleting a template; same shape as Rust's `DeletedDto`. It is gone (`done`), and `still` has the
+ * applications that go on with it, and why; it cannot go to the Recycle Bin, so it is where it was (`noBin`); or
+ * Windows asked, and the user said no (`kept`).
+ */
+export type Deleted = { kind: "done"; still: Saved["still"] } | { kind: "noBin" } | { kind: "kept" };
+
+/**
+ * Deletes the user's template `key`: it goes to the Recycle Bin or, `forGood`, nowhere it can be taken back from,
+ * which is only for who has said yes to that. It rejects with why, and then nothing changes.
+ */
+export function deleteTemplate(key: string, forGood: boolean): Promise<Deleted> {
+  return invoke<Deleted>("delete_template", { key, forGood });
+}
+
 /** Asks for a Stream Deck profile and opens its window, as the tray does. */
 export function importProfile(): Promise<void> {
   return invoke<void>("import_profile");

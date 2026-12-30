@@ -13,10 +13,12 @@ export interface NewTemplateDialogProps {
   onCreate: (title: string, game: string, from: string | null) => void;
   /** The user goes on without making one: the button, or Escape. */
   onClose: () => void;
+  /** Whether something else is still being done: until it ends, none is made. */
+  busy?: boolean;
 }
 
 /** From the last thing of a dialog the focus would leave the page, and from the first too: it goes round. */
-function goRound(event: KeyboardEvent<HTMLDialogElement>) {
+export function goRound(event: KeyboardEvent<HTMLDialogElement>) {
   if (event.key !== "Tab") return;
   const all = [...event.currentTarget.querySelectorAll<HTMLElement>("input, select, button:enabled")];
   const [end, other] = event.shiftKey ? [all.at(0), all.at(-1)] : [all.at(-1), all.at(0)];
@@ -26,7 +28,7 @@ function goRound(event: KeyboardEvent<HTMLDialogElement>) {
 }
 
 /** What a new template is called, what it is for and what it starts from. Nothing else can be used meanwhile. */
-export function NewTemplateDialog({ templates, onCreate, onClose }: NewTemplateDialogProps) {
+export function NewTemplateDialog({ templates, onCreate, onClose, busy = false }: NewTemplateDialogProps) {
   const { library: texts } = useTexts();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -46,7 +48,7 @@ export function NewTemplateDialog({ templates, onCreate, onClose }: NewTemplateD
   const chosen = [...builtin, ...user].some(({ key }) => key === from) ? from : "";
   const asked = title.trim();
   const isTooLong = [...asked].length > MAX_TITLE;
-  const canCreate = asked !== "" && !isTooLong;
+  const canCreate = asked !== "" && !isTooLong && !busy;
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (canCreate) onCreate(asked, game.trim(), chosen === "" ? null : chosen);
