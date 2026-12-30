@@ -64,8 +64,8 @@ export const editor = {
   steps: (n: number, all: string): string => `${plural("en", n, { one: `${n} step`, other: `${n} steps` })}: ${all}`,
   wait: (ms: number): string => `wait ${ms} ms`,
   keyFor: (what: string, ms: number): string => `${what} for ${ms} ms`,
-  /** The card of a button: its gestures, what each one does and how. */
-  gestures: "Gestures",
+  /** The card of a button: its gestures, what each one does and how, and how it looks. */
+  cardParts: "Parts of the button",
   tapTab: "Tap",
   longPressTab: "Long press",
   doubleTapTab: "Double tap",
@@ -144,6 +144,20 @@ export const editor = {
   addHere: "Add a button here",
   addButton: "Add a button",
   removeButton: "Remove the button",
+  /** How a button looks: in the colours of the template or in its own, and the list of icons, whose names are only in English. */
+  lookTab: "Look",
+  lookOfTemplate: "The template’s",
+  lookOfItsOwn: "Its own",
+  icon: "Icon",
+  noIcon: "No icon",
+  chooseIt: "Choose…",
+  removeIcon: "Remove the icon",
+  chooseIcon: "Choose an icon",
+  searchIcon: "Search for an icon",
+  iconsInEnglish: "The names are in English: “sword” for a sword.",
+  noIconFound: "No icon is called that. The names are in English.",
+  iconsNotRead: "The icons could not be read.",
+  tryAgain: "Try again",
   /** The size of a page. */
   sizeOfPage: "Size of the page",
   rows: "Rows",

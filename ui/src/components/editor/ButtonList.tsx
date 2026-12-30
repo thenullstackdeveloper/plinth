@@ -4,6 +4,7 @@ import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditTemplate, Launcher } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { useSay } from "../../keyNames";
+import { drawingOf } from "../../look";
 import { inOrder, placeKey } from "../../store/editorStore";
 import { WithNames } from "../WithNames";
 import { ButtonIcon } from "./ButtonIcon";
@@ -11,7 +12,7 @@ import { calledAs } from "./EditorPanel";
 
 export interface ButtonListProps {
   template: EditTemplate;
-  images: EditorImage[];
+  images: Record<string, EditorImage>;
   /** What a button can open. */
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
@@ -69,7 +70,7 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
               onClick={() => onChoose(button.id)}
             >
               <span className="editor-list__icon">
-                <ButtonIcon image={button.icon === null ? undefined : images[button.icon]} />
+                <ButtonIcon image={drawingOf(images, button.look)} />
               </span>
               <span className="editor-list__name" title={calledAs(button, say)}>{calledAs(button, say)}</span>{" "}
               <span className="editor-list__does">

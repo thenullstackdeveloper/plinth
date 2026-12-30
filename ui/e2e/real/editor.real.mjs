@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import { drawnWrong } from "../drawnWrong.ts";
+import { lookRoom, putLookRoom } from "../lookRoom.ts";
 import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
 import {
   altTab,
@@ -152,6 +153,103 @@ test("a draft of a template with large pictures is checked in time", async ({ ed
   console.log(`check_edit with niebla: ${times.join(", ")} ms`);
   // Over this, the pictures would have to be kept while the template is open.
   expect(Math.min(...times)).toBeLessThan(150);
+});
+
+test("a template with large pictures is opened in time, with those of its buttons", async ({ editor }) => {
+  const { settingsPage: settings } = await editor(NIEBLA);
+  const { times, bytes } = await settings.evaluate(async () => {
+    const times = [];
+    let bytes = 0;
+    for (let turn = 0; turn < 5; turn += 1) {
+      const from = performance.now();
+      const { images } = await window.__TAURI_INTERNALS__.invoke("open_editor");
+      times.push(Math.round(performance.now() - from));
+      bytes = Object.values(images).reduce((all, { uri }) => all + uri.length, 0);
+    }
+    return { times, bytes };
+  });
+  console.log(`open_editor with niebla: ${times.join(", ")} ms, ${Math.round(bytes / 1024)} KB of pictures`);
+  expect(bytes).toBeGreaterThan(0);
+  expect(Math.min(...times)).toBeLessThan(1_000);
+});
+
+/** The look of the button `name`, and the list of icons for it. */
+async function openIcons(settings, name) {
+  await settings.locator(".editor-panel").getByRole("button", { name, exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  await settings.getByRole("group", { name: "Icon", exact: true }).getByRole("button", { name: "Choose…", exact: true }).click();
+  const icons = settings.getByRole("dialog", { name: "Choose an icon", exact: true });
+  await expect(icons).toBeVisible();
+  await expect(icons.getByRole("searchbox")).toBeFocused();
+  return icons;
+}
+
+test("the_icon_chosen_is_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const onPanel = page.getByRole("button", { name: "Key", exact: true }).locator(".plinth-button__icon--mask");
+  await expect(onPanel).toHaveCount(0);
+
+  const icons = await openIcons(settings, "Key");
+  await icons.getByRole("searchbox").fill("swords");
+  await icons.getByRole("button", { name: "lucide:swords", exact: true }).click();
+  await expect(icons).toHaveCount(0);
+  const small = settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true }).locator(".editor-icon");
+  await expect(small).toHaveCount(1);
+  await shot(settings, "editor-icon");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await expect(onPanel, "nor does the panel change").toHaveCount(0);
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect(onPanel).toHaveCount(1);
+  const mask = (one) => one.evaluate((icon) => getComputedStyle(icon).maskImage);
+  expect(await mask(onPanel), "it is the same drawing").toBe(await mask(small));
+  // Only its line has changed, with everything it had.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([expect.stringMatching(/id: key,.*icon: "?lucide:swords"?/)]);
+  expect(is).toHaveLength(was.length);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect(onPanel).toHaveCount(0);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
+test("the window answers with every icon in the list", async ({ editor }) => {
+  const { settingsPage: settings } = await editor();
+  const icons = await openIcons(settings, "Key");
+  const { many, took, frame } = await settings.evaluate(async () => {
+    const list = document.querySelector(".icon-picker__icons");
+    const { total } = await window.__TAURI_INTERNALS__.invoke("find_icons", { query: "", from: 0 });
+    const next = () => new Promise((done) => requestAnimationFrame(done));
+    const from = performance.now();
+    while (list.querySelectorAll("button").length < total && performance.now() - from < 60_000) {
+      list.scrollTo(0, list.scrollHeight);
+      await next();
+    }
+    const took = Math.round(performance.now() - from);
+    // How long the longest frame takes while it goes back to the top.
+    let frame = 0;
+    let last = performance.now();
+    for (let turn = 0; turn < 30; turn += 1) {
+      list.scrollBy(0, -list.scrollHeight / 30);
+      await next();
+      frame = Math.max(frame, performance.now() - last);
+      last = performance.now();
+    }
+    return { many: list.querySelectorAll("button").length, took, frame: Math.round(frame) };
+  });
+  console.log(`${many} icons in ${took} ms, the longest frame ${frame} ms`);
+  expect(many).toBe(6331);
+  const from = Date.now();
+  await icons.getByRole("searchbox").fill("crossed swords");
+  await expect(icons.getByRole("button", { name: "game:lorc/crossed-swords", exact: true })).toBeVisible();
+  await expect(icons.getByRole("button", { name: "lucide:swords", exact: true })).toHaveCount(0);
+  const answered = Date.now() - from;
+  console.log(`a search with all of them there: ${answered} ms`);
+  expect(answered).toBeLessThan(2_000);
 });
 
 const MINE = fileURLToPath(new URL("./mine", import.meta.url));
@@ -814,6 +912,8 @@ for (const [language, tag, title] of [
   ["de-DE", "de", "Plinth-Einstellungen"],
   ["ru-RU", "ru", "Настройки Plinth"],
   ["ja-JP", "ja", "Plinth の設定"],
+  // The longest names for the tabs of the card.
+  ["pl-PL", "pl", "Ustawienia Plinth"],
 ]) {
   test(`the_editor_fits_with_the_letters_of_windows in ${tag}`, async () => {
     const before = await resolution();
@@ -877,6 +977,31 @@ for (const [language, tag, title] of [
         await expect(settings.locator(".editor-card > .editor__hint")).toHaveCount(2);
         await look("a button of two states with a name in another language", "states");
       });
+
+      await test.step("how a button looks, and the icons there are", async () => {
+        await choose("combo");
+        await settings.locator(".editor-gestures__one").nth(3).click();
+        await expect(settings.locator(".look-panel__icon")).toBeVisible();
+        await look("how a button looks", "look");
+        await settings.locator(".look-panel__icon button").first().click();
+        await expect(settings.locator(".icon-picker__icons button")).toHaveCount(96);
+        await look("the list of icons", "icons");
+        await settings.locator(".icon-picker [type=search]").fill("espada");
+        await expect(settings.locator(".icon-picker__none")).toBeVisible();
+        await look("no icon found", "no-icon");
+        // With something written, Esc only clears the search.
+        await settings.locator(".icon-picker .settings-window__button").click();
+        await expect(settings.locator(".icon-picker")).toHaveCount(0);
+      });
+
+      // All a look can have at once, before most of it is there: it goes away when the look itself is measured.
+      for (const of of ["states", "size"]) {
+        await test.step(`the whole look, with its ${of}`, async () => {
+          await choose(of === "states" ? "open_tools" : "combo");
+          await settings.evaluate(putLookRoom, lookRoom(tag, of));
+          await look(`the whole look, with its ${of}`, `room-${of}`);
+        });
+      }
 
       await test.step("the question of the changes that are not saved", async () => {
         await choose("open_tools");

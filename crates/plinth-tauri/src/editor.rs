@@ -9,13 +9,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use plinth_application::{
     changes, AppFollow, ApplicationsStore, Association, Cell, Clock, ConfigStore, EditAction,
     EditButton, EditError, EditFace, EditFolder, EditPage, EditStep, EditTemplate,
-    GameKeybindProvider, InputSender, KeyLabels, Launchers, OnPanel, Place, ReadProblem,
-    StoreError, TemplateError,
+    GameKeybindProvider, InputSender, KeyLabels, Launchers, Look, OnPanel, Picture, Place,
+    ReadProblem, StoreError, TemplateError,
 };
 use plinth_domain::{
     Action, AppAction, ComponentId, DeckId, ImageOrigin, InvalidCode, LanguageTag, Location,
-    PanelSize, Template,
+    NamedIcon, PanelSize, Template,
 };
+use plinth_infra::icon_library;
 use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateAssets, TemplateDir, TemplatePackage};
@@ -49,6 +50,9 @@ const KEPT: usize = 4;
 /// saved: hundreds of saves of the largest templates there are. Their pictures
 /// are files, and are not in it.
 const KEPT_BEFORE: usize = 16 * 1024 * 1024;
+
+/// How many icons the page is given at a time.
+const ICONS_AT_A_TIME: usize = 96;
 
 /// Where a button is, as the page has it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,12 +122,34 @@ pub enum EditActionDto {
     },
 }
 
+/// A picture of a button, as the page has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PictureDto {
+    Named { name: String },
+    File { path: String },
+    New { id: u64 },
+}
+
+/// How a button looks, or one of its states, as the page has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LookDto {
+    pub icon: Option<PictureDto>,
+    pub image: Option<PictureDto>,
+    pub hide_label: bool,
+    pub tone: Option<String>,
+    pub style: BTreeMap<String, String>,
+    pub sublabel: Option<String>,
+}
+
 /// What a button shows and sends in one of its states.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EditFaceDto {
     pub value: String,
     pub label: Option<String>,
     pub tap: Option<EditActionDto>,
+    pub look: LookDto,
 }
 
 /// Whether the panel shows a button.
@@ -151,11 +177,11 @@ pub struct EditButtonDto {
     pub double_tap: Option<EditActionDto>,
     pub faces: Vec<EditFaceDto>,
     pub shows: bool,
-    pub has_look: bool,
+    pub look: LookDto,
+    pub copy_of: Option<String>,
     pub keys_language: Option<String>,
     pub changes_every_language: bool,
     pub on_panel: OnPanelDto,
-    pub icon: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -223,6 +249,52 @@ impl From<EditStepDto> for EditStep {
             EditStepDto::Wait { ms } => Self::Wait(ms),
             EditStepDto::App { action } => Self::App(action),
             EditStepDto::Other { action } => Self::Other(action),
+        }
+    }
+}
+
+impl From<Picture> for PictureDto {
+    fn from(picture: Picture) -> Self {
+        match picture {
+            Picture::Named(name) => Self::Named { name },
+            Picture::File(path) => Self::File { path },
+            Picture::New(id) => Self::New { id },
+        }
+    }
+}
+
+impl From<PictureDto> for Picture {
+    fn from(picture: PictureDto) -> Self {
+        match picture {
+            PictureDto::Named { name } => Self::Named(name),
+            PictureDto::File { path } => Self::File(path),
+            PictureDto::New { id } => Self::New(id),
+        }
+    }
+}
+
+impl From<Look> for LookDto {
+    fn from(look: Look) -> Self {
+        Self {
+            icon: look.icon.map(Into::into),
+            image: look.image.map(Into::into),
+            hide_label: look.hide_label,
+            tone: look.tone,
+            style: look.style,
+            sublabel: look.sublabel,
+        }
+    }
+}
+
+impl From<LookDto> for Look {
+    fn from(look: LookDto) -> Self {
+        Self {
+            icon: look.icon.map(Into::into),
+            image: look.image.map(Into::into),
+            hide_label: look.hide_label,
+            tone: look.tone,
+            style: look.style,
+            sublabel: look.sublabel,
         }
     }
 }
@@ -298,10 +370,12 @@ impl From<EditButton> for EditButtonDto {
                     value: face.value,
                     label: face.label,
                     tap: face.tap.map(Into::into),
+                    look: face.look.into(),
                 })
                 .collect(),
             shows: button.shows,
-            has_look: button.has_look,
+            look: button.look.into(),
+            copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
             changes_every_language: button.changes_every_language,
             on_panel: match button.on_panel {
@@ -309,7 +383,6 @@ impl From<EditButton> for EditButtonDto {
                 OnPanel::NoLauncher(name) => OnPanelDto::NoLauncher { name },
                 OnPanel::LeadsNowhere => OnPanelDto::LeadsNowhere,
             },
-            icon: button.icon,
         }
     }
 }
@@ -338,10 +411,12 @@ impl From<EditButtonDto> for EditButton {
                     value: face.value,
                     label: face.label,
                     tap: face.tap.map(Into::into),
+                    look: face.look.into(),
                 })
                 .collect(),
             shows: button.shows,
-            has_look: button.has_look,
+            look: button.look.into(),
+            copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
             changes_every_language: button.changes_every_language,
             on_panel: match button.on_panel {
@@ -349,7 +424,6 @@ impl From<EditButtonDto> for EditButton {
                 OnPanelDto::NoLauncher { name } => OnPanel::NoLauncher(name),
                 OnPanelDto::LeadsNowhere => OnPanel::LeadsNowhere,
             },
-            icon: button.icon,
         }
     }
 }
@@ -448,7 +522,8 @@ pub struct EditorDto {
     /// The texts a draft can be made of: that one, and those it comes from by
     /// saving here, with nobody else in between.
     pub bases: Vec<u64>,
-    pub images: Vec<EditorImageDto>,
+    /// Those of its buttons, by what the template writes.
+    pub images: BTreeMap<String, EditorImageDto>,
     /// What a button can open, in the order of the list.
     pub launchers: Vec<LauncherDto>,
     /// Why it can only be looked at, if so.
@@ -834,12 +909,18 @@ pub fn check(
     }
 }
 
-/// Whether each button of `template` has a look and states if the one of `draft`
-/// has: they are not changed here, so if not it was written over another one.
+/// Whether each button of `template`, and each of its states, looks as the one
+/// of `draft`. What of a look has no change of its own to be written with, or was
+/// written over another button, would be lost in silence.
 fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
+    let faces = |button: &EditButton| -> Vec<Look> {
+        button.faces.iter().map(|face| face.look.clone()).collect()
+    };
     draft.buttons.iter().all(|one| {
         let there = template.buttons.iter().find(|button| button.id == one.id);
-        there.is_some_and(|there| (there.has_look, there.shows) == (one.has_look, one.shows))
+        there.is_some_and(|there| {
+            there.look == one.look && there.shows == one.shows && faces(there) == faces(one)
+        })
     })
 }
 
@@ -880,10 +961,12 @@ fn cut_off(error: TemplateError, draft: &EditTemplate) -> EditError {
 }
 
 /// What the format lets through and a button of the editor does not: a new one
-/// without a name or an action, and a name left empty.
+/// without a name or an action, and a name left empty. A copy is judged by what
+/// it is a copy of.
 fn named_and_with_an_action(from: &EditTemplate, draft: &EditTemplate) -> Result<(), EditError> {
+    let old = |id: &str| from.buttons.iter().find(|old| old.id == id);
     for button in &draft.buttons {
-        let was = from.buttons.iter().find(|old| old.id == button.id);
+        let was = old(&button.id).or_else(|| old(button.copy_of.as_deref()?));
         let is_empty = button.label.trim().is_empty();
         if is_empty && was.is_none_or(|was| was.label != button.label) {
             return Err(EditError::NoName(button.id.clone()));
@@ -904,15 +987,16 @@ fn has_a_lock(template: &Template) -> bool {
         .any(|button| matches!(button.action, Some(Action::App(AppAction::ToggleLock))))
 }
 
-/// Marks each button of `template` the panel does not show, and gives each
-/// its icon: the images of all of them.
+/// Marks each button of `template` the panel does not show, and gives the icon
+/// and the image of each one and of each of its states, by what the template
+/// writes.
 fn dress(
     template: &mut EditTemplate,
     loaded: &Template,
     launchers: &dyn Launchers,
-) -> Vec<EditorImageDto> {
+) -> BTreeMap<String, EditorImageDto> {
     let shown = loaded.shown(|name| launchers.shows(name));
-    let mut used = Vec::new();
+    let mut images = BTreeMap::new();
     for button in &mut template.buttons {
         let id = ComponentId::new(button.id.as_str());
         let Some(component) = loaded.find_component(&id) else {
@@ -927,22 +1011,67 @@ fn dress(
             });
             button.on_panel = gone.unwrap_or(OnPanel::LeadsNowhere);
         }
-        let image = component.visual.icon.or(component.visual.image);
-        button.icon = image.map(|image| {
-            let known = used.iter().position(|other| *other == image);
-            known.unwrap_or_else(|| {
-                used.push(image);
-                used.len() - 1
-            })
+        // By the path it writes: one file can be read under another, where
+        // `a.png` and `A.png` are the same.
+        let visual = &component.visual;
+        let own = [
+            (&button.look.icon, visual.icon),
+            (&button.look.image, visual.image),
+        ];
+        let faces = component.show.iter().flat_map(|show| &show.faces);
+        let faces = button.faces.iter().zip(faces).flat_map(|(face, loaded)| {
+            [
+                (&face.look.icon, loaded.icon),
+                (&face.look.image, loaded.image),
+            ]
         });
+        for (picture, image) in own.into_iter().chain(faces) {
+            let (Some(Picture::Named(name) | Picture::File(name)), Some(image)) = (picture, image)
+            else {
+                continue;
+            };
+            let Some(asset) = loaded.images().get(image.0) else {
+                continue;
+            };
+            images
+                .entry(name.clone())
+                .or_insert_with(|| EditorImageDto {
+                    uri: data_uri::of(asset),
+                    mask: !matches!(asset.origin, ImageOrigin::File(_)),
+                });
+        }
     }
-    used.into_iter()
-        .filter_map(|image| loaded.images().get(image.0))
-        .map(|asset| EditorImageDto {
-            uri: data_uri::of(asset),
-            mask: !matches!(asset.origin, ImageOrigin::File(_)),
-        })
-        .collect()
+    images
+}
+
+/// Some of the icons Plinth brings that were looked for, and how many there are
+/// in all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundIconsDto {
+    pub total: usize,
+    pub icons: Vec<IconDto>,
+}
+
+/// An icon Plinth brings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IconDto {
+    pub name: String,
+    pub uri: String,
+}
+
+/// The icons whose name has `query`, from the number `from`.
+#[tauri::command]
+pub async fn find_icons(query: String, from: usize) -> FoundIconsDto {
+    let found = icon_library::search(&query, from, ICONS_AT_A_TIME);
+    let icons = found.names.into_iter().filter_map(|name| {
+        let icon = NamedIcon::parse(&name)?.ok()?;
+        let uri = data_uri::svg(icon_library::svg(&icon)?);
+        Some(IconDto { name, uri })
+    });
+    FoundIconsDto {
+        total: found.total,
+        icons: icons.collect(),
+    }
 }
 
 /// `error` as the page gets it, with the button it is of.
@@ -1506,11 +1635,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::Shown,
-            icon: None,
         };
         let mut all = plain("all", 0, key("m"));
         all.cell.row_span = 2;
@@ -1523,8 +1652,19 @@ mod tests {
             as_keys: false,
             every_ms: 2000,
         });
-        all.has_look = true;
-        all.icon = Some(3);
+        let token = |token: &str, colour: &str| (token.to_string(), colour.to_string());
+        all.look = Look {
+            icon: Some(Picture::Named("game:lorc/crossed-swords".into())),
+            image: Some(Picture::File("img/fire.png".into())),
+            hide_label: true,
+            tone: Some("group-3".into()),
+            style: BTreeMap::from([
+                token("color.button.border", "#80808080"),
+                token("color.button.background.rest", "#202020"),
+            ]),
+            sublabel: Some("Of the world".into()),
+        };
+        all.copy_of = Some("first".into());
         let mut light = plain("light", 1, Some(EditAction::Other("demo.open_bags".into())));
         light.shows = true;
         light.on_panel = OnPanel::NoLauncher("discord".into());
@@ -1533,11 +1673,17 @@ mod tests {
                 value: "on".into(),
                 label: Some("On".into()),
                 tap: key("l"),
+                look: Look {
+                    icon: Some(Picture::New(7)),
+                    tone: Some("danger".into()),
+                    ..Look::default()
+                },
             },
             EditFace {
                 value: "above 80".into(),
                 label: None,
                 tap: None,
+                look: Look::default(),
             },
         ];
         let mut away = plain("away", 0, Some(EditAction::App("app.home".into())));
@@ -2548,11 +2694,13 @@ mod tests {
                 value: "on".into(),
                 label: Some("Stop".into()),
                 tap: key("f13"),
+                look: Look::default(),
             },
             EditFace {
                 value: "off".into(),
                 label: Some("Go".into()),
                 tap: None,
+                look: Look::default(),
             },
         ];
         let mut draft = opened.template.clone();
@@ -2601,11 +2749,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::Shown,
-            icon: None,
         }
     }
 
@@ -3248,6 +3396,253 @@ sidebar:
             assert!(desk.save(&over).is_err(), "{id}");
             assert_eq!(desk.text(), left, "{id}");
         }
+    }
+
+    // --- The look, and a button copied whole ---
+
+    /// A copy of the button `id` of `draft` in another cell of its page.
+    fn copied(draft: &EditTemplate, id: &str, new: &str, row: u16, col: u16) -> EditButton {
+        let first = draft.buttons.iter().find(|button| button.id == id);
+        let mut copy = first.expect("the button is there").clone();
+        (copy.id, copy.copy_of) = (new.into(), Some(id.into()));
+        (copy.cell.row, copy.cell.col) = (row, col);
+        copy
+    }
+
+    /// It is judged by the one it is of, which can be without a name.
+    #[test]
+    fn a_copy_without_a_name_is_saved() {
+        let yaml = with(TEMPLATE, r#"label: "Build""#, "label: ''");
+        let bench = Bench::new("copy-nameless", &yaml);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        let build = copied(&draft, "build", "button_1", 1, 1);
+        draft.buttons.push(build);
+        // Nor does it matter that the first one is no longer there.
+        draft.buttons.retain(|button| button.id != "build");
+        bench.save(&opened, &draft).unwrap();
+
+        let mut wanted = said(&yaml);
+        let all = wanted["pages"][0]["components"].as_array_mut().unwrap();
+        let mut copy = all.remove(1);
+        copy["id"] = "button_1".into();
+        copy["position"] = serde_json::json!({ "row": 1, "col": 1 });
+        all.push(copy);
+        assert_eq!(said(&bench.file()), wanted);
+
+        // One whose name is taken away is another matter, and so is a new one.
+        let (_, opened) = bench.open();
+        let mut nameless = opened.template.clone();
+        let mut map = copied(&nameless, "map", "button_3", 0, 1);
+        map.label = " ".into();
+        nameless.buttons.push(map);
+        assert_eq!(
+            judge(&bench, &opened, &nameless, false),
+            Err(EditError::NoName("button_3".into()))
+        );
+        let mut alone = opened.template.clone();
+        let mut new = new_button("button_3", root_page("menus"), 0, 1);
+        new.label = String::new();
+        alone.buttons.push(new);
+        assert_eq!(
+            judge(&bench, &opened, &alone, false),
+            Err(EditError::NoName("button_3".into()))
+        );
+    }
+
+    /// What of a look has no change of its own to be written with is said, and not left out in silence.
+    #[test]
+    fn a_look_that_would_be_lost_is_not_written() {
+        type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
+        let yaml = with(
+            DRESSED,
+            r#"icon: "lucide:map""#,
+            r#"sublabel: "Of the world""#,
+        );
+        let bench = dressed("look-lost", "user");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), &yaml).unwrap();
+        let (_, opened) = bench.open_shown();
+        let cases: [Case<'_>; 7] = [
+            ("another second text", &|draft| {
+                button(draft, "map").look.sublabel = Some("Of the sea".into());
+            }),
+            ("no second text", &|draft| {
+                button(draft, "map").look.sublabel = None;
+            }),
+            ("a colour", &|draft| {
+                button(draft, "map").look.style.clear();
+            }),
+            ("a tone", &|draft| {
+                button(draft, "map").look.tone = Some("info".into());
+            }),
+            ("the name hidden", &|draft| {
+                button(draft, "map").look.hide_label = true;
+            }),
+            ("the second text of a state", &|draft| {
+                button(draft, "mute").faces[0].look.sublabel = Some("Quiet".into());
+            }),
+            ("the tone of a state", &|draft| {
+                button(draft, "mute").faces[0].look.tone = None;
+            }),
+        ];
+        for (what, change) in cases {
+            let mut draft = opened.template.clone();
+            change(&mut draft);
+            // With another change that can be written, too.
+            for other in [false, true] {
+                if other {
+                    button(&mut draft, "chat").tap = key("t");
+                }
+                assert_eq!(
+                    judge(&bench, &opened, &draft, false),
+                    Err(EditError::NotWhatWasAsked),
+                    "{what}"
+                );
+            }
+        }
+        assert_eq!(judge(&bench, &opened, &opened.template, false), Ok(()));
+    }
+
+    /// The page has to know of the second text: the button that quits cannot have it.
+    #[test]
+    fn a_button_with_a_second_text_cannot_quit() {
+        let yaml = with(
+            TEMPLATE,
+            r#"label: "Wolf""#,
+            r#"label: "Wolf", sublabel: "The first""#,
+        );
+        let bench = Bench::new("quit-second-text", &yaml);
+        let (dto, opened) = bench.open();
+        let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
+        let look = serde_json::to_value(&wolf.unwrap().look).unwrap();
+        assert_eq!(look["sublabel"], "The first");
+        let quits = |id: &str| {
+            let mut draft = opened.template.clone();
+            button(&mut draft, id).tap = Some(EditAction::App("app.quit".into()));
+            judge(&bench, &opened, &draft, false)
+        };
+        let refused = quits("wolf");
+        assert!(
+            matches!(refused, Err(EditError::Template(_))),
+            "{refused:?}"
+        );
+        // The second text is why: without it, it can.
+        let plain = Bench::new("quit-plain", TEMPLATE);
+        let (_, opened) = plain.open();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
+        assert_eq!(judge(&plain, &opened, &draft, false), Ok(()));
+    }
+
+    /// The loader looks at the second text in every language, so the page has to
+    /// know of one that is only in another than its own.
+    #[test]
+    fn a_second_text_only_in_another_language_does_not_let_it_quit() {
+        let yaml = with(
+            TEMPLATE,
+            r#"label: "Wolf""#,
+            r#"label: "Wolf", languages: { es: { sublabel: "El primero" } }"#,
+        );
+        let bench = Bench::new("quit-second-language", &yaml);
+        let (dto, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
+        let refused = judge(&bench, &opened, &draft, false);
+        assert!(
+            matches!(refused, Err(EditError::Template(_))),
+            "{refused:?}"
+        );
+        let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
+        assert_eq!(wolf.unwrap().look.sublabel.as_deref(), Some(""));
+    }
+
+    /// Where `A.svg` and `a.svg` are one file it is read once, and each button
+    /// looks for it as it writes it.
+    #[test]
+    fn a_picture_goes_by_the_path_each_button_writes() {
+        let yaml = with(DRESSED, r#"icon: "lucide:map""#, r#"icon: "img/Sword.svg""#);
+        let yaml = with(&yaml, r#"icon: "lucide:mic""#, r#"icon: "img/SWORD.svg""#);
+        let bench = dressed("look-paths", "user");
+        let folder = bench.root.join("user/dressed");
+        for path in ["img/Sword.svg", "img/SWORD.svg"] {
+            std::fs::write(folder.join(path), SWORD).unwrap();
+        }
+        std::fs::write(folder.join("template.yaml"), yaml).unwrap();
+        let images = bench.open_shown().0.images;
+        for path in ["img/Sword.svg", "img/SWORD.svg", "img/sword.svg"] {
+            assert!(images.contains_key(path), "no {path}: {:?}", images.keys());
+        }
+    }
+
+    /// The small panel draws a button in any of its states, with its icon or over its image.
+    #[test]
+    fn the_page_has_the_pictures_of_every_button_and_of_every_state() {
+        let yaml = with(
+            DRESSED,
+            r#"image: "img/sword.svg""#,
+            "image: 'img/sword.svg'\n            icon: 'lucide:skull'",
+        );
+        let bench = dressed("look-pictures", "user");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), yaml).unwrap();
+        let images = bench.open_shown().0.images;
+        let masks: Vec<(&str, bool)> = images
+            .iter()
+            .map(|(name, image)| (name.as_str(), image.mask))
+            .collect();
+        assert_eq!(
+            masks,
+            [
+                ("img/sword.svg", false),
+                ("lucide:lock", true),
+                ("lucide:map", true),
+                ("lucide:message-circle", true),
+                ("lucide:mic", true),
+                ("lucide:mic-off", true),
+                ("lucide:skull", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_icon_is_saved_and_undone() {
+        let bench = dressed("look-icon", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let picture = |name: &str| Some(Picture::Named(name.into()));
+        desk.save(&of(&first, |draft| {
+            button(draft, "chat").look.icon = picture("lucide:mail");
+            button(draft, "mute").faces[1].look.icon = picture("lucide:volume");
+        }))
+        .unwrap();
+        let wanted = with(DRESSED, "lucide:message-circle", "lucide:mail");
+        let wanted = with(
+            &wanted,
+            r#"icon: "lucide:mic" }"#,
+            r#"icon: "lucide:volume" }"#,
+        );
+        assert_eq!(desk.text(), wanted);
+        assert!(desk.now.images.contains_key("lucide:mail"));
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), DRESSED);
+    }
+
+    #[test]
+    fn the_icons_are_found_96_at_a_time() {
+        let find = |query: &str, from| {
+            let found = tauri::async_runtime::block_on(find_icons(query.into(), from));
+            serde_json::to_value(found).unwrap()
+        };
+        let first = find("", 0);
+        assert_eq!(first["total"], 6331);
+        assert_eq!(first["icons"].as_array().unwrap().len(), 96);
+        assert_eq!(find("", 6330)["icons"].as_array().unwrap().len(), 1);
+        let sword = &find("sword", 0)["icons"][0];
+        let svg = plinth_domain::NamedIcon::parse(sword["name"].as_str().unwrap());
+        let svg = plinth_infra::icon_library::svg(&svg.unwrap().unwrap()).unwrap();
+        let uri = format!("data:image/svg+xml;base64,{}", data_uri::base64(svg));
+        assert_eq!(sword["uri"], uri);
+        let nothing = serde_json::json!({ "total": 0, "icons": [] });
+        assert_eq!(find("espada", 0), nothing);
     }
 
     #[test]

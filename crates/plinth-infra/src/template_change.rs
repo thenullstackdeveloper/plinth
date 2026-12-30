@@ -3,7 +3,9 @@
 //! text (`template_text`) and on its value here, so one can be checked
 //! against the other.
 
-use plinth_application::{Change, EditAction, EditButton, EditError, EditGesture, EditStep, Place};
+use plinth_application::{
+    Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, Look, Picture, Place,
+};
 use plinth_domain::LanguageTag;
 use serde_json::{json, Map, Value};
 
@@ -185,6 +187,25 @@ fn button_of(doc: &Value, id: &str) -> Option<(Place, Path)> {
     })
 }
 
+/// Where what `button` shows is: its own, or that of its state `face`.
+fn face_path(button: &Path, face: Option<usize>) -> Path {
+    let mut path = button.clone();
+    if let Some(face) = face {
+        path = join(&path, &["show", "states"]);
+        path.push(face.into());
+    }
+    path
+}
+
+/// The edit that puts `button` at the end of the list of `place`.
+fn added(doc: &Value, place: &Place, button: Value) -> Option<Edit> {
+    let list = list_of(doc, place)?;
+    Some(match at(doc, &list).and_then(Value::as_array) {
+        Some(items) => Edit::Insert(list, items.len(), button),
+        None => Edit::Set(list, Value::Array(vec![button])),
+    })
+}
+
 /// The edits that take away, once `changes` are done on `doc`, what a button
 /// can only have with what it did before: `stop_on_key`, which goes with a
 /// `hold` of any of its gestures.
@@ -255,13 +276,33 @@ pub(crate) fn plan(
         }),
         // It has more than what is written of a new one.
         Change::Add(button) if !is_new(button) => return Err(EditError::OriginalGone),
-        Change::Add(button) => list_of(doc, &button.place).map(|list| {
-            let value = button_value(button);
-            match at(doc, &list).and_then(Value::as_array) {
-                Some(items) => vec![Edit::Insert(list, items.len(), value)],
-                None => vec![Edit::Set(list, Value::Array(vec![value]))],
-            }
+        Change::Add(button) => button_value(button)
+            .and_then(|value| added(doc, &button.place, value))
+            .map(|edit| vec![edit]),
+        Change::Icon { id, face, icon } => button_of(doc, id).and_then(|(_, path)| {
+            let holder = face_path(&path, *face);
+            at(doc, &holder)?;
+            let field = join(&holder, &["icon"]);
+            Some(match icon {
+                Some(icon) => set_value(doc, field, json!(written(icon)?)),
+                None if at(doc, &field).is_some() => vec![Edit::Remove(field)],
+                None => Vec::new(),
+            })
         }),
+        Change::Copy {
+            from,
+            id,
+            place,
+            cell,
+        } => {
+            let (_, path) = button_of(doc, from).ok_or(EditError::OriginalGone)?;
+            at(doc, &path).cloned().and_then(|mut copy| {
+                let fields = copy.as_object_mut()?;
+                fields.insert("id".to_string(), json!(id));
+                fields.insert("position".to_string(), position_value(*cell));
+                Some(vec![added(doc, place, copy)?])
+            })
+        }
         Change::Remove { id } => button_of(doc, id).map(|(_, path)| vec![Edit::Remove(path)]),
         Change::Grid { place, rows, cols } => list_of(doc, place).map(|mut page| {
             page.pop();
@@ -554,9 +595,9 @@ fn label_edits(
 }
 
 /// Whether [`button_value`] writes all that `button` has: one the editor made
-/// has no look, states or languages.
+/// has no second text, states or languages.
 fn is_new(button: &EditButton) -> bool {
-    !button.has_look
+    button.look.sublabel.is_none()
         && !button.shows
         && button.faces.is_empty()
         && button.label_language.is_none()
@@ -564,18 +605,56 @@ fn is_new(button: &EditButton) -> bool {
         && !button.changes_every_language
 }
 
-/// A new button, as it goes in the file.
-fn button_value(button: &EditButton) -> Value {
-    let cell = button.cell;
-    let mut value = json!({
-        "id": button.id,
-        "position": { "row": cell.row, "col": cell.col },
-        "label": button.label,
-    });
+/// `picture` as a template writes it; one that is not a file yet cannot be.
+fn written(picture: &Picture) -> Option<&str> {
+    match picture {
+        Picture::Named(name) => Some(name),
+        Picture::File(path) => Some(path),
+        Picture::New(_) => None,
+    }
+}
+
+/// `cell` as a template writes it: a span of one is not said, and the sidebar
+/// takes none.
+fn position_value(cell: Cell) -> Value {
+    let mut value = json!({ "row": cell.row, "col": cell.col });
     for (field, span) in [("row_span", cell.row_span), ("col_span", cell.col_span)] {
         if span > 1 {
-            value["position"][field] = json!(span);
+            value[field] = json!(span);
         }
+    }
+    value
+}
+
+/// A new button, as it goes in the file; `None` if it has a picture that cannot
+/// be written.
+fn button_value(button: &EditButton) -> Option<Value> {
+    let mut value = json!({
+        "id": button.id,
+        "position": position_value(button.cell),
+        "label": button.label,
+    });
+    let Look {
+        icon,
+        image,
+        hide_label,
+        tone,
+        style,
+        sublabel: _,
+    } = &button.look;
+    for (field, picture) in [("icon", icon), ("image", image)] {
+        if let Some(picture) = picture {
+            value[field] = json!(written(picture)?);
+        }
+    }
+    if *hide_label {
+        value["hide_label"] = json!(true);
+    }
+    if let Some(tone) = tone {
+        value["tone"] = json!(tone);
+    }
+    if !style.is_empty() {
+        value["style"] = json!(style);
     }
     if let Some((field, action)) = button.tap.as_ref().map(write_action) {
         value[field] = action;
@@ -588,7 +667,7 @@ fn button_value(button: &EditButton) -> Value {
             value[field] = json!({ action: does });
         }
     }
-    value
+    Some(value)
 }
 
 /// `keys` as a template writes them: a text for one, a list for several.

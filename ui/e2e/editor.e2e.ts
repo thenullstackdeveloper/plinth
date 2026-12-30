@@ -1,20 +1,27 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { EditAction, EditButton, Editor } from "../src/adapters/panelApi";
+import { NO_LOOK } from "../src/look";
 import type { UiLanguage } from "../src/texts/languages";
 import rustSays from "../src/testing/fixtures/editor-says.json" with { type: "json" };
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
 import { asRead } from "../src/testing/saying";
 import { drawnWrong } from "./drawnWrong";
+import { lookRoom, putLookRoom } from "./lookRoom";
 import {
   calls,
   DEFAULT_EDITOR,
   emitCloseAsked,
   emitLanguageChanged,
   emitTemplatePicked,
+  FAKE_ICONS,
   type FakeEditor,
   type FakeOptions,
+  heldAnswers,
+  holdAnswers,
+  ICON_BATCH,
   installFakeBackend,
+  letAnswerGo,
   TEN_LANGUAGES,
 } from "./fakeBackend";
 
@@ -1451,8 +1458,9 @@ function withButton(id: string, its: Partial<EditButton>): FakeOptions {
   return { editor: { template: { ...template, buttons }, launchers: LAUNCHERS } };
 }
 
+/** The tabs of the card: they were only the gestures, and were called so; now the look of the button is one more. */
 const gestureTabs = (page: Page, label: string): Locator =>
-  card(page, label).getByRole("tablist", { name: "Gestures", exact: true }).getByRole("tab");
+  card(page, label).getByRole("tablist", { name: "Parts of the button", exact: true }).getByRole("tab");
 const gestureTab = (page: Page, label: string, gesture: GestureName): Locator =>
   card(page, label).getByRole("tab", { name: new RegExp(`^${gesture}`) });
 const whatItDoes = (page: Page, label: string): Locator =>
@@ -1531,7 +1539,7 @@ test("the time written for a key is undone at once", async ({ page }) => {
 test("each_gesture_gets_its_action", async ({ page }) => {
   await openButtons(page, withButton("build", {}));
   await onPanel(page, "Build").click();
-  await expect(gestureTabs(page, "Build")).toHaveText([/^Tap\s*B$/, /^Long press\s*Nothing$/, /^Double tap\s*Nothing$/]);
+  await expect(gestureTabs(page, "Build")).toHaveText([/^Tap\s*B$/, /^Long press\s*Nothing$/, /^Double tap\s*Nothing$/, /^Look/]);
   await expect(gestureTab(page, "Build", "Tap")).toHaveAttribute("aria-selected", "true");
   await expectPressed(whatItDoes(page, "Build"), "Key");
   await expect(whatItDoes(page, "Build").getByRole("button"), "the tap always does something").toHaveText([
@@ -1938,8 +1946,8 @@ test("a button that shows something only sends keys with its tap", async ({ page
 
 test("a_button_of_two_states_shows_what_it_sends", async ({ page }) => {
   const faces: EditButton["faces"] = [
-    { value: "on", label: "Mute", tap: { kind: "keys", keys: ["f13"] } },
-    { value: "off", label: null, tap: null },
+    { value: "on", label: "Mute", tap: { kind: "keys", keys: ["f13"] }, look: NO_LOOK },
+    { value: "off", label: null, tap: null, look: NO_LOOK },
   ];
   await openButtons(page, withButton("build", { shows: true, faces, tap: { kind: "keys", keys: ["f14"] } }));
   await onPanel(page, "Build").click();
@@ -2908,7 +2916,7 @@ test("the name is the first thing of the card", async ({ page }) => {
   await openButtons(page);
   await onPanel(page, "Map").click();
   const name = await boxOf(nameField(page, "Map"));
-  const gestures = await boxOf(card(page, "Map").getByRole("tablist", { name: "Gestures", exact: true }));
+  const gestures = await boxOf(card(page, "Map").getByRole("tablist", { name: "Parts of the button", exact: true }));
   const remove = await boxOf(removeButton(page, "Map"));
   expect(name.y).toBeLessThan(gestures.y);
   expect(remove.x, "and taking it away is after it, in its line").toBeGreaterThan(name.x + name.width);
@@ -4006,6 +4014,7 @@ test("a copy goes from one gesture to another, and leaves the rest of the button
     /^Tap\s*Shift \+ 7$/,
     /^Long press\s*Shift \+ 8$/,
     /^Double tap\s*Shift \+ 8$/,
+    /^Look/,
   ]);
   expect(await savedButton(page, "Heal")).toMatchObject({
     tap: { kind: "keys", keys: ["shift+7"] },
@@ -4447,6 +4456,20 @@ async function saveOverAnother(page: Page): Promise<void> {
   await expect(page.locator(".editor__foot button")).toHaveCount(5);
 }
 
+/** Opens the look of the button `map`, and the icons there are for it. */
+async function reachLook(page: Page): Promise<void> {
+  await small(page, "map").click();
+  await expect(gestureAt(page, 3)).toBeVisible();
+  await gestureAt(page, 3).click();
+  await expect(gestureAt(page, 3)).toHaveAttribute("aria-selected", "true");
+}
+async function reachIcons(page: Page): Promise<void> {
+  await reachLook(page);
+  await page.locator(".look-panel__icon button").first().click();
+  await expect(page.locator(".icon-picker[open]")).toBeVisible();
+  await expect(page.locator(".icon-picker__icons button")).toHaveCount(ICON_BATCH);
+}
+
 /** What there is to look at in the section of the buttons. */
 const LOOKS: Look[] = [
   {
@@ -4550,8 +4573,8 @@ const LOOKS: Look[] = [
         shows: true,
         tap: { kind: "keys", keys: ["f11"] },
         faces: [
-          { value: "on", label: "Exit full screen", tap: { kind: "keys", keys: ["ctrl+shift+f11"] } },
-          { value: "off", label: null, tap: null },
+          { value: "on", label: "Exit full screen", tap: { kind: "keys", keys: ["ctrl+shift+f11"] }, look: NO_LOOK },
+          { value: "off", label: null, tap: null, look: NO_LOOK },
         ],
       }),
     reach: async (page) => {
@@ -4724,6 +4747,35 @@ const LOOKS: Look[] = [
       await expect(page.locator(".unsaved-dialog[open]")).toBeVisible();
     },
   },
+  {
+    name: "how a button looks",
+    options: () => withButton("map", { look: { ...NO_LOOK, icon: { kind: "named", name: "game:lorc/crossed-swords" } } }),
+    reach: reachLook,
+  },
+  {
+    name: "how a button without an icon looks, its name in another language",
+    options: (tag) => withButton("map", { look: NO_LOOK, labelLanguage: tag === "en" ? "es" : "en", changesEveryLanguage: true }),
+    reach: reachLook,
+  },
+  { name: "the list of icons", options: () => ({}), reach: reachIcons },
+  {
+    name: "icons that could not be read",
+    options: () => ({ failIcons: [1] }),
+    reach: async (page) => {
+      await reachLook(page);
+      await page.locator(".look-panel__icon button").first().click();
+      await expect(page.locator(".icon-picker__failed")).toBeVisible();
+    },
+  },
+  {
+    name: "no icon found",
+    options: () => ({}),
+    reach: async (page) => {
+      await reachIcons(page);
+      await page.locator(".icon-picker [type=search]").fill("espada");
+      await expect(page.locator(".icon-picker__none")).toBeVisible();
+    },
+  },
 ];
 
 /** Opens the section of the buttons in the language `tag`. Nothing is looked for by its text. */
@@ -4759,6 +4811,389 @@ for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
         expect.soft(await page.evaluate(drawnWrong), `${tag}: ${name}`).toEqual([]);
         await page.close();
       });
+    }
+  });
+}
+
+// --- How it looks ---
+
+/** The tab of the look of the button `label`, and what is in it: a row for each thing. */
+const lookTab = (page: Page, label: string): Locator => card(page, label).getByRole("tab", { name: /^Look/ });
+const iconRow = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("tabpanel").getByRole("group", { name: "Icon", exact: true });
+const chooseIcon = (page: Page, label: string): Locator =>
+  iconRow(page, label).getByRole("button", { name: "Choose…", exact: true });
+const removeIcon = (page: Page, label: string): Locator =>
+  iconRow(page, label).getByRole("button", { name: "Remove the icon", exact: true });
+
+/** The list of icons, its search and what is in it. */
+const icons = (page: Page): Locator => page.getByRole("dialog", { name: "Choose an icon", exact: true });
+const searchIcon = (page: Page): Locator => icons(page).getByRole("searchbox");
+const iconGrid = (page: Page): Locator => page.locator(".icon-picker__icons");
+const iconsIn = (page: Page): Locator => iconGrid(page).getByRole("button");
+const iconCalled = (page: Page, name: string): Locator => iconGrid(page).getByRole("button", { name, exact: true });
+
+/** The icon a button is drawn with in the small panel. */
+const smallIcon = (page: Page, label: string): Locator => onPanel(page, label).locator(".editor-icon");
+const maskOf = (one: Locator): Promise<string> => one.evaluate((icon) => getComputedStyle(icon).maskImage);
+
+/** Opens the look of the button `label`. */
+async function openLook(page: Page, label: string): Promise<void> {
+  await onPanel(page, label).click();
+  await lookTab(page, label).click();
+  await expect(lookTab(page, label)).toHaveAttribute("aria-selected", "true");
+}
+
+/** Opens the list of icons for the button `label`, with the first ones in it. */
+async function openIcons(page: Page, label: string): Promise<void> {
+  await openLook(page, label);
+  await chooseIcon(page, label).click();
+  await expect(icons(page)).toBeVisible();
+  await expect(iconsIn(page)).toHaveCount(ICON_BATCH);
+}
+
+/** The icon of the button `label` in the draft that is saved. */
+async function savedIcon(page: Page, id: string): Promise<unknown> {
+  return find(await savedTemplate(page), id)?.look.icon;
+}
+
+test("the look of a button is a tab of its own, after its gestures", async ({ page }) => {
+  await openButtons(page, withButton("map", { keysLanguage: "en", changesEveryLanguage: true }));
+  await onPanel(page, "Map").click();
+  await expect(gestureTabs(page, "Map")).toHaveCount(4);
+  await expect(gestureTabs(page, "Map").last()).toHaveText(/^Look/);
+  await expect(line(page, "Map", BY_LANGUAGE)).toBeVisible();
+  await lookTab(page, "Map").click();
+  await expect(chooseIcon(page, "Map")).toBeVisible();
+  await expect(whatItDoes(page, "Map"), "what it does is of the gestures").toHaveCount(0);
+  await expect(line(page, "Map", BY_LANGUAGE), "and so are its keys").toHaveCount(0);
+  await gestureTab(page, "Map", "Long press").click();
+  await expect(line(page, "Map", BY_LANGUAGE)).toBeVisible();
+  await expect(chooseIcon(page, "Map")).toHaveCount(0);
+});
+
+test("the tab of the look says whose colours the button has", async ({ page }) => {
+  await openButtons(page, withButton("build", { look: { ...NO_LOOK, tone: "danger" } }));
+  await onPanel(page, "Map").click();
+  await expect(lookTab(page, "Map"), "an icon is none").toHaveText(/^Look\s*The template’s$/);
+  await onPanel(page, "Build").click();
+  await expect(lookTab(page, "Build")).toHaveText(/^Look\s*Its own$/);
+});
+
+test("the tab of the look says so of a colour without a tone too", async ({ page }) => {
+  await openButtons(page, withButton("build", { look: { ...NO_LOOK, style: { "color.button.border": "#ffffff" } } }));
+  await onPanel(page, "Build").click();
+  await expect(lookTab(page, "Build")).toHaveText(/^Look\s*Its own$/);
+});
+
+const notRead = (page: Page): Locator => icons(page).getByRole("alert");
+const tryAgain = (page: Page): Locator => icons(page).getByRole("button", { name: "Try again", exact: true });
+
+test("icons that cannot be read are said, and asked for again", async ({ page }) => {
+  await openButtons(page, { failIcons: [1, 2] });
+  await openLook(page, "Map");
+  await chooseIcon(page, "Map").click();
+  await expect(notRead(page)).toContainText("The icons could not be read.");
+  await expect(page.locator(".icon-picker__none"), "it is not that there are none").toHaveCount(0);
+  await tryAgain(page).click();
+  await expect.poll(async () => (await argsOf(page, "find_icons")).length).toBe(2);
+  await expect(notRead(page)).toBeVisible();
+  await tryAgain(page).click();
+  await expect(iconsIn(page)).toHaveCount(ICON_BATCH);
+  await expect(notRead(page)).toHaveCount(0);
+  await expect(searchIcon(page), "the focus is not lost with it").toBeFocused();
+});
+
+test("a search that fails does not leave the icons of the one before", async ({ page }) => {
+  await openButtons(page, { failIcons: [2] });
+  await openIcons(page, "Map");
+  await searchIcon(page).fill("sword");
+  await expect(notRead(page)).toBeVisible();
+  await expect(iconsIn(page)).toHaveCount(0);
+  await tryAgain(page).click();
+  await expect(iconsIn(page)).toHaveCount(4);
+  await expect(notRead(page)).toHaveCount(0);
+});
+
+test("a batch that fails leaves those there are, and the rest come after them", async ({ page }) => {
+  await openButtons(page, { failIcons: [2] });
+  await openIcons(page, "Map");
+  await iconsIn(page).first().focus();
+  await page.keyboard.press("End");
+  await expect(notRead(page)).toBeVisible();
+  await expect(iconsIn(page)).toHaveCount(ICON_BATCH);
+  await tryAgain(page).click();
+  await expect(notRead(page)).toHaveCount(0);
+  await expect(iconsIn(page)).toHaveCount(2 * ICON_BATCH);
+  const names = await iconsIn(page).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  expect(names).toEqual(FAKE_ICONS.slice(0, 2 * ICON_BATCH));
+});
+
+test("an_icon_is_found_and_chosen", async ({ page }) => {
+  await openButtons(page);
+  await openIcons(page, "Map");
+  await expect(searchIcon(page), "it is searched at once").toBeFocused();
+  await expect(iconCalled(page, "lucide:map"), "the one there is, is marked").toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("Sword");
+  // Those that start so go first.
+  await expect
+    .poll(() => iconsIn(page).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))))
+    .toEqual(["lucide:sword", "lucide:swords", "game:lorc/broadsword", "game:lorc/crossed-swords"]);
+  await iconCalled(page, "game:lorc/crossed-swords").click();
+  await expect(icons(page), "it closes").toHaveCount(0);
+  await expect(iconRow(page, "Map")).toContainText("game:lorc/crossed-swords");
+  await expect(foot(page)).toHaveText("There are unsaved changes.");
+  expect(await savedIcon(page, "map")).toEqual({ kind: "named", name: "game:lorc/crossed-swords" });
+  // It is undone at once, also after saving.
+  await undoButton(page).click();
+  await expect(iconRow(page, "Map")).toContainText("lucide:map");
+});
+
+test("leaving the list of icons changes nothing", async ({ page }) => {
+  await openButtons(page);
+  for (const leave of [
+    () => page.keyboard.press("Escape"),
+    () => icons(page).getByRole("button", { name: "Close", exact: true }).click(),
+  ]) {
+    await openIcons(page, "Map");
+    await leave();
+    await expect(icons(page)).toHaveCount(0);
+    await expect(chooseIcon(page, "Map"), "what opened it has the focus again").toBeFocused();
+  }
+  await expect(iconRow(page, "Map")).toContainText("lucide:map");
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("Esc clears what is looked for first, and then closes the list of icons", async ({ page }) => {
+  await openButtons(page);
+  await openIcons(page, "Map");
+  await searchIcon(page).fill("sword");
+  await expect(iconsIn(page)).toHaveCount(4);
+  await page.keyboard.press("Escape");
+  await expect(searchIcon(page)).toHaveValue("");
+  await expect(iconsIn(page), "all of them are there again").toHaveCount(ICON_BATCH);
+  await expect(iconsIn(page).first()).toHaveAccessibleName(FAKE_ICONS[0]);
+  await page.keyboard.press("Escape");
+  await expect(icons(page)).toHaveCount(0);
+  await expect(chooseIcon(page, "Map")).toBeFocused();
+  // With nothing written, at once.
+  await openIcons(page, "Map");
+  await page.keyboard.press("Escape");
+  await expect(icons(page)).toHaveCount(0);
+  await expect(iconRow(page, "Map"), "and nothing changed").toContainText("lucide:map");
+});
+
+test("more icons come as the end of the list gets near, and each is there once", async ({ page }) => {
+  await openButtons(page);
+  await openIcons(page, "Map");
+  const toTheEnd = () => iconGrid(page).evaluate((list) => list.scrollTo(0, list.scrollHeight));
+  await expect(async () => {
+    await toTheEnd();
+    await expect(iconsIn(page)).toHaveCount(FAKE_ICONS.length, { timeout: 200 });
+  }).toPass();
+  const names = await iconsIn(page).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  expect(names).toEqual(FAKE_ICONS);
+  const asked = (await argsOf(page, "find_icons")) as { query: string; from: number }[];
+  expect(new Set(asked.map(({ from }) => from)).size, "no batch is asked for twice").toBe(asked.length);
+  // Another search starts at the top.
+  await searchIcon(page).fill("shape");
+  await expect(iconCalled(page, "lucide:map")).toHaveCount(0);
+  await expect(iconCalled(page, "lucide:shape-1")).toBeInViewport();
+});
+
+/** The icons in sight, and those of them that are drawn. */
+const inSight = (page: Page): Promise<{ all: number; drawn: number }> =>
+  iconGrid(page).evaluate((list) => {
+    const { top, bottom } = list.getBoundingClientRect();
+    const all = [...list.querySelectorAll("button")].filter((one) => {
+      const box = one.getBoundingClientRect();
+      return box.bottom > top && box.top < bottom;
+    });
+    return { all: all.length, drawn: all.filter((one) => one.querySelector(".editor-icon") !== null).length };
+  });
+
+// Each drawing makes the next one slower: with the thousands there are, the window would stop.
+test("every icon in sight is drawn, and not those far from it", async ({ page }) => {
+  await openButtons(page);
+  await openIcons(page, "Map");
+  const drawn = async () => {
+    await expect(async () => {
+      const seen = await inSight(page);
+      expect(seen.all).toBeGreaterThan(40);
+      expect(seen.drawn).toBe(seen.all);
+    }).toPass();
+    return iconGrid(page).locator(".editor-icon").count();
+  };
+  await drawn();
+  // End goes to the last one of all, however many are still to come.
+  await iconsIn(page).first().focus();
+  await page.keyboard.press("End");
+  await expect(iconsIn(page)).toHaveCount(FAKE_ICONS.length);
+  await expect(iconsIn(page).last()).toBeFocused();
+  expect(await drawn(), "at the end").toBeLessThan(FAKE_ICONS.length);
+  await page.keyboard.press("Home");
+  expect(await drawn(), "and back at the start").toBeLessThan(FAKE_ICONS.length);
+  // Another search starts at the top, from wherever the list was.
+  await page.keyboard.press("End");
+  await searchIcon(page).fill("thing");
+  await expect(iconsIn(page)).toHaveCount(40);
+  await expect(iconCalled(page, "game:delapouite/thing-1").locator(".editor-icon")).toHaveCount(1);
+});
+
+test("the answer to an older search is not shown", async ({ page }) => {
+  await openButtons(page);
+  await openIcons(page, "Map");
+  await holdAnswers(page, "find_icons");
+  await searchIcon(page).fill("hammer");
+  await expect.poll(() => heldAnswers(page, "find_icons")).toBe(1);
+  await searchIcon(page).fill("broadsword");
+  await expect.poll(() => heldAnswers(page, "find_icons")).toBe(2);
+  await letAnswerGo(page, "find_icons", 1);
+  await expect(iconsIn(page)).toHaveCount(1);
+  await letAnswerGo(page, "find_icons", 0);
+  await isPainted(page);
+  await expect(iconsIn(page)).toHaveCount(1);
+  await expect(iconCalled(page, "game:lorc/broadsword")).toBeVisible();
+});
+
+/** How each language calls English and a sword. */
+const IN_ENGLISH: Record<UiLanguage, { english: RegExp; sword: RegExp }> = {
+  en: { english: /English/, sword: /sword/ },
+  es: { english: /inglés/, sword: /espada/ },
+  de: { english: /[Ee]nglisch/, sword: /Schwert/ },
+  fr: { english: /anglais/, sword: /épée/ },
+  "pt-BR": { english: /inglês/, sword: /espada/ },
+  pl: { english: /angielsk/, sword: /miecz/ },
+  ru: { english: /английск/, sword: /меч/ },
+  ja: { english: /英語/, sword: /剣/ },
+  ko: { english: /영어/, sword: /검|칼/ },
+  "zh-Hans": { english: /英文|英语/, sword: /剑/ },
+};
+
+for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
+  test(`the_search_says_the_names_are_in_english in ${tag}`, async ({ page }) => {
+    const { english, sword } = IN_ENGLISH[tag];
+    await openButtonsIn(page, tag, {});
+    await reachIcons(page);
+    const help = page.locator(".icon-picker__help");
+    await expect(help).toBeVisible();
+    await expect(help).toHaveText(english);
+    await expect(help, "with an example").toHaveText(/sword/);
+    await expect(help, "and what it is").toHaveText(sword);
+    const none = page.locator(".icon-picker__none");
+    await expect(none).toHaveCount(0);
+    // Its name in most of these languages, which finds nothing.
+    await page.locator(".icon-picker [type=search]").fill("espada");
+    await expect(none).toBeVisible();
+    await expect(none).toHaveText(english);
+    await expect(page.locator(".icon-picker__icons button")).toHaveCount(0);
+    await page.locator(".icon-picker [type=search]").fill("sword");
+    await expect(none).toHaveCount(0);
+    await expect(page.locator(".icon-picker__icons button")).toHaveCount(4);
+  });
+}
+
+test("an_icon_is_taken_away", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  await expect(smallIcon(page, "Map")).toHaveCount(1);
+  await removeIcon(page, "Map").click();
+  await expect(iconRow(page, "Map")).toContainText("No icon");
+  await expect(removeIcon(page, "Map"), "there is nothing more to take away").toBeDisabled();
+  await expect(chooseIcon(page, "Map"), "and the focus is still in the row").toBeFocused();
+  await expect(smallIcon(page, "Map")).toHaveCount(0);
+  await expect(onPanel(page, "Map"), "its name is in its place").toHaveText("Map");
+  expect(await savedIcon(page, "map")).toBeNull();
+  await undoButton(page).click();
+  await expect(smallIcon(page, "Map")).toHaveCount(1);
+});
+
+test("the_small_panel_shows_the_new_icon", async ({ page }) => {
+  await openButtons(page);
+  await openIcons(page, "Raid");
+  await expect(smallIcon(page, "Raid")).toHaveCount(0);
+  await searchIcon(page).fill("sword");
+  const wanted = await maskOf(iconCalled(page, "lucide:swords").locator(".editor-icon"));
+  expect(wanted).toContain("data:image/svg+xml");
+  await iconCalled(page, "lucide:swords").click();
+  // At once, in the small panel, in the list and in the card, and nothing is written.
+  await expect(smallIcon(page, "Raid")).toHaveCount(1);
+  expect(await maskOf(smallIcon(page, "Raid"))).toBe(wanted);
+  expect(await maskOf(row(page, "Raid").locator(".editor-icon"))).toBe(wanted);
+  expect(await maskOf(card(page, "Raid").locator(".editor-card__top .editor-icon"))).toBe(wanted);
+  expect(await saved(page)).toEqual([]);
+  // It goes on being drawn once it is saved, and undone and redone.
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  expect(await maskOf(smallIcon(page, "Raid"))).toBe(wanted);
+  await undoButton(page).click();
+  await expect(smallIcon(page, "Raid")).toHaveCount(0);
+  await redoButton(page).click();
+  expect(await maskOf(smallIcon(page, "Raid"))).toBe(wanted);
+});
+
+test("an_icon_is_chosen_with_the_keyboard", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await enterOn(page, lookTab(page, "Map"), "Look");
+  await enterOn(page, chooseIcon(page, "Map"), "Choose…");
+  await expect(searchIcon(page)).toBeFocused();
+  await expect(iconsIn(page)).toHaveCount(ICON_BATCH);
+  const nth = (at: number) => iconsIn(page).nth(at);
+  const across = await iconGrid(page).evaluate((list) => {
+    const all = [...list.querySelectorAll("button")];
+    return all.filter((one) => one.offsetTop === all[0].offsetTop).length;
+  });
+  expect(across).toBeGreaterThan(3);
+  // It is one stop: from the one that is put, and with Tab again it is left.
+  await tabTo(page, nth(0), "the icons");
+  await page.keyboard.press("ArrowRight");
+  await expect(nth(1)).toBeFocused();
+  await expectFocus(page, "the arrow to the right");
+  await page.keyboard.press("ArrowDown");
+  await expect(nth(1 + across)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(nth(across)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(nth(0), "past the edge it stays").toBeFocused();
+  await page.keyboard.press("End");
+  await expect(iconsIn(page).last()).toBeFocused();
+  await expectFocus(page, "End");
+  await page.keyboard.press("Home");
+  await expect(nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Tab");
+  expect(await iconGrid(page).evaluate((list) => list.contains(document.activeElement)), "Tab leaves them").toBe(false);
+  await page.keyboard.press("Shift+Tab");
+  await expect(nth(1), "and comes back to the same one").toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(icons(page)).toHaveCount(0);
+  await expect(chooseIcon(page, "Map")).toBeFocused();
+  expect(await savedIcon(page, "map")).toEqual({ kind: "named", name: FAKE_ICONS[1] });
+});
+
+test("the look of a template that is only to be read is seen and not changed", async ({ page }) => {
+  await openButtons(page, { editor: { readOnly: true } });
+  await openLook(page, "Map");
+  await expect(iconRow(page, "Map")).toContainText("lucide:map");
+  await expect(chooseIcon(page, "Map")).toBeDisabled();
+  await expect(removeIcon(page, "Map")).toBeDisabled();
+});
+
+/** All a look can have at once, before most of it is there: it goes away when the look itself is measured. */
+for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
+  test(`the_look_fits_in_every_language: ${tag}`, async ({ context }) => {
+    for (const of of ["states", "size"] as const) {
+      const page = await context.newPage();
+      await openButtonsIn(page, tag, {});
+      await small(page, "map").click();
+      await page.evaluate(putLookRoom, lookRoom(tag, of));
+      await expect(page.locator(".room__bad")).toHaveCount(4);
+      await isPainted(page);
+      expect.soft(await page.evaluate(drawnWrong), `${tag}, with its ${of}`).toEqual([]);
+      await page.close();
     }
   });
 }

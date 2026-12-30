@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { useKeyLabels } from "../../keyNames";
+import { drawingOf } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
 import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
@@ -136,6 +137,8 @@ export function ButtonsView() {
       </p>
     );
   }
+  // What was just read goes before what was kept of when it was chosen.
+  const images = { ...state.pictures, ...editor.images };
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   const readOnly = editor.readOnly !== null;
   const page = template.pages.find(({ place }) => placeKey(place) === state.page);
@@ -161,7 +164,7 @@ export function ButtonsView() {
           </div>
           <EditorPanel
             template={template}
-            images={editor.images}
+            images={images}
             launchers={editor.launchers}
             saved={editor.template}
             page={state.page}
@@ -194,7 +197,7 @@ export function ButtonsView() {
           )}
           <ButtonList
             template={template}
-            images={editor.images}
+            images={images}
             launchers={editor.launchers}
             saved={editor.template}
             page={state.page}
@@ -209,7 +212,8 @@ export function ButtonsView() {
               key={chosen.id}
               template={template}
               button={chosen}
-              image={chosen.icon === null ? undefined : editor.images[chosen.icon]}
+              image={drawingOf(images, chosen.look)}
+              images={images}
               launchers={editor.launchers}
               saved={editor.template}
               readOnly={readOnly}
@@ -217,6 +221,7 @@ export function ButtonsView() {
               copied={state.copied}
               onCopy={state.copy}
               refused={state.refused}
+              onPicture={state.keepPicture}
               onRemove={() => void remove(chosen.id)}
               onChange={(button, join) =>
                 change((before) => changeButton(before, button.id, () => button), { join })

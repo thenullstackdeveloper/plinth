@@ -580,8 +580,24 @@ export type EditAction =
   | { kind: "app"; action: string }
   | { kind: "other"; action: string };
 
+/** A picture of a button: an icon Plinth brings by its name, a file of the template, or one that was chosen and is not saved yet. */
+export type Picture = { kind: "named"; name: string } | { kind: "file"; path: string } | { kind: "new"; id: number };
+
+/**
+ * How a button looks, or one of its states, as the template writes it: `style` has the colour of each token it
+ * changes, `hideLabel` is always false in a state, and `sublabel`, the second text, is only to be read.
+ */
+export type Look = {
+  icon: Picture | null;
+  image: Picture | null;
+  hideLabel: boolean;
+  tone: string | null;
+  style: Record<string, string>;
+  sublabel: string | null;
+};
+
 /** What a button shows and sends in one of its states: `on`, `off`, `above 80` or `below 10`. */
-export type EditFace = { value: string; label: string | null; tap: EditAction | null };
+export type EditFace = { value: string; label: string | null; tap: EditAction | null; look: Look };
 
 /** Whether the panel shows a button: not one that opens an application that is not here, nor one that leads nowhere. */
 export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string } | { kind: "leadsNowhere" };
@@ -589,8 +605,8 @@ export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string
 /**
  * A button of a template, with its texts and its keys in the languages it was opened in:
  * `labelLanguage` and `keysLanguage` say which, when it has them in several, and
- * `changesEveryLanguage` whether another kind of action takes the keys of all of them away. `icon`
- * is a place in `Editor.images`.
+ * `changesEveryLanguage` whether another kind of action takes the keys of all of them away. `copyOf`
+ * is the button it is a copy of, by its id in the text the draft is made of.
  */
 export type EditButton = {
   id: string;
@@ -606,11 +622,11 @@ export type EditButton = {
   doubleTap: EditAction | null;
   faces: EditFace[];
   shows: boolean;
-  hasLook: boolean;
+  look: Look;
+  copyOf: string | null;
   keysLanguage: string | null;
   changesEveryLanguage: boolean;
   onPanel: EditOnPanel;
-  icon: number | null;
 };
 
 /** A page, its size now and the least one its template asks for. */
@@ -645,7 +661,7 @@ export type Launcher = { name: string; shown: boolean };
  * The template on the panel, to edit it: its key, null for the one compiled into Plinth; whether it
  * is one of the user's (`own`), and if not how the copy it is saved in would be called (`copyName`); how many rows and columns fit the panel and its window, and buttons
  * its sidebar; the number of the text it was read from (`revision`), and those of the texts a draft can be made
- * of (`bases`), that one and what it was before each save; and why it can only be looked at, if so.
+ * of (`bases`), that one and what it was before each save; the `images` of its buttons, by their `pictureKey`; and why it can only be looked at, if so.
  */
 export type Editor = {
   key: string | null;
@@ -660,7 +676,7 @@ export type Editor = {
   maxSidebar: number;
   revision: number;
   bases: number[];
-  images: EditorImage[];
+  images: Record<string, EditorImage>;
   launchers: Launcher[];
   readOnly: Reason | null;
 };
@@ -691,6 +707,14 @@ export type NotSaved = Reason & { changed: boolean };
 /** The template on the panel, to edit it. */
 export function openEditor(): Promise<Editor> {
   return invoke<Editor>("open_editor");
+}
+
+/** Some of the icons Plinth brings, and how many there are in all of those that were looked for. */
+export type FoundIcons = { total: number; icons: { name: string; uri: string }[] };
+
+/** The icons whose name has `query`, 96 of them from the number `from`. */
+export function findIcons(query: string, from: number): Promise<FoundIcons> {
+  return invoke<FoundIcons>("find_icons", { query, from });
 }
 
 /** What is written on the keys of the keyboard in use, by their names in a template: `{ ";": "ñ" }` on a Spanish one. */

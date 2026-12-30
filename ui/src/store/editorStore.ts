@@ -17,6 +17,7 @@ import {
   type TemplateChoice,
 } from "../adapters/panelApi";
 import { moved, nudged, type Spot, type WhyNotThere } from "../buttonPlaces";
+import { NO_LOOK } from "../look";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -111,6 +112,15 @@ function finished(template: EditTemplate, saved: EditTemplate | null): EditTempl
 
 const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+/** Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others. */
+function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
+  const bare = (template: EditTemplate) => ({
+    ...template,
+    buttons: template.buttons.map((button) => ({ ...button, copyOf: null })),
+  });
+  return a === b || same(bare(a), bare(b));
+}
+
 /** Whether what is in both is called the same: opened again in another language, it is not. */
 function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
   const said = new Map(a.buttons.map(({ id, label }) => [id, label]));
@@ -121,21 +131,9 @@ function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
   );
 }
 
-/**
- * `editor` with its images after those of `before`, each once: a button that goes takes its icon with it, and
- * what can be undone still says it by its place.
- */
-function withImagesOf(before: EditorImage[], editor: Editor): Editor {
-  const images = [...before];
-  const places = editor.images.map((image) => {
-    const known = images.findIndex(({ uri, mask }) => uri === image.uri && mask === image.mask);
-    return known === -1 ? images.push(image) - 1 : known;
-  });
-  const buttons = editor.template.buttons.map((button) => ({
-    ...button,
-    icon: button.icon === null ? null : (places[button.icon] ?? null),
-  }));
-  return { ...editor, images, template: { ...editor.template, buttons } };
+/** `editor` with the images of `before` too: a button that goes takes its icon with it, and it can come back. */
+function withImagesOf(before: Editor["images"], editor: Editor): Editor {
+  return { ...editor, images: { ...before, ...editor.images } };
 }
 
 /** How long after the last change the draft is checked. */
@@ -174,6 +172,8 @@ type EditorState = {
   copied: EditAction | null;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
   refused: Reason | { why: WhyNotThere } | null;
+  /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
+  pictures: Record<string, EditorImage>;
   canUndo: boolean;
   canRedo: boolean;
   /** The template on the panel now. */
@@ -205,6 +205,8 @@ type EditorState = {
   /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
   remove(id: string): Promise<void>;
   copy(action: EditAction): void;
+  /** Keeps the drawing of a picture that was just chosen. */
+  keepPicture(key: string, image: EditorImage): void;
   /** Takes a button to another spot, in the place of the one there if there is one, and chooses it. */
   move(id: string, to: Spot): Promise<void>;
   /** Takes it one cell further, which past the edge of its page does nothing. */
@@ -274,7 +276,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   /** Shows `moment` as the draft. */
   const show = (moment: Moment) => {
     const { saved, changedOutside, error } = get();
-    const dirty = saved !== null && !same(moment.template, saved);
+    const dirty = saved !== null && !sameTemplate(moment.template, saved);
     set({
       ...moment,
       dirty,
@@ -325,7 +327,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     if (template === null || button === undefined) return;
     const pageOf = ({ place }: EditButton) => (place.kind === "page" ? { page: placeKey(place) } : {});
     if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
-    if (same(result.template, template)) return;
+    if (sameTemplate(result.template, template)) return;
     if (await holdsTogether(result.template)) {
       const now = result.template.buttons.find((one) => one.id === id) ?? button;
       changeTo(result.template, id, pageOf(now));
@@ -364,6 +366,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     justSaved: null,
     saving: false,
     copied: null,
+    pictures: {},
     ...UNTOUCHED,
 
     async open() {
@@ -381,9 +384,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const isSame = before !== null && before.key === opened.key;
         // Nobody else has written it: what it was before can still be gone back to.
         const goesOn = isSame && opened.bases.includes(before.revision);
-        const editor = withImagesOf(goesOn ? before.images : [], opened);
+        const editor = withImagesOf(goesOn ? before.images : {}, opened);
         const { template } = editor;
-        const isAsItWas = isSame && saved !== null && same(saved, template);
+        const isAsItWas = isSame && saved !== null && sameTemplate(saved, template);
         // What was done can still be undone, if it is what it was done to.
         const isWhatIDid = isSame && isMine && draft !== null && saysTheSame(draft, template);
         if (!goesOn || (!isAsItWas && !isWhatIDid)) forget();
@@ -424,7 +427,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const before = now();
       if (before === null) return;
       const template = fn(before.template);
-      if (same(template, before.template)) return;
+      if (sameTemplate(template, before.template)) return;
       const after = { ...before, template };
       const last = past.at(-1);
       if (join !== undefined && join === joining && last !== undefined) last.after = after;
@@ -451,11 +454,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         doubleTap: null,
         faces: [],
         shows: false,
-        hasLook: false,
+        look: NO_LOOK,
+        copyOf: null,
         keysLanguage: null,
         changesEveryLanguage: false,
         onPanel: { kind: "shown" },
-        icon: null,
       };
       changeTo({ ...template, buttons: [...template.buttons, button] }, button.id);
     },
@@ -474,6 +477,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
     copy(action) {
       set({ copied: action });
+    },
+
+    keepPicture(key, image) {
+      set(({ pictures }) => ({ pictures: { ...pictures, [key]: image } }));
     },
 
     async move(id, to) {
@@ -515,7 +522,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
     discard() {
       const { saved, editor, template, chosen, page } = get();
-      if (saved === null || editor === null || template === null || same(saved, template)) return;
+      if (saved === null || editor === null || template === null || sameTemplate(saved, template)) return;
       const stays = saved.buttons.some(({ id }) => id === chosen);
       const first = inOrder(saved).find(({ place }) => placeKey(place) === page);
       changeTo(saved, stays ? chosen : (first?.id ?? null), { base: editor.revision });
@@ -554,7 +561,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         set({
           editor: { ...editor, key, label, revision, own: true, copyName: null },
           saved: template,
-          dirty: draft !== null && !same(draft, template),
+          dirty: draft !== null && !sameTemplate(draft, template),
           justSaved: {
             name: nameOfTemplate(label),
             copy,

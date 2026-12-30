@@ -4,7 +4,6 @@ import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
 import { stateName, whyAbsent } from "../../buttonAction";
 import type { WhyNotThere } from "../../buttonPlaces";
-import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
@@ -13,12 +12,15 @@ import { ActionPicker } from "./ActionPicker";
 import { ButtonIcon } from "./ButtonIcon";
 import { CopyPaste } from "./CopyPaste";
 import { calledAs } from "./EditorPanel";
-import { GestureTabs } from "./GestureTabs";
+import { type CardTab, GestureTabs } from "./GestureTabs";
+import { LookPanel } from "./LookPanel";
 
 export interface ButtonCardProps {
   template: EditTemplate;
   button: EditButton;
   image: EditorImage | undefined;
+  /** The images there are, by their `pictureKey`. */
+  images?: Record<string, EditorImage>;
   /** What a button can open. */
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
@@ -35,16 +37,19 @@ export interface ButtonCardProps {
   /** Why it was not taken away or moved. */
   refused?: Reason | { why: WhyNotThere } | null;
   onRemove: () => void;
+  /** The drawing of a picture that was just chosen, by its `pictureKey`. */
+  onPicture?: (key: string, image: EditorImage) => void;
 }
 
 /** A language without its region: `en` for `en-GB`. */
 const baseOf = (tag: string) => tag.split("-")[0];
 
-/** A button, with what each of its gestures does and how, to change it. */
+/** A button, with what each of its gestures does and how, and how it looks, to change it. */
 export function ButtonCard({
   template,
   button,
   image,
+  images = {},
   launchers,
   saved,
   readOnly,
@@ -54,10 +59,11 @@ export function ButtonCard({
   onCopy,
   refused = null,
   onRemove,
+  onPicture = () => {},
 }: ButtonCardProps) {
   const say = useSay();
   const name = calledAs(button, say);
-  const [gesture, setGesture] = useState<Gesture>("tap");
+  const [tab, setTab] = useState<CardTab>("tap");
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const language = useLanguage();
@@ -99,42 +105,48 @@ export function ButtonCard({
       {button.labelLanguage !== null && baseOf(button.labelLanguage) !== baseOf(language) && (
         <p className="editor__hint">{say.notInYours(languageName(language), languageName(button.labelLanguage))}</p>
       )}
-      {button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
+      {tab !== "look" && button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
       {absent !== null && (
         <p className="editor__hint">
           <WithNames text={absent} />
         </p>
       )}
-      <GestureTabs template={template} button={button} gesture={gesture} onGesture={setGesture}>
-        <ActionPicker
-          key={`${gesture}/${pasted}`}
-          template={template}
-          button={button}
-          gesture={gesture}
-          launchers={launchers}
-          disabled={readOnly}
-          faultyStep={(problem?.gesture ?? gesture) === gesture ? problem?.step : null}
-          onChange={(action, join) => onChange({ ...button, [gesture]: action }, join)}
-        />
-        {gesture === "longPress" && button.longPress !== null && (
-          <p className="editor__hint">{say.longPressAt(template.longPressMs)}</p>
+      <GestureTabs template={template} button={button} gesture={tab} onGesture={setTab}>
+        {tab === "look" ? (
+          <LookPanel button={button} images={images} readOnly={readOnly} onChange={onChange} onPicture={onPicture} />
+        ) : (
+          <>
+            <ActionPicker
+              key={`${tab}/${pasted}`}
+              template={template}
+              button={button}
+              gesture={tab}
+              launchers={launchers}
+              disabled={readOnly}
+              faultyStep={(problem?.gesture ?? tab) === tab ? problem?.step : null}
+              onChange={(action, join) => onChange({ ...button, [tab]: action }, join)}
+            />
+            {tab === "longPress" && button.longPress !== null && (
+              <p className="editor__hint">{say.longPressAt(template.longPressMs)}</p>
+            )}
+            {tab === "doubleTap" && button.doubleTap !== null && (
+              <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
+            )}
+            <CopyPaste
+              key={tab}
+              template={template}
+              button={button}
+              gesture={tab}
+              copied={copied}
+              disabled={readOnly}
+              onCopy={onCopy}
+              onPaste={(action) => {
+                setPasted(pasted + 1);
+                onChange({ ...button, [tab]: action });
+              }}
+            />
+          </>
         )}
-        {gesture === "doubleTap" && button.doubleTap !== null && (
-          <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
-        )}
-        <CopyPaste
-          key={gesture}
-          template={template}
-          button={button}
-          gesture={gesture}
-          copied={copied}
-          disabled={readOnly}
-          onCopy={onCopy}
-          onPaste={(action) => {
-            setPasted(pasted + 1);
-            onChange({ ...button, [gesture]: action });
-          }}
-        />
       </GestureTabs>
       {button.faces.length > 0 && (
         <div className="editor-card__faces">

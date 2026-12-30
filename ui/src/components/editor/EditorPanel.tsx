@@ -3,12 +3,13 @@ import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher } from 
 import { whyAbsent } from "../../buttonAction";
 import { type Say, useSay } from "../../keyNames";
 import { freeCells, type Spot } from "../../buttonPlaces";
+import { drawingOf } from "../../look";
 import { placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
 
 export interface EditorPanelProps {
   template: EditTemplate;
-  images: EditorImage[];
+  images: Record<string, EditorImage>;
   /** What a button can open. */
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
@@ -81,7 +82,7 @@ export function EditorPanel(props: EditorPanelProps) {
       button.longPress && say.longPress(actionSummary(button.longPress, template, say)),
       button.doubleTap && say.doubleTap(actionSummary(button.doubleTap, template, say)),
     ].filter(Boolean);
-    const image = button.icon === null ? undefined : images[button.icon];
+    const image = drawingOf(images, button.look);
     return (
       <button
         key={button.id}

@@ -4,6 +4,7 @@
       "changesEveryLanguage": true,
       "col": 0,
       "colSpan": 1,
+      "copyOf": "first",
       "doubleTap": {
         "asKeys": false,
         "everyMs": 2000,
@@ -39,8 +40,6 @@
         ]
       },
       "faces": [],
-      "hasLook": true,
-      "icon": 3,
       "id": "all",
       "keysLanguage": "es",
       "label": "all",
@@ -77,6 +76,23 @@
           }
         ]
       },
+      "look": {
+        "hideLabel": true,
+        "icon": {
+          "kind": "named",
+          "name": "game:lorc/crossed-swords"
+        },
+        "image": {
+          "kind": "file",
+          "path": "img/fire.png"
+        },
+        "style": {
+          "color.button.background.rest": "#202020",
+          "color.button.border": "#80808080"
+        },
+        "sublabel": "Of the world",
+        "tone": "group-3"
+      },
       "onPanel": {
         "kind": "shown"
       },
@@ -99,10 +115,22 @@
       "changesEveryLanguage": false,
       "col": 1,
       "colSpan": 1,
+      "copyOf": null,
       "doubleTap": null,
       "faces": [
         {
           "label": "On",
+          "look": {
+            "hideLabel": false,
+            "icon": {
+              "id": 7,
+              "kind": "new"
+            },
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": "danger"
+          },
           "tap": {
             "keys": [
               "l"
@@ -113,17 +141,31 @@
         },
         {
           "label": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
           "tap": null,
           "value": "above 80"
         }
       ],
-      "hasLook": false,
-      "icon": null,
       "id": "light",
       "keysLanguage": null,
       "label": "light",
       "labelLanguage": null,
       "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
       "onPanel": {
         "kind": "noLauncher",
         "name": "discord"
@@ -145,15 +187,22 @@
       "changesEveryLanguage": false,
       "col": 2,
       "colSpan": 1,
+      "copyOf": null,
       "doubleTap": null,
       "faces": [],
-      "hasLook": false,
-      "icon": null,
       "id": "run",
       "keysLanguage": null,
       "label": "run",
       "labelLanguage": null,
       "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
       "onPanel": {
         "kind": "shown"
       },
@@ -174,15 +223,22 @@
       "changesEveryLanguage": false,
       "col": 3,
       "colSpan": 1,
+      "copyOf": null,
       "doubleTap": null,
       "faces": [],
-      "hasLook": false,
-      "icon": null,
       "id": "zoom",
       "keysLanguage": null,
       "label": "zoom",
       "labelLanguage": null,
       "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
       "onPanel": {
         "kind": "shown"
       },
@@ -206,15 +262,22 @@
       "changesEveryLanguage": false,
       "col": 4,
       "colSpan": 1,
+      "copyOf": null,
       "doubleTap": null,
       "faces": [],
-      "hasLook": false,
-      "icon": null,
       "id": "farm",
       "keysLanguage": null,
       "label": "farm",
       "labelLanguage": null,
       "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
       "onPanel": {
         "kind": "shown"
       },
@@ -245,15 +308,22 @@
       "changesEveryLanguage": false,
       "col": 0,
       "colSpan": 1,
+      "copyOf": null,
       "doubleTap": null,
       "faces": [],
-      "hasLook": false,
-      "icon": null,
       "id": "away",
       "keysLanguage": null,
       "label": "away",
       "labelLanguage": null,
       "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
       "onPanel": {
         "kind": "leadsNowhere"
       },
@@ -274,15 +344,22 @@
       "changesEveryLanguage": false,
       "col": 0,
       "colSpan": 1,
+      "copyOf": null,
       "doubleTap": null,
       "faces": [],
-      "hasLook": false,
-      "icon": null,
       "id": "lock",
       "keysLanguage": null,
       "label": "lock",
       "labelLanguage": null,
       "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
       "onPanel": {
         "kind": "shown"
       },

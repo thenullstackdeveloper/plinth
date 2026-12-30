@@ -238,6 +238,9 @@ or moves the panel.
   each key you press, in a row and with no waits, until you press it again. Under the list you see how much of the
   most it takes: 16 steps and 3 seconds. One that is too long, or that ends in a wait, says so and cannot be
   saved. It goes once or on a loop, and on a loop it only presses keys.
+- **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
+  brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
+  page, and on the panel once you save. The button beside it takes the icon away.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
 - A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in

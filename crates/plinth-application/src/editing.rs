@@ -77,6 +77,31 @@ pub enum EditAction {
     Other(String),
 }
 
+/// A picture of a button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Picture {
+    /// One Plinth brings, by its name: `lucide:swords`.
+    Named(String),
+    /// A file of the template: `images/a.png`.
+    File(String),
+    /// One that was chosen and is not saved yet, by its number.
+    New(u64),
+}
+
+/// How a button looks, or one of its states, as the template writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Look {
+    pub icon: Option<Picture>,
+    pub image: Option<Picture>,
+    /// Always `false` in a state.
+    pub hide_label: bool,
+    pub tone: Option<String>,
+    /// Each token with its colour.
+    pub style: BTreeMap<String, String>,
+    /// The second text, only to read it.
+    pub sublabel: Option<String>,
+}
+
 /// One of the faces of a button that shows something, to read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditFace {
@@ -84,6 +109,7 @@ pub struct EditFace {
     pub value: String,
     pub label: Option<String>,
     pub tap: Option<EditAction>,
+    pub look: Look,
 }
 
 /// Whether the panel shows a button of its template.
@@ -114,16 +140,15 @@ pub struct EditButton {
     pub faces: Vec<EditFace>,
     /// Whether it shows something Plinth reads, or has two states.
     pub shows: bool,
-    /// Whether it has colours, an icon, an image or a second text of its own.
-    pub has_look: bool,
+    pub look: Look,
+    /// The button of the text the draft is made of that this one is a copy of.
+    pub copy_of: Option<String>,
     /// The language its keys are those of, when they change with the one of
     /// Windows.
     pub keys_language: Option<LanguageTag>,
     /// Whether another kind of action takes the keys of every language away.
     pub changes_every_language: bool,
     pub on_panel: OnPanel,
-    /// Its icon, among the images that go with the template.
-    pub icon: Option<usize>,
 }
 
 impl EditButton {
@@ -189,6 +214,19 @@ pub enum Change {
         cell: Cell,
     },
     Add(EditButton),
+    /// The icon of a button, or of the state `face` of it; `None` takes it away.
+    Icon {
+        id: String,
+        face: Option<usize>,
+        icon: Option<Picture>,
+    },
+    /// A button more, `id`, with all that `from` has.
+    Copy {
+        from: String,
+        id: String,
+        place: Place,
+        cell: Cell,
+    },
     Remove {
         id: String,
     },
@@ -200,9 +238,10 @@ pub enum Change {
     },
 }
 
-/// What makes `to` of `from`: first what goes, then what changes, what moves,
-/// what is new and the size of the pages. A button is the same one while it
-/// keeps its id.
+/// What makes `to` of `from`: first what is copied, while all of it is there,
+/// and what goes; then what changes, what moves, what is new and the size of the
+/// pages. A button is the same one while it keeps its id. A copy is made of what
+/// `from` has, and what it has of its own is a change of it.
 pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     let before = by_id(from);
     let after = by_id(to);
@@ -211,15 +250,36 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             .iter()
             .filter_map(|button| Some((*before.get(button.id.as_str())?, button)))
     };
-    let mut all: Vec<Change> = from
-        .buttons
-        .iter()
-        .filter(|button| !after.contains_key(button.id.as_str()))
-        .map(|button| Change::Remove {
+    // One whose original is not in `from` is a new button like any other.
+    let copied = |button: &EditButton| {
+        let first = button.copy_of.as_deref()?;
+        match before.contains_key(button.id.as_str()) {
+            true => None,
+            false => before.get(first).copied(),
+        }
+    };
+    let copies = || {
+        to.buttons
+            .iter()
+            .filter_map(|button| Some((copied(button)?, button)))
+    };
+    let mut all: Vec<Change> = copies()
+        .map(|(first, button)| Change::Copy {
+            from: first.id.clone(),
             id: button.id.clone(),
+            place: button.place.clone(),
+            cell: button.cell,
         })
         .collect();
-    for (old, new) in kept() {
+    all.extend(
+        from.buttons
+            .iter()
+            .filter(|button| !after.contains_key(button.id.as_str()))
+            .map(|button| Change::Remove {
+                id: button.id.clone(),
+            }),
+    );
+    for (old, new) in kept().chain(copies()) {
         for gesture in EditGesture::ALL {
             if old.action(gesture) != new.action(gesture) {
                 all.push(Change::Action {
@@ -236,6 +296,22 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 language: new.label_language.clone(),
             });
         }
+        if old.look.icon != new.look.icon {
+            all.push(Change::Icon {
+                id: new.id.clone(),
+                face: None,
+                icon: new.look.icon.clone(),
+            });
+        }
+        for (face, (was, now)) in old.faces.iter().zip(&new.faces).enumerate() {
+            if was.look.icon != now.look.icon {
+                all.push(Change::Icon {
+                    id: new.id.clone(),
+                    face: Some(face),
+                    icon: now.look.icon.clone(),
+                });
+            }
+        }
     }
     for (old, new) in kept() {
         if (&old.place, old.cell) != (&new.place, new.cell) {
@@ -249,7 +325,7 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     all.extend(
         to.buttons
             .iter()
-            .filter(|button| !before.contains_key(button.id.as_str()))
+            .filter(|button| !before.contains_key(button.id.as_str()) && copied(button).is_none())
             .cloned()
             .map(Change::Add),
     );
@@ -375,11 +451,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::Shown,
-            icon: None,
         }
     }
 

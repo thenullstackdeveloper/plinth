@@ -37,6 +37,11 @@ pub fn of(asset: &ImageAsset) -> String {
     format!("data:{mime};base64,{}", base64(&asset.bytes))
 }
 
+/// An SVG of Plinth as `data:image/svg+xml;base64,…`.
+pub fn svg(bytes: &[u8]) -> String {
+    format!("data:image/svg+xml;base64,{}", base64(bytes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +95,11 @@ mod tests {
         ] {
             assert_eq!(of(&asset(path, kind, bytes)), expected, "{path}");
         }
+    }
+
+    #[test]
+    fn an_icon_is_an_svg() {
+        assert_eq!(svg(b"<svg"), "data:image/svg+xml;base64,PHN2Zw==");
     }
 
     #[test]

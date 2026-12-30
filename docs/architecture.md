@@ -350,8 +350,10 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `template_change` says what each `Change` is in the file, as edits of one field or one item, and does
   them on its value; `template_text` does the same edits on the text, cutting where `saphyr-parser` says
   each piece starts and ends, so the comments, the order and the way the rest is written stay. The text
-  that comes out is read again, and has to give the same value: if it does not, nothing is written. A
-  template with anchors or aliases is only read. `TemplateDir::write` writes it apart and renames it.
+  that comes out is read again, and has to give the same value: if it does not, nothing is written. A copy of
+  a button (`Change::Copy`) is made of what the text has, before anything else changes, so it has all of it,
+  what the window does not show too. A template with anchors or aliases is only read. `TemplateDir::write`
+  writes it apart and renames it.
 - `image_check` — `describe` reads an image's `ImageFacts` from its header without decoding it,
   and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
   rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
@@ -465,8 +467,12 @@ boundary and **only sends intent, never keys**.
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
-  A draft says too which text it is made of, its `base`: what the page does not know of a button (its colours,
-  its states, its other languages) is only there. Undoing what was saved goes back to a draft of an earlier
+  How a button looks, and each of its states, is in the draft as the template writes it (`Look`); of it only the
+  icon is changed for now, and a draft whose look is not the one that would be written is refused. The page has
+  the pictures by their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over
+  `icon_library::search`).
+  A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
+  languages, its comments) is only there. Undoing what was saved goes back to a draft of an earlier
   text, and it is that one that is changed and written over the one there is, so what was taken away comes back
   as it was written. Those texts are kept while only Plinth writes the file, up to 16 MiB of them and without
   their pictures, which stay in the folder; a draft of one that is not there is not saved

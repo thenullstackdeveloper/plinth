@@ -28,7 +28,7 @@ pub use dto::{
 };
 pub use editing::{
     changes, Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditGesture,
-    EditPage, EditStep, EditTemplate, OnPanel, Place,
+    EditPage, EditStep, EditTemplate, Look, OnPanel, Picture, Place,
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{

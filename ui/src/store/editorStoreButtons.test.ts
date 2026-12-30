@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { EditButton, EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import { NO_LOOK } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
 import { changeButton, freshId, placeKey, useEditorStore } from "./editorStore";
 
@@ -142,11 +143,11 @@ test("a new button is empty, in its cell, and the one chosen", () => {
     doubleTap: null,
     faces: [],
     shows: false,
-    hasLook: false,
+    look: NO_LOOK,
+    copyOf: null,
     keysLanguage: null,
     changesEveryLanguage: false,
     onPanel: { kind: "shown" },
-    icon: null,
   } satisfies EditButton);
   expect(store()).toMatchObject({ chosen: "button_1", page: "/menus", dirty: true, canUndo: true });
   expect(sizeOf(0)).toEqual([2, 3]);

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { EditAction, EditButton, EditStep } from "./adapters/panelApi";
 import { type Gesture, type Why, whyNot } from "./editorRules";
+import { NO_LOOK } from "./look";
 
 const m: EditStep = { kind: "keys", keys: ["m"], holdMs: null };
 const wait: EditStep = { kind: "wait", ms: 100 };
@@ -29,11 +30,11 @@ const button = (its: Partial<EditButton> = {}): EditButton => ({
   doubleTap: null,
   faces: [],
   shows: false,
-  hasLook: false,
+  look: NO_LOOK,
+  copyOf: null,
   keysLanguage: null,
   changesEveryLanguage: false,
   onPanel: { kind: "shown" },
-  icon: null,
   ...its,
 });
 

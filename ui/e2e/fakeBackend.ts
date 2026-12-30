@@ -11,6 +11,7 @@ import type {
   DisplaySettings,
   EditProblem,
   Editor,
+  FoundIcons,
   EditTemplate,
   Effects,
   Gestures,
@@ -201,6 +202,8 @@ export type FakeOptions = {
    * display when absent; the key size, `medium` when absent, and the layout, `fill` when absent.
    */
   saved?: Partial<SavedSettings>;
+  /** Which of the times icons are asked for fail, the first one being 1. */
+  failIcons?: number[];
   /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
   refuse?: string;
   /**
@@ -311,6 +314,7 @@ export type HeldCommand =
   | "set_application"
   | "remove_application"
   | "open_editor"
+  | "find_icons"
   | "save_edit";
 
 /**
@@ -650,6 +654,23 @@ export type FakeEditor = {
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
 
+/** The icons of the fake, in the order of Rust: a few of each collection by their real names, and as many more as make three batches. */
+export const FAKE_ICONS: string[] = [
+  "lucide:map",
+  "lucide:hammer",
+  "lucide:heart-pulse",
+  "lucide:lock",
+  "lucide:sword",
+  "lucide:swords",
+  ...Array.from({ length: 200 }, (_, at) => `lucide:shape-${at + 1}`),
+  "game:lorc/broadsword",
+  "game:lorc/crossed-swords",
+  ...Array.from({ length: 40 }, (_, at) => `game:delapouite/thing-${at + 1}`),
+];
+
+/** What Rust answers to `find_icons` at a time. */
+export const ICON_BATCH = 96;
+
 /** Why a template with anchors or aliases is only to be looked at, as Rust says it. */
 const SHORTCUTS: Reason = {
   message: "`editor` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file.",
@@ -777,6 +798,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   editor: Editor;
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
+  /** The icons there are, how many are given at a time, and the drawings of those the template has. */
+  icons: { names: string[]; batch: number; known: Editor["images"]; fail: number[] };
   /** What is said of a draft made of a text that is not there. */
   originalGone: EditProblem & NotSaved;
   keyLabels: Record<string, string>;
@@ -836,6 +859,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     },
     editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
+    icons: { names: FAKE_ICONS, batch: ICON_BATCH, known: DEFAULT_EDITOR.images, fail: options.failIcons ?? [] },
     hold: options.hold ?? [],
   };
 }
@@ -917,6 +941,16 @@ export function fakeWindow(
     };
     editors.set(key, opened);
     return opened;
+  };
+  /** How many times icons were asked for. */
+  let iconsAsked = 0;
+  /** The drawing of an icon: a square of its own size for each, so that no two are the same. */
+  const drawingOf = (name: string): string => {
+    const known = setup.icons.known[name];
+    if (known !== undefined) return known.uri;
+    const size = 200 + setup.icons.names.indexOf(name);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M0 0h${size}v${size}H0z"/></svg>`;
+    return `data:image/svg+xml;base64,${btoa(svg)}`;
   };
   /** Whether its file is not as it was opened: once it has been said, opening it again reads it as it is. */
   let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed ? "yes" : "no";
@@ -1634,6 +1668,20 @@ export function fakeWindow(
           return structuredClone(editorNow());
         case "key_labels":
           return setup.keyLabels;
+        case "find_icons": {
+          const { query, from } = args as { query: string; from: number };
+          iconsAsked += 1;
+          const fails = setup.icons.fail.includes(iconsAsked);
+          await whileHeld(cmd);
+          if (fails) throw new Error("the icons cannot be read");
+          const wanted = query.trim().toLowerCase().replace(/\s+/g, "-");
+          const bare = (name: string) => name.split(/[:/]/).at(-1) ?? "";
+          const starts = setup.icons.names.filter((name) => bare(name).startsWith(wanted));
+          const has = setup.icons.names.filter((name) => bare(name).includes(wanted) && !starts.includes(name));
+          const all = [...starts, ...has];
+          const icons = all.slice(from, from + setup.icons.batch).map((name) => ({ name, uri: drawingOf(name) }));
+          return { total: all.length, icons } satisfies FoundIcons;
+        }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
           const { base, draft } = args as { base: number; draft: EditTemplate };
@@ -1676,9 +1724,14 @@ export function fakeWindow(
           const isCopy = asCopy || !before.own;
           const isShown = (templates.active?.key ?? null) === from;
           revisions += 1;
+          // Those of the icons that were put, as Rust reads them again.
+          const looks = draft.buttons.flatMap(({ look, faces }) => [look, ...faces.map((face) => face.look)]);
+          const put = looks.flatMap(({ icon }) => (icon?.kind === "named" ? [icon.name] : []));
           const after: Editor = {
             ...before,
-            template: draft,
+            images: { ...before.images, ...Object.fromEntries(put.map((name) => [name, { uri: drawingOf(name), mask: true }])) },
+            // A copy is a button like any other once it is written.
+            template: { ...draft, buttons: draft.buttons.map((button) => ({ ...button, copyOf: null })) },
             revision: revisions,
             bases: [...before.bases, revisions],
             ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),

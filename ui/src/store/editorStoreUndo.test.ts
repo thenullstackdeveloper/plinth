@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import type { EditProblem, Editor, EditTemplate, Picture } from "../adapters/panelApi";
+import { drawingOf, pictureKey } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
 import { changeButton, useEditorStore } from "./editorStore";
 
@@ -22,15 +23,11 @@ let onPanel: Editor;
 /** What `check_edit` answers. */
 let check: (sent: Sent) => EditProblem | null;
 
-/** `template` with only the images its buttons have, as Rust gives them. */
+/** `template` with only the images its buttons have, as Rust gives them, and its copies as buttons like the others. */
 function dressed(template: EditTemplate): Pick<Editor, "template" | "images"> {
-  const uris = new Map(EDITOR.template.buttons.map(({ id, icon }) => [id, icon === null ? null : EDITOR.images[icon]]));
-  const images: Editor["images"] = [];
-  const buttons = template.buttons.map((button) => {
-    const image = uris.get(button.id) ?? null;
-    return { ...button, icon: image === null ? null : images.push(image) - 1 };
-  });
-  return { images, template: { ...template, buttons } };
+  const keys = template.buttons.flatMap(({ look }) => (look.icon === null ? [] : [pictureKey(look.icon)]));
+  const images = Object.fromEntries(keys.map((key) => [key, EDITOR.images[key] ?? { uri: `drawing of ${key}`, mask: true }]));
+  return { images, template: { ...template, buttons: template.buttons.map((button) => ({ ...button, copyOf: null })) } };
 }
 
 async function backend(cmd: string, args: unknown): Promise<unknown> {
@@ -68,12 +65,11 @@ const setKey = (id: string, key: string) =>
 
 /** The image the button `id` is drawn with. */
 const imageOf = (id: string) => {
-  const icon = store().template?.buttons.find((button) => button.id === id)?.icon ?? null;
-  return icon === null ? null : store().editor?.images[icon];
+  const { template, editor } = store();
+  const look = template?.buttons.find((button) => button.id === id)?.look;
+  return look && editor ? (drawingOf(editor.images, look) ?? null) : null;
 };
-const ICONS = Object.fromEntries(
-  EDITOR.template.buttons.map(({ id, icon }) => [id, icon === null ? null : EDITOR.images[icon]]),
-);
+const ICONS = Object.fromEntries(EDITOR.template.buttons.map(({ id, look }) => [id, drawingOf(EDITOR.images, look) ?? null]));
 
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -182,6 +178,8 @@ test("a file somebody else changed has nothing to undo, though it looks the same
   expect(store()).toMatchObject({ canUndo: false, base: 9 });
 });
 
+// The images went by their place in a list, which changed as buttons came and went. They go by their name now: what
+// is checked is that the drawing of one that comes back is still there.
 test("each button keeps its icon while they come and go", async () => {
   const drawn = () => Object.fromEntries((ids() ?? []).map((id) => [id, imageOf(id)]));
   const { map, ...others } = ICONS;
@@ -200,7 +198,7 @@ test("each button keeps its icon while they come and go", async () => {
 async function withButton1() {
   const map = EDITOR.template.buttons.find(({ id }) => id === "map");
   if (map === undefined) throw new Error("no map");
-  const buttons = [...EDITOR.template.buttons, { ...map, id: "button_1", row: 3, col: 3, hasLook: true }];
+  const buttons = [...EDITOR.template.buttons, { ...map, id: "button_1", row: 3, col: 3, look: { ...map.look, tone: "info" } }];
   onPanel = { ...onPanel, template: { ...EDITOR.template, buttons }, revision: 20, bases: [20] };
   await store().open();
   return map.place;
@@ -236,16 +234,14 @@ test("nor of one that was taken away again, by hand or with Redo", async () => {
   expect(store().chosen).toBe("button_2");
 });
 
+// It was about two places of the same drawing, made one when they were read. By their name they are two all the while.
 test("two images that are the same do not make it look changed", async () => {
-  const [one, other] = EDITOR.template.buttons.filter(({ icon }) => icon !== null);
-  if (one === undefined || other === undefined) throw new Error("two buttons with an icon are needed");
   const twins = structuredClone(onPanel);
   const image = { uri: "data:image/png;base64,AA==", mask: false };
-  const first = twins.images.push(image) - 1;
-  twins.images.push({ ...image });
-  for (const button of twins.template.buttons) {
-    if (button.id === one.id) button.icon = first;
-    if (button.id === other.id) button.icon = first + 1;
+  const [one, other] = twins.template.buttons;
+  for (const [button, path] of [[one, "img/a.png"], [other, "img/b.png"]] as const) {
+    button.look.icon = { kind: "file", path };
+    twins.images[path] = { ...image };
   }
   onPanel = { ...twins, revision: 30, bases: [30] };
   await store().open();
@@ -255,6 +251,54 @@ test("two images that are the same do not make it look changed", async () => {
   // Read again, as when something else changes in the settings.
   await store().open();
   expect(store()).toMatchObject({ dirty: false, canRedo: true });
+});
+
+/** Puts in the draft a copy of the button `of`, as the window makes it. */
+const copyButton = (of: string, id: string) =>
+  store().change((template) => {
+    const first = template.buttons.find((button) => button.id === of);
+    if (first === undefined) throw new Error(`no ${of}`);
+    return { ...template, buttons: [...template.buttons, { ...first, id, row: 1, col: 1, copyOf: first.copyOf ?? of }] };
+  });
+
+// The draft says what a copy is of, and what is saved does not: it is a button like the others by then.
+test("a_copy_saved_undone_and_redone_has_nothing_to_save", async () => {
+  copyButton("map", "button_1");
+  expect(store().dirty).toBe(true);
+  await pass(CHECK_MS);
+  expect(sent("check_edit").at(-1)?.draft.buttons.at(-1)).toMatchObject({ id: "button_1", copyOf: "map" });
+  await store().save();
+  expect(sent("save_edit")[0].draft.buttons.at(-1)).toMatchObject({ id: "button_1", copyOf: "map" });
+  expect(store(), "it was just saved").toMatchObject({ dirty: false, canUndo: true });
+  store().undo();
+  expect(ids()).not.toContain("button_1");
+  expect(store()).toMatchObject({ dirty: true, base: 1 });
+  store().redo();
+  expect(ids()).toContain("button_1");
+  expect(store(), "it is as it was saved").toMatchObject({ dirty: false, canUndo: true, canRedo: false });
+  // Another change of the copy is one, and saving it leaves nothing again.
+  setKey("button_1", "h");
+  expect(store().dirty).toBe(true);
+  await store().save();
+  expect(store().dirty).toBe(false);
+});
+
+const SWORDS: Picture = { kind: "named", name: "lucide:swords" };
+const DRAWN = { uri: "data:image/svg+xml;base64,PHN2Zy8+", mask: true };
+
+test("the drawing of what was just chosen is kept, also after it is undone and redone", async () => {
+  store().keepPicture("lucide:swords", DRAWN);
+  store().change((template) =>
+    changeButton(template, "map", (button) => ({ ...button, look: { ...button.look, icon: SWORDS } })),
+  );
+  expect(store().pictures).toEqual({ "lucide:swords": DRAWN });
+  expect(store().dirty).toBe(true);
+  store().undo();
+  expect(store().dirty).toBe(false);
+  store().redo();
+  await store().save();
+  expect(store()).toMatchObject({ dirty: false, pictures: { "lucide:swords": DRAWN } });
+  expect(imageOf("map"), "and Rust has it by then").not.toBeNull();
 });
 
 test("without the text that had it, it says so and nothing is saved", async () => {

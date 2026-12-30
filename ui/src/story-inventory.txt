@@ -334,3 +334,12 @@ components/editor/CopyPaste.stories.tsx#NothingCopied
 components/editor/CopyPaste.stories.tsx#NotInTemplate
 components/editor/CopyPaste.stories.tsx#ReadyToPaste
 components/editor/StepList.stories.tsx#WithAProblem
+components/editor/ButtonCard.stories.tsx#HowItLooks
+components/editor/IconPicker.stories.tsx#EveryIcon
+components/editor/IconPicker.stories.tsx#Found
+components/editor/IconPicker.stories.tsx#NoneFound
+components/editor/IconPicker.stories.tsx#PickingOneGivesItsDrawing
+components/editor/LookPanel.stories.tsx#WithAnIcon
+components/editor/LookPanel.stories.tsx#WithoutAnIcon
+components/editor/LookPanel.stories.tsx#ReadOnly
+components/editor/LookPanel.stories.tsx#TakingTheIconAwayKeepsTheRest

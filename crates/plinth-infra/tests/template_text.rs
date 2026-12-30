@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use plinth_application::editing::{
     changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, EditTemplate,
-    OnPanel, Place,
+    Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
 use plinth_infra::strict_yaml;
@@ -566,6 +566,34 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
             let target = pointer_of(root, &new.place);
             components(root, &target).push(Value::Object(added));
         }
+        Change::Icon { id, face, icon } => {
+            let button = button(root, id);
+            let holder = match face {
+                None => button,
+                Some(n) => button["show"]["states"][*n].as_object_mut().unwrap(),
+            };
+            match icon {
+                None => {
+                    holder.remove("icon");
+                }
+                Some(Picture::Named(raw) | Picture::File(raw)) => {
+                    holder.insert("icon".into(), json!(raw));
+                }
+                Some(Picture::New(id)) => panic!("{id} is not written here"),
+            }
+        }
+        Change::Copy {
+            from,
+            id,
+            place,
+            cell,
+        } => {
+            let mut copy = button(root, from).clone();
+            copy.insert("id".into(), json!(id));
+            copy.insert("position".into(), cell_value(*cell));
+            let target = pointer_of(root, place);
+            components(root, &target).push(Value::Object(copy));
+        }
         Change::Remove { id } => {
             let (_, pointer, n) = find(root, id);
             components(root, &pointer).remove(n);
@@ -829,11 +857,12 @@ fn change_of(
 /// The order `changes` gives them in.
 fn rank(change: &Change) -> usize {
     match change {
-        Change::Remove { .. } => 0,
-        Change::Action { .. } | Change::Label { .. } => 1,
-        Change::Cell { .. } => 2,
-        Change::Add(_) => 3,
-        Change::Grid { .. } => 4,
+        Change::Copy { .. } => 0,
+        Change::Remove { .. } => 1,
+        Change::Action { .. } | Change::Label { .. } | Change::Icon { .. } => 2,
+        Change::Cell { .. } => 3,
+        Change::Add(_) => 4,
+        Change::Grid { .. } => 5,
     }
 }
 
@@ -842,8 +871,10 @@ fn id_of(change: &Change) -> Option<&str> {
         Change::Action { id, .. }
         | Change::Label { id, .. }
         | Change::Cell { id, .. }
+        | Change::Icon { id, .. }
         | Change::Remove { id } => Some(id),
-        Change::Add(_) | Change::Grid { .. } => None,
+        // What is copied stays as it is, with its comments.
+        Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
     }
 }
 
@@ -888,7 +919,8 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
         let lines = button_lines(yaml, id).ok_or_else(|| format!("where is `{id}`?"))?;
         match change {
             Change::Remove { .. } => must_go.extend(lines),
-            Change::Action { .. } => may_go.extend(lines),
+            // The one beside an icon goes with it.
+            Change::Action { .. } | Change::Icon { icon: None, .. } => may_go.extend(lines),
             _ => {}
         }
     }
@@ -970,11 +1002,11 @@ fn new_button(id: &str, place: Place) -> EditButton {
         double_tap: None,
         faces: Vec::new(),
         shows: false,
-        has_look: false,
+        look: Look::default(),
+        copy_of: None,
         keys_language: None,
         changes_every_language: false,
         on_panel: OnPanel::Shown,
-        icon: None,
     }
 }
 
@@ -2205,5 +2237,337 @@ fn an_empty_sidebar_takes_a_button() {
             others["sidebar"] = read(&yaml)["sidebar"].clone();
             assert_eq!(others, read(&yaml), "{sidebar} ({end})");
         }
+    }
+}
+
+// --- The icon, and a button copied whole ---
+
+fn icon(id: &str, face: Option<usize>, icon: Option<Picture>) -> Change {
+    Change::Icon {
+        id: id.into(),
+        face,
+        icon,
+    }
+}
+
+fn named(name: &str) -> Option<Picture> {
+    Some(Picture::Named(name.into()))
+}
+
+fn copy(from: &str, id: &str, place: Place, cell: Cell) -> Change {
+    Change::Copy {
+        from: from.into(),
+        id: id.into(),
+        place,
+        cell,
+    }
+}
+
+/// How many states `button` has that can be changed.
+fn states_of(button: &Known) -> usize {
+    let states = button
+        .fields
+        .get("show")
+        .and_then(|show| show.get("states"));
+    let states = states.and_then(Value::as_array).map(Vec::as_slice);
+    let states = states.unwrap_or_default();
+    match states.iter().all(Value::is_object) {
+        true => states.len(),
+        false => 0,
+    }
+}
+
+#[test]
+fn every_icon_change_on_every_template_reads_back() {
+    let news = [
+        named("lucide:swords"),
+        named("game:lorc/crossed-swords"),
+        Some(Picture::File("img/a fire #1.png".into())),
+        None,
+    ];
+    let asked = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            for round in 0..news.len() {
+                let mut all = Vec::new();
+                for (n, button) in buttons.iter().enumerate() {
+                    let new = |more: usize| news[(n + more + round) % news.len()].clone();
+                    all.push(icon(&button.id, None, new(0)));
+                    all.extend(
+                        (0..states_of(button)).map(|at| icon(&button.id, Some(at), new(at + 1))),
+                    );
+                }
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked > 2_000, "only {asked} changes were asked");
+}
+
+#[test]
+fn a_copy_has_everything_the_first_one_has() {
+    let asked = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let places = places(root);
+        // With comments of its own, that are not copied.
+        for yaml in [found.yaml.clone(), commented(&found.yaml)] {
+            for (end, yaml) in both_ends(&yaml) {
+                let name = format!("{} ({end})", found.name());
+                // At once, each to its own page and to the next one.
+                let all: Vec<Change> = known(root)
+                    .iter()
+                    .enumerate()
+                    .map(|(n, button)| {
+                        let own = places.iter().position(|(place, _)| *place == button.place);
+                        let to = &places[(own.unwrap() + n % 2) % places.len()].0;
+                        let wide = Cell {
+                            row_span: 2,
+                            ..cell(21, 22)
+                        };
+                        let cell = if n % 3 == 0 { wide } else { cell(21, 22) };
+                        copy(&button.id, &format!("copy_{n}"), to.clone(), cell)
+                    })
+                    .collect();
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked > 1_000, "only {asked} copies were asked");
+}
+
+/// Icons written in each way there is, some with a comment beside.
+const ICONS: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # The map.
+      - id: map
+        position: { row: 0, col: 0 }
+        icon:   'lucide:map'  # of paper
+        label: "Map"
+        sublabel: "Of the world"
+        style: { color.button.background.rest: "#202020" }
+        keys: "m"
+      - { id: bag, position: { row: 0, col: 1 }, keys: "b", icon: "lucide:backpack", label: "Bag" }  # the bag
+      - id: mute
+        position: { row: 0, col: 2 }
+        label: "Mute"
+        keys: "f13"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, icon: "lucide:mic-off", tone: danger }  # quiet
+            - { value: off }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+#[test]
+fn only_the_icon_changes_in_the_file() {
+    for (_, yaml) in both_ends(ICONS) {
+        for (change, from, to) in [
+            (
+                icon("map", None, named("lucide:swords")),
+                "'lucide:map'",
+                r#""lucide:swords""#,
+            ),
+            (
+                icon("map", None, Some(Picture::File("img/a.png".into()))),
+                "'lucide:map'",
+                r#""img/a.png""#,
+            ),
+            (
+                icon("bag", None, named("game:lorc/crossed-swords")),
+                "lucide:backpack",
+                "game:lorc/crossed-swords",
+            ),
+            (icon("bag", None, None), r#", icon: "lucide:backpack""#, ""),
+            (
+                icon("mute", Some(0), named("lucide:mic")),
+                "lucide:mic-off",
+                "lucide:mic",
+            ),
+        ] {
+            let wanted = yaml.replace(from, to);
+            assert_ne!(wanted, yaml);
+            assert_eq!(changed(&yaml, &[change], None), wanted);
+        }
+        // Where there was none it is one more field, and every line of before is there as it was.
+        for change in [
+            icon("mute", None, named("lucide:mic")),
+            icon("lock", None, named("lucide:lock")),
+            icon("mute", Some(1), named("lucide:mic")),
+        ] {
+            let text = changed(&yaml, std::slice::from_ref(&change), None);
+            let own = |line: &str| line.contains("id: lock") || line.contains("value: off");
+            let now: BTreeSet<&str> = text.lines().collect();
+            for line in yaml.lines().filter(|line| !own(line)) {
+                assert!(
+                    now.contains(line),
+                    "{change:?}: `{line}` is lost
+{text}"
+                );
+            }
+        }
+        // With its icon the line goes, and nothing else.
+        let text = changed(&yaml, &[icon("map", None, None)], None);
+        let icons = line_with(&yaml, "of paper");
+        let left: Vec<&str> = yaml.lines().filter(|line| *line != icons).collect();
+        assert_eq!(text.lines().collect::<Vec<_>>(), left);
+    }
+}
+
+#[test]
+fn the_first_can_be_taken_away_after_copying_it() {
+    for (_, yaml) in both_ends(ICONS) {
+        for id in ["map", "bag", "mute"] {
+            let all = [
+                copy(id, "button_1", page(None, "main"), cell(1, 0)),
+                Change::Remove { id: id.into() },
+            ];
+            let text = changed(&yaml, &all, None);
+            let (mut first, mut second) = (read(&yaml), read(&text));
+            let mut was = button(&mut first, id).clone();
+            was.insert("id".into(), json!("button_1"));
+            was.insert("position".into(), json!({ "row": 1, "col": 0 }));
+            assert_eq!(*button(&mut second, "button_1"), was, "{text}");
+            assert_eq!(button_lines(&text, id), None, "{text}");
+            // In one line, without the comments of inside.
+            let line = line_with(&text, "button_1");
+            assert!(!line.contains('#') || line.contains("#202020"), "{line}");
+            assert!(line.ends_with('}'), "{line}");
+            for part in ["position", "label", "keys"] {
+                assert!(line.contains(part), "`{part}` is in another line: {text}");
+            }
+        }
+    }
+}
+
+/// In the sidebar a span is refused, even of one cell.
+#[test]
+fn a_copy_in_the_sidebar_writes_no_span() {
+    for (id, place, cells) in [
+        ("lock", Place::Sidebar, cell(1, 0)),
+        ("bag", page(None, "main"), cell(1, 0)),
+    ] {
+        let text = changed(ICONS, &[copy(id, "button_1", place, cells)], None);
+        assert!(!text.contains("_span"), "{text}");
+        assert_eq!(text.lines().count(), ICONS.lines().count() + 1, "{text}");
+        assert_eq!(loads(&text), Ok(()), "{text}");
+    }
+    // One that covers more than a cell says so.
+    let wide = Cell {
+        col_span: 2,
+        ..cell(1, 0)
+    };
+    let copied = copy("bag", "button_1", page(None, "main"), wide);
+    let text = changed(ICONS, &[copied], None);
+    let position = json!({ "row": 1, "col": 0, "col_span": 2 });
+    assert_eq!(button(&mut read(&text), "button_1")["position"], position);
+}
+
+#[test]
+fn what_is_changed_in_a_copy_leaves_the_first_one() {
+    let all = [
+        copy("mute", "button_1", page(None, "main"), cell(1, 0)),
+        icon("button_1", Some(0), None),
+        icon("button_1", None, named("lucide:mic")),
+        tap("button_1", keys("h")),
+    ];
+    let text = changed(ICONS, &all, None);
+    let mut doc = read(&text);
+    let copied = button(&mut doc, "button_1").clone();
+    assert_eq!(copied["icon"], json!("lucide:mic"));
+    assert_eq!(copied["keys"], json!("h"));
+    assert_eq!(
+        copied["show"]["states"][0],
+        json!({ "value": "on", "tone": "danger" })
+    );
+    let first = button(&mut read(ICONS), "mute").clone();
+    assert_eq!(*button(&mut doc, "mute"), first);
+}
+
+#[test]
+fn what_cannot_be_written_of_a_picture_or_a_copy_is_told() {
+    let languages = EditLanguages::default();
+    let why = |change: Change| edited(&Revision::new(ICONS), &[change], &languages).err();
+    // One that is not a file yet.
+    assert_eq!(
+        why(icon("map", None, Some(Picture::New(7)))),
+        Some(EditError::NotWhatWasAsked)
+    );
+    assert_eq!(
+        why(copy("gone", "button_1", page(None, "main"), cell(1, 0))),
+        Some(EditError::OriginalGone)
+    );
+    for change in [
+        icon("gone", None, None),
+        icon("mute", Some(2), named("lucide:mic")),
+        icon("bag", Some(0), named("lucide:mic")),
+    ] {
+        assert_eq!(why(change), Some(EditError::NotWhatWasAsked));
+    }
+}
+
+/// A new button can have a look before it is saved, but not a second text or a picture that is no file yet.
+#[test]
+fn a_new_button_is_written_with_its_look() {
+    let mut new = new_button("button_1", page(None, "main"));
+    new.look = Look {
+        icon: named("lucide:swords"),
+        image: Some(Picture::File("img/a.png".into())),
+        hide_label: true,
+        tone: Some("danger".into()),
+        style: BTreeMap::from([("color.button.border".into(), "#80808080".into())]),
+        sublabel: None,
+    };
+    let text = changed(ICONS, &[Change::Add(new.clone())], None);
+    let written = button(&mut read(&text), "button_1").clone();
+    for (field, value) in [
+        ("icon", json!("lucide:swords")),
+        ("image", json!("img/a.png")),
+        ("hide_label", json!(true)),
+        ("tone", json!("danger")),
+        ("style", json!({ "color.button.border": "#80808080" })),
+    ] {
+        assert_eq!(written[field], value, "{field}: {text}");
+    }
+    let why = |look: Look| {
+        let add = Change::Add(EditButton {
+            look,
+            ..new.clone()
+        });
+        edited(&Revision::new(ICONS), &[add], &EditLanguages::default()).err()
+    };
+    let sublabel = Some("Of the world".into());
+    assert_eq!(
+        why(Look {
+            sublabel,
+            ..Look::default()
+        }),
+        Some(EditError::OriginalGone)
+    );
+    for unsaved in [
+        Look {
+            icon: Some(Picture::New(7)),
+            ..Look::default()
+        },
+        Look {
+            image: Some(Picture::New(7)),
+            ..Look::default()
+        },
+    ] {
+        assert_eq!(why(unsaved), Some(EditError::NotWhatWasAsked));
     }
 }

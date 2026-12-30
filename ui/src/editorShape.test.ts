@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { EditButton, EditStep, EditTemplate } from "./adapters/panelApi";
+import { NO_LOOK } from "./look";
 import shared from "./testing/fixtures/edit-template.json";
 
 /** The same template as `the_draft_goes_and_comes_back` in crates/plinth-tauri/src/editor.rs, in the types of the page. */
@@ -26,11 +27,11 @@ const plain = (id: string, col: number): EditButton => ({
   doubleTap: null,
   faces: [],
   shows: false,
-  hasLook: false,
+  look: NO_LOOK,
+  copyOf: null,
   keysLanguage: null,
   changesEveryLanguage: false,
   onPanel: { kind: "shown" },
-  icon: null,
 });
 
 const EVERY_KIND: EditTemplate = {
@@ -49,8 +50,15 @@ const EVERY_KIND: EditTemplate = {
       tap: { kind: "keys", keys: ["m"] },
       longPress: { kind: "steps", steps },
       doubleTap: { kind: "loop", steps, asKeys: false, everyMs: 2000 },
-      hasLook: true,
-      icon: 3,
+      look: {
+        icon: { kind: "named", name: "game:lorc/crossed-swords" },
+        image: { kind: "file", path: "img/fire.png" },
+        hideLabel: true,
+        tone: "group-3",
+        style: { "color.button.background.rest": "#202020", "color.button.border": "#80808080" },
+        sublabel: "Of the world",
+      },
+      copyOf: "first",
     },
     {
       ...plain("light", 1),
@@ -58,8 +66,13 @@ const EVERY_KIND: EditTemplate = {
       shows: true,
       onPanel: { kind: "noLauncher", name: "discord" },
       faces: [
-        { value: "on", label: "On", tap: { kind: "keys", keys: ["l"] } },
-        { value: "above 80", label: null, tap: null },
+        {
+          value: "on",
+          label: "On",
+          tap: { kind: "keys", keys: ["l"] },
+          look: { ...NO_LOOK, icon: { kind: "new", id: 7 }, tone: "danger" },
+        },
+        { value: "above 80", label: null, tap: null, look: NO_LOOK },
       ],
     },
     { ...plain("run", 2), tap: { kind: "hold", key: "w" } },
