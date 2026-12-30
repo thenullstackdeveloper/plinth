@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { calls, emitTemplateError, installFakeBackend, TEN_LANGUAGES } from "./fakeBackend";
+import { calls, emitTemplateError, game, installFakeBackend, TEN_LANGUAGES } from "./fakeBackend";
+import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 
 const message = "components `a` and `b` share a cell on page 0";
@@ -61,6 +62,47 @@ test("what did not load at the start is told one card after another, and then th
   // Nothing is left over the panel: its buttons press.
   await page.getByRole("button", { name: "Volume up" }).click();
   await expect.poll(async () => (await calls(page)).filter((c) => c.cmd === "press").length).toBe(1);
+});
+
+const presses = async (page: Page) =>
+  (await calls(page)).filter(({ cmd }) => cmd === "press").map(({ args }) => (args as { componentId: string }).componentId);
+
+test("with the card open on a touch screen, a key it does not cover is sent", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 480 });
+  await installFakeBackend(page);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
+  await emitTemplateError(page, broken);
+  const card = page.getByRole("alert");
+  // As wide as it gets, so it covers the most.
+  expect((await card.boundingBox())!.width).toBe(840);
+
+  // Playwright's own click would look for a place that is free: this one is a point of the key at the left of the card.
+  const key = (await page.getByRole("button", { name: "Volume up" }).boundingBox())!;
+  const at = { x: key.x + 40, y: key.y + key.height / 2 };
+  expect(at.x).toBeLessThan((await card.boundingBox())!.x);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => presses(page)).toEqual(["volume_up"]);
+  await expect(card).toBeVisible();
+});
+
+test("the card takes the touches on it, and lets through those at 4px of its edges", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 480 });
+  // One key under all of the card and around it.
+  await installFakeBackend(page, { pages: [[game("wide", "Wide", 0, 0)]] });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Wide" })).toBeVisible();
+  await emitTemplateError(page, broken);
+  const { x, y, width, height } = (await page.getByRole("alert").boundingBox())!;
+  const middle = { x: x + width / 2, y: y + height / 2 };
+
+  // Inside, at each edge but the right one, where Close is.
+  for (const [left, top] of [[x + 4, middle.y], [middle.x, y + 4], [middle.x, y + height - 4]]) await page.mouse.click(left, top);
+  expect(await presses(page)).toEqual([]);
+  // Outside: its layer covers the window, and takes nothing.
+  for (const [left, top] of [[x - 4, middle.y], [x + width + 4, middle.y], [middle.x, y + height + 4]]) await page.mouse.click(left, top);
+  await expect.poll(() => presses(page)).toEqual(["wide", "wide", "wide"]);
+  await expect(page.getByRole("alert")).toBeVisible();
 });
 
 test("a template picked in the tray takes the card on screen, and the next one still waits", async ({ page }) => {
@@ -157,10 +199,12 @@ for (const [kind, original] of [
       });
     expect(await isClear()).toBe(true);
 
-    // Its last letter is reached with the wheel, and Close is still there.
-    // The pointer goes just over Close by hand: `hover` would scroll by itself.
-    const [around, button] = [(await card.boundingBox())!, (await close.boundingBox())!];
-    await page.mouse.move(around.x + around.width / 2, button.y - 16);
+    // Its last letter is reached with the wheel, and Close is still there. The pointer goes over the text by hand:
+    // `hover` would scroll by itself. It used to go just over Close, which was under the text: now it is beside it.
+    const [text, button] = [(await card.locator(".template-error-card__reason").boundingBox())!, (await close.boundingBox())!];
+    expect(text.x + text.width).toBeLessThanOrEqual(button.x);
+    expect(button.y).toBeLessThan(text.y + text.height);
+    await page.mouse.move(text.x + text.width / 2, text.y + text.height / 2);
     await page.mouse.wheel(0, 2_000);
     const lastIsSeen = () =>
       card.locator('[lang="en"]').evaluate((element) => {
@@ -171,9 +215,46 @@ for (const [kind, original] of [
       });
     await expect.poll(lastIsSeen).toBe(true);
     expect(await isClear()).toBe(true);
+    // Only the reason moves: the title stays.
+    await expect(card.locator(".template-error-card__title")).toBeInViewport({ ratio: 1 });
 
     await close.click();
     await expect(card).toHaveCount(0);
+  });
+}
+
+/** A name of 80 letters: with the largest type it has more lines than the card has room for. */
+const LONG_NAME = "GAMES MAMMOTH WARBAND WOW MAIN MAMMOTH WARBAND WOW MAIN MAMMOTH WARBAND WOW MAIN";
+
+for (const [width, height] of [
+  [900, 300],
+  [1536, 384],
+  [1920, 480],
+  // Close goes under the words.
+  [320, 480],
+]) {
+  test(`with the largest type and a long name, a long reason is read to its end at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installFakeBackend(page, { theme: maxTheme });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Volume up" })).toBeAttached();
+    await emitTemplateError(page, { name: LONG_NAME, message: `${"unknown key `name` in it ".repeat(16)}The \`end\``, original: null });
+
+    const card = page.getByRole("alert");
+    const [title, reason] = [card.locator(".template-error-card__title"), card.locator(".template-error-card__reason")];
+    // The title ends in dots in its third line, before it takes the room of the reason, which has a line of 24px letters at least.
+    expect(await title.evaluate((text) => Math.round(text.clientHeight / parseFloat(getComputedStyle(text).lineHeight)))).toBe(3);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(reason).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole("button")).toBeInViewport({ ratio: 1 });
+    expect((await reason.boundingBox())!.height).toBeGreaterThanOrEqual(30);
+
+    const end = card.locator("code").last();
+    await expect(end).toHaveText("end");
+    await expect(end).not.toBeInViewport();
+    await reason.hover();
+    await page.mouse.wheel(0, 5_000);
+    await expect(end).toBeInViewport({ ratio: 1 });
   });
 }
 
@@ -186,19 +267,28 @@ const scrolled = (page: Page) =>
     across: element.clientWidth,
   }));
 
-/** The scales Windows offers, and the shortest and the usual lines: letters taller than their line overflow it. */
+/**
+ * The scales Windows offers, and letters under, between and over the 16px and 24px the card keeps them in: letters
+ * taller than their line overflow it. It used to be the theme's lines that changed here; the card now has its own, of
+ * 1.25, so what changes is how large the letters on them are.
+ */
 for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.5]) {
   test.describe(`at a scale of ${scale * 100} %`, () => {
     test.use({ deviceScaleFactor: scale });
 
-    for (const lineHeight of ["1", "1.2"]) {
-      test(`a reason of one line has nothing to scroll, on lines of ${lineHeight}`, async ({ page }) => {
-        await installFakeBackend(page, { theme: { ...defaultTheme.vars, "--plinth-font-label-line-height": lineHeight } });
+    for (const [letters, drawn] of [
+      ["12px", "16px"],
+      ["19px", "19px"],
+      ["48px", "24px"],
+    ]) {
+      test(`a short reason has nothing to scroll, with letters of ${letters}`, async ({ page }) => {
+        await installFakeBackend(page, { theme: { ...defaultTheme.vars, "--plinth-font-label-size": letters } });
         await page.goto("/");
         await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
         for (const error of [broken, { ...broken, original: "`a` and `b` share a cell" }]) {
           await emitTemplateError(page, error);
           await expect(page.getByRole("alert").locator("[lang]")).toHaveCount(error.original === null ? 0 : 1);
+          await expect(page.locator(".template-error-card__message")).toHaveCSS("font-size", drawn);
           const { height, seen, width, across } = await scrolled(page);
           expect(height).toBe(seen);
           expect(width).toBe(across);

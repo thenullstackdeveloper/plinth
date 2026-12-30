@@ -407,7 +407,8 @@ test("the card of a template that did not load stays whole as it came out in ano
   render(<App />);
   await screen.findByRole("button", { name: "Volume up" });
   await act(async () => emit("template-error", { name: "broken", message: "no pages", original: null }));
-  const lines = () => [...screen.getByRole("alert").children].map((line) => line.textContent);
+  // The title and the reason share a block beside Close, so its lines are no longer its children.
+  const lines = () => [...screen.getByRole("alert").querySelectorAll("p, button")].map((line) => line.textContent);
   const came = lines();
   expect(came).toContain("Close");
 

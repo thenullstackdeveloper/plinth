@@ -3,10 +3,25 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
+import { cutTextsIn } from "../cutTexts.ts";
 import { centerOf, shot, startPlinth } from "./plinth.mjs";
 import { click, kill, notepadText, openNotepad, swipe, touch } from "./windows.mjs";
 
-const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
+const folder = (path) => fileURLToPath(new URL(path, import.meta.url));
+const TEMPLATE = folder("./panel");
+/** The template of Notepad, and one that is picked while it is in use. */
+const [NOTES, GLYPHS] = [folder("./notes"), folder("./glyphs")];
+
+/** Two buttons in the same cell: it is read, and does not load. */
+const BROKEN = `schema_version: "1.0"
+metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: a, position: { row: 0, col: 0 }, keys: "m", label: "A" }
+      - { id: b, position: { row: 0, col: 0 }, keys: "n", label: "B" }
+sidebar: { default_side: right, components: [] }
+`;
 
 /** The launcher of the button `Music`: a program no computer has. */
 const LAUNCHERS = { launchers: [{ name: "music", target: "no-such-plinth.exe" }] };
@@ -53,6 +68,31 @@ async function press(scope, name) {
 async function settledOn(page, where) {
   await expect(strip(page, where)).toBeVisible();
   await expect(page.locator(".page-slide")).toHaveCount(1);
+}
+
+/** Until the panel has one page, whatever the strip calls it. */
+const settledOnAnyPage = (page) => expect(page.locator(".page-slide")).toHaveCount(1);
+
+/**
+ * What goes out of the window or of `box`, a line for each thing, and what scrolls in it: the box, its
+ * texts, its buttons, and a reason longer than its room. It runs in the page.
+ */
+function outIn(box) {
+  const wrong = [];
+  const isIn = (inner, outer) =>
+    inner.left >= outer.left - 0.5 && inner.top >= outer.top - 0.5 && inner.right <= outer.right + 0.5 && inner.bottom <= outer.bottom + 0.5;
+  const whole = box.getBoundingClientRect();
+  if (!isIn(whole, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) wrong.push("the box goes out of the window");
+  for (const each of box.querySelectorAll("p, button")) {
+    if (!isIn(each.getBoundingClientRect(), whole)) wrong.push(`«${each.textContent}» goes out of the box`);
+  }
+  for (const each of box.querySelectorAll("*")) {
+    const { overflowY } = getComputedStyle(each);
+    if ((overflowY === "auto" || overflowY === "scroll") && each.scrollHeight > each.clientHeight) {
+      wrong.push(`.${each.classList[0]} scrolls, by ${each.scrollHeight - each.clientHeight} px`);
+    }
+  }
+  return wrong;
 }
 
 test("a long press sends its own key", async ({ plinth: { page }, notepad }) => {
@@ -226,3 +266,70 @@ test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   await press(dialog, "Quit");
   await expect.poll(() => ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
 });
+
+for (const [language, tag] of [
+  ["de-DE", "de"],
+  ["pl-PL", "pl"],
+  ["ru-RU", "ru"],
+]) {
+  test(`the_panels_questions_and_its_error_card_fit_with_the_letters_of_windows in ${tag}`, async () => {
+    let plinth;
+    let notepad;
+    try {
+      plinth = await startPlinth({
+        template: TEMPLATE,
+        templates: [NOTES, GLYPHS],
+        files: {
+          "templates/broken.yaml": BROKEN,
+          "applications.json": JSON.stringify({
+            applications: [{ program: "notepad.exe", name: "notepad.exe", template: "notes/" }],
+          }),
+        },
+        language,
+      });
+      const { page } = plinth;
+      // Nothing of Plinth is looked for by its text: it is in another language. What the template says is not.
+      await expect(page.locator("html")).toHaveAttribute("lang", tag);
+      expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width: 900, height: 300 });
+      await settledOnAnyPage(page);
+
+      /** `box` is whole in the window, with its `buttons` whole in it, and every letter of it is seen. */
+      const look = async (box, buttons, name) => {
+        await expect(box).toBeVisible(TYPED);
+        await expect(box.getByRole("button")).toHaveCount(buttons);
+        await page.evaluate(() => document.fonts.ready);
+        // It waits for the dialog to end its fade.
+        await shot(page, `${name}-${tag}`);
+        expect.soft(await box.evaluate(cutTextsIn), `${tag}: ${name}: what is cut`).toEqual([]);
+        expect.soft(await box.evaluate(outIn), `${tag}: ${name}: what is out, or scrolls`).toEqual([]);
+      };
+
+      await test.step("the card of a template that did not load", async () => {
+        plinth.pickInTray("template:broken.yaml");
+        const card = page.getByRole("alert");
+        await look(card, 1, "fits-card");
+        await card.getByRole("button").click();
+        await expect(card).toHaveCount(0);
+      });
+
+      const dialog = page.getByRole("alertdialog");
+      await test.step("the question before Plinth closes", async () => {
+        await press(page, "Quit");
+        await look(dialog, 2, "fits-quit");
+        // The first is the one that stays.
+        await dialog.getByRole("button").first().click();
+        await expect(dialog).toHaveCount(0);
+      });
+
+      await test.step("the question about changing template", async () => {
+        notepad = await openNotepad();
+        await expect(button(page, "Notes")).toBeVisible(TYPED);
+        plinth.pickInTray("template:glyphs/");
+        await look(dialog, 2, "fits-question");
+      });
+    } finally {
+      await plinth?.stop();
+      if (notepad) await kill(notepad.pid);
+    }
+  });
+}

@@ -6,6 +6,7 @@ import referenceInLanguages from "../src/testing/fixtures/reference/in-languages
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
+import { cutTextsIn } from "./cutTexts";
 import {
   app,
   calls,
@@ -1167,42 +1168,8 @@ test("the mouse button that was down before the question does not answer it", as
 
 // --- What the panel says fits in it, in each language ---
 
-/**
- * The texts under `scope` that are not whole on screen. The box of a `Range` is the one of all its
- * letters, also those that an ellipsis takes the place of, which `scrollWidth` may not count. The
- * label of a button that hides it is not on screen.
- */
-function cutTexts(scope: Locator): Promise<string[]> {
-  return scope.evaluate((root) => {
-    const cut: string[] = [];
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode;
-      if (text.textContent?.trim() === "") continue;
-      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const letters = range.getBoundingClientRect();
-      const limits = [new DOMRect(0, 0, window.innerWidth, window.innerHeight)];
-      for (let element = text.parentElement; element !== null; element = element.parentElement) {
-        if (getComputedStyle(element).overflow !== "visible") limits.push(element.getBoundingClientRect());
-      }
-      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters. It
-      // is also taller than its line in the font of Windows, and more so the larger the label is.
-      const inLine = parseFloat(getComputedStyle(text.parentElement!).lineHeight) || Infinity;
-      const down = 2 + Math.max(0, (range.getClientRects()[0].height - inLine) / 2);
-      const whole = limits.every(
-        (limit) =>
-          letters.left >= limit.left - 0.5 &&
-          letters.right <= limit.right + 0.5 &&
-          letters.top >= limit.top - down &&
-          letters.bottom <= limit.bottom + down,
-      );
-      if (!whole) cut.push(text.textContent ?? "");
-    }
-    return cut;
-  });
-}
+/** The texts under `scope` that are not whole on screen. */
+const cutTexts = (scope: Locator): Promise<string[]> => scope.evaluate(cutTextsIn);
 
 const REFUSED = "chrome could not be opened: The system cannot find the file specified. (0x80070002)";
 const UNREAD = "components `a` and `b` share a cell on page 0";

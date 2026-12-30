@@ -237,6 +237,16 @@ components/TemplateErrorCard.stories.tsx#Default
 components/TemplateErrorCard.stories.tsx#InSpanish
 components/TemplateErrorCard.stories.tsx#CloseCallsOnClose
 components/TemplateErrorCard.stories.tsx#AFingerLiftCloses
+components/TemplateErrorCard.stories.tsx#OnATouchScreen
+components/TemplateErrorCard.stories.tsx#OnALargeMonitor
+components/TemplateErrorCard.stories.tsx#MaxTheme
+components/TemplateErrorCard.stories.tsx#SmallLetters
+components/TemplateErrorCard.stories.tsx#SmallButtonLargeLetters
+components/TemplateErrorCard.stories.tsx#Upright
+components/TemplateErrorCard.stories.tsx#UprightWithTheMaxTheme
+components/TemplateErrorCard.stories.tsx#WithoutRoomBeside
+components/TemplateErrorCard.stories.tsx#WhereEachStepStarts
+components/TemplateErrorCard.stories.tsx#CloseAndTheTitle
 components/TemplatePicker.stories.tsx#WithOwnTemplates
 components/TemplatePicker.stories.tsx#WithoutOwnTemplates
 components/TemplatePicker.stories.tsx#OneThatDoesNotLoad
