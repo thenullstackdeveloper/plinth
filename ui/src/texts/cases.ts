@@ -38,6 +38,10 @@ export const cases: Record<string, unknown[][]> = {
   "editor.numpad": [["‹sign›"]],
   "editor.goesToCopy": [["‹name›"]],
   "editor.savedCopy": [["‹name›"]],
+  "editor.savedAway": [["‹name›"]],
+  "editor.savedNotShown": [["‹name›"]],
+  "editor.elsewhere": [["‹name›", "‹other›"]],
+  "editor.unsavedIn": [["‹name›"]],
   "editor.still": [["‹applications›"]],
   "importing.becomes": [
     ["‹profile›", "‹template›", 1, 1],

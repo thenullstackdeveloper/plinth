@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { onPanelChanged } from "../../adapters/panelApi";
+import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { changeButton, pageTabs, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
@@ -21,9 +21,28 @@ export function ButtonsView() {
   const { editor, template, open, choose, showPage, change, error } = state;
 
   useEffect(() => {
-    void open();
-    return subscription(onPanelChanged(() => void open()));
+    const again = () => void open();
+    again();
+    const stops = [subscription(onPanelChanged(again)), subscription(onSettingsChanged(again))];
+    return () => stops.forEach((stop) => stop());
   }, [open]);
+
+  // Not in a field, whose own changes these keys undo; one that waits for a key keeps it.
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      const isField = event.target instanceof HTMLElement && event.target.closest("input, textarea, select") !== null;
+      if (isField || !event.ctrlKey || event.altKey || event.metaKey) return;
+      const { undo, redo, asking } = useEditorStore.getState();
+      if (asking) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) undo();
+      else if (key === "y" || key === "z") redo();
+      else return;
+      event.preventDefault();
+    };
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  }, []);
 
   // The tab of the page shown is in sight, also when a search brought it.
   const tabs = useRef<HTMLDivElement>(null);
@@ -70,6 +89,7 @@ export function ButtonsView() {
             images={editor.images}
             page={state.page}
             chosen={state.chosen}
+            faulty={state.problem?.button ?? null}
             onChoose={choose}
           />
         </div>
@@ -80,6 +100,7 @@ export function ButtonsView() {
               button={chosen}
               image={chosen.icon === null ? undefined : editor.images[chosen.icon]}
               readOnly={readOnly}
+              problem={state.problem?.button === chosen.id ? state.problem : null}
               onChange={(button) => change((before) => changeButton(before, button.id, () => button))}
             />
           )}

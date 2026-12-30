@@ -1,6 +1,15 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { calls, DEFAULT_EDITOR, type FakeOptions, installFakeBackend } from "./fakeBackend";
+import {
+  calls,
+  DEFAULT_EDITOR,
+  emitCloseAsked,
+  emitLanguageChanged,
+  emitTemplatePicked,
+  type FakeOptions,
+  installFakeBackend,
+  TEN_LANGUAGES,
+} from "./fakeBackend";
 
 // The page of the settings window as it opens, as in settings.e2e.ts.
 test.use({ viewport: { width: 1040, height: 660 } });
@@ -507,4 +516,487 @@ test("the applications that still have the original are named, with why", async 
   // The copy is saved all the same.
   await expect(save(page)).toBeDisabled();
   await expect(keyOf(page, "Map")).toHaveText("H");
+});
+
+/** Two templates of the user's: `editor`, on the panel, and `other`, whose first button is another. */
+const OTHER_TEMPLATE = {
+  ...DEFAULT_EDITOR.template,
+  buttons: DEFAULT_EDITOR.template.buttons.map((button) => (button.id === "map" ? { ...button, label: "Chart" } : button)),
+};
+const TWO: FakeOptions = {
+  templates: {
+    active: { key: "editor.yaml", label: "editor" },
+    user: [
+      { key: "editor.yaml", label: "editor" },
+      { key: "other.yaml", label: "other", editor: { template: OTHER_TEMPLATE } },
+    ],
+  },
+};
+
+const undoButton = (page: Page): Locator => page.getByRole("button", { name: "Undo", exact: true });
+const redoButton = (page: Page): Locator => page.getByRole("button", { name: "Redo", exact: true });
+/** The one at the foot, not the one of the question. */
+const discardButton = (page: Page): Locator =>
+  page.locator(".editor__foot").getByRole("button", { name: "Discard", exact: true });
+const foot = (page: Page): Locator => page.locator(".editor__status");
+const otherLine = (page: Page): Locator => page.locator(".editor__other");
+const templatePicker = (page: Page): Locator => page.getByRole("combobox", { name: "Template", exact: true });
+
+const question = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "There are unsaved changes in `editor`", exact: true });
+const answer = (page: Page, name: "Save" | "Discard" | "Stay here"): Locator =>
+  question(page).getByRole("button", { name, exact: true });
+
+/** What `cmd` was sent, in order. */
+const argsOf = async (page: Page, cmd: string): Promise<unknown[]> =>
+  (await calls(page)).filter((call) => call.cmd === cmd).map(({ args }) => args);
+
+/** The commands of `cmds` that were sent, in order. */
+const orderOf = async (page: Page, cmds: string[]): Promise<string[]> =>
+  (await calls(page)).map(({ cmd }) => cmd).filter((cmd) => cmds.includes(cmd));
+
+const goTo = (page: Page, section: string): Promise<void> =>
+  menu(page).getByRole("button", { name: section, exact: true }).click();
+
+test("a change is undone and redone with the buttons, also once it is saved", async ({ page }) => {
+  await openButtons(page, TWO);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(redoButton(page)).toBeDisabled();
+  await expect(discardButton(page)).toHaveCount(0);
+
+  await changeMap(page);
+  await expect(redoButton(page)).toBeDisabled();
+  await undoButton(page).click();
+  await expect(keyOf(page, "Map")).toHaveText("M");
+  await expect(row(page, "Map")).toHaveText(/^Map\s*M$/);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+  await redoButton(page).click();
+  await expect(keyOf(page, "Map")).toHaveText("H");
+  await expect(redoButton(page)).toBeDisabled();
+
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await undoButton(page).click();
+  await expect(keyOf(page, "Map")).toHaveText("M");
+  await expect(foot(page)).toHaveText("There are unsaved changes.");
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).map((one) => tapOf(one, "Map"))).toEqual([
+    { kind: "keys", keys: ["h"] },
+    { kind: "keys", keys: ["m"] },
+  ]);
+});
+
+test("undoing shows the button it changes, whatever page is shown", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await tab(page, "Combat").click();
+  await onPanel(page, "Attack").click();
+  await expect(card(page, "Attack")).toBeVisible();
+
+  await undoButton(page).click();
+  await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+  await expect(keyOf(page, "Map")).toHaveText("M");
+});
+
+test("ctrl_z_and_ctrl_y_undo_and_redo", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  const key = keyOf(page, "Map");
+  await expect(key).toBeFocused();
+  for (const redo of ["Control+KeyY", "Control+Shift+KeyZ"]) {
+    await page.keyboard.press("Control+KeyZ");
+    await expect(key, "undone").toHaveText("M");
+    await page.keyboard.press(redo);
+    await expect(key, redo).toHaveText("H");
+  }
+});
+
+test("in a text field Ctrl+Z is the one of the field", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await search(page).click();
+  await page.keyboard.type("wolf");
+  await expect(search(page)).toHaveValue("wolf");
+  await page.evaluate(() => {
+    const seen: KeyboardEvent[] = [];
+    Object.assign(window, { seenKeys: seen });
+    window.addEventListener("keydown", (event) => seen.push(event), { capture: true });
+  });
+
+  for (const press of ["Control+KeyZ", "Control+KeyY", "Control+Shift+KeyZ"]) {
+    await page.keyboard.press(press);
+    const prevented = await page.evaluate(
+      () => (window as unknown as { seenKeys: KeyboardEvent[] }).seenKeys.at(-1)?.defaultPrevented,
+    );
+    expect(prevented, `${press} is left to the field`).toBe(false);
+    await expect(keyOf(page, "Map"), press).toHaveText("H");
+  }
+
+  // The one of the system the test runs on, which is Cmd on a Mac.
+  await search(page).fill("");
+  await page.keyboard.type("wolf");
+  await page.keyboard.press("ControlOrMeta+KeyZ");
+  await expect(search(page)).not.toHaveValue("wolf");
+  await expect(keyOf(page, "Map")).toHaveText("H");
+});
+
+test("while a key is awaited Ctrl+Z and Ctrl+Y are keys", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  const key = await startCapture(page, "Map");
+  await page.keyboard.press("Control+KeyZ");
+  await expect(key).toHaveText("Ctrl + Z");
+  await key.click();
+  await expect(key).toHaveText(WAITING);
+  await page.keyboard.press("Control+KeyY");
+  await expect(key).toHaveText("Ctrl + Y");
+
+  // Once taken, it undoes again.
+  await page.keyboard.press("Control+KeyZ");
+  await expect(key).toHaveText("Ctrl + Z");
+  await page.keyboard.press("Control+KeyZ");
+  await expect(key).toHaveText("H");
+});
+
+test("discarding goes back to what is saved, and is undone too", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await startCapture(page, "Build");
+  await page.keyboard.press("j");
+  await expect(row(page, "Build")).toHaveText(/^Build\s*J$/);
+
+  await discardButton(page).click();
+  await expect(row(page, "Map")).toHaveText(/^Map\s*M$/);
+  await expect(row(page, "Build")).toHaveText(/^Build\s*B$/);
+  await expect(foot(page)).toHaveText("Everything is saved.");
+  await expect(save(page)).toBeDisabled();
+  await expect(discardButton(page)).toHaveCount(0);
+
+  await undoButton(page).click();
+  await expect(row(page, "Map")).toHaveText(/^Map\s*H$/);
+  await expect(row(page, "Build")).toHaveText(/^Build\s*J$/);
+  await expect(save(page)).toBeEnabled();
+  expect(await saved(page)).toEqual([]);
+});
+
+/** What `check_edit` says of the key of Map. */
+const BAD_KEY = {
+  message: "That key is not one Plinth sends.",
+  original: null,
+  reason: "bad-keys",
+  button: "map",
+  gesture: "tap" as const,
+  step: null,
+};
+const marked = (page: Page): Locator =>
+  page.getByRole("list", { name: "Buttons of the page", exact: true }).locator("[data-problem]");
+
+test("a_problem_is_said_by_its_button", async ({ page }) => {
+  await openButtons(page, { ...TWO, editor: { problem: BAD_KEY } });
+  await expect(marked(page)).toHaveCount(0);
+  await expect(foot(page)).toHaveText("Everything is saved.");
+
+  // Nothing is pressed: it is said as soon as it is changed.
+  await changeMap(page);
+  await expect(foot(page)).toHaveText(`Map: ${BAD_KEY.message}`);
+  await expect(foot(page)).toHaveAttribute("role", "alert");
+  await expect(marked(page)).toHaveCount(1);
+  await expect(marked(page)).toContainText("Map");
+  await expect(card(page, "Map")).toContainText(BAD_KEY.message);
+
+  // From another button, the foot still says whose it is.
+  await onPanel(page, "Build").click();
+  await expect(card(page, "Build")).toBeVisible();
+  await expect(card(page, "Build")).not.toContainText(BAD_KEY.message);
+  await expect(foot(page)).toHaveText(`Map: ${BAD_KEY.message}`);
+
+  await undoButton(page).click();
+  await expect(marked(page)).toHaveCount(0);
+  await expect(foot(page)).toHaveText("Everything is saved.");
+  await expect(foot(page)).toHaveAttribute("role", "status");
+  await expect(card(page, "Map")).not.toContainText(BAD_KEY.message);
+});
+
+test("a problem of no button is said alone, and marks none", async ({ page }) => {
+  const problem = { ...BAD_KEY, message: "The template is too large.", reason: "too-large", button: null, gesture: null };
+  await openButtons(page, { ...TWO, editor: { problem } });
+  await changeMap(page);
+  await expect(foot(page)).toHaveText("The template is too large.");
+  await expect(foot(page)).toHaveAttribute("role", "alert");
+  await expect(marked(page)).toHaveCount(0);
+  await expect(card(page, "Map")).not.toContainText(problem.message);
+});
+
+test("a problem of another button than the one changed is said by that one", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const buttons = template.buttons.map((button) => (button.id === "build" ? { ...button, label: "" } : button));
+  await openButtons(page, { ...TWO, editor: { template: { ...template, buttons } } });
+  await changeMap(page);
+  // Without a label it is called by its id.
+  await expect(foot(page)).toHaveText("build: The button needs a name.");
+  await expect(marked(page)).toHaveCount(1);
+  await expect(marked(page)).toContainText("build");
+  await expect(card(page, "Map")).not.toContainText("The button needs a name.");
+  await onPanel(page, "build").click();
+  await expect(card(page, "build")).toContainText("The button needs a name.");
+});
+
+test("it_cannot_be_saved_with_a_problem", async ({ page }) => {
+  await openButtons(page, { ...TWO, editor: { problem: BAD_KEY } });
+  await changeMap(page);
+  await expect(foot(page)).toHaveText(`Map: ${BAD_KEY.message}`);
+  await expect(save(page)).toBeDisabled();
+
+  // Nor from the question: it can only be discarded.
+  await templatePicker(page).selectOption("other.yaml");
+  await expect(question(page)).toBeVisible();
+  await expect(answer(page, "Save")).toBeDisabled();
+  await expect(answer(page, "Stay here")).toBeEnabled();
+  await answer(page, "Discard").click();
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  expect(await saved(page)).toEqual([]);
+});
+
+test("another_template_asks_first", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  const picked = () => argsOf(page, "set_template");
+
+  for (const stay of [() => answer(page, "Stay here").click(), () => page.keyboard.press("Escape")]) {
+    await templatePicker(page).selectOption("other.yaml");
+    await expect(question(page)).toBeVisible();
+    await expect(answer(page, "Save")).toBeFocused();
+    await stay();
+    await expect(question(page)).toHaveCount(0);
+    await expect(templatePicker(page)).toHaveValue("editor.yaml");
+    await expect(keyOf(page, "Map")).toHaveText("H");
+    expect(await picked()).toEqual([]);
+  }
+
+  await templatePicker(page).selectOption("other.yaml");
+  await answer(page, "Discard").click();
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  await expect(templatePicker(page)).toHaveValue("other.yaml");
+  await expect(question(page)).toHaveCount(0);
+  expect(await picked()).toEqual([{ key: "other.yaml" }]);
+  expect(await saved(page)).toEqual([]);
+  // What was done to the other one is not undone here.
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("another template goes on the panel once the changes are saved", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await templatePicker(page).selectOption("other.yaml");
+  await answer(page, "Save").click();
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  expect(await orderOf(page, ["save_edit", "set_template"])).toEqual(["save_edit", "set_template"]);
+  expect(await argsOf(page, "save_edit")).toMatchObject([{ key: "editor.yaml" }]);
+  expect(tapOf((await saved(page))[0], "Map")).toEqual({ kind: "keys", keys: ["h"] });
+});
+
+test("another template asks nothing without changes", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await undoButton(page).click();
+  await templatePicker(page).selectOption("other.yaml");
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await argsOf(page, "set_template")).toEqual([{ key: "other.yaml" }]);
+});
+
+test("the focus stays inside the question", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await templatePicker(page).selectOption("other.yaml");
+  await expect(answer(page, "Save")).toBeFocused();
+  for (const press of ["Shift+Tab", "Tab", "Tab", "Tab", "Tab"]) {
+    await page.keyboard.press(press);
+    await expect(question(page).locator("button:focus"), press).toHaveCount(1);
+  }
+  // Nor does Ctrl+Z reach what is behind.
+  await page.keyboard.press("Control+KeyZ");
+  await page.keyboard.press("Escape");
+  await expect(question(page)).toHaveCount(0);
+  await expect(keyOf(page, "Map")).toHaveText("H");
+});
+
+test("closing_asks_first", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await expect.poll(() => argsOf(page, "editor_unsaved").then((all) => all.at(-1))).toEqual({ unsaved: true });
+
+  await emitCloseAsked(page, { kind: "close" });
+  await expect(question(page)).toBeVisible();
+  await expect(answer(page, "Save")).toBeFocused();
+  await answer(page, "Stay here").click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(keyOf(page, "Map")).toHaveText("H");
+  expect(await argsOf(page, "close_settings")).toEqual([]);
+
+  await emitCloseAsked(page, { kind: "close" });
+  await answer(page, "Discard").click();
+  await expect.poll(() => argsOf(page, "close_settings")).toEqual([{ then: { kind: "close" } }]);
+  expect(await saved(page)).toEqual([]);
+});
+
+for (const { name, then } of [
+  { name: "closing", then: { kind: "close" } },
+  { name: "quitting", then: { kind: "quit" } },
+  { name: "picking a template in the tray", then: { kind: "template", key: "other.yaml" } },
+] as const) {
+  test(`${name} goes on once the changes are saved`, async ({ page }) => {
+    await openButtons(page, TWO);
+    await changeMap(page);
+    await emitCloseAsked(page, then);
+    await answer(page, "Save").click();
+    await expect.poll(() => argsOf(page, "close_settings")).toEqual([{ then }]);
+    expect(await orderOf(page, ["save_edit", "close_settings"])).toEqual(["save_edit", "close_settings"]);
+    expect(tapOf((await saved(page))[0], "Map")).toEqual({ kind: "keys", keys: ["h"] });
+  });
+}
+
+test("closing asks from another section too", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  await goTo(page, "Panel");
+  await expect(search(page)).toHaveCount(0);
+  await emitCloseAsked(page, { kind: "quit" });
+  await expect(question(page)).toBeVisible();
+  await answer(page, "Discard").click();
+  await expect.poll(() => argsOf(page, "close_settings")).toEqual([{ then: { kind: "quit" } }]);
+});
+
+test("what could not be saved does not close the window", async ({ page }) => {
+  const refuse = { message: "The disk is full.", original: null };
+  await openButtons(page, { ...TWO, editor: { refuse } });
+  await changeMap(page);
+  await emitCloseAsked(page, { kind: "close" });
+  await answer(page, "Save").click();
+  await expect(foot(page)).toHaveText(refuse.message);
+  await expect(page.locator(".key-field__key")).toHaveText("H");
+  expect(await argsOf(page, "close_settings")).toEqual([]);
+});
+
+test("the_panel_changing_alone_keeps_the_draft", async ({ page }) => {
+  await openButtons(page, TWO);
+  await expect(otherLine(page)).toHaveCount(0);
+  await changeMap(page);
+  await emitTemplatePicked(page, "other.yaml");
+  await expect(otherLine(page)).toHaveText("You are changing `editor`. The panel shows `other`.");
+  await expect(templatePicker(page)).toHaveValue("other.yaml");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(keyOf(page, "Map")).toHaveText("H");
+  await expect(undoButton(page)).toBeEnabled();
+
+  // Back on the panel, there is nothing to say.
+  await emitTemplatePicked(page, "editor.yaml");
+  await expect(otherLine(page)).toHaveCount(0);
+  await expect(keyOf(page, "Map")).toHaveText("H");
+
+  await emitTemplatePicked(page, "other.yaml");
+  await expect(otherLine(page)).toBeVisible();
+  await save(page).click();
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  await expect(foot(page)).toHaveText("Saved `editor`. The panel shows it when its turn comes.");
+  await expect(otherLine(page)).toHaveCount(0);
+  await expect(undoButton(page)).toBeDisabled();
+  expect(await argsOf(page, "save_edit")).toMatchObject([{ key: "editor.yaml", asCopy: false }]);
+  expect(tapOf((await saved(page))[0], "Map")).toEqual({ kind: "keys", keys: ["h"] });
+});
+
+test("one saved while it is not on the panel says if it does not fit there", async ({ page }) => {
+  await openButtons(page, TWO);
+  await page.evaluate(() => {
+    type Internals = { invoke: (cmd: string, args: unknown) => Promise<object> };
+    const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
+    const { invoke } = internals;
+    internals.invoke = async (cmd, args) => {
+      const said = await invoke(cmd, args);
+      return cmd === "save_edit" ? { ...said, notShown: { message: "It needs 9 columns.", original: null } } : said;
+    };
+  });
+  await changeMap(page);
+  await emitTemplatePicked(page, "other.yaml");
+  await expect(otherLine(page)).toBeVisible();
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved `editor`. The panel cannot show it now: It needs 9 columns.");
+  await expect(onPanel(page, "Chart")).toBeVisible();
+});
+
+test("without changes the section follows the panel", async ({ page }) => {
+  await openButtons(page, TWO);
+  await emitTemplatePicked(page, "other.yaml");
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  await expect(onPanel(page, "Map")).toHaveCount(0);
+  await expect(otherLine(page)).toHaveCount(0);
+
+  // Also when the changes are dropped with another one there.
+  await emitTemplatePicked(page, "editor.yaml");
+  await changeMap(page);
+  await emitTemplatePicked(page, "other.yaml");
+  await expect(otherLine(page)).toBeVisible();
+  await discardButton(page).click();
+  await expect(onPanel(page, "Chart")).toBeVisible();
+  await expect(otherLine(page)).toHaveCount(0);
+});
+
+test("another_section_keeps_the_draft", async ({ page }) => {
+  await openButtons(page, TWO);
+  await changeMap(page);
+  // Another button asks nothing either.
+  await onPanel(page, "Build").click();
+  await expect(keyOf(page, "Build")).toHaveText("B");
+
+  for (const section of ["Panel", "Applications"]) {
+    await goTo(page, section);
+    await expect(search(page)).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await goTo(page, "Buttons");
+    await expect(row(page, "Map")).toHaveText(/^Map\s*H$/);
+    await expect(card(page, "Build")).toBeVisible();
+    await expect(undoButton(page)).toBeEnabled();
+  }
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).map((one) => tapOf(one, "Map"))).toEqual([{ kind: "keys", keys: ["h"] }]);
+});
+
+test("another_language_keeps_the_draft", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const buttons = template.buttons.map((button) => (button.id === "map" ? { ...button, labelLanguage: "en" } : button));
+  await openButtons(page, {
+    ...TWO,
+    language: { offered: TEN_LANGUAGES },
+    editor: { template: { ...template, buttons } },
+  });
+  await changeMap(page);
+  await emitLanguageChanged(page, "es");
+  const inSpanish = page.getByRole("button", { name: "Guardar", exact: true });
+  await expect(inSpanish).toBeEnabled();
+  await expect(foot(page)).toHaveText("Hay cambios sin guardar.");
+  await expect(page.locator(".editor-list__button").filter({ hasText: /^\s*Map/ })).toHaveText(/^Map\s*H$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await inSpanish.click();
+  await expect.poll(async () => (await saved(page)).length).toBe(1);
+  const [{ draft }] = await saved(page);
+  // The label is still the one of the language it was opened in.
+  expect(draft.buttons.find(({ label }) => label === "Map")).toMatchObject({
+    labelLanguage: "en",
+    tap: { kind: "keys", keys: ["h"] },
+  });
+});
+
+test("with the keyboard the focus is not lost when a button of the foot has nothing more to do", async ({ page }) => {
+  await openButtons(page);
+  await changeMap(page);
+  await save(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(save(page)).toBeDisabled();
+  await expect(undoButton(page), "saved, it can still be undone").toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(redoButton(page)).toBeFocused();
 });

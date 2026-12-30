@@ -1,31 +1,60 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
-import { isDirty, useEditorStore } from "../../store/editorStore";
+import { isElsewhere, nameOfTemplate, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
+import { calledAs } from "./EditorPanel";
 
 /**
- * The foot of the buttons: what there is to save and where it goes, or why it was not, and the button that
- * saves it. If the file is another one now, what to do with the draft is asked here.
+ * The foot of the buttons: what is undone and done again, what there is to save and where it goes, or why it
+ * cannot be, and the buttons that leave it or save it. If the file is another one now, what to do with the
+ * draft is asked here.
  */
 export function SaveBar() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, error, justSaved, changedOutside, saving, save, readAgain } = state;
-  if (editor === null) return null;
-  const dirty = isDirty(state);
+  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel } = state;
+  const foot = useRef<HTMLDivElement>(null);
+  /** The button of the foot that has the focus, or had it until it could not be pressed any more. */
+  const used = useRef<HTMLElement | null>(null);
+  // What was pressed may have nothing more to do: the focus goes to the next one that has, and is not lost.
+  useEffect(() => {
+    if (!(used.current instanceof HTMLButtonElement) || !used.current.disabled) return;
+    used.current = null;
+    foot.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  });
+  if (editor === null || template === null) return null;
   const { own, copyName, readOnly } = editor;
+  const faulty = template.buttons.find(({ id }) => id === problem?.button);
 
   const line = (): ReactNode => {
     if (error !== null) return <ReasonText reason={error} />;
     if (readOnly !== null) return <ReasonText reason={readOnly} />;
+    if (problem !== null) {
+      return (
+        <>
+          {faulty !== undefined && `${calledAs(faulty)}: `}
+          <ReasonText reason={problem} />
+        </>
+      );
+    }
     if (dirty) return own ? say.unsaved : say.goesToCopy(copyName ?? "");
     if (justSaved === null) return own ? say.allSaved : say.fromPlinth;
-    const { copy, notShown, still } = justSaved;
-    const kept = copy ? say.savedCopy(editor.label.replace(/\/$/, "")) : say.saved;
+    const { name, copy, away, notShown, still } = justSaved;
+    const kept = () => {
+      if (notShown !== null) {
+        return (
+          <>
+            {say.savedNotShown(name)} <ReasonText reason={notShown} />
+          </>
+        );
+      }
+      if (away) return say.savedAway(name);
+      return copy ? say.savedCopy(name) : say.saved;
+    };
     return (
       <>
-        {notShown === null ? kept : <ReasonText reason={notShown} />}
+        {kept()}
         {still !== null && (
           <>
             {" "}
@@ -36,27 +65,58 @@ export function SaveBar() {
       </>
     );
   };
-  const isAlert = error !== null || (justSaved !== null && (justSaved.still !== null || justSaved.notShown !== null));
+  const isAlert = error !== null || problem !== null || (justSaved?.still ?? null) !== null || (justSaved?.notShown ?? null) !== null;
+  const isAway = dirty && isElsewhere(state);
   return (
-    <div className="editor__foot">
-      <p className="editor__status" role={isAlert ? "alert" : "status"}>
-        {line()}
-      </p>
+    <div
+      ref={foot}
+      className="editor__foot"
+      onFocus={(event) => {
+        used.current = event.target as HTMLElement;
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget !== null) used.current = null;
+      }}
+    >
+      <button type="button" className="settings-window__button" disabled={!state.canUndo} onClick={state.undo}>
+        {say.undo}
+      </button>
+      <button type="button" className="settings-window__button" disabled={!state.canRedo} onClick={state.redo}>
+        {say.redo}
+      </button>
+      <div className="editor__lines">
+        {isAway && onPanel !== null && (
+          <p className="editor__other">{say.elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))}</p>
+        )}
+        <p className="editor__status" role={isAlert ? "alert" : "status"}>
+          {line()}
+        </p>
+      </div>
       {changedOutside && (
         <>
-          <button type="button" className="settings-window__button" onClick={() => void readAgain()}>
+          <button type="button" className="settings-window__button" onClick={() => void state.readAgain()}>
             {say.readAgain}
           </button>
-          <button type="button" className="settings-window__button" disabled={saving} onClick={() => void save(true)}>
+          <button
+            type="button"
+            className="settings-window__button"
+            disabled={saving}
+            onClick={() => void state.save(true)}
+          >
             {say.saveInCopy}
           </button>
         </>
       )}
+      {dirty && !changedOutside && (
+        <button type="button" className="settings-window__button" disabled={saving} onClick={state.discard}>
+          {say.discard}
+        </button>
+      )}
       <button
         type="button"
         className="settings-window__button editor__save"
-        disabled={!dirty || saving || readOnly !== null || changedOutside}
-        onClick={() => void save()}
+        disabled={!dirty || saving || problem !== null || readOnly !== null || changedOutside}
+        onClick={() => void state.save()}
       >
         {say.save}
       </button>

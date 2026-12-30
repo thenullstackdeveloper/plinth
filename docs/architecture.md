@@ -465,6 +465,8 @@ boundary and **only sends intent, never keys**.
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
+  While the page has changes that are not saved (`editor_unsaved`), closing its window, quitting and a pick in the
+  tray do nothing but ask (`asks_first`, `settings-close-asked`), and the page answers with `close_settings`.
   One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives
   it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
   (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.

@@ -352,6 +352,7 @@ pub fn run() {
             app.manage(Mutex::new(displays::PanelPlace::default()));
             app.manage(import::ImportState::default());
             app.manage(editor::OpenedTemplates::default());
+            app.manage(editor::Unsaved::default());
             app.manage(visibility::PanelVisibility::default());
             app.manage(window::SettingsWindowSize::default());
             let main = window::build_panel_window(app)?;
@@ -399,6 +400,20 @@ pub fn run() {
                     window.is_minimized().unwrap_or(false),
                 );
             }
+            if window.label() == window::SETTINGS_WINDOW_LABEL {
+                let app = window.app_handle();
+                match event {
+                    // Changes that are not saved: the page asks first.
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        if editor::asks_first(app, editor::AfterClose::Close) {
+                            api.prevent_close();
+                        }
+                    }
+                    // They went with it, however it was closed.
+                    tauri::WindowEvent::Destroyed => app.state::<editor::Unsaved>().set(false),
+                    _ => {}
+                }
+            }
             if window.label() == window::IMPORT_WINDOW_LABEL
                 && matches!(event, tauri::WindowEvent::Destroyed)
             {
@@ -430,6 +445,8 @@ pub fn run() {
             editor::open_editor,
             editor::check_edit,
             editor::save_edit,
+            editor::editor_unsaved,
+            editor::close_settings,
             applications::list_applications,
             applications::open_applications,
             applications::choose_application_file,

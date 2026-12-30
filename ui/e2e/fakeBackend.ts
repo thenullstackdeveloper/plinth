@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import type {
+  AfterClose,
   Application,
   Applications,
   ComponentDto,
@@ -315,7 +316,12 @@ export type HeldCommand =
  * load: `set_template` refuses it with that, and its original in English if it has one. Otherwise `shows` is what the panel gets with it; when
  * absent, the panel keeps its buttons.
  */
-export type FakeTemplate = TemplateChoice & { refuse?: string | Reason; shows?: FakeOptions };
+export type FakeTemplate = TemplateChoice & {
+  refuse?: string | Reason;
+  shows?: FakeOptions;
+  /** What the section of the buttons opens with it on the panel; without it, the default template under its key. */
+  editor?: Pick<FakeEditor, "template" | "own"> & { label?: string };
+};
 
 /** The templates of the two folders, the one on the panel, null for the embedded one, the application in use if that one is its own, and the one that waits. */
 export type FakeTemplates = {
@@ -606,7 +612,7 @@ function templateData(options: FakeOptions): TemplateData {
 }
 
 /** A template of the list as the page gets it: what it shows, with the defaults filled in. */
-type TemplateEntry = TemplateChoice & { refuse?: string | Reason; data?: TemplateData };
+type TemplateEntry = Omit<FakeTemplate, "shows"> & { data?: TemplateData };
 
 /** `templates` as the page gets them. */
 function templateEntries(templates: FakeTemplate[]): TemplateEntry[] {
@@ -627,6 +633,8 @@ export type FakeEditor = {
   refuse?: Reason;
   /** The file changed outside: `save_edit` says so until it is opened again, or saved in a copy. */
   changed?: boolean;
+  /** Why the panel cannot show what is saved while it shows another template. */
+  notShown?: Reason;
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
 };
@@ -759,7 +767,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
-  editorSays: Pick<FakeEditor, "problem" | "refuse" | "changed" | "still">;
+  editorSays: Pick<FakeEditor, "problem" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
   hold: HeldCommand[];
 };
@@ -800,6 +808,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       refuse: options.editor?.refuse,
       changed: options.editor?.changed,
       still: options.editor?.still,
+      notShown: options.editor?.notShown,
     },
     editorChangedSays: CHANGED,
     hold: options.hold ?? [],
@@ -856,8 +865,32 @@ export function fakeWindow(
   let displays = setup.displays;
   /** The templates in the folders now, the one on the panel and the one that waits. */
   let templates = setup.templates;
-  /** The template the section of the buttons opens, as it is saved. */
-  let editor = setup.editor;
+  /**
+   * What the section of the buttons opens for each template that has been on the panel, by its key, as it
+   * is saved: `options.editor` for the one there is at first.
+   */
+  const editors = new Map<string | null, Editor>();
+  let revisions = setup.editor.revision;
+  /** What the section opens now, for the template on the panel. */
+  const editorNow = (): Editor => {
+    const key = templates.active?.key ?? null;
+    const known = editors.get(key);
+    if (known !== undefined) return known;
+    const isFirst = editors.size === 0;
+    const { editor: its, label } = [...templates.builtin, ...templates.user].find((one) => one.key === key) ?? {};
+    const own = isFirst ? setup.editor.own : (its?.own ?? !(key ?? "builtin:").startsWith("builtin:"));
+    const opened: Editor = {
+      ...setup.editor,
+      key,
+      label: isFirst ? setup.editor.label : (its?.label ?? label ?? ""),
+      own,
+      copyName: own ? null : "editor 2",
+      template: (isFirst ? undefined : its?.template) ?? setup.editor.template,
+      revision: (revisions += 1),
+    };
+    editors.set(key, opened);
+    return opened;
+  };
   /** Whether its file is not as it was opened: once it has been said, opening it again reads it as it is. */
   let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed === true ? "yes" : "no";
   /** The applications with a template now, and what is open. */
@@ -1571,30 +1604,62 @@ export function fakeWindow(
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
-          return structuredClone(editor);
-        case "check_edit":
-          return setup.editorSays.problem ?? null;
+          return structuredClone(editorNow());
+        case "check_edit": {
+          if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
+          const { draft } = args as { draft: EditTemplate };
+          const nameless = draft.buttons.find(({ label }) => label.trim() === "");
+          if (nameless === undefined) return null;
+          return {
+            reason: "no-name",
+            message: "The button needs a name.",
+            original: null,
+            button: nameless.id,
+            gesture: null,
+            step: null,
+          } satisfies EditProblem;
+        }
         case "save_edit": {
           await whileHeld(cmd);
           if (setup.editorSays.refuse !== undefined) throw setup.editorSays.refuse;
-          const { draft, asCopy } = structuredClone(args) as { draft: EditTemplate; asCopy: boolean };
+          const { key: from, draft, asCopy } = structuredClone(args) as {
+            key: string | null;
+            draft: EditTemplate;
+            asCopy: boolean;
+          };
           if (editorChanged !== "no" && !asCopy) {
             editorChanged = "said";
             throw setup.editorChangedSays;
           }
           editorChanged = "no";
-          const copy = asCopy || !editor.own;
-          editor = {
-            ...editor,
+          const before = editors.get(from);
+          if (before === undefined) throw reason("nothing was opened");
+          const isCopy = asCopy || !before.own;
+          const isShown = (templates.active?.key ?? null) === from;
+          const after: Editor = {
+            ...before,
             template: draft,
-            revision: editor.revision + 1,
-            ...(copy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),
+            revision: (revisions += 1),
+            ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),
           };
-          if (copy) emit("settings-changed", null);
+          editors.set(after.key, after);
+          const { key, label, revision } = after;
+          if (isCopy) {
+            const copy = { key: key ?? "", label };
+            templates = { ...templates, user: [...templates.user, copy], ...(isShown && { active: copy }) };
+            emit("settings-changed", null);
+          }
           emit("panel-changed", null);
-          const { key, label, revision } = editor;
-          const still = copy ? (setup.editorSays.still ?? null) : null;
-          return { key: key ?? "", label, revision, notShown: null, still } satisfies Saved;
+          const still = isCopy ? (setup.editorSays.still ?? null) : null;
+          const notShown = isShown ? null : (setup.editorSays.notShown ?? null);
+          return { key: key ?? "", label, revision, notShown, still } satisfies Saved;
+        }
+        case "editor_unsaved":
+          return null;
+        case "close_settings": {
+          const { then } = args as { then: AfterClose };
+          if (then.kind === "template") pickTemplate(then.key);
+          return null;
         }
         case "import_summary":
           return setup.importSummary;
@@ -1689,6 +1754,8 @@ export function fakeWindow(
     placedByChange = placed;
     emit("settings-changed", null);
   };
+  /** What would lose the changes that are not saved, asked as Rust does. */
+  w.__plinthCloseAsked = (then: AfterClose) => emit("settings-close-asked", then);
   /** A template picked in the tray that did not load: the backend keeps its own. */
   w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
 }
@@ -1840,6 +1907,14 @@ export async function emitDisplaysChanged(
         }
       ).__plinthDisplaysChanged(next, at),
     [displays, placed] as const,
+  );
+}
+
+/** Fires `settings-close-asked`: closing the window, quitting or a pick in the tray, with changes that are not saved. */
+export async function emitCloseAsked(page: Page, then: AfterClose): Promise<void> {
+  await page.evaluate(
+    (then) => (window as unknown as { __plinthCloseAsked(then: AfterClose): void }).__plinthCloseAsked(then),
+    then,
   );
 }
 

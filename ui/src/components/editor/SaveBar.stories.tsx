@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { invoke } from "@tauri-apps/api/core";
 import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
@@ -10,11 +11,14 @@ type State = ReturnType<typeof useEditorStore.getState>;
 const { template } = DEFAULT_EDITOR;
 const CHANGED = { ...template, longPressMs: template.longPressMs + 1 };
 const OF_PLINTH = { ...DEFAULT_EDITOR, own: false, copyName: "v-rising" };
+const COPIED = { name: "v-rising", copy: true, away: false, notShown: null };
 const save = fn<State["save"]>();
 const readAgain = fn<State["readAgain"]>();
 
 /** The store with the template of the tests opened, and `state`. */
 function opened(state: Partial<State> = {}) {
+  // It says whether there is something to save.
+  mocked(invoke).mockResolvedValue(undefined);
   useEditorStore.setState({
     ...useEditorStore.getInitialState(),
     editor: DEFAULT_EDITOR,
@@ -49,7 +53,7 @@ export const NothingToSave: Story = {
 };
 
 export const WithChanges: Story = {
-  beforeEach: () => opened({ template: CHANGED }),
+  beforeEach: () => opened({ template: CHANGED, dirty: true }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(mocked(save).mock.calls).toEqual([[]]);
@@ -67,7 +71,7 @@ export const OfPlinth: Story = {
 
 export const GoesToACopy: Story = {
   name: "Goes to copy",
-  beforeEach: () => opened({ editor: OF_PLINTH, template: CHANGED }),
+  beforeEach: () => opened({ editor: OF_PLINTH, template: CHANGED, dirty: true }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent(
       "Saving makes `v-rising` in My templates, and the panel changes to it.",
@@ -81,7 +85,7 @@ export const SavedInACopy: Story = {
   beforeEach: () =>
     opened({
       editor: { ...DEFAULT_EDITOR, label: "v-rising/" },
-      justSaved: { copy: true, notShown: null, still: null },
+      justSaved: { ...COPIED, still: null },
     }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent("Saved in `v-rising`. The panel has it now.");
@@ -94,8 +98,7 @@ export const StillWithTheOriginal: Story = {
     opened({
       editor: { ...DEFAULT_EDITOR, label: "v-rising/" },
       justSaved: {
-        copy: true,
-        notShown: null,
+        ...COPIED,
         still: { applications: ["V Rising", "Notes"], reason: { message: "Access is denied.", original: null } },
       },
     }),
@@ -106,19 +109,49 @@ export const StillWithTheOriginal: Story = {
   },
 };
 
-export const WithoutTheirNames: Story = {
+const NO_NAME = {
+  reason: "no-name",
+  message: "The button needs a name.",
+  original: null,
+  button: "map",
+  gesture: null,
+  step: null,
+};
+
+export const WithAProblem: Story = {
+  beforeEach: () => opened({ template: CHANGED, dirty: true, problem: NO_NAME, canUndo: true }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Map: The button needs a name.");
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Discard" })).toBeEnabled();
+  },
+};
+
+const RAID = { key: "raid.yaml", label: "raid" };
+
+export const AnotherOnThePanel: Story = {
+  name: "Another on panel",
+  beforeEach: () => opened({ template: CHANGED, dirty: true, onPanel: RAID }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("You are changing `editor`. The panel shows `raid`.")).toBeVisible();
+  },
+};
+
+export const SavedForLater: Story = {
   beforeEach: () =>
     opened({
-      editor: { ...DEFAULT_EDITOR, label: "v-rising/" },
       justSaved: {
-        copy: true,
-        notShown: null,
-        still: { applications: [], reason: { message: "The list cannot be read.", original: null } },
+        name: "tall",
+        copy: false,
+        away: true,
+        still: null,
+        notShown: { message: "It needs 7 rows and there are 4.", original: null },
       },
     }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
-      "Saved in `v-rising`. The panel has it now. The list cannot be read.",
+      "Saved `tall`. The panel cannot show it now: It needs 7 rows and there are 4.",
     );
   },
 };
@@ -127,6 +160,7 @@ export const ChangedOutside: Story = {
   beforeEach: () =>
     opened({
       template: CHANGED,
+      dirty: true,
       changedOutside: true,
       error: { message: "The file of `raid` changed since you opened it, so nothing was saved.", original: null },
     }),
@@ -136,5 +170,21 @@ export const ChangedOutside: Story = {
     await expect(mocked(readAgain)).toHaveBeenCalledOnce();
     await userEvent.click(canvas.getByRole("button", { name: "Save mine in a copy" }));
     await expect(mocked(save).mock.calls).toEqual([[true]]);
+  },
+};
+
+export const WithoutTheirNames: Story = {
+  beforeEach: () =>
+    opened({
+      editor: { ...DEFAULT_EDITOR, label: "v-rising/" },
+      justSaved: {
+        ...COPIED,
+        still: { applications: [], reason: { message: "The list cannot be read.", original: null } },
+      },
+    }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "Saved in `v-rising`. The panel has it now. The list cannot be read.",
+    );
   },
 };

@@ -700,6 +700,26 @@ export function saveEdit(key: string | null, revision: number, draft: EditTempla
   return invoke<Saved>("save_edit", { key, revision, draft, asCopy });
 }
 
+/** Tells Rust whether there are changes that are not saved: with them, closing, quitting and another template ask first. */
+export function editorUnsaved(unsaved: boolean): Promise<void> {
+  return invoke<void>("editor_unsaved", { unsaved });
+}
+
+/** What would lose the changes that are not saved: the settings close, Plinth ends or another template goes on the panel. */
+export type AfterClose = { kind: "close" } | { kind: "quit" } | { kind: "template"; key: string };
+
+/** Sent by Rust when one of those was asked for and there are changes that are not saved. */
+export const CLOSE_ASKED_EVENT = "settings-close-asked";
+
+export function onSettingsCloseAsked(handler: (then: AfterClose) => void): Promise<() => void> {
+  return listen<AfterClose>(CLOSE_ASKED_EVENT, (event) => handler(event.payload));
+}
+
+/** Nothing is left to save, or it was let go: Rust does `then`. */
+export function closeSettings(then: AfterClose): Promise<void> {
+  return invoke<void>("close_settings", { then });
+}
+
 /** The variables of Plinth's `default` theme, which the settings and import windows are drawn with whatever the template. */
 export function defaultTheme(): Promise<ThemeVars> {
   return invoke<ThemeVars>("default_theme");

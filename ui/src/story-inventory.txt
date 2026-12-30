@@ -278,4 +278,10 @@ components/editor/SaveBar.stories.tsx#GoesToACopy
 components/editor/SaveBar.stories.tsx#SavedInACopy
 components/editor/SaveBar.stories.tsx#StillWithTheOriginal
 components/editor/SaveBar.stories.tsx#ChangedOutside
+components/editor/SaveBar.stories.tsx#WithAProblem
+components/editor/SaveBar.stories.tsx#AnotherOnThePanel
+components/editor/SaveBar.stories.tsx#SavedForLater
+components/editor/UnsavedDialog.stories.tsx#Asked
+components/editor/UnsavedDialog.stories.tsx#CannotBeSaved
+components/editor/UnsavedDialog.stories.tsx#EachAnswerCallsItsOwn
 components/editor/SaveBar.stories.tsx#WithoutTheirNames

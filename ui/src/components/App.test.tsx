@@ -553,14 +553,15 @@ test("renders the settings view on #settings, with the panel only as a picture",
   // None of its keys is a button of the window: only the entries of the menu.
   expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Buttons"]);
   expect(screen.queryByRole("alert")).toBeNull();
-  // It listens only to the language, and to what makes it read the settings, or the picture, again: its window may
+  // It listens only to the language, to what asks before losing changes, and to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(8));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(9));
   expect([...new Set(listenMock.mock.calls.map(([event]) => event))].sort()).toEqual([
     "language-changed",
     "panel-changed",
     "panel-readings",
     "settings-changed",
+    "settings-close-asked",
   ]);
 });
 
@@ -810,7 +811,7 @@ test("the settings window stops listening, to its focus too, on unmount", async 
   settingsBackend();
   const { unmount } = render(<App />);
   await templatePicker();
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(8));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(9));
   const lists = () => invokeMock.mock.calls.filter(([command]) => command === "list_templates").length;
   const before = lists();
   await act(async () => void window.dispatchEvent(new Event("focus")));

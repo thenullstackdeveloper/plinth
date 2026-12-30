@@ -13,6 +13,8 @@ export interface ButtonListProps {
   /** The page whose buttons are listed, by its `placeKey`, while nothing is looked for. */
   page: string;
   chosen: string | null;
+  /** The button with something wrong, by its id. */
+  faulty?: string | null;
   onChoose: (id: string) => void;
 }
 
@@ -20,7 +22,7 @@ export interface ButtonListProps {
  * The buttons of the page shown and of the sidebar, each with what it does, and a search that looks for a
  * name or a key in every page.
  */
-export function ButtonList({ template, images, page, chosen, onChoose }: ButtonListProps) {
+export function ButtonList({ template, images, page, chosen, faulty = null, onChoose }: ButtonListProps) {
   const { editor: say } = useTexts();
   const [looked, setLooked] = useState("");
   const wanted = looked.trim().toLowerCase();
@@ -54,6 +56,7 @@ export function ButtonList({ template, images, page, chosen, onChoose }: ButtonL
               type="button"
               className="editor-list__button"
               aria-pressed={button.id === chosen}
+              data-problem={button.id === faulty || undefined}
               data-absent={button.onPanel.kind !== "shown" || undefined}
               onClick={() => onChoose(button.id)}
             >

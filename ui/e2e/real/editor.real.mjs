@@ -9,7 +9,9 @@ import {
   chord,
   click,
   closeWindow,
+  isMinimized,
   kill,
+  minimize,
   notepadText,
   openCharmap,
   openNotepad,
@@ -219,6 +221,214 @@ test("the_copy_comes_back_with_its_application", async () => {
       await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("hh");
       expect(saved()).toEqual(applications("v-rising/"));
     });
+  } finally {
+    await plinth?.stop();
+    for (const pid of programs) await kill(pid);
+  }
+});
+
+const question = (settings, name = "panel") =>
+  settings.getByRole("dialog", { name: new RegExp(`^There are unsaved changes in \`${name}/?\`$`) });
+const answer = (settings, name) => question(settings).getByRole("button", { name, exact: true });
+
+/** Answers with `name`. The window may be gone before the click is answered: what comes after is what counts. */
+const leaveWith = (settings, name) => answer(settings, name).click().catch(() => {});
+
+/** Presses the close button of the window `hwnd`. `closeWindow` fails if it stays, which is for the test to say. */
+const pressClose = (hwnd) => closeWindow(hwnd).catch(() => {});
+
+/** The key of `Key`, changed and not saved. */
+async function changeKey(settings) {
+  await change(settings, "Key", H);
+  await expect(key(settings)).toHaveText("H", TAKEN);
+  await expect(save(settings)).toBeEnabled();
+}
+
+/** Whether Plinth has ended, and with what. */
+function endOf({ exited }) {
+  let ended = null;
+  exited.then((code) => (ended = { code }));
+  return () => ended;
+}
+
+test("the_close_button_asks_with_changes", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, child, settingsPage: settings } = plinth;
+  const ended = endOf(plinth);
+  const before = text(plinth);
+  const hwnd = await settingsWindow(child.pid);
+  await changeKey(settings);
+
+  await pressClose(hwnd);
+  await expect(question(settings)).toBeVisible(TAKEN);
+  await shot(settings, "editor-unsaved");
+  await answer(settings, "Stay here").click();
+  await expect(question(settings)).toHaveCount(0);
+  expect(await settingsWindow(child.pid), "the same window is there").toBe(hwnd);
+  await expect(key(settings)).toHaveText("H");
+
+  await pressClose(hwnd);
+  await expect(question(settings)).toBeVisible(TAKEN);
+  await leaveWith(settings, "Discard");
+  await expect.poll(() => settings.isClosed(), TAKEN).toBe(true);
+  expect(text(plinth), "nothing was saved").toBe(before);
+  // Only the window closes.
+  await expect(page.getByRole("button", { name: "Key", exact: true })).toBeVisible();
+  expect(ended()).toBeNull();
+});
+
+test("the close button saves when it is told to", async ({ editor }) => {
+  const plinth = await editor();
+  const { child, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  await changeKey(settings);
+  await pressClose(await settingsWindow(child.pid));
+  await expect(question(settings)).toBeVisible(TAKEN);
+  await leaveWith(settings, "Save");
+  await expect.poll(() => settings.isClosed(), TAKEN).toBe(true);
+  expect(text(plinth)).toBe(before.replace('keys: "m"', 'keys: "h"'));
+});
+
+test("the close button asks nothing once the change is undone", async ({ editor }) => {
+  const { child, settingsPage: settings } = await editor();
+  await changeKey(settings);
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(key(settings)).toHaveText("M");
+  await expect(save(settings)).toBeDisabled();
+  // It fails if the window stays.
+  await closeWindow(await settingsWindow(child.pid));
+  await expect.poll(() => settings.isClosed(), TAKEN).toBe(true);
+});
+
+test("quitting_asks_with_changes", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, child, settingsPage: settings } = plinth;
+  const ended = endOf(plinth);
+  const before = text(plinth);
+  const hwnd = await settingsWindow(child.pid);
+  await changeKey(settings);
+
+  await test.step("in the tray, with the window minimized", async () => {
+    await minimize(hwnd);
+    plinth.pickInTray("quit");
+    await expect.poll(() => isMinimized(hwnd), TAKEN).toBe(false);
+    await expect(question(settings)).toBeVisible(TAKEN);
+    await answer(settings, "Stay here").click();
+    await expect(question(settings)).toHaveCount(0);
+    expect(ended()).toBeNull();
+  });
+
+  await test.step("on the panel, after its own question", async () => {
+    await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
+    const asked = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
+    await expect(asked).toBeVisible();
+    await expect(question(settings), "the panel asks first").toHaveCount(0);
+    await asked.getByRole("button", { name: "Quit", exact: true }).click();
+    await expect(question(settings)).toBeVisible(TAKEN);
+    expect(ended()).toBeNull();
+    expect(text(plinth), "nothing is saved before it is asked for").toBe(before);
+  });
+
+  await leaveWith(settings, "Save");
+  await expect.poll(ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
+  expect(text(plinth)).toBe(before.replace('keys: "m"', 'keys: "h"'));
+});
+
+test("the_tray_asks_with_changes", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, child, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const hwnd = await settingsWindow(child.pid);
+  // Only `v-rising` has a Map, and only this one has a Key.
+  const onPanel = (name) => page.getByRole("button", { name, exact: true });
+  const inEditor = (name) => settings.locator(".editor-panel").getByRole("button", { name, exact: true });
+  const checked = async () => (await plinth.trayTemplates()).filter((one) => one.checked).map(({ name }) => name);
+  const pick = async () => {
+    plinth.pickInTray("template:builtin:v-rising/");
+    await expect(question(settings)).toBeVisible(TAKEN);
+  };
+  await changeKey(settings);
+
+  await test.step("staying, the panel keeps its template", async () => {
+    await minimize(hwnd);
+    await pick();
+    expect(await isMinimized(hwnd)).toBe(false);
+    await answer(settings, "Stay here").click();
+    await expect(question(settings)).toHaveCount(0);
+    await expect(onPanel("Key")).toBeVisible();
+    expect(await checked()).toEqual(["panel/"]);
+    await expect(key(settings)).toHaveText("H");
+  });
+
+  await test.step("discarding, it changes and nothing is saved", async () => {
+    await pick();
+    await leaveWith(settings, "Discard");
+    await expect(onPanel("Map")).toBeVisible(TAKEN);
+    await expect.poll(checked, TAKEN).toEqual(["v-rising/"]);
+    expect(text(plinth)).toBe(before);
+  });
+});
+
+test("a template picked in the tray goes on the panel once the changes are saved", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  await changeKey(settings);
+  plinth.pickInTray("template:builtin:v-rising/");
+  await expect(question(settings)).toBeVisible(TAKEN);
+  await leaveWith(settings, "Save");
+  await expect(page.getByRole("button", { name: "Map", exact: true })).toBeVisible(TAKEN);
+  expect(text(plinth)).toBe(before.replace('keys: "m"', 'keys: "h"'));
+});
+
+test("a draft stays while an application has its own template on the panel", async () => {
+  const applications = [{ program: "notepad.exe", name: "Notepad", template: "builtin:v-rising/" }];
+  const programs = [];
+  let plinth;
+  try {
+    plinth = await startPlinth({
+      template: MINE,
+      files: { "applications.json": JSON.stringify({ applications }) },
+      settings: true,
+    });
+    const { page, child, dir, settingsPage: settings } = plinth;
+    const onPanel = (name) => page.getByRole("button", { name, exact: true });
+    const inEditor = (name) => settings.locator(".editor-panel").getByRole("button", { name, exact: true });
+    const mine = () => readFileSync(join(dir, "templates", "mine", "template.yaml"), "utf8");
+    const before = mine();
+    const hwnd = await settingsWindow(child.pid);
+    await toFront(hwnd);
+    await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+    await settings.waitForSelector(".editor");
+    await change(settings, "Mine", H);
+    await expect(key(settings)).toHaveText("H", TAKEN);
+
+    programs.push((await openNotepad()).pid);
+    await expect(onPanel("Map")).toBeVisible(TAKEN);
+    await expect(settings.locator(".editor__other")).toHaveText(
+      /^You are changing `mine\/?`\. The panel shows `v-rising\/?`\.$/,
+      TAKEN,
+    );
+    await expect(question(settings, "mine"), "nobody chose it").toHaveCount(0);
+    await expect(key(settings)).toHaveText("H");
+
+    // The settings in front leave Notepad as the application in use.
+    await toFront(hwnd);
+    await save(settings).click();
+    await expect(settings.locator(".editor__status")).toHaveText(
+      /^Saved `mine\/?`\. The panel shows it when its turn comes\.$/,
+      TAKEN,
+    );
+    expect(mine()).toBe(before.replace('keys: "m"', 'keys: "h"'));
+    await expect(inEditor("Map"), "the section goes to the one on the panel").toBeVisible(TAKEN);
+    await expect(onPanel("Map"), "and the panel keeps it").toBeVisible();
+
+    // Its turn comes with another application, and what was saved is what it has.
+    programs.push((await openCharmap()).pid);
+    await expect(onPanel("Mine")).toBeVisible(TAKEN);
+    await expect(inEditor("Mine")).toBeVisible(TAKEN);
+    await inEditor("Mine").click();
+    await expect(key(settings)).toHaveText("H");
   } finally {
     await plinth?.stop();
     for (const pid of programs) await kill(pid);

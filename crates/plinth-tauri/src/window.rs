@@ -311,11 +311,13 @@ pub fn settings_window_spec() -> SettingsWindowSpec {
 /// above the panel. The UI shows the settings on `#settings`. Its frame is
 /// not known until it exists, so it is built hidden, cut to the work area if
 /// it does not fit ([`settings_size`]), and shown and focused then; if it is
-/// already open, it is shown and focused as it is.
+/// already open, it is shown and focused as it is, also if it was minimized.
 pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     manager: &M,
 ) -> tauri::Result<WebviewWindow<R>> {
     if let Some(window) = manager.get_webview_window(SETTINGS_WINDOW_LABEL) {
+        // Minimized, showing it or giving it the focus leaves it so.
+        window.unminimize()?;
         window.show()?;
         window.set_focus()?;
         return Ok(window);

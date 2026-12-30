@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  closeSettings,
   defaultTheme,
   languageSettings,
   listApplications,
   onLanguageChanged,
   onPanelChanged,
   onReadingsChanged,
+  onSettingsCloseAsked,
   onTemplateError,
   onTemplateQuestion,
   type Reason,
+  reasonOf,
   startupErrors,
   templateQuestion,
   type ThemeVars,
 } from "../adapters/panelApi";
+import { useEditorStore } from "../store/editorStore";
 import { usePanelStore } from "../store/panelStore";
 import { subscription } from "../subscription";
 import { languageOf, TextsProvider } from "../texts";
@@ -21,6 +25,7 @@ import { isUiLanguage, type UiLanguage } from "../texts/languages";
 import { themeStyle } from "../theme";
 import { ApplicationsView } from "./ApplicationsView";
 import { ButtonsView } from "./editor/ButtonsView";
+import { UnsavedQuestion } from "./editor/UnsavedDialog";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
@@ -120,6 +125,16 @@ export function SettingsApp() {
   useEffect(() => {
     listApplications().then(({ supported }) => setHasApplications(supported), () => {});
   }, []);
+  // What would lose the changes of the buttons asks first, whatever the section.
+  useEffect(
+    () =>
+      subscription(
+        onSettingsCloseAsked((then) => {
+          useEditorStore.getState().leave(() => void closeSettings(then).catch((e) => setError(reasonOf(e))));
+        }),
+      ),
+    [],
+  );
   const pick = (next: SettingsSection) => {
     setError(null);
     setSection(next);
@@ -135,6 +150,7 @@ export function SettingsApp() {
           {section === "applications" && <ApplicationsView onError={setError} />}
         </div>
       </div>
+      <UnsavedQuestion />
       {error !== null && (
         <p className="settings-window__foot" role="alert">
           <ReasonText reason={error} />

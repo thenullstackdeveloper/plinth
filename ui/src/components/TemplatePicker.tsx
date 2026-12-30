@@ -12,6 +12,7 @@ import {
   type TemplateChoice,
   type TemplateList,
 } from "../adapters/panelApi";
+import { useEditorStore } from "../store/editorStore";
 import { subscription } from "../subscription";
 import { type Texts, useTexts } from "../texts";
 
@@ -147,7 +148,11 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
           value={picked ?? (listed ? active.key : "")}
           aria-busy={picked !== null}
           disabled={list.locked}
-          onChange={(event) => void pick(event.target.value)}
+          onChange={(event) => {
+            const key = event.target.value;
+            // The changes of the buttons would be lost with the template.
+            useEditorStore.getState().leave(() => void pick(key));
+          }}
         >
           {/* A select whose value is not in it would show another one as chosen. */}
           {!listed && (

@@ -1789,9 +1789,45 @@ main:has(> .panel) {
   background-color: var(--plinth-color-surface-raised);
 }
 
-.editor__status {
+.editor__lines {
   flex: 1;
   min-width: 0;
+}
+
+.editor__other {
+  margin: 0;
+}
+
+.editor__problem {
+  margin: 0;
+  color: var(--plinth-color-tone-warning-icon);
+}
+
+.editor-list__button[data-problem] {
+  box-shadow: inset 3px 0 0 var(--plinth-color-tone-warning-icon);
+}
+
+.unsaved-dialog {
+  max-width: 440px;
+  padding: 20px 24px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 10px;
+  background-color: var(--plinth-color-surface-raised);
+  color: inherit;
+}
+
+.unsaved-dialog::backdrop {
+  background-color: rgb(0 0 0 / 55%);
+}
+
+.unsaved-dialog__title {
+  margin: 0 0 16px;
+  font-size: var(--settings-title);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.editor__status {
   margin: 0;
   overflow-wrap: anywhere;
 }

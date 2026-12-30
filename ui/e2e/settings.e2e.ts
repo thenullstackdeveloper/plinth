@@ -753,6 +753,7 @@ async function openListening(page: Page, options: FakeOptions): Promise<void> {
       ...Array(3).fill("panel-changed"),
       "panel-readings",
       ...Array(3).fill("settings-changed"),
+      "settings-close-asked",
     ]);
 }
 

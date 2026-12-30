@@ -6,11 +6,13 @@ import {
   type EditFolder,
   type EditPlace,
   type Editor,
+  type EditProblem,
   type EditTemplate,
   type NotSaved,
   type Reason,
   reasonOf,
   type Saved,
+  type TemplateChoice,
 } from "../adapters/panelApi";
 
 /** A place as a text, to compare it. */
@@ -64,6 +66,18 @@ export function inOrder(template: EditTemplate): EditButton[] {
 
 const same = (a: EditTemplate, b: EditTemplate) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+/** How long after the last change the draft is checked. */
+const CHECK_MS = 150;
+
+/** A draft, and what was shown of it. */
+type Moment = { template: EditTemplate; chosen: string | null; page: string };
+
+/** A change: what there was before it and after it, each with the button it was made on. */
+type Step = { before: Moment; after: Moment };
+
+/** What was saved a moment ago: `away`, when the panel shows another template, and `copy`, in one of its own. */
+type JustSaved = Pick<Saved, "notShown" | "still"> & { name: string; copy: boolean; away: boolean };
+
 type EditorState = {
   /** What was opened: everything but the draft. */
   editor: Editor | null;
@@ -75,8 +89,18 @@ type EditorState = {
   chosen: string | null;
   /** The page shown, by its `placeKey`. */
   page: string;
-  /** What was saved a moment ago, while nothing else has been done: `copy`, in a template of its own. */
-  justSaved: (Pick<Saved, "notShown" | "still"> & { copy: boolean }) | null;
+  /** Whether the draft has something to save. */
+  dirty: boolean;
+  /** What is wrong with the draft, as Rust said last. */
+  problem: EditProblem | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** The template on the panel now. */
+  onPanel: TemplateChoice | null;
+  /** Whether what to do with the changes is being asked. */
+  asking: boolean;
+  /** What was saved a moment ago, while nothing else has been done. */
+  justSaved: JustSaved | null;
   /** Whether it was not saved because its file is another one now: it is read again or saved in a copy. */
   changedOutside: boolean;
   saving: boolean;
@@ -90,57 +114,145 @@ type EditorState = {
   /** Chooses a button, and shows its page. */
   choose(id: string): void;
   showPage(key: string): void;
-  /** Changes the draft: `fn` gives the new one. */
-  change(fn: (template: EditTemplate) => EditTemplate): void;
-  /** Saves the draft; with `asCopy`, in a template of its own. */
+  /**
+   * Changes the draft: `fn` gives the new one. Two changes in a row with the same `join`, as the letters of
+   * a name, are undone at once.
+   */
+  change(fn: (template: EditTemplate) => EditTemplate, options?: { join?: string }): void;
+  /** Goes back to before the last change, with what was chosen then. */
+  undo(): void;
+  redo(): void;
+  /** Leaves the draft as it is saved, which can be undone too. */
+  discard(): void;
+  /** Saves the draft; with `asCopy`, in a template of its own. Nothing is saved with a problem. */
   save(asCopy?: boolean): Promise<void>;
   /** Drops the draft and opens the template as its file is now. */
   readAgain(): Promise<void>;
+  /** Does `then`, which would lose the changes: with any, what to do with them is asked first. */
+  leave(then: () => void): void;
+  /** The answer to what `leave` asked. */
+  answer(what: "save" | "discard" | "stay"): Promise<void>;
 };
 
-/** Whether the draft has something to save. */
-export const isDirty = ({ template, saved }: Pick<EditorState, "template" | "saved">): boolean =>
-  template !== null && saved !== null && !same(template, saved);
+/** What the draft is without a template, and right after opening one. */
+const UNTOUCHED = { dirty: false, problem: null, canUndo: false, canRedo: false, changedOutside: false, error: null };
 
 export const useEditorStore = create<EditorState>()((set, get) => {
   /** The last time it was opened: an older answer that comes later is not shown. */
   let opening = 0;
+  let past: Step[] = [];
+  let next: Step[] = [];
+  /** The `join` of the last change, while nothing else has been done. */
+  let joining: string | undefined;
+  /** The last draft whose check was asked for: the answer to an older one says nothing of this. */
+  let checking = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** What waits for the answer of the user. */
+  let after: (() => void) | null = null;
+  /** Whether what is opened next is what was just saved here, whose changes can still be undone. */
+  let isMine = false;
+
+  const forget = () => {
+    past = [];
+    next = [];
+    joining = undefined;
+    stopChecking();
+  };
+  const stopChecking = () => {
+    checking += 1;
+    clearTimeout(timer);
+  };
+
+  /** Asks Rust what is wrong with the draft, a moment after the last change. */
+  const checkSoon = () => {
+    stopChecking();
+    const turn = checking;
+    timer = setTimeout(async () => {
+      const { editor, template } = get();
+      if (editor === null || template === null) return;
+      try {
+        const problem = await panelApi.checkEdit(editor.key, editor.revision, template);
+        if (turn === checking) set({ problem });
+      } catch {
+        // Saving checks it again, and says why.
+      }
+    }, CHECK_MS);
+  };
+
+  /** Shows `moment` as the draft. */
+  const show = (moment: Moment) => {
+    const { saved, changedOutside, error } = get();
+    const dirty = saved !== null && !same(moment.template, saved);
+    set({
+      ...moment,
+      dirty,
+      canUndo: past.length > 0,
+      canRedo: next.length > 0,
+      justSaved: null,
+      // A file that is another one now is still so, whatever is changed: it is answered.
+      ...(changedOutside ? { error } : { error: null }),
+      ...(!dirty && { problem: null }),
+    });
+    if (dirty) return checkSoon();
+    stopChecking();
+    // Without changes, what is shown is the template on the panel.
+    if (isElsewhere(get())) void get().open();
+  };
+  const now = (): Moment | null => {
+    const { template, chosen, page } = get();
+    return template === null ? null : { template, chosen, page };
+  };
+  const readPanel = async () => {
+    try {
+      const { active } = await panelApi.listTemplates();
+      set({ onPanel: active });
+    } catch {
+      // Without an answer nothing is said of it.
+    }
+  };
+
   return {
     editor: null,
     saved: null,
     template: null,
     chosen: null,
     page: "",
+    onPanel: null,
+    asking: false,
     justSaved: null,
-    changedOutside: false,
     saving: false,
-    error: null,
+    ...UNTOUCHED,
 
     async open() {
       const turn = ++opening;
-      const isLate = () => turn !== opening || isDirty(get()) || get().saving;
+      void readPanel();
+      const isLate = () => turn !== opening || get().dirty || get().saving;
       if (isLate()) return;
       try {
         const editor = await panelApi.openEditor();
         // It was changed while it was being read.
         if (isLate()) return;
         const { template } = editor;
-        set(({ chosen, page, justSaved, editor: before }) => {
-          const isSame = before !== null && before.key === editor.key;
-          const pages = pageTabs(template);
-          const kept = isSame && pages.some(({ key }) => key === page) ? page : (pages[0]?.key ?? "");
-          const stays = isSame && template.buttons.some(({ id }) => id === chosen);
-          const first = inOrder(template).find(({ place }) => placeKey(place) === kept);
-          return {
-            editor,
-            saved: template,
-            template,
-            page: kept,
-            chosen: stays ? chosen : (first?.id ?? null),
-            justSaved: isSame ? justSaved : null,
-            changedOutside: false,
-            error: null,
-          };
+        const { chosen, page, justSaved, editor: before, saved } = get();
+        const isSame = before !== null && before.key === editor.key;
+        const isAsItWas = isSame && saved !== null && same(saved, template);
+        // What was done can still be undone, if it is what it was done to.
+        if (!isAsItWas && !(isSame && isMine)) forget();
+        isMine = false;
+        const pages = pageTabs(template);
+        const kept = isSame && pages.some(({ key }) => key === page) ? page : (pages[0]?.key ?? "");
+        const stays = isSame && template.buttons.some(({ id }) => id === chosen);
+        const first = inOrder(template).find(({ place }) => placeKey(place) === kept);
+        set({
+          ...UNTOUCHED,
+          editor,
+          saved: template,
+          template,
+          page: kept,
+          chosen: stays ? chosen : (first?.id ?? null),
+          canUndo: past.length > 0,
+          canRedo: next.length > 0,
+          justSaved: isSame || justSaved?.away === true ? justSaved : null,
         });
       } catch (e) {
         if (turn === opening) set({ error: reasonOf(e) });
@@ -150,6 +262,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     choose(id) {
       const button = get().template?.buttons.find((one) => one.id === id);
       if (button === undefined) return;
+      joining = undefined;
       set({ chosen: id, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
     },
 
@@ -157,44 +270,138 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       set({ page: key });
     },
 
-    change(fn) {
-      const { template } = get();
-      if (template === null) return;
-      // A file that is another one now is still so: it is answered, whatever is changed.
-      set(({ error, changedOutside }) => ({
-        template: fn(template),
-        justSaved: null,
-        error: changedOutside ? error : null,
-      }));
+    change(fn, { join } = {}) {
+      const before = now();
+      if (before === null) return;
+      const template = fn(before.template);
+      if (same(template, before.template)) return;
+      const after = { ...before, template };
+      const last = past.at(-1);
+      if (join !== undefined && join === joining && last !== undefined) last.after = after;
+      else past.push({ before, after });
+      next = [];
+      joining = join;
+      show(after);
+    },
+
+    undo() {
+      const step = past.pop();
+      if (step === undefined) return;
+      next.push(step);
+      joining = undefined;
+      show(step.before);
+    },
+
+    redo() {
+      const step = next.pop();
+      if (step === undefined) return;
+      past.push(step);
+      joining = undefined;
+      show(step.after);
+    },
+
+    discard() {
+      const { saved } = get();
+      if (saved === null) return;
+      get().change(() => saved);
+      joining = undefined;
+      const { template, chosen, page } = get();
+      if (template === null || template.buttons.some(({ id }) => id === chosen)) return;
+      const first = inOrder(template).find(({ place }) => placeKey(place) === page);
+      set({ chosen: first?.id ?? null });
     },
 
     async readAgain() {
       const { saved } = get();
-      set({ template: saved });
+      try {
+        // A file that cannot be read now loses nothing: what was changed can still go to a copy.
+        await panelApi.openEditor();
+      } catch (e) {
+        return set({ error: reasonOf(e) });
+      }
+      forget();
+      set({ ...UNTOUCHED, template: saved });
       await get().open();
     },
 
     async save(asCopy = false) {
-      const { editor, template, saving } = get();
-      if (editor === null || template === null || saving) return;
+      const { editor, template, saving, problem } = get();
+      if (editor === null || template === null || saving || problem !== null) return;
+      joining = undefined;
       // What was being read is what there was before.
       opening += 1;
       set({ saving: true, error: null, changedOutside: false });
       try {
-        const { key, label, revision, ...rest } = await panelApi.saveEdit(editor.key, editor.revision, template, asCopy);
+        const { key, label, revision, notShown, still } = await panelApi.saveEdit(
+          editor.key,
+          editor.revision,
+          template,
+          asCopy,
+        );
+        const { onPanel, template: draft } = get();
+        const copy = key !== editor.key;
         set({
           editor: { ...editor, key, label, revision, own: true, copyName: null },
           saved: template,
-          justSaved: { ...rest, copy: key !== editor.key },
+          dirty: draft !== null && !same(draft, template),
+          justSaved: {
+            name: nameOfTemplate(label),
+            copy,
+            notShown,
+            still,
+            away: isElsewhere({ editor, onPanel }),
+          },
         });
       } catch (e) {
         set({ error: reasonOf(e), changedOutside: (e as Partial<NotSaved>)?.changed === true });
       } finally {
         set({ saving: false });
       }
+      if (get().error !== null) return;
+      // Without changes, what is shown is the template on the panel.
+      isMine = true;
+      await get().open();
+    },
+
+    leave(then) {
+      if (!get().dirty) return then();
+      after = then;
+      set({ asking: true });
+    },
+
+    async answer(what) {
+      const then = after;
+      if (what === "save") {
+        await get().save();
+        // It says why at the foot, and the question goes: there is something to mend.
+        if (get().dirty) {
+          after = null;
+          set({ asking: false });
+          return;
+        }
+      } else if (what === "discard") {
+        get().discard();
+      }
+      after = null;
+      set({ asking: false });
+      if (what !== "stay") then?.();
     },
   };
 });
+
+// Closing, quitting and another template ask first while there is something to save.
+useEditorStore.subscribe(({ dirty }, before) => {
+  if (dirty !== before.dirty) void panelApi.editorUnsaved(dirty).catch(() => {});
+});
+
+/** Whether the panel shows another template than the one that is changed. */
+export const isElsewhere = ({ editor, onPanel }: Pick<EditorState, "editor" | "onPanel">): boolean =>
+  editor !== null && onPanel !== null && onPanel.key !== editor.key;
+
+/** The name of a template as people call it, without the mark of a folder. */
+export function nameOfTemplate(label: string): string {
+  return label.replace(/\/$/, "");
+}
 
 /** `template` with `fn` done to the button `id`. */
 export function changeButton(

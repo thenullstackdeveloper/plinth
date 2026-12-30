@@ -223,6 +223,16 @@ or moves the panel.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 
+**Nothing is lost by mistake.** Every change is undone and done again, with the buttons at the foot or with
+`Ctrl+Z` and `Ctrl+Y`, also once it is saved; inside a field those keys are the field's. **Discard** leaves the
+template as it is saved, and can be undone too. If something is wrong it is said at once, at the foot and by
+its button, and it cannot be saved until it is mended.
+
+Another template, closing the window and quitting Plinth ask first if there are changes: **Save**,
+**Discard** or **Stay here**. If the panel changes by itself, because you go to a game or a display is
+disconnected, you go on with yours: a line says which one you are changing and which one is on the panel.
+Saving writes it, and the panel shows it when its turn comes. Without changes, you see the one on the panel.
+
 **A template that comes with Plinth is not written.** What you change goes to a copy in **My templates**: the
 foot of the window says its name before you save. The copy takes its place: it is the one you chose, also the
 next time you open Plinth, and every application that used the other uses the copy. If the list of

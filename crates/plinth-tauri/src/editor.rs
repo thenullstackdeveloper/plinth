@@ -2,6 +2,7 @@
 //! keeps the draft; here the template is opened, the draft judged, by loading
 //! what would be written, and written once it is saved.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::{
@@ -19,7 +20,7 @@ use plinth_infra::template_edit::{edited, open, Revision};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::commands::{AppPanel, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
 use crate::data_uri;
@@ -27,7 +28,12 @@ use crate::displays::in_turn;
 use crate::panel::{Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{parse_template_key, Refusal, TemplateFolders, TemplateSource};
-use crate::tray::{rebuild_templates_menu, template_label};
+use crate::tray::{choose_template, open_settings_window, rebuild_templates_menu, template_label};
+use crate::window::SETTINGS_WINDOW_LABEL;
+
+/// Sent to the settings when something would lose what is not saved, with what
+/// comes after ([`AfterClose`]): the page asks first.
+pub const CLOSE_ASKED_EVENT: &str = "settings-close-asked";
 
 /// The side of a key where the most of them fit.
 const SMALLEST_KEY: u16 = 64;
@@ -526,6 +532,70 @@ impl OpenedTemplates {
             .map(|(_, opened)| Arc::clone(opened))
             .ok_or(EditError::Changed)
     }
+}
+
+/// What would lose the changes that are not saved, and is done once the user
+/// has said what to do with them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AfterClose {
+    /// The settings close.
+    Close,
+    /// Plinth ends.
+    Quit,
+    /// Another template goes on the panel.
+    Template { key: String },
+}
+
+/// Whether the page has changes that are not saved.
+#[derive(Debug, Default)]
+pub struct Unsaved(AtomicBool);
+
+impl Unsaved {
+    pub fn set(&self, unsaved: bool) {
+        self.0.store(unsaved, Ordering::Release);
+    }
+
+    /// Whether what would lose them has to be asked first.
+    pub fn holds(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+/// Asks what to do with the changes that are not saved before `then`, with the
+/// settings in front. Returns whether there are any: with none, nothing is
+/// asked, and whoever calls goes on.
+pub(crate) fn asks_first<R: Runtime>(app: &AppHandle<R>, then: AfterClose) -> bool {
+    if !app.state::<Unsaved>().holds() {
+        return false;
+    }
+    open_settings_window(app);
+    if let Err(e) = app.emit(CLOSE_ASKED_EVENT, &then) {
+        eprintln!("plinth: could not ask about the unsaved changes: {e}");
+    }
+    true
+}
+
+/// The page says whether it has changes that are not saved.
+#[tauri::command]
+pub fn editor_unsaved(unsaved: bool, state: State<'_, Unsaved>) {
+    state.set(unsaved);
+}
+
+/// Nothing is left to save, or it was let go: does `then`.
+#[tauri::command]
+pub async fn close_settings(then: AfterClose, app: AppHandle) -> Result<(), String> {
+    app.state::<Unsaved>().set(false);
+    match then {
+        AfterClose::Close => {
+            if let Some(window) = app.get_webview_window(SETTINGS_WINDOW_LABEL) {
+                window.close().map_err(|e| e.to_string())?;
+            }
+        }
+        AfterClose::Quit => app.exit(0),
+        AfterClose::Template { key } => choose_template(&app, &key),
+    }
+    Ok(())
 }
 
 /// `package` as a template, images included.

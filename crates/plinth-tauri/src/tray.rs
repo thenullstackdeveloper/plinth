@@ -26,6 +26,7 @@ use crate::applications::{pick_in_turn, pick_on, reload_apart};
 use crate::commands::{
     AppPanel, Outputs, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
 };
+use crate::editor::{asks_first, AfterClose};
 use crate::import::start_import;
 use crate::panel::{Panel, StartupError};
 use crate::say::{language_now, log_line, Label, UiLanguage};
@@ -365,7 +366,9 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
 /// Does what the item `id` of the tray's menu says.
 pub(crate) fn on_picked<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if id == TRAY_QUIT_ID {
-        app.exit(0);
+        if !asks_first(app, AfterClose::Quit) {
+            app.exit(0);
+        }
     } else if id == TRAY_IMPORT_ID {
         start_import(app);
     } else if id == TRAY_RELOAD_ID {
@@ -375,7 +378,15 @@ pub(crate) fn on_picked<R: Runtime>(app: &AppHandle<R>, id: &str) {
     } else if id == TRAY_SETTINGS_ID {
         open_settings_window(app);
     } else if let Some(key) = template_name_from_menu_id(id) {
-        choose_template(app, key);
+        let then = AfterClose::Template {
+            key: key.to_string(),
+        };
+        if asks_first(app, then) {
+            // The click moved the mark by itself, and nothing has changed yet.
+            put_menu_again(app);
+        } else {
+            choose_template(app, key);
+        }
     }
 }
 
@@ -624,7 +635,7 @@ where
 /// Picks the template `key` for the panel, as [`pick_on`] does, and tells the
 /// panel why if it does not load. On a thread of its own: the main one, where
 /// the click comes, must not wait for its turn.
-fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
+pub(crate) fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
     let (app, key) = (app.clone(), key.to_string());
     std::thread::spawn(move || {
         let picked = pick_in_turn(&app, |folders, follow, panel| {

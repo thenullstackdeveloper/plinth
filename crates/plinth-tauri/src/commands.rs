@@ -31,6 +31,7 @@ use crate::applications::{
     app_on_panel, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now, Picked,
 };
 use crate::displays::{in_turn, place_panel_at, placed, platform_display_names, PanelPlace};
+use crate::editor::{asks_first, AfterClose};
 use crate::import::{
     accept_import, cancel_and_close, save_import_report, summary_of, ImportDoneDto, ImportState,
     ImportSummaryDto,
@@ -334,7 +335,7 @@ pub async fn press(
     let Some(answer) = answer else {
         return Ok(None);
     };
-    if answer.quit {
+    if answer.quit && !asks_first(&app, AfterClose::Quit) {
         app.exit(0);
     }
     if answer.settings_changed {
