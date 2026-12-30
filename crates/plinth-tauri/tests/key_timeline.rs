@@ -15,10 +15,11 @@
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout, Motion};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use plinth_application::plan::send_plan;
 use plinth_application::testing::{
@@ -43,12 +44,13 @@ const KEY_SIZE: KeySize = KeySize::Medium;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
-const TEMPLATES: [(&str, &str, &str); 16] = [
+const TEMPLATES: [(&str, &str, &str); 17] = [
     ("bundled", "bundled-templates", "desktop/"),
     ("bundled", "bundled-templates", "features.yaml"),
     ("bundled", "bundled-templates", "v-rising/"),
     ("fixtures", "tests/fixtures/templates", "folders.yaml"),
     ("fixtures", "tests/fixtures/templates", "keys.yaml"),
+    ("reference", "tests/reference", "desktop-simple.yaml"),
     ("reference", "tests/reference", "full/"),
     ("reference", "tests/reference", "minimal.yaml"),
     ("reference", "tests/reference", "niebla/"),
@@ -402,6 +404,13 @@ fn record() -> Value {
     json!({ "templates": entries })
 }
 
+/// [`record`], done once for the tests that look at it. None but the one that compares it reads the
+/// file: with `PLINTH_UPDATE_FIXTURES=1` that one is writing it meanwhile.
+fn recorded() -> &'static Value {
+    static RECORDED: OnceLock<Value> = OnceLock::new();
+    RECORDED.get_or_init(record)
+}
+
 /// The first button whose recording differs from the file's, or the part of the file outside
 /// them.
 fn first_difference(recorded: &Value, on_file: &Value) -> String {
@@ -453,9 +462,48 @@ fn fixture() -> PathBuf {
 #[test]
 fn every_bundled_key_keeps_its_timeline() {
     let update = std::env::var_os(UPDATE_VAR).is_some();
-    if let Err(message) = check_or_update(&fixture(), &record(), update) {
+    if let Err(message) = check_or_update(&fixture(), recorded(), update) {
         panic!("{message}");
     }
+}
+
+/// Each button of `desktop/` sends what it sent before its drawing, as `desktop-simple.yaml` keeps
+/// it, and only two things are new: the tap of `cpu` and the long press of `open_browser`.
+#[test]
+fn the_desktop_sends_what_it_sent_before() {
+    let sent = |template: &str| -> BTreeMap<String, Value> {
+        let mut sent = BTreeMap::new();
+        for entry in recorded()["templates"].as_array().unwrap() {
+            if entry["template"] != template {
+                continue;
+            }
+            let mut entry = entry.clone();
+            entry.as_object_mut().unwrap().remove("template");
+            let press = ["page", "component", "gesture", "press", "language"]
+                .map(|key| entry[key].to_string())
+                .join(" ");
+            let twice = sent.insert(press.clone(), entry);
+            assert_eq!(twice, None, "{template}: {press} is there twice");
+        }
+        assert!(!sent.is_empty(), "{template} is not recorded");
+        sent
+    };
+    let before = sent("reference/desktop-simple.yaml");
+    let mut now = sent("bundled/desktop/");
+    let new: Vec<(Value, Value)> = now
+        .iter()
+        .filter(|(what, _)| !before.contains_key(*what))
+        .map(|(_, entry)| (entry["component"].clone(), entry["gesture"].clone()))
+        .collect();
+    now.retain(|what, _| before.contains_key(what));
+    assert_eq!(now, before);
+    assert_eq!(
+        new,
+        [
+            (json!("cpu"), Value::Null),
+            (json!("open_browser"), json!("long_press")),
+        ]
+    );
 }
 
 /// A template added to one of these folders is recorded too.

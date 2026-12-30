@@ -1322,7 +1322,7 @@ const saying = (buttons: ComponentDto[], texts: Record<string, Faces>, face: num
 function* pagesIn(template: BundledInLanguages, tag: string) {
   const { sidebar, language, pages } = template.texts[tag];
   for (const [key, { folder, name, buttons }] of Object.entries(pages)) {
-    const { components } = template.pages[key];
+    const { components, rows, cols } = template.pages[key];
     const faces = Math.max(...Object.values(buttons).map((all) => all.length));
     for (let face = 0; face < faces; face++) {
       const page = saying(components, buttons, face);
@@ -1343,7 +1343,9 @@ function* pagesIn(template: BundledInLanguages, tag: string) {
               ...shared,
               pages: [[app("open_it", "Open it", "open_folder", 0, 0)]],
               opens: { open_it: deck },
-              folders: [{ id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name] }],
+              folders: [
+                { id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name], grids: [{ rows, cols }] },
+              ],
             };
       yield { key, face, folder, lines: page.map(({ label, sublabel }) => `${label ?? ""}${sublabel ?? ""}`), options };
     }

@@ -210,6 +210,8 @@ main:has(> .panel) {
   font-size: var(--plinth-font-label-size);
   font-weight: var(--plinth-font-label-weight);
   line-height: var(--plinth-font-label-line-height);
+  /* A <button> centres its text by itself; a key that only shows a reading is a <div>, which does not. */
+  text-align: center;
   /* A tap is a press at once, never the start of a double-tap zoom. */
   touch-action: manipulation;
   transition:

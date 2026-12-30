@@ -1,6 +1,7 @@
-# The built-in `desktop/` template without its icons: the panel opens it
-# only when no template of the folders loads, and a template of a single file
-# cannot bring images. Keep its buttons the same as desktop/template.yaml.
+# The buttons of the built-in `desktop/` template in two rows of five, with no
+# images or icons and the colours of Plinth: the panel opens it only when no
+# template of the folders loads, and a template of a single file cannot bring
+# images of its own. Keep its buttons the same as desktop/template.yaml.
 schema_version: "1"
 metadata:
   game: "Windows"
@@ -72,9 +73,9 @@ folders:
           - { id: reopen_tab, position: { row: 0, col: 2 }, keys: "ctrl+shift+t", label: { en: "Reopen tab", es: "Reabrir pestaña", pt-BR: "Reabrir guia", fr: "Rouvrir l’onglet", de: "Tab wieder öffnen", pl: "Przywróć kartę",
               ru: "Вернуть вкладку", zh-Hans: "恢复标签页", ja: "タブを復元", ko: "닫은 탭 열기" } }
           - { id: previous_tab, position: { row: 0, col: 3 }, keys: "ctrl+shift+tab", label: { en: "Previous tab", es: "Pestaña anterior", pt-BR: "Guia anterior", fr: "Onglet précédent", de: "Vorheriger Tab", pl: "Poprzednia karta",
-              ru: "Предыдущая вкладка", zh-Hans: "上一个标签页", ja: "前のタブ", ko: "이전 탭" } }
+              ru: "Пред. вкладка", zh-Hans: "上一个标签页", ja: "前のタブ", ko: "이전 탭" } }
           - { id: next_tab, position: { row: 0, col: 4 }, keys: "ctrl+tab", label: { en: "Next tab", es: "Pestaña siguiente", pt-BR: "Próxima guia", fr: "Onglet suivant", de: "Nächster Tab", pl: "Następna karta",
-              ru: "Следующая вкладка", zh-Hans: "下一个标签页", ja: "次のタブ", ko: "다음 탭" } }
+              ru: "След. вкладка", zh-Hans: "下一个标签页", ja: "次のタブ", ko: "다음 탭" } }
           - { id: reload, position: { row: 1, col: 0 }, keys: "f5", label: { en: "Reload", es: "Recargar", pt-BR: "Recarregar", fr: "Recharger", de: "Neu laden", pl: "Załaduj ponownie",
               ru: "Обновить", zh-Hans: "重新加载", ja: "再読み込み", ko: "새로 고침" } }
           - { id: full_screen, position: { row: 1, col: 1 }, keys: "f11", label: { en: "Full screen", es: "Pantalla completa", pt-BR: "Tela cheia", fr: "Plein écran", de: "Vollbild", pl: "Pełny ekran",
@@ -107,10 +108,10 @@ folders:
               ru: "Выделить всё", zh-Hans: "全选", ja: "すべて選択", ko: "모두 선택" } }
           - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: { en: "Find", es: "Buscar", pt-BR: "Localizar", fr: "Rechercher", de: "Suchen", pl: "Znajdź",
               ru: "Найти", zh-Hans: "查找", ja: "検索", ko: "찾기" } }
-          - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: { en: "Task Manager", es: "Administrador de tareas", pt-BR: "Gerenciador de tarefas", fr: "Gestionnaire des tâches", de: "Task-Manager", pl: "Menedżer zadań",
+          - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: { en: "Task Manager", es: "Admin. de tareas", pt-BR: "Gerenciador de tarefas", fr: "Gestionnaire des tâches", de: "Task-Manager", pl: "Menedżer zadań",
               ru: "Диспетчер задач", zh-Hans: "任务管理器", ja: "タスク マネージャー", ko: "작업 관리자" } }
           - { id: show_desktop, position: { row: 1, col: 3 }, keys: "win+d", label: { en: "Show desktop", es: "Mostrar escritorio", pt-BR: "Ver área de trabalho", fr: "Afficher le bureau", de: "Desktop anzeigen", pl: "Pokaż pulpit",
-              ru: "Показать рабочий стол", zh-Hans: "显示桌面", ja: "デスクトップを表示", ko: "바탕 화면 보기" } }
+              ru: "Рабочий стол", zh-Hans: "显示桌面", ja: "デスクトップを表示", ko: "바탕 화면 보기" } }
           - { id: screenshot, position: { row: 1, col: 4 }, keys: "win+shift+s", label: { en: "Screenshot", es: "Recorte", pt-BR: "Captura de tela", fr: "Capture d’écran", de: "Screenshot", pl: "Wycinek ekranu",
               ru: "Снимок экрана", zh-Hans: "截图", ja: "画面切り取り", ko: "화면 캡처" } }
   - id: media

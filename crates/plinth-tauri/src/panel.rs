@@ -6066,28 +6066,32 @@ sidebar:
         assert_eq!(button_of(&panel, "clock")["label"], "13:05");
     }
 
+    /// `cpu` has colours of its own at rest, not the theme's, and others above 80. It used to be only
+    /// a reading, with nothing to press: a tap opens the Task Manager now, in both.
     #[test]
     fn the_cpu_turns_red_above_eighty() {
-        let readings = Arc::new(plinth_application::testing::FakeReadings::new());
-        let mut panel = on_home(&readings);
-        let background = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
-            button_of(panel, id)["style"]["--plinth-color-button-background-rest"].clone()
+        let task_manager = {
+            let mut panel = in_desktop_folder("windows");
+            press_here(&mut panel, "task_manager").unwrap();
+            panel.input().recorded()
         };
-        let red = serde_json::json!("#7a1f1f");
-
-        readings.set_cpu_load(Ok(Some(90)));
-        assert!(panel.read_due(Instant::now()));
-        assert_eq!(panel.render().view.key, "root/home");
-        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 90%");
-        assert_eq!(background(&panel, "cpu"), red);
-        // The face is the button's: still nothing to press.
-        assert_eq!(button_of(&panel, "cpu")["actionKind"], "none");
-
-        let mut panel = on_home(&readings);
-        readings.set_cpu_load(Ok(Some(10)));
-        assert!(panel.read_due(Instant::now()));
-        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 10%");
-        assert_eq!(background(&panel, "cpu"), serde_json::Value::Null);
+        assert!(!task_manager.is_empty());
+        let red = serde_json::json!("#5e1409");
+        for (load, is_red) in [(10, false), (80, false), (81, true), (90, true)] {
+            let readings = Arc::new(plinth_application::testing::FakeReadings::new());
+            readings.set_cpu_load(Ok(Some(load)));
+            let mut panel = on_home(&readings);
+            assert!(panel.read_due(Instant::now()));
+            assert_eq!(panel.render().view.key, "root/home");
+            let cpu = button_of(&panel, "cpu");
+            assert_eq!(cpu["label"], format!("CPU {load}%"));
+            let background = &cpu["style"]["--plinth-color-button-background-rest"];
+            assert!(background.is_string(), "{load}: {background}");
+            assert_eq!(*background == red, is_red, "{load}: {background}");
+            assert_eq!(cpu["actionKind"], "keys", "{load}");
+            press_here(&mut panel, "cpu").unwrap();
+            assert_eq!(panel.input().recorded(), task_manager, "{load}");
+        }
     }
 
     #[test]

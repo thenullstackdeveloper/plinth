@@ -158,6 +158,8 @@ export type FakeFolder = {
   pages: ComponentDto[][];
   pageIds: string[];
   pageNames?: (string | null)[];
+  /** The rows and columns of each page, by index, when its `grid` has more than its buttons reach. */
+  grids?: { rows: number; cols: number }[];
 };
 
 /** A saved choice of display: `set_display_settings`'s arguments. */
@@ -596,9 +598,9 @@ function templateData(options: FakeOptions): TemplateData {
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
-    folders: (options.folders ?? []).map((folder) => ({
+    folders: (options.folders ?? []).map(({ grids, ...folder }) => ({
       ...folder,
-      pages: folder.pages.map((components) => withGrid(components)),
+      pages: folder.pages.map((components, i) => ({ ...withGrid(components), ...grids?.[i] })),
     })),
     opens: options.opens ?? {},
     swipeWhenLocked: options.swipeWhenLocked ?? false,

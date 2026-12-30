@@ -9,6 +9,7 @@ import {
   type FakeOptions,
   game,
   installFakeBackend,
+  readout,
   spanning,
 } from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
@@ -43,6 +44,48 @@ const svgUri = (markup: string) => `data:image/svg+xml;base64,${btoa(markup)}`;
 const SQUARE_SVG = svgUri(
   '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#c0392b"/></svg>',
 );
+
+/** How far the middle of each line of text of a key is from the middle of the key, by the text. */
+const offCentre = (page: Page): Promise<Record<string, number>> =>
+  page.locator(".page-slide .plinth-button").evaluateAll((keys) =>
+    Object.fromEntries(
+      keys.flatMap((key) => {
+        const face = key.getBoundingClientRect();
+        return [...key.querySelectorAll(".plinth-button__label, .plinth-button__sublabel")].map((line) => {
+          const letters = document.createRange();
+          letters.selectNodeContents(line);
+          const { left, right } = letters.getBoundingClientRect();
+          return [line.textContent ?? "", Math.abs((left + right) / 2 - (face.left + face.right) / 2)];
+        });
+      }),
+    ),
+  );
+
+for (const layout of ["fill", "fixed"] as const) {
+  test(`a key that only shows a reading has it in the middle, as a button has its name, with ${layout} keys`, async ({
+    page,
+  }) => {
+    const over = { imageId: "t1i0" };
+    await installFakeBackend(page, {
+      pages: [
+        [
+          { ...game("button", "Map", 0, 0), ...over },
+          { ...readout("clock", "9:05", 0, 1), ...over },
+          { ...spanning(readout("memory", "RAM", 0, 2), 1, 2), ...over, sublabel: "41 %" },
+          readout("plain", "12 %", 0, 4),
+        ],
+      ],
+      images: { t1i0: SQUARE_SVG },
+      saved: { monitor: null, fullScreen: false, layout, keySize: "large" },
+    });
+    await page.goto("/");
+    await expect(page.locator(".page-surface")).toHaveAttribute("data-mode", layout);
+    await expect(page.getByRole("img", { name: "9:05" })).toBeVisible();
+    const off = await offCentre(page);
+    expect(Object.keys(off)).toEqual(["Map", "9:05", "RAM", "41 %", "12 %"]);
+    for (const [text, by] of Object.entries(off)) expect(by, text).toBeLessThanOrEqual(1);
+  });
+}
 
 test("a button image fills the button and keeps its name", async ({ page }) => {
   const png = await drawnPng(page, 8);

@@ -23,24 +23,27 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet, a template for everyday
-use with an icon of [Lucide](https://lucide.dev) on each key, named as `lucide:<name>` (see
-[Icons Plinth brings](#icons-plinth-brings)). It opens on
+use, drawn as the cabin of a loading station at night: a picture behind the panel, one on each key,
+and an icon of [Lucide](https://lucide.dev) on those of its folders and the volume, named as
+`lucide:<name>` (see [Icons Plinth brings](#icons-plinth-brings)). It opens on
 one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
-and the memory above 85 % (see [`show`](#show)), `Volume down` and `Volume up`, and a key for
+and the memory above 85 % (see [`show`](#show)), where a tap on the CPU opens the Task Manager,
+`Volume down` and `Volume up`, told by their icon alone, and a key for
 each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
 `games`, of launchers (see [Launchers](#launchers)); `browser`, Microsoft Edge shortcuts, whose
 `full_screen` key is a key of two states: it sends F11 and says `Exit full screen` while full
 screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
-next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
+next, stop and mute). The large key opens `browser`, and held, the browser itself (see
+[`long_press`](#long_press)). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
 `Mouse`, under the lock, keeps the mouse off the panel or lets it in
 (`app.toggle_mouse_guard`).
-It is a good example of a template with named icons and folders. `v-rising/`,
+It is a good example of a template with pictures, named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
 game-icons.net and Lucide named the same way (`game:lorc/castle`), stays in **Built-in**, and so
 does `features.yaml`, a page for each thing a button can do (see
-[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
-copy built into the program, so the panel always starts.
+[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons in
+two rows of five, without pictures or icons, a copy built into the program, so the panel always starts.
 
 The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
 `Reload templates` in the same menu to read both folders again; the panel keeps the template it
@@ -79,8 +82,11 @@ says:
 
 - **`desktop/`** is for everyday use: what is looked at and pressed most on its page `home`, and
   the rest one tap away in its folders. It only gains a key that is worth having every day. Its
-  icons are Lucide's, by name (`icon: "lucide:globe"`): the folder holds only its
-  `template.yaml`.
+  icons are Lucide's, by name (`icon: "lucide:globe"`), and its pictures are in its folder
+  `images`, drawn by `ui/scripts/night-shift/`. It fits a panel of 640×272 or more; how it was
+  before, which fits one of 496×248, is
+  [`desktop-simple.yaml`](https://github.com/thenullstackdeveloper/plinth/blob/main/crates/plinth-tauri/tests/reference/desktop-simple.yaml),
+  which is not installed.
 - **`features.yaml`** shows and tries every function of the format, one page each, without
   image files: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
   with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
@@ -1837,6 +1843,8 @@ The reference templates are in
 fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
+- `desktop-simple.yaml`, the built-in `desktop/` as it was before its pictures: two rows of five keys
+  with an icon each;
 - `full/`, a folder template that uses every field of the format: a button image (an animated
   GIF), a WebP icon, a JPEG one and an SVG one, `hide_label`, a default and a page background,
   a `theme` with a `base` and tokens over it, a `style`, a `tone` on a button and on a face,

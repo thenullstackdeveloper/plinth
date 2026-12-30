@@ -26,10 +26,12 @@ keys are the same in all of them. Yours can do it too: write `label: { en: "Jump
 
 ### `desktop/`
 
-For everyday use, each key with an icon.
+For everyday use, drawn as the cabin of a loading station at night, with a picture on each key.
 
 Its only page, `home`, shows the time, the CPU load, which turns red above 80 %, and the memory in use,
-red above 85 % (see [`show`](templates.md#show)). It has `Volume down`, `Volume up` and a key for each of five folders. A folder stays
+red above 85 % (see [`show`](templates.md#show)). A tap on the CPU opens the Task Manager. It has
+`Volume down` and `Volume up`, which show only their icon, and a key for each of five folders. The large
+one, `Browser`, also opens your browser if you hold it. A folder stays
 open after a key until `Back`, the first button of the sidebar, leaves it.
 
 | Folder | What it has |
@@ -51,7 +53,12 @@ open after a key until `Back`, the first button of the sidebar, leaves it.
 
 The icons are from [Lucide](https://lucide.dev), each named in the template
 (`icon: "lucide:globe"`): see [Icons Plinth brings](templates.md#icons-plinth-brings). It fits the
-900×300 window with every key size.
+900×300 window, with the smallest keys if they are fixed, and any screen of 640×272 or more, after
+Windows' scale.
+
+Before, it was two rows of five keys with an icon and no pictures, and it fitted a screen of 496×248. That
+one is [`desktop-simple.yaml`](https://github.com/thenullstackdeveloper/plinth/blob/main/crates/plinth-tauri/tests/reference/desktop-simple.yaml):
+to use it, download it to [your folder of templates](#your-own-templates).
 
 ### `features`
 
