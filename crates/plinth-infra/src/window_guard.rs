@@ -2006,6 +2006,14 @@ mod win {
                 guard.look();
             }
 
+            // With one display it is still on the panel once it is maximized, and
+            // it is shown each of its three times: until the last one ends, it
+            // would be maximized again after it is restored.
+            let shown = || {
+                let mut showing = guard.watch.showing.iter();
+                showing.all(|(_, thread)| thread.is_finished())
+            };
+            assert!(attend(Duration::from_secs(5), shown), "it is being shown");
             assert!(is_maximized(window.id()), "it is still maximized");
             assert_eq!(in_front(), window.id(), "and still in front");
             // SAFETY: as above.
