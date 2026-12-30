@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -143,10 +144,10 @@ impl InputSender for FakeInputSender {
     }
 }
 
-/// An `InputSender` whose `n`th `emit` fails, counting from 1, and every
-/// other one goes through. It records only the batches it sent.
+/// An `InputSender` whose `n`th `emit` fails, counting from 1, and maybe
+/// every one after it. The others go through, and it records only those.
 pub struct FailingInputSender {
-    fail_at: usize,
+    fails: RangeInclusive<usize>,
     calls: Cell<usize>,
     batches: RefCell<Vec<Vec<KeyEvent>>>,
 }
@@ -155,8 +156,18 @@ impl FailingInputSender {
     /// A sender whose `n`th call to `emit` fails, with `InputError::System("emit n
     /// failed")`.
     pub fn failing_at(n: usize) -> Self {
+        Self::failing(n..=n)
+    }
+
+    /// As [`failing_at`](Self::failing_at), but every call after the `n`th
+    /// fails too, each with its own number.
+    pub fn failing_from(n: usize) -> Self {
+        Self::failing(n..=usize::MAX)
+    }
+
+    fn failing(fails: RangeInclusive<usize>) -> Self {
         Self {
-            fail_at: n,
+            fails,
             calls: Cell::new(0),
             batches: RefCell::new(Vec::new()),
         }
@@ -172,7 +183,7 @@ impl InputSender for FailingInputSender {
     fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
         let call = self.calls.get() + 1;
         self.calls.set(call);
-        if call == self.fail_at {
+        if self.fails.contains(&call) {
             return Err(InputError::System(format!("emit {call} failed")));
         }
         self.batches.borrow_mut().push(events.to_vec());

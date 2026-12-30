@@ -884,6 +884,58 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_release_does_not_hide_the_first_error() {
+        let plan = compiled(
+            &sequence(vec![held_step(chord(&[SHIFT], M), ms(800))]),
+            &on_page(0),
+        )
+        .unwrap();
+        // The third batch, M up, fails, and so does the release after it.
+        let input = FailingInputSender::failing_from(3);
+        let mut state = on_page(0);
+        let result = run_plan(&plan, &mut state, &template(), &input, &FakeClock::new());
+        assert!(
+            matches!(&result, Err(AppError::Input(e)) if e.to_string() == "emit 3 failed"),
+            "{result:?}"
+        );
+        assert_eq!(input.batches(), vec![vec![down(SHIFT)], vec![down(M)]]);
+
+        let input = FailingInputSender::failing_from(3);
+        let result = send_plan(&plan, &input, &FakeClock::new());
+        assert!(
+            matches!(&result, Err(e) if e.to_string() == "emit 3 failed"),
+            "{result:?}"
+        );
+        assert_eq!(input.batches(), vec![vec![down(SHIFT)], vec![down(M)]]);
+    }
+
+    #[test]
+    fn a_failure_does_not_release_a_key_that_went_up() {
+        let plan = compiled(
+            &sequence(vec![held_step(chord(&[SHIFT], M), ms(800))]),
+            &on_page(0),
+        )
+        .unwrap();
+        // The fourth batch, shift up, fails: M went up in the third, so only shift goes up.
+        let input = FailingInputSender::failing_at(4);
+        let mut state = on_page(0);
+        let result = run_plan(&plan, &mut state, &template(), &input, &FakeClock::new());
+        assert!(
+            matches!(&result, Err(AppError::Input(e)) if e.to_string() == "emit 4 failed"),
+            "{result:?}"
+        );
+        assert_eq!(
+            input.batches(),
+            vec![
+                vec![down(SHIFT)],
+                vec![down(M)],
+                vec![up(M)],
+                vec![up(SHIFT)]
+            ]
+        );
+    }
+
+    #[test]
     fn send_plan_sends_each_batch_at_its_time() {
         let plan = Plan {
             ops: vec![
@@ -1025,6 +1077,22 @@ mod tests {
             "{result:?}"
         );
         assert_eq!(entries, vec![]);
+    }
+
+    #[test]
+    fn panel_steps_are_tried_in_order_on_one_state() {
+        let previous_page = || Step::App(AppAction::Navigate(NavIntent::PrevPage));
+        // From the last page there is no next one until the first step goes back.
+        let back_and_forth = sequence(vec![previous_page(), Step::App(next_page())]);
+        let result = compiled(&back_and_forth, &on_page(1));
+        assert!(result.is_ok(), "{result:?}");
+        // Each next page is fine from the first page, but not one after the other.
+        let twice = sequence(vec![Step::App(next_page()), Step::App(next_page())]);
+        let result = compiled(&twice, &on_page(0));
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::Edge))),
+            "{result:?}"
+        );
     }
 
     #[test]
