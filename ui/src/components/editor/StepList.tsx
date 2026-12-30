@@ -48,14 +48,19 @@ export function StepList({ template, steps, inLoop, disabled, faulty = null, onC
     over: (_, y) => {
       const box = list.current;
       if (box === null) return null;
-      const { top, bottom } = box.getBoundingClientRect();
-      if (y < top + EDGE) box.scrollTop -= SCROLLED;
-      else if (y > bottom - EDGE) box.scrollTop += SCROLLED;
       const middles = [...box.children].slice(0, steps.length).map((row) => {
         const { top, height } = row.getBoundingClientRect();
         return top + height / 2;
       });
       return middles.filter((middle) => middle < y).length;
+    },
+    scroll: (_, y) => {
+      const box = list.current;
+      if (box === null) return false;
+      const { top, bottom } = box.getBoundingClientRect();
+      const before = box.scrollTop;
+      box.scrollTop += y < top + EDGE ? -SCROLLED : y > bottom - EDGE ? SCROLLED : 0;
+      return box.scrollTop !== before;
     },
     drop: (id, before) => {
       const from = Number(id);

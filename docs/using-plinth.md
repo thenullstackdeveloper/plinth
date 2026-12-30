@@ -250,6 +250,9 @@ or moves the panel.
   yours; another kind of action changes them in every language, and it says so first.
 - Under the small page, **Rows** and **Columns**, up to those that fit your panel with small keys. The last one
   goes only if it is empty. If the page no longer fits the window of 900×300 it says so, and it can be saved.
+- **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
+  page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
+  fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 

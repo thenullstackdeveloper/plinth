@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
+import type { WhyNotThere } from "../../buttonPlaces";
 import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
@@ -26,8 +27,8 @@ export interface ButtonCardProps {
   problem?: (Reason & Partial<Pick<EditProblem, "gesture" | "step">>) | null;
   /** The button as it is after a change; `join` says that it goes on with the change before. */
   onChange: (button: EditButton, join?: string) => void;
-  /** Why it was not taken away. */
-  refused?: Reason | null;
+  /** Why it was not taken away or moved. */
+  refused?: Reason | { why: WhyNotThere } | null;
   onRemove: () => void;
 }
 
@@ -125,7 +126,7 @@ export function ButtonCard({
       )}
       {refused !== null && (
         <p className="editor__problem" role="alert">
-          <ReasonText reason={refused} />
+          {"why" in refused ? say[refused.why] : <ReasonText reason={refused} />}
         </p>
       )}
     </section>

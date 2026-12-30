@@ -32,8 +32,8 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["swipe.ts", "prevPage", "a move, as Rust names it"],
 ];
 
-/** Files with nothing anybody reads: the setup of the tests, and why a gesture does not take something, by its text. */
-const NOTHING_FOR_PEOPLE = ["test-setup.ts", "editorRules.ts"];
+/** Files with nothing anybody reads: the setup of the tests, and why a gesture does not take something or a button does not go somewhere, by its text. */
+const NOTHING_FOR_PEOPLE = ["test-setup.ts", "editorRules.ts", "buttonPlaces.ts"];
 
 /** Whether `text`, of `file`, is what the browser calls a key, or the start of it. */
 const isKeyCode = (file: string, text: string): boolean =>

@@ -27,3 +27,92 @@ export function usedSize(template: EditTemplate, page: EditPage): { rows: number
     cols: Math.max(1, ...buttons.map(({ col, colSpan }) => col + colSpan)),
   };
 }
+
+/** Why a button does not go somewhere; the texts say each one. */
+export type WhyNotThere =
+  /** From the sidebar to a page, or back. */
+  | "sidebarApart"
+  /** More than one button where it would go. */
+  | "severalUnder"
+  /** Part of it would be out of the page, or of what the sidebar can have. */
+  | "noRoom"
+  /** The other one does not fit where this one was. */
+  | "noSwap";
+
+export type Spot = { place: EditPlace; row: number; col: number };
+
+const overlap = (a: EditButton, b: EditButton) =>
+  a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan && a.col < b.col + b.colSpan && b.col < a.col + a.colSpan;
+
+/**
+ * `template` with the button `id` with its first cell at `to`: moved to a gap, or in the place of the one there,
+ * which goes to its own. No page and no button changes its size.
+ */
+export function moved(
+  template: EditTemplate,
+  id: string,
+  to: Spot,
+  maxSidebar: number,
+): { template: EditTemplate } | { why: WhyNotThere } {
+  const button = template.buttons.find((one) => one.id === id);
+  if (button === undefined) return { template };
+  if ((button.place.kind === "sidebar") !== (to.place.kind === "sidebar")) return { why: "sidebarApart" };
+
+  const there: EditButton = { ...button, ...to };
+  const under = buttonsOn(template, to.place).filter((one) => one.id !== id && overlap(one, there));
+  if (under.length > 1) return { why: "severalUnder" };
+  const other = under.at(0);
+  const { place, row, col } = button;
+  const now = other === undefined ? [there] : [{ ...there, row: other.row, col: other.col }, { ...other, place, row, col }];
+
+  const isInside = (one: EditButton) => {
+    if (one.row < 0 || one.col < 0) return false;
+    if (one.place.kind === "sidebar") return one.row < maxSidebar;
+    const page = template.pages.find((page) => placeKey(page.place) === placeKey(one.place));
+    return page !== undefined && one.row + one.rowSpan <= page.rows && one.col + one.colSpan <= page.cols;
+  };
+  if (!isInside(now[0])) return { why: "noRoom" };
+  const buttons = template.buttons.map((one) => now.find(({ id }) => id === one.id) ?? one);
+  const isFree = (one: EditButton) =>
+    !buttons.some((each) => each.id !== one.id && placeKey(each.place) === placeKey(one.place) && overlap(each, one));
+  if (!now.every((one) => isInside(one) && isFree(one))) return { why: "noSwap" };
+  return { template: { ...template, buttons } };
+}
+
+/**
+ * `moved`, a cell further: `rows` or `cols`, which are -1, 0 or 1. A wide button that meets another one in its way
+ * goes past it, which takes the cells it leaves. Null when it would leave the page.
+ */
+export function nudged(
+  template: EditTemplate,
+  button: EditButton,
+  { rows, cols }: { rows: number; cols: number },
+  maxSidebar: number,
+): ReturnType<typeof moved> | null {
+  if (button.place.kind === "sidebar" && cols !== 0) return null;
+  const to = { place: button.place, row: button.row + rows, col: button.col + cols };
+  const isBare = moved({ ...template, buttons: [button] }, button.id, to, maxSidebar);
+  if ("why" in isBare) return null;
+  const other = buttonsOn(template, button.place).find((one) => one.id !== button.id && overlap(one, { ...button, ...to }));
+  const isBeside =
+    other !== undefined &&
+    (cols === 0
+      ? other.col === button.col && other.colSpan === button.colSpan
+      : other.row === button.row && other.rowSpan === button.rowSpan);
+  if (!isBeside) return moved(template, button.id, to, maxSidebar);
+  // The two of them take the same cells as before, the other way round.
+  const before = rows + cols > 0;
+  const [first, second] = before ? [other, button] : [button, other];
+  const start = before ? button : other;
+  const placed = [
+    { ...first, row: start.row, col: start.col },
+    {
+      ...second,
+      row: start.row + (rows === 0 ? 0 : first.rowSpan),
+      col: start.col + (cols === 0 ? 0 : first.colSpan),
+    },
+  ];
+  return {
+    template: { ...template, buttons: template.buttons.map((one) => placed.find(({ id }) => id === one.id) ?? one) },
+  };
+}

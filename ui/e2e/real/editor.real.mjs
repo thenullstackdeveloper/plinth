@@ -595,9 +595,6 @@ test("a_macro_made_in_the_editor_types_in_notepad", async ({ editor }) => {
   }
 });
 
-// For the end of ui/e2e/real/editor.real.mjs: `test`, `save`, `key`, `text`, `shot`, `TAKEN`, `X` and what it
-// imports are the ones there.
-
 test("a_new_button_works", async ({ editor }) => {
   const plinth = await editor();
   const { page, settingsPage: settings } = plinth;

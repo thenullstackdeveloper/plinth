@@ -1,4 +1,3 @@
-// It goes in ui/src/store/, next to editorStore.test.ts.
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -263,8 +262,8 @@ test("a button that is not finished does not hide why another one cannot go", as
   expect(store().template, "nothing changes, not even those that are not finished").toEqual(before);
   expect(store().refused).toMatchObject({ message: NO_WAY_IN.message });
 
-  // Those that are finished are sent as they are.
-  const sent = checked().at(-1)?.draft;
+  // Those that are finished are sent as they are. After it, whether the draft was already so is asked.
+  const [sent] = checked().slice(-2).map(({ draft }) => draft);
   const isOld = ({ id }: EditButton) => !id.startsWith("button_");
   expect(sent?.buttons.filter(isOld)).toEqual(EDITOR.template.buttons.filter(({ id }) => id !== "open_raid"));
 
@@ -273,6 +272,34 @@ test("a button that is not finished does not hide why another one cannot go", as
   expect(ids()).not.toContain("build");
   expect(buttonOf("button_1")).toMatchObject({ label: "", tap: null });
   expect(buttonOf("button_2")).toMatchObject({ label: "Fishing", tap: null });
+});
+
+test("a button goes though a folder was already cut off by another one", async () => {
+  check = (sent) => (buttonOf("open_raid", sent)?.tap?.kind === "app" ? null : NO_WAY_IN);
+  useEditorStore.getState().change((before) => changeButton(before, "open_raid", (one) => ({ ...one, tap: { kind: "keys", keys: ["r"] } })));
+  await store().remove("build");
+  expect(ids()).not.toContain("build");
+  expect(store().refused).toBeNull();
+  await pass(CHECK_MS);
+  expect(store().problem, "it is still wrong, and cannot be saved").toEqual(NO_WAY_IN);
+});
+
+test("a macro that cannot be does not hide why another button cannot go", async () => {
+  const goes = { kind: "app" as const, action: "app.next_page" };
+  // As Rust does: a macro is read before the folders are looked at.
+  check = (sent) => {
+    const tap = buttonOf("map", sent)?.tap;
+    if (tap?.kind === "steps" && tap.steps.at(-1)?.kind === "wait") return problem("template", "It ends in a wait.", "map");
+    return buttonOf("open_raid", sent) === undefined ? NO_WAY_IN : null;
+  };
+  const steps = [{ kind: "keys" as const, keys: ["m"], holdMs: null }, goes, { kind: "wait" as const, ms: 200 }];
+  store().change((before) => changeButton(before, "map", (one) => ({ ...one, tap: { kind: "steps", steps } })));
+  await store().remove("open_raid");
+  expect(ids()).toContain("open_raid");
+  expect(store().refused).toMatchObject({ message: NO_WAY_IN.message });
+  // Where it goes is asked too: it may be the only way.
+  expect(buttonOf("map", checked()[0].draft)?.tap).toEqual({ kind: "steps", steps: [goes] });
+  expect(buttonOf("map")?.tap, "the draft keeps it whole").toEqual({ kind: "steps", steps });
 });
 
 test("what is changed while a removal is asked about is not lost", async () => {
@@ -324,4 +351,25 @@ test("the size of a page changes alone, and is one step", () => {
 test("the size there is already is no change", () => {
   store().resize(MENUS, 2, 3);
   expect(store()).toMatchObject({ dirty: false, canUndo: false });
+});
+
+test("what was saved is undone, unless its names come in another language then", async () => {
+  setLabel("map", "Chart");
+  await store().save();
+  expect(store().canUndo).toBe(true);
+  store().undo();
+  expect(buttonOf("map")?.label).toBe("Map");
+
+  // Plinth changed of language halfway: opened again, what was done is in the one before.
+  setLabel("map", "Plan");
+  const answer = invokeMock.getMockImplementation();
+  invokeMock.mockImplementation(async (cmd, args) => {
+    const given = await answer?.(cmd, args);
+    if (cmd !== "open_editor") return given;
+    const template = changeButton((given as Editor).template, "build", (one) => ({ ...one, label: "Construir", labelLanguage: "es" }));
+    return { ...(given as Editor), template };
+  });
+  await store().save();
+  expect(buttonOf("build")?.label).toBe("Construir");
+  expect(store()).toMatchObject({ canUndo: false, canRedo: false, dirty: false });
 });

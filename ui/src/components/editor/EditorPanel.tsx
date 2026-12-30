@@ -2,7 +2,7 @@ import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { type Say, useSay } from "../../keyNames";
-import { freeCells } from "../../buttonPlaces";
+import { freeCells, type Spot } from "../../buttonPlaces";
 import { placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
 
@@ -20,6 +20,12 @@ export interface EditorPanelProps {
   onChoose: (id: string) => void;
   /** The most buttons the sidebar can have. */
   maxSidebar?: number;
+  /** The cell a button is dragged over, by its `spotKey`, and whether it fits there. */
+  over?: { spot: string; fits: boolean } | null;
+  /** The button that is dragged, by its id. */
+  dragged?: string | null;
+  /** Ctrl and an arrow were pressed on a button: how many rows and columns further it goes. */
+  onNudge?: (button: EditButton, rows: number, cols: number) => void;
   /** A free cell was pressed, to put a button there. Without it, they are only gaps. */
   onAdd?: (place: EditPlace, row: number, col: number) => void;
 }
@@ -30,13 +36,29 @@ export function calledAs({ label, id, shows }: EditButton, say: Say): string {
   return !shows && /^button_\d+$/.test(id) ? say.newButton : id;
 }
 
+const ARROWS: Record<string, [rows: number, cols: number]> = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+};
+
+/** A cell as a text, to find it under the pointer. */
+export const spotKey = ({ place, row, col }: Spot): string => JSON.stringify([place, row, col]);
+
+/** The cell `spotKey` wrote. */
+export function spotOf(key: string): Spot {
+  const [place, row, col] = JSON.parse(key) as [EditPlace, number, number];
+  return { place, row, col };
+}
+
 /**
  * A page of the panel in small, with its sidebar, to choose a button of it. It is not the panel: choosing
  * one presses nothing and moves nothing. A dot marks those that do something else with a long press or a
  * double tap.
  */
 export function EditorPanel(props: EditorPanelProps) {
-  const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, onAdd } = props;
+  const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onAdd } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
@@ -48,6 +70,11 @@ export function EditorPanel(props: EditorPanelProps) {
   const rows = shown?.rows ?? 1;
   const cols = shown?.cols ?? 1;
 
+  /** What says of a cell that a button may be dropped on it. */
+  const target = (place: EditPlace, row: number, col: number) => {
+    const spot = spotKey({ place, row, col });
+    return { "data-spot": spot, "data-drop": over?.spot === spot ? (over.fits ? "yes" : "no") : undefined };
+  };
   const drawn = (button: EditButton) => {
     const does = [
       actionSummary(button.tap, template, say),
@@ -66,6 +93,15 @@ export function EditorPanel(props: EditorPanelProps) {
         aria-label={calledAs(button, say)}
         title={does.join("\n")}
         aria-pressed={button.id === chosen}
+        {...target(button.place, button.row, button.col)}
+        data-button={button.id}
+        data-dragged={button.id === dragged || undefined}
+        onKeyDown={(event) => {
+          const [rows, cols] = ARROWS[event.key] ?? [0, 0];
+          if (onNudge === undefined || !event.ctrlKey || (rows === 0 && cols === 0)) return;
+          event.preventDefault();
+          onNudge(button, rows, cols);
+        }}
         data-more={button.longPress !== null || button.doubleTap !== null || undefined}
         data-absent={whyAbsent(button, launchers, say, saved) !== null || undefined}
         onClick={() => onChoose(button.id)}
@@ -80,6 +116,7 @@ export function EditorPanel(props: EditorPanelProps) {
       key={`${row}/${col}`}
       type="button"
       className="editor-panel__gap"
+      {...target(place, row, col)}
       style={{ gridArea: `${row + 1} / ${col + 1}` }}
       aria-label={say.addHere}
       title={say.addHere}

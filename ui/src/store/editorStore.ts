@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import * as panelApi from "../adapters/panelApi";
 import {
+  type EditAction,
   type EditButton,
   type EditFolder,
   type EditPlace,
@@ -14,6 +15,7 @@ import {
   type Saved,
   type TemplateChoice,
 } from "../adapters/panelApi";
+import { moved, nudged, type Spot, type WhyNotThere } from "../buttonPlaces";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -75,17 +77,45 @@ export function freshId(template: EditTemplate, saved: EditTemplate | null): str
 /** What a page or a folder is left without, as Rust says it: a change that does it is not made. */
 const CUT_OFF = ["no-way-in", "no-way-out", "empty-page"];
 
-/** `template` with what its new buttons lack, so that nothing else wrong with it is hidden. */
-function finished(template: EditTemplate): EditTemplate {
-  const buttons = template.buttons.map((button) => ({
-    ...button,
-    label: button.label.trim() === "" ? button.id : button.label,
-    tap: button.tap ?? (button.shows ? null : { kind: "keys" as const, keys: ["a"] }),
-  }));
+const A_KEY: EditAction = { kind: "keys", keys: ["a"] };
+
+/** Only where `action` goes, if it is a macro: how long it takes, or ending in a wait, is not looked at. */
+function whereItGoes(action: EditAction | null): EditAction | null {
+  if (action?.kind !== "steps" && action?.kind !== "loop") return action;
+  const steps = action.steps.filter(({ kind }) => kind === "app");
+  return steps.length === 0 ? A_KEY : { kind: "steps", steps };
+}
+
+/**
+ * `template` with what its new buttons lack and without what may be wrong with the macros that are not as in
+ * `saved`, so that a folder cut off is not hidden behind them.
+ */
+function finished(template: EditTemplate, saved: EditTemplate | null): EditTemplate {
+  const old = new Map(saved?.buttons.map((button) => [button.id, JSON.stringify(button)]));
+  const buttons = template.buttons.map((button) => {
+    if (old.get(button.id) === JSON.stringify(button)) return button;
+    return {
+      ...button,
+      label: button.label.trim() === "" ? button.id : button.label,
+      tap: whereItGoes(button.tap) ?? (button.shows ? null : A_KEY),
+      longPress: whereItGoes(button.longPress),
+      doubleTap: whereItGoes(button.doubleTap),
+    };
+  });
   return { ...template, buttons };
 }
 
-const same = (a: EditTemplate, b: EditTemplate) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether what is in both is called the same: opened again in another language, it is not. */
+function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
+  const said = new Map(a.buttons.map(({ id, label }) => [id, label]));
+  return (
+    b.buttons.every(({ id, label }) => (said.get(id) ?? label) === label) &&
+    same(a.pages.map(({ name }) => name), b.pages.map(({ name }) => name)) &&
+    same(a.folders.map(({ name }) => name), b.folders.map(({ name }) => name))
+  );
+}
 
 /** How long after the last change the draft is checked. */
 const CHECK_MS = 150;
@@ -114,8 +144,8 @@ type EditorState = {
   dirty: boolean;
   /** What is wrong with the draft, as Rust said last. */
   problem: EditProblem | null;
-  /** Why the last thing asked was not done, until the next one. */
-  refused: Reason | null;
+  /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
+  refused: Reason | { why: WhyNotThere } | null;
   canUndo: boolean;
   canRedo: boolean;
   /** The template on the panel now. */
@@ -146,6 +176,10 @@ type EditorState = {
   add(place: EditPlace, row: number, col: number): void;
   /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
   remove(id: string): Promise<void>;
+  /** Takes a button to another spot, in the place of the one there if there is one, and chooses it. */
+  move(id: string, to: Spot): Promise<void>;
+  /** Takes it one cell further, which past the edge of its page does nothing. */
+  nudge(id: string, by: { rows: number; cols: number }): Promise<void>;
   /** Gives a page that many rows and columns. */
   resize(place: EditPlace, rows: number, cols: number): void;
   /** Goes back to before the last change, with what was chosen then. */
@@ -232,11 +266,49 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     const { template, chosen, page } = get();
     return template === null ? null : { template, chosen, page };
   };
-  /** Makes `template` the draft, with `chosen` as its button: a step to undo. */
-  const changeTo = (template: EditTemplate, chosen: string | null) => {
+  /**
+   * Whether `next`, made of the draft, leaves no page empty and no folder cut off, asking Rust. If it does,
+   * it says so; and it is no longer wanted if the draft changed in the meantime.
+   */
+  const holdsTogether = async (next: EditTemplate): Promise<boolean> => {
+    const { editor, template, saved, dirty } = get();
+    if (editor === null || template === null) return false;
+    const cutOff = async (one: EditTemplate) => {
+      const problem = await panelApi.checkEdit(editor.key, editor.revision, finished(one, saved));
+      return problem !== null && CUT_OFF.includes(problem.reason) ? problem : null;
+    };
+    try {
+      const problem = await cutOff(next);
+      // What was cut off already is not of this change.
+      const isNew = problem !== null && !(dirty && (await cutOff(template))?.message === problem.message);
+      if (get().template !== template) return false;
+      if (!isNew) return true;
+      set({ refused: problem });
+    } catch (e) {
+      set({ refused: reasonOf(e) });
+    }
+    return false;
+  };
+  /** Makes the draft what `moved` gave for the button `id`; or says why not, in its card, with its page in sight. */
+  const take = async (id: string, result: ReturnType<typeof moved>) => {
+    const { template } = get();
+    const button = template?.buttons.find((one) => one.id === id);
+    if (template === null || button === undefined) return;
+    const pageOf = ({ place }: EditButton) => (place.kind === "page" ? { page: placeKey(place) } : {});
+    if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
+    if (same(result.template, template)) return;
+    if (await holdsTogether(result.template)) {
+      const now = result.template.buttons.find((one) => one.id === id) ?? button;
+      changeTo(result.template, id, pageOf(now).page);
+    } else if (get().template === template) {
+      set({ chosen: id, ...pageOf(button) });
+    }
+  };
+  /** Makes `template` the draft, with `chosen` as its button and `page` as the one shown: a step to undo. */
+  const changeTo = (template: EditTemplate, chosen: string | null, page?: string) => {
     const before = now();
     if (before === null) return;
-    const after = { ...before, template, chosen };
+    const after = { ...before, template, chosen, ...(page !== undefined && { page }) };
     past.push({ before, after });
     next = [];
     joining = undefined;
@@ -275,11 +347,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         // It was changed while it was being read.
         if (isLate()) return;
         const { template } = editor;
-        const { chosen, page, justSaved, editor: before, saved } = get();
+        const { chosen, page, justSaved, editor: before, saved, template: draft } = get();
         const isSame = before !== null && before.key === editor.key;
         const isAsItWas = isSame && saved !== null && same(saved, template);
         // What was done can still be undone, if it is what it was done to.
-        if (!isAsItWas && !(isSame && isMine)) forget();
+        const isWhatIDid = isSame && isMine && draft !== null && saysTheSame(draft, template);
+        if (!isAsItWas && !isWhatIDid) forget();
         isMine = false;
         const pages = pageTabs(template);
         const kept = isSame && pages.some(({ key }) => key === page) ? page : (pages[0]?.key ?? "");
@@ -353,22 +426,28 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     async remove(id) {
-      const { editor, template } = get();
+      const { template } = get();
       const gone = template?.buttons.find((button) => button.id === id);
-      if (editor === null || template === null || gone === undefined) return;
+      if (template === null || gone === undefined) return;
       const without = { ...template, buttons: template.buttons.filter((button) => button !== gone) };
-      try {
-        const problem = await panelApi.checkEdit(editor.key, editor.revision, finished(without));
-        // It was changed while it was being asked.
-        if (get().template !== template) return;
-        if (problem !== null && CUT_OFF.includes(problem.reason)) return set({ refused: problem });
-      } catch (e) {
-        return set({ refused: reasonOf(e) });
-      }
+      if (!(await holdsTogether(without))) return;
       const place = placeKey(gone.place);
       const left = inOrder(without).filter((button) => placeKey(button.place) === place);
       const next = left.find(({ row, col }) => row > gone.row || (row === gone.row && col > gone.col)) ?? left.at(-1);
       changeTo(without, next?.id ?? inOrder(without)[0]?.id ?? null);
+    },
+
+    async move(id, to) {
+      const { editor, template } = get();
+      if (editor !== null && template !== null) await take(id, moved(template, id, to, editor.maxSidebar));
+    },
+
+    async nudge(id, by) {
+      const { editor, template } = get();
+      const button = template?.buttons.find((one) => one.id === id);
+      if (editor === null || template === null || button === undefined) return;
+      const result = nudged(template, button, by, editor.maxSidebar);
+      if (result !== null) await take(id, result);
     },
 
     resize(place, rows, cols) {

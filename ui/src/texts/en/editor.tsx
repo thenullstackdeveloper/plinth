@@ -107,6 +107,11 @@ export const editor = {
   oneRuns: "Another gesture of this button already holds or repeats a key.",
   loopGoes: "On a loop a macro only presses keys.",
   needsTap: "The button needs a tap.",
+  /** Why a button is not moved. */
+  sidebarApart: "A button does not go from the sidebar to a page, nor back.",
+  severalUnder: "It does not fit here: there is more than one button under it.",
+  noRoom: "It does not fit here.",
+  noSwap: "They cannot change places: they do not fit.",
   /** A macro: its steps, and what each one has. */
   stepsOfMacro: "Steps of the macro",
   noSteps: "No steps. Add the first one or record the keys.",

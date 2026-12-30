@@ -3258,3 +3258,538 @@ test("in a template that is only to be read nothing is named, added, removed or 
   for (const gap of await gaps(page).all()) await expect(gap).toBeDisabled();
   await expectCan(page, { "One row less": false, "One row more": false, "One column less": false, "One column more": false });
 });
+
+type Point = { x: number; y: number };
+
+/** What the small panel has in a cell with no button. */
+const FREE = "·";
+/** The first page as it is opened. */
+const MENUS = [
+  ["Map", "Build", FREE],
+  ["Heal", FREE, "Raid"],
+];
+
+const tabRow = (page: Page): Locator => page.getByRole("tablist", { name: "Pages", exact: true });
+/** The cell, or the button, where what is dragged would go. */
+const dropCell = (page: Page): Locator => panel(page).locator("[data-drop]");
+const whyNot = (page: Page, label: string): Locator => card(page, label).getByRole("alert");
+
+const middleOf = async (one: Locator): Promise<Point> => {
+  const { x, y, width, height } = await boxOf(one);
+  return { x: x + width / 2, y: y + height / 2 };
+};
+
+/** The middle of a cell of the page shown, which has `rows` and `cols`. */
+async function cellAt(page: Page, row: number, col: number, [rows, cols]: [number, number] = [2, 3]): Promise<Point> {
+  const { x, y, width, height } = await boxOf(page.locator(".editor-panel__page"));
+  return { x: x + (width * (col + 0.5)) / cols, y: y + (height * (row + 0.5)) / rows };
+}
+
+/** Checks what the page shown has in each cell, a wide button in all of its own. */
+async function expectCells(page: Page, cells: string[][]): Promise<void> {
+  const seen = async () => {
+    const points = await Promise.all(
+      cells.map((line, row) => Promise.all(line.map((_, col) => cellAt(page, row, col, [cells.length, line.length])))),
+    );
+    return page.evaluate(
+      ({ points, gap }) =>
+        points.map((line) =>
+          line.map(({ x, y }) => {
+            const button = document.elementFromPoint(x, y)?.closest(".editor-panel__button");
+            return button?.getAttribute("aria-label") ?? gap;
+          }),
+        ),
+      { points, gap: FREE },
+    );
+  };
+  await expect.poll(seen).toEqual(cells);
+}
+
+/** Puts the mouse down at `from` and takes it to `to`, without letting go. */
+async function dragTo(page: Page, from: Point, to: Point): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+}
+
+/** Checks that what is dragged would go to the cell at `point`, or that it does not fit there. */
+async function expectDrop(page: Page, point: Point, fits: "yes" | "no"): Promise<void> {
+  await expect(dropCell(page)).toHaveCount(1);
+  await expect(dropCell(page)).toHaveAttribute("data-drop", fits);
+  const { x, y, width, height } = await boxOf(dropCell(page));
+  expect(point.x > x && point.x < x + width && point.y > y && point.y < y + height, "it is the one under the mouse").toBe(true);
+}
+
+/** Checks that there is nothing to undo or to save, and that nothing is said. */
+async function expectNothingDone(page: Page): Promise<void> {
+  await expect(dropCell(page)).toHaveCount(0);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+  await expect(alert(page)).toHaveCount(0);
+}
+
+/** Saves, and gives where each button was sent to be, by its label. */
+async function savedPlaces(page: Page): Promise<Record<string, Pick<EditButton, "place" | "row" | "col">>> {
+  const { buttons } = await savedTemplate(page);
+  return Object.fromEntries(buttons.map(({ label, place, row, col }) => [label, { place, row, col }]));
+}
+
+const inPage = (name: string, folder: string | null = null): EditButton["place"] => ({ kind: "page", folder, page: name });
+
+/** The backend with the buttons of `its` changed. */
+const withButtons = (its: Record<string, Partial<EditButton>>): FakeOptions =>
+  withTemplate({ buttons: DEFAULT_EDITOR.template.buttons.map((one) => ({ ...one, ...its[one.id] })) });
+
+/** Map in two columns, with a gap by it, and the three others in a row under it. */
+const WIDE = withButtons({ map: { colSpan: 2 }, build: { row: 1, col: 1 } });
+const WIDE_CELLS = [
+  ["Map", "Map", FREE],
+  ["Heal", "Build", "Raid"],
+];
+
+test("a_button_is_dragged_to_a_gap", async ({ page }) => {
+  await openButtons(page);
+  await expectCells(page, MENUS);
+  await onPanel(page, "Heal").click();
+  const gap = await cellAt(page, 1, 1);
+  await dragTo(page, await cellAt(page, 0, 0), gap);
+  await expectDrop(page, gap, "yes");
+  await expect(undoButton(page), "nothing is moved until it is let go").toBeDisabled();
+
+  await page.mouse.up();
+  const after = [
+    [FREE, "Build", FREE],
+    ["Heal", "Map", "Raid"],
+  ];
+  await expectCells(page, after);
+  await expect(dropCell(page)).toHaveCount(0);
+  await expect(onPanel(page, "Map")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Map")).toBeVisible();
+
+  // It is one step.
+  await undoButton(page).click();
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+  await redoButton(page).click();
+  await expectCells(page, after);
+  expect((await savedPlaces(page)).Map).toEqual({ place: inPage("menus"), row: 1, col: 1 });
+});
+
+test("two_buttons_swap", async ({ page }) => {
+  await openButtons(page);
+  const raid = await cellAt(page, 1, 2);
+  await dragTo(page, await cellAt(page, 0, 0), raid);
+  await expectDrop(page, raid, "yes");
+  await page.mouse.up();
+  await expectCells(page, [
+    ["Raid", "Build", FREE],
+    ["Heal", FREE, "Map"],
+  ]);
+  await expect(onPanel(page, "Map")).toHaveAttribute("aria-pressed", "true");
+
+  const places = await savedPlaces(page);
+  expect(places.Map).toEqual({ place: inPage("menus"), row: 1, col: 2 });
+  expect(places.Raid).toEqual({ place: inPage("menus"), row: 0, col: 0 });
+});
+
+test("a_button_goes_to_another_page", async ({ page }) => {
+  await openButtons(page);
+
+  await test.step("from a folder to a gap", async () => {
+    await tab(page, "Raid › Marks").click();
+    await expectCells(page, [["Wolf", "Back"]]);
+    await dragTo(page, await cellAt(page, 0, 0, [1, 2]), await middleOf(tab(page, "Menus")));
+    // Without moving the mouse any more.
+    await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+    const gap = await cellAt(page, 1, 1);
+    await page.mouse.move(gap.x, gap.y, { steps: 10 });
+    await expectDrop(page, gap, "yes");
+    await page.mouse.up();
+    await expectCells(page, [
+      ["Map", "Build", FREE],
+      ["Heal", "Wolf", "Raid"],
+    ]);
+    await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+    await expect(card(page, "Wolf")).toBeVisible();
+  });
+
+  await test.step("in the place of one of another page", async () => {
+    await dragTo(page, await cellAt(page, 0, 0), await middleOf(tab(page, "Combat")));
+    await expect(tab(page, "Combat")).toHaveAttribute("aria-selected", "true");
+    const attack = await cellAt(page, 0, 0, [1, 1]);
+    await page.mouse.move(attack.x, attack.y, { steps: 10 });
+    await expectDrop(page, attack, "yes");
+    await page.mouse.up();
+    await expectCells(page, [["Map"]]);
+    await expect(tab(page, "Combat")).toHaveAttribute("aria-selected", "true");
+    await tab(page, "Menus").click();
+    await expectCells(page, [
+      ["Attack", "Build", FREE],
+      ["Heal", "Wolf", "Raid"],
+    ]);
+  });
+
+  const places = await savedPlaces(page);
+  expect(places.Wolf).toEqual({ place: inPage("menus"), row: 1, col: 1 });
+  expect(places.Map).toEqual({ place: inPage("combat"), row: 0, col: 0 });
+  expect(places.Attack).toEqual({ place: inPage("menus"), row: 0, col: 0 });
+});
+
+test("a tab that is only passed over does not open its page", async ({ page }) => {
+  await openButtons(page);
+  const combat = await middleOf(tab(page, "Combat"));
+  const gap = await cellAt(page, 1, 1);
+  await dragTo(page, await cellAt(page, 0, 0), combat);
+  await page.mouse.move(gap.x, gap.y);
+  // Longer than what a tab waits.
+  await page.waitForTimeout(600);
+  await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+  await expectDrop(page, gap, "yes");
+  await page.mouse.up();
+  await expectCells(page, [
+    [FREE, "Build", FREE],
+    ["Heal", "Map", "Raid"],
+  ]);
+});
+
+test("the_only_way_in_goes_back", async ({ page }) => {
+  const message = "Nothing would open the folder.";
+  await openButtons(page, { editor: { problem: problemOf("no-way-in", message) } });
+  await onPanel(page, "Raid").click();
+  await dragTo(page, await cellAt(page, 1, 2), await cellAt(page, 1, 1));
+  await page.mouse.up();
+  await expect(whyNot(page, "Raid")).toHaveText(message);
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+});
+
+test("escape_leaves_it_where_it_was", async ({ page }) => {
+  await openButtons(page);
+
+  await test.step("in its page", async () => {
+    const gap = await cellAt(page, 1, 1);
+    await dragTo(page, await cellAt(page, 0, 0), gap);
+    await expectDrop(page, gap, "yes");
+    await page.keyboard.press("Escape");
+    await expect(dropCell(page)).toHaveCount(0);
+    // It is over, though the mouse is still down.
+    await page.mouse.move(gap.x + 10, gap.y, { steps: 3 });
+    await expect(dropCell(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expectCells(page, MENUS);
+    await expectNothingDone(page);
+  });
+
+  await test.step("in another page, and its own is shown again", async () => {
+    await tab(page, "Raid › Marks").click();
+    await dragTo(page, await cellAt(page, 0, 0, [1, 2]), await middleOf(tab(page, "Menus")));
+    await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+    const gap = await cellAt(page, 1, 1);
+    await page.mouse.move(gap.x, gap.y, { steps: 10 });
+    await expectDrop(page, gap, "yes");
+    await page.keyboard.press("Escape");
+    await expect(tab(page, "Raid › Marks")).toHaveAttribute("aria-selected", "true");
+    await page.mouse.up();
+    await expectCells(page, [["Wolf", "Back"]]);
+    await expectNothingDone(page);
+  });
+
+  await test.step("while a tab waits, which does not open its page later", async () => {
+    await tab(page, "Menus").click();
+    await dragTo(page, await cellAt(page, 0, 0), await middleOf(tab(page, "Combat")));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+    await page.mouse.up();
+    await expectNothingDone(page);
+  });
+});
+
+test("a button dropped out of the panel stays, and nothing is said", async ({ page }) => {
+  await openButtons(page);
+  const gap = await cellAt(page, 1, 1);
+  await dragTo(page, await cellAt(page, 0, 0), gap);
+  await expectDrop(page, gap, "yes");
+  const out = await middleOf(card(page, "Map"));
+  await page.mouse.move(out.x, out.y, { steps: 10 });
+  await expect(dropCell(page)).toHaveCount(0);
+  await page.mouse.up();
+  await expectCells(page, MENUS);
+  await expectNothingDone(page);
+});
+
+test("less than what makes a drag is a press, and so is the one after a drag", async ({ page }) => {
+  await openButtons(page);
+  const build = await cellAt(page, 0, 1);
+  await dragTo(page, build, { x: build.x + 5, y: build.y });
+  await expect(dropCell(page)).toHaveCount(0);
+  await page.mouse.up();
+  await expect(onPanel(page, "Build")).toHaveAttribute("aria-pressed", "true");
+  await expectCells(page, MENUS);
+  await expectNothingDone(page);
+
+  await dragTo(page, build, await cellAt(page, 0, 2));
+  await page.mouse.up();
+  const after = [
+    ["Map", FREE, "Build"],
+    ["Heal", FREE, "Raid"],
+  ];
+  await expectCells(page, after);
+  // The gap it was let go on would have put a new one: the four of the page and the one of the sidebar.
+  await expect(rows(page)).toHaveCount(5);
+  await onPanel(page, "Heal").click();
+  await expect(card(page, "Heal")).toBeVisible();
+  await expectCells(page, after);
+});
+
+for (const { name, label, from, to, message } of [
+  {
+    name: "from the sidebar to a page",
+    label: "Lock",
+    from: null,
+    to: [0, 2],
+    message: "A button does not go from the sidebar to a page, nor back.",
+  },
+  {
+    name: "over two buttons",
+    label: "Map",
+    from: [0, 0],
+    to: [1, 0],
+    message: "It does not fit here: there is more than one button under it.",
+  },
+  { name: "with a part out of the page", label: "Map", from: [0, 0], to: [0, 2], message: "It does not fit here." },
+  {
+    name: "in the place of one that does not fit in its own",
+    label: "Raid",
+    from: [1, 2],
+    to: [0, 0],
+    message: "They cannot change places: they do not fit.",
+  },
+] satisfies { name: string; label: string; from: [number, number] | null; to: [number, number]; message: string }[]) {
+  test(`a button is not moved ${name}, and it says why`, async ({ page }) => {
+    await openButtons(page, WIDE);
+    await expectCells(page, WIDE_CELLS);
+    await onPanel(page, label).click();
+    await expect(whyNot(page, label)).toHaveCount(0);
+    const target = await cellAt(page, ...to);
+    await dragTo(page, from === null ? await middleOf(onPanel(page, label)) : await cellAt(page, ...from), target);
+    await expectDrop(page, target, "no");
+    await page.mouse.up();
+    await expect(whyNot(page, label)).toHaveText(message);
+    await expect(dropCell(page)).toHaveCount(0);
+    await expectCells(page, WIDE_CELLS);
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(save(page)).toBeDisabled();
+  });
+}
+
+test("a button of a page does not go to the sidebar", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  const lock = await middleOf(onPanel(page, "Lock"));
+  await dragTo(page, await cellAt(page, 0, 0), lock);
+  await expectDrop(page, lock, "no");
+  await page.mouse.up();
+  await expect(whyNot(page, "Map")).toHaveText("A button does not go from the sidebar to a page, nor back.");
+  await expectCells(page, MENUS);
+});
+
+/** The backend with another button in the sidebar, Home, under Lock. */
+function withHome(): FakeOptions {
+  const { buttons } = DEFAULT_EDITOR.template;
+  const home = buttons
+    .filter(({ id }) => id === "lock")
+    .map((lock): EditButton => ({ ...lock, id: "home", label: "Home", row: 1, tap: { kind: "app", action: "app.home" } }));
+  return withTemplate({ buttons: [...buttons, ...home] });
+}
+
+test("the buttons of the sidebar are put in order by dragging them", async ({ page }) => {
+  await openButtons(page, withHome());
+  const home = await middleOf(onPanel(page, "Home"));
+  await dragTo(page, await middleOf(onPanel(page, "Lock")), home);
+  await expectDrop(page, home, "yes");
+  await page.mouse.up();
+  await expect.poll(async () => (await boxOf(onPanel(page, "Lock"))).y > (await boxOf(onPanel(page, "Home"))).y).toBe(true);
+  const places = await savedPlaces(page);
+  expect(places.Lock).toEqual({ place: { kind: "sidebar" }, row: 1, col: 0 });
+  expect(places.Home).toEqual({ place: { kind: "sidebar" }, row: 0, col: 0 });
+});
+
+test("ctrl_and_arrows_move_it", async ({ page }) => {
+  await openButtons(page);
+  const map = onPanel(page, "Map");
+  await map.focus();
+  for (const { press, cells } of [
+    // In the place of Build, to the gap, and in the place of Raid.
+    { press: "ArrowRight", cells: [["Build", "Map", FREE], ["Heal", FREE, "Raid"]] },
+    { press: "ArrowDown", cells: [["Build", FREE, FREE], ["Heal", "Map", "Raid"]] },
+    { press: "ArrowRight", cells: [["Build", FREE, FREE], ["Heal", "Raid", "Map"]] },
+    // The edge: nothing.
+    { press: "ArrowRight", cells: [["Build", FREE, FREE], ["Heal", "Raid", "Map"]] },
+    { press: "ArrowDown", cells: [["Build", FREE, FREE], ["Heal", "Raid", "Map"]] },
+    { press: "ArrowUp", cells: [["Build", FREE, "Map"], ["Heal", "Raid", FREE]] },
+    { press: "ArrowLeft", cells: [["Build", "Map", FREE], ["Heal", "Raid", FREE]] },
+  ]) {
+    await page.keyboard.press(`Control+${press}`);
+    await expectCells(page, cells);
+    await expect(map, press).toBeFocused();
+    await expect(alert(page), press).toHaveCount(0);
+  }
+  await expect(map).toHaveAttribute("aria-pressed", "true");
+
+  // An arrow alone moves nothing.
+  await page.keyboard.press("ArrowLeft");
+  // The five that moved it are undone one by one, and the two at the edge are not there.
+  for (let time = 0; time < 5; time += 1) await undoButton(page).click();
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("Ctrl and an arrow move a wide button one cell", async ({ page }) => {
+  await openButtons(page, WIDE);
+  await onPanel(page, "Map").focus();
+  await page.keyboard.press("Control+ArrowRight");
+  await expectCells(page, [
+    [FREE, "Map", "Map"],
+    ["Heal", "Build", "Raid"],
+  ]);
+  await expect(onPanel(page, "Map")).toBeFocused();
+  await page.keyboard.press("Control+ArrowLeft");
+  await expectCells(page, WIDE_CELLS);
+  await expect(onPanel(page, "Map")).toBeFocused();
+});
+
+test("in the sidebar Ctrl and the arrows only go up and down", async ({ page }) => {
+  await openButtons(page, withHome());
+  const lock = onPanel(page, "Lock");
+  await lock.focus();
+  for (const press of ["ArrowLeft", "ArrowRight", "ArrowUp"]) await page.keyboard.press(`Control+${press}`);
+  await expectNothingDone(page);
+  await page.keyboard.press("Control+ArrowDown");
+  await expect.poll(async () => (await boxOf(lock)).y > (await boxOf(onPanel(page, "Home"))).y).toBe(true);
+  await expect(lock).toBeFocused();
+  await expect(alert(page)).toHaveCount(0);
+
+  const places = await savedPlaces(page);
+  expect(places.Lock).toEqual({ place: { kind: "sidebar" }, row: 1, col: 0 });
+  expect(places.Home).toEqual({ place: { kind: "sidebar" }, row: 0, col: 0 });
+  await undoButton(page).click();
+  await expect(undoButton(page), "it was the only step").toBeDisabled();
+});
+
+test("the tabs scroll while a button is dragged near their ends", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const [first] = template.pages;
+  const names = Array.from({ length: 14 }, (_, n) => `p${n}`);
+  await openButtons(
+    page,
+    withTemplate({
+      pages: names.map((name, n) => ({ ...first, place: inPage(name), name: n === 0 ? "Menus" : null })),
+      folders: [],
+      buttons: names.map((name, n) => ({
+        ...template.buttons[0],
+        id: `b${n}`,
+        label: n === 0 ? "Map" : `Key ${n}`,
+        place: inPage(name),
+      })),
+    }),
+  );
+  /** How far the tabs are from their start and from their end. */
+  const left = () => tabRow(page).evaluate((list) => list.scrollLeft);
+  const right = () => tabRow(page).evaluate((list) => list.scrollWidth - list.clientWidth - list.scrollLeft);
+  expect(await left()).toBe(0);
+  expect(await right()).toBeGreaterThan(50);
+
+  const { x, width } = await boxOf(tabRow(page));
+  const { y } = await middleOf(tab(page, "Menus"));
+  await dragTo(page, await cellAt(page, 0, 0), { x: x + width - 5, y });
+  await expect.poll(right, { message: "to the end", timeout: 15_000 }).toBeLessThan(2);
+  await page.mouse.move(x + 5, y, { steps: 10 });
+  await expect.poll(left, { message: "to the start", timeout: 15_000 }).toBeLessThan(2);
+
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+  await expect(onPanel(page, "Map")).toBeVisible();
+  await expectNothingDone(page);
+});
+
+test("a template that is only to be read is not dragged", async ({ page }) => {
+  await openButtons(page, { editor: { readOnly: true } });
+  // Over another button: a gap takes nothing here.
+  await dragTo(page, await cellAt(page, 0, 0), await cellAt(page, 0, 1));
+  await expect(dropCell(page)).toHaveCount(0);
+  await page.mouse.up();
+  await onPanel(page, "Map").focus();
+  await page.keyboard.press("Control+ArrowRight");
+  // It goes on being looked at.
+  await onPanel(page, "Heal").click();
+  await expect(card(page, "Heal")).toBeVisible();
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(dropCell(page)).toHaveCount(0);
+});
+
+test("a long list of steps goes on scrolling while one is held near its end", async ({ page }) => {
+  await openButtons(page, withSteps([..."abcdefghijklmnop"].map((key) => tapOne(key))));
+  await onPanel(page, "Map").click();
+  const list = card(page, "Map").getByRole("list", { name: "Steps of the macro", exact: true });
+  const above = () => list.evaluate((box) => box.scrollTop);
+  const below = () => list.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+  expect(await above()).toBe(0);
+  expect(await below()).toBeGreaterThan(200);
+
+  const { y, height } = await boxOf(list);
+  const { x } = await grab(page, "Map", 1);
+  // Held still there, as a finger does.
+  await page.mouse.move(x, y + height - 5, { steps: 10 });
+  await expect.poll(below, { message: "to the end" }).toBeLessThan(2);
+  const [line, last] = [await boxOf(dropLine(page)), await boxOf(macroRow(page, "Map", 16))];
+  expect(line.y, "the line goes with the rows").toBeGreaterThan(last.y + last.height / 2 - 4);
+  await page.mouse.up();
+  await expect(stepKey(macroRow(page, "Map", 16))).toHaveText("A");
+  await expect(stepKey(macroRow(page, "Map", 1))).toHaveText("B");
+
+  const again = await grab(page, "Map", 16);
+  await page.mouse.move(again.x, y + 5, { steps: 10 });
+  await expect.poll(above, { message: "to the start" }).toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(stepKey(macroRow(page, "Map", 16))).toHaveText("A");
+});
+
+test.describe("with a finger", () => {
+  test.use({ hasTouch: true });
+
+  /** Puts a finger on `from`, takes it to `to` little by little and lifts it. */
+  async function fingerFrom(page: Page, from: Point, to: Point): Promise<void> {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: Point[]) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await touch("touchStart", from);
+    for (let n = 1; n <= 10; n += 1) {
+      await touch("touchMove", { x: from.x + ((to.x - from.x) * n) / 10, y: from.y + ((to.y - from.y) * n) / 10 });
+    }
+    await touch("touchEnd");
+  }
+
+  test("a step is dragged by its handle", async ({ page }) => {
+    await page.setViewportSize({ width: 1040, height: 1200 });
+    await openButtons(page, withSteps([tapOne("i"), tapOne("k"), tapOne("l")]));
+    await onPanel(page, "Map").click();
+    const last = await boxOf(macroRow(page, "Map", 3));
+    const from = await middleOf(grip(macroRow(page, "Map", 1)));
+    await fingerFrom(page, from, { x: from.x, y: last.y + last.height - 2 });
+    await expectSteps(page, "Map", [{ key: "K" }, { key: "L" }, { key: "I" }]);
+  });
+
+  test("a button is dragged to a gap", async ({ page }) => {
+    await openButtons(page);
+    await fingerFrom(page, await cellAt(page, 0, 0), await cellAt(page, 1, 1));
+    await expectCells(page, [
+      [FREE, "Build", FREE],
+      ["Heal", "Map", "Raid"],
+    ]);
+  });
+});

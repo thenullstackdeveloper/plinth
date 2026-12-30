@@ -1,17 +1,25 @@
 import { useEffect, useRef } from "react";
 
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
-import { freeCells } from "../../buttonPlaces";
+import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { useKeyLabels } from "../../keyNames";
+import { usePointerDrag } from "../../pointerDrag";
 import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
 import { ButtonCard } from "./ButtonCard";
 import { ButtonList } from "./ButtonList";
-import { EditorPanel } from "./EditorPanel";
+import { EditorPanel, spotKey, spotOf } from "./EditorPanel";
 import { PageSize } from "./PageSize";
 import { SaveBar } from "./SaveBar";
+
+/** How long a button is held over a tab before its page is shown. */
+const TAB_MS = 350;
+/** How near an end of the row of tabs it scrolls, how much each time, in pixels, and how often. */
+const EDGE = 24;
+const SCROLLED = 12;
+const SCROLL_MS = 40;
 
 /**
  * The section of the settings window that changes what the buttons of the template on the panel do. What
@@ -21,7 +29,7 @@ import { SaveBar } from "./SaveBar";
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, change, add, remove, resize, error } = state;
+  const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -64,6 +72,59 @@ export function ButtonsView() {
     tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [state.page]);
 
+  /** The tab a button is held over, whose page is shown in a moment. */
+  const waiting = useRef<{ tab: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const scrolling = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const stopWaiting = () => {
+    clearInterval(scrolling.current);
+    clearTimeout(waiting.current?.timer);
+    waiting.current = null;
+  };
+  /** What a button held at that point does with the tabs: near an end they go on, and else the page of its tab comes. */
+  const holdOverTabs = (x: number, y: number) => {
+    clearInterval(scrolling.current);
+    const row = tabs.current;
+    const under = document.elementFromPoint(x, y);
+    if (row?.contains(under)) {
+      const { left, right } = row.getBoundingClientRect();
+      const by = x < left + EDGE ? -SCROLLED : x > right - EDGE ? SCROLLED : 0;
+      const most = row.scrollWidth - row.clientWidth;
+      if (by < 0 ? row.scrollLeft > 0 : by > 0 && row.scrollLeft < most - 1) {
+        stopWaiting();
+        scrolling.current = setInterval(() => {
+          const before = row.scrollLeft;
+          row.scrollLeft += by;
+          if (row.scrollLeft === before) holdOverTabs(x, y);
+        }, SCROLL_MS);
+        return;
+      }
+    }
+    const tab = under?.closest<HTMLElement>("[data-tab]")?.dataset.tab;
+    if (tab === waiting.current?.tab) return;
+    stopWaiting();
+    if (tab !== undefined) waiting.current = { tab, timer: setTimeout(() => showPage(tab), TAB_MS) };
+  };
+  const drag = usePointerDrag<{ spot: Spot; fits: boolean }>({
+    from: (target) =>
+      editor?.readOnly === null ? (target.closest<HTMLElement>("[data-button]")?.dataset.button ?? null) : null,
+    over: (x, y, id) => {
+      holdOverTabs(x, y);
+      const key = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-spot]")?.dataset.spot;
+      if (key === undefined || editor === null || template === null) return null;
+      const spot = spotOf(key);
+      return { spot, fits: "template" in moved(template, id, spot, editor.maxSidebar) };
+    },
+    drop: (id, { spot }) => {
+      stopWaiting();
+      void move(id, spot);
+    },
+    onLeave: (id) => {
+      stopWaiting();
+      const place = template?.buttons.find((button) => button.id === id)?.place;
+      if (place?.kind === "page") showPage(placeKey(place));
+    },
+  });
+
   if (editor === null || template === null) {
     return error === null ? null : (
       <p className="editor__empty" role="alert">
@@ -78,7 +139,7 @@ export function ButtonsView() {
   return (
     <div className="editor">
       <div className="editor__columns">
-        <div className="editor__side">
+        <div className="editor__side" {...drag.props}>
           <div ref={tabs} className="editor__tabs" role="tablist" aria-label={say.pages}>
             {pageTabs(template).map(({ key, name }) => (
               <button
@@ -86,6 +147,7 @@ export function ButtonsView() {
                 type="button"
                 role="tab"
                 className="editor__tab"
+                data-tab={key}
                 aria-selected={key === state.page}
                 onClick={() => showPage(key)}
               >
@@ -102,6 +164,9 @@ export function ButtonsView() {
             chosen={state.chosen}
             onChoose={choose}
             maxSidebar={editor.maxSidebar}
+            dragged={drag.dragged}
+            over={drag.at && { spot: spotKey(drag.at.spot), fits: drag.at.fits }}
+            onNudge={readOnly ? undefined : (button, rows, cols) => void nudge(button.id, { rows, cols })}
             onAdd={readOnly ? undefined : add}
           />
           {page !== undefined && (

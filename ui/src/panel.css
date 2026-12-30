@@ -1640,6 +1640,25 @@ main:has(> .panel) {
   cursor: default;
 }
 
+.editor-panel__button {
+  touch-action: none;
+  user-select: none;
+}
+
+.editor-panel__button[data-dragged] {
+  opacity: 0.3;
+}
+
+.editor-panel [data-drop="yes"] {
+  border: 1px solid var(--plinth-color-surface-accent);
+  box-shadow: 0 0 0 2px var(--plinth-color-surface-accent);
+}
+
+.editor-panel [data-drop="no"] {
+  border: 1px solid var(--plinth-color-tone-danger-icon);
+  box-shadow: 0 0 0 2px var(--plinth-color-tone-danger-icon);
+}
+
 .editor-panel__button[data-more]::after {
   position: absolute;
   top: 2px;
