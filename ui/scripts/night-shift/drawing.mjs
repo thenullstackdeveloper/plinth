@@ -849,34 +849,35 @@ ${screw(48, 398, 6, 20)}${screw(384, 398, 6, 70)}`,
 
 // Key faces
 
-/** The chips on the edge of a key and its scratches. */
-const chips = (seed, c, h) => {
+/** The chips on the edge of a key of `w` × `h` and its scratches. */
+const chips = (seed, c, w, h) => {
   const q = rng(seed * 7919);
   return rep(11, () => {
-    const side = q() < 0.5, x = side ? (q() < 0.5 ? 10 : 408) : 40 + q() * 340, y = side ? 30 + q() * (h - 110) : 13, w = 2 + q() * 7;
-    return `<path d="M${f(x - w)} ${f(y)}l${f(w * 0.7)} ${f(-1 - q() * 3)} ${f(w)} ${f(q() * 2)} ${f(w * 0.3)} ${f(2 + q() * 2)} ${f(-w * 1.2)} ${f(1 + q())}z" fill="${c}"/>`;
+    const side = q() < 0.5, x = side ? (q() < 0.5 ? 10 : w - 12) : 40 + q() * (w - 80), y = side ? 30 + q() * (h - 110) : 13, l = 2 + q() * 7;
+    return `<path d="M${f(x - l)} ${f(y)}l${f(l * 0.7)} ${f(-1 - q() * 3)} ${f(l)} ${f(q() * 2)} ${f(l * 0.3)} ${f(2 + q() * 2)} ${f(-l * 1.2)} ${f(1 + q())}z" fill="${c}"/>`;
   }) + rep(5, () => {
-    const x = 50 + q() * 280, y = 34 + q() * (h - 130), a = q() * 3;
+    const x = 50 + q() * (w - 140), y = 34 + q() * (h - 130), a = q() * 3;
     return `<path d="M${f(x)} ${f(y)}l${f(Math.cos(a) * (14 + q() * 34))} ${f(-6 - q() * 16)}" stroke="${c}" stroke-width="${f(0.8 + q())}" opacity=".5"/>`;
   });
 };
 
 /**
- * A key of plastic, `h` high: 316 for the keys of a folder, 444 for the tall ones of the start page. Its
- * dished top reaches almost to the sides.
+ * A key of plastic, `w` × `h`: 420 × 316 for the keys of a folder, 852 × 300 for those two columns wide
+ * and 420 × 444 for the tall ones of the start page. Its dished top reaches almost to the sides, and `lip`
+ * is what is seen of its front.
  */
-const face = (hi, mid, lo, edge, chip, { h = 316, seed = 1, wear = "", mark = 71, st = 0.34, grad = "" } = {}) => {
-  const b = h - (h > 400 ? 48 : 28), k = `M6 30Q6 9 28 9H392Q414 9 414 30V${b - 22}Q414 ${b} 392 ${b}H28Q6 ${b} 6 ${b - 22}Z`;
-  return svg(420, h, `<rect width="420" height="${h}" fill="${edge}"/>
-<path d="M0 0H420L412 13H8Z" fill="#fff" opacity=".22"/>
-<path d="M0 ${h}L8 ${b - 8}H412L420 ${h}Z" fill="#000" opacity=".16"/>
+const face = (hi, mid, lo, edge, chip, { w = 420, h = 316, lip = 28, seed = 1, wear = "", mark, st = 0.34, grad = "" } = {}) => {
+  const b = h - lip, k = `M6 30Q6 9 28 9H${w - 28}Q${w - 6} 9 ${w - 6} 30V${b - 22}Q${w - 6} ${b} ${w - 28} ${b}H28Q6 ${b} 6 ${b - 22}Z`;
+  return svg(w, h, `<rect width="${w}" height="${h}" fill="${edge}"/>
+<path d="M0 0H${w}L${w - 8} 13H8Z" fill="#fff" opacity=".22"/>
+<path d="M0 ${h}L8 ${b - 8}H${w - 8}L${w} ${h}Z" fill="#000" opacity=".16"/>
 <path d="${k}" fill="#000" opacity=".32" transform="translate(0 7)"/>
 <g filter="url(#pl)">
 <path d="${k}" fill="url(#a)"/>
 </g>
 <path d="${k}" fill="url(#di)"/>${grad ? `<path d="${k}" fill="url(#gx)"/>` : ""}
-<path d="M40 ${b - 12}Q210 ${b + 4} 380 ${b - 12}" stroke="#fff" stroke-width="4" fill="none" opacity=".38" stroke-linecap="round"/>
-<path d="M44 14H346" stroke="#fff" stroke-width="3.500" opacity=".6" stroke-linecap="round"/>${chips(seed, chip, h)}${wear}${h > 400 ? `<g stroke="#2a1206" stroke-width="3" fill="none" opacity=".6">${writing(152, h - 31, 13, 6, mark)}</g>` : ""}`, material("pl", { b: 2.4, s: 4, k: 0.2, st, sf: ".009 .012", so: 3, seed: seed * 7 }) +
+<path d="M40 ${b - 12}Q${w / 2} ${b + 4} ${w - 40} ${b - 12}" stroke="#fff" stroke-width="4" fill="none" opacity=".38" stroke-linecap="round"/>
+<path d="M44 14H${w - 74}" stroke="#fff" stroke-width="3.500" opacity=".6" stroke-linecap="round"/>${chips(seed, chip, w, h)}${wear}${mark === undefined ? "" : `<g stroke="#2a1206" stroke-width="3" fill="none" opacity=".6">${writing(152, h - 31, 13, 6, mark)}</g>`}`, material("pl", { b: 2.4, s: 4, k: 0.2, st, sf: ".009 .012", so: 3, seed: seed * 7 }) +
   lg("a", [[0, mid], [0.25, mid], [1, hi]]) +
   rg("di", [[0, "#fff", 0.2], [0.5, "#fff", 0.03], [0.64, lo, 0.05], [1, lo, 0.34]], 'cx=".5" cy=".54" r=".8"') + grad);
 };
@@ -902,12 +903,16 @@ const B5 = ["#f0e2c2", "#d8c598", "#6d5636", "#a68c5e", "#8a6e44"];
 const O5 = ["#f08c4d", "#d9682f", "#6d280c", "#c65a22", "#f6c79a"];
 const U5 = ["#5a3c25", "#412a19", "#0c0603", "#2c1a0e", "#7d5a3a"];
 const bone = face(...B5, { seed: 3, wear: SCUFF });
-const boneSun = face(...B5, { seed: 11, mark: 33, grad: SUN, st: 0.5 });
-const boneOld = face(...B5, { seed: 23, mark: 52, wear: BROKEN });
-const orange = face(...O5, { seed: 31, mark: 14 });
-const umber = face(...U5, { seed: 41, mark: 25 });
-const boneTall = face(...B5, { h: 444, seed: 17, mark: 90, grad: SUN });
-const orangeTall = face(...O5, { h: 444, seed: 53, mark: 43 });
+const boneSun = face(...B5, { seed: 11, grad: SUN, st: 0.5 });
+const boneOld = face(...B5, { seed: 23, wear: BROKEN });
+const orange = face(...O5, { seed: 31 });
+const umber = face(...U5, { seed: 41 });
+const boneTall = face(...B5, { h: 444, lip: 48, seed: 17, mark: 90, grad: SUN });
+const orangeTall = face(...O5, { h: 444, lip: 48, seed: 53, mark: 43 });
+/** Two columns wide. The panel crops a picture to its key, and these keep all their edges on one. */
+const WIDE = { w: 852, h: 300, lip: 24 };
+const boneWide = face(...B5, { ...WIDE, seed: 3, wear: SCUFF });
+const orangeWide = face(...O5, { ...WIDE, seed: 31 });
 
 /** The glass of a reading: what is behind it, its glow and its grid. */
 const glass = (lo, mid, line2) => svg(420, 222, `<rect width="420" height="222" fill="${lo}"/>
@@ -953,8 +958,10 @@ export const PICTURES = {
   "bone-sun": boneSun,
   "bone-old": boneOld,
   "bone-tall": boneTall,
+  "bone-wide": boneWide,
   orange,
   "orange-tall": orangeTall,
+  "orange-wide": orangeWide,
   umber,
   green,
   red,

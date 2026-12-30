@@ -6,7 +6,7 @@ import referenceInLanguages from "../src/testing/fixtures/reference/in-languages
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
-import { cutTextsIn } from "./cutTexts";
+import { cutTextsIn, splitWordsIn } from "./cutTexts";
 import {
   app,
   calls,
@@ -1352,29 +1352,8 @@ function* pagesIn(template: BundledInLanguages, tag: string) {
   }
 }
 
-/**
- * The words under `scope` that go on in another line. Only of the letters that are written with
- * spaces between words: Chinese, Japanese and Korean change line anywhere.
- */
-function splitWords(scope: Locator): Promise<string[]> {
-  return scope.evaluate((root) => {
-    const split: string[] = [];
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode as Text;
-      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
-      for (const { 0: word, index } of text.data.matchAll(/[\p{Script=Latin}\p{Script=Cyrillic}\p{M}]+/gu)) {
-        const range = document.createRange();
-        // The box of a soft hyphen that is drawn counts as one of the letter after it.
-        range.setStart(text, text.data[index - 1] === "\u00ad" ? index + 1 : index);
-        range.setEnd(text, index + word.length);
-        const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
-        if (lines.size > 1) split.push(`${word} (${text.data})`);
-      }
-    }
-    return split;
-  });
-}
+/** The words under `scope` that go on in another line. */
+const splitWords = (scope: Locator): Promise<string[]> => scope.evaluate(splitWordsIn);
 
 /** The window, and the whole of a low touch screen. */
 const PANEL_SIZES = [

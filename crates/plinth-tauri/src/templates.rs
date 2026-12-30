@@ -1413,6 +1413,38 @@ mod tests {
         assert_eq!(keys, 38);
     }
 
+    /// The picture of a key covers it, so on one twice as wide it would lose its edges: those of
+    /// the folders have one drawn for them, and only them.
+    #[test]
+    fn a_double_key_has_a_double_picture() {
+        let desktop = load_desktop();
+        let mut wrong = Vec::new();
+        let mut double = 0;
+        for folder in desktop.folders() {
+            for page in folder.pages() {
+                let images = images_of(&desktop, page.components());
+                for button in page.components() {
+                    let (id, cols) = (button.id.as_str(), button.position.col_span);
+                    let image = images.get(id).map_or("no picture", String::as_str);
+                    if image.ends_with("-wide.webp") != (cols == 2) {
+                        wrong.push(format!("{}/{id}, {cols} wide: {image}", folder.id()));
+                    }
+                    if cols == 2 {
+                        double += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(wrong, Vec::<String>::new());
+        assert_eq!(double, 6, "the three of Games and three of Media");
+
+        for name in ["bone-wide", "orange-wide"] {
+            let file = shipped_desktop().join(format!("images/{name}.webp"));
+            let facts = plinth_infra::image_check::describe(&std::fs::read(file).unwrap()).unwrap();
+            assert_eq!((facts.width, facts.height), (852, 300), "{name}");
+        }
+    }
+
     #[test]
     fn the_home_shows_the_cpu_and_the_memory() {
         for (name, template) in [("desktop/", load_desktop()), ("fallback", load_fallback())] {
@@ -1501,17 +1533,19 @@ mod tests {
     }
 
     /// The pictures of `desktop/`, files of its own.
-    const DESKTOP_IMAGES: [&str; 16] = [
+    const DESKTOP_IMAGES: [&str; 18] = [
         "images/apps.webp",
         "images/bone-old.webp",
         "images/bone-sun.webp",
         "images/bone-tall.webp",
+        "images/bone-wide.webp",
         "images/bone.webp",
         "images/cabin.webp",
         "images/games.webp",
         "images/green.webp",
         "images/media.webp",
         "images/orange-tall.webp",
+        "images/orange-wide.webp",
         "images/orange.webp",
         "images/red.webp",
         "images/scope.webp",

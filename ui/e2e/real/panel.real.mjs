@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
-import { cutTextsIn } from "../cutTexts.ts";
+import { cutTextsIn, splitWordsIn, tightestOf } from "../cutTexts.ts";
 import { centerOf, shot, startPlinth } from "./plinth.mjs";
 import { click, kill, notepadText, openNotepad, swipe, touch } from "./windows.mjs";
 
@@ -330,6 +332,91 @@ for (const [language, tag] of [
     } finally {
       await plinth?.stop();
       if (notepad) await kill(notepad.pid);
+    }
+  });
+}
+
+/** The template Plinth opens with, and what it says in each language, as `tests/generated.rs` writes it. */
+const DESKTOP = folder("../../../crates/plinth-tauri/bundled-templates/desktop");
+const SAID = JSON.parse(readFileSync(folder("../../src/testing/fixtures/bundled/in-languages.json"), "utf8"))["desktop/"].texts;
+
+/**
+ * Every launcher its keys name, as a program with no folder: those are shown without being looked for,
+ * and with the ones of Plinth the keys of what this computer does not have would be missing.
+ */
+const EVERY_LAUNCHER = {
+  launchers: [...new Set([...readFileSync(join(DESKTOP, "template.yaml"), "utf8").matchAll(/app\.launch:([a-z0-9_-]+)/g)].map(([, name]) => name))].map(
+    (name) => ({ name, target: "no-such-plinth.exe" }),
+  ),
+};
+
+/** What says the time or a reading, and not a name. */
+const READINGS = ["clock", "cpu", "memory"];
+
+/** The names of the keys in `slide`, seen or hidden, in order: all but the clock and the readings. */
+const namesOn = (slide) =>
+  slide.locator(".plinth-button__label, .plinth-visually-hidden").evaluateAll((labels) =>
+    labels
+      .map((label) => label.textContent)
+      .filter((name) => !/^(\d.*:.*|[–-]|(CPU|RAM) .*%)$/.test(name))
+      .sort(),
+  );
+
+for (const [tag, { pages, sidebar }] of Object.entries(SAID)) {
+  test(`every_desktop_name_is_whole_on_windows in ${tag}`, async () => {
+    // What it presses is written down and not sent: one of its keys is F11.
+    const plinth = await startPlinth({ template: DESKTOP, launchers: EVERY_LAUNCHER, record: true, language: tag, prefs: { motion: "reduced" } });
+    try {
+      const { page } = plinth;
+      await expect(page.locator("html")).toHaveAttribute("lang", tag);
+      expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width: 900, height: 300 });
+      const slide = page.locator(".page-slide");
+      const faults = [];
+      let tightest;
+
+      /** The page `key` on screen, with each button of `on` in its other state: every name is there, and whole. */
+      const look = async (key, on = []) => {
+        const names = Object.entries(pages[key].buttons).filter(([id]) => !READINGS.includes(id));
+        // While the page changes there are two, with the names of both.
+        await expect
+          .poll(() => namesOn(slide), { message: `${tag}: the names of ${key}` })
+          .toEqual(names.map(([id, faces]) => faces[on.includes(id) ? 1 : 0][0]).sort());
+        await settledOnAnyPage(page);
+        await page.evaluate(() => document.fonts.ready);
+        const place = `${key.split("/")[0]}${on.length > 0 ? "-on" : ""}`;
+        await shot(page, `desktop-${tag}-${place}`);
+        const panel = page.locator(".panel");
+        const wrong = [
+          ...(await panel.evaluate(cutTextsIn)).map((text) => `${place}: cut: ${text}`),
+          ...(await panel.evaluate(splitWordsIn)).map((word) => `${place}: split: ${word}`),
+        ];
+        faults.push(...wrong);
+        if (wrong.length > 0) return;
+        const least = await tightestOf(slide, tightest?.spare);
+        if (least) tightest = { ...least, place };
+      };
+
+      await look("root/home");
+      const home = await namesOn(slide);
+      for (const key of Object.keys(pages).filter((each) => each !== "root/home")) {
+        await button(slide, pages["root/home"].buttons[`open_${key.split("/")[0]}`][0][0]).click();
+        await look(key);
+        const toggles = Object.entries(pages[key].buttons).filter(([, faces]) => faces.length > 1);
+        for (const [, faces] of toggles) await button(slide, faces[0][0]).click();
+        if (toggles.length > 0) await look(key, toggles.map(([id]) => id));
+        await button(page, sidebar.back[0][0]).click();
+        await expect.poll(() => namesOn(slide)).toEqual(home);
+      }
+
+      // In the log of GitHub: how near the letters of Windows are to not fitting.
+      const said =
+        faults.length > 0
+          ? "none, as some are not whole"
+          : `«${tightest.text}», in ${tightest.place}: ${(tightest.spare * 100).toFixed(1)} % of its ${tightest.room.toFixed(1)} px`;
+      console.log(`desktop in ${tag}, the name with the least room to spare: ${said}`);
+      expect(faults, `${tag}: names that are not whole`).toEqual([]);
+    } finally {
+      await plinth.stop();
     }
   });
 }

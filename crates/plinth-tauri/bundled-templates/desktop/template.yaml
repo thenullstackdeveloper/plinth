@@ -133,13 +133,13 @@ folders:
       - id: main
         grid: { rows: 3, cols: 8 }
         components:
-          - { id: launch_steam, position: { row: 2, col: 1, col_span: 2 }, image: "images/bone.webp",
+          - { id: launch_steam, position: { row: 2, col: 1, col_span: 2 }, image: "images/bone-wide.webp",
               style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
               action: "app.launch:steam", label: "Steam", icon: "lucide:gamepad-2" }
-          - { id: launch_battlenet, position: { row: 2, col: 3, col_span: 2 }, image: "images/bone.webp",
+          - { id: launch_battlenet, position: { row: 2, col: 3, col_span: 2 }, image: "images/bone-wide.webp",
               style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
               action: "app.launch:battlenet", label: "Battle.net", icon: "lucide:swords" }
-          - { id: launch_razer, position: { row: 2, col: 5, col_span: 2 }, image: "images/bone.webp",
+          - { id: launch_razer, position: { row: 2, col: 5, col_span: 2 }, image: "images/bone-wide.webp",
               style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
               action: "app.launch:razer", label: "Razer", icon: "lucide:mouse" }
   - id: browser
@@ -247,15 +247,15 @@ folders:
       - id: main
         grid: { rows: 3, cols: 8 }
         components:
-          - { id: prev_track, position: { row: 2, col: 0, col_span: 2 }, image: "images/bone.webp",
+          - { id: prev_track, position: { row: 2, col: 0, col_span: 2 }, image: "images/bone-wide.webp",
               style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
               keys: "prevtrack", label: { en: "Previous", es: "Anterior", pt-BR: "Anterior", fr: "Précédent", de: "Voriger Titel", pl: "Poprzedni",
               ru: "Предыдущий", zh-Hans: "上一首", ja: "前へ", ko: "이전" }, icon: "lucide:skip-back" }
-          - { id: play_pause, position: { row: 2, col: 2, col_span: 2 }, image: "images/orange.webp",
+          - { id: play_pause, position: { row: 2, col: 2, col_span: 2 }, image: "images/orange-wide.webp",
               style: { color.button.background.rest: "#df7238", color.button.background.pressed: "#ffa56a", color.button.text.rest: "#200c02", color.button.icon.rest: "#2a1004", color.button.border: "#b8582a" },
               keys: "playpause", label: { en: "Play/Pause", es: "Reproducir / Pausa", pt-BR: "Reproduzir / Pausar", fr: "Lecture / Pause", de: "Play/Pause", pl: "Odtwórz / Pauza",
               ru: "Старт / Пауза", zh-Hans: "播放/暂停", ja: "再生/一時停止", ko: "재생/일시 중지" }, icon: "lucide:play" }
-          - { id: next_track, position: { row: 2, col: 4, col_span: 2 }, image: "images/bone.webp",
+          - { id: next_track, position: { row: 2, col: 4, col_span: 2 }, image: "images/bone-wide.webp",
               style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
               keys: "nexttrack", label: { en: "Next", es: "Siguiente", pt-BR: "Próxima", fr: "Suivant", de: "Nächster Titel", pl: "Następny",
               ru: "Следующий", zh-Hans: "下一首", ja: "次へ", ko: "다음" }, icon: "lucide:skip-forward" }

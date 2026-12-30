@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
+import bundledDesktop from "../src/testing/fixtures/bundled/desktop.json" with { type: "json" };
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
+import { cutTextsIn, roomWithout, splitWordsIn, STEP, tightestOf } from "./cutTexts";
 import {
   calls,
   emitPanelChanged,
@@ -302,5 +304,120 @@ for (const { tag, names } of [
       const said = await box(key.getByText(name, { exact: true }));
       expect(Math.max(said.width, said.height)).toBeLessThanOrEqual(1);
     }
+  });
+}
+
+test("the name with the least room to spare is found, and is no longer whole once its key loses that room", async ({ page }) => {
+  await open(page, desktop("ru"));
+  await show(page, desktop("ru"), "apps/main", "ru");
+  const slide = page.locator(".page-slide");
+  const faults = async () => [...(await slide.evaluate(splitWordsIn)), ...(await slide.evaluate(cutTextsIn))].join();
+  expect(await faults()).toBe("");
+
+  const { text, room, spare } = (await tightestOf(slide))!;
+  expect(spare).toBeGreaterThan(0);
+  expect(await faults()).toBe("");
+
+  // The key itself, narrower: what is measured above narrows only the texts.
+  const key = keysOf(page).filter({ hasText: text });
+  const narrow = (share: number) =>
+    // It fills its cell but for its margin.
+    key.evaluate((element, less) => void (element.style.marginRight = `${less}px`), room - roomWithout(room, share));
+  await narrow(spare);
+  expect(await faults()).toBe("");
+  await narrow(spare + STEP);
+  expect(await faults()).toContain(text);
+});
+
+/** The pixels from each side of a key that its edge is looked for in. */
+const EDGE = 16;
+/** The pixels a mark may be further in or out: a double key shows its picture at another scale. */
+const NEAR = 5;
+/** What makes a mark, of 255: a line this much lighter or darker than the face of the key. */
+const MARK = 15;
+
+type Edges = Record<"top" | "bottom" | "left" | "right", number[]>;
+
+/** How light the key `name` is, from 0 to 255, at each pixel from each of its sides in, along the middle of the side. */
+async function edgesOf(page: Page, name: string): Promise<Edges> {
+  const key = page.locator(".page-slide").getByRole("button", { name, exact: true });
+  const png = (await key.screenshot()).toString("base64");
+  return page.evaluate(
+    async ([base64, depth]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const { width, height } = image;
+      const canvas = Object.assign(document.createElement("canvas"), { width, height });
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no 2d context");
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, width, height);
+      const light = (x: number, y: number) => {
+        const at = 4 * (y * width + x);
+        return 0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2];
+      };
+      const side = (length: number, at: (along: number, inwards: number) => number) =>
+        Array.from({ length: depth }, (_, inwards) => {
+          const [from, to] = [Math.round(length * 0.3), Math.round(length * 0.7)];
+          let sum = 0;
+          for (let along = from; along < to; along += 1) sum += at(along, inwards);
+          return sum / (to - from);
+        });
+      return {
+        top: side(width, (x, y) => light(x, y)),
+        bottom: side(width, (x, y) => light(x, height - 1 - y)),
+        left: side(height, (y, x) => light(x, y)),
+        right: side(height, (y, x) => light(width - 1 - x, y)),
+      };
+    },
+    [png, EDGE] as const,
+  );
+}
+
+/** How much lighter each pixel of an edge is than the face it ends in; its first one is the border of the key. */
+const relief = (edge: number[]): number[] => {
+  const face = edge.slice(-3).reduce((sum, light) => sum + light, 0) / 3;
+  return edge.slice(1).map((light) => light - face);
+};
+
+/** The marks of the edge `single`, its lightest line and its darkest one, that `double` has not, or not half as strong. */
+function lost(single: number[], double: number[]): string[] {
+  return (["light", "dark"] as const).flatMap((mark) => {
+    const [has, other] = [single, double].map((edge) => relief(edge).map((by) => (mark === "light" ? by : -by)));
+    const most = Math.max(...has);
+    if (most < MARK) return [];
+    const at = has.indexOf(most);
+    const found = Math.max(...other.slice(Math.max(0, at - NEAR), at + NEAR + 1));
+    return found >= most / 2 ? [] : [`${mark} line, ${found.toFixed(0)} and not ${most.toFixed(0)}`];
+  });
+}
+
+for (const size of [WINDOW, TOUCH]) {
+  test(`a double key has the edges of a single one at ${size.width} × ${size.height}`, async ({ page }) => {
+    const template = desktop();
+    template.images = { ...template.images, ...bundledDesktop.images };
+    await open(page, template, size);
+    // The plastic alone, and still the name of the key.
+    await page.addStyleTag({ content: ".plinth-button > :is(.plinth-button__icon, .plinth-button__text) { opacity: 0 }" });
+    const edges: Record<string, Edges> = {};
+    for (const [key, names] of [
+      ["apps/main", ["Calculator", "Browser"]],
+      ["media/main", ["Previous", "Play/Pause"]],
+    ] as const) {
+      await show(page, template, key);
+      await page.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
+      for (const name of names) edges[name] = await edgesOf(page, name);
+    }
+    const wrong: string[] = [];
+    for (const [double, single] of [
+      ["Previous", "Calculator"],
+      ["Play/Pause", "Browser"],
+    ]) {
+      for (const side of ["top", "bottom", "left", "right"] as const) {
+        wrong.push(...lost(edges[single][side], edges[double][side]).map((what) => `${double}, ${side}: ${what}`));
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 }
