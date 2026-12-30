@@ -14,6 +14,10 @@ import { EditorPanel, spotKey, spotOf } from "./EditorPanel";
 import { PageSize } from "./PageSize";
 import { SaveBar } from "./SaveBar";
 
+/** The letter of a shortcut: the one the key writes, or the one of its place on a keyboard that writes no Latin ones. */
+const letterOf = ({ key, code }: KeyboardEvent): string =>
+  /^[a-z]$/i.test(key) ? key.toLowerCase() : code.replace(/^Key/, "").toLowerCase();
+
 /** How long a button is held over a tab before its page is shown. */
 const TAB_MS = 350;
 /** How near an end of the row of tabs it scrolls, how much each time, in pixels, and how often. */
@@ -56,7 +60,7 @@ export function ButtonsView() {
       if (document.querySelector("dialog[open]") !== null) return;
       const { undo, redo, asking } = useEditorStore.getState();
       if (asking) return;
-      const key = event.key.toLowerCase();
+      const key = letterOf(event);
       if (key === "z" && !event.shiftKey) undo();
       else if (key === "y" || key === "z") redo();
       else return;

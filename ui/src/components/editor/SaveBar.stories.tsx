@@ -166,7 +166,7 @@ export const ChangedOutside: Story = {
     }),
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Read it again" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Read it again, without my changes" }));
     await expect(mocked(readAgain)).toHaveBeenCalledOnce();
     await userEvent.click(canvas.getByRole("button", { name: "Save mine in a copy" }));
     await expect(mocked(save).mock.calls).toEqual([[true]]);

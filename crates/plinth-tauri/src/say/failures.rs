@@ -135,24 +135,24 @@ mod tests {
                 "`raid` uses YAML shortcuts, the signs & and *. \
                  It can only be edited by hand, in its file.",
                 "`raid` usa atajos de YAML, los signos & y *. \
-                 Solo se puede cambiar a mano, en su fichero.",
+                 Solo se puede cambiar a mano, en su archivo.",
             ),
             (
                 edit(&EditError::Unreadable),
                 "The way `raid` is written can only be changed by hand, in its file.",
-                "La forma en que está escrita `raid` solo se puede cambiar a mano, en su fichero.",
+                "La forma en que está escrita `raid` solo se puede cambiar a mano, en su archivo.",
             ),
             (
                 edit(&EditError::Changed),
                 "The file of `raid` changed since you opened it, so nothing was saved.",
-                "El fichero de `raid` ha cambiado desde que lo abriste, \
+                "El archivo de `raid` ha cambiado desde que lo abriste, \
                  así que no se ha guardado nada.",
             ),
             (
                 edit(&EditError::NotWhatWasAsked),
                 "This change cannot be written without touching something else in the file. \
                  Nothing was saved: make it by hand.",
-                "Este cambio no se puede escribir sin tocar algo más del fichero. \
+                "Este cambio no se puede escribir sin tocar algo más del archivo. \
                  No se ha guardado nada: hazlo a mano.",
             ),
             (

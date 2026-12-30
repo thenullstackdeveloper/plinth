@@ -78,6 +78,12 @@ the languages where a key is only the one of a keyboard.
 | settings | ajustes | configurações | paramètres | Einstellungen |
 | tray | bandeja | bandeja do sistema | zone de notification | Infobereich |
 | profile | perfil | perfil | profil | Profil |
+| gesture | gesto | gesto | geste | Geste |
+| tap | toque | toque | appui | Tippen |
+| long press | pulsación larga | toque longo | appui long | langes Drücken |
+| double tap | doble toque | toque duplo | double appui | doppeltes Tippen |
+| macro | macro | macro | macro | Makro |
+| step | paso | passo | étape | Schritt |
 
 | English | Polish | Russian | Chinese |
 |---|---|---|---|
@@ -99,6 +105,12 @@ the languages where a key is only the one of a keyboard.
 | settings | ustawienia | настройки | 设置 |
 | tray | zasobnik | трей | 托盘 |
 | profile | profil | профиль | 配置文件 |
+| gesture | gest | жест | 手势 |
+| tap | stuknięcie | касание | 点按 |
+| long press | długie naciśnięcie | долгое нажатие | 长按 |
+| double tap | podwójne stuknięcie | двойное касание | 双击 |
+| macro | makro | макрос | 宏 |
+| step | krok | шаг | 步骤 |
 
 | English | Japanese | Korean |
 |---|---|---|
@@ -120,6 +132,12 @@ the languages where a key is only the one of a keyboard.
 | settings | 設定 | 설정 |
 | tray | 通知領域 | 트레이 |
 | profile | プロファイル | 프로필 |
+| gesture | ジェスチャー | 제스처 |
+| tap | タップ | 탭 |
+| long press | 長押し | 길게 누르기 |
+| double tap | ダブルタップ | 두 번 탭 |
+| macro | マクロ | 매크로 |
+| step | ステップ | 단계 |
 
 ## What stays as it is
 

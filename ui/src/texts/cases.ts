@@ -39,6 +39,8 @@ export const cases: Record<string, unknown[][]> = {
   "editor.longPressAt": [[400]],
   "editor.notHere": [["‹name›"]],
   "editor.noLauncher": [["‹name›"]],
+  "editor.stateAbove": [["‹value›"]],
+  "editor.stateBelow": [["‹value›"]],
   "editor.stepsOf": [[1, 16], [3, 16], [16, 16]],
   "editor.msOf": [[1080, 3000]],
   "editor.notInYours": [["‹yours›", "‹other›"]],

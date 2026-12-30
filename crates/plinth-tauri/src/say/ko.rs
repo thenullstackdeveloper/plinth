@@ -320,8 +320,8 @@ fn did_not_load(name: &str, why: &str) -> String {
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
-        EditError::Shortcuts => format!("`{name}`: YAML 축약 기호(&와 *)를 쓰고 있어서 파일에서 직접 고쳐야만 해요."),
-        EditError::Unreadable => format!("`{name}`: 쓰인 방식 때문에 파일에서 직접 고쳐야만 해요."),
+        EditError::Shortcuts => format!("`{name}`: YAML 축약 기호(&와 *)를 쓰고 있어서 파일에서 직접 고칠 수밖에 없어요."),
+        EditError::Unreadable => format!("`{name}`: 쓰인 방식 때문에 파일에서 직접 고칠 수밖에 없어요."),
         EditError::Changed => format!("`{name}`: 연 뒤에 파일이 바뀌어서 아무것도 저장하지 않았어요."),
         EditError::NotWhatWasAsked => "이 변경을 쓰면 파일의 다른 부분도 바뀌어요. 아무것도 저장하지 않았으니 파일에서 직접 고치세요.".into(),
         EditError::NoName(_) => "버튼 이름이 필요해요.".into(),

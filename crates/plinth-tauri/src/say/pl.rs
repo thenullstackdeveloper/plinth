@@ -329,7 +329,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Shortcuts => format!("`{name}` używa skrótów YAML, znaków & i *. Można to zmienić tylko ręcznie, w pliku."),
         EditError::Unreadable => format!("Sposób zapisu `{name}` pozwala zmieniać go tylko ręcznie, w pliku."),
         EditError::Changed => format!("Plik `{name}` zmienił się od otwarcia, więc nic nie zapisano."),
-        EditError::NotWhatWasAsked => "Tej zmiany nie da się zapisać bez ruszania czegoś jeszcze w pliku. Nic nie zapisano: zrób ją ręcznie.".into(),
+        EditError::NotWhatWasAsked => "Tej zmiany nie da się zapisać bez ruszania czegoś innego w pliku. Nic nie zapisano: zrób ją ręcznie.".into(),
         EditError::NoName(_) => "Przycisk potrzebuje nazwy.".into(),
         EditError::NoAction(_) => "Wybierz, co robi przycisk.".into(),
         EditError::NoUnlock => "Panel jest zablokowany i żaden przycisk by go nie odblokował.".into(),
@@ -894,7 +894,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             app_name(action)
         ),
         InvalidCode::OnlyTap { gesture } => format!(
-            "{} przyjmuje tylko dotknięcie, więc nie może mieć `{gesture}`",
+            "{} przyjmuje tylko stuknięcie, więc nie może mieć `{gesture}`",
             who(at)
         ),
         InvalidCode::GestureTimeOutOfRange {
@@ -932,24 +932,24 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             who(at)
         ),
         InvalidCode::ShowOnPanelAction => format!(
-            "{} nie może mieć `show`: dotknięcie wywołuje akcję panelu",
+            "{} nie może mieć `show`: stuknięcie wywołuje akcję panelu",
             who(at)
         ),
         InvalidCode::NothingToDoOrShow => format!("{} nic nie robi i nic nie pokazuje", who(at)),
         InvalidCode::GestureWithoutTap => format!(
-            "{} ma `long_press` lub `double_tap`, ale nie ma zwykłego dotknięcia",
+            "{} ma `long_press` lub `double_tap`, ale nie ma zwykłego stuknięcia",
             who(at)
         ),
         InvalidCode::ToggleWithoutTap => format!(
-            "{} pokazuje `self.toggle`, ale nie ma dotknięcia, które by go zmieniało",
+            "{} pokazuje `self.toggle`, ale nie ma stuknięcia, które by go zmieniało",
             who(at)
         ),
         InvalidCode::RefreshNotForSource => format!(
-            "{} podaje `every_ms` dla `self.toggle`, a to źródło zmienia się po dotknięciu",
+            "{} podaje `every_ms` dla `self.toggle`, a to źródło zmienia się po stuknięciu",
             who(at)
         ),
         InvalidCode::LanguageAddsATap { language } => format!(
-            "{} nie ma dotknięcia, ale dodaje je język `{language}`",
+            "{} nie ma stuknięcia, ale dodaje je język `{language}`",
             who(at)
         ),
         InvalidCode::StatesNotForSource { source_name } => format!(
@@ -965,10 +965,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             other_condition(condition)
         ),
         InvalidCode::StateAddsATap => {
-            format!("{}: jeden ze stanów ma dotknięcie, a sam przycisk nie", who(at))
+            format!("{}: jeden ze stanów ma stuknięcie, a sam przycisk nie", who(at))
         }
         InvalidCode::PanelActionInState => format!(
-            "{}: dotknięcie w jednym ze stanów wywołuje akcję panelu, a stan może tylko wysyłać \
+            "{}: stuknięcie w jednym ze stanów wywołuje akcję panelu, a stan może tylko wysyłać \
              klawisze",
             who(at)
         ),

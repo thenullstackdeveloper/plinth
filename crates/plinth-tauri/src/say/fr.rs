@@ -356,7 +356,7 @@ fn not_loaded(name: &str, why: &str) -> String {
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
-        EditError::Shortcuts => format!("`{name}` utilise des raccourcis YAML, les signes & et *. On ne peut la modifier qu’à la main, dans son fichier."),
+        EditError::Shortcuts => format!("`{name}` utilise des raccourcis YAML, les signes & et *. On ne peut le modifier qu’à la main, dans son fichier."),
         EditError::Unreadable => format!("Tel qu’il est écrit, `{name}` ne peut être modifié qu’à la main, dans son fichier."),
         EditError::Changed => format!("Le fichier de `{name}` a changé depuis que vous l’avez ouvert : rien n’a été enregistré."),
         EditError::NotWhatWasAsked => "Impossible d’écrire ce changement sans toucher à autre chose dans le fichier. Rien n’a été enregistré : faites-le à la main.".into(),

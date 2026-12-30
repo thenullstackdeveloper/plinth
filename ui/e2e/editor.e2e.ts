@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { EditAction, EditButton, Editor } from "../src/adapters/panelApi";
+import type { UiLanguage } from "../src/texts/languages";
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
 import {
   calls,
@@ -36,7 +37,7 @@ const rows = (page: Page): Locator =>
   page.getByRole("list", { name: "Buttons of the page", exact: true }).getByRole("button");
 const row = (page: Page, label: string): Locator => rows(page).filter({ hasText: new RegExp(`^\\s*${label}`) });
 
-const search = (page: Page): Locator => page.getByRole("searchbox", { name: "Search a button or a key", exact: true });
+const search = (page: Page): Locator => page.getByRole("searchbox", { name: "Search for a button or a key", exact: true });
 const card = (page: Page, label: string): Locator => page.getByRole("region", { name: label, exact: true });
 
 /** The key in the card of `label`, whether it waits or not. */
@@ -417,7 +418,7 @@ const tapOf = ({ draft }: SentEdit, name: string): unknown => draft.buttons.find
 
 const status = (page: Page): Locator => page.locator(".editor").getByRole("status");
 const alert = (page: Page): Locator => page.locator(".editor").getByRole("alert");
-const readAgain = (page: Page): Locator => page.getByRole("button", { name: "Read it again", exact: true });
+const readAgain = (page: Page): Locator => page.getByRole("button", { name: "Read it again, without my changes", exact: true });
 const mineInACopy = (page: Page): Locator => page.getByRole("button", { name: "Save mine in a copy", exact: true });
 
 /** Changes the key of Map to H. */
@@ -1002,7 +1003,7 @@ const keysIn = (page: Page, group: string): Locator =>
   picker(page).getByRole("group", { name: group, exact: true }).getByRole("button");
 const keyIn = (page: Page, group: string, name: string): Locator =>
   picker(page).getByRole("group", { name: group, exact: true }).getByRole("button", { name, exact: true });
-const searchKey = (page: Page): Locator => picker(page).getByRole("searchbox", { name: "Search a key", exact: true });
+const searchKey = (page: Page): Locator => picker(page).getByRole("searchbox", { name: "Search for a key", exact: true });
 /** The key in the card, also while the list is over it. */
 const keyBehind = (page: Page): Locator => page.locator(".key-field__key");
 const offer = (page: Page, label: string): Locator => card(page, label).getByRole("button", { name: /^Use Ctrl \+ Alt/ });
@@ -1096,6 +1097,21 @@ test("the list of keys gives the focus back to what opened it", async ({ page })
   await expect(picker(page)).toHaveCount(0);
   await expect(opens).toBeFocused();
 });
+
+for (const { name, z, y } of [
+  { name: "Russian, which writes no Latin letters", z: { key: "я", code: "KeyZ" }, y: { key: "н", code: "KeyY" } },
+  { name: "German, with the Z in the place of the Y", z: { key: "z", code: "KeyY" }, y: { key: "y", code: "KeyZ" } },
+]) {
+  test(`Ctrl+Z and Ctrl+Y undo and redo on a keyboard in ${name}`, async ({ page }) => {
+    await openButtons(page);
+    await changeMap(page);
+    await expect(keyOf(page, "Map")).toHaveText("H");
+    await send(page, [["keydown", { ...z, ctrlKey: true }]]);
+    await expect(keyOf(page, "Map")).toHaveText("M");
+    await send(page, [["keydown", { ...y, ctrlKey: true }]]);
+    await expect(keyOf(page, "Map")).toHaveText("H");
+  });
+}
 
 test("the list has every key, by groups", async ({ page }) => {
   await openButtons(page);
@@ -1442,7 +1458,7 @@ const REASONS = {
   quitLook: "The quit button always looks the same, and this one has a look of its own.",
   showsPanel: "A button that shows something cannot do that with its tap.",
   showsRuns: "A button that shows something cannot leave a key held or repeating with its tap.",
-  repeatAlone: "«While you touch» does not go with a long press or a double tap.",
+  repeatAlone: "“While you touch” does not go with a long press or a double tap.",
   oneRuns: "Another gesture of this button already holds or repeats a key.",
 };
 
@@ -1629,7 +1645,7 @@ test("an application is chosen among those Plinth knows", async ({ page }) => {
   await expect(choice(page, "Map", "Application").locator("option")).toHaveText(
     launchers.map(({ name, shown }) => {
       const called = (ours as Record<string, string>)[name] ?? name;
-      return shown ? called : `${called} (not on this computer, or hidden)`;
+      return shown ? called : `${called} (not available)`;
     }),
   );
 });
@@ -1641,7 +1657,7 @@ test("the first application that is here is put, and any can be chosen", async (
   const application = choice(page, "Map", "Application");
   await expect(application.locator("option:checked")).toHaveText("Discord");
   expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.launch:discord" });
-  await application.selectOption({ label: "Steam (not on this computer, or hidden)" });
+  await application.selectOption({ label: "Steam (not available)" });
   expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.launch:steam" });
 });
 
@@ -1661,7 +1677,7 @@ test("a button of an application that is not here is in the list, and says why t
   await expect(row(page, "Map")).not.toContainText("The panel does not show it");
   await row(page, "Build").click();
   await expect(card(page, "Build").getByText("The panel does not show it: `steam` is not on this computer, or is hidden.")).toBeVisible();
-  await expect(choice(page, "Build", "Application").locator("option:checked")).toHaveText("Steam (not on this computer, or hidden)");
+  await expect(choice(page, "Build", "Application").locator("option:checked")).toHaveText("Steam (not available)");
   await row(page, "Map").click();
   await expect(card(page, "Map").getByText(/The panel does not show it/)).toHaveCount(0);
 });
@@ -1750,7 +1766,7 @@ test("what Plinth does is chosen by its name", async ({ page }) => {
 
 test("what_cannot_be_says_why", async ({ page }) => {
   await openButtons(page);
-  // «While you touch» and a long press, from both sides.
+  // “While you touch” and a long press, from both sides.
   await onPanel(page, "Heal").click();
   await expect(line(page, "Heal", REASONS.repeatAlone)).toBeVisible();
   await expectOff(mode(page, "Heal", "While you touch"));
@@ -4285,4 +4301,607 @@ test("what was copied lasts while the window is open, out of the clipboard", asy
   await onPanel(page, "Build").click();
   await expect(pasteOf(page, "Build")).toHaveAttribute("title", NOT_COPIED);
   await expect(pasteOf(page, "Build")).toHaveAttribute("aria-disabled", "true");
+});
+
+/**
+ * What is wrong with how the window is drawn, a line for each thing: what goes out of the window or of what
+ * holds it, a text that is cut and is whole nowhere else, two things one over the other, and what scrolls and
+ * should not. It runs in the page, so it only uses what is in it.
+ */
+function drawnWrong(): string[] {
+  /** What may scroll, and which way. */
+  const SCROLLS: Record<string, "across" | "down"> = {
+    ".editor__tabs": "across",
+    ".editor-list": "down",
+    ".step-list": "down",
+    ".key-picker__groups": "down",
+  };
+  const CONTROLS = 'button, input, select, textarea, [role="tab"]';
+  const wrong: string[] = [];
+  type Box = { left: number; top: number; right: number; bottom: number };
+  type Thing = { box: Box; element: Element; text: string | null; name: string };
+
+  const scrollOf = (element: Element) =>
+    Object.entries(SCROLLS).find(([selector]) => element.matches(selector))?.[1] ?? null;
+  const clips = (element: Element) => {
+    const { overflowX, overflowY } = getComputedStyle(element);
+    return overflowX !== "visible" || overflowY !== "visible";
+  };
+  const isEllipsis = (element: Element) => getComputedStyle(element).textOverflow === "ellipsis" && clips(element);
+  const isSeen = (element: Element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return width > 1 && height > 1 && element.checkVisibility({ visibilityProperty: true });
+  };
+  const said = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
+  const classOf = (element: Element) => {
+    const [first] = element.classList;
+    return first === undefined ? element.tagName.toLowerCase() : `.${first}`;
+  };
+  const nameOf = (element: Element) => {
+    const label = element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent;
+    // What holds many things is called by its class alone.
+    const own = element.matches(CONTROLS) || element.childElementCount === 0 ? element.textContent : "";
+    const text = said(label ?? own).slice(0, 70);
+    return text === "" ? classOf(element) : `${classOf(element)} «${text}»`;
+  };
+  /** What holds `element`, from the nearest: a dialog is over everything, and nothing around it cuts it. */
+  const around = (element: Element) => {
+    const all: Element[] = [];
+    for (let one: Element | null = element; one !== null && one !== document.body; one = one.parentElement) {
+      all.push(one);
+      if (one.tagName === "DIALOG") break;
+    }
+    return all;
+  };
+
+  const elements = [...document.body.querySelectorAll<HTMLElement>("*")].filter(
+    (element) => element instanceof HTMLElement && isSeen(element) && element.closest("option") === null,
+  );
+  const things: Thing[] = elements
+    .filter((element) => element.matches(CONTROLS))
+    .map((element) => ({ element, box: element.getBoundingClientRect(), text: null, name: nameOf(element) }));
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const node = texts.currentNode;
+    const element = node.parentElement;
+    const text = said(node.textContent);
+    if (element === null || text === "" || element.closest("select, script, style") !== null || !isSeen(element)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const name = `the text «${text.slice(0, 70)}» of ${classOf(element)}`;
+    for (const box of range.getClientRects()) things.push({ element, box, text, name });
+  }
+
+  // --- Out of the window, or of what holds it ---
+  const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const px = (many: number) => `${Math.round(many * 10) / 10} px`;
+  for (const { box, element, text, name } of things) {
+    // What scrolls, or ends in an ellipsis, is not out that way.
+    let freeAcross = false;
+    let freeDown = false;
+    const out = (limit: Box, of: string, down: number) => {
+      const over = [
+        ...(freeAcross ? [] : [["left", limit.left - box.left, 0.5], ["right", box.right - limit.right, 0.5]]),
+        ...(freeDown ? [] : [["top", limit.top - box.top, down], ["bottom", box.bottom - limit.bottom, down]]),
+      ] as [string, number, number][];
+      const most = over.filter(([, by, least]) => by > least);
+      if (most.length > 0) wrong.push(`${name} goes out of ${of}: ${most.map(([side, by]) => `${side} ${px(by)}`).join(", ")}`);
+      return most.length > 0;
+    };
+    let isOut = false;
+    for (const holder of around(element)) {
+      if (holder === element && text === null) continue;
+      if (isEllipsis(holder)) freeAcross = true;
+      const way = scrollOf(holder);
+      if (way === "across") freeAcross = true;
+      if (way === "down") freeDown = true;
+      const isControl = holder.matches(CONTROLS);
+      if (!isControl && !clips(holder)) continue;
+      // The box of a text is taller than its letters, which is no matter but in a control, of a height of its own.
+      isOut = out(holder.getBoundingClientRect(), nameOf(holder), isControl || text === null ? 0.5 : 2);
+      // Once is enough: what is around it says the same.
+      if (isOut) break;
+    }
+    if (!isOut) out(page, "the window", text === null ? 0.5 : 2);
+  }
+
+  // --- What is cut, and what scrolls ---
+  const isShort = (element: HTMLElement) => isEllipsis(element) && element.scrollWidth > element.clientWidth;
+  /** Everything that is read whole in the card or in the list, or in the title of something. */
+  const whole = [
+    ...[...document.querySelectorAll("[title]")].map((element) => element.getAttribute("title")),
+    ...elements
+      .filter((element) => element.closest(".editor-card, .editor-list") !== null)
+      .filter((element) => !around(element).some((one) => isShort(one as HTMLElement)))
+      .filter((element) => ![...element.querySelectorAll<HTMLElement>("*")].some(isShort))
+      // The choices of a list that is closed are not read.
+      .map((element) => (element.querySelector("select") !== null || element.matches("select") ? null : element.textContent)),
+  ].map((text) => said(text).toLowerCase());
+  const isWhole = (text: string) => whole.some((one) => one.includes(said(text).toLowerCase()));
+
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight) wrong.push("the page scrolls");
+  for (const element of elements) {
+    if (element.matches("input, select") || !clips(element)) continue;
+    const way = scrollOf(element);
+    const { overflowX, overflowY } = getComputedStyle(element);
+    for (const [direction, over, overflow] of [
+      ["across", element.scrollWidth - element.clientWidth, overflowX],
+      ["down", element.scrollHeight - element.clientHeight, overflowY],
+    ] as const) {
+      if (over <= 0 || way === direction || overflow === "visible") continue;
+      if (direction === "across" && isEllipsis(element)) {
+        if (!isWhole(element.textContent ?? "")) wrong.push(`${nameOf(element)} ends in an ellipsis by ${over} px, and is whole nowhere`);
+      } else if (overflow === "auto" || overflow === "scroll") {
+        wrong.push(`${nameOf(element)} scrolls ${direction}, by ${over} px`);
+      } else if (over > 1) {
+        // A pixel may be the rounding of its box.
+        wrong.push(`${nameOf(element)} cuts what is in it ${direction}, by ${over} px`);
+      }
+    }
+  }
+
+  // What is in a field has no box of its own to be measured.
+  const pen = document.createElement("canvas").getContext("2d")!;
+  for (const field of elements) {
+    if (field instanceof HTMLSelectElement) {
+      const text = field.selectedOptions[0]?.text ?? "";
+      // The same one, as wide as what it shows.
+      const alone = field.cloneNode() as HTMLSelectElement;
+      alone.append(new Option(text));
+      alone.removeAttribute("id");
+      alone.style.cssText = "position: absolute; width: auto; max-width: none; flex: none";
+      field.after(alone);
+      const { width } = alone.getBoundingClientRect();
+      alone.remove();
+      const over = width - field.getBoundingClientRect().width;
+      if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts its choice «${text}» by ${px(over)}`);
+    } else if (field instanceof HTMLInputElement) {
+      const text = field.value || field.placeholder;
+      const { font, paddingLeft, paddingRight } = getComputedStyle(field);
+      pen.font = font;
+      const over = pen.measureText(text).width - (field.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
+      if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts «${text}» by ${px(over)}`);
+    }
+  }
+
+  // --- One over the other ---
+  const inSight = things.flatMap((thing) => {
+    let { left, top, right, bottom } = thing.box;
+    // What a list holds is compared with the rest of it as if all of it were in sight.
+    let list: { of: Element; box: Box } | null = null;
+    for (const holder of around(thing.element)) {
+      if (scrollOf(holder) !== null) list ??= { of: holder, box: { left, top, right, bottom } };
+      if ((holder === thing.element && thing.text === null) || !clips(holder)) continue;
+      const box = holder.getBoundingClientRect();
+      left = Math.max(left, box.left);
+      top = Math.max(top, box.top);
+      right = Math.min(right, box.right);
+      bottom = Math.min(bottom, box.bottom);
+    }
+    const sight = right > left && bottom > top ? { left, top, right, bottom } : null;
+    return sight === null && list === null ? [] : [{ ...thing, sight, list }];
+  });
+  inSight.forEach((one, index) => {
+    for (const other of inSight.slice(index + 1)) {
+      if (one.element.contains(other.element) || other.element.contains(one.element)) continue;
+      // What is under a dialog is under all of it.
+      if (one.element.closest("dialog") !== other.element.closest("dialog")) continue;
+      const isInOneList = one.list !== null && one.list.of === other.list?.of;
+      const [a, b] = isInOneList ? [one.list?.box, other.list?.box] : [one.sight, other.sight];
+      if (!a || !b) continue;
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      // The lines of two texts may touch.
+      if (across > 1 && down > (one.text === null && other.text === null ? 1 : 3)) {
+        wrong.push(`${one.name} and ${other.name} are one over the other, ${px(across)} × ${px(down)}`);
+      }
+    }
+  });
+  return [...new Set(wrong)];
+}
+
+/** What Rust says in each language, as in crates/plinth-tauri/src/say: a macro that is too long, a button without a name and a folder nothing opens. */
+const RUST_SAYS: Record<UiLanguage, { tooSlow: string; noName: string; noWayIn: string }> = {
+  en: {
+    tooSlow: "`map` takes 3870 ms, more than the 3000 ms a press may take",
+    noName: "The button needs a name.",
+    noWayIn: "Nothing would open the folder `Raid`.",
+  },
+  es: {
+    tooSlow: "`map` tarda 3870 ms, más de los 3000 ms que puede durar una pulsación",
+    noName: "Falta el nombre del botón.",
+    noWayIn: "Nada abriría la carpeta `Raid`.",
+  },
+  "pt-BR": {
+    tooSlow: "`map` leva 3870 ms, e o máximo por toque é 3000 ms",
+    noName: "Falta o nome do botão.",
+    noWayIn: "Nada abriria a pasta `Raid`.",
+  },
+  fr: {
+    tooSlow: "`map` dure 3870 ms, alors qu’un appui ne peut pas dépasser 3000 ms",
+    noName: "Il manque le nom du bouton.",
+    noWayIn: "Plus rien n’ouvrirait le dossier `Raid`.",
+  },
+  de: {
+    tooSlow: "`map` dauert 3870 ms, pro Tippen sind höchstens 3000 ms erlaubt",
+    noName: "Der Button braucht einen Namen.",
+    noWayIn: "Nichts würde den Ordner `Raid` öffnen.",
+  },
+  pl: {
+    tooSlow: "`map` trwa 3870 ms, a naciśnięcie może trwać najwyżej 3000 ms",
+    noName: "Przycisk potrzebuje nazwy.",
+    noWayIn: "Nic nie otwierałoby folderu `Raid`.",
+  },
+  ru: {
+    tooSlow: "нажатие кнопки `map` длится 3870 мс, а можно не дольше 3000 мс",
+    noName: "Кнопке нужно название.",
+    noWayIn: "Папку `Raid` ничто бы не открывало.",
+  },
+  "zh-Hans": {
+    tooSlow: "`map` 执行需要 3870 毫秒，超过了每次按下最多可执行 3000 毫秒的限制",
+    noName: "按钮需要一个名称。",
+    noWayIn: "将没有任何按钮能打开文件夹 `Raid`。",
+  },
+  ja: {
+    tooSlow: "`map` は 3870 ミリ秒かかり、1 回のタップの上限 3000 ミリ秒を超えています",
+    noName: "ボタンの名前が必要です。",
+    noWayIn: "フォルダー `Raid` を開くものがなくなります。",
+  },
+  ko: {
+    tooSlow: "`map` 버튼의 단계에 3870ms가 걸려서 한 번 누를 때의 최대 시간인 3000ms를 넘어요",
+    noName: "버튼 이름이 필요해요.",
+    noWayIn: "`Raid` 폴더를 열 방법이 없어져요.",
+  },
+};
+
+/** Sixteen steps of every kind: keys, one with every modifier and held, several at once, waits, places to go and one Plinth does not know. */
+const EVERY_KIND: Steps = [
+  tapOne("k"),
+  holdOne("ctrl+shift+alt+pagedown", 500),
+  waitFor(200),
+  { kind: "app", action: "app.next_page" },
+  { kind: "keys", keys: ["ctrl+c", "ctrl+v"], holdMs: null },
+  { kind: "other", action: "demo.open_the_large_map" },
+  holdOne("printscreen", 500),
+  { kind: "app", action: "app.open_folder:raid" },
+  waitFor(300),
+  tapOne("volumedown"),
+  holdOne("rshift", 400),
+  { kind: "app", action: "app.go_to_page:combat" },
+  tapOne("ctrl+shift+numenter"),
+  waitFor(250),
+  holdOne("f13", 100),
+  { kind: "app", action: "app.back" },
+];
+
+const LONG_NAMES = ["Workshops and furnaces", "Weapons, armour and potions", "Travelling between the camps"];
+
+/** The button `id` in the small panel, and the parts of the card, whatever the language. */
+const small = (page: Page, id: string): Locator => page.locator(`.editor-panel [data-button="${id}"]`);
+const gestureAt = (page: Page, index: number): Locator => page.locator(".editor-gestures__one").nth(index);
+
+type Look = {
+  name: string;
+  options: (tag: UiLanguage) => FakeOptions;
+  /** From the buttons just opened to what is looked at. */
+  reach: (page: Page) => Promise<void>;
+};
+
+/** A key held, with something in each of the other gestures. */
+const HELD_KEY = withButton("map", {
+  tap: { kind: "hold", key: "ctrl+shift+m" },
+  longPress: { kind: "keys", keys: ["ctrl+alt+pageup"] },
+  doubleTap: { kind: "app", action: "app.open_folder:raid" },
+});
+
+/** What there is to look at in the section of the buttons. */
+const LOOKS: Look[] = [
+  {
+    name: "a key",
+    options: () => withButton("map", {}),
+    reach: async (page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".editor-card .key-field")).toBeVisible();
+    },
+  },
+  ...["its tap", "its long press", "its double tap"].map((gesture, index) => ({
+    name: `a key held, with more gestures: ${gesture}`,
+    options: () => HELD_KEY,
+    reach: async (page: Page) => {
+      await small(page, "map").click();
+      await gestureAt(page, index).click();
+      await expect(gestureAt(page, index)).toHaveAttribute("aria-selected", "true");
+    },
+  })),
+  {
+    name: "a macro of sixteen steps with something wrong, its name in another language and its keys by language",
+    options: (tag) => {
+      const { editor } = withButton("map", {
+        tap: { kind: "steps", steps: EVERY_KIND },
+        labelLanguage: tag === "en" ? "es" : "en",
+        changesEveryLanguage: true,
+      });
+      return { editor: { ...editor, problem: { ...BAD_KEY, reason: "template", message: RUST_SAYS[tag].tooSlow } } };
+    },
+    reach: async (page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".step-row")).toHaveCount(16);
+      await page.locator(".step-row input").first().fill("1500");
+      await expect(page.locator(".editor-card .editor__problem")).toBeVisible();
+      await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "opening an application that is not here",
+    options: () => withButton("map", { tap: { kind: "app", action: "app.launch:steam" } }),
+    reach: async (page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".editor-card select")).toHaveValue("steam");
+    },
+  },
+  {
+    name: "going to a folder",
+    options: () => ({}),
+    reach: async (page) => {
+      await small(page, "open_raid").click();
+      await expect(page.locator(".editor-card select")).toHaveValue("app.open_folder:raid");
+    },
+  },
+  {
+    name: "something of Plinth, with what cannot be",
+    options: () =>
+      withButton("map", {
+        tap: { kind: "app", action: "app.switch_sidebar" },
+        longPress: { kind: "keys", keys: ["n"] },
+      }),
+    reach: async (page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".editor-card select")).toHaveValue("app.switch_sidebar");
+      await expect(page.locator(".editor-card option:disabled")).toHaveCount(3);
+    },
+  },
+  {
+    name: "a button of two states with a name in another language",
+    options: (tag) =>
+      withButton("build", {
+        labelLanguage: tag === "en" ? "es" : "en",
+        keysLanguage: "en",
+        changesEveryLanguage: true,
+        shows: true,
+        tap: { kind: "keys", keys: ["f11"] },
+        faces: [
+          { value: "on", label: "Exit full screen", tap: { kind: "keys", keys: ["ctrl+shift+f11"] } },
+          { value: "off", label: null, tap: null },
+        ],
+      }),
+    reach: async (page) => {
+      await small(page, "build").click();
+      await expect(page.locator(".editor-card__faces li")).toHaveCount(2);
+    },
+  },
+  {
+    name: "a new button without a name",
+    options: (tag) => ({
+      editor: {
+        problem: { ...BAD_KEY, reason: "no-name", message: RUST_SAYS[tag].noName, button: "button_1", gesture: null },
+      },
+    }),
+    reach: async (page) => {
+      await page.locator(".editor-panel__page .editor-panel__gap").first().click();
+      await expect(page.locator(".editor__name")).toHaveValue("");
+      await expect(page.locator(".editor-card .editor__problem")).toBeVisible();
+    },
+  },
+  {
+    name: "fourteen pages of long names",
+    options: () => {
+      const { template } = DEFAULT_EDITOR;
+      const places = Array.from({ length: 14 }, (_, at) => ({ kind: "page" as const, folder: null, page: `p${at}` }));
+      return withTemplate({
+        folders: [],
+        pages: places.map((place, at) => ({ ...template.pages[0], place, name: `${LONG_NAMES[at % 3]} ${at + 1}` })),
+        buttons: places.map((place, at) => ({ ...template.buttons[0], id: `b${at}`, place })),
+      });
+    },
+    reach: async (page) => {
+      await expect(page.locator(".editor__tab")).toHaveCount(14);
+      expect(await page.locator(".editor__tabs").evaluate((row) => row.scrollWidth > row.clientWidth)).toBe(true);
+      await page.locator(".editor__tab").nth(7).click();
+      await small(page, "b7").click();
+    },
+  },
+  {
+    name: "a button that cannot be taken away",
+    options: (tag) => ({
+      editor: { without: [{ id: "open_raid", problem: problemOf("no-way-in", RUST_SAYS[tag].noWayIn) }] },
+    }),
+    reach: async (page) => {
+      await small(page, "open_raid").click();
+      await page.locator(".editor-card__top > button").click();
+      await expect(page.locator(".editor-card [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "the list of keys",
+    options: () => withButton("map", { tap: { kind: "keys", keys: ["ctrl+shift+m"] } }),
+    reach: async (page) => {
+      await small(page, "map").click();
+      await page.locator(".key-field > .settings-window__button").click();
+      await expect(page.locator(".key-picker[open]")).toBeVisible();
+    },
+  },
+  {
+    name: "the question of the changes that are not saved",
+    options: () => {
+      // One of Plinth, whose foot says where the changes go.
+      const active = { key: "builtin:editor.yaml", label: "editor" };
+      return { editor: { own: false }, templates: { builtin: [active], active } };
+    },
+    reach: async (page) => {
+      await small(page, "map").click();
+      await page.locator(".editor__name").fill("Chart");
+      await expect(page.locator(".editor__save")).toBeEnabled();
+      await emitCloseAsked(page, { kind: "close" });
+      await expect(page.locator(".unsaved-dialog[open]")).toBeVisible();
+    },
+  },
+];
+
+/** Opens the section of the buttons in the language `tag`. Nothing is looked for by its text. */
+async function openButtonsIn(page: Page, tag: UiLanguage, options: FakeOptions): Promise<void> {
+  const active = { key: "editor.yaml", label: "editor" };
+  await installFakeBackend(page, {
+    language: { offered: TEN_LANGUAGES, system: tag },
+    templates: { user: [active], active },
+    ...options,
+  });
+  await page.goto(`/?lang=${tag}#settings`);
+  await page.locator(".settings-window__menu button").nth(1).click();
+  await expect(page.locator(".editor-card")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", tag);
+}
+
+/** Until what was last changed is painted, with its letters. */
+const isPainted = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+
+for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
+  test(`nothing_is_cut_and_only_the_lists_scroll in ${tag}`, async ({ context }) => {
+    test.setTimeout(90_000);
+    for (const { name, options, reach } of LOOKS) {
+      await test.step(name, async () => {
+        const page = await context.newPage();
+        await openButtonsIn(page, tag, options(tag));
+        await reach(page);
+        await isPainted(page);
+        expect.soft(await page.evaluate(drawnWrong), `${tag}: ${name}`).toEqual([]);
+        await page.close();
+      });
+    }
+  });
+}
+
+const NOTHING = "nothing";
+
+/** Where the focus is and what is wrong with it: it has to be on something, in sight and with a mark. */
+const focusNow = (page: Page): Promise<{ on: string; wrong: string | null }> =>
+  page.evaluate((nothing) => {
+    const element = document.activeElement;
+    if (element === null || element === document.body) return { on: nothing, wrong: "the focus is lost" };
+    const label = element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent;
+    const on = `«${(label ?? element.textContent ?? "").trim().slice(0, 60)}»`;
+    if (!element.matches(":focus-visible")) return { on, wrong: "it is not :focus-visible" };
+    const { outlineStyle, outlineWidth } = getComputedStyle(element);
+    if (outlineStyle === "none" || parseFloat(outlineWidth) === 0) return { on, wrong: "it has no outline" };
+    const box = element.getBoundingClientRect();
+    const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    if (middle === null || !(element.contains(middle) || middle.contains(element))) return { on, wrong: "it is not in sight" };
+    return { on, wrong: null };
+  }, NOTHING);
+
+/** Checks where the focus is after `what`, and goes on. */
+async function expectFocus(page: Page, what: string): Promise<void> {
+  // One that is on a button that is off now goes as it is painted; and it may go somewhere a moment after.
+  await isPainted(page);
+  await expect.soft.poll(async () => (await focusNow(page)).wrong, { message: `the focus after ${what}`, timeout: 1_000 }).toBeNull();
+}
+
+/** Goes with Tab, or back with Shift+Tab, until `target` has the focus. */
+async function tabTo(page: Page, target: Locator, what: string): Promise<void> {
+  await expect(target, what).toBeVisible();
+  const isThere = () => target.evaluate((element) => element === document.activeElement);
+  const isBefore = await target.evaluate((element) => {
+    const now = document.activeElement;
+    return now !== null && now !== document.body && (now.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+  });
+  const press = isBefore ? "Shift+Tab" : "Tab";
+  for (let turn = 0; turn < 150 && !(await isThere()); turn += 1) {
+    const from = (await focusNow(page)).on;
+    await page.keyboard.press(press);
+    const { on, wrong } = await focusNow(page);
+    // Past the last thing of the window it is out of the page, and comes back with the next one.
+    if (wrong !== null && on !== NOTHING) await expectFocus(page, `${press} from ${from} to ${on}, on the way to ${what}`);
+  }
+  await expect(target, `${what} is reached with ${press}`).toBeFocused();
+}
+
+/** Goes to `target` and presses Enter on it. */
+async function enterOn(page: Page, target: Locator, what: string): Promise<void> {
+  await tabTo(page, target, what);
+  await page.keyboard.press("Enter");
+  await expectFocus(page, `Enter on ${what}`);
+}
+
+test("everything_with_the_keyboard", async ({ page }) => {
+  test.setTimeout(60_000);
+  await installFakeBackend(page);
+  await page.goto("/#settings");
+  await enterOn(page, menu(page).getByRole("button", { name: "Buttons", exact: true }), "Buttons, in the menu");
+  await expect(onPanel(page, "Map")).toBeVisible();
+
+  await test.step("a button is chosen, and its key changed from the list", async () => {
+    await enterOn(page, onPanel(page, "Build"), "Build");
+    const fromList = card(page, "Build").getByRole("button", { name: "Choose from the list of keys", exact: true });
+    await enterOn(page, fromList, "the list of keys");
+    await expect(picker(page)).toBeVisible();
+    await tabTo(page, searchKey(page), "the search of a key");
+    await page.keyboard.type("page down");
+    await enterOn(page, keyIn(page, "Moving around", "Page Down"), "Page Down");
+    await expect(picker(page)).toHaveCount(0);
+    await expect(keyOf(page, "Build")).toHaveText("Page Down");
+    await expect.soft(fromList, "what opened the list has the focus again").toBeFocused();
+  });
+
+  await test.step("a button is added, with a name and a key", async () => {
+    await enterOn(page, addButton(page), "Add a button");
+    // Its name is asked for first.
+    await expect(anyCard(page).getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+    await page.keyboard.type("Fishing");
+    await expect(card(page, "Fishing")).toBeVisible();
+    await enterOn(page, kindOf(page, "Fishing", "Key"), "Key, of what it does");
+    if ((await keyOf(page, "Fishing").textContent()) !== WAITING) await enterOn(page, keyOf(page, "Fishing"), "the key of Fishing");
+    await expect(keyOf(page, "Fishing")).toHaveText(WAITING);
+    await page.keyboard.press("x");
+    await expect(keyOf(page, "Fishing")).toHaveText("X");
+    await expectFocus(page, "giving Fishing its key");
+  });
+
+  await test.step("it is moved", async () => {
+    await tabTo(page, onPanel(page, "Fishing"), "Fishing, on the panel");
+    await expectCells(page, [["Map", "Build", "Fishing"], ["Heal", FREE, "Raid"]]);
+    await page.keyboard.press("Control+ArrowLeft");
+    await expectCells(page, [["Map", "Fishing", "Build"], ["Heal", FREE, "Raid"]]);
+    await expect.soft(onPanel(page, "Fishing"), "the button that moves keeps the focus").toBeFocused();
+    await expectFocus(page, "moving Fishing");
+  });
+
+  await test.step("what it does is copied to another, and undone", async () => {
+    await enterOn(page, copyOf(page, "Fishing"), "Copy");
+    await enterOn(page, onPanel(page, "Heal"), "Heal");
+    await expect(keyOf(page, "Heal")).toHaveText("Shift + 7");
+    await enterOn(page, pasteOf(page, "Heal"), "Paste");
+    await expect(keyOf(page, "Heal")).toHaveText("X");
+    await page.keyboard.press("Control+KeyZ");
+    await expect(keyOf(page, "Heal")).toHaveText("Shift + 7");
+    await expectFocus(page, "Ctrl+Z");
+  });
+
+  await test.step("it is saved", async () => {
+    await expect(save(page)).toBeEnabled();
+    await tabTo(page, save(page), "Save");
+    await page.keyboard.press("Enter");
+    await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+    await expectFocus(page, "Enter on Save");
+    const sent = await saved(page);
+    expect(sent).toHaveLength(1);
+    const { buttons } = (sent[0] as unknown as { draft: Editor["template"] }).draft;
+    const of = (label: string) => buttons.find((button) => button.label === label);
+    expect(of("Build")).toMatchObject({ row: 0, col: 2, tap: { kind: "keys", keys: ["pagedown"] } });
+    expect(of("Fishing")).toMatchObject({ row: 0, col: 1, tap: { kind: "keys", keys: ["x"] } });
+    expect(of("Heal")).toMatchObject({ tap: { kind: "keys", keys: ["shift+7"] } });
+  });
 });

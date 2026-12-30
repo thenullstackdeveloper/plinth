@@ -70,7 +70,7 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
               <span className="editor-list__icon">
                 <ButtonIcon image={button.icon === null ? undefined : images[button.icon]} />
               </span>
-              <span className="editor-list__name">{calledAs(button, say)}</span>{" "}
+              <span className="editor-list__name" title={calledAs(button, say)}>{calledAs(button, say)}</span>{" "}
               <span className="editor-list__does">
                 {does(button).map((line) => (
                   <span key={line}>{line}</span>

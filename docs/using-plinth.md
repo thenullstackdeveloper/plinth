@@ -85,7 +85,7 @@ game for a moment. The panel itself never takes the focus.
 
 ## Plinth settings
 
-![Plinth settings: at the top the template, on the left the menu with Panel and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
+![Plinth settings: at the top the template, on the left the menu with Panel, Buttons and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
 
 An ordinary window for the mouse, made for your main display: the template at the top and, on the left,
 a menu with **Panel**, where the panel goes and how it looks, **[Buttons](#buttons-1)**, what each one
@@ -271,12 +271,13 @@ Saving writes it, and the panel shows it when its turn comes. Without changes, y
 
 **A template that comes with Plinth is not written.** What you change goes to a copy in **My templates**: the
 foot of the window says its name before you save. The copy takes its place: it is the one you chose, also the
-next time you open Plinth, and every application that used the other uses the copy. If the list of
-applications cannot be written, the copy is saved all the same, and it says which ones go on with the other.
+next time you open Plinth, and every application that used the other uses the copy. If the one you had chosen
+is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
+If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
 
-If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it again**,
-which loses what you had not saved, or **Save mine in a copy**, which becomes the one you chose and leaves
-the applications as they are.
+If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it
+again, without my changes**, or **Save mine in a copy**, which becomes the one you chose and leaves the
+applications as they are.
 
 In the file only what you changed is another: the comments, the order and the rest stay as they are. A
 comment in the same line as something that goes, goes with it. If the change cannot be written so, nothing

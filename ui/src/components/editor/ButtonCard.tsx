@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
-import { whyAbsent } from "../../buttonAction";
+import { stateName, whyAbsent } from "../../buttonAction";
 import type { WhyNotThere } from "../../buttonPlaces";
 import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
@@ -72,11 +72,8 @@ export function ButtonCard({
   const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section className="editor-card" aria-label={name}>
-      <h2 className="editor-card__name">
-        <ButtonIcon image={image} />
-        {name}
-      </h2>
       <div className="editor__field editor-card__top">
+        <ButtonIcon image={image} />
         <label htmlFor={id}>{say.name}</label>
         <input
           ref={field}
@@ -133,7 +130,7 @@ export function ButtonCard({
           <ul aria-labelledby={`faces-${button.id}`}>
             {button.faces.map(({ value, label, tap }) => (
               <li key={value}>
-                {value}: {label !== null && `${label} — `}
+                {stateName(value, say)}: {label !== null && `${label} — `}
                 {actionSummary(tap ?? button.tap, template, say)}
               </li>
             ))}

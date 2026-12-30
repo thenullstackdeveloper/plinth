@@ -154,3 +154,11 @@ export function whyAbsent(
   return isTheSame ? say.leadsNowhere : null;
 }
 
+/** The state a button shows something in, as people say it; the template says `on`, `off`, `above 80` or `below 10`. */
+export function stateName(value: string, say: Say): string {
+  const [side, limit] = value.split(" ");
+  if (limit !== undefined && side === "above") return say.stateAbove(limit);
+  if (limit !== undefined && side === "below") return say.stateBelow(limit);
+  if (value === "on") return say.stateOn;
+  return value === "off" ? say.stateOff : value;
+}

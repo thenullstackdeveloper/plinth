@@ -315,10 +315,10 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
-        EditError::Shortcuts => format!("`{name}` usa atajos de YAML, los signos & y *. Solo se puede cambiar a mano, en su fichero."),
-        EditError::Unreadable => format!("La forma en que está escrita `{name}` solo se puede cambiar a mano, en su fichero."),
-        EditError::Changed => format!("El fichero de `{name}` ha cambiado desde que lo abriste, así que no se ha guardado nada."),
-        EditError::NotWhatWasAsked => "Este cambio no se puede escribir sin tocar algo más del fichero. No se ha guardado nada: hazlo a mano.".into(),
+        EditError::Shortcuts => format!("`{name}` usa atajos de YAML, los signos & y *. Solo se puede cambiar a mano, en su archivo."),
+        EditError::Unreadable => format!("La forma en que está escrita `{name}` solo se puede cambiar a mano, en su archivo."),
+        EditError::Changed => format!("El archivo de `{name}` ha cambiado desde que lo abriste, así que no se ha guardado nada."),
+        EditError::NotWhatWasAsked => "Este cambio no se puede escribir sin tocar algo más del archivo. No se ha guardado nada: hazlo a mano.".into(),
         EditError::NoName(_) => "Falta el nombre del botón.".into(),
         EditError::NoAction(_) => "Falta elegir qué hace el botón.".into(),
         EditError::NoUnlock => "El panel está bloqueado y ningún botón lo desbloquearía.".into(),

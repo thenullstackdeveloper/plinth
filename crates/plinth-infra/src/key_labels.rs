@@ -4,8 +4,9 @@
 //! changes: a key is always the one of its place.
 //!
 //! Windows says it by the layout of the window that has the keys, which is the
-//! one they go through: `MapVirtualKeyExW` gives the virtual key of a scancode and
-//! the sign of it. A dead key (`´`) comes with its high bit set.
+//! one they go through: `MapVirtualKeyExW` gives the virtual key of a scancode, and
+//! `ToUnicodeEx` what it types. The first can say a sign too, but the letters
+//! are always the Latin ones for it, also in a Russian layout.
 
 use std::collections::BTreeMap;
 
@@ -44,12 +45,15 @@ fn types_a_sign(name: &str) -> bool {
     name == "iso" || only.is_some_and(|c| !c.is_ascii_digit())
 }
 
-/// The sign `mapped` stands for, as `MAPVK_VK_TO_CHAR` gives it: the high bit
-/// says that the key is a dead one, and zero that it types nothing.
+/// The sign in `typed`, of which `ToUnicodeEx` wrote `count`: less than zero
+/// says that the key is a dead one (`´`), whose sign is there alone, and zero
+/// that it types nothing.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn sign_of(mapped: u32) -> Option<String> {
-    let sign = char::from_u32(mapped & 0x7FFF_FFFF)?;
-    (!sign.is_control() && !sign.is_whitespace()).then(|| sign.to_string())
+fn sign_of(count: i32, typed: &[u16]) -> Option<String> {
+    let written = if count < 0 { 1 } else { count as usize };
+    let sign = String::from_utf16(typed.get(..written)?).ok()?;
+    let is_seen = |c: char| !c.is_control() && !c.is_whitespace();
+    (!sign.is_empty() && sign.chars().all(is_seen)).then_some(sign)
 }
 
 #[cfg(target_os = "windows")]
@@ -62,8 +66,8 @@ mod on_windows {
     use windows::core::HSTRING;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyboardLayout, LoadKeyboardLayoutW, MapVirtualKeyExW, ACTIVATE_KEYBOARD_LAYOUT_FLAGS,
-        HKL, MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK_EX,
+        GetKeyboardLayout, LoadKeyboardLayoutW, MapVirtualKeyExW, ToUnicodeEx,
+        ACTIVATE_KEYBOARD_LAYOUT_FLAGS, HKL, MAPVK_VSC_TO_VK_EX,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, GUITHREADINFO,
@@ -71,6 +75,10 @@ mod on_windows {
 
     use super::sign_of;
     use crate::win_keys::win_key;
+
+    /// Asks `ToUnicodeEx` without touching the keyboard: a dead key asked about
+    /// would go on the next letter that is typed.
+    const LEAVES_THE_KEYBOARD: u32 = 1 << 2;
 
     /// The labels of a layout: the one of the window that has the keys, or one by its name.
     #[derive(Debug, Clone, Copy, Default)]
@@ -123,12 +131,17 @@ mod on_windows {
         fn label(&self, code: ScanCode) -> Option<String> {
             let key = win_key(code).filter(|key| !key.extended)?;
             let layout = Some(self.layout());
-            // SAFETY: calls with integers and a layout Windows gave.
-            let mapped = unsafe {
-                let vk = MapVirtualKeyExW(u32::from(key.scan), MAPVK_VSC_TO_VK_EX, layout);
-                MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, layout)
+            let scan = u32::from(key.scan);
+            // Alone, with no other key down.
+            let state = [0; 256];
+            let mut typed = [0; 8];
+            // SAFETY: calls with integers and a layout Windows gave; `state` has
+            // the 256 keys, and `typed`, which says its own size, outlives them.
+            let count = unsafe {
+                let vk = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK_EX, layout);
+                ToUnicodeEx(vk, scan, &state, &mut typed, LEAVES_THE_KEYBOARD, layout)
             };
-            sign_of(mapped)
+            sign_of(count, &typed)
         }
     }
 }
@@ -203,10 +216,12 @@ mod tests {
 
     #[test]
     fn a_sign_comes_without_the_mark_of_a_dead_key() {
-        assert_eq!(sign_of(0x00F1).as_deref(), Some("ñ"));
-        assert_eq!(sign_of(0x8000_00B4).as_deref(), Some("´"));
-        for nothing in [0, 0x0D, 0x20] {
-            assert_eq!(sign_of(nothing), None, "{nothing:#x}");
+        assert_eq!(sign_of(1, &[0x00F1, 0]).as_deref(), Some("ñ"));
+        assert_eq!(sign_of(1, &[0x0439, 0]).as_deref(), Some("й"));
+        // What is after the sign is not of it.
+        assert_eq!(sign_of(-1, &[0x00B4, 0x0061]).as_deref(), Some("´"));
+        for (count, typed) in [(0, 0x0061), (1, 0x0D), (1, 0x20), (-1, 0)] {
+            assert_eq!(sign_of(count, &[typed, 0]), None, "{count} of {typed:#x}");
         }
     }
 
@@ -261,5 +276,14 @@ mod tests {
     fn each_layout_says_its_own() {
         assert_labels("00000409", &[(";", ";"), ("q", "q"), ("`", "`")]);
         assert_labels("0000040C", &[("q", "a"), ("a", "q"), (";", "m")]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_russian_layout_says_its_letters() {
+        assert_labels(
+            "00000419",
+            &[("q", "й"), ("a", "ф"), (";", "ж"), ("`", "ё")],
+        );
     }
 }
