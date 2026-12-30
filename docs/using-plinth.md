@@ -164,8 +164,8 @@ neither see it nor drag it.
 - These stay where they are: the windows of Plinth, the taskbar and the Start menu, palettes of tools, one always
   on top, and a game or a video that fills the display. While Windows says that a game has the display for itself, no
   window is moved.
-- When the displays come back on, or one is connected, Plinth waits about two seconds for Windows to put its
-  windows back, and only then moves those left on the panel. With the displays off or the session locked it moves
+- When the displays come back on, or one is connected, Plinth waits about four seconds for each window to go
+  back to its place, and only then moves those left on the panel. With the displays off or the session locked it moves
   none.
 - Some windows do not let themselves be moved: the Task Manager and those of programs opened as administrator,
   unless Plinth is one too. Plinth tries three times and leaves them. To take one out yourself, choose it with

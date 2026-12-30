@@ -377,7 +377,7 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   Explorer too, which `front_app` takes for the shell (`of_an_application`). With a game that has the
   display for itself (`SHQueryUserNotificationState`) there is no look, and no try is used. Before each
   move the switch, the panel, the displays and `Pause` are asked again, and a change starts the looks over.
-  `Pause` says when the windows are left alone: for `QUIET`, 2 s, after the displays change or can be seen
+  `Pause` says when the windows are left alone: for `QUIET`, 4 s, after the displays change or can be seen
   again, so that Windows puts its own back first, and for as long as they are off or the session is locked.
   `plinth-tauri` tells it, from the notices of `DisplayWatcher` (before the panel follows them) and of
   `ScreenWatcher`; a list of displays that is not that of the look before starts the wait too, without a

@@ -33,8 +33,9 @@ const VISITS: usize = 3;
 const A_WHILE: Duration = Duration::from_secs(60);
 
 /// How long the displays have to be left as they are before any window is
-/// moved: Windows puts its own back in the meantime.
-pub const QUIET: Duration = Duration::from_secs(2);
+/// moved: Windows puts its own back in the meantime, and a program may take a
+/// few seconds more to go back to where it was.
+pub const QUIET: Duration = Duration::from_secs(4);
 
 /// Takes what is heard and done, a line each: only a test build has where to
 /// write it.
@@ -3207,7 +3208,8 @@ mod tests {
 
     #[test]
     fn nothing_moves_until_the_displays_are_quiet() {
-        assert!(QUIET >= Duration::from_secs(2), "{QUIET:?}");
+        // A program was seen to go back to its display 3.4 s after the last change.
+        assert!(QUIET >= Duration::from_secs(4), "{QUIET:?}");
         let start = Instant::now();
         let pause = Pause::default();
         assert!(pause.clear(start), "nothing has happened yet");

@@ -45,7 +45,7 @@ const LEAVES_MS = 1_000;
 const STAYS_MS = 3_000;
 
 /** How long nothing is moved after the displays change, or can be seen again. */
-const QUIET_MS = 2_000;
+const QUIET_MS = 4_000;
 /** Another size of the main display, which a computer of GitHub has. */
 const OTHER = { width: 1280, height: 720 };
 
@@ -412,7 +412,7 @@ test("after the displays change a window stays on the panel for a while, and the
     expect(seen.after, "it was moved").not.toBeNull();
     // The change itself takes a while: by the first alone, one that does not wait could pass.
     expect(seen.at - seen.changing).toBeGreaterThanOrEqual(QUIET_MS);
-    expect(seen.after, "it waits").toBeGreaterThan(LEAVES_MS);
+    expect(seen.after, "it waits").toBeGreaterThan(QUIET_MS - LEAVES_MS);
     expect(seen.now).toEqual(below(SPOT, PANEL_HEIGHT));
   } finally {
     await setResolution(before.width, before.height);
@@ -449,7 +449,7 @@ for (const [what, hide, show] of [
       expect(at, "it was moved").not.toBeNull();
       expect(at - showing).toBeGreaterThanOrEqual(QUIET_MS);
       // PowerShell takes a while to start: by that alone, one that does not wait could pass.
-      expect(at - shown, "it waits").toBeGreaterThan(LEAVES_MS);
+      expect(at - shown, "it waits").toBeGreaterThan(QUIET_MS - LEAVES_MS);
       expect(now).toEqual(below(beside, PANEL_HEIGHT));
     } finally {
       await show(child.pid);
