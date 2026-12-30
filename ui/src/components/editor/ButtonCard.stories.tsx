@@ -51,9 +51,9 @@ export const AMacro: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getAllByText("3 steps: Shift + M for 800 ms → wait 200 ms → C")).toHaveLength(2);
+    await expect(canvas.getByText("3 steps: Shift + M for 800 ms → wait 200 ms → C")).toBeVisible();
+    await expect(canvas.getAllByRole("listitem")).toHaveLength(3);
     await expect(canvas.getByRole("button", { name: "Macro" })).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.queryByRole("button", { name: /^Press/ })).toBeNull();
   },
 };
 
@@ -62,7 +62,7 @@ export const ReadOnly: Story = { args: { readOnly: true } };
 export const AnApplication: Story = {
   args: { button: { ...doing({ kind: "app", action: "app.launch:razer" }), hasLook: false } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("The panel does not show it: `razer` is not on this computer.")).toBeVisible();
+    await expect(canvas.getByText("The panel does not show it: `razer` is not on this computer, or is hidden.")).toBeVisible();
     await expect(canvas.getByRole("combobox", { name: "Application" })).toHaveValue("razer");
   },
 };

@@ -1,5 +1,5 @@
 import { onlyKey } from "./actionSummary";
-import type { EditAction, EditButton, EditTemplate, Launcher } from "./adapters/panelApi";
+import type { EditAction, EditButton, EditStep, EditTemplate, Launcher } from "./adapters/panelApi";
 import type { Say } from "./keyNames";
 import { folderPath, pageName } from "./store/editorStore";
 
@@ -68,11 +68,11 @@ export function modeOf(action: EditAction | null): PressMode {
 }
 
 /** The least time between two rounds, the most a file can say, and the one there is at first. */
-export const EVERY = { least: 10, most: 4_294_967_295, first: 500 };
+export const EVERY = { least: 10, most: 4_294_967_295, first: 500, firstOfMacro: 1500 };
 
-/** Every how long `action` sends its key again, if it does. */
-export const everyOf = (action: EditAction | null): number =>
-  action?.kind === "repeat" || action?.kind === "loop" ? action.everyMs : EVERY.first;
+/** Every how long `action` goes again, if it does. */
+export const everyOf = (action: EditAction | null): number | null =>
+  action?.kind === "repeat" || action?.kind === "loop" ? action.everyMs : null;
 
 /** `key` pressed as `mode` says. */
 export function pressed(key: string, mode: PressMode, everyMs: number = EVERY.first): EditAction {
@@ -87,6 +87,32 @@ export function pressed(key: string, mode: PressMode, everyMs: number = EVERY.fi
       return { kind: "loop", steps: [{ kind: "keys", keys: [key], holdMs: null }], asKeys: true, everyMs };
   }
 }
+
+const oneKey = (key: string): EditStep => ({ kind: "keys", keys: [key], holdMs: null });
+
+/** The steps of a macro. Several keys in a row, without steps, are one in each. */
+export function stepsOf(action: EditAction | null): EditStep[] {
+  if (action?.kind === "keys" || action?.kind === "repeat") return action.keys.map(oneKey);
+  if (action?.kind === "loop" && action.asKeys) {
+    return action.steps.flatMap((step) => (step.kind === "keys" ? step.keys.map(oneKey) : [step]));
+  }
+  return action?.kind === "steps" || action?.kind === "loop" ? action.steps : [];
+}
+
+/**
+ * A macro of `steps`, once or on a loop. Several keys in a row can also go while the button is touched, but not
+ * with a step of another kind among them.
+ */
+export function macro(steps: EditStep[], mode: PressMode, everyMs: number): EditAction {
+  if (mode === "loop") return { kind: "loop", steps, asKeys: false, everyMs };
+  const keys = steps.flatMap((step) => (step.kind === "keys" && step.holdMs === null ? step.keys : []));
+  const areKeys = steps.every((step) => step.kind === "keys" && step.holdMs === null);
+  return mode === "repeat" && areKeys ? { kind: "repeat", keys, everyMs } : { kind: "steps", steps };
+}
+
+/** The macro `action`, pressed in another way. One on a loop that goes on so keeps its steps as they are written. */
+export const macroAs = (action: EditAction, mode: PressMode, everyMs: number): EditAction =>
+  mode === "loop" && action.kind === "loop" ? { ...action, everyMs } : macro(stepsOf(action), mode, everyMs);
 
 /** The first key `action` sends, to go on with it when it is changed for another kind; null without one. */
 export function firstKey(action: EditAction | null): string | null {
@@ -106,14 +132,25 @@ export function firstKey(action: EditAction | null): string | null {
   }
 }
 
-/** Why the panel does not show `button` as it is in the draft; null when it does. */
-export function whyAbsent(button: EditButton, launchers: Launcher[], say: Say): string | null {
+/**
+ * Why the panel does not show `button` as it is in the draft; null when it does. Where it goes was looked at
+ * in `saved`, so it says nothing of another place chosen since.
+ */
+export function whyAbsent(
+  button: EditButton,
+  launchers: Launcher[],
+  say: Say,
+  saved?: EditTemplate | null,
+): string | null {
   const name = launched(button.tap);
   if (name !== null) {
     const known = launchers.find((one) => one.name === name);
     const isShown = known === undefined ? button.onPanel.kind !== "noLauncher" : known.shown;
     return isShown ? null : say.noLauncher(name);
   }
-  return button.onPanel.kind === "leadsNowhere" ? say.leadsNowhere : null;
+  if (button.onPanel.kind !== "leadsNowhere") return null;
+  const before = saved?.buttons.find(({ id }) => id === button.id);
+  const isTheSame = before === undefined || JSON.stringify(before.tap) === JSON.stringify(button.tap);
+  return isTheSame ? say.leadsNowhere : null;
 }
 

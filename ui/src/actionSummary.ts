@@ -43,7 +43,8 @@ function appAction(action: string, template: EditTemplate, say: Say): string {
   }
 }
 
-function stepSummary(step: EditStep, template: EditTemplate, say: Say): string {
+/** What a step of a macro does. */
+export function stepSummary(step: EditStep, template: EditTemplate, say: Say): string {
   switch (step.kind) {
     case "keys": {
       const keys = chords(step.keys, say);

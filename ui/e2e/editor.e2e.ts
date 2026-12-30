@@ -1446,6 +1446,18 @@ const REASONS = {
   oneRuns: "Another gesture of this button already holds or repeats a key.",
 };
 
+test("the time written for a key is undone at once", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await mode(page, "Map", "While you touch").click();
+  await everyMs(page, "Map").fill("");
+  await everyMs(page, "Map").pressSequentially("250");
+  await expect(everyMs(page, "Map")).toHaveValue("250");
+  await undoButton(page).click();
+  await expect(everyMs(page, "Map")).toHaveValue("500");
+  await expectPressed(howPressed(page, "Map"), "While you touch");
+});
+
 test("each_gesture_gets_its_action", async ({ page }) => {
   await openButtons(page, withButton("build", {}));
   await onPanel(page, "Build").click();
@@ -1454,6 +1466,7 @@ test("each_gesture_gets_its_action", async ({ page }) => {
   await expectPressed(whatItDoes(page, "Build"), "Key");
   await expect(whatItDoes(page, "Build").getByRole("button"), "the tap always does something").toHaveText([
     "Key",
+    "Macro",
     "Open an app",
     "Go to…",
     "From Plinth",
@@ -1464,6 +1477,7 @@ test("each_gesture_gets_its_action", async ({ page }) => {
   await expect(whatItDoes(page, "Build").getByRole("button")).toHaveText([
     "Nothing",
     "Key",
+    "Macro",
     "Open an app",
     "Go to…",
     "From Plinth",
@@ -1615,7 +1629,7 @@ test("an application is chosen among those Plinth knows", async ({ page }) => {
   await expect(choice(page, "Map", "Application").locator("option")).toHaveText(
     launchers.map(({ name, shown }) => {
       const called = (ours as Record<string, string>)[name] ?? name;
-      return shown ? called : `${called} (not on this computer)`;
+      return shown ? called : `${called} (not on this computer, or hidden)`;
     }),
   );
 });
@@ -1627,7 +1641,7 @@ test("the first application that is here is put, and any can be chosen", async (
   const application = choice(page, "Map", "Application");
   await expect(application.locator("option:checked")).toHaveText("Discord");
   expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.launch:discord" });
-  await application.selectOption({ label: "Steam (not on this computer)" });
+  await application.selectOption({ label: "Steam (not on this computer, or hidden)" });
   expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.launch:steam" });
 });
 
@@ -1642,14 +1656,30 @@ test("a button of an application that is not here is in the list, and says why t
     }),
   );
   await expect(row(page, "Build")).toHaveAttribute("data-absent");
-  await expect(row(page, "Build")).toContainText("The panel does not show it: `steam` is not on this computer.");
+  await expect(row(page, "Build")).toContainText("The panel does not show it: `steam` is not on this computer, or is hidden.");
   await expect(row(page, "Map")).not.toHaveAttribute("data-absent");
   await expect(row(page, "Map")).not.toContainText("The panel does not show it");
   await row(page, "Build").click();
-  await expect(card(page, "Build").getByText("The panel does not show it: `steam` is not on this computer.")).toBeVisible();
-  await expect(choice(page, "Build", "Application").locator("option:checked")).toHaveText("Steam (not on this computer)");
+  await expect(card(page, "Build").getByText("The panel does not show it: `steam` is not on this computer, or is hidden.")).toBeVisible();
+  await expect(choice(page, "Build", "Application").locator("option:checked")).toHaveText("Steam (not on this computer, or hidden)");
   await row(page, "Map").click();
   await expect(card(page, "Map").getByText(/The panel does not show it/)).toHaveCount(0);
+});
+
+test("a button that led nowhere is not said to once its tap does something else", async ({ page }) => {
+  const why = "The panel does not show it: where it goes is not on the panel either.";
+  await openButtons(page, withButton("open_raid", { onPanel: { kind: "leadsNowhere" } }));
+  await expect(row(page, "Raid")).toContainText(why);
+  await row(page, "Raid").click();
+  await expect(card(page, "Raid")).toContainText(why);
+  await choice(page, "Raid", "Where to").selectOption({ label: "Back" });
+  await expect(row(page, "Raid")).not.toHaveAttribute("data-absent");
+  await expect(row(page, "Raid")).not.toContainText(why);
+  await expect(card(page, "Raid")).not.toContainText(why);
+  await expect(onPanel(page, "Raid")).not.toHaveAttribute("data-absent");
+  await undoButton(page).click();
+  await expect(row(page, "Raid")).toContainText(why);
+  await expect(onPanel(page, "Raid")).toHaveAttribute("data-absent");
 });
 
 test("a button goes to the pages and the folders there are, back and home", async ({ page }) => {
@@ -1885,7 +1915,7 @@ test("an action Plinth does not know is read and stays, until another takes its 
   expect((await savedButton(page, "Map")).tap).toEqual({ kind: "keys", keys: ["k"] });
 });
 
-test("a macro is read, and stays when another gesture is changed", async ({ page }) => {
+test("a macro stays when another gesture is changed", async ({ page }) => {
   const tap: EditAction = {
     kind: "steps",
     steps: [
@@ -1896,12 +1926,748 @@ test("a macro is read, and stays when another gesture is changed", async ({ page
   await openButtons(page, withButton("map", { tap }));
   await onPanel(page, "Map").click();
   await expectPressed(whatItDoes(page, "Map"), "Macro");
-  await expect(card(page, "Map").getByRole("tabpanel")).toContainText("wait 200 ms");
 
-  // It is not offered where there is none.
   await goToGesture(page, "Map", "Long press");
-  await expect(kindOf(page, "Map", "Key")).toBeVisible();
-  await expect(kindOf(page, "Map", "Macro")).toHaveCount(0);
   await kindOf(page, "Map", "Go to…").click();
   expect(await savedButton(page, "Map")).toMatchObject({ tap, longPress: { kind: "app", action: "app.next_page" } });
+});
+
+type Steps = Extract<EditAction, { kind: "steps" }>["steps"];
+
+/** What a row of a macro shows: a key, held for `held` or not; a wait; where it goes; or a summary to be read. */
+type Shown = { key: string; held?: number } | { wait: number } | { to: string } | { says: string };
+
+const tapOne = (key: string): Steps[number] => ({ kind: "keys", keys: [key], holdMs: null });
+const holdOne = (key: string, holdMs: number): Steps[number] => ({ kind: "keys", keys: [key], holdMs });
+const waitFor = (ms: number): Steps[number] => ({ kind: "wait", ms });
+
+/** The backend with `steps` in the tap of Map. */
+const withSteps = (steps: Steps): FakeOptions => withButton("map", { tap: { kind: "steps", steps } });
+
+const macroRows = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("list", { name: "Steps of the macro", exact: true }).getByRole("listitem");
+/** The step `n`, counted from 1 as the window does. */
+const macroRow = (page: Page, label: string, n: number): Locator => macroRows(page, label).nth(n - 1);
+const stepKey = (one: Locator): Locator => one.getByRole("button", { name: /^Press (a new key|the key…)/ });
+const doing = (one: Locator, name: "Hold" | "Move up" | "Move down" | "Duplicate" | "Remove"): Locator =>
+  one.getByRole("button", { name, exact: true });
+const heldMs = (one: Locator): Locator => one.getByRole("spinbutton", { name: "Milliseconds held", exact: true });
+const waitMs = (one: Locator): Locator => one.getByRole("spinbutton", { name: "Milliseconds to wait", exact: true });
+const goesTo = (one: Locator): Locator => one.getByRole("combobox", { name: "Where to", exact: true });
+
+const adders = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("group", { name: "Add a step", exact: true }).getByRole("button");
+const adder = (page: Page, label: string, name: string): Locator =>
+  card(page, label)
+    .getByRole("group", { name: "Add a step", exact: true })
+    .getByRole("button", { name, exact: true });
+const meter = (page: Page, label: string): Locator => card(page, label).locator(".macro-meter");
+
+const NO_STEPS = "No steps. Add the first one or record the keys.";
+const LOOP_GOES = "On a loop a macro only presses keys.";
+
+/** Checks every step of the macro, in order, each with its number. */
+async function expectSteps(page: Page, label: string, all: Shown[]): Promise<void> {
+  await expect(macroRows(page, label)).toHaveCount(all.length);
+  for (const [at, shown] of all.entries()) {
+    const one = macroRow(page, label, at + 1);
+    const which = `step ${at + 1}`;
+    await expect(one, which).toContainText(String(at + 1));
+    if ("key" in shown) {
+      await expect(stepKey(one), which).toHaveText(shown.key);
+      await expect(doing(one, "Hold"), which).toHaveAttribute("aria-pressed", String(shown.held !== undefined));
+      if (shown.held === undefined) await expect(heldMs(one), which).toHaveCount(0);
+      else await expect(heldMs(one), which).toHaveValue(String(shown.held));
+      continue;
+    }
+    await expect(stepKey(one), which).toHaveCount(0);
+    await expect(doing(one, "Hold"), which).toHaveCount(0);
+    if ("wait" in shown) await expect(waitMs(one), which).toHaveValue(String(shown.wait));
+    else if ("to" in shown) await expect(goesTo(one).locator("option:checked"), which).toHaveText(shown.to);
+    else {
+      await expect(one, which).toContainText(shown.says);
+      await expect(one.locator("input, select"), which).toHaveCount(0);
+    }
+  }
+}
+
+/** Checks the two lines of the meter, and whether it says that it is too much. */
+async function expectMeter(page: Page, label: string, steps: number, ms: number, isOver = false): Promise<void> {
+  await expect(meter(page, label).getByText(`${steps} of 16 steps`, { exact: true })).toBeVisible();
+  await expect(meter(page, label).getByText(`${ms} of 3000 ms`, { exact: true })).toBeVisible();
+  if (isOver) await expect(meter(page, label)).toHaveAttribute("data-over");
+  else await expect(meter(page, label)).not.toHaveAttribute("data-over");
+}
+
+/** Adds a key to the end of the macro of `label`: the row that comes is already listening. */
+async function addKey(page: Page, label: string, press: string): Promise<void> {
+  await adder(page, label, "Key").click();
+  await expect(stepKey(macroRows(page, label).last())).toHaveText(WAITING);
+  await page.keyboard.press(press);
+  await expect(stepKey(macroRows(page, label).last())).not.toHaveText(WAITING);
+}
+
+const startRecording = async (page: Page, label: string): Promise<void> => {
+  await adder(page, label, "Record keys").click();
+  await expect(adder(page, label, "Stop recording")).toHaveAttribute("aria-pressed", "true");
+  await expect(adder(page, label, "Record keys")).toHaveCount(0);
+};
+const stopRecording = async (page: Page, label: string): Promise<void> => {
+  await adder(page, label, "Stop recording").click();
+  await expect(adder(page, label, "Record keys")).toBeVisible();
+};
+
+test("a_macro_is_built_and_saved", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await expect(whatItDoes(page, "Map").getByRole("button")).toHaveText([
+    "Key",
+    "Macro",
+    "Open an app",
+    "Go to…",
+    "From Plinth",
+  ]);
+  await kindOf(page, "Map", "Macro").click();
+  await expectPressed(whatItDoes(page, "Map"), "Macro");
+  await expect(adders(page, "Map")).toHaveText(["Key", "Wait", "Go to…", "Record keys"]);
+  // It goes on with the key there was.
+  await expectSteps(page, "Map", [{ key: "M" }]);
+  await expectMeter(page, "Map", 1, 0);
+
+  await doing(macroRow(page, "Map", 1), "Hold").click();
+  await expectSteps(page, "Map", [{ key: "M", held: 500 }]);
+  await heldMs(macroRow(page, "Map", 1)).fill("800");
+  await adder(page, "Map", "Wait").click();
+  await expectSteps(page, "Map", [{ key: "M", held: 800 }, { wait: 200 }]);
+  await waitMs(macroRow(page, "Map", 2)).fill("160");
+  await addKey(page, "Map", "Shift+KeyC");
+  await expectMeter(page, "Map", 3, 1080);
+
+  await adder(page, "Map", "Go to…").click();
+  const where = goesTo(macroRow(page, "Map", 4));
+  await expect(where.locator("option:checked")).toHaveText("Next page");
+  await expect(where.locator("option")).toHaveText([
+    "Next page",
+    "Previous page",
+    "Back",
+    "Home",
+    "Page Menus",
+    "Page Combat",
+    "Folder Raid",
+  ]);
+  await where.selectOption({ label: "Folder Raid" });
+  await expectSteps(page, "Map", [{ key: "M", held: 800 }, { wait: 160 }, { key: "Shift + C" }, { to: "Folder Raid" }]);
+  await expectMeter(page, "Map", 4, 1080);
+  await expect(row(page, "Map")).toContainText("4 steps");
+
+  expect((await savedButton(page, "Map")).tap).toEqual({
+    kind: "steps",
+    steps: [holdOne("m", 800), waitFor(160), tapOne("shift+c"), { kind: "app", action: "app.open_folder:raid" }],
+  });
+  await expect(save(page)).toBeDisabled();
+  await expectSteps(page, "Map", [{ key: "M", held: 800 }, { wait: 160 }, { key: "Shift + C" }, { to: "Folder Raid" }]);
+});
+
+test("a macro with no key to go on with starts empty, and what there was stays until it has a step", async ({
+  page,
+}) => {
+  await openButtons(page);
+  await onPanel(page, "Raid").click();
+  await kindOf(page, "Raid", "Macro").click();
+  await expectPressed(whatItDoes(page, "Raid"), "Macro");
+  await expect(line(page, "Raid", NO_STEPS)).toBeVisible();
+  await expect(macroRows(page, "Raid")).toHaveCount(0);
+  await expect(save(page), "there is no step yet").toBeDisabled();
+
+  // A key that is asked for and not given is no step.
+  await adder(page, "Raid", "Key").click();
+  await expect(stepKey(macroRow(page, "Raid", 1))).toHaveText(WAITING);
+  await search(page).click();
+  await expect(macroRows(page, "Raid")).toHaveCount(0);
+  await expect(line(page, "Raid", NO_STEPS)).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await expect(undoButton(page)).toBeDisabled();
+
+  await addKey(page, "Raid", "k");
+  await expectSteps(page, "Raid", [{ key: "K" }]);
+  await expect(line(page, "Raid", NO_STEPS)).toHaveCount(0);
+  expect((await savedButton(page, "Raid")).tap).toEqual({ kind: "steps", steps: [tapOne("k")] });
+});
+
+test("a macro of a long press starts with what is recorded", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await goToGesture(page, "Map", "Long press");
+  await kindOf(page, "Map", "Macro").click();
+  await expect(line(page, "Map", NO_STEPS)).toBeVisible();
+  await startRecording(page, "Map");
+  await page.keyboard.press("h");
+  await page.keyboard.press("j");
+  await stopRecording(page, "Map");
+  await expectSteps(page, "Map", [{ key: "H" }, { key: "J" }]);
+  expect(await savedButton(page, "Map")).toMatchObject({
+    tap: { kind: "keys", keys: ["m"] },
+    longPress: { kind: "steps", steps: [tapOne("h"), tapOne("j")] },
+  });
+});
+
+test("a key that is asked for and not given leaves the macro as it was", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i"), tapOne("k")]));
+  await onPanel(page, "Map").click();
+  await adder(page, "Map", "Key").click();
+  await expect(stepKey(macroRow(page, "Map", 3))).toHaveText(WAITING);
+  await expectMeter(page, "Map", 2, 30);
+  await search(page).click();
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "K" }]);
+  await page.keyboard.press("h");
+  await expect(macroRows(page, "Map")).toHaveCount(2);
+  await expect(save(page)).toBeDisabled();
+});
+
+test("the steps are duplicated, moved and removed, and each is undone alone", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i"), waitFor(200), holdOne("shift+m", 800)]));
+  await onPanel(page, "Map").click();
+  const [i, wait, held]: Shown[] = [{ key: "I" }, { wait: 200 }, { key: "Shift + M", held: 800 }];
+  await expectSteps(page, "Map", [i, wait, held]);
+  await expectMeter(page, "Map", 3, 1080);
+
+  const changes: { at: number; name: "Duplicate" | "Move up" | "Move down" | "Remove"; after: Shown[] }[] = [
+    { at: 1, name: "Duplicate", after: [i, i, wait, held] },
+    { at: 4, name: "Move up", after: [i, i, held, wait] },
+    { at: 1, name: "Remove", after: [i, held, wait] },
+    { at: 1, name: "Move down", after: [held, i, wait] },
+    { at: 3, name: "Move up", after: [held, wait, i] },
+  ];
+  for (const { at, name, after } of changes) {
+    await doing(macroRow(page, "Map", at), name).click();
+    await expectSteps(page, "Map", after);
+  }
+  expect((await savedButton(page, "Map")).tap).toEqual({
+    kind: "steps",
+    steps: [holdOne("shift+m", 800), waitFor(200), tapOne("i")],
+  });
+
+  for (const { after } of changes.slice(0, -1).reverse()) {
+    await undoButton(page).click();
+    await expectSteps(page, "Map", after);
+  }
+  await undoButton(page).click();
+  await expectSteps(page, "Map", [i, wait, held]);
+  await expect(undoButton(page)).toBeDisabled();
+  await redoButton(page).click();
+  await expectSteps(page, "Map", changes[0].after);
+});
+
+test("the first step does not go up, the last one does not go down, and the only one stays", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i"), tapOne("k"), tapOne("l")]));
+  await onPanel(page, "Map").click();
+  for (const [n, up, down] of [
+    [1, false, true],
+    [2, true, true],
+    [3, true, false],
+  ] as const) {
+    const one = macroRow(page, "Map", n);
+    await expect(doing(one, "Move up"), `up, ${n}`).toBeEnabled({ enabled: up });
+    await expect(doing(one, "Move down"), `down, ${n}`).toBeEnabled({ enabled: down });
+    await expect(doing(one, "Remove"), `remove, ${n}`).toBeEnabled();
+  }
+  await doing(macroRow(page, "Map", 3), "Remove").click();
+  await doing(macroRow(page, "Map", 1), "Remove").click();
+  await expectSteps(page, "Map", [{ key: "K" }]);
+  for (const name of ["Move up", "Move down", "Remove"] as const) {
+    await expect(doing(macroRow(page, "Map", 1), name), name).toBeDisabled();
+  }
+  await expect(doing(macroRow(page, "Map", 1), "Duplicate")).toBeEnabled();
+});
+
+test("each addition and each number is undone alone, a number at once", async ({ page }) => {
+  await openButtons(page, withSteps([holdOne("i", 500), waitFor(200), tapOne("k")]));
+  await onPanel(page, "Map").click();
+  /** Writes it figure by figure, as a person does. */
+  const write = async (field: Locator, figures: string) => {
+    await field.fill("");
+    await field.pressSequentially(figures);
+    await field.press("Tab");
+    await expect(field).toHaveValue(figures);
+  };
+  await write(heldMs(macroRow(page, "Map", 1)), "850");
+  await write(waitMs(macroRow(page, "Map", 2)), "125");
+  await adder(page, "Map", "Wait").click();
+  await addKey(page, "Map", "l");
+  const all: Shown[] = [{ key: "I", held: 850 }, { wait: 125 }, { key: "K" }, { wait: 200 }, { key: "L" }];
+  await expectSteps(page, "Map", all);
+
+  await undoButton(page).click();
+  await expectSteps(page, "Map", all.slice(0, 4));
+  await undoButton(page).click();
+  await expectSteps(page, "Map", all.slice(0, 3));
+  await undoButton(page).click();
+  await expectSteps(page, "Map", [{ key: "I", held: 850 }, { wait: 200 }, { key: "K" }]);
+  await undoButton(page).click();
+  await expectSteps(page, "Map", [{ key: "I", held: 500 }, { wait: 200 }, { key: "K" }]);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("the key of a step is changed, held and let go, and the others stay", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i"), holdOne("k", 700)]));
+  await onPanel(page, "Map").click();
+  await stepKey(macroRow(page, "Map", 2)).click();
+  await expect(stepKey(macroRow(page, "Map", 2))).toHaveText(WAITING);
+  await page.keyboard.press("Control+KeyJ");
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "Ctrl + J", held: 700 }]);
+
+  // From the list too, for what a keyboard does not have.
+  await macroRow(page, "Map", 1).getByRole("button", { name: "Choose from the list of keys", exact: true }).click();
+  await keyIn(page, "Function", "F13").click();
+  await expect(picker(page)).toHaveCount(0);
+  await expectSteps(page, "Map", [{ key: "F13" }, { key: "Ctrl + J", held: 700 }]);
+
+  await doing(macroRow(page, "Map", 2), "Hold").click();
+  await expectSteps(page, "Map", [{ key: "F13" }, { key: "Ctrl + J" }]);
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "steps", steps: [tapOne("f13"), tapOne("ctrl+j")] });
+});
+
+test("a time of a step that cannot be is not put", async ({ page }) => {
+  await openButtons(page, withSteps([holdOne("i", 500), waitFor(200), tapOne("k")]));
+  await onPanel(page, "Map").click();
+  const fields = [
+    { field: heldMs(macroRow(page, "Map", 1)), was: "500" },
+    { field: waitMs(macroRow(page, "Map", 2)), was: "200" },
+  ];
+  for (const { field, was } of fields) {
+    for (const wrong of ["0", "3001", ""]) {
+      await field.fill(wrong);
+      await field.press("Tab");
+      await expect(field, `after "${wrong}"`).toHaveValue(was);
+      await expect(save(page), `after "${wrong}"`).toBeDisabled();
+    }
+  }
+  // The least and the most there can be.
+  await fields[0].field.fill("3000");
+  await fields[1].field.fill("1");
+  expect((await savedButton(page, "Map")).tap).toEqual({
+    kind: "steps",
+    steps: [holdOne("i", 3000), waitFor(1), tapOne("k")],
+  });
+});
+
+test("a macro has sixteen steps at most", async ({ page }) => {
+  await openButtons(page, withSteps([..."abcdefghijklmno"].map(tapOne)));
+  await onPanel(page, "Map").click();
+  await expectMeter(page, "Map", 15, 420);
+  for (const name of ["Key", "Wait", "Go to…", "Record keys"]) await expect(adder(page, "Map", name)).toBeEnabled();
+  await doing(macroRow(page, "Map", 15), "Duplicate").click();
+
+  await expect(macroRows(page, "Map")).toHaveCount(16);
+  await expectMeter(page, "Map", 16, 450);
+  await expect(adders(page, "Map")).toHaveCount(4);
+  for (const name of ["Key", "Wait", "Go to…", "Record keys"]) {
+    await expect(adder(page, "Map", name), name).toBeDisabled();
+  }
+  for (const n of [1, 16]) await expect(doing(macroRow(page, "Map", n), "Duplicate"), `${n}`).toBeDisabled();
+
+  await doing(macroRow(page, "Map", 3), "Remove").click();
+  await expectMeter(page, "Map", 15, 420);
+  await expect(adder(page, "Map", "Key")).toBeEnabled();
+  await expect(doing(macroRow(page, "Map", 1), "Duplicate")).toBeEnabled();
+});
+
+test("more than sixteen steps are too many", async ({ page }) => {
+  await openButtons(page, withSteps([..."abcdefghijklmnopq"].map(tapOne)));
+  await onPanel(page, "Map").click();
+  await expectMeter(page, "Map", 17, 480, true);
+});
+
+test("sixteen steps scroll inside, and the window stays as it is", async ({ page }) => {
+  await openButtons(page, withSteps([..."abcdefghijklmnop"].map((key) => holdOne(key, 100))));
+  await onPanel(page, "Map").click();
+  await expect(macroRows(page, "Map")).toHaveCount(16);
+  const size = await page.evaluate(() => {
+    const { scrollWidth, scrollHeight } = document.documentElement;
+    return [scrollWidth, scrollHeight];
+  });
+  expect(size).toEqual([1040, 660]);
+  await expect(save(page)).toBeInViewport();
+  const last = doing(macroRow(page, "Map", 16), "Remove");
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(save(page)).toBeInViewport();
+});
+
+for (const { name, steps, change, count, ms, isOver, message } of [
+  {
+    name: "takes too long",
+    steps: [holdOne("i", 2970), tapOne("k")],
+    change: (page: Page) => heldMs(macroRow(page, "Map", 1)).fill("2971"),
+    count: 2,
+    ms: 3001,
+    isOver: true,
+    message: "The macro takes 3001 ms, more than the 3000 ms it may take.",
+  },
+  {
+    name: "ends in a wait",
+    steps: [tapOne("i"), tapOne("k")],
+    change: (page: Page) => adder(page, "Map", "Wait").click(),
+    count: 3,
+    ms: 230,
+    isOver: false,
+    message: "The macro ends in a wait, which does nothing.",
+  },
+]) {
+  test(`a macro that ${name} says so and is not saved`, async ({ page }) => {
+    const options = withSteps(steps);
+    const problem = { ...BAD_KEY, reason: "bad-steps", message };
+    await openButtons(page, { ...options, editor: { ...options.editor, problem } });
+    await onPanel(page, "Map").click();
+    await expect(meter(page, "Map")).not.toHaveAttribute("data-over");
+    await expect(foot(page)).toHaveText("Everything is saved.");
+
+    await change(page);
+    await expectMeter(page, "Map", count, ms, isOver);
+    await expect(foot(page)).toHaveText(`Map: ${message}`);
+    await expect(foot(page)).toHaveAttribute("role", "alert");
+    await expect(card(page, "Map")).toContainText(message);
+    await expect(save(page)).toBeDisabled();
+
+    await undoButton(page).click();
+    await expect(meter(page, "Map")).not.toHaveAttribute("data-over");
+    await expect(foot(page)).toHaveText("Everything is saved.");
+    expect(await saved(page)).toEqual([]);
+  });
+}
+
+test("recording_adds_each_key", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  await kindOf(page, "Build", "Macro").click();
+  await startRecording(page, "Build");
+  const recorded: Shown[] = [{ key: "B" }];
+  // Enter and the space would press the button, Tab would leave it, and Ctrl+Z would undo.
+  for (const [press, shows] of [
+    ["h", "H"],
+    ["Shift+KeyJ", "Shift + J"],
+    ["Enter", "Enter"],
+    ["Space", "Space"],
+    ["Tab", "Tab"],
+    ["Control+KeyZ", "Ctrl + Z"],
+    ["h", "H"],
+  ]) {
+    await page.keyboard.press(press);
+    recorded.push({ key: shows });
+    await expect(macroRows(page, "Build"), press).toHaveCount(recorded.length);
+  }
+  // A modifier waits for its key, and is one when it is let go alone.
+  await page.keyboard.down("ControlRight");
+  await expect(macroRows(page, "Build")).toHaveCount(recorded.length);
+  await page.keyboard.up("ControlRight");
+  recorded.push({ key: "Right Ctrl" });
+  await expect(macroRows(page, "Build")).toHaveCount(recorded.length);
+  // Held down it goes on coming, and is one.
+  for (let time = 0; time < 3; time += 1) await page.keyboard.down("k");
+  await page.keyboard.up("k");
+  recorded.push({ key: "K" });
+  await expect(adder(page, "Build", "Stop recording")).toBeFocused();
+  await expectSteps(page, "Build", recorded);
+
+  await stopRecording(page, "Build");
+  await page.keyboard.press("q");
+  await expectSteps(page, "Build", recorded);
+  // Nine gaps, and two keys with a modifier.
+  await expectMeter(page, "Build", 10, 9 * 30 + 2 * 120);
+  expect((await savedButton(page, "Build")).tap).toEqual({
+    kind: "steps",
+    steps: ["b", "h", "shift+j", "enter", "space", "tab", "ctrl+z", "h", "rctrl", "k"].map(tapOne),
+  });
+});
+
+test("a recording is undone at once, and another one apart", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i")]));
+  await onPanel(page, "Map").click();
+  for (const keys of ["hj", "kl"]) {
+    await startRecording(page, "Map");
+    for (const key of keys) await page.keyboard.press(key);
+    await stopRecording(page, "Map");
+  }
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "H" }, { key: "J" }, { key: "K" }, { key: "L" }]);
+  await undoButton(page).click();
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "H" }, { key: "J" }]);
+  await undoButton(page).click();
+  await expectSteps(page, "Map", [{ key: "I" }]);
+  await expect(undoButton(page)).toBeDisabled();
+  await redoButton(page).click();
+  await expectSteps(page, "Map", [{ key: "I" }, { key: "H" }, { key: "J" }]);
+});
+
+for (const { name, leave } of [
+  { name: "the button loses the focus", leave: (page: Page) => search(page).click() },
+  {
+    name: "the window goes behind",
+    leave: (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("blur"))),
+  },
+]) {
+  test(`recording ends when ${name}`, async ({ page }) => {
+    await openButtons(page, withSteps([tapOne("i")]));
+    await onPanel(page, "Map").click();
+    await startRecording(page, "Map");
+    await page.keyboard.press("h");
+    await leave(page);
+    await expect(adder(page, "Map", "Record keys")).toBeVisible();
+    await expect(adder(page, "Map", "Stop recording")).toHaveCount(0);
+    await page.keyboard.press("j");
+    await expectSteps(page, "Map", [{ key: "I" }, { key: "H" }]);
+  });
+}
+
+test("recording_stops_at_sixteen", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  await kindOf(page, "Build", "Macro").click();
+  await startRecording(page, "Build");
+  const keys = [..."acdefghijklmnopqrs"];
+  for (const [at, key] of keys.entries()) {
+    await page.keyboard.press(key);
+    // With the one there was: fifteen more fill it.
+    await expect(macroRows(page, "Build"), key).toHaveCount(Math.min(at + 2, 16));
+    if (at === 13) await expect(adder(page, "Build", "Stop recording")).toBeVisible();
+  }
+  await expect(adder(page, "Build", "Stop recording")).toHaveCount(0);
+  await expect(adder(page, "Build", "Record keys")).toBeDisabled();
+  await expectMeter(page, "Build", 16, 450);
+  expect((await savedButton(page, "Build")).tap).toEqual({
+    kind: "steps",
+    steps: ["b", ...keys.slice(0, 15)].map(tapOne),
+  });
+
+  await undoButton(page).click();
+  await expectSteps(page, "Build", [{ key: "B" }]);
+  await expect(adder(page, "Build", "Record keys")).toBeEnabled();
+});
+
+for (const { name, tap, changed, ms } of [
+  {
+    name: "once",
+    tap: { kind: "keys", keys: ["c", "b"] },
+    changed: { kind: "steps", steps: [tapOne("b"), tapOne("c")] },
+    ms: null,
+  },
+  {
+    name: "on a loop",
+    tap: { kind: "loop", steps: [{ kind: "keys", keys: ["c", "b"], holdMs: null }], asKeys: true, everyMs: 900 },
+    changed: { kind: "loop", steps: [tapOne("b"), tapOne("c")], asKeys: false, everyMs: 900 },
+    ms: "900",
+  },
+] satisfies { name: string; tap: EditAction; changed: EditAction; ms: string | null }[]) {
+  test(`a list of keys ${name} is read as a macro, and is one only when it is changed`, async ({ page }) => {
+    await openButtons(page, withButton("map", { tap }));
+    await onPanel(page, "Map").click();
+    await expectPressed(whatItDoes(page, "Map"), "Macro");
+    await expectPressed(howPressed(page, "Map"), ms === null ? "Once" : "On a loop");
+    if (ms !== null) await expect(everyMs(page, "Map")).toHaveValue(ms);
+    await expectSteps(page, "Map", [{ key: "C" }, { key: "B" }]);
+    await expectMeter(page, "Map", 2, 30);
+    await expect(save(page), "it was only read").toBeDisabled();
+
+    await goToGesture(page, "Map", "Long press");
+    await kindOf(page, "Map", "Go to…").click();
+    expect((await savedButton(page, "Map")).tap, "another gesture was changed").toEqual(tap);
+
+    await goToGesture(page, "Map", "Tap");
+    await doing(macroRow(page, "Map", 1), "Move down").click();
+    await expectSteps(page, "Map", [{ key: "B" }, { key: "C" }]);
+    expect((await savedButton(page, "Map")).tap).toEqual(changed);
+  });
+}
+
+test("a step with several keys and one Plinth does not know are read, moved, duplicated and removed", async ({
+  page,
+}) => {
+  const several: Steps[number] = { kind: "keys", keys: ["c", "b"], holdMs: null };
+  const unknown: Steps[number] = { kind: "other", action: "demo.open_map" };
+  await openButtons(page, withSteps([several, unknown, tapOne("i")]));
+  await onPanel(page, "Map").click();
+  const [cb, map, i]: Shown[] = [{ says: "C, B" }, { says: "demo.open_map" }, { key: "I" }];
+  await expectSteps(page, "Map", [cb, map, i]);
+  await doing(macroRow(page, "Map", 1), "Move down").click();
+  await expectSteps(page, "Map", [map, cb, i]);
+  await doing(macroRow(page, "Map", 2), "Duplicate").click();
+  await expectSteps(page, "Map", [map, cb, cb, i]);
+  await doing(macroRow(page, "Map", 4), "Remove").click();
+  await doing(macroRow(page, "Map", 1), "Duplicate").click();
+  await expectSteps(page, "Map", [map, map, cb, cb]);
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "steps", steps: [unknown, unknown, several, several] });
+});
+
+test("a macro is pressed once or on a loop, and on a loop it goes nowhere", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i"), waitFor(200), tapOne("k")]));
+  await onPanel(page, "Map").click();
+  await expect(howPressed(page, "Map").getByRole("button")).toHaveText(["Once", "On a loop"]);
+  await expectPressed(howPressed(page, "Map"), "Once");
+  await expect(everyMs(page, "Map")).toHaveCount(0);
+  await expect(line(page, "Map", LOOP_GOES)).toHaveCount(0);
+
+  await mode(page, "Map", "On a loop").click();
+  await expectPressed(howPressed(page, "Map"), "On a loop");
+  await expectPressed(whatItDoes(page, "Map"), "Macro");
+  await expect(everyMs(page, "Map")).toHaveValue("1500");
+  await expect(adders(page, "Map")).toHaveText(["Key", "Wait", "Record keys"]);
+  await addKey(page, "Map", "l");
+  await everyMs(page, "Map").fill("2000");
+  const steps = [tapOne("i"), waitFor(200), tapOne("k"), tapOne("l")];
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "loop", steps, asKeys: false, everyMs: 2000 });
+
+  await mode(page, "Map", "Once").click();
+  await expect(adders(page, "Map")).toHaveText(["Key", "Wait", "Go to…", "Record keys"]);
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "steps", steps });
+
+  await adder(page, "Map", "Go to…").click();
+  await expect(line(page, "Map", LOOP_GOES)).toBeVisible();
+  await expectOff(mode(page, "Map", "On a loop"));
+  await expectPressed(howPressed(page, "Map"), "Once");
+  await doing(macroRow(page, "Map", 5), "Remove").click();
+  await expect(line(page, "Map", LOOP_GOES)).toHaveCount(0);
+  await expect(mode(page, "Map", "On a loop")).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("the steps of a template that is only to be read are not changed", async ({ page }) => {
+  const options = withSteps([holdOne("i", 500), waitFor(200), tapOne("k")]);
+  await openButtons(page, { ...options, editor: { ...options.editor, readOnly: true } });
+  await onPanel(page, "Map").click();
+  await expectSteps(page, "Map", [{ key: "I", held: 500 }, { wait: 200 }, { key: "K" }]);
+  const middle = macroRow(page, "Map", 2);
+  for (const name of ["Move up", "Move down", "Duplicate", "Remove"] as const) {
+    await expect(doing(middle, name), name).toBeDisabled();
+  }
+  await expect(waitMs(middle)).toBeDisabled();
+  await expect(heldMs(macroRow(page, "Map", 1))).toBeDisabled();
+  await expect(doing(macroRow(page, "Map", 1), "Hold")).toBeDisabled();
+  await expect(stepKey(macroRow(page, "Map", 1))).toBeDisabled();
+  for (const name of ["Key", "Wait", "Go to…", "Record keys"]) {
+    await expect(adder(page, "Map", name), name).toBeDisabled();
+  }
+});
+
+const grip = (one: Locator): Locator => one.locator(".step-row__grip");
+/** The line where a step that is dragged will fall. */
+const dropLine = (page: Page): Locator => page.locator(".step-list__drop");
+
+async function boxOf(one: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await one.boundingBox();
+  if (box === null) throw new Error("it is not drawn");
+  return box;
+}
+
+/** Puts the mouse down on the handle of the step `n`, and gives where. */
+async function grab(page: Page, label: string, n: number): Promise<{ x: number; y: number }> {
+  const { x, y, width, height } = await boxOf(grip(macroRow(page, label, n)));
+  const at = { x: x + width / 2, y: y + height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  return at;
+}
+
+test("steps_are_dragged", async ({ page }) => {
+  // Tall enough for the three to be in sight.
+  await page.setViewportSize({ width: 1040, height: 1200 });
+  await openButtons(page, withSteps([tapOne("i"), holdOne("k", 300), tapOne("l")]));
+  await onPanel(page, "Map").click();
+  const [i, k, l]: Shown[] = [{ key: "I" }, { key: "K", held: 300 }, { key: "L" }];
+  await expectSteps(page, "Map", [i, k, l]);
+  await expect(grip(macroRow(page, "Map", 1))).toHaveAttribute("aria-hidden", "true");
+  await expect(dropLine(page)).toBeHidden();
+
+  await test.step("the first to the end", async () => {
+    const last = await boxOf(macroRow(page, "Map", 3));
+    const { x } = await grab(page, "Map", 1);
+    await page.mouse.move(x, last.y + last.height - 2, { steps: 10 });
+    await expect(dropLine(page)).toBeVisible();
+    await expectSteps(page, "Map", [i, k, l]);
+    await page.mouse.up();
+    await expect(dropLine(page)).toBeHidden();
+    await expectSteps(page, "Map", [k, l, i]);
+  });
+
+  await test.step("the last to the start", async () => {
+    const first = await boxOf(macroRow(page, "Map", 1));
+    const { x } = await grab(page, "Map", 3);
+    await page.mouse.move(x, first.y + 2, { steps: 10 });
+    await expect(dropLine(page)).toBeVisible();
+    await page.mouse.up();
+    await expectSteps(page, "Map", [i, k, l]);
+  });
+
+  await test.step("the first between the other two, where the line says", async () => {
+    const [second, third] = [await boxOf(macroRow(page, "Map", 2)), await boxOf(macroRow(page, "Map", 3))];
+    const { x } = await grab(page, "Map", 1);
+    await page.mouse.move(x, second.y + second.height - 2, { steps: 10 });
+    const drop = await boxOf(dropLine(page));
+    expect(drop.y).toBeGreaterThan(second.y + second.height / 2);
+    expect(drop.y).toBeLessThan(third.y + third.height / 2);
+    await page.mouse.up();
+    await expectSteps(page, "Map", [k, i, l]);
+  });
+
+  expect((await savedButton(page, "Map")).tap).toEqual({
+    kind: "steps",
+    steps: [holdOne("k", 300), tapOne("i"), tapOne("l")],
+  });
+  // Each one is undone alone.
+  for (const before of [
+    [i, k, l],
+    [k, l, i],
+    [i, k, l],
+  ]) {
+    await undoButton(page).click();
+    await expectSteps(page, "Map", before);
+  }
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("a drag that is left, or ends where it began, changes nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1040, height: 1200 });
+  await openButtons(page, withSteps([tapOne("i"), tapOne("k"), tapOne("l")]));
+  await onPanel(page, "Map").click();
+  const asItWas = async () => {
+    await expect(dropLine(page)).toBeHidden();
+    await expectSteps(page, "Map", [{ key: "I" }, { key: "K" }, { key: "L" }]);
+    await expect(undoButton(page)).toBeDisabled();
+    await expect(save(page)).toBeDisabled();
+  };
+  const last = await boxOf(macroRow(page, "Map", 3));
+  const end = last.y + last.height - 2;
+
+  await test.step("Esc", async () => {
+    const { x } = await grab(page, "Map", 1);
+    await page.mouse.move(x, end, { steps: 10 });
+    await expect(dropLine(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dropLine(page)).toBeHidden();
+    // It is over, though the mouse is still down.
+    await page.mouse.move(x, end - 10, { steps: 3 });
+    await expect(dropLine(page)).toBeHidden();
+    await page.mouse.up();
+    await asItWas();
+  });
+
+  await test.step("less than what makes a drag", async () => {
+    const { x, y } = await grab(page, "Map", 1);
+    await page.mouse.move(x, y + 5);
+    await expect(dropLine(page)).toBeHidden();
+    await page.mouse.up();
+    await asItWas();
+  });
+
+  await test.step("there and back", async () => {
+    const { x, y } = await grab(page, "Map", 1);
+    await page.mouse.move(x, end, { steps: 10 });
+    await expect(dropLine(page)).toBeVisible();
+    await page.mouse.move(x, y, { steps: 10 });
+    await page.mouse.up();
+    await asItWas();
+  });
+
+  // The one left does not spoil the next.
+  const { x } = await grab(page, "Map", 1);
+  await page.mouse.move(x, end, { steps: 10 });
+  await page.mouse.up();
+  await expectSteps(page, "Map", [{ key: "K" }, { key: "L" }, { key: "I" }]);
 });

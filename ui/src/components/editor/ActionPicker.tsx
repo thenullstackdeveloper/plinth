@@ -1,13 +1,30 @@
-import { type ReactNode, useId, useState } from "react";
+import { useState } from "react";
 
 import { actionSummary, launcherName, onlyKey, withKey } from "../../actionSummary";
 import type { EditAction, EditButton, EditTemplate, Launcher } from "../../adapters/panelApi";
-import { destinations, firstKey, type Kind, kindOf, launched, OF_PLINTH, pressed, toLaunch } from "../../buttonAction";
+import {
+  destinations,
+  EVERY,
+  everyOf,
+  firstKey,
+  type Kind,
+  kindOf,
+  launched,
+  macro,
+  macroAs,
+  modeOf,
+  OF_PLINTH,
+  pressed,
+  stepsOf,
+  toLaunch,
+} from "../../buttonAction";
 import { type Gesture, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { Choices, Reasons } from "./Choices";
+import { SelectField } from "./Fields";
 import { KeyField } from "./KeyField";
 import { PressMode } from "./PressMode";
+import { StepList } from "./StepList";
 
 export interface ActionPickerProps {
   template: EditTemplate;
@@ -15,43 +32,20 @@ export interface ActionPickerProps {
   gesture: Gesture;
   launchers: Launcher[];
   disabled?: boolean;
+  /** The step of its macro with something wrong, counting from 1. */
+  faultyStep?: number | null;
   /** What the gesture does now, null for nothing. `join` says that it goes on with the change before. */
   onChange: (action: EditAction | null, join?: string) => void;
 }
 
-/** One thing among several, with its name before it. */
-function Field({ name, value, disabled, onPick, children }: {
-  name: string;
-  value: string;
-  disabled?: boolean;
-  onPick: (value: string) => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className="editor__field">
-      <label htmlFor={id}>{name}</label>
-      <select
-        id={id}
-        className="settings-window__select"
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onPick(event.target.value)}
-      >
-        {children}
-      </select>
-    </div>
-  );
-}
-
 /** What a gesture of a button does: which kind of thing, and which one. */
-export function ActionPicker({ template, button, gesture, launchers, disabled, onChange }: ActionPickerProps) {
+export function ActionPicker({ template, button, gesture, launchers, disabled, faultyStep, onChange }: ActionPickerProps) {
   const say = useSay();
   const action = button[gesture];
-  /** Whether a key was asked for and there is none yet: what the gesture did stays until there is. */
-  const [isWaiting, setWaiting] = useState(false);
-  const kind = isWaiting ? "keys" : kindOf(action);
-  const key = isWaiting ? "" : onlyKey(action);
+  /** A key or a macro that was asked for and has nothing yet: what the gesture did stays until it has. */
+  const [asked, setAsked] = useState<"keys" | "macro" | null>(null);
+  const kind = asked ?? kindOf(action);
+  const now = asked === null ? action : null;
   const app = (name: string): EditAction => ({ kind: "app", action: name });
   const reason = (one: EditAction | null) => {
     const why = whyNot(button, gesture, one);
@@ -61,8 +55,10 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, o
   const ofPlinth = OF_PLINTH.map((one) => ({ ...one, why: reason(app(one.action)) }));
   const freeOfPlinth = ofPlinth.find(({ why }) => why === null);
   const firstLauncher = launchers.find(({ shown }) => shown) ?? launchers.at(0);
-  const starts: Record<Exclude<Kind, "macro">, EditAction | null> = {
-    keys: pressed(firstKey(action) ?? "", "once"),
+  const first = firstKey(action);
+  const starts: Record<Kind, EditAction | null> = {
+    keys: first === null ? null : pressed(first, "once"),
+    macro: first === null ? null : macro(stepsOf(pressed(first, "once")), "once", EVERY.firstOfMacro),
     launch: firstLauncher === undefined ? null : toLaunch(firstLauncher.name),
     go: app("app.next_page"),
     plinth: app((freeOfPlinth ?? ofPlinth[0]).action),
@@ -70,16 +66,16 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, o
   const kinds: { value: Kind | null; name: string; why?: string | null }[] = [
     ...(gesture === "tap" ? [] : [{ value: null, name: say.nothing }]),
     { value: "keys", name: say.aKey },
-    ...(kind === "macro" ? [{ value: "macro" as const, name: say.aMacro }] : []),
+    { value: "macro", name: say.aMacro },
     { value: "launch", name: say.openApp, why: starts.launch === null ? say.noLaunchers : reason(starts.launch) },
     { value: "go", name: say.goSomewhere, why: reason(starts.go) },
     { value: "plinth", name: say.ofPlinth, why: reason(starts.plinth) },
   ];
   const pick = (value: Kind | null) => {
-    const isNewKey = value === "keys" && firstKey(action) === null;
-    setWaiting(isNewKey);
-    if (isNewKey || value === "macro") return;
-    // What it did, when a key was asked for and not given.
+    const isEmpty = (value === "keys" || value === "macro") && first === null;
+    setAsked(isEmpty ? value : null);
+    if (isEmpty) return;
+    // What it did, when something was asked for and not given.
     if (value !== null && value === kindOf(action)) return;
     onChange(value === null ? null : starts[value]);
   };
@@ -90,28 +86,62 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, o
       <Choices
         name={say.does}
         options={kinds}
-        chosen={action === null && !isWaiting ? null : (kind ?? undefined)}
+        chosen={action === null && asked === null ? null : (kind ?? undefined)}
         disabled={disabled}
         onChoose={pick}
       />
-      {(kind === "macro" || (kind === null && action !== null)) && (
+      {kind === null && action !== null && (
         <p className="editor-card__does">{actionSummary(action, template, say)}</p>
       )}
       {kind === "keys" && (
         <KeyField
-          keys={key ?? ""}
+          keys={onlyKey(now) ?? ""}
           disabled={disabled}
           onKeys={(keys) => {
-            setWaiting(false);
-            onChange(isWaiting || action === null ? pressed(keys, "once") : withKey(action, keys));
+            setAsked(null);
+            onChange(now === null ? pressed(keys, "once") : withKey(now, keys));
           }}
         />
       )}
-      {kind === "keys" && !isWaiting && action !== null && (
-        <PressMode button={button} gesture={gesture} action={action} disabled={disabled} onChange={onChange} />
+      {kind === "keys" && now !== null && (
+        <PressMode
+          button={button}
+          gesture={gesture}
+          action={now}
+          modes={["once", "repeat", "hold", "loop"]}
+          as={(mode, every) => pressed(onlyKey(now) ?? "", mode, every)}
+          first={EVERY.first}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      )}
+      {kind === "macro" && (
+        <StepList
+          template={template}
+          steps={stepsOf(now)}
+          inLoop={modeOf(now) === "loop"}
+          faulty={faultyStep}
+          disabled={disabled}
+          onChange={(steps, join) => {
+            setAsked(null);
+            onChange(macro(steps, modeOf(now), everyOf(now) ?? EVERY.firstOfMacro), join);
+          }}
+        />
+      )}
+      {kind === "macro" && now !== null && (
+        <PressMode
+          button={button}
+          gesture={gesture}
+          action={now}
+          modes={now.kind === "repeat" ? ["once", "repeat", "loop"] : ["once", "loop"]}
+          as={(mode, every) => macroAs(now, mode, every)}
+          first={EVERY.firstOfMacro}
+          disabled={disabled}
+          onChange={onChange}
+        />
       )}
       {kind === "launch" && (
-        <Field
+        <SelectField
           name={say.application}
           value={launched(action) ?? ""}
           disabled={disabled}
@@ -126,10 +156,10 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, o
               {shown ? launcherName(name, say) : say.notHere(launcherName(name, say))}
             </option>
           ))}
-        </Field>
+        </SelectField>
       )}
       {kind === "go" && (
-        <Field name={say.whereTo} value={target} disabled={disabled} onPick={(name) => onChange(app(name))}>
+        <SelectField name={say.whereTo} value={target} disabled={disabled} onPick={(name) => onChange(app(name))}>
           {!places.some((place) => place.action === target) && (
             <option value={target}>{actionSummary(action, template, say)}</option>
           )}
@@ -138,17 +168,17 @@ export function ActionPicker({ template, button, gesture, launchers, disabled, o
               {place.name}
             </option>
           ))}
-        </Field>
+        </SelectField>
       )}
       {kind === "plinth" && (
         <>
-          <Field name={say.actionOfPlinth} value={target} disabled={disabled} onPick={(name) => onChange(app(name))}>
+          <SelectField name={say.actionOfPlinth} value={target} disabled={disabled} onPick={(name) => onChange(app(name))}>
             {ofPlinth.map((one) => (
               <option key={one.action} value={one.action} disabled={one.why !== null}>
                 {one.name(say)}
               </option>
             ))}
-          </Field>
+          </SelectField>
           <Reasons of={ofPlinth.map(({ why }) => why)} />
         </>
       )}

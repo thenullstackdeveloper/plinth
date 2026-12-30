@@ -93,6 +93,7 @@ export function ButtonsView() {
             template={template}
             images={editor.images}
             launchers={editor.launchers}
+            saved={editor.template}
             page={state.page}
             chosen={state.chosen}
             onChoose={choose}
@@ -101,6 +102,7 @@ export function ButtonsView() {
             template={template}
             images={editor.images}
             launchers={editor.launchers}
+            saved={editor.template}
             page={state.page}
             chosen={state.chosen}
             faulty={state.problem?.button ?? null}
@@ -115,6 +117,7 @@ export function ButtonsView() {
               button={chosen}
               image={chosen.icon === null ? undefined : editor.images[chosen.icon]}
               launchers={editor.launchers}
+              saved={editor.template}
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
               onChange={(button, join) =>

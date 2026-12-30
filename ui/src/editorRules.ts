@@ -29,6 +29,8 @@ export type Why =
   | "repeatAlone"
   /** A key held or repeated while another gesture has one. */
   | "oneRuns"
+  /** A macro on a loop that goes somewhere. */
+  | "loopGoes"
   /** No tap. */
   | "needsTap";
 
@@ -60,5 +62,6 @@ export function whyNot(button: EditButton, gesture: Gesture, action: EditAction 
   if (isTap && button.shows && runs(action)) return "showsRuns";
   if (action.kind === "repeat" ? !isTap || hasOthers : !isTap && button.tap?.kind === "repeat") return "repeatAlone";
   if (runs(action) && others.some(runs)) return "oneRuns";
+  if (action.kind === "loop" && action.steps.some((step) => step.kind === "app")) return "loopGoes";
   return null;
 }

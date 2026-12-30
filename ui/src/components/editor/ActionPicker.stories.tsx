@@ -31,7 +31,7 @@ export const AnApplication: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const list = canvas.getByRole("combobox", { name: "Application" });
     await expect(list).toHaveDisplayValue("Discord");
-    await userEvent.selectOptions(list, "Razer Synapse (not on this computer)");
+    await userEvent.selectOptions(list, "Razer Synapse (not on this computer, or hidden)");
     await expect(mocked(args.onChange).mock.calls).toEqual([[{ kind: "app", action: "app.launch:razer" }]]);
   },
 };

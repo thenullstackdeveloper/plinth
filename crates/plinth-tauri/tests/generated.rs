@@ -28,6 +28,8 @@
 //! - `ui/src/testing/fixtures/editor-rules.json`: whether a template loads with each action in each
 //!   gesture of buttons of several shapes, as `[{ button, gesture, action, taken }]`, for the UI to
 //!   offer only what does;
+//! - `ui/src/testing/fixtures/macro-times.json`: how long macros of every kind of step take, as
+//!   `[{ steps, ms }]`, for the UI to count it as Rust does;
 //! - `ui/src/testing/fixtures/key-names.json`: the name of every key a template can have, for the
 //!   UI to know them all;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
@@ -58,7 +60,7 @@ use plinth_application::{
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    decimal_mark, ComponentId, ImageKind, ImageOrigin, LanguageTag, SidebarSide, Template,
+    decimal_mark, Action, ComponentId, ImageKind, ImageOrigin, LanguageTag, SidebarSide, Template,
     ThemeCatalog, STYLE_TOKENS,
 };
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
@@ -70,7 +72,9 @@ use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, Opened};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_infra::template_text::EditLanguages;
-use plinth_tauri_lib::editor::{open_on, EditActionDto, EditTemplateDto, OpenedTemplates};
+use plinth_tauri_lib::editor::{
+    open_on, EditActionDto, EditStepDto, EditTemplateDto, OpenedTemplates,
+};
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Label, UiLanguage};
 use plinth_tauri_lib::templates::TemplateFolders;
@@ -118,6 +122,9 @@ const EDITOR: &str = "../../ui/src/testing/fixtures/editor.json";
 
 /// What each gesture of a button takes, relative to this crate.
 const EDITOR_RULES: &str = "../../ui/src/testing/fixtures/editor-rules.json";
+
+/// How long some macros take, relative to this crate.
+const MACRO_TIMES: &str = "../../ui/src/testing/fixtures/macro-times.json";
 
 /// The names of the keys, relative to this crate.
 const KEYS: &str = "../../ui/src/testing/fixtures/key-names.json";
@@ -647,6 +654,13 @@ fn offered() -> Vec<Option<EditAction>> {
             every_ms: 500,
         }),
     ];
+    let goes = || vec![step(key("x")), EditStep::App("app.next_page".into())];
+    all.push(Some(EditAction::Steps(goes())));
+    all.push(Some(EditAction::Loop {
+        steps: goes(),
+        as_keys: false,
+        every_ms: 1500,
+    }));
     all.extend(apps.map(|app| Some(EditAction::App(app.into()))));
     all
 }
@@ -704,6 +718,70 @@ sidebar: {{ default_side: right, components: [] }}
     vec![(
         EDITOR_RULES.to_string(),
         format!("[\n{}\n]\n", lines.join(",\n")),
+    )]
+}
+
+/// Macros with each kind of step alone, in twos and in a row, as a template writes their steps.
+const MACROS: [&str; 22] = [
+    r#"{ keys: "c" }"#,
+    r#"{ keys: "shift+m" }"#,
+    r#"{ keys: "ctrl+shift+m" }"#,
+    r#"{ keys: ["c", "b"] }"#,
+    r#"{ keys: ["shift+c", "b", "ctrl+1"] }"#,
+    r#"{ keys: "m", hold_ms: 800 }"#,
+    r#"{ keys: "shift+m", hold_ms: 800 }"#,
+    r#"{ keys: "shift", hold_ms: 100 }"#,
+    r#"{ action: "app.next_page" }"#,
+    r#"{ keys: "c" }, { keys: "b" }"#,
+    r#"{ keys: "c" }, { wait_ms: 200 }, { keys: "b" }"#,
+    r#"{ wait_ms: 200 }, { keys: "b" }"#,
+    r#"{ wait_ms: 200 }, { wait_ms: 300 }, { keys: "b" }"#,
+    r#"{ keys: "c" }, { action: "app.next_page" }, { keys: "b" }"#,
+    r#"{ action: "app.next_page" }, { keys: "b" }"#,
+    r#"{ keys: "c" }, { wait_ms: 50 }, { action: "app.next_page" }, { keys: "b" }"#,
+    r#"{ keys: "c" }, { action: "app.next_page" }, { wait_ms: 50 }, { keys: "b" }"#,
+    r#"{ keys: "shift+m", hold_ms: 800 }, { wait_ms: 200 }, { keys: ["c", "b"] }, { action: "app.next_page" }"#,
+    r#"{ keys: "alt+tab" }, { keys: "m", hold_ms: 1 }, { keys: "win+d" }"#,
+    r#"{ keys: "1" }, { keys: "2" }, { keys: "3" }, { keys: "4" }, { keys: "5" }, { keys: "6" }, { keys: "7" }, { keys: "8" }"#,
+    r#"{ wait_ms: 1000 }, { wait_ms: 1000 }, { wait_ms: 1000 }, { keys: "b" }"#,
+    r#"{ keys: "m", hold_ms: 2999 }"#,
+];
+
+fn macro_times() -> Vec<(String, String)> {
+    let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog()).unwrap();
+    let rows: Vec<String> = MACROS
+        .iter()
+        .map(|steps| {
+            let package = TemplatePackage::single_file(format!(
+                r#"schema_version: "1"
+metadata: {{ game: "Demo", version: "macros", author: "thenullstackdeveloper" }}
+pages:
+  - id: main
+    components:
+      - {{ id: it, position: {{ row: 0, col: 0 }}, label: "It", steps: [{steps}] }}
+sidebar: {{ default_side: right, components: [] }}
+"#
+            ));
+            let loaded = source.load_package(&package).unwrap();
+            let button = loaded.find_component(&ComponentId::new("it")).unwrap();
+            let Some(Action::Sequence(sequence)) = &button.action else {
+                panic!("not a macro: {steps}");
+            };
+            let ms = sequence.min_duration().as_millis();
+            let opened = open(&package, &EditLanguages::default()).unwrap();
+            let Some(EditAction::Steps(steps)) = &opened.template.buttons[0].tap else {
+                panic!("not a macro to edit: {steps}");
+            };
+            let steps: Vec<EditStepDto> = steps.iter().cloned().map(EditStepDto::from).collect();
+            format!(
+                "  {}",
+                json!({ "steps": steps, "ms": u64::try_from(ms).unwrap() })
+            )
+        })
+        .collect();
+    vec![(
+        MACRO_TIMES.to_string(),
+        format!("[\n{}\n]\n", rows.join(",\n")),
     )]
 }
 
@@ -914,13 +992,14 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 12] = [
+    let groups: [GeneratedFiles; 13] = [
         catalog_files,
         svg_stills,
         host_texts,
         decimal_marks,
         editor,
         editor_rules,
+        macro_times,
         key_names,
         reference_fixtures,
         niebla_fixture,

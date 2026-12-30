@@ -232,6 +232,11 @@ or moves the panel.
 - A key is pressed **Once**, **While you touch**, **Until another tap** or **On a loop**; the second and the last
   ask every how many milliseconds. What does not go together is dimmed, with the reason under it: a button holds
   or repeats one key at a time, and `While you touch` leaves no room for the other gestures.
+- A **Macro** is a list of steps: keys, keys held for a time, waits, and going to a page or a folder. Each one
+  shows what it has, and is moved with its arrows or by dragging it, duplicated or removed. **Record keys** adds
+  each key you press, in a row and with no waits, until you press it again. Under the list you see how much of the
+  most it takes: 16 steps and 3 seconds. One that is too long, or that ends in a wait, says so and cannot be
+  saved. It goes once or on a loop, and on a loop it only presses keys.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
 - A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in

@@ -1706,6 +1706,8 @@ main:has(> .panel) {
 
 .editor-card {
   display: flex;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
@@ -1777,6 +1779,7 @@ main:has(> .panel) {
 
 .editor-gestures__panel {
   display: flex;
+  min-height: 0;
   flex-direction: column;
   align-items: flex-start;
   align-self: stretch;
@@ -1847,6 +1850,188 @@ main:has(> .panel) {
 .editor-card__faces ul {
   padding: 4px 0 0;
   list-style: none;
+}
+
+.editor__sign {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.editor__adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.record-button[aria-pressed="true"] {
+  border-color: var(--plinth-color-surface-accent);
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+  font-weight: 600;
+}
+
+.editor-card > *,
+.editor-gestures__panel > * {
+  flex-shrink: 0;
+}
+
+/* It scrolls by itself in the room that is left, so what adds a step is always in sight. */
+.editor-card > .editor-gestures__panel,
+.editor-gestures__panel > .step-list {
+  flex-shrink: 1;
+}
+
+.step-list {
+  align-self: stretch;
+  min-height: 84px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.step-list:empty {
+  display: none;
+}
+
+.step-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--plinth-color-border-default);
+}
+
+.step-row[data-problem] {
+  box-shadow: inset 3px 0 0 var(--plinth-color-tone-warning-icon);
+}
+
+.step-row[data-dragged] {
+  opacity: 0.4;
+}
+
+.step-row__grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 32px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  cursor: grab;
+  touch-action: none;
+}
+
+.step-row__number {
+  flex: none;
+  width: 16px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+  text-align: end;
+}
+
+.step-row__what {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.step-row .key-field__key {
+  min-width: 120px;
+}
+
+.step-row .settings-window__select {
+  width: 220px;
+}
+
+.step-row .editor__number {
+  width: 72px;
+}
+
+.step-row__tools {
+  display: flex;
+  flex: none;
+}
+
+.step-row__tool {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--plinth-color-button-secondary-text-rest);
+  cursor: pointer;
+}
+
+.step-row__tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.step-list__drop {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background-color: var(--plinth-color-surface-accent);
+  pointer-events: none;
+}
+
+.step-list__drop[data-side="before"] {
+  top: 0;
+}
+
+.step-list__drop[data-side="after"] {
+  bottom: 0;
+}
+
+.macro-meter {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 4px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+}
+
+.macro-meter__lines {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.macro-meter__bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: var(--plinth-color-border-default);
+}
+
+.macro-meter__bar > div {
+  height: 100%;
+  background-color: var(--plinth-color-surface-accent);
+}
+
+.macro-meter[data-over] {
+  color: var(--plinth-color-tone-warning-icon);
+}
+
+.macro-meter[data-over] .macro-meter__bar > div {
+  background-color: var(--plinth-color-tone-warning-icon);
 }
 
 .key-field {
@@ -2031,6 +2216,7 @@ main:has(> .panel) {
 .editor-gestures__one:focus-visible,
 .editor-choices__one:focus-visible,
 .editor__number:focus-visible,
+.step-row__tool:focus-visible,
 .editor__search:focus-visible,
 .editor-panel__button:focus-visible,
 .editor-list__button:focus-visible,

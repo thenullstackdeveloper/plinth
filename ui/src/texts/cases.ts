@@ -39,6 +39,8 @@ export const cases: Record<string, unknown[][]> = {
   "editor.longPressAt": [[400]],
   "editor.notHere": [["‹name›"]],
   "editor.noLauncher": [["‹name›"]],
+  "editor.stepsOf": [[1, 16], [3, 16], [16, 16]],
+  "editor.msOf": [[1080, 3000]],
   "editor.useInstead": [["‹keys›"]],
   "editor.numpad": [["‹sign›"]],
   "editor.goesToCopy": [["‹name›"]],
@@ -101,11 +103,11 @@ const BRANDS = [
 
 /** The texts that are written in a language as in English, by their paths. */
 export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
-  es: ["editor.aMacro", ...BRANDS, "settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert"],
-  "pt-BR": ["editor.aMacro", ...BRANDS, "settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
-  fr: ["editor.aMacro", "editor.application", "editor.actionOfPlinth", ...BRANDS, "applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu"],
-  de: ["editor.launchers.browser", ...BRANDS, "settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win"],
-  pl: [...BRANDS, "panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display", "editor.panel", "editor.folder", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
+  es: ["editor.msUnit", "editor.aMacro", ...BRANDS, "settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert"],
+  "pt-BR": ["editor.msUnit", "editor.aMacro", ...BRANDS, "settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
+  fr: ["editor.msUnit", "editor.aMacro", "editor.application", "editor.actionOfPlinth", ...BRANDS, "applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu"],
+  de: ["editor.msUnit", "editor.launchers.browser", ...BRANDS, "settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win"],
+  pl: ["editor.msUnit", ...BRANDS, "panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display", "editor.panel", "editor.folder", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
   ru: [...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
   ko: [...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
   "zh-Hans": [...BRANDS, "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.shift", "editor.keys.alt", "editor.keys.win", "editor.keys.home", "editor.keys.end", "editor.keys.pageup", "editor.keys.pagedown", "editor.keys.insert", "editor.keys.delete", "editor.keys.capslock", "editor.keys.numlock", "editor.keys.scrolllock", "editor.keys.printscreen"],

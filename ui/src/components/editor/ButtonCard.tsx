@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
@@ -17,10 +17,12 @@ export interface ButtonCardProps {
   image: EditorImage | undefined;
   /** What a button can open. */
   launchers: Launcher[];
+  /** The template as it is saved, when `template` may have changes. */
+  saved?: EditTemplate | null;
   /** Whether it is only to be read. */
   readOnly: boolean;
   /** What is wrong with it. */
-  problem?: Reason | null;
+  problem?: (Reason & Partial<Pick<EditProblem, "gesture" | "step">>) | null;
   /** The button as it is after a change; `join` says that it goes on with the change before. */
   onChange: (button: EditButton, join?: string) => void;
 }
@@ -31,6 +33,7 @@ export function ButtonCard({
   button,
   image,
   launchers,
+  saved,
   readOnly,
   problem = null,
   onChange,
@@ -38,7 +41,7 @@ export function ButtonCard({
   const say = useSay();
   const name = calledAs(button);
   const [gesture, setGesture] = useState<Gesture>("tap");
-  const absent = whyAbsent(button, launchers, say);
+  const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section className="editor-card" aria-label={name}>
       <h2 className="editor-card__name">
@@ -54,6 +57,7 @@ export function ButtonCard({
           gesture={gesture}
           launchers={launchers}
           disabled={readOnly}
+          faultyStep={(problem?.gesture ?? gesture) === gesture ? problem?.step : null}
           onChange={(action, join) => onChange({ ...button, [gesture]: action }, join)}
         />
         {gesture === "longPress" && button.longPress !== null && (

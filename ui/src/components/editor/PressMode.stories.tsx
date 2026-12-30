@@ -3,7 +3,8 @@ import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import type { EditAction } from "../../adapters/panelApi";
-import { PressMode } from "./PressMode";
+import { pressed } from "../../buttonAction";
+import { PressMode, type PressModeProps } from "./PressMode";
 
 const [MAP] = DEFAULT_EDITOR.template.buttons;
 const RUN: EditAction = { kind: "repeat", keys: ["m"], everyMs: 120 };
@@ -12,7 +13,15 @@ const meta = {
   title: "Components/PressMode",
   component: PressMode,
   parameters: { window: "settings" },
-  args: { button: MAP, gesture: "tap", action: { kind: "keys", keys: ["m"] }, onChange: fn() },
+  args: {
+    button: MAP,
+    gesture: "tap",
+    action: { kind: "keys", keys: ["m"] },
+    modes: ["once", "repeat", "hold", "loop"],
+    as: (mode, every) => pressed("m", mode, every),
+    first: 500,
+    onChange: fn(),
+  } as PressModeProps,
   render: (args) => (
     <main className="settings-window">
       <PressMode {...args} />

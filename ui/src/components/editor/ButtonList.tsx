@@ -13,6 +13,8 @@ export interface ButtonListProps {
   images: EditorImage[];
   /** What a button can open. */
   launchers: Launcher[];
+  /** The template as it is saved, when `template` may have changes. */
+  saved?: EditTemplate | null;
   /** The page whose buttons are listed, by its `placeKey`, while nothing is looked for. */
   page: string;
   chosen: string | null;
@@ -25,7 +27,7 @@ export interface ButtonListProps {
  * The buttons of the page shown and of the sidebar, each with what it does, and a search that looks for a
  * name or a key in every page.
  */
-export function ButtonList({ template, images, launchers, page, chosen, faulty = null, onChoose }: ButtonListProps) {
+export function ButtonList({ template, images, launchers, saved, page, chosen, faulty = null, onChoose }: ButtonListProps) {
   const say = useSay();
   const [looked, setLooked] = useState("");
   const wanted = looked.trim().toLowerCase();
@@ -54,7 +56,7 @@ export function ButtonList({ template, images, launchers, page, chosen, faulty =
       />
       <ul className="editor-list" aria-label={say.list}>
         {listed.map((button) => {
-          const absent = whyAbsent(button, launchers, say);
+          const absent = whyAbsent(button, launchers, say, saved);
           return (
           <li key={button.id}>
             <button

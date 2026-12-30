@@ -90,9 +90,9 @@ export const editor = {
   whereTo: "Where to",
   actionOfPlinth: "Action",
   noLaunchers: "Plinth knows no application to open.",
-  notHere: (name: string): string => `${name} (not on this computer)`,
+  notHere: (name: string): string => `${name} (not on this computer, or hidden)`,
   /** Why the panel leaves a button out. */
-  noLauncher: (name: string): string => `The panel does not show it: \`${name}\` is not on this computer.`,
+  noLauncher: (name: string): string => `The panel does not show it: \`${name}\` is not on this computer, or is hidden.`,
   leadsNowhere: "The panel does not show it: where it goes is not on the panel either.",
   eachState: "What it sends in each state",
   /** Why something cannot be chosen. */
@@ -105,7 +105,25 @@ export const editor = {
   showsRuns: "A button that shows something cannot leave a key held or repeating with its tap.",
   repeatAlone: "«While you touch» does not go with a long press or a double tap.",
   oneRuns: "Another gesture of this button already holds or repeats a key.",
+  loopGoes: "On a loop a macro only presses keys.",
   needsTap: "The button needs a tap.",
+  /** A macro: its steps, and what each one has. */
+  stepsOfMacro: "Steps of the macro",
+  noSteps: "No steps. Add the first one or record the keys.",
+  holdKey: "Hold",
+  heldFor: "Milliseconds held",
+  waitFor: "Milliseconds to wait",
+  moveUp: "Move up",
+  moveDown: "Move down",
+  duplicate: "Duplicate",
+  remove: "Remove",
+  addStep: "Add a step",
+  aWait: "Wait",
+  recordKeys: "Record keys",
+  stopRecording: "Stop recording",
+  msOf: (ms: number, most: number): string => `${ms} of ${most} ms`,
+  msUnit: "ms",
+  stepsOf: (n: number, most: number): string => `${n} of ${most} steps`,
   /** A key of the numeric pad, and the keys that have a name and not a sign, by how a template writes them. */
   numpad: (sign: string): string => `Num ${sign}`,
   keys: {

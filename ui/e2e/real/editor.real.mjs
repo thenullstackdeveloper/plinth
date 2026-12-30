@@ -552,3 +552,45 @@ test("what_windows_keeps_does_not_break_the_field", async ({ editor }) => {
     await kill(notepad.pid);
   }
 });
+
+test("a_macro_made_in_the_editor_types_in_notepad", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const does = (name) =>
+    settings.getByRole("group", { name: "What it does", exact: true }).getByRole("button", { name, exact: true });
+  const add = (name) =>
+    settings.getByRole("group", { name: "Add a step", exact: true }).getByRole("button", { name, exact: true });
+  const steps = settings.getByRole("list", { name: "Steps of the macro", exact: true }).getByRole("listitem");
+
+  // The key it had, M, is the first step.
+  await settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true }).click();
+  await does("Macro").click();
+  await expect(steps).toHaveCount(1);
+  await expect(key(steps.nth(0))).toHaveText("M");
+  await add("Wait").click();
+  await expect(steps.nth(1).getByRole("spinbutton", { name: "Milliseconds to wait", exact: true })).toHaveValue("200");
+  await add("Key").click();
+  await expect(key(steps.nth(2))).toHaveText("Press the key…");
+  await chord(H);
+  await expect(key(steps.nth(2))).toHaveText("H", TAKEN);
+  await expect(settings.locator(".macro-meter")).toContainText("3 of 16 steps");
+  await expect(settings.locator(".macro-meter")).toContainText("200 of 3000 ms");
+  await shot(settings, "editor-macro");
+
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  expect(text(plinth)).toMatch(/wait_ms: 200\b/);
+
+  // The settings go over the panel: it could not be pressed.
+  await closeWindow(await settingsWindow(plinth.child.pid));
+  const notepad = await openNotepad();
+  try {
+    const { x, y } = await centerOf(page, "Key");
+    await click(x, y);
+    await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("mh");
+  } finally {
+    await kill(notepad.pid);
+  }
+});
