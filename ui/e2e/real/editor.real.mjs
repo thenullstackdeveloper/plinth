@@ -820,6 +820,87 @@ test("a_new_button_works", async ({ editor }) => {
   }
 });
 
+test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const said = settings.locator(".editor__status");
+  const boxOf = (name) => page.getByRole("button", { name, exact: true }).boundingBox();
+  const small = await boxOf("Chord");
+
+  // It has a gap on its right, and Hold below.
+  await settings.locator(".editor-panel").getByRole("button", { name: "Chord", exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  const size = settings.getByRole("tabpanel").getByRole("group", { name: "Size", exact: true });
+  await size.getByRole("button", { name: "One column more", exact: true }).click();
+  await expect(size).toHaveText(/Height\D*1\D.*Width\D*2/s);
+  await shot(settings, "editor-size");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await save(settings).click();
+  await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+
+  // Two cells and what there is between them, from the same place and as high.
+  await expect.poll(async () => (await boxOf("Chord")).width / small.width, TAKEN).toBeGreaterThanOrEqual(2);
+  const large = await boxOf("Chord");
+  expect(large.width / small.width).toBeLessThan(2.5);
+  for (const side of ["x", "y", "height"]) expect(Math.abs(large[side] - small[side]), side).toBeLessThan(1.5);
+  // Only its line has changed.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([expect.stringMatching(/id: chord,.*col_span: 2\b/)]);
+  expect(is).toHaveLength(was.length);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect.poll(async () => Math.abs((await boxOf("Chord")).width - small.width), TAKEN).toBeLessThan(1.5);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
+test("a_copy_is_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const small = settings.locator(".editor-panel");
+  const said = settings.locator(".editor__status");
+  const onPanel = (name) => page.getByRole("button", { name, exact: true });
+
+  // One with a picture of its own.
+  await small.getByRole("button", { name: "Moving", exact: true }).click();
+  await settings.locator(".editor-card__top").getByRole("button", { name: "Duplicate", exact: true }).click();
+  await expect(small.locator('[data-button="button_1"]')).toHaveAttribute("aria-pressed", "true");
+  await settings.getByRole("textbox", { name: "Name", exact: true }).fill("Twin");
+  await shot(settings, "editor-copy");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await save(settings).click();
+  await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect(onPanel("Moving")).toBeVisible();
+  await expect(onPanel("Twin")).toBeVisible();
+  await expect(onPanel("Twin").locator(".plinth-button__image"), "with its picture").toHaveCount(1);
+  // A line more, and the rest as it was.
+  const was = before.split("\n");
+  const more = text(plinth).split("\n").filter((line) => !was.includes(line));
+  expect(more).toEqual([expect.stringMatching(/button_1.*moving\.svg/)]);
+  expect(text(plinth).replace(`${more[0]}\n`, "")).toBe(before);
+
+  // Without the first one it is still there.
+  await small.getByRole("button", { name: "Moving", exact: true }).click();
+  await settings.getByRole("button", { name: "Remove the button", exact: true }).click();
+  await expect(small.getByRole("button", { name: "Moving", exact: true })).toHaveCount(0);
+  await save(settings).click();
+  await expect(onPanel("Moving")).toHaveCount(0);
+  await expect(onPanel("Twin").locator(".plinth-button__image")).toHaveCount(1);
+
+  // The settings go over the panel: it could not be pressed.
+  await closeWindow(await settingsWindow(plinth.child.pid));
+  const notepad = await openNotepad();
+  try {
+    const { x, y } = await centerOf(page, "Twin");
+    await click(x, y);
+    await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("v");
+  } finally {
+    await kill(notepad.pid);
+  }
+});
+
 /** A macro of sixteen steps of every kind, one on a loop, and a button of two states with its name and its keys in two languages. */
 const WHOLE = `schema_version: "1.0"
 metadata: { game: "Desktop", version: "real-panel", author: "plinth" }

@@ -2920,6 +2920,10 @@ test("the name is the first thing of the card", async ({ page }) => {
   const remove = await boxOf(removeButton(page, "Map"));
   expect(name.y).toBeLessThan(gestures.y);
   expect(remove.x, "and taking it away is after it, in its line").toBeGreaterThan(name.x + name.width);
+  // It was alone there: now it can be duplicated too.
+  const another = await boxOf(duplicateButton(page, "Map"));
+  expect(another.x, "and so is duplicating it").toBeGreaterThan(name.x + name.width);
+  expect(Math.abs(another.y - remove.y), "in the same line").toBeLessThan(1);
 });
 
 const NOT_IN_ENGLISH = "This button has no name in English. You are changing the Spanish one.";
@@ -3360,6 +3364,14 @@ test("in a template that is only to be read nothing is named, added, removed or 
   // The gaps may be there, but do nothing.
   for (const gap of await gaps(page).all()) await expect(gap).toBeDisabled();
   await expectCan(page, { "One row less": false, "One row more": false, "One column less": false, "One column more": false });
+  // Nor duplicated or made larger, which is new.
+  await expect(duplicateButton(page, "Build")).toBeDisabled();
+  await expect(corner(page)).toHaveCount(0);
+  await onPanel(page, "Build").focus();
+  await page.keyboard.press("Control+Shift+ArrowDown");
+  await expectCells(page, MENUS);
+  await openLook(page, "Build");
+  for (const name of SIZES) await expect(sizeStep(page, "Build", name)).toBeDisabled();
 });
 
 type Point = { x: number; y: number };
@@ -3918,6 +3930,397 @@ test.describe("with a finger", () => {
       ["Heal", "Map", "Raid"],
     ]);
   });
+
+  test("the_corner_is_pulled_with_a_finger", async ({ page }) => {
+    await openButtons(page);
+    await onPanel(page, "Build").click();
+    await expect(corner(page)).toHaveCount(1);
+    await fingerFrom(page, await middleOf(corner(page)), await cellAt(page, 1, 1));
+    await expectCells(page, TALL_BUILD);
+    await undoButton(page).click();
+    await expectCells(page, MENUS);
+    await expect(undoButton(page), "it was one step").toBeDisabled();
+  });
+});
+
+// --- The size of a button, and a copy of it ---
+
+const SIZES: SizeButton[] = ["One row less", "One row more", "One column less", "One column more"];
+/** How large the button `label` is, in its look, and what changes it. */
+const sizeOf = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("tabpanel").getByRole("group", { name: "Size", exact: true });
+const sizeStep = (page: Page, label: string, name: SizeButton): Locator =>
+  sizeOf(page, label).getByRole("button", { name, exact: true });
+/** What is pulled to change the size of the button chosen. */
+const corner = (page: Page): Locator => panel(page).locator("[data-corner]");
+/** Beside its name: a step of a macro is duplicated too. */
+const duplicateButton = (page: Page, label: string): Locator =>
+  card(page, label).locator(".editor-card__top").getByRole("button", { name: "Duplicate", exact: true });
+
+const PAGE_ENDS = "It cannot be that large: the page ends there.";
+const inTheWay = (label: string): string => `It cannot be that large: ${label} is in the way.`;
+const ONE_CELL = "A button takes one cell at least.";
+const SIDEBAR_SIZE = "The buttons of the sidebar are all of one size.";
+const NO_GAP = "There is no gap for a copy on this page.";
+const SIDEBAR_FULL = "There is no room for another button in the sidebar.";
+const QUIT_SIZE = "The quit button always looks the same: only its size changes.";
+const QUIT_LOOK = "The quit button always looks the same.";
+
+/** What makes any button the one that quits, which has no look of its own. */
+const QUITS: Partial<EditButton> = { tap: { kind: "app", action: "app.quit" }, look: NO_LOOK };
+
+/** The first page with Build in its two rows. */
+const TALL_BUILD = [
+  ["Map", "Build", FREE],
+  ["Heal", "Build", "Raid"],
+];
+/** And with Build in the last two columns. */
+const WIDE_BUILD = [
+  ["Map", "Build", "Build"],
+  ["Heal", FREE, "Raid"],
+];
+
+/** Checks how many rows and columns the card says that a button takes. */
+async function expectSpans(page: Page, label: string, rowSpan: number, colSpan: number): Promise<void> {
+  await expect(sizeOf(page, label)).toHaveText(new RegExp(`Height\\D*${rowSpan}(?!\\d).*Width\\D*${colSpan}(?!\\d)`, "s"));
+}
+
+/** Checks that what is marked reaches the point, and whether the button can be that large. */
+async function expectReach(page: Page, point: Point, fits: "yes" | "no"): Promise<void> {
+  const seen = () =>
+    dropCell(page).evaluateAll((all, { x, y }) => {
+      const isThere = all.some((one) => {
+        const box = one.getBoundingClientRect();
+        return x > box.left && x < box.right && y > box.top && y < box.bottom;
+      });
+      return { isThere, says: [...new Set(all.map((one) => one.getAttribute("data-drop")))] };
+    }, point);
+  await expect.poll(seen).toEqual({ isThere: true, says: [fits] });
+}
+
+test("the_size_changes_with_its_buttons", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Build");
+  await expectSpans(page, "Build", 1, 1);
+  await sizeStep(page, "Build", "One row more").click();
+  await expectSpans(page, "Build", 2, 1);
+  await expectCells(page, TALL_BUILD);
+  await sizeStep(page, "Build", "One row less").click();
+  await expectCells(page, MENUS);
+  await sizeStep(page, "Build", "One column more").click();
+  await expectSpans(page, "Build", 1, 2);
+  await expectCells(page, WIDE_BUILD);
+  await expect(lookTab(page, "Build"), "it is still what is looked at").toHaveAttribute("aria-selected", "true");
+  const sent = await savedTemplate(page);
+  const build = find(DEFAULT_EDITOR.template, "build");
+  expect(find(sent, "build")).toEqual({ ...build, colSpan: 2 });
+  expect(sent.pages, "the page is as large as it was").toEqual(DEFAULT_EDITOR.template.pages);
+  // Each press is a step.
+  await undoButton(page).click();
+  await expectCells(page, MENUS);
+  await undoButton(page).click();
+  await expectCells(page, TALL_BUILD);
+  await sizeStep(page, "Build", "One row less").click();
+  await sizeStep(page, "Build", "One column more").click();
+  await sizeStep(page, "Build", "One column less").click();
+  await expectSpans(page, "Build", 1, 1);
+  await expectCells(page, MENUS);
+});
+
+test("the_corner_changes_the_size_and_does_not_move_it", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  await expect(corner(page), "only the one that is chosen has it").toHaveCount(1);
+  await expect(onPanel(page, "Build").locator("[data-corner]")).toHaveCount(1);
+  const below = await cellAt(page, 1, 1);
+  await dragTo(page, await middleOf(corner(page)), below);
+  await expectReach(page, below, "yes");
+  await expect(undoButton(page), "nothing changes until it is let go").toBeDisabled();
+  await page.mouse.up();
+  await expectCells(page, TALL_BUILD);
+  await expect(dropCell(page)).toHaveCount(0);
+  await expect(card(page, "Build")).toBeVisible();
+  await expect(rows(page), "nor is there a new button in the gap").toHaveCount(5);
+
+  // Back to one cell, and to the other side.
+  await dragTo(page, await middleOf(corner(page)), await cellAt(page, 0, 1));
+  await page.mouse.up();
+  await expectCells(page, MENUS);
+  await dragTo(page, await middleOf(corner(page)), await cellAt(page, 0, 2));
+  await page.mouse.up();
+  await expectCells(page, WIDE_BUILD);
+  expect(find(await savedTemplate(page), "build")).toMatchObject({ row: 0, col: 1, rowSpan: 1, colSpan: 2 });
+});
+
+test("the corner over another button changes nothing, and says which one", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  const raid = await cellAt(page, 1, 2);
+  await dragTo(page, await middleOf(corner(page)), raid);
+  await expectReach(page, raid, "no");
+  await page.mouse.up();
+  await expect(whyNot(page, "Build")).toHaveText(inTheWay("Raid"));
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("the corner is pulled as it is, by a mouse that is out of it at once and little into the next cell", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  const from = await middleOf(corner(page));
+  const build = await boxOf(onPanel(page, "Build"));
+  // A few pixels over the edge are not another cell.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(build.x + build.width + 12, from.y);
+  await expectReach(page, await cellAt(page, 0, 1), "yes");
+  await page.mouse.up();
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+  // Out of the page it does not fit, and nothing makes room for what is marked.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  const last = await cellAt(page, 0, 2);
+  await page.mouse.move(last.x + build.width, from.y);
+  await expectReach(page, last, "no");
+  expect(await boxOf(onPanel(page, "Build"))).toEqual(build);
+  await page.mouse.up();
+  await expect(whyNot(page, "Build")).toHaveText(PAGE_ENDS);
+  await expectCells(page, MENUS);
+});
+
+test("a press on the corner changes nothing", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  const { x, y } = await middleOf(corner(page));
+  await page.mouse.click(x, y);
+  await expect(onPanel(page, "Build")).toHaveAttribute("aria-pressed", "true");
+  await expectCells(page, MENUS);
+  await expectNothingDone(page);
+});
+
+test("escape_leaves_the_size", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  const below = await cellAt(page, 1, 1);
+  await dragTo(page, await middleOf(corner(page)), below);
+  await expectReach(page, below, "yes");
+  await page.keyboard.press("Escape");
+  await expect(dropCell(page)).toHaveCount(0);
+  // It is over, though the mouse is still down.
+  await page.mouse.move(below.x + 10, below.y, { steps: 3 });
+  await expect(dropCell(page)).toHaveCount(0);
+  await page.mouse.up();
+  await expectCells(page, MENUS);
+  await expectNothingDone(page);
+});
+
+test("ctrl_shift_and_arrows_change_the_size", async ({ page }) => {
+  await openButtons(page);
+  const build = onPanel(page, "Build");
+  await build.focus();
+  for (const { press, cells, says } of [
+    { press: "ArrowDown", cells: TALL_BUILD, says: null },
+    { press: "ArrowDown", cells: TALL_BUILD, says: PAGE_ENDS },
+    { press: "ArrowUp", cells: MENUS, says: null },
+    { press: "ArrowUp", cells: MENUS, says: ONE_CELL },
+    { press: "ArrowRight", cells: WIDE_BUILD, says: null },
+    { press: "ArrowRight", cells: WIDE_BUILD, says: PAGE_ENDS },
+    { press: "ArrowLeft", cells: MENUS, says: null },
+    { press: "ArrowLeft", cells: MENUS, says: ONE_CELL },
+  ]) {
+    await page.keyboard.press(`Control+Shift+${press}`);
+    await expectCells(page, cells);
+    await expect(build, press).toBeFocused();
+    if (says === null) await expect(whyNot(page, "Build"), press).toHaveCount(0);
+    else await expect(whyNot(page, "Build"), press).toHaveText(says);
+  }
+  // The four that changed it are undone one by one, and those that could not are not there.
+  for (let time = 0; time < 4; time += 1) await undoButton(page).click();
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("ctrl_and_arrows_still_move_it", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").focus();
+  await page.keyboard.press("Control+Shift+ArrowRight");
+  await expectCells(page, WIDE_BUILD);
+  await page.keyboard.press("Control+ArrowLeft");
+  await expectCells(page, [
+    ["Build", "Build", "Map"],
+    ["Heal", FREE, "Raid"],
+  ]);
+  await expect(onPanel(page, "Build")).toBeFocused();
+  expect(find(await savedTemplate(page), "build")).toMatchObject({ row: 0, col: 0, rowSpan: 1, colSpan: 2 });
+});
+
+test("what_is_in_the_way_is_named", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  await sizeStep(page, "Map", "One column more").click();
+  await expect(whyNot(page, "Map")).toHaveText(inTheWay("Build"));
+  await sizeStep(page, "Map", "One row more").click();
+  await expect(whyNot(page, "Map")).toHaveText(inTheWay("Heal"));
+  await expectSpans(page, "Map", 1, 1);
+  await expectCells(page, MENUS);
+  await expect(undoButton(page)).toBeDisabled();
+
+  await openLook(page, "Raid");
+  await expect(whyNot(page, "Raid"), "it was of the other one").toHaveCount(0);
+  for (const name of ["One row more", "One column more"] as const) {
+    await sizeStep(page, "Raid", name).click();
+    await expect(whyNot(page, "Raid"), name).toHaveText(PAGE_ENDS);
+  }
+  await expectCells(page, MENUS);
+});
+
+test("in the sidebar a button has no size, and says why", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Lock");
+  await expect(iconRow(page, "Lock")).toBeVisible();
+  await expect(sizeOf(page, "Lock")).toHaveCount(0);
+  await expect(corner(page)).toHaveCount(0);
+  await onPanel(page, "Lock").focus();
+  await page.keyboard.press("Control+Shift+ArrowDown");
+  await expect(whyNot(page, "Lock")).toHaveText(SIDEBAR_SIZE);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("the look of a button of the sidebar says that there they are all of one size", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Lock");
+  await expect(line(page, "Lock", SIDEBAR_SIZE)).toBeVisible();
+  await openLook(page, "Map");
+  await expect(line(page, "Map", SIDEBAR_SIZE), "one of a page has its own").toHaveCount(0);
+});
+
+test("duplicating a button and taking it away are two signs that say what they are", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  for (const [sign, name] of [
+    [duplicateButton(page, "Map"), "Duplicate"],
+    [removeButton(page, "Map"), "Remove the button"],
+  ] as const) {
+    await expect(sign).toHaveAttribute("title", name);
+    await expect(sign.locator("svg.editor__sign")).toBeVisible();
+    await expect(sign, "it is not written").toHaveText("");
+  }
+});
+
+test("a_copy_is_chosen_and_undone", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await duplicateButton(page, "Map").click();
+  const copied = [
+    ["Map", "Build", "Map"],
+    ["Heal", FREE, "Raid"],
+  ];
+  await expectCells(page, copied);
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  await expect(small(page, "map")).toHaveAttribute("aria-pressed", "false");
+  await expect(small(page, "button_1").locator(".editor-icon"), "with its icon").toHaveCount(1);
+  await expect(nameField(page, "Map")).toHaveValue("Map");
+
+  await undoButton(page).click();
+  await expectCells(page, MENUS);
+  await expect(small(page, "map")).toHaveAttribute("aria-pressed", "true");
+  await expect(undoButton(page), "it was one step").toBeDisabled();
+  await redoButton(page).click();
+  await expectCells(page, copied);
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  const sent = await savedTemplate(page);
+  expect(find(sent, "button_1")).toEqual({ ...find(sent, "map"), id: "button_1", row: 0, col: 2, copyOf: "map" });
+  expect(find(sent, "map")).toEqual(find(DEFAULT_EDITOR.template, "map"));
+});
+
+test("a copy that does not fit is of one cell, and without a gap it is said", async ({ page }) => {
+  await openButtons(page, WIDE);
+  await onPanel(page, "Map").click();
+  await duplicateButton(page, "Map").click();
+  const full = [
+    ["Map", "Map", "Map"],
+    ["Heal", "Build", "Raid"],
+  ];
+  await expectCells(page, full);
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  await duplicateButton(page, "Map").click();
+  await expect(whyNot(page, "Map")).toHaveText(NO_GAP);
+  await expectCells(page, full);
+  const { buttons } = await savedTemplate(page);
+  expect(buttons).toHaveLength(DEFAULT_EDITOR.template.buttons.length + 1);
+  expect(buttons.find(({ id }) => id === "button_1")).toMatchObject({ row: 0, col: 2, rowSpan: 1, colSpan: 1 });
+});
+
+test("changing_the_copy_leaves_the_first", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await duplicateButton(page, "Map").click();
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  await nameField(page, "Map").fill("Atlas");
+  await giveKey(page, "Atlas", "n");
+  await openLook(page, "Atlas");
+  await removeIcon(page, "Atlas").click();
+  const map = find(DEFAULT_EDITOR.template, "map");
+  const both = await savedTemplate(page);
+  expect(find(both, "map")).toEqual(map);
+  expect(find(both, "button_1")).toMatchObject({ label: "Atlas", tap: { kind: "keys", keys: ["n"] }, look: NO_LOOK });
+
+  // Nor does the copy need the first one.
+  await onPanel(page, "Map").click();
+  await removeButton(page, "Map").click();
+  await expectCells(page, [
+    [FREE, "Build", "Atlas"],
+    ["Heal", FREE, "Raid"],
+  ]);
+  const alone = await savedTemplate(page);
+  expect(find(alone, "map")).toBeUndefined();
+  expect(find(alone, "button_1")).toMatchObject({ label: "Atlas", row: 0, col: 2 });
+});
+
+test("quit_only_has_a_size", async ({ page }) => {
+  // On a page, with a gap to its left and another one below.
+  await openButtons(page, withButtons({ open_raid: { ...QUITS, label: "Leave", row: 0, col: 2 }, build: { row: 1, col: 1 } }));
+  await openLook(page, "Leave");
+  await expect(iconRow(page, "Leave"), "its icon would not be there").toHaveCount(0);
+  await expect(chooseIcon(page, "Leave")).toHaveCount(0);
+  await expect(card(page, "Leave").getByRole("tabpanel").getByRole("button")).toHaveCount(SIZES.length);
+  await expect(line(page, "Leave", QUIT_SIZE)).toBeVisible();
+  await sizeStep(page, "Leave", "One row more").click();
+  await expectSpans(page, "Leave", 2, 1);
+  await expectCells(page, [
+    ["Map", FREE, "Leave"],
+    ["Heal", "Build", "Leave"],
+  ]);
+  // It is duplicated as any other: there is only room for a small one.
+  await duplicateButton(page, "Leave").click();
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  expect(find(await savedTemplate(page), "button_1")).toMatchObject({ ...QUITS, row: 0, col: 1, rowSpan: 1, colSpan: 1 });
+});
+
+test("in the sidebar nothing of the quit button changes but how many there are", async ({ page }) => {
+  await openButtons(page, withButton("lock", { ...QUITS, label: "Leave" }));
+  await openLook(page, "Leave");
+  await expect(line(page, "Leave", QUIT_LOOK)).toBeVisible();
+  await expect(card(page, "Leave").getByRole("tabpanel").getByRole("button")).toHaveCount(0);
+  await duplicateButton(page, "Leave").click();
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  expect(find(await savedTemplate(page), "button_1")).toMatchObject({ ...QUITS, place: { kind: "sidebar" }, row: 1 });
+});
+
+test("a_button_of_the_sidebar_is_duplicated", async ({ page }) => {
+  await openButtons(page, withTemplate({}, { maxSidebar: 2 }));
+  await onPanel(page, "Lock").click();
+  await duplicateButton(page, "Lock").click();
+  await expect(small(page, "button_1")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await boxOf(small(page, "button_1"))).y > (await boxOf(small(page, "lock"))).y).toBe(true);
+  // There is no room for a third.
+  await duplicateButton(page, "Lock").click();
+  await expect(whyNot(page, "Lock")).toHaveText(SIDEBAR_FULL);
+  await expectCells(page, MENUS);
+  const sent = await savedTemplate(page);
+  expect(sent.buttons).toHaveLength(DEFAULT_EDITOR.template.buttons.length + 1);
+  expect(find(sent, "button_1")).toEqual({ ...find(sent, "lock"), id: "button_1", row: 1, copyOf: "lock" });
 });
 
 const inGesture = (page: Page, label: string): Locator => card(page, label).getByRole("tabpanel");
@@ -4637,7 +5040,8 @@ const LOOKS: Look[] = [
     }),
     reach: async (page) => {
       await small(page, "open_raid").click();
-      await page.locator(".editor-card__top > button").click();
+      // Taking it away was the only button there; now duplicating it goes before.
+      await page.locator(".editor-card__top button").last().click();
       await expect(page.locator(".editor-card [role=alert]")).toBeVisible();
     },
   },
@@ -4758,6 +5162,25 @@ const LOOKS: Look[] = [
     reach: reachLook,
   },
   { name: "the list of icons", options: () => ({}), reach: reachIcons },
+  {
+    name: "how a button looks that cannot be larger, by one of a long name",
+    options: () => withButton("build", { label: LONG_NAMES[2] }),
+    reach: async (page) => {
+      await reachLook(page);
+      await small(page, "map").focus();
+      await page.keyboard.press("Control+Shift+ArrowRight");
+      await expect(page.locator(".editor-card [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "how the button that quits looks",
+    options: () => withButton("open_raid", QUITS),
+    reach: async (page) => {
+      await small(page, "open_raid").click();
+      await gestureAt(page, 3).click();
+      await expect(page.locator(".editor-gestures__panel button")).toHaveCount(4);
+    },
+  },
   {
     name: "icons that could not be read",
     options: () => ({ failIcons: [1] }),

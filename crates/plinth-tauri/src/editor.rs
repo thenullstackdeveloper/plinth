@@ -3450,6 +3450,56 @@ sidebar:
         );
     }
 
+    /// Saved, undone, saved, done again and saved, in its file: the copy has
+    /// each time what the draft does not know of its original, and the original
+    /// is as it was.
+    #[test]
+    fn a_copy_is_saved_undone_and_done_again_with_all_it_had() {
+        let source = with(
+            DRESSED,
+            "        stop_on_key: false\n",
+            "        stop_on_key: false\n        disabled_when_locked: true\n",
+        );
+        let bench = dressed("copy-undone", "user");
+        let path = bench.root.join("user/dressed/template.yaml");
+        std::fs::write(&path, &source).unwrap();
+        let file = || std::fs::read_to_string(&path).unwrap();
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let copy = of(&first, |draft| {
+            let mut run = copied(draft, "run", "button_1", 1, 0);
+            run.label = "Walk".into();
+            draft.buttons.push(run);
+        });
+
+        let mut wanted = said(&source);
+        let all = wanted["pages"][0]["components"].as_array_mut().unwrap();
+        let mut run = all[1].clone();
+        assert_eq!(run["disabled_when_locked"], true);
+        run["id"] = "button_1".into();
+        run["label"] = "Walk".into();
+        run["position"] = serde_json::json!({ "row": 1, "col": 0 });
+        all.push(run);
+
+        desk.save(&copy).unwrap();
+        let after = file();
+        assert_eq!(said(&after), wanted);
+        for _ in 0..2 {
+            desk.save(&first).unwrap();
+            assert_eq!(file(), source, "undone");
+            desk.save(&copy).unwrap();
+            assert_eq!(file(), after, "done again");
+        }
+        // And the first one can go: the copy keeps it all.
+        desk.save(&of(&copy, |draft| {
+            draft.buttons.retain(|button| button.id != "run");
+        }))
+        .unwrap();
+        let all = wanted["pages"][0]["components"].as_array_mut().unwrap();
+        all.remove(1);
+        assert_eq!(said(&file()), wanted);
+    }
+
     /// What of a look has no change of its own to be written with is said, and not left out in silence.
     #[test]
     fn a_look_that_would_be_lost_is_not_written() {

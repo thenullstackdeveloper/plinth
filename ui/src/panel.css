@@ -1675,6 +1675,24 @@ main:has(> .panel) {
   box-shadow: 0 0 0 2px var(--plinth-color-tone-danger-icon);
 }
 
+/* What is pulled to change the size of the button. It leaves room to take the button itself, however small it is. */
+.editor-panel__corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(14px, 50%);
+  height: min(14px, 50%);
+  background: linear-gradient(135deg, transparent 50%, var(--plinth-color-surface-accent) 50%);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.editor-panel__reach {
+  z-index: 1;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
 .editor-panel__button[data-more]::after {
   position: absolute;
   top: 2px;
@@ -1921,6 +1939,10 @@ main:has(> .panel) {
   white-space: nowrap;
 }
 
+.look-panel__row > .page-size__side + .page-size__side {
+  margin-left: 12px;
+}
+
 .look-panel__remove {
   display: grid;
   flex: none;
@@ -2008,8 +2030,17 @@ main:has(> .panel) {
   align-self: stretch;
 }
 
-.editor-card__top > .settings-window__button {
+.editor-card__tools {
+  display: flex;
+  gap: 6px;
   margin-left: auto;
+}
+
+.editor-card__tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
 }
 
 .editor__name {

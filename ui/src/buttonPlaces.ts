@@ -116,3 +116,83 @@ export function nudged(
     template: { ...template, buttons: template.buttons.map((one) => placed.find(({ id }) => id === one.id) ?? one) },
   };
 }
+
+/** Why a button is not of a size; the texts say each one. */
+export type WhyNotThatSize =
+  /** Part of it would be out of the page. */
+  | "pageEnds"
+  /** Another one is in the way. */
+  | "inTheWay"
+  /** It would have no cells. */
+  | "oneCell"
+  /** In the sidebar they are all of one size. */
+  | "sidebarSize";
+
+/** How many rows and columns a button takes. */
+export type Size = { rowSpan: number; colSpan: number };
+
+const pageOf = (template: EditTemplate, { place }: EditButton) =>
+  template.pages.find((page) => placeKey(page.place) === placeKey(place));
+
+const endsInside = (page: EditPage | undefined, { row, col, rowSpan, colSpan }: EditButton) =>
+  page !== undefined && row + rowSpan <= page.rows && col + colSpan <= page.cols;
+
+/** `template` with the button `id` of that size, from its first cell; or why not, and which one is in the way. */
+export function resized(
+  template: EditTemplate,
+  id: string,
+  { rowSpan, colSpan }: Size,
+): { template: EditTemplate } | { why: WhyNotThatSize; by?: string } {
+  const button = template.buttons.find((one) => one.id === id);
+  if (button === undefined) return { template };
+  if (button.place.kind === "sidebar") return { why: "sidebarSize" };
+  if (rowSpan < 1 || colSpan < 1) return { why: "oneCell" };
+  const there: EditButton = { ...button, rowSpan, colSpan };
+  // It goes first: there is nothing to take out of the way that would mend it.
+  if (!endsInside(pageOf(template, button), there)) return { why: "pageEnds" };
+  const other = buttonsOn(template, button.place).find((one) => one.id !== id && overlap(one, there));
+  if (other !== undefined) return { why: "inTheWay", by: other.id };
+  return { template: { ...template, buttons: template.buttons.map((one) => (one.id === id ? there : one)) } };
+}
+
+/** Why a button is not duplicated; the texts say each one. */
+export type WhyNoCopy =
+  /** No cell of its page is free. */
+  | "noGap"
+  /** The sidebar has all it can have. */
+  | "sidebarFull";
+
+/**
+ * `template` with a copy of the button `id`, called `newId`: in the first gap of its page where it fits as it is
+ * or, without one, in the first cell that is free; in the sidebar, in the first free row. Or why not.
+ */
+export function duplicated(
+  template: EditTemplate,
+  id: string,
+  newId: string,
+  maxSidebar: number,
+): { template: EditTemplate; id: string } | { why: WhyNoCopy } {
+  const button = template.buttons.find((one) => one.id === id);
+  if (button === undefined) return { template, id };
+  const there = buttonsOn(template, button.place);
+  const withIt = (its: Partial<EditButton>) => {
+    const copy: EditButton = { ...button, ...its, id: newId, copyOf: button.copyOf ?? id };
+    return { template: { ...template, buttons: [...template.buttons, copy] }, id: newId };
+  };
+  if (button.place.kind === "sidebar") {
+    const row = Array.from({ length: maxSidebar }, (_, at) => at).find((at) => !there.some((one) => one.row === at));
+    return row === undefined || there.length >= maxSidebar ? { why: "sidebarFull" } : withIt({ row });
+  }
+  const page = pageOf(template, button);
+  const free = page === undefined ? [] : freeCells(template, page);
+  const cell = free.find(([row, col]) => {
+    const copy = { ...button, row, col };
+    return endsInside(page, copy) && !there.some((one) => overlap(one, copy));
+  });
+  if (cell !== undefined) return withIt({ row: cell[0], col: cell[1] });
+  const small = free.at(0);
+  return small === undefined ? { why: "noGap" } : withIt({ row: small[0], col: small[1], rowSpan: 1, colSpan: 1 });
+}
+
+/** Why what was asked of a button was not done, and which other one is in the way, by its id. */
+export type NotDone = { why: WhyNotThere | WhyNotThatSize | WhyNoCopy; by?: string };

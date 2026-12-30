@@ -16,7 +16,7 @@ import {
   type Saved,
   type TemplateChoice,
 } from "../adapters/panelApi";
-import { moved, nudged, type Spot, type WhyNotThere } from "../buttonPlaces";
+import { duplicated, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
 import { NO_LOOK } from "../look";
 
 /** A place as a text, to compare it. */
@@ -141,9 +141,18 @@ const CHECK_MS = 150;
 
 /**
  * A draft, with the text it is made of, and what was shown of it. What a draft does not know of a button is only
- * in that text: undone once it is saved, it is made again of the one there was.
+ * in that text: undone once it is saved, it is made again of the one there was. `written` is the buttons that
+ * text has, by their ids: only of those there can be a copy.
  */
-type Moment = { template: EditTemplate; base: number; chosen: string | null; page: string };
+type Moment = {
+  template: EditTemplate;
+  base: number;
+  written: ReadonlySet<string>;
+  chosen: string | null;
+  page: string;
+};
+
+const idsOf = ({ buttons }: EditTemplate): ReadonlySet<string> => new Set(buttons.map(({ id }) => id));
 
 /** A change: what there was before it and after it, each with the button it was made on. */
 type Step = { before: Moment; after: Moment };
@@ -160,6 +169,8 @@ type EditorState = {
   template: EditTemplate | null;
   /** The number of the text the draft is made of, one of `Editor.bases`. */
   base: number;
+  /** The buttons that text has, by their ids. */
+  written: ReadonlySet<string>;
   /** The button chosen, by its id. */
   chosen: string | null;
   /** The page shown, by its `placeKey`. */
@@ -171,7 +182,7 @@ type EditorState = {
   /** What a gesture did, copied to be put in another place, also in another template; null for nothing yet. */
   copied: EditAction | null;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
-  refused: Reason | { why: WhyNotThere } | null;
+  refused: Reason | NotDone | null;
   /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
   pictures: Record<string, EditorImage>;
   canUndo: boolean;
@@ -213,6 +224,10 @@ type EditorState = {
   nudge(id: string, by: { rows: number; cols: number }): Promise<void>;
   /** Gives a page that many rows and columns. */
   resize(place: EditPlace, rows: number, cols: number): void;
+  /** Gives a button that size, from its first cell, and chooses it. */
+  resizeButton(id: string, size: Size): void;
+  /** Puts a copy of a button in the first gap for it, and chooses the copy. */
+  duplicate(id: string): void;
   /** Goes back to before the last change, with what was chosen then. */
   undo(): void;
   redo(): void;
@@ -294,8 +309,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     if (isElsewhere(get())) void get().open();
   };
   const now = (): Moment | null => {
-    const { template, base, chosen, page } = get();
-    return template === null ? null : { template, base, chosen, page };
+    const { template, base, written, chosen, page } = get();
+    return template === null ? null : { template, base, written, chosen, page };
   };
   /**
    * Whether `next`, made of the draft, leaves no page empty and no folder cut off, asking Rust. If it does,
@@ -320,12 +335,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     }
     return false;
   };
+  const pageOf = ({ place }: EditButton) => (place.kind === "page" ? { page: placeKey(place) } : {});
   /** Makes the draft what `moved` gave for the button `id`; or says why not, in its card, with its page in sight. */
   const take = async (id: string, result: ReturnType<typeof moved>) => {
     const { template } = get();
     const button = template?.buttons.find((one) => one.id === id);
     if (template === null || button === undefined) return;
-    const pageOf = ({ place }: EditButton) => (place.kind === "page" ? { page: placeKey(place) } : {});
     if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
     if (sameTemplate(result.template, template)) return;
     if (await holdsTogether(result.template)) {
@@ -336,7 +351,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     }
   };
   /** Makes `template` the draft, with `chosen` as its button, and `more` if they change: a step to undo. */
-  const changeTo = (template: EditTemplate, chosen: string | null, more: Partial<Pick<Moment, "page" | "base">> = {}) => {
+  const changeTo = (template: EditTemplate, chosen: string | null, more: Partial<Pick<Moment, "page" | "base" | "written">> = {}) => {
     const before = now();
     if (before === null) return;
     const after = { ...before, ...more, template, chosen };
@@ -359,6 +374,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     saved: null,
     template: null,
     base: 0,
+    written: new Set(),
     chosen: null,
     page: "",
     onPanel: null,
@@ -401,6 +417,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           saved: template,
           template,
           base: editor.revision,
+          written: idsOf(template),
           page: kept,
           chosen: stays ? chosen : (first?.id ?? null),
           canUndo: past.length > 0,
@@ -504,6 +521,28 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }));
     },
 
+    resizeButton(id, size) {
+      const { template } = get();
+      const button = template?.buttons.find((one) => one.id === id);
+      if (template === null || button === undefined) return;
+      const result = resized(template, id, size);
+      if ("why" in result) set({ refused: result, chosen: id, ...pageOf(button) });
+      else if (sameTemplate(result.template, template)) get().choose(id);
+      else changeTo(result.template, id, pageOf(button));
+    },
+
+    duplicate(id) {
+      const { editor, template, saved, written } = get();
+      const button = template?.buttons.find((one) => one.id === id);
+      if (editor === null || template === null || button === undefined) return;
+      const newId = freshId(template, saved, ...past.map(({ before }) => before.template));
+      const result = duplicated(template, id, newId, editor.maxSidebar);
+      if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
+      // It is written from the text the draft is made of: with neither of the two there, it is a new one.
+      const copyOf = [id, button.copyOf].find((one) => one !== null && written.has(one)) ?? null;
+      changeTo(changeButton(result.template, newId, (copy) => ({ ...copy, copyOf })), newId, pageOf(button));
+    },
+
     undo() {
       const step = past.pop();
       if (step === undefined) return;
@@ -525,7 +564,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (saved === null || editor === null || template === null || sameTemplate(saved, template)) return;
       const stays = saved.buttons.some(({ id }) => id === chosen);
       const first = inOrder(saved).find(({ place }) => placeKey(place) === page);
-      changeTo(saved, stays ? chosen : (first?.id ?? null), { base: editor.revision });
+      changeTo(saved, stays ? chosen : (first?.id ?? null), { base: editor.revision, written: idsOf(saved) });
     },
 
     async readAgain() {

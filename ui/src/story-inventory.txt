@@ -343,3 +343,11 @@ components/editor/LookPanel.stories.tsx#WithAnIcon
 components/editor/LookPanel.stories.tsx#WithoutAnIcon
 components/editor/LookPanel.stories.tsx#ReadOnly
 components/editor/LookPanel.stories.tsx#TakingTheIconAwayKeepsTheRest
+components/editor/ButtonSize.stories.tsx#SeveralCells
+components/editor/ButtonSize.stories.tsx#OneCell
+components/editor/ButtonSize.stories.tsx#OneCellIsTheLeast
+components/editor/ButtonSize.stories.tsx#Disabled
+components/editor/ButtonSize.stories.tsx#EachOneChangesOneSide
+components/editor/EditorPanel.stories.tsx#WithACorner
+components/editor/EditorPanel.stories.tsx#InTheSidebarThereIsNoCorner
+components/editor/EditorPanel.stories.tsx#ShiftChangesTheSizeAndNotThePlace

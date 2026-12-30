@@ -34,7 +34,7 @@ const SCROLL_MS = 40;
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, error } = state;
+  const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, resizeButton, duplicate, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -110,8 +110,11 @@ export function ButtonsView() {
     if (tab !== undefined) waiting.current = { tab, timer: setTimeout(() => showPage(tab), TAB_MS) };
   };
   const drag = usePointerDrag<{ spot: Spot; fits: boolean }>({
+    // The corner of the one chosen changes its size, and does not move it.
     from: (target) =>
-      editor?.readOnly === null ? (target.closest<HTMLElement>("[data-button]")?.dataset.button ?? null) : null,
+      editor?.readOnly === null && target.closest("[data-corner]") === null
+        ? (target.closest<HTMLElement>("[data-button]")?.dataset.button ?? null)
+        : null,
     over: (x, y, id) => {
       holdOverTabs(x, y);
       const key = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-spot]")?.dataset.spot;
@@ -174,6 +177,7 @@ export function ButtonsView() {
             dragged={drag.dragged}
             over={drag.at && { spot: spotKey(drag.at.spot), fits: drag.at.fits }}
             onNudge={readOnly ? undefined : (button, rows, cols) => void nudge(button.id, { rows, cols })}
+            onSize={readOnly ? undefined : (button, size) => resizeButton(button.id, size)}
             onAdd={readOnly ? undefined : add}
           />
           {page !== undefined && (
@@ -223,6 +227,8 @@ export function ButtonsView() {
               refused={state.refused}
               onPicture={state.keepPicture}
               onRemove={() => void remove(chosen.id)}
+              onDuplicate={() => duplicate(chosen.id)}
+              onSize={(size) => resizeButton(chosen.id, size)}
               onChange={(button, join) =>
                 change((before) => changeButton(before, button.id, () => button), { join })
               }

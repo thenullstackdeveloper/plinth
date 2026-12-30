@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
 import { stateName, whyAbsent } from "../../buttonAction";
-import type { WhyNotThere } from "../../buttonPlaces";
-import { useSay } from "../../keyNames";
+import type { NotDone, Size } from "../../buttonPlaces";
+import { type Say, useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
@@ -14,6 +14,7 @@ import { CopyPaste } from "./CopyPaste";
 import { calledAs } from "./EditorPanel";
 import { type CardTab, GestureTabs } from "./GestureTabs";
 import { LookPanel } from "./LookPanel";
+import { Sign } from "./Signs";
 
 export interface ButtonCardProps {
   template: EditTemplate;
@@ -34,15 +35,25 @@ export interface ButtonCardProps {
   /** What was copied last, null for nothing yet. */
   copied?: EditAction | null;
   onCopy: (action: EditAction) => void;
-  /** Why it was not taken away or moved. */
-  refused?: Reason | { why: WhyNotThere } | null;
+  /** Why it was not taken away, moved, made of another size or duplicated. */
+  refused?: Reason | NotDone | null;
   onRemove: () => void;
+  onDuplicate?: () => void;
+  onSize?: (size: Size) => void;
   /** The drawing of a picture that was just chosen, by its `pictureKey`. */
   onPicture?: (key: string, image: EditorImage) => void;
 }
 
 /** A language without its region: `en` for `en-GB`. */
 const baseOf = (tag: string) => tag.split("-")[0];
+
+/** Why something was not done, naming the button that is in the way. */
+function whyNotDone({ why, by }: NotDone, { buttons }: EditTemplate, say: Say): string {
+  const text = say[why];
+  if (typeof text === "string") return text;
+  const other = buttons.find(({ id }) => id === by);
+  return text(other === undefined ? "" : calledAs(other, say));
+}
 
 /** A button, with what each of its gestures does and how, and how it looks, to change it. */
 export function ButtonCard({
@@ -59,6 +70,8 @@ export function ButtonCard({
   onCopy,
   refused = null,
   onRemove,
+  onDuplicate = () => {},
+  onSize = () => {},
   onPicture = () => {},
 }: ButtonCardProps) {
   const say = useSay();
@@ -93,9 +106,28 @@ export function ButtonCard({
           aria-describedby={hasValue ? `${id}-value` : undefined}
           onChange={(event) => onChange({ ...button, label: event.target.value }, `name:${button.id}`)}
         />
-        <button type="button" className="settings-window__button" disabled={readOnly} onClick={onRemove}>
-          {say.removeButton}
-        </button>
+        <span className="editor-card__tools">
+          <button
+            type="button"
+            className="settings-window__button editor-card__tool"
+            aria-label={say.duplicate}
+            title={say.duplicate}
+            disabled={readOnly}
+            onClick={onDuplicate}
+          >
+            <Sign name="copy" />
+          </button>
+          <button
+            type="button"
+            className="settings-window__button editor-card__tool"
+            aria-label={say.removeButton}
+            title={say.removeButton}
+            disabled={readOnly}
+            onClick={onRemove}
+          >
+            <Sign name="remove" />
+          </button>
+        </span>
       </div>
       {hasValue && (
         <p id={`${id}-value`} className="editor__hint">
@@ -113,7 +145,7 @@ export function ButtonCard({
       )}
       <GestureTabs template={template} button={button} gesture={tab} onGesture={setTab}>
         {tab === "look" ? (
-          <LookPanel button={button} images={images} readOnly={readOnly} onChange={onChange} onPicture={onPicture} />
+          <LookPanel button={button} images={images} readOnly={readOnly} onChange={onChange} onPicture={onPicture} onSize={onSize} />
         ) : (
           <>
             <ActionPicker
@@ -168,7 +200,7 @@ export function ButtonCard({
       )}
       {refused !== null && (
         <p className="editor__problem" role="alert">
-          {"why" in refused ? say[refused.why] : <ReasonText reason={refused} />}
+          {"why" in refused ? whyNotDone(refused, template, say) : <ReasonText reason={refused} />}
         </p>
       )}
     </section>

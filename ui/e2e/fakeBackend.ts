@@ -1684,8 +1684,10 @@ export function fakeWindow(
         }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
-          const { base, draft } = args as { base: number; draft: EditTemplate };
-          if (!editorNow().bases.includes(base)) return setup.originalGone;
+          const { key, base, draft } = args as { key: string | null; base: number; draft: EditTemplate };
+          // The template the draft is of, as Rust: the panel may show another by the time it is asked.
+          const opened = editors.get(key);
+          if (!opened?.bases.includes(base)) return setup.originalGone;
           const of = (reason: string, message: string, { id }: { id: string }): EditProblem => ({
             reason,
             message,
@@ -1694,7 +1696,7 @@ export function fakeWindow(
             gesture: null,
             step: null,
           });
-          const isNew = (id: string) => !editorNow().template.buttons.some((button) => button.id === id);
+          const isNew = (id: string) => !opened.template.buttons.some((button) => button.id === id);
           for (const button of draft.buttons) {
             if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
             if (isNew(button.id) && button.tap === null && !button.shows) {

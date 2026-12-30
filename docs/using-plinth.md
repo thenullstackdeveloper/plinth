@@ -241,14 +241,21 @@ or moves the panel.
 - **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
   brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
   page, and on the panel once you save. The button beside it takes the icon away.
+- **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
+  corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
+  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that
+  quits Plinth always looks the same, so only its size changes.
+- **Duplicate**, the first sign beside the name, puts a copy of the button in the first gap of the page where it
+  fits, or of one cell if there is only room for that, and chooses it. The copy has all the first one has and is on
+  its own: change either, or take the first one away. With no gap, it says so.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
 - A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in
   the file, and so is an action this window does not know: it stays as it is.
 - **Add a button** puts a new one in the first gap, and so does pressing a gap, which has a `+`; the sidebar has
   one while another button fits. It has only a text: give it a **Name** and something to do, and until then it is
-  not saved. **Remove the button** takes one away, unless it is the last of its page or the only way into a
-  folder or out of it, and then it says so.
+  not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its
+  page or the only way into a folder or out of it, and then it says so.
 - The **Name** changes in the language you see it in, and the others stay. If the button has none in yours, you
   see and change the English one, and it says so. Keys that change with the language of Windows change only in
   yours; another kind of action changes them in every language, and it says so first.
