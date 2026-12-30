@@ -369,6 +369,10 @@ impl Launchers for ShowAllLaunchers {
         true
     }
 
+    fn names(&self) -> Vec<LauncherName> {
+        Vec::new()
+    }
+
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
         self.launched.lock().unwrap().push(name.clone());
         Ok(())

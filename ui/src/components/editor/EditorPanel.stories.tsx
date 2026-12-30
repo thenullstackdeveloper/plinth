@@ -4,13 +4,13 @@ import { expect, fn, mocked } from "storybook/test";
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { EditorPanel } from "./EditorPanel";
 
-const { template, images } = DEFAULT_EDITOR;
+const { template, images, launchers } = DEFAULT_EDITOR;
 
 const meta = {
   title: "Components/EditorPanel",
   component: EditorPanel,
   parameters: { window: "settings" },
-  args: { template, images, page: "/menus", chosen: "map", onChoose: fn() },
+  args: { template, images, launchers, page: "/menus", chosen: "map", onChoose: fn() },
   // Alone in its window, whose colours and letters it takes.
   render: (args) => (
     <main className="settings-window">

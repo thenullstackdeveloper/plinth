@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import type { EditAction, EditButton, Editor } from "../src/adapters/panelApi";
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
 import {
   calls,
@@ -1084,6 +1085,18 @@ test("with the keyboard the focus is not lost when a button of the foot has noth
   await expect(redoButton(page)).toBeFocused();
 });
 
+test("the list of keys gives the focus back to what opened it", async ({ page }) => {
+  await openButtons(page);
+  const opens = card(page, "Map").getByRole("button", { name: "Choose from the list of keys", exact: true });
+  await openPicker(page, "Map");
+  await keyIn(page, "Function", "F13").click();
+  await expect(opens).toBeFocused();
+  await opens.click();
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(opens).toBeFocused();
+});
+
 test("the list has every key, by groups", async ({ page }) => {
   await openButtons(page);
   await openPicker(page, "Map");
@@ -1149,6 +1162,21 @@ test("the modifiers of the list start as those of the key, and change it at once
   // The list of another button has its own.
   await openPicker(page, "Map");
   await expectTogether(page, []);
+});
+
+test("with the list of keys open Ctrl+Z does not change the key behind it", async ({ page }) => {
+  await openButtons(page);
+  await openPicker(page, "Heal");
+  await keyIn(page, "Together with", "Win").click();
+  await expect(keyBehind(page)).toHaveText("Shift + Win + 7");
+  await page.keyboard.press("Control+z");
+  await expect(keyBehind(page)).toHaveText("Shift + Win + 7");
+  await expectTogether(page, ["Shift", "Win"]);
+
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(keyOf(page, "Heal")).toHaveText("Shift + 7");
 });
 
 test("a modifier picked as the key is not held with itself", async ({ page }) => {
@@ -1336,14 +1364,544 @@ test("a key that cannot be used says so and changes nothing", async ({ page }) =
   await expect(card(page, "Map").getByText(NO_KEY, { exact: true })).toHaveCount(0);
 });
 
-test("the list of keys gives the focus back to what opened it", async ({ page }) => {
+type GestureName = "Tap" | "Long press" | "Double tap";
+type Sent = Pick<EditButton, "tap" | "longPress" | "doubleTap" | "faces">;
+
+/** The launchers of these tests: one of the user's, and one of Plinth, the first, that is not here. */
+const LAUNCHERS: Editor["launchers"] = [
+  { name: "steam", shown: false },
+  { name: "discord", shown: true },
+  { name: "notes", shown: true },
+];
+
+/** The backend with `its` in the button `id` of the template. */
+function withButton(id: string, its: Partial<EditButton>): FakeOptions {
+  const { template } = DEFAULT_EDITOR;
+  const buttons = template.buttons.map((button) => (button.id === id ? { ...button, ...its } : button));
+  return { editor: { template: { ...template, buttons }, launchers: LAUNCHERS } };
+}
+
+const gestureTabs = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("tablist", { name: "Gestures", exact: true }).getByRole("tab");
+const gestureTab = (page: Page, label: string, gesture: GestureName): Locator =>
+  card(page, label).getByRole("tab", { name: new RegExp(`^${gesture}`) });
+const whatItDoes = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("tabpanel").getByRole("group", { name: "What it does", exact: true });
+const kindOf = (page: Page, label: string, name: string): Locator =>
+  whatItDoes(page, label).getByRole("button", { name, exact: true });
+const howPressed = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("group", { name: "How it is pressed", exact: true });
+const mode = (page: Page, label: string, name: string): Locator =>
+  howPressed(page, label).getByRole("button", { name, exact: true });
+const everyMs = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("spinbutton", { name: "Every how many milliseconds", exact: true });
+const choice = (page: Page, label: string, name: "Application" | "Where to" | "Action"): Locator =>
+  card(page, label).getByRole("combobox", { name, exact: true });
+const line = (page: Page, label: string, text: string): Locator =>
+  card(page, label).getByText(text, { exact: true });
+
+/** Checks which of the toggle buttons of `group` is pressed, and that only that one is. */
+async function expectPressed(group: Locator, name: string | null): Promise<void> {
+  await expect(group.locator('[aria-pressed="true"]')).toHaveText(name === null ? [] : [name]);
+}
+
+/** Checks that `button` cannot be used, and that pressing on it leaves it as it was. */
+async function expectOff(button: Locator): Promise<void> {
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await button.click({ force: true });
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+}
+
+const goToGesture = async (page: Page, label: string, gesture: GestureName): Promise<void> => {
+  // One that cannot be used is chosen too, to read why.
+  await gestureTab(page, label, gesture).click({ force: true });
+  await expect(gestureTab(page, label, gesture)).toHaveAttribute("aria-selected", "true");
+};
+
+/** Saves, and gives what was sent for the button `label`. */
+async function savedButton(page: Page, label: string): Promise<Sent> {
+  const before = (await saved(page)).length;
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(before + 1);
+  const { draft } = (await saved(page))[before] as unknown as { draft: { buttons: EditButton[] } };
+  const sent = draft.buttons.find((button) => button.label === label);
+  if (sent === undefined) throw new Error(`${label} was not sent`);
+  return sent;
+}
+
+const ONCE = "It is pressed and let go.";
+const REPEATS = "It repeats until you lift the finger.";
+const HOLDS = "The key stays down until you tap again.";
+const LOOPS = "It repeats by itself until you tap again.";
+
+const REASONS = {
+  tapFirst: "First choose what the tap does.",
+  onlyTap: "This button only takes a tap.",
+  inTheTap: "That can only go in the tap.",
+  noGestures: "That does not go with a long press or a double tap.",
+  quitLook: "The quit button always looks the same, and this one has a look of its own.",
+  showsPanel: "A button that shows something cannot do that with its tap.",
+  showsRuns: "A button that shows something cannot leave a key held or repeating with its tap.",
+  repeatAlone: "«While you touch» does not go with a long press or a double tap.",
+  oneRuns: "Another gesture of this button already holds or repeats a key.",
+};
+
+test("each_gesture_gets_its_action", async ({ page }) => {
+  await openButtons(page, withButton("build", {}));
+  await onPanel(page, "Build").click();
+  await expect(gestureTabs(page, "Build")).toHaveText([/^Tap\s*B$/, /^Long press\s*Nothing$/, /^Double tap\s*Nothing$/]);
+  await expect(gestureTab(page, "Build", "Tap")).toHaveAttribute("aria-selected", "true");
+  await expectPressed(whatItDoes(page, "Build"), "Key");
+  await expect(whatItDoes(page, "Build").getByRole("button"), "the tap always does something").toHaveText([
+    "Key",
+    "Open an app",
+    "Go to…",
+    "From Plinth",
+  ]);
+
+  await goToGesture(page, "Build", "Long press");
+  await expect(gestureTab(page, "Build", "Tap")).toHaveAttribute("aria-selected", "false");
+  await expect(whatItDoes(page, "Build").getByRole("button")).toHaveText([
+    "Nothing",
+    "Key",
+    "Open an app",
+    "Go to…",
+    "From Plinth",
+  ]);
+  await expectPressed(whatItDoes(page, "Build"), "Nothing");
+  await kindOf(page, "Build", "Key").click();
+  await expect(keyOf(page, "Build")).toHaveText("Press to choose");
+  await expect(save(page), "there is no key yet").toBeDisabled();
+  await keyOf(page, "Build").click();
+  await page.keyboard.press("n");
+  await expect(gestureTab(page, "Build", "Long press")).toHaveText(/^Long press\s*N$/);
+  await expect(line(page, "Build", "It goes off when the finger is held for 400 ms.")).toBeVisible();
+
+  await goToGesture(page, "Build", "Double tap");
+  await expectPressed(whatItDoes(page, "Build"), "Nothing");
+  await expect(card(page, "Build").getByText("With a double tap", { exact: false })).toHaveCount(0);
+  await kindOf(page, "Build", "Open an app").click();
+  await choice(page, "Build", "Application").selectOption({ label: "notes" });
+  await expect(gestureTab(page, "Build", "Double tap")).toHaveText(/^Double tap\s*Open notes$/);
+  await expect(
+    line(page, "Build", "With a double tap, the tap of this button waits 300 ms to see whether the second one comes."),
+  ).toBeVisible();
+
+  // The list says the three.
+  await expect(row(page, "Build")).toContainText("Long press: N");
+  await expect(row(page, "Build")).toContainText("Double tap: Open notes");
+  expect(await savedButton(page, "Build")).toMatchObject({
+    tap: { kind: "keys", keys: ["b"] },
+    longPress: { kind: "keys", keys: ["n"] },
+    doubleTap: { kind: "app", action: "app.launch:notes" },
+  });
+});
+
+test("the times of the gestures are those of the template", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const buttons = template.buttons.map((button) =>
+    button.id === "heal" ? { ...button, doubleTap: { kind: "keys" as const, keys: ["n"] } } : button,
+  );
+  await openButtons(page, { editor: { template: { ...template, buttons, longPressMs: 700, doubleTapMs: 250 } } });
+  await onPanel(page, "Heal").click();
+  await goToGesture(page, "Heal", "Long press");
+  await expect(line(page, "Heal", "It goes off when the finger is held for 700 ms.")).toBeVisible();
+  await goToGesture(page, "Heal", "Double tap");
+  await expect(card(page, "Heal").getByText(/ waits 250 ms /)).toBeVisible();
+});
+
+test("a gesture is taken away with Nothing", async ({ page }) => {
   await openButtons(page);
-  const opens = card(page, "Map").getByRole("button", { name: "Choose from the list of keys", exact: true });
-  await openPicker(page, "Map");
-  await keyIn(page, "Function", "F13").click();
-  await expect(opens).toBeFocused();
-  await opens.click();
-  await page.keyboard.press("Escape");
-  await expect(picker(page)).toHaveCount(0);
-  await expect(opens).toBeFocused();
+  await onPanel(page, "Heal").click();
+  await goToGesture(page, "Heal", "Long press");
+  await expect(keyOf(page, "Heal")).toHaveText("Shift + 8");
+  await kindOf(page, "Heal", "Nothing").click();
+  await expect(gestureTab(page, "Heal", "Long press")).toHaveText(/^Long press\s*Nothing$/);
+  await expect(keyOf(page, "Heal")).toHaveCount(0);
+  expect(await savedButton(page, "Heal")).toMatchObject({ tap: { kind: "keys", keys: ["shift+7"] }, longPress: null });
+});
+
+test("a key is pressed in four ways, and keeps being the same key", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  const modes = howPressed(page, "Map");
+  const tapSent = async (): Promise<EditAction | null> => (await savedButton(page, "Map")).tap;
+  await expect(modes.getByRole("button")).toHaveText(["Once", "While you touch", "Until another tap", "On a loop"]);
+  await expectPressed(modes, "Once");
+  await expect(line(page, "Map", ONCE)).toBeVisible();
+  await expect(everyMs(page, "Map")).toHaveCount(0);
+
+  await mode(page, "Map", "While you touch").click();
+  await expectPressed(modes, "While you touch");
+  await expect(line(page, "Map", REPEATS)).toBeVisible();
+  await expect(line(page, "Map", ONCE), "only the one chosen is explained").toHaveCount(0);
+  await expect(everyMs(page, "Map")).toHaveValue("500");
+  await expect(everyMs(page, "Map")).toHaveAttribute("min", "10");
+  await expect(keyOf(page, "Map")).toHaveText("M");
+  expect(await tapSent()).toEqual({ kind: "repeat", keys: ["m"], everyMs: 500 });
+
+  // The number goes with it to the other one that has it.
+  await everyMs(page, "Map").fill("120");
+  await everyMs(page, "Map").press("Tab");
+  await mode(page, "Map", "On a loop").click();
+  await expectPressed(modes, "On a loop");
+  await expect(line(page, "Map", LOOPS)).toBeVisible();
+  await expect(everyMs(page, "Map")).toHaveValue("120");
+  const looped = (key: string, every: number) => ({
+    kind: "loop",
+    steps: [{ kind: "keys", keys: [key], holdMs: null }],
+    asKeys: true,
+    everyMs: every,
+  });
+  expect(await tapSent()).toEqual(looped("m", 120));
+
+  // Another key is pressed in the same way.
+  await startCapture(page, "Map");
+  await page.keyboard.press("k");
+  await expect(keyOf(page, "Map")).toHaveText("K");
+  await expectPressed(modes, "On a loop");
+  expect(await tapSent()).toEqual(looped("k", 120));
+
+  await mode(page, "Map", "Until another tap").click();
+  await expect(line(page, "Map", HOLDS)).toBeVisible();
+  await expect(everyMs(page, "Map")).toHaveCount(0);
+  expect(await tapSent()).toEqual({ kind: "hold", key: "k" });
+
+  await mode(page, "Map", "Once").click();
+  await expect(line(page, "Map", ONCE)).toBeVisible();
+  expect(await tapSent()).toEqual({ kind: "keys", keys: ["k"] });
+});
+
+test("a time that cannot be is not put", async ({ page }) => {
+  await openButtons(page, withButton("map", { tap: { kind: "repeat", keys: ["m"], everyMs: 120 } }));
+  await onPanel(page, "Map").click();
+  const field = everyMs(page, "Map");
+  await expect(field).toHaveValue("120");
+  for (const wrong of ["9", "0", ""]) {
+    await field.fill(wrong);
+    await field.press("Tab");
+    await expect(field, `after "${wrong}"`).toHaveValue("120");
+    await expect(save(page), `after "${wrong}"`).toBeDisabled();
+  }
+  // The least there can be.
+  await field.fill("10");
+  await field.press("Tab");
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "repeat", keys: ["m"], everyMs: 10 });
+});
+
+test("an application is chosen among those Plinth knows", async ({ page }) => {
+  const ours = {
+    browser: "Browser",
+    explorer: "File Explorer",
+    calculator: "Calculator",
+    discord: "Discord",
+    spotify: "Spotify",
+    steam: "Steam",
+    battlenet: "Battle.net",
+    slack: "Slack",
+    telegram: "Telegram",
+    whatsapp: "WhatsApp",
+    onepassword: "1Password",
+    razer: "Razer Synapse",
+    gemini: "Gemini",
+  };
+  const away = ["browser", "steam", "my_tool"];
+  // Backwards, to see that the order is the one given.
+  const names = ["my_tool", "notes", ...Object.keys(ours)].reverse();
+  const launchers = names.map((name) => ({ name, shown: !away.includes(name) }));
+  await openButtons(page, { editor: { launchers } });
+  await onPanel(page, "Map").click();
+  await kindOf(page, "Map", "Open an app").click();
+  await expect(choice(page, "Map", "Application").locator("option")).toHaveText(
+    launchers.map(({ name, shown }) => {
+      const called = (ours as Record<string, string>)[name] ?? name;
+      return shown ? called : `${called} (not on this computer)`;
+    }),
+  );
+});
+
+test("the first application that is here is put, and any can be chosen", async ({ page }) => {
+  await openButtons(page, withButton("map", {}));
+  await onPanel(page, "Map").click();
+  await kindOf(page, "Map", "Open an app").click();
+  const application = choice(page, "Map", "Application");
+  await expect(application.locator("option:checked")).toHaveText("Discord");
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.launch:discord" });
+  await application.selectOption({ label: "Steam (not on this computer)" });
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.launch:steam" });
+});
+
+test("a button of an application that is not here is in the list, and says why the panel does not show it", async ({
+  page,
+}) => {
+  await openButtons(
+    page,
+    withButton("build", {
+      tap: { kind: "app", action: "app.launch:steam" },
+      onPanel: { kind: "noLauncher", name: "steam" },
+    }),
+  );
+  await expect(row(page, "Build")).toHaveAttribute("data-absent");
+  await expect(row(page, "Build")).toContainText("The panel does not show it: `steam` is not on this computer.");
+  await expect(row(page, "Map")).not.toHaveAttribute("data-absent");
+  await expect(row(page, "Map")).not.toContainText("The panel does not show it");
+  await row(page, "Build").click();
+  await expect(card(page, "Build").getByText("The panel does not show it: `steam` is not on this computer.")).toBeVisible();
+  await expect(choice(page, "Build", "Application").locator("option:checked")).toHaveText("Steam (not on this computer)");
+  await row(page, "Map").click();
+  await expect(card(page, "Map").getByText(/The panel does not show it/)).toHaveCount(0);
+});
+
+test("a button goes to the pages and the folders there are, back and home", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Raid").click();
+  await expectPressed(whatItDoes(page, "Raid"), "Go to…");
+  await expect(choice(page, "Raid", "Where to").locator("option:checked")).toHaveText("Folder Raid");
+
+  await onPanel(page, "Map").click();
+  await kindOf(page, "Map", "Go to…").click();
+  const where = choice(page, "Map", "Where to");
+  await expect(where.locator("option")).toHaveText([
+    "Next page",
+    "Previous page",
+    "Back",
+    "Home",
+    "Page Menus",
+    "Page Combat",
+    "Folder Raid",
+  ]);
+  const sent = async () => (await savedButton(page, "Map")).tap;
+  expect(await sent(), "the first one is put").toEqual({ kind: "app", action: "app.next_page" });
+  for (const [label, action] of [
+    ["Previous page", "app.prev_page"],
+    ["Back", "app.back"],
+    ["Home", "app.home"],
+    ["Page Combat", "app.go_to_page:combat"],
+    ["Folder Raid", "app.open_folder:raid"],
+  ]) {
+    await where.selectOption({ label });
+    expect(await sent(), label).toEqual({ kind: "app", action });
+  }
+});
+
+test("a folder inside another is said with its path", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const folders = [...template.folders, { id: "bosses", name: "Bosses", parent: "raid" }];
+  await openButtons(page, { editor: { template: { ...template, folders } } });
+  await onPanel(page, "Map").click();
+  await kindOf(page, "Map", "Go to…").click();
+  await choice(page, "Map", "Where to").selectOption({ label: "Folder Raid › Bosses" });
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "app", action: "app.open_folder:bosses" });
+});
+
+test("what Plinth does is chosen by its name", async ({ page }) => {
+  // It has no look of its own, so it can be the quit button.
+  await openButtons(page);
+  await onPanel(page, "Raid").click();
+  await kindOf(page, "Raid", "From Plinth").click();
+  const action = choice(page, "Raid", "Action");
+  await expect(action.locator("option")).toHaveText([
+    "Lock the panel",
+    "Keep the mouse off",
+    "Move the sidebar to the other side",
+    "Quit Plinth",
+  ]);
+  const sent = async () => (await savedButton(page, "Raid")).tap;
+  expect(await sent(), "the first one is put").toEqual({ kind: "app", action: "app.toggle_lock" });
+  for (const [label, name] of [
+    ["Keep the mouse off", "app.toggle_mouse_guard"],
+    ["Move the sidebar to the other side", "app.switch_sidebar"],
+    ["Quit Plinth", "app.quit"],
+  ]) {
+    await action.selectOption({ label });
+    expect(await sent(), label).toEqual({ kind: "app", action: name });
+  }
+});
+
+test("what_cannot_be_says_why", async ({ page }) => {
+  await openButtons(page);
+  // «While you touch» and a long press, from both sides.
+  await onPanel(page, "Heal").click();
+  await expect(line(page, "Heal", REASONS.repeatAlone)).toBeVisible();
+  await expectOff(mode(page, "Heal", "While you touch"));
+  await expectPressed(howPressed(page, "Heal"), "Once");
+  await expect(mode(page, "Heal", "Until another tap")).not.toHaveAttribute("aria-disabled", "true");
+  await goToGesture(page, "Heal", "Long press");
+  await expect(line(page, "Heal", REASONS.repeatAlone)).toBeVisible();
+  await expectOff(mode(page, "Heal", "While you touch"));
+  await expect(save(page), "nothing was changed").toBeDisabled();
+
+  // One key at a time stays down.
+  await mode(page, "Heal", "Until another tap").click();
+  await goToGesture(page, "Heal", "Tap");
+  await expect(line(page, "Heal", REASONS.oneRuns)).toBeVisible();
+  await expectOff(mode(page, "Heal", "Until another tap"));
+  await expectOff(mode(page, "Heal", "On a loop"));
+  await expectPressed(howPressed(page, "Heal"), "Once");
+
+  // What was let go can be again.
+  await goToGesture(page, "Heal", "Long press");
+  await kindOf(page, "Heal", "Nothing").click();
+  await goToGesture(page, "Heal", "Tap");
+  await expect(mode(page, "Heal", "While you touch")).not.toHaveAttribute("aria-disabled", "true");
+  await expect(line(page, "Heal", REASONS.repeatAlone)).toHaveCount(0);
+  await expect(line(page, "Heal", REASONS.oneRuns)).toHaveCount(0);
+});
+
+for (const { name, options, label, why } of [
+  { name: "the lock", options: {}, label: "Lock", why: REASONS.onlyTap },
+  {
+    name: "one that repeats while it is touched",
+    options: withButton("map", { tap: { kind: "repeat", keys: ["m"], everyMs: 120 } }),
+    label: "Map",
+    why: REASONS.repeatAlone,
+  },
+  {
+    name: "one that only shows something",
+    options: withButton("map", { shows: true, tap: null }),
+    label: "Map",
+    why: REASONS.tapFirst,
+  },
+]) {
+  test(`${name} takes no other gesture, and says why`, async ({ page }) => {
+    await openButtons(page, options);
+    await onPanel(page, label).click();
+    await expect(gestureTab(page, label, "Tap")).not.toHaveAttribute("aria-disabled", "true");
+    await expect(whatItDoes(page, label)).toBeVisible();
+    await expect(line(page, label, why)).toHaveCount(0);
+    for (const gesture of ["Long press", "Double tap"] as const) {
+      await expect(gestureTab(page, label, gesture)).toHaveAttribute("aria-disabled", "true");
+      await goToGesture(page, label, gesture);
+      await expect(line(page, label, why)).toBeVisible();
+      await expect(whatItDoes(page, label)).toHaveCount(0);
+      await expect(howPressed(page, label)).toHaveCount(0);
+      await expect(keyOf(page, label)).toHaveCount(0);
+    }
+    await goToGesture(page, label, "Tap");
+    await expect(whatItDoes(page, label)).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+  });
+}
+
+test("what Plinth does goes where it can, and says why not", async ({ page }) => {
+  await openButtons(page);
+  const option = (label: string, name: string) =>
+    choice(page, label, "Action").locator("option").filter({ hasText: name });
+  const alone = ["Lock the panel", "Keep the mouse off", "Quit Plinth"];
+
+  // With a long press, in its tap; and in the long press itself.
+  for (const [gesture, why] of [
+    ["Tap", REASONS.noGestures],
+    ["Long press", REASONS.inTheTap],
+  ] as const) {
+    await onPanel(page, "Heal").click();
+    await goToGesture(page, "Heal", gesture);
+    await kindOf(page, "Heal", "From Plinth").click();
+    for (const name of alone) await expect(option("Heal", name), `${name}, ${gesture}`).toBeDisabled();
+    // The first one that can be is put.
+    await expect(choice(page, "Heal", "Action").locator("option:checked")).toHaveText("Move the sidebar to the other side");
+    await expect(line(page, "Heal", why)).toBeVisible();
+  }
+  expect(await savedButton(page, "Heal")).toMatchObject({
+    tap: { kind: "app", action: "app.switch_sidebar" },
+    longPress: { kind: "app", action: "app.switch_sidebar" },
+  });
+
+  // Only quitting minds the look.
+  await onPanel(page, "Map").click();
+  await kindOf(page, "Map", "From Plinth").click();
+  await expect(option("Map", "Quit Plinth")).toBeDisabled();
+  await expect(option("Map", "Lock the panel")).toBeEnabled();
+  await expect(option("Map", "Keep the mouse off")).toBeEnabled();
+  await expect(line(page, "Map", REASONS.quitLook)).toBeVisible();
+});
+
+test("a button that shows something only sends keys with its tap", async ({ page }) => {
+  await openButtons(page, withButton("build", { shows: true }));
+  await onPanel(page, "Build").click();
+  await expect(line(page, "Build", REASONS.showsPanel)).toBeVisible();
+  for (const name of ["Open an app", "Go to…", "From Plinth"]) await expectOff(kindOf(page, "Build", name));
+  await expect(line(page, "Build", REASONS.showsRuns)).toBeVisible();
+  for (const name of ["While you touch", "Until another tap", "On a loop"]) await expectOff(mode(page, "Build", name));
+  await expectPressed(whatItDoes(page, "Build"), "Key");
+  await expect(keyOf(page, "Build")).toHaveText("B");
+  await expect(save(page)).toBeDisabled();
+
+  // Its other gestures are not of what it shows.
+  await goToGesture(page, "Build", "Long press");
+  await kindOf(page, "Build", "Go to…").click();
+  expect(await savedButton(page, "Build")).toMatchObject({
+    tap: { kind: "keys", keys: ["b"] },
+    longPress: { kind: "app", action: "app.next_page" },
+  });
+});
+
+test("a_button_of_two_states_shows_what_it_sends", async ({ page }) => {
+  const faces: EditButton["faces"] = [
+    { value: "on", label: "Mute", tap: { kind: "keys", keys: ["f13"] } },
+    { value: "off", label: null, tap: null },
+  ];
+  await openButtons(page, withButton("build", { shows: true, faces, tap: { kind: "keys", keys: ["f14"] } }));
+  await onPanel(page, "Build").click();
+  const states = card(page, "Build").getByRole("list", { name: "What it sends in each state", exact: true });
+  // The second says nothing of its own: it sends what the tap does.
+  await expect(states.getByRole("listitem")).toHaveText(["on: Mute — F13", /^off\b.*\bF14$/]);
+  await expect(states.locator("button, input, select, textarea, [tabindex]"), "it is only read").toHaveCount(0);
+
+  await goToGesture(page, "Build", "Long press");
+  await kindOf(page, "Build", "Key").click();
+  await keyOf(page, "Build").click();
+  await page.keyboard.press("n");
+  await goToGesture(page, "Build", "Double tap");
+  await kindOf(page, "Build", "Go to…").click();
+  await expect(states.getByRole("listitem")).toHaveCount(2);
+  expect(await savedButton(page, "Build")).toMatchObject({
+    tap: { kind: "keys", keys: ["f14"] },
+    longPress: { kind: "keys", keys: ["n"] },
+    doubleTap: { kind: "app", action: "app.next_page" },
+    faces,
+  });
+
+  await onPanel(page, "Map").click();
+  await expect(card(page, "Map").getByRole("list", { name: "What it sends in each state", exact: true })).toHaveCount(0);
+});
+
+test("an action Plinth does not know is read and stays, until another takes its place", async ({ page }) => {
+  const tap: EditAction = { kind: "other", action: "demo.open_map" };
+  await openButtons(page, withButton("map", { tap }));
+  await onPanel(page, "Map").click();
+  await expect(card(page, "Map").getByRole("tabpanel")).toContainText("demo.open_map");
+  await expectPressed(whatItDoes(page, "Map"), null);
+
+  await goToGesture(page, "Map", "Double tap");
+  await kindOf(page, "Map", "Go to…").click();
+  expect(await savedButton(page, "Map")).toMatchObject({ tap, doubleTap: { kind: "app", action: "app.next_page" } });
+
+  await goToGesture(page, "Map", "Tap");
+  await kindOf(page, "Map", "Key").click();
+  await expect(save(page), "without a key it is still the one there was").toBeDisabled();
+  await keyOf(page, "Map").click();
+  await page.keyboard.press("k");
+  expect((await savedButton(page, "Map")).tap).toEqual({ kind: "keys", keys: ["k"] });
+});
+
+test("a macro is read, and stays when another gesture is changed", async ({ page }) => {
+  const tap: EditAction = {
+    kind: "steps",
+    steps: [
+      { kind: "keys", keys: ["i"], holdMs: null },
+      { kind: "wait", ms: 200 },
+    ],
+  };
+  await openButtons(page, withButton("map", { tap }));
+  await onPanel(page, "Map").click();
+  await expectPressed(whatItDoes(page, "Map"), "Macro");
+  await expect(card(page, "Map").getByRole("tabpanel")).toContainText("wait 200 ms");
+
+  // It is not offered where there is none.
+  await goToGesture(page, "Map", "Long press");
+  await expect(kindOf(page, "Map", "Key")).toBeVisible();
+  await expect(kindOf(page, "Map", "Macro")).toHaveCount(0);
+  await kindOf(page, "Map", "Go to…").click();
+  expect(await savedButton(page, "Map")).toMatchObject({ tap, longPress: { kind: "app", action: "app.next_page" } });
 });

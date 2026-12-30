@@ -1,45 +1,80 @@
-import { actionSummary, onlyKey, withKey } from "../../actionSummary";
-import type { EditButton, EditorImage, EditTemplate, Reason } from "../../adapters/panelApi";
+import { useState } from "react";
+
+import { actionSummary } from "../../actionSummary";
+import type { EditButton, EditorImage, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
+import { whyAbsent } from "../../buttonAction";
+import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
+import { ActionPicker } from "./ActionPicker";
 import { ButtonIcon } from "./ButtonIcon";
 import { calledAs } from "./EditorPanel";
-import { KeyField } from "./KeyField";
+import { GestureTabs } from "./GestureTabs";
 
 export interface ButtonCardProps {
   template: EditTemplate;
   button: EditButton;
   image: EditorImage | undefined;
+  /** What a button can open. */
+  launchers: Launcher[];
   /** Whether it is only to be read. */
   readOnly: boolean;
   /** What is wrong with it. */
   problem?: Reason | null;
-  /** The button as it is after a change. */
-  onChange: (button: EditButton) => void;
+  /** The button as it is after a change; `join` says that it goes on with the change before. */
+  onChange: (button: EditButton, join?: string) => void;
 }
 
-/** A button and what it does when it is tapped, to change its key. */
-export function ButtonCard({ template, button, image, readOnly, problem = null, onChange }: ButtonCardProps) {
+/** A button, with what each of its gestures does and how, to change it. */
+export function ButtonCard({
+  template,
+  button,
+  image,
+  launchers,
+  readOnly,
+  problem = null,
+  onChange,
+}: ButtonCardProps) {
   const say = useSay();
   const name = calledAs(button);
-  const { tap } = button;
-  const key = onlyKey(tap);
+  const [gesture, setGesture] = useState<Gesture>("tap");
+  const absent = whyAbsent(button, launchers, say);
   return (
     <section className="editor-card" aria-label={name}>
       <h2 className="editor-card__name">
         <ButtonIcon image={image} />
         {name}
       </h2>
-      {tap !== null && key !== null && (
-        <KeyField
-          key={button.id}
-          keys={key}
+      {absent !== null && <p className="editor__hint">{absent}</p>}
+      <GestureTabs template={template} button={button} gesture={gesture} onGesture={setGesture}>
+        <ActionPicker
+          key={gesture}
+          template={template}
+          button={button}
+          gesture={gesture}
+          launchers={launchers}
           disabled={readOnly}
-          onKeys={(keys) => onChange({ ...button, tap: withKey(tap, keys) })}
+          onChange={(action, join) => onChange({ ...button, [gesture]: action }, join)}
         />
-      )}
-      {(key === null || tap?.kind !== "keys") && (
-        <p className="editor-card__does">{actionSummary(tap, template, say)}</p>
+        {gesture === "longPress" && button.longPress !== null && (
+          <p className="editor__hint">{say.longPressAt(template.longPressMs)}</p>
+        )}
+        {gesture === "doubleTap" && button.doubleTap !== null && (
+          <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
+        )}
+      </GestureTabs>
+      {button.faces.length > 0 && (
+        <div className="editor-card__faces">
+          <h3 id={`faces-${button.id}`}>{say.eachState}</h3>
+          <ul aria-labelledby={`faces-${button.id}`}>
+            {button.faces.map(({ value, label, tap }) => (
+              <li key={value}>
+                {value}: {label !== null && `${label} — `}
+                {actionSummary(tap ?? button.tap, template, say)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {problem !== null && (
         <p className="editor__problem">

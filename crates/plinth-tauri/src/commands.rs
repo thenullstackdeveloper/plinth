@@ -1553,6 +1553,10 @@ sidebar:
             true
         }
 
+        fn names(&self) -> Vec<LauncherName> {
+            Vec::new()
+        }
+
         fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
             let free = self
                 .panel

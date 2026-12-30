@@ -333,6 +333,13 @@ impl Launchers for TableLaunchers {
         self.shown(name).is_some()
     }
 
+    fn names(&self) -> Vec<LauncherName> {
+        self.entries
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect()
+    }
+
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
         let entry = self.shown(name).ok_or_else(|| not_shown(name))?;
         (self.open)(&entry.target, &entry.args).map_err(|why| LaunchError::NotOpened {
@@ -869,5 +876,34 @@ mod tests {
             .collect();
         assert_eq!(command_line(&args), r#"-a "two words" "" x"#);
         assert_eq!(command_line(&[]), "");
+    }
+
+    #[test]
+    fn every_launcher_is_named_in_the_order_of_the_list() {
+        let launchers = TableLaunchers::new(
+            vec![
+                entry("notes", program("there.exe"), &[], true),
+                entry("missing", program("missing.exe"), &[], true),
+                entry("browser", program("there.exe"), &[], false),
+                entry("discord", program("there.exe"), &[], true),
+            ],
+            Box::new(|_, _| Ok(())),
+            Box::new(|target| target == &program("there.exe")),
+        );
+        // Those that are not shown too: hidden, or not on this computer.
+        let all = ["notes", "missing", "browser", "discord"].map(name);
+        assert_eq!(launchers.names(), all);
+        let shown: Vec<LauncherName> = launchers
+            .names()
+            .into_iter()
+            .filter(|name| launchers.shows(name))
+            .collect();
+        assert_eq!(shown, ["notes", "discord"].map(name));
+    }
+
+    #[test]
+    fn without_launchers_none_is_named() {
+        assert!(plinth_application::NoLaunchers.names().is_empty());
+        assert!(table(Vec::new(), Ok(())).0.names().is_empty());
     }
 }

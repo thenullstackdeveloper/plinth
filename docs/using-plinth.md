@@ -226,6 +226,16 @@ or moves the panel.
 - On Windows the keys are read as your keyboard has them (`Ñ`, `º`, `Ç`). Another keyboard layout changes how
   they are read, not which key is pressed. `AltGr` can be a key by itself; with another one Plinth does not
   combine it, and offers `Ctrl` and `Alt` with that key.
+- Each button has three gestures, **Tap**, **Long press** and **Double tap**, each with what it does: a key,
+  opening an application, going to a page or a folder, or something of Plinth, such as locking the panel. With
+  a double tap, the tap of that button waits a moment to see whether the second one comes.
+- A key is pressed **Once**, **While you touch**, **Until another tap** or **On a loop**; the second and the last
+  ask every how many milliseconds. What does not go together is dimmed, with the reason under it: a button holds
+  or repeats one key at a time, and `While you touch` leaves no room for the other gestures.
+- The applications are those of [your list](templates.md#launchers). A button that opens one this
+  computer does not have is dimmed in the list, with the reason, and is not on the panel.
+- A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in
+  the file, and so is an action this window does not know: it stays as it is.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 

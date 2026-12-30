@@ -1,0 +1,64 @@
+import type { EditAction, EditButton } from "./adapters/panelApi";
+
+/**
+ * What the gestures of a button take, as the template format has it (`docs/templates.md`): for the window to
+ * offer only what loads, and to say why the rest does not.
+ */
+
+export type Gesture = "tap" | "longPress" | "doubleTap";
+
+export const GESTURES: Gesture[] = ["tap", "longPress", "doubleTap"];
+
+/** Why something cannot be done with a gesture; the texts say each one. */
+export type Why =
+  /** A long press or a double tap on a button without a tap. */
+  | "tapFirst"
+  /** A long press or a double tap on a button that quits, locks or keeps the mouse off. */
+  | "onlyTap"
+  /** Quitting, locking or keeping the mouse off in a long press or a double tap. */
+  | "inTheTap"
+  /** One of those three as the tap of a button with more gestures. */
+  | "noGestures"
+  /** Quitting on a button with a look of its own. */
+  | "quitLook"
+  /** An action of the panel as the tap of a button that shows something. */
+  | "showsPanel"
+  /** A key held or repeated by the tap of a button that shows something. */
+  | "showsRuns"
+  /** A key repeated while it is touched, on a button with more gestures. */
+  | "repeatAlone"
+  /** A key held or repeated while another gesture has one. */
+  | "oneRuns"
+  /** No tap. */
+  | "needsTap";
+
+const ONLY_TAP = ["app.quit", "app.toggle_lock", "app.toggle_mouse_guard"];
+
+const isOnlyTap = (action: EditAction | null) => action?.kind === "app" && ONLY_TAP.includes(action.action);
+const runs = (action: EditAction | null) =>
+  action?.kind === "hold" || action?.kind === "loop" || action?.kind === "repeat";
+
+/**
+ * Whether `button` can do without a tap: it shows something, and none of its states sends anything of its own
+ * or is of being on or off, which a tap changes.
+ */
+const onlyShows = ({ shows, faces }: EditButton) =>
+  shows && faces.every(({ value, tap }) => tap === null && value !== "on" && value !== "off");
+
+/** Why `action` cannot be what `gesture` of `button` does; null when it can. No action takes the gesture away. */
+export function whyNot(button: EditButton, gesture: Gesture, action: EditAction | null): Why | null {
+  const isTap = gesture === "tap";
+  const others = GESTURES.filter((one) => one !== gesture).map((one) => button[one]);
+  const hasOthers = others.some((other) => other !== null);
+  if (action === null) return isTap && (!onlyShows(button) || hasOthers) ? "needsTap" : null;
+  if (!isTap && button.tap === null) return "tapFirst";
+  if (!isTap && isOnlyTap(button.tap)) return "onlyTap";
+  if (!isTap && isOnlyTap(action)) return "inTheTap";
+  if (isTap && isOnlyTap(action) && hasOthers) return "noGestures";
+  if (action.kind === "app" && action.action === "app.quit" && button.hasLook) return "quitLook";
+  if (isTap && button.shows && action.kind === "app") return "showsPanel";
+  if (isTap && button.shows && runs(action)) return "showsRuns";
+  if (action.kind === "repeat" ? !isTap || hasOthers : !isTap && button.tap?.kind === "repeat") return "repeatAlone";
+  if (runs(action) && others.some(runs)) return "oneRuns";
+  return null;
+}

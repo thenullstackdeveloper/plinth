@@ -5,7 +5,7 @@ import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import type { EditAction, EditButton } from "../../adapters/panelApi";
 import { ButtonCard } from "./ButtonCard";
 
-const { template, images } = DEFAULT_EDITOR;
+const { template, images, launchers } = DEFAULT_EDITOR;
 const [MAP] = template.buttons;
 const doing = (tap: EditAction | null): EditButton => ({ ...MAP, tap });
 
@@ -13,7 +13,7 @@ const meta = {
   title: "Components/ButtonCard",
   component: ButtonCard,
   parameters: { window: "settings" },
-  args: { template, button: MAP, image: images[0], readOnly: false, onChange: fn() },
+  args: { template, button: MAP, image: images[0], launchers, readOnly: false, onChange: fn() },
   // Alone in its window, whose colours and letters it takes.
   render: (args) => (
     <main className="settings-window">
@@ -35,7 +35,7 @@ export const AKey: Story = {
 export const AHeldKey: Story = {
   args: { button: doing({ kind: "hold", key: "w" }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("W · until another tap")).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "Tap W · until another tap" })).toBeVisible();
   },
 };
 
@@ -51,12 +51,60 @@ export const AMacro: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("3 steps: Shift + M for 800 ms → wait 200 ms → C")).toBeVisible();
-    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.getAllByText("3 steps: Shift + M for 800 ms → wait 200 ms → C")).toHaveLength(2);
+    await expect(canvas.getByRole("button", { name: "Macro" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.queryByRole("button", { name: /^Press/ })).toBeNull();
   },
 };
 
 export const ReadOnly: Story = { args: { readOnly: true } };
+
+export const AnApplication: Story = {
+  args: { button: { ...doing({ kind: "app", action: "app.launch:razer" }), hasLook: false } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("The panel does not show it: `razer` is not on this computer.")).toBeVisible();
+    await expect(canvas.getByRole("combobox", { name: "Application" })).toHaveValue("razer");
+  },
+};
+
+export const SomewhereElse: Story = {
+  args: { button: doing({ kind: "app", action: "app.open_folder:raid" }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("combobox", { name: "Where to" })).toHaveDisplayValue("Folder Raid");
+  },
+};
+
+export const OfPlinth: Story = {
+  args: { button: doing({ kind: "app", action: "app.toggle_lock" }) },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("tab", { name: /^Long press/ }));
+    await expect(canvas.getByText("This button only takes a tap.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: /^Tap/ }));
+    await expect(canvas.getByRole("option", { name: "Quit Plinth" })).toBeDisabled();
+  },
+};
+
+export const ThreeGestures: Story = {
+  args: { button: { ...MAP, longPress: { kind: "hold", key: "w" }, doubleTap: { kind: "keys", keys: ["n"] } } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("tab", { name: /^Double tap/ }));
+    await expect(canvas.getByText(/waits 300 ms/)).toBeVisible();
+    await expect(canvas.getByText(/Another gesture of this button already holds/)).toBeVisible();
+  },
+};
+
+export const TwoStates: Story = {
+  args: {
+    button: {
+      ...MAP,
+      shows: true,
+      faces: [{ value: "on", label: "Unmute", tap: { kind: "keys", keys: ["f14"] } }],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("listitem")).toHaveTextContent("on: Unmute — F14");
+  },
+};
 
 const RUN: EditAction = {
   kind: "loop",
@@ -72,7 +120,7 @@ export const AnotherKeyKeepsHowItIsPressed: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /^Press (a new|the) key/ }));
     await userEvent.keyboard("[KeyG]");
     await expect(mocked(args.onChange).mock.calls).toEqual([
-      [doing({ ...RUN, steps: [{ kind: "keys", keys: ["g"], holdMs: null }] })],
+      [doing({ ...RUN, steps: [{ kind: "keys", keys: ["g"], holdMs: null }] }), undefined],
     ]);
   },
 };

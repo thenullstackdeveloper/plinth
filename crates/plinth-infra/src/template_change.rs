@@ -185,6 +185,30 @@ fn button_of(doc: &Value, id: &str) -> Option<(Place, Path)> {
     })
 }
 
+/// The edits that take away, once `changes` are done on `doc`, what a button
+/// can only have with what it did before: `stop_on_key`, which goes with a
+/// `hold` of any of its gestures.
+pub(crate) fn left_over(doc: &Value, changes: &[Change]) -> Vec<Edit> {
+    let mut edits: Vec<Edit> = Vec::new();
+    for change in changes {
+        let Change::Action { id, .. } = change else {
+            continue;
+        };
+        let Some((_, path)) = button_of(doc, id) else {
+            continue;
+        };
+        let holds = [&[][..], &["long_press"], &["double_tap"]]
+            .iter()
+            .any(|gesture| at(doc, &join(&join(&path, gesture), &["hold"])).is_some());
+        let edit = Edit::Remove(join(&path, &["stop_on_key"]));
+        let is_there = at(doc, &join(&path, &["stop_on_key"])).is_some();
+        if is_there && !holds && !edits.contains(&edit) {
+            edits.push(edit);
+        }
+    }
+    edits
+}
+
 /// The edits that do `change` on `doc`. One that names what is not there
 /// cannot be done.
 pub(crate) fn plan(

@@ -11,7 +11,7 @@ use plinth_domain::LanguageTag;
 use saphyr_parser::{Event, Parser, ScalarStyle};
 use serde_json::Value;
 
-use crate::template_change::{at as value_at, plan, Edit, Seg};
+use crate::template_change::{at as value_at, left_over, plan, Edit, Seg};
 
 /// The languages a template is shown in: the one of its texts and the one of
 /// its keys, as the template takes them for the user.
@@ -56,13 +56,17 @@ impl TemplateText {
     ) -> Result<(String, Value), EditError> {
         let mut text = self.text.clone();
         let mut value = self.value.clone();
-        for change in changes {
-            for edit in plan(&value, change, languages)? {
-                text = on_text(&edit, &text, &value)?;
-                edit.on_value(&mut value)
-                    .ok_or(EditError::NotWhatWasAsked)?;
+        let mut do_all = |edits: Vec<Edit>, value: &mut Value| {
+            for edit in edits {
+                text = on_text(&edit, &text, value)?;
+                edit.on_value(value).ok_or(EditError::NotWhatWasAsked)?;
             }
+            Ok::<(), EditError>(())
+        };
+        for change in changes {
+            do_all(plan(&value, change, languages)?, &mut value)?;
         }
+        do_all(left_over(&value, changes), &mut value)?;
         Ok((text, value))
     }
 }

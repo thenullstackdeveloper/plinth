@@ -210,6 +210,8 @@ pub trait Launchers: Send + Sync {
     /// user, and able to open. A button of one that is not shown is not on
     /// the panel.
     fn shows(&self, name: &LauncherName) -> bool;
+    /// Every launcher there is, shown or not, in the order of the list.
+    fn names(&self) -> Vec<LauncherName>;
     /// Opens the launcher `name`. One that is not shown does not open.
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError>;
 }
@@ -222,6 +224,10 @@ pub struct NoLaunchers;
 impl Launchers for NoLaunchers {
     fn shows(&self, _name: &LauncherName) -> bool {
         false
+    }
+
+    fn names(&self) -> Vec<LauncherName> {
+        Vec::new()
     }
 
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {

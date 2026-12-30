@@ -79,6 +79,10 @@ impl Launchers for RecordedLaunchers {
         self.inner.shows(name)
     }
 
+    fn names(&self) -> Vec<LauncherName> {
+        self.inner.names()
+    }
+
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
         if !self.inner.shows(name) {
             return Err(not_shown(name));

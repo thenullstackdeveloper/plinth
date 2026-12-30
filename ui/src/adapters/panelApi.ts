@@ -638,6 +638,9 @@ export type EditTemplate = {
 /** The image of a button; `mask` says it is drawn in the colour of the text. */
 export type EditorImage = { uri: string; mask: boolean };
 
+/** Something a button can open; not `shown` when it is not on this computer, or the user hid it. */
+export type Launcher = { name: string; shown: boolean };
+
 /**
  * The template on the panel, to edit it: its key, null for the one compiled into Plinth; whether it
  * is one of the user's (`own`), and if not how the copy it is saved in would be called (`copyName`); how many rows and columns fit the panel and its window, and buttons
@@ -656,6 +659,7 @@ export type Editor = {
   maxSidebar: number;
   revision: number;
   images: EditorImage[];
+  launchers: Launcher[];
   readOnly: Reason | null;
 };
 

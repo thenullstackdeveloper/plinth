@@ -1736,6 +1736,119 @@ main:has(> .panel) {
   padding: 16px var(--settings-side);
 }
 
+.editor-gestures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-self: stretch;
+  border-bottom: 1px solid var(--plinth-color-border-default);
+}
+
+.editor-gestures__one {
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.editor-gestures__one > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-gestures__one > span:first-child {
+  font-weight: 600;
+}
+
+.editor-gestures__one[aria-selected="true"] {
+  border-bottom-color: var(--plinth-color-surface-accent);
+}
+
+.editor-gestures__does {
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+}
+
+.editor-gestures__panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 10px;
+}
+
+.editor-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 8px;
+}
+
+.editor-choices__one {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-choices__one[aria-pressed="true"] {
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+  font-weight: 600;
+}
+
+.editor-choices__one[aria-disabled="true"],
+.editor-gestures__one[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.editor-choices__one[aria-disabled="true"],
+.editor-choices__one:disabled {
+  cursor: default;
+}
+
+.editor__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.editor__number {
+  box-sizing: border-box;
+  width: 96px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+}
+
+.editor-card__faces h3,
+.editor-card__faces ul {
+  margin: 0;
+  font-size: inherit;
+}
+
+.editor-card__faces ul {
+  padding: 4px 0 0;
+  list-style: none;
+}
+
 .key-field {
   display: flex;
   flex-wrap: wrap;
@@ -1915,6 +2028,9 @@ main:has(> .panel) {
 }
 
 .editor__tab:focus-visible,
+.editor-gestures__one:focus-visible,
+.editor-choices__one:focus-visible,
+.editor__number:focus-visible,
 .editor__search:focus-visible,
 .editor-panel__button:focus-visible,
 .editor-list__button:focus-visible,

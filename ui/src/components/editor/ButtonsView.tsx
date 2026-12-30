@@ -42,6 +42,8 @@ export function ButtonsView() {
     const press = (event: KeyboardEvent) => {
       const isField = event.target instanceof HTMLElement && event.target.closest("input, textarea, select") !== null;
       if (isField || !event.ctrlKey || event.altKey || event.metaKey) return;
+      // Nor behind a dialog, that shows the key as it was when it opened.
+      if (document.querySelector("dialog[open]") !== null) return;
       const { undo, redo, asking } = useEditorStore.getState();
       if (asking) return;
       const key = event.key.toLowerCase();
@@ -90,6 +92,7 @@ export function ButtonsView() {
           <EditorPanel
             template={template}
             images={editor.images}
+            launchers={editor.launchers}
             page={state.page}
             chosen={state.chosen}
             onChoose={choose}
@@ -97,6 +100,7 @@ export function ButtonsView() {
           <ButtonList
             template={template}
             images={editor.images}
+            launchers={editor.launchers}
             page={state.page}
             chosen={state.chosen}
             faulty={state.problem?.button ?? null}
@@ -106,12 +110,16 @@ export function ButtonsView() {
         <div className="editor__main">
           {chosen !== undefined && (
             <ButtonCard
+              key={chosen.id}
               template={template}
               button={chosen}
               image={chosen.icon === null ? undefined : editor.images[chosen.icon]}
+              launchers={editor.launchers}
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
-              onChange={(button) => change((before) => changeButton(before, button.id, () => button))}
+              onChange={(button, join) =>
+                change((before) => changeButton(before, button.id, () => button), { join })
+              }
             />
           )}
         </div>

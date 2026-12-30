@@ -20,14 +20,18 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["components/PageView.tsx", "longPress", "a gesture, as Rust names it"],
   ["components/PageView.tsx", "doubleTap", "a gesture, as Rust names it"],
   ["components/PageView.tsx", "popLayout", "how Motion takes a page away"],
+  ["buttonAction.ts", "noLauncher", "a reason, as Rust names it"],
+  ["buttonAction.ts", "leadsNowhere", "a reason, as Rust names it"],
+  ["components/editor/ButtonCard.tsx", "longPress", "a gesture, as Rust names it"],
+  ["components/editor/ButtonCard.tsx", "doubleTap", "a gesture, as Rust names it"],
   ["components/editor/KeyField.tsx", "altGr", "the name of a text"],
   ["components/editor/UnsavedDialog.tsx", "Tab", "a key, as the browser names it"],
   ["swipe.ts", "nextPage", "a move, as Rust names it"],
   ["swipe.ts", "prevPage", "a move, as Rust names it"],
 ];
 
-/** Files with nothing anybody reads: the setup of the tests. */
-const NOTHING_FOR_PEOPLE = ["test-setup.ts"];
+/** Files with nothing anybody reads: the setup of the tests, and why a gesture does not take something, by its text. */
+const NOTHING_FOR_PEOPLE = ["test-setup.ts", "editorRules.ts"];
 
 /** Whether `text`, of `file`, is what the browser calls a key, or the start of it. */
 const isKeyCode = (file: string, text: string): boolean =>

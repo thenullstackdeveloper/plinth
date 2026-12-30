@@ -25,6 +25,9 @@
 //!   the tenths of a reading, as `{ "<tag>": "," }`, for the UI to compare with its own;
 //! - `ui/src/testing/fixtures/editor.json`: what the settings window gets to edit
 //!   `tests/fixtures/templates/editor.yaml`, for the fake backend of the UI;
+//! - `ui/src/testing/fixtures/editor-rules.json`: whether a template loads with each action in each
+//!   gesture of buttons of several shapes, as `[{ button, gesture, action, taken }]`, for the UI to
+//!   offer only what does;
 //! - `ui/src/testing/fixtures/key-names.json`: the name of every key a template can have, for the
 //!   UI to know them all;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
@@ -50,7 +53,9 @@ use plinth_application::testing::{
     FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
 };
 use plinth_application::theme_css::{override_vars, theme_vars};
-use plinth_application::{GameKeybindProvider, Prefs, ThemeVar};
+use plinth_application::{
+    changes, EditAction, EditGesture, EditStep, GameKeybindProvider, Prefs, ThemeVar,
+};
 use plinth_domain::theme::Tone;
 use plinth_domain::{
     decimal_mark, ComponentId, ImageKind, ImageOrigin, LanguageTag, SidebarSide, Template,
@@ -60,9 +65,12 @@ use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::key_names::KEY_NAMES;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::launchers::{default_launchers, LaunchTarget, TableLaunchers};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use plinth_infra::template_edit::{edited, open, Opened};
 use plinth_infra::template_fs::FsTemplateSource;
-use plinth_tauri_lib::editor::{open_on, OpenedTemplates};
+use plinth_infra::template_text::EditLanguages;
+use plinth_tauri_lib::editor::{open_on, EditActionDto, EditTemplateDto, OpenedTemplates};
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Label, UiLanguage};
 use plinth_tauri_lib::templates::TemplateFolders;
@@ -107,6 +115,9 @@ const HOST_TEXTS: &str = "../../ui/src/testing/fixtures/host-texts.json";
 
 /// A template opened to edit it, relative to this crate.
 const EDITOR: &str = "../../ui/src/testing/fixtures/editor.json";
+
+/// What each gesture of a button takes, relative to this crate.
+const EDITOR_RULES: &str = "../../ui/src/testing/fixtures/editor-rules.json";
 
 /// The names of the keys, relative to this crate.
 const KEYS: &str = "../../ui/src/testing/fixtures/key-names.json";
@@ -552,7 +563,7 @@ fn editor() -> Vec<(String, String)> {
         user: TemplateDir::new(folder),
     };
     let key = "editor.yaml";
-    let panel = Panel::new(
+    let mut panel = Panel::new(
         &folders.read(key).unwrap(),
         StaticKeybindProvider::none(),
         FakeInputSender::new(),
@@ -562,10 +573,138 @@ fn editor() -> Vec<(String, String)> {
     )
     .unwrap()
     .named(Some(key.into()));
+    // Those of Plinth, on a computer without the last one that is not a web page.
+    let missing = LaunchTarget::parse("razer-synapse:").unwrap();
+    panel.set_launchers(Arc::new(TableLaunchers::new(
+        default_launchers(),
+        Box::new(|_, _| Ok(())),
+        Box::new(move |target| *target != missing),
+    )));
     let all = OpenedTemplates::default();
     let opened = open_on(&folders, &Mutex::new(panel), &all, UiLanguage::English).unwrap();
     let text = serde_json::to_string_pretty(&opened).unwrap();
     vec![(EDITOR.to_string(), format!("{text}\n"))]
+}
+
+/// Buttons of every shape that changes what their gestures take: what each one writes after its place.
+const SHAPES: [&str; 19] = [
+    r#"keys: "m""#,
+    r#"keys: "m", icon: "lucide:map""#,
+    r#"keys: "m", long_press: { keys: "n" }"#,
+    r#"keys: "m", double_tap: { keys: "n" }"#,
+    r#"keys: "m", long_press: { keys: "n" }, double_tap: { keys: "p" }"#,
+    r#"keys: "m", long_press: { hold: "w" }"#,
+    r#"keys: "m", double_tap: { loop: { keys: "f", every_ms: 500 } }"#,
+    r#"steps: [{ keys: "m" }, { wait_ms: 50 }, { keys: "n" }]"#,
+    r#"hold: "w""#,
+    r#"loop: { keys: "f", every_ms: 500 }"#,
+    r#"repeat: { keys: "z", every_ms: 120 }"#,
+    r#"action: "app.next_page""#,
+    r#"action: "app.toggle_lock""#,
+    r#"action: "app.toggle_mouse_guard""#,
+    r#"action: "app.quit""#,
+    r#"show: { source: system.cpu }"#,
+    r#"keys: "m", show: { source: system.cpu }"#,
+    r#"keys: "m", show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
+    r#"keys: "m", show: { source: system.cpu, states: [{ when: { above: 80 }, keys: "n" }] }"#,
+];
+
+/// Every kind of action the settings window can give to a gesture, and none.
+fn offered() -> Vec<Option<EditAction>> {
+    let key = |key: &str| vec![key.to_string()];
+    let step = |keys| EditStep::Keys {
+        keys,
+        hold_ms: None,
+    };
+    let apps = [
+        "app.next_page",
+        "app.back",
+        "app.home",
+        "app.go_to_page:main",
+        "app.open_folder:tools",
+        "app.launch:discord",
+        "app.switch_sidebar",
+        "app.toggle_lock",
+        "app.toggle_mouse_guard",
+        "app.quit",
+    ];
+    let mut all = vec![
+        None,
+        Some(EditAction::Keys(key("x"))),
+        Some(EditAction::Steps(vec![
+            step(key("x")),
+            EditStep::Wait(50),
+            step(key("y")),
+        ])),
+        Some(EditAction::Hold("x".into())),
+        Some(EditAction::Repeat {
+            keys: key("x"),
+            every_ms: 500,
+        }),
+        Some(EditAction::Loop {
+            steps: vec![step(key("x"))],
+            as_keys: true,
+            every_ms: 500,
+        }),
+    ];
+    all.extend(apps.map(|app| Some(EditAction::App(app.into()))));
+    all
+}
+
+fn editor_rules() -> Vec<(String, String)> {
+    let catalog = StaticKeybindProvider::none().catalog();
+    let source = FsTemplateSource::new(catalog).unwrap();
+    let languages = EditLanguages::default();
+    let mut rows = Vec::new();
+    for shape in SHAPES {
+        let package = TemplatePackage::single_file(format!(
+            r#"schema_version: "1"
+metadata: {{ game: "Demo", version: "rules", author: "thenullstackdeveloper" }}
+pages:
+  - id: main
+    components:
+      - {{ id: it, position: {{ row: 0, col: 0 }}, label: "It", {shape} }}
+      - {{ id: tools, position: {{ row: 0, col: 1 }}, label: "Tools", action: "app.open_folder:tools" }}
+folders:
+  - id: tools
+    pages:
+      - id: first
+        components:
+          - {{ id: back, position: {{ row: 0, col: 0 }}, label: "Back", action: "app.back" }}
+sidebar: {{ default_side: right, components: [] }}
+"#
+        ));
+        source.load_package(&package).unwrap();
+        let Opened {
+            template, revision, ..
+        } = open(&package, &languages).unwrap();
+        let buttons = EditTemplateDto::from(template.clone()).buttons;
+        let at = template.buttons.iter().position(|b| b.id == "it").unwrap();
+        for gesture in EditGesture::ALL {
+            for action in offered() {
+                let mut draft = template.clone();
+                let button = &mut draft.buttons[at];
+                let (name, of) = match gesture {
+                    EditGesture::Tap => ("tap", &mut button.tap),
+                    EditGesture::LongPress => ("longPress", &mut button.long_press),
+                    EditGesture::DoubleTap => ("doubleTap", &mut button.double_tap),
+                };
+                of.clone_from(&action);
+                let yaml = edited(&revision, &changes(&template, &draft), &languages).unwrap();
+                rows.push(json!({
+                    "button": buttons[at],
+                    "gesture": name,
+                    "action": action.map(EditActionDto::from),
+                    "taken": source.load_package(&TemplatePackage::single_file(yaml)).is_ok(),
+                }));
+            }
+        }
+    }
+    let lines: Vec<String> = rows.iter().map(|row| format!("  {row}")).collect();
+    vec![(
+        EDITOR_RULES.to_string(),
+        format!("[\n{}\n]\n", lines.join(",\n")),
+    )]
 }
 
 fn key_names() -> Vec<(String, String)> {
@@ -775,12 +914,13 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 11] = [
+    let groups: [GeneratedFiles; 12] = [
         catalog_files,
         svg_stills,
         host_texts,
         decimal_marks,
         editor,
+        editor_rules,
         key_names,
         reference_fixtures,
         niebla_fixture,

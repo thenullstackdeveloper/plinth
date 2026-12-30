@@ -1862,3 +1862,197 @@ fn an_alias_is_seen_and_not_edited() {
         signs.replace(r#"keys: "b""#, r#"keys: "*""#)
     );
 }
+
+// --- What goes along with an action ---
+
+/// Buttons that hold a key with each gesture, written in a line and in several.
+const HELD: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "w", stop_on_key: false, label: "Run" }
+      - id: walk
+        position: { row: 0, col: 1 }
+        # As in the game.
+        hold: "shift+w"
+        stop_on_key: true
+        label: "Walk"
+      - { id: aim, position: { row: 0, col: 2 }, keys: "a", long_press: { hold: "e" }, stop_on_key: false, label: "Aim" }
+      - id: dive
+        position: { row: 0, col: 3 }
+        keys: "d"
+        double_tap: { hold: "c" }
+        label: "Dive"
+        stop_on_key: false
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+/// Whether the panel would show `yaml`, and why not.
+fn loads(yaml: &str) -> Result<(), String> {
+    let catalog = ActionCatalog::from_actions([ActionId::new("demo.open_map")]);
+    FsTemplateSource::new(catalog)
+        .unwrap()
+        .load_package(&TemplatePackage::single_file(yaml))
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// Makes `all` in [`HELD`], with each end of line: the button `id` has
+/// `stop_on_key` only if it `stays`, and nothing else is touched.
+fn check_stop_on_key(id: &str, all: &[Change], stays: bool) {
+    for (end, yaml) in both_ends(HELD) {
+        let text = changed(&yaml, all, None);
+        let mut expected = read(&yaml);
+        for change in all {
+            expect(&mut expected, change, None);
+        }
+        if !stays {
+            let gone = button(&mut expected, id).remove("stop_on_key");
+            assert!(gone.is_some(), "`{id}` had it");
+        }
+        assert_eq!(read(&text), expected, "{all:?} ({end})");
+        assert_eq!(loads(&text), Ok(()), "{all:?} ({end})\n{text}");
+        assert_eq!(comments(&text).len(), 1, "{all:?} ({end})\n{text}");
+    }
+}
+
+#[test]
+fn changing_a_hold_takes_stop_on_key_away() {
+    assert_eq!(loads(HELD), Ok(()));
+    let looped = EditAction::Loop {
+        steps: vec![key_step("f", None)],
+        as_keys: true,
+        every_ms: 500,
+    };
+    let steps = EditAction::Steps(vec![
+        key_step("f", None),
+        EditStep::Wait(100),
+        key_step("g", None),
+    ]);
+    let repeated = EditAction::Repeat {
+        keys: owned(&["f"]),
+        every_ms: 500,
+    };
+    let app = EditAction::App("app.switch_sidebar".into());
+    let any_gesture = [keys("f"), steps, looped, app];
+
+    for id in ["run", "walk"] {
+        for action in any_gesture.iter().chain([&repeated]) {
+            check_stop_on_key(id, &[tap(id, action.clone())], false);
+        }
+    }
+    for (id, its) in [
+        ("aim", EditGesture::LongPress),
+        ("dive", EditGesture::DoubleTap),
+    ] {
+        for action in &any_gesture {
+            check_stop_on_key(id, &[gesture(id, its, Some(action.clone()))], false);
+        }
+        check_stop_on_key(id, &[gesture(id, its, None)], false);
+    }
+}
+
+#[test]
+fn stop_on_key_stays_while_a_gesture_holds() {
+    let hold = |key: &str| EditAction::Hold(key.into());
+    // Another key.
+    check_stop_on_key("run", &[tap("run", hold("s"))], true);
+    check_stop_on_key("walk", &[tap("walk", hold("s"))], true);
+    check_stop_on_key(
+        "aim",
+        &[gesture("aim", EditGesture::LongPress, Some(hold("s")))],
+        true,
+    );
+    // Another gesture than the one that holds.
+    check_stop_on_key("aim", &[tap("aim", keys("s"))], true);
+    check_stop_on_key(
+        "aim",
+        &[gesture("aim", EditGesture::DoubleTap, Some(keys("s")))],
+        true,
+    );
+    check_stop_on_key(
+        "run",
+        &[gesture("run", EditGesture::LongPress, Some(keys("s")))],
+        true,
+    );
+}
+
+/// A game action and a macro with one, which are read and not made here.
+const UNKNOWN: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, action: "demo.open_map", long_press: { keys: "n" }, label: "Map" }
+      - id: combo
+        position: { row: 0, col: 1 }
+        steps:
+          - action: demo.open_map  # the map
+          - wait_ms: 100
+          - keys: "c"
+        label: "Combo"
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+#[test]
+fn an_unknown_action_is_kept() {
+    let languages = EditLanguages::default();
+    let package = TemplatePackage::single_file(UNKNOWN);
+    let opened = open(&package, &languages).unwrap();
+    let unknown = EditAction::Other("demo.open_map".into());
+    let combo = EditAction::Steps(vec![
+        EditStep::Other("demo.open_map".into()),
+        EditStep::Wait(100),
+        key_step("c", None),
+    ]);
+    let tap_of = |all: &[EditButton], id: &str| {
+        let found = all.iter().find(|button| button.id == id);
+        found.unwrap().tap.clone()
+    };
+    assert_eq!(
+        tap_of(&opened.template.buttons, "map"),
+        Some(unknown.clone())
+    );
+    assert_eq!(
+        tap_of(&opened.template.buttons, "combo"),
+        Some(combo.clone())
+    );
+
+    // Everything else of both buttons is changed.
+    let mut draft = opened.template.clone();
+    for button in &mut draft.buttons {
+        match button.id.as_str() {
+            "map" => button.long_press = Some(keys("x")),
+            "combo" => button.double_tap = Some(EditAction::Hold("c".into())),
+            _ => continue,
+        }
+        button.label = format!("{} 2", button.label);
+        // They change places.
+        button.cell.col = 1 - button.cell.col;
+    }
+    let asked = changes(&opened.template, &draft);
+    let text = edited(&opened.revision, &asked, &languages).unwrap();
+    assert_eq!(loads(&text), Ok(()), "{text}");
+    assert!(
+        text.contains("- action: demo.open_map  # the map"),
+        "{text}"
+    );
+    let again = open(&TemplatePackage::single_file(text), &languages).unwrap();
+    assert_eq!(again.template.buttons, draft.buttons);
+    assert_eq!(tap_of(&again.template.buttons, "map"), Some(unknown));
+    assert_eq!(tap_of(&again.template.buttons, "combo"), Some(combo));
+
+    // One that is known can take its place.
+    let text = changed(UNKNOWN, &[tap("map", keys("m"))], None);
+    let mut root = read(&text);
+    let map = button(&mut root, "map");
+    assert_eq!((map.get("action"), &map["keys"]), (None, &json!("m")));
+    assert_eq!(map["long_press"], json!({ "keys": "n" }));
+}

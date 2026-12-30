@@ -440,8 +440,19 @@ pub struct EditorDto {
     /// Names the text it was read from.
     pub revision: u64,
     pub images: Vec<EditorImageDto>,
+    /// What a button can open, in the order of the list.
+    pub launchers: Vec<LauncherDto>,
     /// Why it can only be looked at, if so.
     pub read_only: Option<ReasonDto>,
+}
+
+/// Something a button can open; it is not `shown` when it is not on this
+/// computer, or the user hid it, and then its buttons are not on the panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LauncherDto {
+    pub name: String,
+    pub shown: bool,
 }
 
 /// What is wrong with a draft, and where.
@@ -890,6 +901,14 @@ where
         window_cols: window.cols,
         max_sidebar: loaded.sidebar_capacity(size),
         images,
+        launchers: launchers
+            .names()
+            .into_iter()
+            .map(|name| LauncherDto {
+                shown: launchers.shows(&name),
+                name: name.to_string(),
+            })
+            .collect(),
         read_only,
         revision: all.keep(Opened {
             key: on_panel.clone(),
@@ -2251,5 +2270,123 @@ mod tests {
         assert_eq!(bench.shown().as_deref(), Some(PLINTHS));
         assert_eq!(bench.chosen().as_deref(), Some(PLINTHS));
         assert_eq!(bench.store.load().unwrap(), all);
+    }
+
+    #[test]
+    fn the_editor_has_every_launcher_and_says_which_are_shown() {
+        use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
+
+        let bench = Bench::new("launchers", TEMPLATE);
+        assert_eq!(bench.open().0.launchers.len(), 0, "a panel with none");
+
+        let entry = |name: &str, target: &str, show| LauncherEntry {
+            name: plinth_domain::LauncherName::new(name).unwrap(),
+            target: LaunchTarget::parse(target).unwrap(),
+            args: Vec::new(),
+            show,
+        };
+        let entries = vec![
+            entry("notes", "there.exe", true),
+            entry("steam", "missing.exe", true),
+            entry("browser", "there.exe", false),
+            entry("discord", "there.exe", true),
+        ];
+        let launchers = TableLaunchers::new(
+            entries,
+            Box::new(|_, _| Ok(())),
+            Box::new(|target: &LaunchTarget| target.as_str() == "there.exe"),
+        );
+        bench
+            .panel
+            .lock()
+            .unwrap()
+            .set_launchers(Arc::new(launchers));
+
+        let sent = serde_json::to_value(bench.open().0).unwrap();
+        assert_eq!(
+            sent["launchers"],
+            serde_json::json!([
+                { "name": "notes", "shown": true },
+                { "name": "steam", "shown": false },
+                { "name": "browser", "shown": false },
+                { "name": "discord", "shown": true },
+            ])
+        );
+    }
+
+    /// What `yaml` says, however it is laid out.
+    fn said(yaml: &str) -> serde_json::Value {
+        plinth_infra::strict_yaml::from_str(yaml).unwrap_or_else(|error| panic!("{error}\n{yaml}"))
+    }
+
+    /// `yaml` with `to` in place of `from`, which is in it.
+    fn with(yaml: &str, from: &str, to: &str) -> String {
+        assert!(yaml.contains(from), "no `{from}`");
+        yaml.replace(from, to)
+    }
+
+    #[test]
+    fn a_hold_that_is_changed_is_saved_without_its_stop_on_key() {
+        let yaml = with(TEMPLATE, r#"keys: "m""#, r#"hold: "m", stop_on_key: false"#);
+        let bench = Bench::new("stop-on-key", &yaml);
+
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").tap = Some(EditAction::Hold("h".into()));
+        bench.save(&opened, &draft).unwrap();
+        let another_key = with(&yaml, r#"hold: "m""#, r#"hold: "h""#);
+        assert_eq!(bench.file(), another_key);
+
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").tap = key("h");
+        bench.save(&opened, &draft).unwrap();
+        assert_eq!(said(&bench.file()), said(&h_on_map(TEMPLATE)));
+    }
+
+    #[test]
+    fn the_states_are_kept() {
+        let show = r#"show: { source: self.toggle, states: [{ value: on, label: "Stop", keys: "f13" }, { value: off, label: "Go" }] }"#;
+        let yaml = with(TEMPLATE, r#"keys: "b""#, &format!(r#"keys: "b", {show}"#));
+        let bench = Bench::new("states", &yaml);
+        let (_, opened) = bench.open();
+        let faces = vec![
+            EditFace {
+                value: "on".into(),
+                label: Some("Stop".into()),
+                tap: key("f13"),
+            },
+            EditFace {
+                value: "off".into(),
+                label: Some("Go".into()),
+                tap: None,
+            },
+        ];
+        let mut draft = opened.template.clone();
+        let build = button(&mut draft, "build");
+        assert!(build.shows);
+        assert_eq!(build.faces, faces);
+        build.label = "Works".into();
+        build.cell.col = 2;
+        build.long_press = key("n");
+        build.double_tap = Some(EditAction::Hold("c".into()));
+        let wanted = build.clone();
+
+        bench.save(&opened, &draft).unwrap();
+
+        assert!(bench.file().contains(show), "{}", bench.file());
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        let build = button(&mut draft, "build");
+        assert_eq!(*build, wanted);
+        assert_eq!((&build.tap, &build.faces), (&key("b"), &faces));
+
+        // It can be taken away too, and the rest stays.
+        draft.buttons.retain(|button| button.id != "build");
+        bench.save(&opened, &draft).unwrap();
+        let mut left = said(&yaml);
+        let of_the_page = left["pages"][0]["components"].as_array_mut().unwrap();
+        of_the_page.retain(|button| button["id"] != "build");
+        assert_eq!(said(&bench.file()), left);
     }
 }

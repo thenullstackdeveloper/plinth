@@ -1,5 +1,6 @@
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditTemplate } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditTemplate, Launcher } from "../../adapters/panelApi";
+import { whyAbsent } from "../../buttonAction";
 import { useSay } from "../../keyNames";
 import { placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
@@ -7,6 +8,8 @@ import { ButtonIcon } from "./ButtonIcon";
 export interface EditorPanelProps {
   template: EditTemplate;
   images: EditorImage[];
+  /** What a button can open. */
+  launchers: Launcher[];
   /** The page shown, by its `placeKey`. */
   page: string;
   /** The button chosen, by its id. */
@@ -22,7 +25,7 @@ export const calledAs = ({ label, id }: EditButton): string => (label.trim() ===
  * one presses nothing and moves nothing. A dot marks those that do something else with a long press or a
  * double tap.
  */
-export function EditorPanel({ template, images, page, chosen, onChoose }: EditorPanelProps) {
+export function EditorPanel({ template, images, launchers, page, chosen, onChoose }: EditorPanelProps) {
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
@@ -50,7 +53,7 @@ export function EditorPanel({ template, images, page, chosen, onChoose }: Editor
         title={does.join("\n")}
         aria-pressed={button.id === chosen}
         data-more={button.longPress !== null || button.doubleTap !== null || undefined}
-        data-absent={button.onPanel.kind !== "shown" || undefined}
+        data-absent={whyAbsent(button, launchers, say) !== null || undefined}
         onClick={() => onChoose(button.id)}
       >
         {image === undefined ? <span className="editor-panel__name">{calledAs(button)}</span> : <ButtonIcon image={image} />}

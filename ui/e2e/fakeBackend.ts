@@ -629,6 +629,8 @@ export type FakeEditor = {
   template?: EditTemplate;
   own?: boolean;
   readOnly?: boolean;
+  /** What a button can open; those of `DEFAULT_EDITOR` when absent. */
+  launchers?: Editor["launchers"];
   /** What `check_edit` says is wrong with every draft. */
   problem?: EditProblem;
   /** Why `save_edit` refuses every draft. */
@@ -804,6 +806,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       ...DEFAULT_EDITOR,
       template: options.editor?.template ?? DEFAULT_EDITOR.template,
       ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
+      launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
     editorSays: {

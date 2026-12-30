@@ -6,6 +6,12 @@ function chords(all: string[], say: Say): string {
   return all.map((chord) => chordNames(chord, say).join(" + ")).join(", ");
 }
 
+/** An application a button opens, as people call it: by the name of its launcher when Plinth has none. */
+export function launcherName(name: string, say: Say): string {
+  const known: Record<string, string> = say.launchers;
+  return Object.hasOwn(known, name) ? known[name] : name;
+}
+
 /** What an action of the panel does. One this does not know is said as the template writes it. */
 function appAction(action: string, template: EditTemplate, say: Say): string {
   const [name, target = ""] = action.split(":");
@@ -23,7 +29,7 @@ function appAction(action: string, template: EditTemplate, say: Say): string {
     case "app.open_folder":
       return say.goTo(say.folder(folderPath(template, target)));
     case "app.launch":
-      return say.open(target);
+      return say.open(launcherName(target, say));
     case "app.toggle_lock":
       return say.lock;
     case "app.toggle_mouse_guard":

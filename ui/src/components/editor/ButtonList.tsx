@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditTemplate } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditTemplate, Launcher } from "../../adapters/panelApi";
+import { whyAbsent } from "../../buttonAction";
 import { useSay } from "../../keyNames";
 import { inOrder, placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
@@ -10,6 +11,8 @@ import { calledAs } from "./EditorPanel";
 export interface ButtonListProps {
   template: EditTemplate;
   images: EditorImage[];
+  /** What a button can open. */
+  launchers: Launcher[];
   /** The page whose buttons are listed, by its `placeKey`, while nothing is looked for. */
   page: string;
   chosen: string | null;
@@ -22,7 +25,7 @@ export interface ButtonListProps {
  * The buttons of the page shown and of the sidebar, each with what it does, and a search that looks for a
  * name or a key in every page.
  */
-export function ButtonList({ template, images, page, chosen, faulty = null, onChoose }: ButtonListProps) {
+export function ButtonList({ template, images, launchers, page, chosen, faulty = null, onChoose }: ButtonListProps) {
   const say = useSay();
   const [looked, setLooked] = useState("");
   const wanted = looked.trim().toLowerCase();
@@ -50,14 +53,16 @@ export function ButtonList({ template, images, page, chosen, faulty = null, onCh
         onChange={(event) => setLooked(event.target.value)}
       />
       <ul className="editor-list" aria-label={say.list}>
-        {listed.map((button) => (
+        {listed.map((button) => {
+          const absent = whyAbsent(button, launchers, say);
+          return (
           <li key={button.id}>
             <button
               type="button"
               className="editor-list__button"
               aria-pressed={button.id === chosen}
               data-problem={button.id === faulty || undefined}
-              data-absent={button.onPanel.kind !== "shown" || undefined}
+              data-absent={absent !== null || undefined}
               onClick={() => onChoose(button.id)}
             >
               <span className="editor-list__icon">
@@ -68,10 +73,12 @@ export function ButtonList({ template, images, page, chosen, faulty = null, onCh
                 {does(button).map((line) => (
                   <span key={line}>{line}</span>
                 ))}
+                {absent !== null && <span>{absent}</span>}
               </span>
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {listed.length === 0 && <p className="editor__hint">{say.noneFound}</p>}
     </>

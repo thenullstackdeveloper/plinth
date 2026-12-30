@@ -327,5 +327,59 @@
       "mask": true
     }
   ],
+  "launchers": [
+    {
+      "name": "browser",
+      "shown": true
+    },
+    {
+      "name": "explorer",
+      "shown": true
+    },
+    {
+      "name": "calculator",
+      "shown": true
+    },
+    {
+      "name": "discord",
+      "shown": true
+    },
+    {
+      "name": "spotify",
+      "shown": true
+    },
+    {
+      "name": "steam",
+      "shown": true
+    },
+    {
+      "name": "battlenet",
+      "shown": true
+    },
+    {
+      "name": "slack",
+      "shown": true
+    },
+    {
+      "name": "telegram",
+      "shown": true
+    },
+    {
+      "name": "whatsapp",
+      "shown": true
+    },
+    {
+      "name": "onepassword",
+      "shown": true
+    },
+    {
+      "name": "razer",
+      "shown": false
+    },
+    {
+      "name": "gemini",
+      "shown": true
+    }
+  ],
   "readOnly": null
 }
