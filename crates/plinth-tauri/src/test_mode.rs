@@ -5,13 +5,16 @@
 //! opening them; and closes when whoever started it goes.
 
 use std::ffi::OsString;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::Path;
+use std::time::Instant;
 
 use plinth_domain::LanguageTag;
 use plinth_infra::cursor::Rect;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
-use plinth_infra::window_guard::Display;
+use plinth_infra::window_guard::{Display, Note};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::Outputs;
@@ -81,6 +84,38 @@ pub fn displays_or_exit() -> Option<Vec<Display>> {
         std::process::exit(2);
     }
     displays
+}
+
+/// The file, in the folder of the test, that says what the window guard hears
+/// and does: how long Windows takes to put its windows back is only seen on a
+/// computer with its displays going off and on.
+pub const GUARD_LOG: &str = "windows-off.log";
+
+/// Writes each line of the window guard in the [`GUARD_LOG`] of `data`, after
+/// the milliseconds since now, as Plinth starts. What the file already holds
+/// stays, and the start has a line too. Without the file nothing is noted.
+pub fn guard_note(data: &DataDir) -> Note {
+    let path = data.path().join(GUARD_LOG);
+    let start = Instant::now();
+    let opened = OpenOptions::new().create(true).append(true).open(&path);
+    let started = opened.and_then(|mut file| {
+        write_line(&mut file, start, "started")?;
+        Ok(file)
+    });
+    match started {
+        Ok(file) => Some(Box::new(move |text| {
+            let _ = write_line(&mut &file, start, text);
+        })),
+        Err(e) => {
+            eprintln!("plinth: could not write in `{}`: {e}", path.display());
+            None
+        }
+    }
+}
+
+/// Writes `text` after the milliseconds since `start`, the whole line at once.
+fn write_line(file: &mut impl Write, start: Instant, text: &str) -> std::io::Result<()> {
+    file.write_all(format!("{} {text}\n", start.elapsed().as_millis()).as_bytes())
 }
 
 /// The languages `value`, the one of [`LANGUAGE_VARIABLE`], names, if it is
@@ -337,6 +372,40 @@ mod tests {
         ] {
             assert_eq!(made_up_displays(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn what_the_window_guard_notes_is_in_the_folder_of_the_test() {
+        let folder = Folder::new("guard-note");
+        let data = DataDir::test(&folder.0).unwrap();
+        // Each line without its milliseconds, which only grow.
+        let noted = || {
+            let text = std::fs::read_to_string(folder.0.join("windows-off.log")).unwrap();
+            assert!(text.ends_with('\n'), "{text}");
+            let lines = text.lines().map(|line| {
+                let (ms, what) = line.split_once(' ').unwrap();
+                (ms.parse::<u64>().unwrap(), what.to_string())
+            });
+            lines.collect::<Vec<_>>()
+        };
+
+        let note = guard_note(&data).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        note("the displays changed");
+        note("the wait is over");
+        let lines = noted();
+        let what: Vec<_> = lines.iter().map(|(_, what)| what.as_str()).collect();
+        assert_eq!(
+            what,
+            ["started", "the displays changed", "the wait is over"]
+        );
+        assert!(lines[1].0 >= 20, "{lines:?}");
+        assert!(lines[2].0 >= lines[1].0, "{lines:?}");
+
+        // Opened again: what it said stays.
+        let _again = guard_note(&data).unwrap();
+        assert_eq!(noted()[..3], lines);
+        assert_eq!(noted().len(), 4);
     }
 
     #[test]

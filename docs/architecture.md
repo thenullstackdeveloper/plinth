@@ -376,12 +376,19 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   another; one that the user drops there always leaves. Dialogs move if they have a title, those of the
   Explorer too, which `front_app` takes for the shell (`of_an_application`). With a game that has the
   display for itself (`SHQueryUserNotificationState`) there is no look, and no try is used. Before each
-  move the switch, the panel and the displays are read again, and a change starts the looks over. A window
+  move the switch, the panel, the displays and `Pause` are asked again, and a change starts the looks over.
+  `Pause` says when the windows are left alone: for `QUIET`, 2 s, after the displays change or can be seen
+  again, so that Windows puts its own back first, and for as long as they are off or the session is locked.
+  `plinth-tauri` tells it, from the notices of `DisplayWatcher` (before the panel follows them) and of
+  `ScreenWatcher`; a list of displays that is not that of the look before starts the wait too, without a
+  notice. Displays that were on already, as Windows says when Plinth starts, are not waited for. A window
   that left with another size than it was asked, as one may at another scale, is placed once more at the
   next look. A maximized or snapped window goes by its normal place (`SetWindowPlacement`), so that
   restoring it does not bring it back, and is put again behind the window it was behind. That has to be
   waited for, since without waiting (`WPF_ASYNCWINDOWPLACEMENT`) a maximized window is activated: a thread
-  of its own does it, one for each window at a time, so a program that hangs stops only that one. Every
+  of its own does it, one for each window at a time, so a program that hangs stops only that one. If by the
+  time it answers the window has to stay, no other order is given; the one Windows already has cannot be
+  taken back, and may leave it on the main display with its normal size. Every
   other move waits for nobody and takes neither the focus nor a place in front (`SWP_ASYNCWINDOWPOS`,
   `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
   the next look. It sends no key, installs no hook and opens no other process but to ask its name.
@@ -499,7 +506,9 @@ boundary and **only sends intent, never keys**.
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
   thread of its own. `show` and `hide` only queue their work and a failure does not come back, so every
-  notice that finds the panel seen shows it again. Without notices the panel is always drawn.
+  notice that finds the panel seen shows it again. Without notices the panel is always drawn. That the
+  displays are off or the session locked is told to the window guard's `Pause` too; that the panel is
+  minimized is not.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
   was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
@@ -624,7 +633,9 @@ boundary and **only sends intent, never keys**.
   a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
   it starts, and a line of its standard input picks an item of the tray's menu (`pick <id>`) or asks
   which templates it lists (`menu`), since no test can reach the tray. `PLINTH_TEST_DISPLAYS` gives the
-  window guard two displays made up on the only one there is. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  window guard two displays made up on the only one there is. What the guard hears and does is written in
+  `windows-off.log`, in the folder of the test: a line each, after the milliseconds since Plinth started, with
+  the class and the program of each window moved, from where and to where, and never its title. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable. Its

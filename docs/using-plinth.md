@@ -164,6 +164,15 @@ neither see it nor drag it.
 - These stay where they are: the windows of Plinth, the taskbar and the Start menu, palettes of tools, one always
   on top, and a game or a video that fills the display. While Windows says that a game has the display for itself, no
   window is moved.
+- When the displays come back on, or one is connected, Plinth waits about two seconds for Windows to put its
+  windows back, and only then moves those left on the panel. With the displays off or the session locked it moves
+  none.
+- Some windows do not let themselves be moved: the Task Manager and those of programs opened as administrator,
+  unless Plinth is one too. Plinth tries three times and leaves them. To take one out yourself, choose it with
+  `Alt+Tab` and press `Win+Shift` and an arrow, which sends it to the display on that side.
+- One that leaves and comes back on its own is moved three times in a minute, and then left there for a minute. It is
+  the same if you are the one who sends it with the keyboard: the fourth time in a minute it stays for a minute. One
+  you drag there always leaves.
 
 As a window, or full screen on the main display, the panel moves no window.
 
@@ -407,6 +416,8 @@ Plinth behaves like a hardware macro keypad, never like a bot:
   open over it and is left there, such as the search box some app opens when a button sends it `Ctrl+F`.
   Plinth neither moves it nor raises itself over it, since it would hide what the button just opened. Move
   or close it and the panel is there again.
+- **A window is lost under the panel.** It is one Plinth cannot move, such as the Task Manager. Choose it with
+  `Alt+Tab` and press `Win+Shift` and an arrow: see [Keep windows off the panel](#keep-windows-off-the-panel).
 - **Plinth does not start.** Only one runs at a time: opening it again does nothing, and the new one
   closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
   a Plinth still running in the background, and end it.

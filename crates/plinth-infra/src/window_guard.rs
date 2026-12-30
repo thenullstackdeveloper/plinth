@@ -12,6 +12,7 @@
 //! instead of asking Windows to tell: a look costs next to nothing, and sees
 //! what moves however it moved.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::{AppName, Front};
@@ -30,6 +31,96 @@ const VISITS: usize = 3;
 /// How long the visits of a window count, and how long one that keeps coming
 /// back is left where it is.
 const A_WHILE: Duration = Duration::from_secs(60);
+
+/// How long the displays have to be left as they are before any window is
+/// moved: Windows puts its own back in the meantime.
+pub const QUIET: Duration = Duration::from_secs(2);
+
+/// Takes what is heard and done, a line each: only a test build has where to
+/// write it.
+pub type Note = Option<Box<dyn Fn(&str) + Send>>;
+
+/// Whether the windows are left alone for now, and until when: for [`QUIET`]
+/// after the displays change or can be seen again, and for as long as nobody
+/// can see them. Whoever hears of it tells, and the guard asks.
+#[derive(Default)]
+pub struct Pause {
+    waits: Mutex<Waits>,
+    note: Mutex<Note>,
+}
+
+#[derive(Default)]
+struct Waits {
+    off: bool,
+    locked: bool,
+    /// The last thing there is to wait for.
+    since: Option<Instant>,
+}
+
+impl Pause {
+    /// The displays changed `now`.
+    pub fn changed(&self, now: Instant) {
+        self.wait_since(now);
+        self.note(|| "the displays changed".into());
+    }
+
+    /// The displays were switched off, or on, `now`.
+    pub fn displays_off(&self, on: bool, now: Instant) {
+        if self.unseen(|waits| &mut waits.off, on, now) {
+            let how = if on { "off" } else { "on" };
+            self.note(|| format!("the displays are {how}"));
+        }
+    }
+
+    /// The session was locked, or unlocked, `now`.
+    pub fn locked(&self, on: bool, now: Instant) {
+        if self.unseen(|waits| &mut waits.locked, on, now) {
+            let how = if on { "locked" } else { "unlocked" };
+            self.note(|| format!("the session is {how}"));
+        }
+    }
+
+    /// Whether the windows may be moved `now`.
+    pub fn clear(&self, now: Instant) -> bool {
+        let waits = self.waits();
+        !waits.off && !waits.locked && waits.since.is_none_or(|since| now >= since + QUIET)
+    }
+
+    /// Nothing is moved for [`QUIET`] from `now`.
+    fn wait_since(&self, now: Instant) {
+        let mut waits = self.waits();
+        waits.since = waits.since.max(Some(now));
+    }
+
+    /// Takes note that `why` nobody can see the displays holds, or no longer
+    /// does, and gives whether that is new. Only what did hold is waited for:
+    /// Windows says that the displays are on as Plinth starts.
+    fn unseen(&self, why: fn(&mut Waits) -> &mut bool, on: bool, now: Instant) -> bool {
+        let was = std::mem::replace(why(&mut self.waits()), on);
+        if was && !on {
+            self.wait_since(now);
+        }
+        was != on
+    }
+
+    fn waits(&self) -> MutexGuard<'_, Waits> {
+        self.waits.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Gives `note` what is heard and done from now on.
+    #[cfg(any(target_os = "windows", test))]
+    fn note_in(&self, note: Note) {
+        *self.note.lock().unwrap_or_else(PoisonError::into_inner) = note;
+    }
+
+    /// Notes the line `text` gives, which is not asked for if nobody notes.
+    fn note(&self, text: impl FnOnce() -> String) {
+        let note = self.note.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(note) = note.as_ref() {
+            note(&text());
+        }
+    }
+}
 
 /// A display: its rectangle and its work area on the virtual screen, in
 /// physical pixels, whether it is the main one, and its scale.
@@ -301,7 +392,7 @@ pub use win::{displays, WindowsWindowGuard};
 #[cfg(target_os = "windows")]
 mod win {
     use std::collections::HashMap;
-    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
     use std::sync::{Arc, OnceLock};
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
@@ -324,7 +415,7 @@ mod win {
 
     use super::{
         display_of, fills, landing, may_look, movable, of_an_application, placement_rect,
-        screen_rect, Display, Looks, Rect, Seen, Shape, WindowId,
+        screen_rect, Display, Looks, Note, Pause, Rect, Seen, Shape, WindowId,
     };
     use crate::front_app::{class_of, name_window, pid_of};
     use crate::mouse_guard::{each_monitor, guard_rect, rect_of as rect_from, Screen};
@@ -458,11 +549,15 @@ mod win {
     /// display: maximized, or with its normal size if it was snapped. What goes
     /// is its normal place: restored, it does not come back. It has to be
     /// waited for ([`show`]), and its program may hang: a thread of its own
-    /// does it. Gives the thread, and the normal place.
+    /// does it. By the time it answers the window may have to stay: after each
+    /// wait `goes_on` is asked, and without it no other order is given. The one
+    /// Windows already has cannot be taken back. Gives the thread, and the
+    /// normal place.
     fn show_on_the_main(
         window: WindowId,
         seen: &Seen,
         scene: &Scene,
+        goes_on: impl Fn() -> bool + Send + 'static,
     ) -> Option<(JoinHandle<()>, Rect)> {
         let hwnd = HWND(window.hwnd as *mut _);
         let normal = rect_from(placement_of(hwnd)?.rcNormalPosition);
@@ -476,10 +571,10 @@ mod win {
             // To show a window another way may bring it over those before it.
             let above = in_front_of(hwnd);
             show(hwnd, SW_SHOWNOACTIVATE, normal, &to);
-            if maximized {
+            if maximized && goes_on() {
                 show(hwnd, SW_SHOWMAXIMIZED, normal, &to);
             }
-            if let Some(above) = above {
+            if let Some(above) = above.filter(|_| goes_on()) {
                 put_behind(hwnd, above);
             }
         };
@@ -507,13 +602,17 @@ mod win {
         /// Starts the `plinth-window-guard` thread, which looks every
         /// [`LOOK_EVERY`]. `panel_hwnd` holds the panel window's handle as an
         /// integer, 0 until the window exists; `enabled` is the user's switch;
-        /// `displays` gives those there are now.
+        /// `displays` gives those there are now; `pause` says when the windows
+        /// are left alone; `note` takes what it hears and does.
         pub fn start(
             panel_hwnd: Arc<AtomicIsize>,
             enabled: Arc<AtomicBool>,
             displays: Box<dyn Fn() -> Vec<Display> + Send>,
+            pause: Arc<Pause>,
+            note: Note,
         ) -> Self {
-            Self::run(Watch::new(panel_hwnd, enabled, displays))
+            pause.note_in(note);
+            Self::run(Watch::new(panel_hwnd, enabled, displays, pause))
         }
 
         /// As [`Self::start`], with the panel taken for full screen on the
@@ -523,10 +622,13 @@ mod win {
             panel_hwnd: Arc<AtomicIsize>,
             enabled: Arc<AtomicBool>,
             displays: Box<dyn Fn() -> Vec<Display> + Send>,
+            pause: Arc<Pause>,
+            note: Note,
         ) -> Self {
+            pause.note_in(note);
             Self::run(Watch {
                 over_the_first: true,
-                ..Watch::new(panel_hwnd, enabled, displays)
+                ..Watch::new(panel_hwnd, enabled, displays, pause)
             })
         }
 
@@ -545,7 +647,7 @@ mod win {
     }
 
     /// Where the windows are kept off, and where they go.
-    #[derive(PartialEq)]
+    #[derive(Clone, PartialEq)]
     struct Scene {
         /// The panel, over the whole of the display `from`.
         panel: Rect,
@@ -562,7 +664,13 @@ mod win {
         displays: Box<dyn Fn() -> Vec<Display> + Send>,
         /// Whether a game has a display for itself.
         game: Box<dyn Fn() -> bool + Send>,
+        pause: Arc<Pause>,
+        /// Whether it was waiting at the last look.
+        waiting: bool,
         over_the_first: bool,
+        /// The displays there were when they were last read; none with the
+        /// switch off: those there are as it is turned on are not new.
+        known: Option<Vec<Display>>,
         /// That of the last look; none while there was nothing to guard.
         scene: Option<Scene>,
         looks: Looks,
@@ -570,6 +678,8 @@ mod win {
         asked: Vec<(WindowId, Rect)>,
         /// The windows being shown another way: each is asked once at a time.
         showing: Vec<(WindowId, JoinHandle<()>)>,
+        /// How many times the windows being shown were called off.
+        called_off: Arc<AtomicUsize>,
         /// Whether each window on the panel is one of an application, asked
         /// once while it stays: it opens its process.
         apps: HashMap<WindowId, bool>,
@@ -580,93 +690,189 @@ mod win {
             panel_hwnd: Arc<AtomicIsize>,
             enabled: Arc<AtomicBool>,
             displays: Box<dyn Fn() -> Vec<Display> + Send>,
+            pause: Arc<Pause>,
         ) -> Self {
             Self {
                 panel_hwnd,
                 enabled,
                 displays,
                 game: Box::new(game_has_display),
+                pause,
+                waiting: false,
                 over_the_first: false,
+                known: None,
                 scene: None,
                 looks: Looks::default(),
                 asked: Vec::new(),
                 showing: Vec::new(),
+                called_off: Arc::default(),
                 apps: HashMap::new(),
             }
         }
 
         /// One look: moves the windows that were on the panel at the last one
-        /// too. With nothing to guard no window is looked at.
+        /// too. With nothing to guard, or in a pause, no window is looked at.
         fn look(&mut self) {
-            let scene = self.scene_now();
-            if scene != self.scene {
-                // What was seen was of another panel or of other displays.
-                self.forget();
-                self.scene = scene;
+            let scene = self.read();
+            let waiting = !self.pause.clear(Instant::now());
+            if self.waiting && !waiting {
+                self.pause.note(|| "the wait is over".into());
             }
-            let Some(scene) = &self.scene else {
+            self.waiting = waiting;
+            if waiting || scene != self.scene {
+                // What was seen was before Windows put its windows back, or of
+                // another panel or other displays.
+                self.forget();
+            }
+            self.scene = scene;
+            let Some(scene) = self.scene.clone() else {
                 self.apps.clear();
                 return;
             };
+            if waiting {
+                return;
+            }
             if !may_look((self.game)()) {
+                self.call_off();
                 return;
             }
             let mut asked = std::mem::take(&mut self.asked);
-            asked.retain(|(window, at)| took_another_size(*window, *at, scene));
+            asked.retain(|(window, at)| took_another_size(*window, *at, &scene));
             self.showing.retain(|(_, thread)| !thread.is_finished());
             // Before the windows: one dropped in between is known to have been.
             let dragged = dragged();
-            let on_panel = on_panel(scene, &mut self.apps);
+            let on_panel = on_panel(&scene, &mut self.apps);
             let to_move = self.looks.look(&on_panel, Instant::now());
             self.looks.drag(dragged);
             // Asked again for each one: moving the ones before took time.
             for (window, at) in asked {
-                if self.scene_now().as_ref() != Some(scene) {
-                    self.forget();
+                if !self.is_still(&scene) {
                     return;
                 }
                 place(window.hwnd, at);
+                self.note_move("placed once more", window, None, at);
             }
             for window in to_move {
-                if self.scene_now().as_ref() != Some(scene) {
-                    self.forget();
+                if !self.is_still(&scene) {
                     return;
+                }
+                // Whatever it looks like: halfway, one that was maximized is a
+                // common one.
+                if self.showing.iter().any(|(shown, _)| *shown == window) {
+                    continue;
                 }
                 let hwnd = HWND(window.hwnd as *mut _);
                 let Some(seen) =
-                    see(hwnd, scene).filter(|seen| movable(seen) && pid_of(hwnd) == window.pid)
+                    see(hwnd, &scene).filter(|seen| movable(seen) && pid_of(hwnd) == window.pid)
                 else {
                     continue;
                 };
-                if seen.shape == Shape::Normal {
+                let at = if seen.shape == Shape::Normal {
                     let at = landing(seen.rect, seen.sizable, &scene.from, &scene.to);
                     place(window.hwnd, at);
                     self.asked.push((window, at));
-                } else if self.showing.iter().all(|(shown, _)| *shown != window) {
-                    if let Some((thread, normal)) = show_on_the_main(window, &seen, scene) {
-                        self.showing.push((window, thread));
-                        if seen.shape == Shape::Arranged {
-                            self.asked.push((window, normal));
-                        }
+                    at
+                } else {
+                    let shown = show_on_the_main(window, &seen, &scene, self.goes_on());
+                    let Some((thread, normal)) = shown else {
+                        continue;
+                    };
+                    self.showing.push((window, thread));
+                    if seen.shape == Shape::Arranged {
+                        self.asked.push((window, normal));
                     }
-                }
+                    normal
+                };
+                self.note_move("moved", window, Some(&seen), at);
             }
+        }
+
+        /// Whether `scene` is still what there is, with nothing to wait for.
+        /// If not, what was seen is forgotten.
+        fn is_still(&mut self, scene: &Scene) -> bool {
+            let still = self.read().as_ref() == Some(scene) && self.pause.clear(Instant::now());
+            if !still {
+                self.forget();
+            }
+            still
         }
 
         fn forget(&mut self) {
             self.looks.reset();
             self.asked.clear();
+            self.call_off();
+        }
+
+        /// The windows being shown get no other order.
+        fn call_off(&self) {
+            self.called_off.fetch_add(1, Ordering::Relaxed);
+        }
+
+        /// Whether a window that is shown from now on still has to be: what
+        /// can be asked from its thread is asked there, and the rest is known
+        /// by the next look.
+        fn goes_on(&self) -> impl Fn() -> bool + Send + 'static {
+            let called_off = Arc::clone(&self.called_off);
+            let (enabled, pause) = (Arc::clone(&self.enabled), Arc::clone(&self.pause));
+            let times = called_off.load(Ordering::Relaxed);
+            move || {
+                called_off.load(Ordering::Relaxed) == times
+                    && enabled.load(Ordering::Relaxed)
+                    && pause.clear(Instant::now())
+            }
+        }
+
+        /// Notes that `window` was asked to be at `to`: its class and its
+        /// program, and never its title, which says what the user is doing.
+        fn note_move(&self, what: &str, window: WindowId, seen: Option<&Seen>, to: Rect) {
+            self.pause.note(|| {
+                let hwnd = HWND(window.hwnd as *mut _);
+                let program = name_window(hwnd, window.pid).1.unwrap_or_default();
+                let program = program.rsplit('\\').next().unwrap_or_default();
+                let from = seen.map_or(String::new(), |seen| {
+                    format!(", {:?}, from {}", seen.shape, place_text(seen.rect))
+                });
+                let (class, to) = (class_of(hwnd), place_text(to));
+                format!("{what}: {class} of {program}{from} to {to}")
+            });
+        }
+
+        /// What there is to guard now, if there is. Displays that are not those
+        /// there were are waited for, though nobody has told of them.
+        fn read(&mut self) -> Option<Scene> {
+            let now = self.panel_and_displays();
+            let displays = now.as_ref().map(|(_, displays)| displays);
+            if let (Some(known), Some(displays)) = (&self.known, displays) {
+                if known != displays {
+                    self.pause.wait_since(Instant::now());
+                    self.pause.note(|| "the list of displays is another".into());
+                }
+            }
+            self.known = displays.cloned();
+            let (window, displays) = now?;
+            self.scene_of(window, displays)
         }
 
         /// What there is to guard now, if there is.
+        #[cfg(test)]
         fn scene_now(&self) -> Option<Scene> {
-            let enabled = self.enabled.load(Ordering::Relaxed);
+            let (window, displays) = self.panel_and_displays()?;
+            self.scene_of(window, displays)
+        }
+
+        /// Where the window of the panel is, and the displays there are; none
+        /// with the switch off.
+        fn panel_and_displays(&self) -> Option<(Rect, Vec<Display>)> {
             let hwnd = self.panel_hwnd.load(Ordering::Acquire);
-            if !enabled || hwnd == 0 {
+            if !self.enabled.load(Ordering::Relaxed) || hwnd == 0 {
                 return None;
             }
             let window = window_rect(HWND(hwnd as *mut _))?;
-            let displays = (self.displays)();
+            Some((window, (self.displays)()))
+        }
+
+        /// What there is to guard with the window of the panel at `window`.
+        fn scene_of(&self, window: Rect, displays: Vec<Display>) -> Option<Scene> {
             let (panel, from) = if self.over_the_first {
                 let first = *displays.first()?;
                 (first.rect, first)
@@ -677,7 +883,8 @@ mod win {
                 rect: from.rect,
                 primary: from.primary,
             };
-            let panel = guard_rect(enabled, panel, screen)?;
+            // With the switch off the displays are not even read.
+            let panel = guard_rect(true, panel, screen)?;
             let to = *displays.iter().find(|display| display.primary)?;
             Some(Scene {
                 panel,
@@ -686,6 +893,12 @@ mod win {
                 displays,
             })
         }
+    }
+
+    /// Where `rect` is, for a note: its corner and its size.
+    fn place_text(rect: Rect) -> String {
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        format!("{},{} {width}x{height}", rect.left, rect.top)
     }
 
     /// The windows of applications on the panel that may be moved.
@@ -885,6 +1098,7 @@ mod win {
         };
 
         use crate::front_app::{alone, pid_of};
+        use crate::window_guard::QUIET;
 
         /// How often the guard looks.
         const EVERY: Duration = Duration::from_millis(250);
@@ -925,6 +1139,8 @@ mod win {
             static REFUSES: Cell<usize> = const { Cell::new(0) };
             /// Whether they stay where they are, whatever they are asked.
             static STAYS: Cell<bool> = const { Cell::new(false) };
+            /// What happens as the next one is asked to be somewhere else.
+            static AS_IT_GOES: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
         }
 
         unsafe extern "system" fn window_proc(
@@ -945,6 +1161,11 @@ mod win {
                     // SAFETY: with this message Windows lends a WINDOWPOS, to
                     // be changed, for as long as it lasts.
                     let place = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+                    if !place.flags.contains(SWP_NOMOVE) {
+                        if let Some(happens) = AS_IT_GOES.take() {
+                            happens();
+                        }
+                    }
                     if REFUSES.get() > 0 && !place.flags.contains(SWP_NOSIZE) {
                         REFUSES.set(REFUSES.get() - 1);
                         place.cx = 300;
@@ -1196,6 +1417,7 @@ mod win {
         /// thread lasts as long as the process.
         struct Guarded {
             enabled: Arc<AtomicBool>,
+            pause: Arc<Pause>,
             _guard: WindowsWindowGuard,
             _panel: OwnWindow,
             _alone: MutexGuard<'static, ()>,
@@ -1203,16 +1425,24 @@ mod win {
 
         impl Guarded {
             fn start(displays: Box<dyn Fn() -> Vec<Display> + Send>) -> Self {
+                Self::noting(displays, None)
+            }
+
+            fn noting(displays: Box<dyn Fn() -> Vec<Display> + Send>, note: Note) -> Self {
                 let alone = alone();
                 let panel = OwnWindow::panel();
                 let enabled = Arc::new(AtomicBool::new(true));
+                let pause = Arc::new(Pause::default());
                 let guard = WindowsWindowGuard::start(
                     Arc::new(AtomicIsize::new(panel.id())),
                     Arc::clone(&enabled),
                     displays,
+                    Arc::clone(&pause),
+                    note,
                 );
                 Self {
                     enabled,
+                    pause,
                     _guard: guard,
                     _panel: panel,
                     _alone: alone,
@@ -1335,6 +1565,7 @@ mod win {
                     Arc::new(AtomicIsize::new(panel.id())),
                     Arc::new(AtomicBool::new(true)),
                     displays,
+                    Arc::new(Pause::default()),
                 );
                 assert!(watch.scene_now().is_some(), "there is a panel to guard");
                 Self {
@@ -1354,6 +1585,29 @@ mod win {
                 self.watch.look();
                 attend(Duration::from_millis(20), || false);
             }
+
+            /// Looks until the window goes from where it is, for `limit`.
+            /// Gives when it was seen gone.
+            fn leaves(&mut self, limit: Duration) -> Option<Instant> {
+                let (end, from) = (Instant::now() + limit, rect_of(self.window.hwnd));
+                while Instant::now() < end {
+                    self.look();
+                    if rect_of(self.window.hwnd) != from {
+                        return Some(Instant::now());
+                    }
+                }
+                None
+            }
+
+            /// It leaves for `to` once [`QUIET`] has gone by since `since`,
+            /// and not before.
+            fn expect_leaves_after_the_quiet(&mut self, since: Instant, to: Rect, what: &str) {
+                let left = self.leaves(QUIET + Duration::from_secs(1));
+                let took = left.map(|at| at.duration_since(since));
+                let took = took.unwrap_or_else(|| panic!("{what}: it stays"));
+                assert!(took >= QUIET, "{what}: it left after {took:?}");
+                assert_eq!(rect_of(self.window.hwnd), to, "{what}");
+            }
         }
 
         /// The panel in a window of 400×200, on a display that is not the
@@ -1367,6 +1621,7 @@ mod win {
                     Arc::new(AtomicIsize::new(panel.id())),
                     Arc::new(AtomicBool::new(true)),
                     Box::new(two_displays),
+                    Arc::new(Pause::default()),
                 )
                 .scene_now()
                 .is_some()
@@ -1385,13 +1640,17 @@ mod win {
             displays
         }
 
-        /// The displays change after a look and stay so: what was seen before
-        /// does not count, and the window is moved at the second look since.
+        /// Where the windows of these tests are put on the panel, and where
+        /// they arrive.
+        const ON_PANEL: Rect = rect(100, 20, 500, 220);
+        const ARRIVED: Rect = rect(100, 320, 500, 520);
+
+        /// The displays change after a look and stay so, and nobody tells:
+        /// what was seen before does not count, and they are waited for.
         #[test]
-        fn displays_that_changed_between_two_looks_begin_again() {
+        fn a_new_list_of_displays_waits_without_being_told() {
             let _alone = alone();
-            let on_panel = rect(100, 20, 500, 220);
-            let window = OwnWindow::watched(on_panel);
+            let window = OwnWindow::watched(ON_PANEL);
             let changed = Arc::new(AtomicBool::new(false));
             let mut guard = ByHand::new(
                 window.id(),
@@ -1402,11 +1661,208 @@ mod win {
             );
 
             guard.look();
+            let since = Instant::now();
+            changed.store(true, Ordering::SeqCst);
+            guard.expect_leaves_after_the_quiet(since, ARRIVED, "another main display");
+
+            // The list it goes on with is no new one: nothing to wait for.
+            put(window.id(), ON_PANEL);
+            guard.look();
+            guard.look();
+            assert_eq!(rect_of(window.id()), ARRIVED, "the same list");
+        }
+
+        /// They changed while the setting was off, and that is long past: a
+        /// window leaves as soon as it is on.
+        #[test]
+        fn displays_that_changed_with_the_setting_off_are_not_waited_for() {
+            let _alone = alone();
+            let window = OwnWindow::watched(ON_PANEL);
+            let changed = Arc::new(AtomicBool::new(false));
+            let mut guard = ByHand::new(
+                window.id(),
+                Box::new({
+                    let changed = Arc::clone(&changed);
+                    move || narrowed(changed.load(Ordering::SeqCst).into())
+                }),
+            );
+
+            guard.look();
+            guard.watch.enabled.store(false, Ordering::SeqCst);
+            guard.look();
             changed.store(true, Ordering::SeqCst);
             guard.look();
-            assert_eq!(rect_of(window.id()), on_panel, "it was moved at once");
+            assert_eq!(rect_of(window.id()), ON_PANEL, "the setting is off");
+            guard.watch.enabled.store(true, Ordering::SeqCst);
             guard.look();
-            assert_eq!(rect_of(window.id()), rect(100, 320, 500, 520));
+            guard.look();
+            assert_eq!(rect_of(window.id()), ARRIVED);
+        }
+
+        /// The display of the panel is left alone, and so it is the main one:
+        /// nothing is moved, however long. The other comes back, with the very
+        /// list there was before: it is waited for too.
+        #[test]
+        fn the_only_display_moves_nothing() {
+            let _alone = alone();
+            let window = OwnWindow::watched(ON_PANEL);
+            let only = Arc::new(AtomicBool::new(false));
+            let mut guard = ByHand::new(
+                window.id(),
+                Box::new({
+                    let only = Arc::clone(&only);
+                    move || {
+                        let mut displays = two_displays();
+                        if only.load(Ordering::SeqCst) {
+                            displays.truncate(1);
+                            displays[0].primary = true;
+                        }
+                        displays
+                    }
+                }),
+            );
+
+            guard.look();
+            only.store(true, Ordering::SeqCst);
+            let left = guard.leaves(QUIET + Duration::from_secs(1));
+            assert!(left.is_none(), "it left the only display");
+
+            let since = Instant::now();
+            only.store(false, Ordering::SeqCst);
+            guard.expect_leaves_after_the_quiet(since, ARRIVED, "the other is back");
+        }
+
+        /// What `Pause` is told reaches the looks: a window on the panel stays
+        /// while it lasts, and one that Windows takes back is not touched.
+        #[test]
+        fn a_pause_leaves_the_windows_where_they_are() {
+            type Tell = fn(&Pause, bool, Instant);
+            let _alone = alone();
+            let causes: [(&str, Tell); 3] = [
+                ("the displays changed", |pause, begins, now| {
+                    if begins {
+                        pause.changed(now);
+                    }
+                }),
+                ("the displays were off", Pause::displays_off),
+                ("the session was locked", Pause::locked),
+            ];
+            for (what, tell) in causes {
+                let window = OwnWindow::watched(ON_PANEL);
+                let other = OwnWindow::watched(rect(520, 20, 920, 220));
+                let mut guard = ByHand::new(window.id(), Box::new(two_displays));
+                let pause = Arc::clone(&guard.watch.pause);
+                guard.watch.apps.insert(own(&other), true);
+                // Seen once: the next look would move both.
+                guard.look();
+                attend(Duration::from_millis(50), || false);
+                PLACED.set(0);
+
+                let mut since = Instant::now();
+                tell(&pause, true, since);
+                for _ in 0..10 {
+                    guard.look();
+                }
+                assert_eq!(PLACED.get(), 0, "{what}: they are asked nothing");
+                let taken_back = rect(520, 400, 920, 600);
+                put(other.id(), taken_back);
+                if what != "the displays changed" {
+                    since = Instant::now();
+                    tell(&pause, false, since);
+                }
+                guard.expect_leaves_after_the_quiet(since, ARRIVED, what);
+                assert_eq!(rect_of(other.id()), taken_back, "{what}: it was back");
+            }
+        }
+
+        /// The window, as the guard knows it.
+        fn own(window: &OwnWindow) -> WindowId {
+            WindowId {
+                hwnd: window.id(),
+                pid: std::process::id(),
+            }
+        }
+
+        /// Two windows are to be moved at the same look, and as the first goes
+        /// something happens: the second stays.
+        #[test]
+        fn what_happens_between_two_moves_stops_the_second() {
+            type Happens = fn(&Pause, &AtomicBool);
+            let _alone = alone();
+            let causes: [(&str, Happens, usize); 5] = [
+                ("nothing", |_, _| {}, 2),
+                (
+                    "the setting is off",
+                    |_, enabled| enabled.store(false, Ordering::SeqCst),
+                    1,
+                ),
+                (
+                    "the displays change",
+                    |pause, _| pause.changed(Instant::now()),
+                    1,
+                ),
+                (
+                    "the displays go off",
+                    |pause, _| pause.displays_off(true, Instant::now()),
+                    1,
+                ),
+                (
+                    "the session is locked",
+                    |pause, _| pause.locked(true, Instant::now()),
+                    1,
+                ),
+            ];
+            for (what, happens, expected) in causes {
+                let places = [ON_PANEL, rect(520, 20, 920, 220)];
+                let windows = places.map(OwnWindow::watched);
+                let mut guard = ByHand::new(windows[0].id(), Box::new(two_displays));
+                guard.watch.apps.insert(own(&windows[1]), true);
+                guard.look();
+                attend(Duration::from_millis(50), || false);
+
+                let pause = Arc::clone(&guard.watch.pause);
+                let enabled = Arc::clone(&guard.watch.enabled);
+                // Not in the window procedure if it fails: a panic cannot
+                // leave it.
+                let failed = Arc::new(AtomicBool::new(false));
+                AS_IT_GOES.set(Some(Box::new({
+                    let failed = Arc::clone(&failed);
+                    move || {
+                        let run = std::panic::AssertUnwindSafe(|| happens(&pause, &enabled));
+                        failed.store(std::panic::catch_unwind(run).is_err(), Ordering::SeqCst);
+                    }
+                })));
+                guard.look();
+
+                assert!(AS_IT_GOES.take().is_none(), "{what}: none was moved");
+                assert!(!failed.load(Ordering::SeqCst), "{what}: it cannot be told");
+                let moved = windows.iter().zip(places);
+                let moved = moved.filter(|(window, at)| rect_of(window.id()) != *at);
+                assert_eq!(moved.count(), expected, "{what}");
+            }
+        }
+
+        /// It left with another size, and is to be placed once more at the next
+        /// look: that waits too.
+        #[test]
+        fn a_window_is_not_placed_once_more_in_a_pause() {
+            let _alone = alone();
+            let window = OwnWindow::watched(ON_PANEL);
+            let mut guard = ByHand::new(window.id(), Box::new(two_displays));
+            attend(Duration::from_millis(100), || false);
+            PLACED.set(0);
+            REFUSES.set(1);
+            guard.look();
+            guard.look();
+            REFUSES.set(0);
+            assert_eq!(rect_of(window.id()), rect(100, 320, 400, 520));
+            assert_eq!(PLACED.get(), 1);
+
+            guard.watch.pause.changed(Instant::now());
+            for _ in 0..10 {
+                guard.look();
+            }
+            assert_eq!(PLACED.get(), 1, "it was asked again");
         }
 
         /// The displays change in the middle of the look that would move the
@@ -1431,15 +1887,13 @@ mod win {
             );
 
             guard.look();
+            let since = Instant::now();
             left.store(1, Ordering::SeqCst);
             guard.look();
             assert_eq!(left.load(Ordering::SeqCst), 0, "it asked for them");
             assert_eq!(rect_of(window.id()), on_panel, "it was moved all the same");
-            // With the new ones it begins again, as in the test above.
-            guard.look();
-            assert_eq!(rect_of(window.id()), on_panel, "it was moved at once");
-            guard.look();
-            assert_eq!(rect_of(window.id()), rect(100, 320, 500, 520));
+            // The new ones are waited for, as in the test above.
+            guard.expect_leaves_after_the_quiet(since, ARRIVED, "the new displays");
         }
 
         /// It does not go, as nobody answers for it: what it was asked is
@@ -1619,71 +2073,248 @@ mod win {
             assert_eq!(rect(left, top, right, bottom), rect(100, 520, 500, 720));
         }
 
+        /// Two displays with most of the computer for the panel: a maximized
+        /// window is on it.
+        fn halves() -> Vec<Display> {
+            let mut displays = two_displays();
+            for (display, at) in displays
+                .iter_mut()
+                .zip([rect(0, 0, 1024, 500), rect(0, 500, 1024, 768)])
+            {
+                (display.rect, display.work) = (at, at);
+            }
+            displays
+        }
+
+        /// The normal place of a window at [`ON_PANEL`] once it is on the main
+        /// one of [`halves`].
+        const ARRIVED_BELOW: Rect = rect(100, 520, 500, 720);
+
+        /// A maximized window of another thread that attends to nothing.
+        struct Hung {
+            id: isize,
+            answer: mpsc::Sender<()>,
+            thread: JoinHandle<(usize, bool, Rect)>,
+        }
+
+        impl Hung {
+            /// One behind `front`, of this thread, which comes to the front.
+            fn behind(front: &OwnWindow) -> Self {
+                let (opened, window) = mpsc::channel();
+                let (answer, wait) = mpsc::channel::<()>();
+                let thread = std::thread::spawn(move || {
+                    let window = OwnWindow::watched(ON_PANEL);
+                    // SAFETY: any handle is accepted.
+                    let _ = unsafe { ShowWindowAsync(window.0, SW_SHOWMAXIMIZED) };
+                    attend(Duration::from_millis(500), || false);
+                    opened.send(window.id()).expect("the test waits for it");
+                    // Until it is behind: then it attends to nothing.
+                    attend(Duration::from_secs(20), || wait.try_recv().is_ok());
+                    ACTIVATED.set(0);
+                    opened.send(0).expect("the test waits for it");
+                    let _ = wait.recv();
+                    attend(Duration::from_secs(1), || false);
+                    (
+                        ACTIVATED.get(),
+                        is_maximized(window.id()),
+                        rect_from(placement_of(window.id()).rcNormalPosition),
+                    )
+                });
+                let id = window.recv().expect("the window opens");
+                to_front(front.id());
+                attend(Duration::from_millis(300), || false);
+                let _ = answer.send(());
+                window.recv().expect("it attends no more");
+                Self { id, answer, thread }
+            }
+
+            /// It attends again. Gives how many times it was activated since
+            /// it did not, whether it is maximized, and its normal place.
+            fn attends(self) -> (usize, bool, Rect) {
+                let _ = self.answer.send(());
+                self.thread.join().expect("the window attends again")
+            }
+        }
+
         /// The looks go on and ask it once: it arrives when it answers,
         /// maximized and without being activated.
         #[test]
         fn a_maximized_window_that_hangs_stops_nothing() {
             let _alone = alone();
-            let halves = || {
-                let mut displays = two_displays();
-                for (display, at) in displays
-                    .iter_mut()
-                    .zip([rect(0, 0, 1024, 500), rect(0, 500, 1024, 768)])
-                {
-                    (display.rect, display.work) = (at, at);
-                }
-                displays
-            };
             let front = OwnWindow::watched(rect(600, 520, 1000, 720));
-            let (opened, window) = mpsc::channel();
-            let (answer, wait) = mpsc::channel::<()>();
-            let hung = std::thread::spawn(move || {
-                let window = OwnWindow::watched(rect(100, 20, 500, 220));
-                // SAFETY: any handle is accepted.
-                let _ = unsafe { ShowWindowAsync(window.0, SW_SHOWMAXIMIZED) };
-                attend(Duration::from_millis(500), || false);
-                opened.send(window.id()).expect("the test waits for it");
-                // Until it is behind: then it attends to nothing.
-                attend(Duration::from_secs(20), || wait.try_recv().is_ok());
-                ACTIVATED.set(0);
-                opened.send(0).expect("the test waits for it");
-                let _ = wait.recv();
-                attend(Duration::from_secs(1), || false);
-                (
-                    ACTIVATED.get(),
-                    is_maximized(window.id()),
-                    rect_from(placement_of(window.id()).rcNormalPosition),
-                )
-            });
-            let id = window.recv().expect("the window opens");
-            to_front(front.id());
-            attend(Duration::from_millis(300), || false);
-            let _ = answer.send(());
-            window.recv().expect("it attends no more");
+            let hung = Hung::behind(&front);
+            let id = hung.id;
 
             // The looks are of another thread, so that one that waits for the
             // window is seen.
             let (done, looked) = mpsc::channel();
             std::thread::spawn(move || {
                 let mut guard = ByHand::new(id, Box::new(halves));
-                for _ in 0..5 {
-                    guard.look();
-                }
-                let _ = done.send(guard.watch.showing.len());
+                let after_each: Vec<_> = (0..5)
+                    .map(|_| {
+                        guard.look();
+                        let watch = &guard.watch;
+                        let scene = watch.scene.as_ref();
+                        let shape = scene.and_then(|scene| see(HWND(id as *mut _), scene));
+                        (
+                            watch.showing.len(),
+                            watch.asked.len(),
+                            shape.map(|seen| seen.shape),
+                        )
+                    })
+                    .collect();
+                let _ = done.send(after_each);
             });
-            let asked = Cell::new(None);
+            let asked = RefCell::new(None);
             attend(Duration::from_secs(5), || {
-                asked.set(asked.get().or(looked.try_recv().ok()));
-                asked.get().is_some()
+                let mut asked = asked.borrow_mut();
+                *asked = asked.take().or(looked.try_recv().ok());
+                asked.is_some()
             });
 
-            let _ = answer.send(());
-            let (activated, maximized, normal) = hung.join().expect("the window attends again");
-            let asked = asked.get().expect("the looks wait for a window that hangs");
-            assert_eq!(asked, 1, "it is asked once at a time");
+            let (activated, maximized, normal) = hung.attends();
+            let asked = asked.take();
+            let asked = asked.expect("the looks wait for a window that hangs");
+            // As soon as Windows takes the order it may be maximized no more.
+            note(&format!(
+                "hung: being shown, asked to be somewhere, and its shape after each look: {asked:?}"
+            ));
+            for (index, (showing, placed, _)) in asked.iter().enumerate().skip(1) {
+                assert_eq!(*showing, 1, "it is asked once at a time: look {index}");
+                assert_eq!(*placed, 0, "and nothing else meanwhile: look {index}");
+            }
             assert_eq!(activated, 0, "it was activated");
             assert!(maximized, "it is still maximized");
-            assert_eq!(normal, rect(100, 520, 500, 720));
+            assert_eq!(normal, ARRIVED_BELOW);
+        }
+
+        /// While a thread shows a window it is asked nothing more, whatever it
+        /// looks like by then: a maximized one is a common one halfway.
+        #[test]
+        fn a_window_being_shown_is_asked_nothing_else() {
+            let _alone = alone();
+            for maximized in [true, false] {
+                let window = OwnWindow::watched(ON_PANEL);
+                if maximized {
+                    // SAFETY: any handle is accepted.
+                    let _ = unsafe { ShowWindowAsync(window.0, SW_SHOWMAXIMIZED) };
+                }
+                attend(Duration::from_millis(300), || false);
+                assert_eq!(is_maximized(window.id()), maximized);
+                let mut guard = ByHand::new(window.id(), Box::new(halves));
+                let (end, wait) = mpsc::channel::<()>();
+                let shows = std::thread::spawn(move || {
+                    let _ = wait.recv();
+                });
+                guard.watch.showing.push((guard.window, shows));
+
+                for look in 0..5 {
+                    guard.look();
+                    let what = format!("maximized: {maximized}, look {look}");
+                    assert_eq!(guard.watch.showing.len(), 1, "shown again: {what}");
+                    assert!(guard.watch.asked.is_empty(), "placed: {what}");
+                }
+                assert_eq!(is_maximized(window.id()), maximized);
+                let normal = rect_from(placement_of(window.id()).rcNormalPosition);
+                assert_eq!(normal, ON_PANEL, "maximized: {maximized}");
+                drop(end);
+            }
+        }
+
+        /// What happens while the thread that shows a window waits for it.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        enum Meanwhile {
+            Nothing,
+            SettingOff,
+            OtherDisplays,
+            Game,
+            Notice,
+        }
+
+        /// The window hangs, and answers once it should not go any more. What
+        /// is inside Windows by then cannot be taken back: it may leave the
+        /// window on the main display with its normal size. No order comes
+        /// after that one, so it is not maximized there.
+        #[test]
+        fn a_window_that_answers_late_is_asked_nothing_more() {
+            let _alone = alone();
+            for meanwhile in [
+                Meanwhile::Nothing,
+                Meanwhile::SettingOff,
+                Meanwhile::OtherDisplays,
+                Meanwhile::Game,
+                Meanwhile::Notice,
+            ] {
+                let front = OwnWindow::watched(rect(600, 520, 1000, 720));
+                let hung = Hung::behind(&front);
+                let id = hung.id;
+                let (done, happened) = mpsc::channel();
+                let (end, ended) = mpsc::channel::<()>();
+                let looks = std::thread::spawn(move || {
+                    let changed = Arc::new(AtomicBool::new(false));
+                    let playing = Arc::new(AtomicBool::new(false));
+                    let mut guard = ByHand::new(
+                        id,
+                        Box::new({
+                            let changed = Arc::clone(&changed);
+                            move || {
+                                let mut displays = halves();
+                                let narrower = i32::from(changed.load(Ordering::SeqCst));
+                                displays[1].rect.right -= narrower;
+                                displays[1].work.right -= narrower;
+                                displays
+                            }
+                        }),
+                    );
+                    guard.watch.game = Box::new({
+                        let playing = Arc::clone(&playing);
+                        move || playing.load(Ordering::SeqCst)
+                    });
+                    guard.look();
+                    guard.look();
+                    let asked = guard.watch.showing.len();
+                    // By now it waits inside Windows.
+                    attend(Duration::from_millis(200), || false);
+                    match meanwhile {
+                        Meanwhile::Nothing => {}
+                        Meanwhile::SettingOff => {
+                            guard.watch.enabled.store(false, Ordering::SeqCst);
+                        }
+                        Meanwhile::OtherDisplays => changed.store(true, Ordering::SeqCst),
+                        Meanwhile::Game => playing.store(true, Ordering::SeqCst),
+                        Meanwhile::Notice => guard.watch.pause.changed(Instant::now()),
+                    }
+                    guard.look();
+                    let _ = done.send(asked);
+                    // The panel is there until it is all over.
+                    let _ = ended.recv();
+                });
+                let asked = Cell::new(None);
+                attend(Duration::from_secs(5), || {
+                    asked.set(asked.get().or(happened.try_recv().ok()));
+                    asked.get().is_some()
+                });
+
+                let (_, maximized, normal) = hung.attends();
+                drop(end);
+                let looked = looks.join();
+                note(&format!(
+                    "late: {meanwhile:?}: maximized {maximized}, its normal place {normal:?}"
+                ));
+                assert!(looked.is_ok(), "{meanwhile:?}: the looks failed");
+                assert_eq!(asked.get(), Some(1), "{meanwhile:?}: it was asked to go");
+                let there = (maximized, normal);
+                if meanwhile == Meanwhile::Nothing {
+                    assert_eq!(there, (true, ARRIVED_BELOW), "it arrives");
+                } else {
+                    let untouched = (true, ON_PANEL);
+                    let only_the_first = (false, ARRIVED_BELOW);
+                    assert!(
+                        [untouched, only_the_first].contains(&there),
+                        "{meanwhile:?}: it was asked more: maximized {maximized}, {normal:?}"
+                    );
+                }
+            }
         }
 
         /// Whether the window `one` is before `other`, from the front.
@@ -1734,6 +2365,8 @@ mod win {
 
         /// Set for [`a_program_that_says_when_it_is_activated`].
         const SPEAKS: &str = "PLINTH_GUARD_TEST_SPEAKS";
+        /// Set too for one that stays where it is, whatever it is asked.
+        const STAYS_PUT: &str = "PLINTH_GUARD_TEST_STAYS_PUT";
         /// What goes before each thing it says.
         const SAYS: &str = "plinth-says ";
 
@@ -1748,6 +2381,7 @@ mod win {
                 let _ = writeln!(out, "{SAYS}{text}").and_then(|()| out.flush());
             };
             let window = OwnWindow::watched(rect(100, 20, 500, 220));
+            STAYS.set(std::env::var_os(STAYS_PUT).is_some());
             say(&window.id().to_string());
             // Closed by who opened it, or by itself if that one is gone.
             let end = Instant::now() + Duration::from_secs(60);
@@ -1768,10 +2402,19 @@ mod win {
 
         impl Speaker {
             fn open() -> Self {
+                Self::open_with(&[SPEAKS])
+            }
+
+            /// One that nobody moves from the panel.
+            fn that_stays() -> Self {
+                Self::open_with(&[SPEAKS, STAYS_PUT])
+            }
+
+            fn open_with(variables: &[&str]) -> Self {
                 let (program, args) = only("a_program_that_says_when_it_is_activated");
                 let mut child = Command::new(program)
                     .args(args)
-                    .env(SPEAKS, "1")
+                    .envs(variables.iter().map(|variable| (variable, "1")))
                     .stdout(Stdio::piped())
                     .spawn()
                     .expect("the tests open again");
@@ -2194,6 +2837,7 @@ mod win {
                 Arc::new(AtomicIsize::new(panel.id())),
                 Arc::new(AtomicBool::new(true)),
                 Box::new(two_displays),
+                Arc::new(Pause::default()),
             );
             assert!(watch.scene_now().is_some(), "there is a panel to guard");
 
@@ -2205,6 +2849,90 @@ mod win {
             let mean = used / cycles_in_a_millisecond();
             eprintln!("a look takes {mean:.3} ms on average");
             assert!(mean < 1.0, "a look takes {mean:.3} ms on average");
+        }
+
+        /// Ten windows of ten programs that stay on the panel: each is asked
+        /// everything at every look. What counts is the time that goes by, and
+        /// not only the processor of this thread: Windows and the other
+        /// programs work for it while it waits.
+        #[test]
+        fn a_look_at_ten_windows_is_cheap() {
+            const LOOKS: usize = 200;
+            const WINDOWS: usize = 10;
+            let _alone = alone();
+            let programs: Vec<_> = (0..WINDOWS).map(|_| Speaker::that_stays()).collect();
+            let panel = OwnWindow::panel();
+            let mut watch = Watch::new(
+                Arc::new(AtomicIsize::new(panel.id())),
+                Arc::new(AtomicBool::new(true)),
+                Box::new(two_displays),
+                Arc::new(Pause::default()),
+            );
+            let ms = |time: Duration| time.as_secs_f64() * 1000.0;
+
+            // The first one opens every process, and the next ones ask each
+            // window to leave, three times.
+            let start = Instant::now();
+            watch.look();
+            let first = ms(start.elapsed());
+            for _ in 0..10 {
+                watch.look();
+                attend(Duration::from_millis(20), || false);
+            }
+
+            let (start, before) = (Instant::now(), cycles());
+            for _ in 0..LOOKS {
+                watch.look();
+            }
+            let mean = ms(start.elapsed()) / LOOKS as f64;
+            let used = (cycles() - before) as f64 / LOOKS as f64;
+            let processor = used / cycles_in_a_millisecond();
+
+            note(&format!(
+                "a look at {WINDOWS} windows of others: {mean:.3} ms on average, {processor:.3} of \
+                 them of processor; the first one, {first:.3} ms"
+            ));
+            let scene = watch.scene.as_ref().expect("there is a panel to guard");
+            let seen = on_panel(scene, &mut watch.apps);
+            for program in &programs {
+                let there = seen.iter().any(|window| window.hwnd == program.window);
+                assert!(there, "one was not looked at: {seen:?}");
+            }
+            assert!(mean < 1.0, "a look takes {mean:.3} ms on average");
+        }
+
+        /// A test build writes down each notice and each move, to see how long
+        /// Windows takes to put its windows back. Nothing else is said.
+        #[test]
+        fn the_guard_notes_what_it_hears_and_what_it_moves() {
+            let (say, said) = mpsc::channel();
+            let guarded = Guarded::noting(
+                Box::new(two_displays),
+                Some(Box::new(move |text: &str| {
+                    let _ = say.send(text.to_string());
+                })),
+            );
+            let (_charmap, window) = Charmap::open();
+            put(window, ARRIVED);
+            let said_in = |time: Duration| {
+                attend(time, || false);
+                let lines: Vec<String> = said.try_iter().collect();
+                note(&format!("noted: {lines:?}"));
+                lines
+            };
+            // It may have opened on the panel.
+            said_in(Duration::from_secs(3));
+            let nothing: [String; 0] = [];
+            assert_eq!(said_in(Duration::from_secs(1)), nothing, "nothing happens");
+
+            put(window, ON_PANEL);
+            assert!(attend(Duration::from_secs(2), || rect_of(window) == ARRIVED));
+            let moved = said_in(Duration::from_millis(300));
+            assert_ne!(moved, nothing, "it was moved");
+
+            guarded.pause.changed(Instant::now());
+            let told = said_in(Duration::from_secs(1));
+            assert_ne!(told, nothing, "the displays changed");
         }
     }
 }
@@ -2464,6 +3192,135 @@ mod tests {
 
         assert_eq!(looks.look(&[ONE], at(start, 1)), []);
         assert_eq!(looks.look(&[ONE], at(start, 2)), [ONE]);
+    }
+
+    /// Just before a limit.
+    const A_MOMENT: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn nothing_moves_until_the_displays_are_quiet() {
+        assert!(QUIET >= Duration::from_secs(2), "{QUIET:?}");
+        let start = Instant::now();
+        let pause = Pause::default();
+        assert!(pause.clear(start), "nothing has happened yet");
+
+        pause.changed(start);
+        let second = start + Duration::from_millis(1500);
+        assert!(!pause.clear(second));
+        pause.changed(second);
+
+        // It counts from the last one, and not from the first.
+        assert!(!pause.clear(start + QUIET), "since the first");
+        assert!(!pause.clear(second + QUIET - A_MOMENT));
+        assert!(pause.clear(second + QUIET));
+        assert!(pause.clear(second + QUIET * 10), "and from then on");
+
+        // Asked with a moment of just before the notice.
+        let third = second + QUIET * 20;
+        pause.changed(third);
+        assert!(!pause.clear(third - A_MOMENT));
+        assert!(!pause.clear(third + QUIET - A_MOMENT));
+        assert!(pause.clear(third + QUIET));
+    }
+
+    #[test]
+    fn nothing_moves_while_nobody_can_see() {
+        type Tell = fn(&Pause, bool, Instant);
+        let (off, locked): (Tell, Tell) = (Pause::displays_off, Pause::locked);
+        let hour = Duration::from_secs(3600);
+        let start = Instant::now();
+        for (what, tell) in [("off", off), ("locked", locked)] {
+            let pause = Pause::default();
+            tell(&pause, true, start);
+            for after in [Duration::ZERO, QUIET, hour] {
+                assert!(!pause.clear(start + after), "{what}, {after:?}");
+            }
+            // The displays change meanwhile: that wait is over long before.
+            pause.changed(start + QUIET);
+            assert!(!pause.clear(start + hour), "{what}, and changed");
+
+            let back = start + hour;
+            tell(&pause, false, back);
+            assert!(!pause.clear(back), "{what}, and back");
+            assert!(!pause.clear(back + QUIET - A_MOMENT), "{what}, and back");
+            assert!(pause.clear(back + QUIET), "{what}, and back");
+        }
+
+        // Both, and either is the first to end: the last one counts.
+        for (first, last) in [(off, locked), (locked, off)] {
+            let pause = Pause::default();
+            first(&pause, true, start);
+            last(&pause, true, start);
+            first(&pause, false, start + hour);
+            assert!(!pause.clear(start + hour * 2), "one is left");
+            last(&pause, false, start + hour * 2);
+            assert!(!pause.clear(start + hour * 2 + QUIET - A_MOMENT));
+            assert!(pause.clear(start + hour * 2 + QUIET));
+        }
+    }
+
+    /// Windows says that the displays are on as Plinth starts, and as often as
+    /// it likes: nobody waits for what was on already.
+    #[test]
+    fn displays_that_were_on_already_are_not_waited_for() {
+        let start = Instant::now();
+        let pause = Pause::default();
+        pause.displays_off(false, start);
+        pause.locked(false, start);
+        assert!(pause.clear(start));
+
+        // Nor does it make a wait there is any longer, or shorter.
+        pause.changed(start);
+        let later = start + QUIET - A_MOMENT;
+        pause.displays_off(false, later);
+        pause.locked(false, later);
+        assert!(!pause.clear(later));
+        assert!(pause.clear(start + QUIET));
+
+        // Told twice that they are off, once is enough to be back.
+        pause.displays_off(true, start + QUIET);
+        pause.displays_off(true, start + QUIET * 2);
+        pause.displays_off(false, start + QUIET * 3);
+        assert!(!pause.clear(start + QUIET * 4 - A_MOMENT));
+        assert!(pause.clear(start + QUIET * 4));
+    }
+
+    /// A line for each thing that is heard, as it is heard: nothing for what
+    /// was known already.
+    #[test]
+    fn what_is_heard_is_noted_once() {
+        let (say, said) = std::sync::mpsc::channel();
+        let pause = Pause::default();
+        let now = Instant::now();
+        pause.changed(now);
+        pause.note_in(Some(Box::new(move |text: &str| {
+            let _ = say.send(text.to_string());
+        })));
+        let lines = || said.try_iter().collect::<Vec<_>>();
+        assert!(lines().is_empty(), "nobody noted yet");
+
+        pause.displays_off(false, now);
+        pause.locked(false, now);
+        assert!(lines().is_empty(), "it was so already");
+
+        pause.displays_off(true, now);
+        pause.displays_off(true, now);
+        pause.locked(true, now);
+        pause.changed(now);
+        pause.changed(now);
+        pause.displays_off(false, now);
+        pause.locked(false, now);
+        assert_eq!(
+            lines(),
+            [
+                "the displays are off",
+                "the session is locked",
+                "the displays changed",
+                "the displays changed",
+                "the displays are on",
+                "the session is unlocked",
+            ]
+        );
     }
 
     /// The window of a common program: a Notepad.

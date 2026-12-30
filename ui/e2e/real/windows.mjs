@@ -195,6 +195,13 @@ export const put = async (hwnd, { x, y, width, height }, ms) =>
   JSON.parse(await windows("put", hwnd, x, y, width, height, ms));
 
 /**
+ * Gives the main display the size `size`, one it has, and does what `put` does right after. Gives what `put` gives, and the
+ * moment it was about to change, `changing`, as `Date.now()` does.
+ */
+export const putResized = async (hwnd, { x, y, width, height }, ms, size) =>
+  JSON.parse(await windows("put-resized", hwnd, x, y, width, height, ms, "-Text", `${size.width}x${size.height}`));
+
+/**
  * Drags the window `hwnd` by its title until its corner is at `x`,`y`, holds it there with the button down for `hold`,
  * drops it and looks at it for `ms` more. Gives where it was `held`, whether it `strayed` before it was dropped, where it is
  * `now`, and how long `after` the drop somebody moved it, or null.

@@ -5,10 +5,15 @@
 //!
 //! Taking note of a notice and acting on it are apart, and neither takes the
 //! panel's lock, which a press may hold for the waits of its steps.
+//!
+//! The first two are told to the window guard too, which moves no window while
+//! nobody can see it ([`pause_for`]).
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use plinth_application::{ScreenNotice, ScreenWatcher};
+use plinth_infra::window_guard::Pause;
 use tauri::{AppHandle, Manager, Runtime};
 
 /// The screen watcher of the running platform. Only Windows has a real one;
@@ -126,9 +131,20 @@ pub(crate) struct PanelVisibility {
     turn: Mutex<()>,
 }
 
+/// Tells `pause` that `why` holds, or no longer does, if it is of the displays:
+/// with the panel minimized the windows on them are seen.
+pub fn pause_for(pause: &Pause, why: Unseen, on: bool, now: Instant) {
+    match why {
+        Unseen::DisplaysOff => pause.displays_off(on, now),
+        Unseen::Locked => pause.locked(on, now),
+        Unseen::Minimized => {}
+    }
+}
+
 /// Takes note that `why` holds, or no longer does, and shows or hides what
 /// the panel draws on a thread of its own, so whoever tells never waits.
 pub(crate) fn on_change<R: Runtime>(app: &AppHandle<R>, why: Unseen, on: bool) {
+    pause_for(&app.state::<Arc<Pause>>(), why, on, Instant::now());
     app.state::<PanelVisibility>()
         .state
         .lock()
@@ -177,6 +193,32 @@ mod tests {
             Ok(())
         });
         applied.into_inner()
+    }
+
+    #[test]
+    fn the_windows_wait_with_the_displays_off_or_the_session_locked() {
+        use plinth_infra::window_guard::QUIET;
+        let now = Instant::now();
+        for (why, waits) in [
+            (Unseen::DisplaysOff, true),
+            (Unseen::Locked, true),
+            (Unseen::Minimized, false),
+        ] {
+            let pause = Pause::default();
+            pause_for(&pause, why, true, now);
+            // Longer than any wait: it is for as long as it holds.
+            assert_eq!(pause.clear(now + QUIET * 10), !waits, "{why:?}");
+
+            pause_for(&pause, why, false, now);
+            assert_eq!(pause.clear(now), !waits, "{why:?}: no longer");
+            assert!(pause.clear(now + QUIET), "{why:?}: no longer");
+        }
+
+        // Each has its own say: the end of one is not that of the other.
+        let pause = Pause::default();
+        pause_for(&pause, Unseen::DisplaysOff, true, now);
+        pause_for(&pause, Unseen::Locked, false, now);
+        assert!(!pause.clear(now + QUIET * 10));
     }
 
     #[test]

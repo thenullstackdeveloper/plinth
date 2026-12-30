@@ -14,6 +14,7 @@ import {
   isAbove,
   isMinimized,
   kill,
+  LOCKED,
   minimize,
   openCharmap,
   openFolder,
@@ -21,11 +22,17 @@ import {
   openProperties,
   pin,
   put,
+  putResized,
   resolution,
   restore,
+  screensOff,
+  screensOn,
+  setResolution,
   settingsWindow,
   taskbar,
+  tellSession,
   toFront,
+  UNLOCKED,
   watchFront,
   windowSize,
 } from "./windows.mjs";
@@ -36,6 +43,11 @@ const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
 const LEAVES_MS = 1_000;
 /** How long to look at one that has to stay: by then it would have left several times over. */
 const STAYS_MS = 3_000;
+
+/** How long nothing is moved after the displays change, or can be seen again. */
+const QUIET_MS = 2_000;
+/** Another size of the main display, which a computer of GitHub has. */
+const OTHER = { width: 1280, height: 720 };
 
 /** The height of the display of the panel, of those made up: the main one has the rest. */
 const PANEL_HEIGHT = 300;
@@ -384,3 +396,63 @@ test("a window without a title that covers the panel stays, and a smaller one le
   // It stayed for what it covers, and not for what it is.
   await expectLeaves(charmap, SPOT, below(SPOT, PANEL_HEIGHT));
 });
+
+test("after the displays change a window stays on the panel for a while, and then leaves", async ({ desk }) => {
+  const { above } = await madeUp();
+  const before = await resolution();
+  expect(before, "the display has to change").not.toEqual(OTHER);
+  const charmap = await desk.charmap();
+  await desk.plinth({ displays: above, prefs: { keep_windows_off: true } });
+  // The guard is there, and waits for nothing.
+  await expectLeaves(charmap, SPOT, below(SPOT, PANEL_HEIGHT));
+
+  try {
+    const seen = await putResized(charmap, SPOT, 10_000, OTHER);
+    expect(seen.put, "it was put on the panel").toEqual(SPOT);
+    expect(seen.after, "it was moved").not.toBeNull();
+    // The change itself takes a while: by the first alone, one that does not wait could pass.
+    expect(seen.at - seen.changing).toBeGreaterThanOrEqual(QUIET_MS);
+    expect(seen.after, "it waits").toBeGreaterThan(LEAVES_MS);
+    expect(seen.now).toEqual(below(SPOT, PANEL_HEIGHT));
+  } finally {
+    await setResolution(before.width, before.height);
+  }
+});
+
+for (const [what, hide, show] of [
+  ["the displays off", screensOff, screensOn],
+  ["the session locked", (pid) => tellSession(pid, LOCKED), (pid) => tellSession(pid, UNLOCKED)],
+]) {
+  test(`with ${what} a window stays on the panel, and leaves a while after`, async ({ desk }) => {
+    const { above } = await madeUp();
+    const charmap = await desk.charmap();
+    const { child } = await desk.plinth({ displays: above, prefs: { keep_windows_off: true } });
+    await expectLeaves(charmap, SPOT, below(SPOT, PANEL_HEIGHT));
+
+    try {
+      await hide(child.pid);
+      // Windows tells it a moment later.
+      await pause(1_000);
+      // Longer than it waits once they can be seen: it is not that wait what keeps it.
+      const hidden = await put(charmap, SPOT, QUIET_MS + STAYS_MS);
+      expect(hidden.put, "it was put on the panel").toEqual(SPOT);
+      expect(hidden.after, "nobody moves it").toBeNull();
+
+      // Looked at from before, and known to be by its new place.
+      const beside = { ...SPOT, x: SPOT.x + 40 };
+      const looking = put(charmap, beside, 25_000);
+      await expect.poll(async () => (await windowSize(charmap)).x, { timeout: 15_000 }).toBe(beside.x);
+      const showing = Date.now();
+      await show(child.pid);
+      const shown = Date.now();
+      const { at, now } = await looking;
+      expect(at, "it was moved").not.toBeNull();
+      expect(at - showing).toBeGreaterThanOrEqual(QUIET_MS);
+      // PowerShell takes a while to start: by that alone, one that does not wait could pass.
+      expect(at - shown, "it waits").toBeGreaterThan(LEAVES_MS);
+      expect(now).toEqual(below(beside, PANEL_HEIGHT));
+    } finally {
+      await show(child.pid);
+    }
+  });
+}

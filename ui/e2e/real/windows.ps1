@@ -544,6 +544,15 @@ public static class Desk {
     return "{\"put\":" + put + ",\"now\":" + now + "," + when + "}";
   }
 
+  // The main display takes another size, and then what Put does, from the same process. Says too when it was
+  // about to change, in `changing`: Windows tells the programs from then on, and before it has done.
+  public static string PutResized(long window, int x, int y, int width, int height, int ms, string size) {
+    int[] to = Array.ConvertAll(size.Split('x'), int.Parse);
+    long changing = Now();
+    SetResolution(to[0], to[1]);
+    return "{\"changing\":" + changing + "," + Put(window, x, y, width, height, ms).Substring(1);
+  }
+
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point at);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
   [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfoW(uint what, uint value, IntPtr extra, uint how);
@@ -735,6 +744,7 @@ switch ($What) {
   'window-size' { [Desk]::WindowSize($A) }
   'resize' { [Desk]::Resize($A, $B, $C) }
   'put' { [Desk]::Put($A, $B, $C, $D, $E, $F) }
+  'put-resized' { [Desk]::PutResized($A, $B, $C, $D, $E, $F, $Text) }
   'drag' { [Desk]::Drag($A, $B, $C, $D, $E) }
   'bare' { [Desk]::Bare($A) }
   'pin' { [Desk]::Pin($A) }

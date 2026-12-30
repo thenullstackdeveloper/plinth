@@ -6,12 +6,13 @@
 
 use std::sync::atomic::{AtomicBool, AtomicIsize};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use plinth_application::{
     AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher, GameKeybindProvider,
     InputSender, WindowPlacement,
 };
-use plinth_infra::window_guard::Display;
+use plinth_infra::window_guard::{Display, Note, Pause};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
 use crate::applications::{follow_of, tell_question};
@@ -128,20 +129,25 @@ pub struct WindowGuardHandle {
 /// handle `panel_hwnd` gets once the window exists, while `switch` is on;
 /// elsewhere it does nothing. With `made_up` displays, which only a test build
 /// has, it takes them for those of the computer, and the panel for full screen
-/// on the first.
+/// on the first. It moves nothing while `pause` says so, and `note`, which only
+/// a test build has too, takes what it hears and does.
 #[cfg(target_os = "windows")]
 pub fn platform_window_guard(
     panel_hwnd: Arc<AtomicIsize>,
     switch: Arc<AtomicBool>,
     made_up: Option<Vec<Display>>,
+    pause: Arc<Pause>,
+    note: Note,
 ) -> WindowGuardHandle {
     use plinth_infra::window_guard::{displays, WindowsWindowGuard};
     let guard = match made_up {
-        None => WindowsWindowGuard::start(panel_hwnd, switch, Box::new(displays)),
+        None => WindowsWindowGuard::start(panel_hwnd, switch, Box::new(displays), pause, note),
         Some(made_up) => WindowsWindowGuard::start_over_the_first(
             panel_hwnd,
             switch,
             Box::new(move || made_up.clone()),
+            pause,
+            note,
         ),
     };
     WindowGuardHandle { _guard: guard }
@@ -152,6 +158,8 @@ pub fn platform_window_guard(
     _panel_hwnd: Arc<AtomicIsize>,
     _switch: Arc<AtomicBool>,
     _made_up: Option<Vec<Display>>,
+    _pause: Arc<Pause>,
+    _note: Note,
 ) -> WindowGuardHandle {
     WindowGuardHandle {}
 }
@@ -450,11 +458,21 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
 /// does not start, Plinth goes on without following the displays.
 pub(crate) fn watch_displays<R: Runtime>(app: &AppHandle<R>) {
     let handle = app.clone();
-    let on_change = Box::new(move || {
+    let pause = Arc::clone(&app.state::<Arc<Pause>>());
+    watch_with(&platform_display_watcher(), pause, move || {
         let app = handle.clone();
         std::thread::spawn(move || on_displays_changed(&app));
     });
-    if let Err(e) = platform_display_watcher().watch(on_change) {
+}
+
+/// Starts `watcher`. Each change is told to `pause` first, at once: `follow`
+/// takes its time, and no window may be moved meanwhile.
+fn watch_with(watcher: &dyn DisplayWatcher, pause: Arc<Pause>, follow: impl Fn() + Send + 'static) {
+    let on_change = Box::new(move || {
+        pause.changed(Instant::now());
+        follow();
+    });
+    if let Err(e) = watcher.watch(on_change) {
         eprintln!("plinth: the panel will not follow the displays: {e}");
     }
 }
@@ -483,6 +501,25 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn a_change_of_displays_pauses_the_windows_before_the_panel_follows() {
+        let watcher = plinth_application::testing::FakeDisplayWatcher::default();
+        let pause = Arc::new(Pause::default());
+        let (said, followed) = std::sync::mpsc::channel();
+        watch_with(&watcher, Arc::clone(&pause), {
+            let pause = Arc::clone(&pause);
+            move || {
+                let _ = said.send(pause.clear(Instant::now()));
+            }
+        });
+        assert!(pause.clear(Instant::now()), "nothing has changed yet");
+
+        watcher.fire();
+
+        assert_eq!(followed.try_iter().collect::<Vec<_>>(), [false]);
+        assert!(!pause.clear(Instant::now()));
     }
 
     #[test]
