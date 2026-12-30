@@ -179,7 +179,7 @@ impl StartupError {
             Self::Template(refusal) => {
                 let reason = refusal.reason(language);
                 TemplateErrorPayload {
-                    name: refusal.name.clone(),
+                    name: refusal.shown(language).to_string(),
                     message: reason.message,
                     original: reason.original,
                 }
@@ -2273,6 +2273,7 @@ folders:
         // The template first, though its name goes after in the alphabet.
         let template = StartupError::from(TemplateRefusal {
             name: "zeta".into(),
+            title: None,
             why: crate::templates::Refusal::DidNotLoad(plinth_application::TemplateError::Number {
                 field: "row".into(),
             }),
@@ -2314,6 +2315,7 @@ folders:
         let mut panel = panel_with(LAUNCH_TEMPLATE);
         let gone = StartupError::from(TemplateRefusal {
             name: "raid".into(),
+            title: None,
             why: crate::templates::Refusal::Gone,
         });
         assert_eq!(
@@ -2344,6 +2346,7 @@ folders:
     fn the_card_of_a_template_has_its_reason_and_the_original() {
         let error = StartupError::from(TemplateRefusal {
             name: "raid".into(),
+            title: None,
             why: crate::templates::Refusal::DidNotLoad(plinth_application::TemplateError::Number {
                 field: "row".into(),
             }),

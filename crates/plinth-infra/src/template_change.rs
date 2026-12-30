@@ -268,8 +268,28 @@ pub(crate) fn plan(
             let grid = json!({ "rows": rows, "cols": cols });
             set_value(doc, join(&page, &["grid"]), grid)
         }),
+        Change::Title { text, language } => metadata_edits(doc, "name", text, language.as_ref()),
+        Change::Game(game) => metadata_edits(doc, "game", game, None),
     };
     edits.ok_or(EditError::NotWhatWasAsked)
+}
+
+/// The edits that leave `text` in the `field` of the metadata, in its entry for
+/// `language` if there is one.
+fn metadata_edits(
+    doc: &Value,
+    field: &str,
+    text: &str,
+    language: Option<&LanguageTag>,
+) -> Option<Vec<Edit>> {
+    doc.get("metadata")?.as_object()?;
+    let field = join(&[], &["metadata", field]);
+    let path = match language {
+        Some(language) => join(&field, &[language.as_str()]),
+        None => field,
+    };
+    let is_there = language.is_none() || at(doc, &path).is_some();
+    is_there.then(|| set_value(doc, path, json!(text)))
 }
 
 /// The edits that leave `new` at `path`: only the fields that change, when

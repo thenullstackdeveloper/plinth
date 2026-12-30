@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use plinth_domain::{
     limits, ImagePath, ImagePolicy, ImageProblem, ImageUse, InvalidCode, KeyMacro, LauncherName,
-    Sequence, Step,
+    Sequence, Step, TemplateTitle,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -550,6 +550,10 @@ pub fn translate(
         .collect();
     notes.append(&mut images.notes);
 
+    let title = TemplateTitle::numbered(&profile.name, None).map_or_else(
+        || STREAM_DECK.to_string(),
+        |title| title.as_str().to_string(),
+    );
     let (rows, cols) = profile_grid(profile);
     let template = TemplateYaml {
         schema_version: "1".into(),
@@ -599,6 +603,7 @@ pub fn translate(
     });
     Ok(Translation {
         folder_name: folder_name(&profile.name),
+        title,
         yaml: to_yaml(&template),
         images: images.files,
         report_json: report_json(name, &profile.version, &notes),

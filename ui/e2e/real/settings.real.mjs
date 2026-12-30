@@ -228,6 +228,9 @@ const listed = (settings, name) =>
  */
 const BUTTON = { panel: /^Chord$/, desktop: /^(Browser|Navegador)$/ };
 
+/** Plinth's own by its title, which is in the language of Windows. */
+const DESKTOP = /^(Desktop|Escritorio)$/;
+
 /** Until the panel and the small one of the settings show the template `name`, and the picker says `label`. */
 async function expectTemplate({ page, settingsPage: settings }, name, label) {
   const other = name === "panel" ? "desktop" : "panel";
@@ -238,22 +241,23 @@ async function expectTemplate({ page, settingsPage: settings }, name, label) {
     await expect(panel.getByText(BUTTON[name]), where).toBeVisible(DONE);
     await expect(panel.getByText(BUTTON[other]), where).toHaveCount(0);
   }
-  await expect.poll(() => shownTemplate(settings), DONE).toBe(label);
+  const said = expect.poll(() => shownTemplate(settings), DONE);
+  await (typeof label === "string" ? said.toBe(label) : said.toMatch(label));
 }
 
 test("another template goes to the panel, and is still there when Plinth starts again", async ({ plinth }) => {
   const { settingsPage: settings } = plinth;
   await expectTemplate(plinth, "panel", "panel/");
   expect(await listed(settings, "My templates")).toEqual(["panel/"]);
-  expect(await listed(settings, "Built-in")).toContain("desktop/");
+  expect(await listed(settings, "Built-in")).toContainEqual(expect.stringMatching(DESKTOP));
 
-  await picker(settings).selectOption({ label: "desktop/" });
-  await expectTemplate(plinth, "desktop", "desktop/");
+  await picker(settings).selectOption("builtin:desktop/");
+  await expectTemplate(plinth, "desktop", DESKTOP);
   await expect(settings.getByRole("alert")).toHaveCount(0);
   await shot(settings, "settings-template");
 
   const again = await plinth.restart();
-  await expectTemplate(again, "desktop", "desktop/");
+  await expectTemplate(again, "desktop", DESKTOP);
 
   // And the user's own comes back when it is chosen.
   await picker(again.settingsPage).selectOption({ label: "panel/" });
@@ -286,9 +290,9 @@ test("the tray and the settings say the same of the templates", async ({ plinth 
   expect(await checkedInTray(plinth)).toEqual(["panel/"]);
 
   // Picked in the settings, it is the one checked in the tray.
-  await picker(settings).selectOption({ label: "desktop/" });
-  await expectTemplate(plinth, "desktop", "desktop/");
-  await expect.poll(() => checkedInTray(plinth), DONE).toEqual(["desktop/"]);
+  await picker(settings).selectOption("builtin:desktop/");
+  await expectTemplate(plinth, "desktop", DESKTOP);
+  await expect.poll(() => checkedInTray(plinth), DONE).toEqual([expect.stringMatching(DESKTOP)]);
 
   // And picked in the tray, the one of the settings.
   plinth.pickInTray("template:panel/");

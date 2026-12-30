@@ -17,9 +17,6 @@ import { subscription } from "../subscription";
 import { type Texts, useTexts } from "../texts";
 import { WithNames } from "./WithNames";
 
-/** The name of the template compiled into Plinth, which has no file. */
-const EMBEDDED = "desktop";
-
 /** Whether the display the user chose is missing now. Without an answer, it is not. */
 async function displayIsMissing(): Promise<boolean> {
   try {
@@ -158,7 +155,7 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
           {/* A select whose value is not in it would show another one as chosen. */}
           {!listed && (
             <option value="" disabled>
-              {active?.label ?? EMBEDDED}
+              {active?.label ?? list.embedded}
             </option>
           )}
           <TemplateGroups builtin={builtin} user={user} />

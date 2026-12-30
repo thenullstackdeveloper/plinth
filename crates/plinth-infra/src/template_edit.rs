@@ -65,6 +65,15 @@ pub fn edited(
     Ok(text)
 }
 
+/// The template `yaml` with `title` as its title, for every language.
+pub fn retitled(yaml: &str, title: &str) -> Result<String, EditError> {
+    let title = Change::Title {
+        text: title.to_string(),
+        language: None,
+    };
+    edited(&Revision::new(yaml), &[title], &EditLanguages::default())
+}
+
 /// Whether every comment that fills a line of `before` is in `after`: what they
 /// say is no part of the value, so nothing else would tell that one is lost.
 fn keeps_the_comments(before: &str, after: &str) -> bool {

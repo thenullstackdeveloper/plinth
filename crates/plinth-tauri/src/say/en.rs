@@ -1,14 +1,14 @@
 //! English.
 
 use plinth_application::{EditError, TemplateError};
-use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
+use plinth_domain::{FitArea, InvalidCode, TemplateInvalid, TitleProblem};
 use plinth_infra::launchers::LAUNCHERS_FILE;
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
 
-use super::{Catalogue, Failure, Label};
+use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct English;
 
@@ -66,7 +66,9 @@ impl Catalogue for English {
                 "{error}. No launcher is shown until it is mended and you pick Reload templates \
                  in the tray."
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::English), &refusal.why)
+            }
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -114,7 +116,7 @@ fn not_written(why: &NotWritten) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` is no longer in its folder"),
         Refusal::Locked => "The panel is locked: unlock it to change its template".into(),
@@ -143,16 +145,25 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "has a line break",
+        TitleProblem::Empty => "is empty",
+        TitleProblem::TooLong => "is longer than 40 characters",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` comes with Plinth, so it does not change: duplicate it and change the copy.")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("The title {}.", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("Another of your templates is already called `{title}`.")
+        }
         LibraryError::Read(error) => format!("`{name}` could not be copied: {}", error),
     }
 }

@@ -862,6 +862,11 @@ fn not_in_every_language(folders: &[&str]) -> Vec<String> {
             each_key(&template, "", &mut |at, key, value| {
                 if ["label", "sublabel", "name"].contains(&key) {
                     texts += 1;
+                    // The title of a template can be a name of its own, as that of a
+                    // game is, and then it is written once.
+                    if (at, key) == ("metadata", "name") && value.is_string() {
+                        return;
+                    }
                     if let Some(fault) = lacks(value) {
                         faults.push(format!("{folder}/{name} {}: {fault}", join(at, key)));
                     }

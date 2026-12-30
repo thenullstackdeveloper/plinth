@@ -9,5 +9,11 @@ export const library: Texts["library"] = {
   editOne: (name) => `Bearbeiten: ${name}`,
   duplicate: "Duplizieren",
   duplicateOne: (name) => `Duplizieren: ${name}`,
+  rename: "Titel ändern",
+  renameOne: (name) => `Titel ändern: ${name}`,
+  titleField: "Titel",
+  gameField: "Spiel oder Programm (optional)",
+  done: "Fertig",
+  titleTooLong: "Ein Titel hat höchstens 40 Zeichen.",
   copiedSaved: (name) => `Die Kopie enthält den gespeicherten Stand von \`${name}\`, ohne deine Änderungen.`,
 };

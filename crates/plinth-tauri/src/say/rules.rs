@@ -8,13 +8,14 @@ use plinth_application::{TemplateError, ThemeProblem};
 use plinth_domain::{
     AliasProblem, AppAction, ByLanguage, ComponentId, DeckId, FitArea, FolderId, Gesture,
     IdProblem, ImageKind, ImageMeasure, ImageUse, InvalidCode, Location, NameProblem, NamedPart,
-    OpaqueReason, PageId, PathProblem, TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    OpaqueReason, PageId, PathProblem, TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage,
+    ViewKey,
 };
 use plinth_infra::template_dir::TemplateDir;
 
 use super::{ten, ReasonDto, UiLanguage};
 use crate::panel::PANEL_SIZE;
-use crate::templates::{check_template, Refusal, TemplateRefusal};
+use crate::templates::{check_template, no_folders, Refusal, TemplateRefusal};
 
 /// A type of which every variant has to be said in each language.
 pub(super) trait Named {
@@ -53,6 +54,7 @@ named! {
         InvalidFolderId,
         DuplicateFolderId,
         InvalidName,
+        InvalidTitle,
         EmptyKeySequence,
         MacroTooLong,
         InvalidChord,
@@ -119,6 +121,7 @@ named! {
     }
     IdProblem { Empty, TooLong, BadStart, BadCharacter, Root, NoDeck }
     NameProblem { LineBreak, Empty, TooLong }
+    TitleProblem { LineBreak, Empty, TooLong }
     AliasProblem { Unknown, OfAlias, OtherKind }
     PathProblem { Parent, TooManyParts, BadPart, Extension, Reserved }
     UnsupportedImage {
@@ -152,6 +155,8 @@ fn names_of(code: &InvalidCode) -> Vec<&'static str> {
     if let InvalidPageId { reason, .. } | InvalidFolderId { reason, .. } = code {
         names.push(reason.name());
     } else if let InvalidName { reason } = code {
+        names.push(reason.name());
+    } else if let InvalidTitle { reason } = code {
         names.push(reason.name());
     } else if let InvalidAlias { reason, .. } = code {
         names.push(reason.name());
@@ -361,6 +366,23 @@ fn ids_and_pages() -> Vec<Row> {
              `zh-Hans`",
             "la carpeta `raid` tiene el idioma `Es`; un idioma se escribe como `es`, `es-ES` o \
              `zh-Hans`",
+        ),
+        (
+            alone(InvalidTitle {
+                reason: TitleProblem::TooLong,
+            }),
+            "the template has an invalid title: it is longer than 40 characters",
+            "el título de la plantilla no es válido: tiene más de 40 caracteres",
+        ),
+        (
+            alone(InLanguage {
+                language: "ja".into(),
+                code: Box::new(InvalidTitle {
+                    reason: TitleProblem::Empty,
+                }),
+            }),
+            "the template has an invalid title: it is empty (language `ja`)",
+            "el título de la plantilla no es válido: está vacío (idioma `ja`)",
         ),
     ]
 }
@@ -630,6 +652,7 @@ fn every_rule_is_said_in_each_language() {
     let mut wrong = Vec::new();
     for (invalid, english, spanish) in table() {
         let refusal = TemplateRefusal::of(
+            &no_folders(),
             Some("raid.yaml"),
             Refusal::DidNotLoad(TemplateError::from(invalid.clone())),
         );
@@ -666,6 +689,7 @@ fn every_rule_has_a_case() {
         InvalidCode::ALL,
         IdProblem::ALL,
         NameProblem::ALL,
+        TitleProblem::ALL,
         AliasProblem::ALL,
         PathProblem::ALL,
         UnsupportedImage::ALL,

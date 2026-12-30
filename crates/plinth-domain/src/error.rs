@@ -8,6 +8,7 @@ use crate::action::{ActionId, AppAction};
 use crate::gesture::Gesture;
 use crate::image::{ImageKind, ImageMeasure, ImageUse, PathProblem, UnsupportedImage};
 use crate::template::ComponentId;
+use crate::template::TitleProblem;
 use crate::theme::{AliasProblem, OpaqueReason, TokenKind};
 use crate::view::{FolderId, IdProblem, NameProblem, PageId, ViewKey};
 
@@ -148,6 +149,11 @@ pub enum InvalidCode {
     /// `DisplayName::new`. Which one is in `at`.
     #[error("has an invalid name: {reason}")]
     InvalidName { reason: NameProblem },
+
+    /// A title a template may not use, of its own or in another language: see
+    /// `TemplateTitle::new`.
+    #[error("the template has an invalid title: {reason}")]
+    InvalidTitle { reason: TitleProblem },
 
     /// An empty key sequence makes no sense.
     #[error("empty key sequence")]

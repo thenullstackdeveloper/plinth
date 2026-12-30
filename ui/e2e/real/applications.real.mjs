@@ -841,6 +841,41 @@ test("the last template picked is the one asked about, and leaving the applicati
   expect(chosen(plinth)).toBe("mine/");
 });
 
+test("a_new_title_is_told_to_the_panel_the_tray_and_the_list", async ({ desk }) => {
+  const plinth = await desk.plinth({ "notepad.exe": "notes/" }, { settings: true });
+  const { page, settingsPage: settings } = plinth;
+  const file = join(plinth.dir, "templates", "mine", "template.yaml");
+  const before = readFileSync(file, "utf8");
+  await desk.notepad();
+  await expectShown(plinth, "notes");
+  // The panel says what a template is called when it asks about it.
+  plinth.pickInTray("template:mine/");
+  await expect(question(page, "mine/")).toBeVisible(CHANGED);
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  const mine = library.getByRole("list", { name: "My templates", exact: true }).getByRole("listitem");
+  await library.getByRole("button", { name: "Rename mine/", exact: true }).click();
+  await library.getByRole("textbox", { name: "Title", exact: true }).fill("Mist 霧");
+  await library.getByRole("button", { name: "Done", exact: true }).click();
+
+  await expect(mine.filter({ hasText: "Mist 霧" })).toHaveCount(1, CHANGED);
+  await expect(mine.filter({ hasText: "mine/" })).toHaveCount(0);
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(question(page, "Mist 霧")).toBeVisible(CHANGED);
+  const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
+  await expect.poll(inTray, CHANGED).toContain("Mist 霧");
+  expect(await inTray()).not.toContain("mine/");
+  await shot(settings, "applications-new-title");
+
+  // The same template, in the same folder, and nothing else of its file.
+  expect(chosen(plinth)).toBe("mine/");
+  expect(readFileSync(file, "utf8")).toBe(before.replace('author: "plinth" }', 'author: "plinth", name: "Mist 霧" }'));
+});
+
 test("another display chosen while the panel asks takes the question away with the template that does not fit there", async ({
   desk,
 }) => {

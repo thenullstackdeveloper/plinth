@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_tauri_lib::panel::PANEL_SIZE;
 use plinth_tauri_lib::say::{ReasonDto, UiLanguage};
-use plinth_tauri_lib::templates::{check_template, Refusal, TemplateRefusal};
+use plinth_tauri_lib::templates::{check_template, Refusal, TemplateFolders, TemplateRefusal};
 
 /// Each invalid template, with its message in English and what its card says in Spanish, where one
 /// that does not fit has other words, for who does not write templates.
@@ -765,6 +765,21 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"el tema no es válido: `color.button.background.rest` no tiene valor; un color va entre comillas, como "#1e1e2e", porque en YAML una # sin comillas empieza un comentario"##,
     ),
     (
+        "title-empty.yaml",
+        r##"the template has an invalid title: it is empty"##,
+        r##"el título de la plantilla no es válido: está vacío"##,
+    ),
+    (
+        "title-line-break.yaml",
+        r##"the template has an invalid title: it holds a line break"##,
+        r##"el título de la plantilla no es válido: tiene un salto de línea"##,
+    ),
+    (
+        "title-too-long.yaml",
+        r##"the template has an invalid title: it is longer than 40 characters"##,
+        r##"el título de la plantilla no es válido: tiene más de 40 caracteres"##,
+    ),
+    (
         "two-running-actions.yaml",
         r##"`run` can have only one of `hold`, `loop` or `repeat`"##,
         r##"`run` solo puede tener uno de estos: `hold`, `loop` o `repeat`"##,
@@ -884,11 +899,16 @@ fn every_message_fixture_gives_its_exact_message() {
 #[test]
 fn every_message_is_said_in_spanish_with_its_original() {
     let dir = corpus();
+    // None of them says its title: the fixtures are of what is wrong with a template.
+    let nowhere = TemplateFolders {
+        builtin: TemplateDir::new(PathBuf::from("no-such-folder")),
+        user: TemplateDir::new(PathBuf::from("no-such-folder")),
+    };
     let mut wrong = Vec::new();
     for (name, english, spanish) in GOLDEN {
         let why = check_template(&dir.read(name).unwrap(), PANEL_SIZE).unwrap_err();
         let fits = !matches!(why, Refusal::DoesNotFit(_));
-        let refusal = TemplateRefusal::of(Some(name), why);
+        let refusal = TemplateRefusal::of(&nowhere, Some(name), why);
         let reason = |message: &str, original: Option<&str>| ReasonDto {
             message: message.into(),
             original: original.map(str::to_string),

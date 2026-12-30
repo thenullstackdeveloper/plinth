@@ -187,12 +187,13 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   Plinth settings, which saves it in a copy there.
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth writes to it
   only what you ask for: a Stream Deck profile you import and put there (see
-  Importing a Stream Deck profile), and a template you change in
-  Plinth settings and save, where only what you changed is another: your
+  Importing a Stream Deck profile), the copy of one you duplicate, the
+  [title](#the-title) or the game you change in Plinth settings, and a template
+  you change there and save, where only what you changed is another: your
   comments, the order and the rest stay as you wrote them. The tray's
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
-`desktop/` is the template Plinth opens when none has been chosen yet, a template for everyday
+**Desktop**, in the folder `desktop/`, is the template Plinth opens when none has been chosen yet, a template for everyday
 use with an icon of [Lucide](https://lucide.dev) on each key, named as `lucide:<name>` (see
 [Icons Plinth brings](#icons-plinth-brings)). It opens on
 one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
@@ -218,10 +219,10 @@ shows.
 
 In either folder, each template is either:
 
-- **a single YAML file**, `x.yaml`. It is listed as `x` and cannot reference images of its
+- **a single YAML file**, `x.yaml`. Without a [title](#the-title) it is listed as `x`. It cannot reference images of its
   own; it can name the icons Plinth brings (see [Icons Plinth brings](#icons-plinth-brings));
-- **a folder with a `template.yaml` file inside**, `x/template.yaml`. It is listed as `x/`, with
-  the slash, and is the only kind that can reference images, which sit in the same folder.
+- **a folder with a `template.yaml` file inside**, `x/template.yaml`. Without a title it is listed
+  as `x/`, with the slash. It is the only kind that can reference images, which sit in the same folder.
 
 So a file `game.yaml` and a folder `game` are two different templates, `game.yaml` and `game/`.
 
@@ -234,13 +235,37 @@ A folder counts as a template only if:
 
 ```text
 %APPDATA%\plinth\templates\
-  my-keys.yaml                 listed as my-keys
-  my-mage\                     listed as my-mage/
+  my-keys.yaml                 without a title, listed as my-keys
+  my-mage\                     without a title, listed as my-mage/
     template.yaml
     images\
       fireball.png
       frost.webp
 ```
+
+### The title
+
+`name`, in `metadata`, is what people call the template: in the tray, in Plinth settings and in what
+Plinth says of it.
+
+```yaml
+metadata:
+  name: { en: "Mist", es: "Niebla" }
+  game: "Enshrouded"
+  version: "1"
+  author: "you"
+```
+
+- It has 1 to 40 characters of any alphabet, on one line. It is one text, the same in every language, or
+  one for each: see [Languages](#languages). One that breaks the rule is refused:
+  `the template has an invalid title: it is longer than 40 characters`.
+- **Without it the template goes by its folder or its file**, `my-mage/` or `my-keys`, as above.
+- It has nothing to do with the name of the folder, which is how Plinth remembers the template: to change
+  the title changes neither the one you chose nor the ones of your applications.
+- **What Plinth copies, imports or saves in a copy never repeats a title**, whatever its capitals and in
+  every language they have one in: it has the first number that is free, `Desktop 2`, and its folder has the same one. A copy has its title in one text,
+  for every language. Two of yours to which you give the same title by hand are told apart by their folder:
+  `Mist (mist-raid/)`.
 
 ## The built-in templates
 
@@ -296,7 +321,7 @@ schema_version: "1.0"
 | field | required | what it is |
 |---|---|---|
 | `schema_version` | yes | the format version, quoted: see above |
-| `metadata` | yes | `game`, `version` and `author`, all text and all required, and `imported_from` on an imported template: see Importing a Stream Deck profile |
+| `metadata` | yes | `game`, `version` and `author`, all text and all required; `name`, optional: see [The title](#the-title); and `imported_from` on an imported template: see Importing a Stream Deck profile |
 | `pages` | yes | the pages, at least one; the panel opens on the first |
 | `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
 | `sidebar` | yes | the column of buttons beside the pages |
@@ -836,7 +861,8 @@ shortcut it sends, or the name of the reading it shows.
 ### Languages
 
 Every text of a template can have its languages beside it: the `label` and the `sublabel` of a
-button and of its [faces](#show), and the `name` of a page or a folder.
+button and of its [faces](#show), the `name` of a page or a folder, and the [title](#the-title) of the
+template. The title is seen in the language of Plinth.
 
 ```yaml
 - id: jump

@@ -7,15 +7,15 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label};
+use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct Korean;
 
@@ -97,7 +97,7 @@ impl Catalogue for Korean {
                  표시돼요.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => template(refusal.shown(UiLanguage::Korean), &refusal.why),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -306,7 +306,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` 템플릿이 이제 폴더에 없어요"),
         Refusal::Locked => "패널이 잠겨 있어요: 템플릿을 바꾸려면 잠금을 해제하세요".into(),
@@ -339,16 +339,27 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "줄바꿈이 있어요",
+        TitleProblem::Empty => "비어 있어요",
+        TitleProblem::TooLong => "40자를 넘어요",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}`: Plinth에 들어 있는 템플릿이라 바꿀 수 없어요. 복제해서 복사본을 바꾸세요.")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => {
+            format!("이 제목은 쓸 수 없어요: {}.", bad_title(*problem))
+        }
+        LibraryError::TitleTaken(title) => {
+            format!("`{title}` 제목을 쓰는 다른 템플릿이 이미 있어요.")
+        }
         LibraryError::Read(error) => format!(
             "`{name}` 템플릿을 복사하지 못했어요: {}",
             template_error(error)
@@ -644,6 +655,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("폴더 id로 `{id}` 값을 쓸 수 없어요: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("id가 `{id}`인 폴더가 둘 이상 있어요"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("템플릿의 제목이 올바르지 않아요: {}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part),

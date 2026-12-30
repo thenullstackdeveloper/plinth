@@ -7,7 +7,7 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
@@ -16,7 +16,7 @@ use super::plural::{plural, Forms};
 use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct BrazilianPortuguese;
 
@@ -94,7 +94,9 @@ impl Catalogue for BrazilianPortuguese {
                  modelos na bandeja do sistema.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::BrazilianPortuguese), &refusal.why)
+            }
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -330,7 +332,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` não está mais na pasta"),
         Refusal::Locked => "O painel está bloqueado: desbloqueie para mudar de modelo".into(),
@@ -359,16 +361,25 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "tem uma quebra de linha",
+        TitleProblem::Empty => "está vazio",
+        TitleProblem::TooLong => "tem mais de 40 caracteres",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` vem com o Plinth e não muda: duplique e mude a cópia.")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("O título {}.", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("Outro dos seus modelos já se chama `{title}`.")
+        }
         LibraryError::Read(error) => format!(
             "Não foi possível copiar `{name}`: {}",
             template_error(error)
@@ -662,6 +673,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("`{id}` não serve como id de pasta: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("há mais de uma pasta com o id `{id}`"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("o título do modelo não é válido: {}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part),

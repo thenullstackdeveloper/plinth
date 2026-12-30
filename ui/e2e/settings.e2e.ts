@@ -1554,8 +1554,8 @@ const comeBack = (page: Page) => page.evaluate(() => void window.dispatchEvent(n
 
 test("the templates are over the settings, in the two groups of the tray", async ({ page }) => {
   await openSettings(page, { templates: { user: [BROKEN, RAID] } });
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
-  expect(await listed(page, "Built-in")).toEqual(["desktop/", "features"]);
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  expect(await listed(page, "Built-in")).toEqual(["Desktop", "Features"]);
   expect(await listed(page, "My templates")).toEqual(["broken (invalid)", "raid"]);
   await expect(picker(page).locator("optgroup")).toHaveCount(2);
   // Its list, which the system draws, is dark as the window.
@@ -1588,12 +1588,12 @@ test("another template chosen is the one of the small panel at once", async ({ p
 
 test("a template picked in the tray is the one shown", async ({ page }) => {
   await openListening(page, { templates: { user: [RAID] } });
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
 
   await emitTemplatePicked(page, "raid.yaml");
   await expect.poll(() => shownTemplate(page)).toBe("raid");
   await emitTemplatePicked(page, "builtin:features.yaml");
-  await expect.poll(() => shownTemplate(page)).toBe("features");
+  await expect.poll(() => shownTemplate(page)).toBe("Features");
   // It only follows: it chooses nothing.
   expect(await picked(page)).toEqual([]);
 });
@@ -1608,7 +1608,7 @@ test("a template that does not load says why at the foot, and nothing changes", 
   const body = (await page.locator(".settings-window__body").boundingBox())!;
   expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 0.5);
   expect(await picked(page)).toEqual([{ key: "broken.yaml" }]);
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
   await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
 
   // The next one is asked for with the reason gone, before it is known how it goes.
@@ -1628,7 +1628,7 @@ test("a new template is listed when the window comes back to the front", async (
   await changeTemplates(page, { user: [RAID] });
   await comeBack(page);
   await expect.poll(() => listed(page, "My templates")).toEqual(["raid"]);
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
 });
 
 test("a new template is listed when they are reloaded in the tray", async ({ page }) => {
@@ -1675,7 +1675,7 @@ test("the chosen template that is not on the panel is told, with what it waits f
   // Under the picker.
   const [over, under] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
   expect(under.y).toBeGreaterThanOrEqual(over.y + over.height);
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
 
   // The display is back, but too low for it now.
   await emitDisplaysChanged(page, [WIDE, ABOVE, { ...TOUCH, height: 160 }]);
@@ -1751,7 +1751,7 @@ for (const full of KEY_SIZE_LINES) {
   });
 }
 
-/** Enshrouded in use, with `raid` on the panel; the user's own is `desktop/`. */
+/** Enshrouded in use, with `raid` on the panel; the user's own is `Desktop`. */
 const IN_ENSHROUDED: FakeOptions = {
   ...RAID.shows,
   templates: { active: RAID_NAMED, app: "Enshrouded", waiting: DEFAULT_TEMPLATES.active, user: [BROKEN, RAID, WORK] },
@@ -1761,7 +1761,7 @@ const IN_ENSHROUDED: FakeOptions = {
   },
 };
 
-const IN_USE = "Enshrouded is in use. desktop/ comes back when you leave it.";
+const IN_USE = "Enshrouded is in use. Desktop comes back when you leave it.";
 const LOCKED = "Panel locked: unlock it to change template";
 
 test("the application in use is told, with the template that comes back", async ({ page }) => {
@@ -1774,7 +1774,7 @@ test("the application in use is told, with the template that comes back", async 
 
   await emitInUse(page, null);
   await expect(waitingLine(page)).toHaveCount(0);
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
 
   // Without an application, one picked is the user's own at once.
   await picker(page).selectOption({ label: "work" });
@@ -1800,8 +1800,8 @@ test("a template chosen with an application in use waits for the answer on the p
   for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
 
   // The last one chosen is the one asked about.
-  await picker(page).selectOption({ label: "features" });
-  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to features?");
+  await picker(page).selectOption({ label: "Features" });
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to Features?");
 
   await emitAnswered(page, false);
   await expect(waitingLine(page)).toHaveText(IN_USE);
@@ -1822,7 +1822,7 @@ test("one picked in the tray is told to wait too, and leaving the application ta
   await expect(waitingLine(page)).toHaveText("Answer on the panel: change to work?");
   await emitInUse(page, null);
   await expect(waitingLine(page)).toHaveCount(0);
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
 });
 
 test("with an application in use, one that does not load is refused and nothing is asked", async ({ page }) => {
@@ -1834,7 +1834,7 @@ test("with an application in use, one that does not load is refused and nothing 
 });
 
 for (const { name, options, own } of [
-  { name: "with no application", options: { templates: { user: [RAID] } }, own: "desktop/" },
+  { name: "with no application", options: { templates: { user: [RAID] } }, own: "Desktop" },
   { name: "with an application in use", options: IN_ENSHROUDED, own: "raid" },
 ] satisfies { name: string; options: FakeOptions; own: string }[]) {
   test(`with the panel locked the templates are greyed and it says why, until it is unlocked: ${name}`, async ({ page }) => {
@@ -1874,7 +1874,7 @@ test("one chosen as the lock goes on is refused at the foot", async ({ page }) =
   await letAnswerGo(page, "set_template", 0);
 
   await expect(page.getByRole("alert")).toHaveText("The panel is locked: unlock it to change its template");
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
   await expect(picker(page)).toBeDisabled();
   await expect(waitingLine(page)).toHaveText(LOCKED);
   await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
@@ -1993,7 +1993,7 @@ test("of two lists that cross, the last one asked for is shown", async ({ page }
   await emitTemplatePicked(page, "work.yaml");
   await expect.poll(() => heldAnswers(page, "list_templates")).toBeGreaterThan(older);
   const all = await heldAnswers(page, "list_templates");
-  expect(await shownTemplate(page)).toBe("desktop/");
+  expect(await shownTemplate(page)).toBe("Desktop");
 
   for (let index = older; index < all; index += 1) await letAnswerGo(page, "list_templates", index);
   await expect.poll(() => shownTemplate(page)).toBe("work");
@@ -2208,7 +2208,7 @@ test("with no application a line says what they are for", async ({ page }) => {
 
 test("each application is there with its name, its program and its template", async ({ page }) => {
   await openApplicationsView(page, { applications: { saved: THREE } });
-  await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "features" });
+  await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "Features" });
   for (const [index, { name, program }] of THREE.entries()) {
     const row = rows(page).nth(index);
     await expect(row.getByText(name, { exact: true })).toBeVisible();
@@ -2223,7 +2223,7 @@ test("each application is there with its name, its program and its template", as
       all.map((group) => [(group as HTMLOptGroupElement).label, ...[...group.children].map((one) => one.textContent)]),
     );
   expect(await groups(templateFor(page, "Notepad"))).toEqual([
-    ["Built-in", "desktop/", "features"],
+    ["Built-in", "Desktop", "Features"],
     ["My templates", "raid", "work"],
   ]);
   await expect(templateFor(page, "Notepad")).toHaveCSS("color-scheme", "dark");
@@ -2237,12 +2237,12 @@ test("another template for an application is saved at once, and the panel keeps 
   await openApplicationsView(page, { applications: { saved: THREE } });
   await templateFor(page, "Notepad").selectOption({ label: "raid" });
   // The template of another one too: one serves several.
-  await expectApplications(page, { Enshrouded: "raid", Notepad: "raid", Paint: "features" });
+  await expectApplications(page, { Enshrouded: "raid", Notepad: "raid", Paint: "Features" });
   expect(await asked(page)).toEqual([
     { cmd: "set_application", args: { program: "notepad.exe", name: "Notepad", template: "raid.yaml" } },
   ]);
   // It is not the one in use.
-  expect(await shownTemplate(page)).toBe("desktop/");
+  expect(await shownTemplate(page)).toBe("Desktop");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -2262,7 +2262,7 @@ test("the panel changes at once with the application in use, and nothing is aske
 
   // Without it, the one the user chose is back.
   await removeButton(page, "Enshrouded").click();
-  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
   await section(page, "Panel").click();
   await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
   expect(await picked(page)).toEqual([]);
@@ -2531,7 +2531,7 @@ test("a refused change of the applications is told at the foot, and everything s
     applications: { saved: THREE, open: [{ program: "calc.exe", name: "Calculator", title: "Calculator" }], refuse: NOT_SAVED },
   });
   const alert = page.getByRole("alert");
-  const asBefore = { Enshrouded: "raid", Notepad: "work", Paint: "features" };
+  const asBefore = { Enshrouded: "raid", Notepad: "work", Paint: "Features" };
   await templateFor(page, "Notepad").selectOption({ label: "raid" });
   await expectRefusal(page, NOT_SAVED);
   await expectApplications(page, asBefore);
@@ -2560,7 +2560,7 @@ test("a refused change of the applications is told at the foot, and everything s
 test("removing one leaves the focus on the one that takes its place", async ({ page }) => {
   await openApplicationsView(page, { applications: { saved: THREE } });
   await removeButton(page, "Notepad").click();
-  await expectApplications(page, { Enshrouded: "raid", Paint: "features" });
+  await expectApplications(page, { Enshrouded: "raid", Paint: "Features" });
   await expect(removeButton(page, "Paint")).toBeFocused();
   // After the last one there is none: the one before it.
   await page.keyboard.press("Enter");
@@ -2685,7 +2685,7 @@ test("a file of applications that is not valid is told, and none is added until 
 
   await changeApplications(page, { error: null });
   await comeBack(page);
-  await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "features" });
+  await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "Features" });
   await expect(applications(page).getByText(said)).toHaveCount(0);
   await expect(addButton(page)).toBeEnabled();
 });
@@ -2735,7 +2735,7 @@ const CROSSED: {
     what: "lists of applications",
     first: { saved: [saved(NOTEPAD, "raid.yaml")] },
     second: { saved: [saved(NOTEPAD, "builtin:features.yaml")] },
-    expectSecond: (page) => expectApplications(page, { Notepad: "features" }),
+    expectSecond: (page) => expectApplications(page, { Notepad: "Features" }),
   },
   {
     cmd: "open_applications",
@@ -3255,7 +3255,7 @@ const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) =>
 
 /** What is the same in every language: names of displays, languages, programs and templates, the tokens of a theme, and Rust's own texts. */
 const NAMES =
-  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|desktop\/$|features$|raid$|work$|old$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
+  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|Desktop$|Features$|raid$|work$|old$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
 
 /** The texts of `tag` that its catalogue says are as in English. */
 function sameIn(tag: UiLanguage): unknown[] {

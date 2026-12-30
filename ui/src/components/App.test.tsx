@@ -493,18 +493,19 @@ test("stops listening when unmounted before listen resolves", async () => {
   expect(unlisten).toHaveBeenCalledTimes(5);
 });
 
-/** What `list_templates` answers: Plinth's two, `desktop/` on the panel, and one of the user. */
+/** What `list_templates` answers: Plinth's two, `Desktop` on the panel, and one of the user. */
 const templates: TemplateList = {
-  active: named("builtin:desktop/", "desktop/"),
+  active: named("builtin:desktop/", "Desktop"),
   app: null,
   waiting: null,
   locked: false,
   question: null,
   builtin: [
-    named("builtin:desktop/", "desktop/"),
-    named("builtin:features.yaml", "features"),
+    named("builtin:desktop/", "Desktop"),
+    named("builtin:features.yaml", "Features"),
   ],
   user: [named("raid.yaml", "raid")],
+  embedded: "Desktop",
 };
 
 /** The settings window opens on one display, and every change of the display or the template is refused with `refusal`. */
@@ -647,7 +648,7 @@ test("the settings window has the templates over the settings", async () => {
   settingsBackend();
   const { container } = render(<App />);
   const picker = await templatePicker();
-  expect(shownIn(picker)).toBe("desktop/");
+  expect(shownIn(picker)).toBe("Desktop");
   const head = picker.closest("main.settings-window > header.settings-window__head");
   expect(head).not.toBeNull();
   const body = container.querySelector(".settings-window__body")!;
@@ -664,7 +665,7 @@ test("the settings window shows a refused template at its foot, and another choi
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toBe("raid did not load: page grid width");
   expect(alert.closest(".settings-window__head, .settings-window__body")).toBeNull();
-  await waitFor(() => expect(shownIn(picker)).toBe("desktop/"));
+  await waitFor(() => expect(shownIn(picker)).toBe("Desktop"));
 
   // Any choice of the window clears it.
   await userEvent.click(screen.getByRole("radio", { name: "Window" }));
@@ -714,7 +715,7 @@ test("a change of the applications that is refused is said with its original aft
   const view = within(await screen.findByRole("region", { name: "Applications" }));
   const foot = async () => (await screen.findByRole("alert")).textContent;
 
-  await userEvent.selectOptions(await view.findByRole("combobox"), "features");
+  await userEvent.selectOptions(await view.findByRole("combobox"), "Features");
   expect(await foot()).toBe(WITH_ORIGINAL);
   // Another section takes the reason away, so each one is a new one.
   for (const button of ["Remove One", "Add application…"]) {
@@ -740,7 +741,7 @@ test("the template picked is shown while it is answered, and the one there was i
   expect(picker.getAttribute("aria-busy")).toBe("true");
 
   await act(async () => refuse("`raid` did not load"));
-  expect(shownIn(picker)).toBe("desktop/");
+  expect(shownIn(picker)).toBe("Desktop");
   expect(picker.getAttribute("aria-busy")).toBe("false");
 });
 
@@ -803,7 +804,7 @@ test("a template that waits is not said to wait for a display when the displays 
     list_displays: () => Promise.reject("no displays"),
   });
   const { container } = render(<App />);
-  expect(shownIn(await templatePicker())).toBe("desktop/");
+  expect(shownIn(await templatePicker())).toBe("Desktop");
   await waitFor(() =>
     expect(container.querySelector(".settings-window__waiting")?.textContent).toBe(
       "raid is not on the panel: it does not load or fit.",

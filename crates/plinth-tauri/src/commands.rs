@@ -26,7 +26,7 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::TableLaunchers;
 #[cfg(feature = "test-mode")]
 use plinth_infra::record::{Record, RecordedLaunchers};
-use plinth_infra::template_head::head_of;
+use plinth_infra::template_head::{head_of, TemplateHead};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
@@ -44,12 +44,10 @@ use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, P
 use crate::press_gate::PressGate;
 use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
 use crate::templates::{
-    check_template, choose_for_display, parse_template_key, unread, Refusal, TemplateFolders,
-    TemplateRefusal, TemplateSource, BUILTIN_PREFIX,
+    check_template, choose_for_display, parse_template_key, title_in, told_apart, unread, Refusal,
+    TemplateFolders, TemplateRefusal, TemplateSource, BUILTIN_PREFIX,
 };
-use crate::tray::{
-    keys_in, rebuild_templates_menu, template_label, template_menu_entries, TemplateMenuEntry,
-};
+use crate::tray::{keys_in, marked, rebuild_templates_menu};
 use crate::window::{
     grow_settings_window, monitor_infos, panel_size, placement, retitle, MonitorInfo,
 };
@@ -750,22 +748,25 @@ pub async fn set_display_settings(
     let folders = app.state::<TemplateFolders>();
     let saved = in_turn(|| -> Result<DisplaySettingsDto, ReasonDto> {
         let wanted = wanted_now(&app);
-        let (target, saved) = {
+        let placed = {
             let mut panel = panel.lock().map_err(|e| e.to_string())?;
-            resize_panel(
-                &folders,
-                wanted.as_deref(),
-                &mut panel,
-                panel_size(&choice, &monitors),
-            )
-            .map_err(|refusal| language_now(&app).reason(&Failure::Template(&refusal)))?;
-            panel.set_display(choice);
-            panel.follow_monitor(&monitors);
-            rebuild_templates_menu(&app, &panel);
-            let target = placement(panel.display(), &monitors);
-            let saved = DisplaySettingsDto::of(&panel, placed(Some(&target), &monitors));
-            (target, saved)
+            let size = panel_size(&choice, &monitors);
+            match resize_panel(&folders, wanted.as_deref(), &mut panel, size) {
+                Ok(()) => {
+                    panel.set_display(choice);
+                    panel.follow_monitor(&monitors);
+                    rebuild_templates_menu(&app, &panel);
+                    let target = placement(panel.display(), &monitors);
+                    let saved = DisplaySettingsDto::of(&panel, placed(Some(&target), &monitors));
+                    Ok((target, saved))
+                }
+                Err(why) => Err(why),
+            }
         };
+        let (target, saved) = placed.map_err(|why| {
+            let refusal = why.told(&folders);
+            language_now(&app).reason(&Failure::Template(&refusal))
+        })?;
         place_panel_at(&window, &target).map_err(|e| e.to_string())?;
         Ok(saved)
     })?;
@@ -777,6 +778,26 @@ pub async fn set_display_settings(
     Ok(saved)
 }
 
+/// Why the panel does not take a display: which template does not go there.
+#[derive(Debug)]
+pub enum NotResized {
+    /// The one on the panel, by its key. Its title is not read here, with the
+    /// panel's lock.
+    OnPanel(Option<String>, Refusal),
+    /// The user's own, or the one that would take its place.
+    Other(TemplateRefusal),
+}
+
+impl NotResized {
+    /// It, for who asked, once the panel is let go.
+    pub fn told(self, folders: &TemplateFolders) -> TemplateRefusal {
+        match self {
+            Self::OnPanel(key, why) => TemplateRefusal::of(folders, key.as_deref(), why),
+            Self::Other(refusal) => refusal,
+        }
+    }
+}
+
 /// Gives `panel` the `size` of the display the user picked, or says why it
 /// cannot be. What is on screen has to fit; and if an application put it
 /// there, the user's own has to, and what is on screen only if the panel is
@@ -786,7 +807,7 @@ pub fn resize_panel<I, P, C, S>(
     wanted: Option<&str>,
     panel: &mut Panel<I, P, C, S>,
     size: PanelSize,
-) -> Result<(), TemplateRefusal>
+) -> Result<(), NotResized>
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -796,20 +817,24 @@ where
     let keep = |panel: &mut Panel<I, P, C, S>| {
         panel
             .set_size(size)
-            .map_err(|why| TemplateRefusal::of(panel.template_name(), why))
+            .map_err(|why| NotResized::OnPanel(panel.template_name().map(str::to_string), why))
     };
     if !panel.is_for_app() {
         return keep(panel);
     }
     // Refused if the user's own does not fit there, locked or not.
-    let template = choose_for_display(folders, wanted, panel.last_template(), size)?;
+    let template = choose_for_display(folders, wanted, panel.last_template(), size)
+        .map_err(NotResized::Other)?;
     if panel.is_locked() {
         return keep(panel);
     }
     let name = template.name.as_deref();
     panel
         .show_for_display(size, name, &template.package)
-        .map_err(|why| TemplateRefusal::of(name, why))?;
+        .map_err(|why| {
+            let title = head_of(&template.package.yaml).title;
+            NotResized::Other(TemplateRefusal::titled(name, title, why))
+        })?;
     panel.set_for_app(wanted.is_some() && name == wanted);
     Ok(())
 }
@@ -1181,6 +1206,8 @@ pub struct TemplateListDto {
     pub waiting: Option<TemplateChoiceDto>,
     pub builtin: Vec<TemplateChoiceDto>,
     pub user: Vec<TemplateChoiceDto>,
+    /// The title of the one compiled into Plinth, which has no file.
+    pub embedded: String,
 }
 
 /// What Plinth settings says of the panel with the templates.
@@ -1197,9 +1224,9 @@ pub struct OnPanel<'a> {
 }
 
 /// The templates in `folders` now, checked against a panel of `size`, with
-/// what is `on_panel` and the applications that use each one. The entries are
-/// the tray's ([`template_menu_entries`]), so both say the same of each
-/// template. Each one is read once, and what is said of it is of that text.
+/// what is `on_panel` and the applications that use each one. They are called
+/// as in the tray's menu. Each one is read once, and what is said of it is of
+/// that text.
 pub fn template_list_of(
     folders: &TemplateFolders,
     associations: &[Association],
@@ -1214,13 +1241,15 @@ pub fn template_list_of(
         locked,
         question,
     } = on_panel;
-    let described = |key: &str| {
-        let (game, checked) = match folders.read(key) {
-            Ok(package) => (head_of(&package.yaml).game, check_template(&package, size)),
-            Err(error) => (String::new(), Err(unread(folders, key, error))),
+    // Each with what people call it, which is told apart from the others later.
+    let described = |key: String| {
+        let (head, checked) = match folders.read(&key) {
+            Ok(package) => (head_of(&package.yaml), check_template(&package, size)),
+            Err(error) => (TemplateHead::default(), Err(unread(folders, &key, error))),
         };
-        TemplateChoiceDto {
-            game,
+        let title = title_in(&head, Some(&key), language);
+        let one = TemplateChoiceDto {
+            game: head.game,
             applications: associations
                 .iter()
                 .filter(|one| one.template == key)
@@ -1228,34 +1257,40 @@ pub fn template_list_of(
                 .collect(),
             problem: checked
                 .err()
-                .map(|why| TemplateRefusal::of(Some(key), why).reason(language)),
-            ..TemplateChoiceDto::named(key, String::new())
-        }
+                .map(|why| TemplateRefusal::titled(Some(&key), head.title, why).reason(language)),
+            ..TemplateChoiceDto::named(&key, String::new())
+        };
+        (one, (key, title))
     };
-    let group = |dir, prefix| -> Vec<TemplateChoiceDto> {
-        keys_in(dir, prefix)
-            .into_iter()
-            .flat_map(|key| {
-                let one = described(&key);
-                let loads = one.problem.is_none();
-                template_menu_entries(&[key], |_| loads, active, language)
-                    .into_iter()
-                    .map(move |TemplateMenuEntry { label, .. }| TemplateChoiceDto {
-                        label,
-                        ..one.clone()
-                    })
+    let mut titles = BTreeMap::new();
+    let mut group = |dir, prefix| -> Vec<TemplateChoiceDto> {
+        let keys = keys_in(dir, prefix).into_iter();
+        let (all, called): (Vec<_>, Vec<_>) = keys.map(described).unzip();
+        all.into_iter()
+            .zip(told_apart(&called))
+            .map(|(mut one, title)| {
+                one.label = marked(&title, one.problem.is_none(), language);
+                titles.insert(one.key.clone(), title);
+                one
             })
             .collect()
     };
-    let choice = |key: &str| TemplateChoiceDto::named(key, template_label(key).to_string());
+    let builtin = group(&folders.builtin, BUILTIN_PREFIX);
+    let user = group(&folders.user, "");
+    let choice = |key: &str| {
+        let title = titles.get(key).cloned();
+        let title = title.unwrap_or_else(|| folders.title_of(Some(key), language));
+        TemplateChoiceDto::named(key, title)
+    };
     TemplateListDto {
         active: active.map(choice),
         app: app.map(str::to_string),
         locked,
         question: question.map(choice),
         waiting: last.filter(|last| active != Some(*last)).map(choice),
-        builtin: group(&folders.builtin, BUILTIN_PREFIX),
-        user: group(&folders.user, ""),
+        builtin,
+        user,
+        embedded: folders.title_of(None, language),
     }
 }
 
@@ -1344,11 +1379,13 @@ where
     C: Clock,
     S: ConfigStore,
 {
+    // With the panel and what it follows in hand, no file is read to say why: of
+    // one that is gone there is none, and the lock is said without a name.
     if !is_listed(folders, key) {
-        return Err(TemplateRefusal::of(Some(key), Refusal::Gone));
+        return Err(TemplateRefusal::titled(Some(key), None, Refusal::Gone));
     }
     match pick_on(folders, follow, panel, key)? {
-        Picked::Locked => Err(TemplateRefusal::of(Some(key), Refusal::Locked)),
+        Picked::Locked => Err(TemplateRefusal::titled(Some(key), None, Refusal::Locked)),
         picked => Ok(picked),
     }
 }
@@ -1397,7 +1434,8 @@ pub async fn import_summary(
     state: State<'_, ImportState>,
 ) -> Result<ImportSummaryDto, String> {
     let current = state.lock().map_err(|e| e.to_string())?;
-    summary_of(current.as_ref(), language_now(&app))
+    let folders = app.state::<TemplateFolders>();
+    summary_of(current.as_ref(), &folders, language_now(&app))
 }
 
 /// `Import`: asks where to put the template and writes it there, with the
@@ -1445,7 +1483,7 @@ mod tests {
     use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::say::UiLanguage;
     use crate::templates::{
-        check_template, columns_template, ten_columns_template, TemplateFolders,
+        check_template, columns_template, ten_columns_template, titled, TemplateFolders,
     };
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
     use plinth_application::ports::{LaunchError, Prefs, StoreError, StoreProblem};
@@ -2010,6 +2048,89 @@ sidebar:
         );
     }
 
+    /// Its file is read once the panel is let go, and it is told by its title.
+    #[test]
+    fn a_refused_display_says_the_title_of_the_template() {
+        let small = PanelSize {
+            width: 853,
+            height: 480,
+        };
+        let ten = titled(&ten_columns_template(), "{ en: Mist, es: Niebla }");
+        let (root, folders) = template_folders("refused-title", &[], &[("ten.yaml", &ten)]);
+        let mut panel = crate::panel::Panel::new(
+            &TemplatePackage::single_file(ten),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .unwrap()
+        .named(Some("ten.yaml".into()));
+        let refused = resize_panel(&folders, None, &mut panel, small).unwrap_err();
+        let refused = refused.told(&folders);
+        assert_eq!(refused.shown(UiLanguage::Spanish), "Niebla");
+        assert_eq!(refused.shown(UiLanguage::English), "Mist");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `desktop/` of the user and the one of Plinth have the same name in their
+    /// folders: with the second on the panel for an application, the first is
+    /// the one that does not fit.
+    #[test]
+    fn a_refused_display_says_which_of_two_with_one_name() {
+        let small = PanelSize {
+            width: 853,
+            height: 480,
+        };
+        let plinths = titled(&columns_template(3), "Desktop");
+        let (root, folders) = template_folders(
+            "refused-which",
+            &[("desktop/template.yaml", &plinths)],
+            &[("desktop/template.yaml", &ten_columns_template())],
+        );
+        let mut panel = crate::panel::Panel::new(
+            &TemplatePackage::single_file(KEYS_TEMPLATE),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .unwrap();
+        let mine = folders.read("desktop/").unwrap();
+        panel.switch_template("desktop/", &mine).unwrap();
+        let wanted = Some("builtin:desktop/");
+        panel
+            .show_for_app(wanted, &TemplatePackage::single_file(plinths))
+            .unwrap();
+        panel.set_for_app(true);
+        let refused = resize_panel(&folders, wanted, &mut panel, small).unwrap_err();
+        assert_eq!(
+            refused.told(&folders).shown(UiLanguage::English),
+            "desktop/"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What is read to say it would be read with the panel in hand.
+    #[test]
+    fn a_locked_panel_refuses_without_reading_the_title() {
+        let mist = titled(KEYS_TEMPLATE, "Mist");
+        let (root, folders) = template_folders("locked-title", &[], &[("mist.yaml", &mist)]);
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+        for (key, why) in [("gone.yaml", Refusal::Gone), ("mist.yaml", Refusal::Locked)] {
+            if why == Refusal::Locked {
+                let seen = panel.render().view.key;
+                panel.press("lock", &seen, false, Gesture::Tap).unwrap();
+            }
+            let refused = pick_template(&folders, &mut no_app(), &mut panel, key).unwrap_err();
+            assert_eq!((refused.title, refused.why), (None, why));
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn a_refused_display_names_the_template_and_the_reason() {
         let small = PanelSize {
@@ -2017,7 +2138,11 @@ sidebar:
             height: 480,
         };
         let ten = TemplatePackage::single_file(ten_columns_template());
-        for (key, name) in [(Some("builtin:ten.yaml"), "ten"), (None, "desktop")] {
+        // The one compiled into Plinth has a title now.
+        for (key, name, in_spanish) in [
+            (Some("builtin:ten.yaml"), "ten", "ten"),
+            (None, "Desktop", "Escritorio"),
+        ] {
             let mut panel = crate::panel::Panel::new(
                 &ten,
                 StaticKeybindProvider::demo(),
@@ -2030,6 +2155,7 @@ sidebar:
             .named(key.map(str::to_string));
             let (root, folders) = template_folders("refused-display", &[], &[]);
             let refused = resize_panel(&folders, None, &mut panel, small).unwrap_err();
+            let refused = refused.told(&folders);
             assert_eq!(
                 UiLanguage::English.explain(&Failure::Template(&refused)),
                 format!(
@@ -2040,7 +2166,7 @@ sidebar:
             assert_eq!(
                 UiLanguage::Spanish.explain(&Failure::Template(&refused)),
                 format!(
-                    "`{name}` no cabe en esta pantalla: sus botones necesitan 728 píxeles de \
+                    "`{in_spanish}` no cabe en esta pantalla: sus botones necesitan 728 píxeles de \
                      ancho y junto a la barra lateral hay 725"
                 )
             );
@@ -3255,6 +3381,7 @@ sidebar: { default_side: right, components: [] }
                 ],
                 locked: false,
                 question: None,
+                embedded: "Desktop".into(),
             }
         );
         let small = names_of(template_list_of(
@@ -3366,6 +3493,68 @@ sidebar: { default_side: right, components: [] }
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// Wherever the window names a template, it is by its title.
+    #[test]
+    fn the_list_says_the_titles() {
+        let with = |name: &str| titled(KEYS_TEMPLATE, name);
+        let mist = with("Mist");
+        let (root, folders) = template_folders(
+            "titles",
+            &[(
+                "desktop/template.yaml",
+                &with("{ en: Desktop, es: Escritorio }"),
+            )],
+            &[
+                ("a.yaml", &titled(SHARED_CELL, "{ en: Broken, es: Rota }")),
+                ("b.yaml", &with("Raid")),
+                ("c/template.yaml", KEYS_TEMPLATE),
+                // Written by hand, two of them say the same.
+                ("fog/template.yaml", &mist),
+                ("mist.yaml", &mist),
+            ],
+        );
+        let list = |language| {
+            template_list_of(
+                &folders,
+                &[],
+                OnPanel {
+                    active: Some("b.yaml"),
+                    last: Some("builtin:desktop/"),
+                    question: Some("a.yaml"),
+                    ..OnPanel::default()
+                },
+                PANEL_SIZE,
+                language,
+            )
+        };
+        let labels = |all: &[TemplateChoiceDto]| -> Vec<String> {
+            all.iter().map(|one| one.label.clone()).collect()
+        };
+        let english = list(UiLanguage::English);
+        assert_eq!(labels(&english.builtin), ["Desktop"]);
+        assert_eq!(
+            labels(&english.user)[..3],
+            ["Broken (invalid)", "Raid", "c/"]
+        );
+        assert_eq!(english.active, Some(choice("b.yaml", "Raid")));
+        assert_eq!(english.waiting, Some(choice("builtin:desktop/", "Desktop")));
+        assert_eq!(english.question, Some(choice("a.yaml", "Broken")));
+        assert_eq!(english.embedded, "Desktop");
+        // Their folders tell them apart.
+        let [fog, mist] = &labels(&english.user)[3..] else {
+            panic!("the five are listed");
+        };
+        assert!(fog.starts_with("Mist (fog") && fog.ends_with(')'), "{fog}");
+        assert_eq!(mist, "Mist (mist)");
+
+        let spanish = list(UiLanguage::Spanish);
+        assert_eq!(labels(&spanish.builtin), ["Escritorio"]);
+        assert_eq!(labels(&spanish.user)[0], "Rota (no válida)");
+        assert_eq!(spanish.question, Some(choice("a.yaml", "Rota")));
+        assert_eq!(spanish.embedded, "Escritorio");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// The list of the window, with what the panel and the applications say
     /// now: with none of them it would be right too, and say less.
     #[test]
@@ -3448,7 +3637,7 @@ sidebar: { default_side: right, components: [] }
         let package = folders.read("ten.yaml").unwrap();
         let why = check_template(&package, SMALL_DISPLAY).expect_err("ten columns do not fit");
         assert!(matches!(why, Refusal::DoesNotFit(_)), "{why:?}");
-        let why = TemplateRefusal::of(Some("ten.yaml"), why).reason(UiLanguage::English);
+        let why = TemplateRefusal::of(&folders, Some("ten.yaml"), why).reason(UiLanguage::English);
         let small = list(SMALL_DISPLAY, UiLanguage::English);
         assert_eq!(small[2].label, "ten (invalid)");
         assert_eq!(small[2].problem, Some(why));
@@ -3469,6 +3658,7 @@ sidebar: { default_side: right, components: [] }
             user: Vec::new(),
             locked: false,
             question: None,
+            embedded: "Desktop".into(),
         };
         let list = || {
             template_list_of(
@@ -3504,6 +3694,7 @@ sidebar: { default_side: right, components: [] }
             user: Vec::new(),
             locked: true,
             question: Some(choice("raid.yaml", "raid")),
+            embedded: "Desktop".into(),
         };
         assert_eq!(
             serde_json::to_value(&list).unwrap(),
@@ -3525,6 +3716,7 @@ sidebar: { default_side: right, components: [] }
                     "key": "raid.yaml", "label": "raid",
                     "game": "", "applications": [], "problem": null,
                 },
+                "embedded": "Desktop",
             })
         );
     }
@@ -3928,6 +4120,7 @@ sidebar: { default_side: right, components: [] }
             user: vec![choice("mine.yaml", "mine")],
             locked,
             question,
+            embedded: "Desktop".into(),
         };
         assert_eq!(names_of(list(false, None)), expected(false, None));
         assert_eq!(names_of(list(true, None)), expected(true, None));

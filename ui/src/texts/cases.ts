@@ -60,6 +60,7 @@ export const cases: Record<string, unknown[][]> = {
   "library.putOne": [["‹name›"]],
   "library.editOne": [["‹name›"]],
   "library.duplicateOne": [["‹name›"]],
+  "library.renameOne": [["‹name›"]],
   "library.copiedSaved": [["‹name›"]],
   "importing.becomes": [
     ["‹profile›", "‹template›", 1, 1],

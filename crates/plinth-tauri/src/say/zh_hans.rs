@@ -7,15 +7,15 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label};
+use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct SimplifiedChinese;
 
@@ -91,7 +91,9 @@ impl Catalogue for SimplifiedChinese {
                 "{}。修正后，请在托盘中选择“重新加载模板”；在此之前不会显示任何快捷方式。",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::SimplifiedChinese), &refusal.why)
+            }
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -281,7 +283,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` 已不在它的文件夹中"),
         Refusal::Locked => "面板已锁定：解锁后才能切换模板".into(),
@@ -317,16 +319,25 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "含有换行",
+        TitleProblem::Empty => "不能为空",
+        TitleProblem::TooLong => "超过了 40 个字符",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` 是 Plinth 自带的模板，不能更改：请复制一份，再更改副本。")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("标题{}。", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("你的另一个模板已经叫 `{title}` 了。")
+        }
         LibraryError::Read(error) => format!("无法复制 `{name}`：{}", template_error(error)),
     }
 }
@@ -595,6 +606,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("`{id}` 不能用作文件夹 id：{}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("有多个文件夹的 id 是 `{id}`"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("模板的标题无效：{}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(_) | Location::View(_) => who(at),

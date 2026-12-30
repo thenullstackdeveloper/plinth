@@ -55,7 +55,14 @@ pub enum Failure<'a> {
 /// who writes templates. `ui/scripts/measure.mjs` reads it.
 pub fn log_line(refusal: &TemplateRefusal) -> String {
     let said = match &refusal.why {
-        Refusal::Gone | Refusal::Locked => UiLanguage::English.explain(&Failure::Template(refusal)),
+        Refusal::Gone | Refusal::Locked => {
+            // By the name of this line, and not by its title.
+            let untitled = TemplateRefusal {
+                title: None,
+                ..refusal.clone()
+            };
+            UiLanguage::English.explain(&Failure::Template(&untitled))
+        }
         Refusal::DoesNotFit(error) => error.to_string(),
         Refusal::DidNotLoad(error) => error.to_string(),
     };
@@ -67,10 +74,12 @@ mod tests {
     use plinth_application::ports::StoreProblem;
     use plinth_application::{GameKeybindProvider, KeyProblem, ReadProblem, TemplateError};
     use plinth_domain::{
-        FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid, ViewKey,
+        FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid,
+        TitleProblem, ViewKey,
     };
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_fs::FsTemplateSource;
+    use plinth_infra::template_head::Titles;
 
     use super::super::{ten, Label, ReasonDto};
     use super::*;
@@ -200,6 +209,7 @@ mod tests {
         };
         let denied = || "Access is denied. (os error 5)".to_string();
         let not_written = LibraryError::Edit(EditError::System(format!("`raid 2`: {}", denied())));
+        let taken = LibraryError::TitleTaken("Mist".into());
         let not_expected = LibraryError::Read(TemplateError::Unexpected("0x80070005".into()));
         let not_read = LibraryError::Read(TemplateError::Read(ReadProblem::System {
             path: "raid.yaml".into(),
@@ -228,6 +238,33 @@ mod tests {
                  `raid.yaml`: Access is denied. (os error 5)",
                 "No se pudo copiar `raid`: \
                  no se pudo leer `raid.yaml`: Access is denied. (os error 5)",
+            ),
+            (
+                of(&taken),
+                "Another of your templates is already called `Mist`.",
+                "Otra de tus plantillas ya se llama `Mist`.",
+            ),
+            (
+                of(&LibraryError::BadTitle(TitleProblem::Empty)),
+                "The title is empty.",
+                "El título está vacío.",
+            ),
+            (
+                of(&LibraryError::BadTitle(TitleProblem::TooLong)),
+                "The title is longer than 40 characters.",
+                "El título tiene más de 40 caracteres.",
+            ),
+            (
+                of(&LibraryError::BadTitle(TitleProblem::LineBreak)),
+                "The title has a line break.",
+                "El título tiene un salto de línea.",
+            ),
+            (
+                of(&LibraryError::Edit(EditError::Shortcuts)),
+                "`raid` uses YAML shortcuts, the signs & and *. \
+                 It can only be edited by hand, in its file.",
+                "`raid` usa atajos de YAML, los signos & y *. \
+                 Solo se puede cambiar a mano, en su archivo.",
             ),
             // What no language has words for, so all that is left is of each one.
             (
@@ -469,6 +506,7 @@ mod tests {
     fn refusal(name: &str, why: Refusal) -> TemplateRefusal {
         TemplateRefusal {
             name: name.into(),
+            title: None,
             why,
         }
     }
@@ -537,6 +575,51 @@ mod tests {
         check(&table);
     }
 
+    /// People know a template by its title, in the language of what is said; the
+    /// log goes on with the name `measure.mjs` looks for.
+    #[test]
+    fn a_template_with_a_title_is_said_by_it_and_not_in_the_log() {
+        let entries = [("en", "Mist"), ("es", "Niebla")];
+        let entries = entries.map(|(tag, title)| (tag.to_string(), title.into()));
+        for (title, [english, spanish]) in [
+            (Titles::One("V Rising".into()), ["V Rising", "V Rising"]),
+            (
+                Titles::ByLanguage(entries.into_iter().collect()),
+                ["Mist", "Niebla"],
+            ),
+        ] {
+            let refusal = |why| TemplateRefusal {
+                title: Some(Box::new(title.clone())),
+                ..refusal("raid/", why)
+            };
+            let (gone, wide) = (refusal(Refusal::Gone), refusal(too_wide()));
+            let explain = |language: UiLanguage, refusal| {
+                // As it gets to who sees it.
+                language.explain(&Failure::Template(refusal))
+            };
+            assert_eq!(
+                explain(UiLanguage::English, &gone),
+                format!("`{english}` is no longer in its folder")
+            );
+            assert_eq!(
+                explain(UiLanguage::Spanish, &gone),
+                format!("`{spanish}` ya no está en su carpeta")
+            );
+            let said = explain(UiLanguage::Spanish, &wide);
+            let does_not_fit = format!("`{spanish}` no cabe en esta pantalla");
+            assert!(said.starts_with(&does_not_fit), "{said}");
+            for refusal in [gone, wide, refusal(did_not_load())] {
+                let line = log_line(&refusal);
+                assert!(line.starts_with("plinth: `raid/` did not load: "), "{line}");
+                assert!(!line.contains(english), "{line}");
+                assert!(read_by_measure(&line).is_some(), "{line}");
+                let card = StartupError::from(refusal);
+                assert_eq!(card.card(UiLanguage::English).name, english);
+                assert_eq!(card.card(UiLanguage::Spanish).name, spanish);
+            }
+        }
+    }
+
     /// A template whose size cannot be told is not said to be too large.
     #[test]
     fn a_size_that_cannot_be_told_is_not_said_to_be_too_large() {
@@ -571,7 +654,7 @@ mod tests {
     fn the_card_of_a_template_tells_its_reason_in_each_language() {
         for (refusal, english, spanish) in template_refusals() {
             let only_reason = matches!(refusal.why, Refusal::DidNotLoad(_));
-            let name = refusal.name.clone();
+            let name = refusal.name.to_string();
             let error = StartupError::from(refusal);
             for (language, whole, shared_cell) in [
                 (UiLanguage::English, english, SHARED_CELL),

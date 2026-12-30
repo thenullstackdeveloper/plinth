@@ -16,7 +16,7 @@ use plinth_application::editing::{
 use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateAssets, TemplatePackage, FOLDER_TEMPLATE_FILE};
-use plinth_infra::template_edit::{edited, open, Revision};
+use plinth_infra::template_edit::{edited, open, retitled, Revision};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_infra::template_text::{EditLanguages, TemplateText};
 use serde_json::{json, Map, Value};
@@ -574,6 +574,11 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
             let pointer = pointer_of(root, place);
             root.pointer_mut(&pointer).unwrap()["grid"] = json!({ "rows": rows, "cols": cols });
         }
+        Change::Title { text, language } => match language {
+            None => root["metadata"]["name"] = json!(text),
+            Some(tag) => root["metadata"]["name"][tag.as_str()] = json!(text),
+        },
+        Change::Game(game) => root["metadata"]["game"] = json!(game),
     }
 }
 
@@ -834,6 +839,8 @@ fn rank(change: &Change) -> usize {
         Change::Cell { .. } => 2,
         Change::Add(_) => 3,
         Change::Grid { .. } => 4,
+        // Of the whole template: never in the changes of a draft.
+        Change::Title { .. } | Change::Game(_) => 5,
     }
 }
 
@@ -843,7 +850,7 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::Label { id, .. }
         | Change::Cell { id, .. }
         | Change::Remove { id } => Some(id),
-        Change::Add(_) | Change::Grid { .. } => None,
+        Change::Add(_) | Change::Grid { .. } | Change::Title { .. } | Change::Game(_) => None,
     }
 }
 
@@ -2205,5 +2212,157 @@ fn an_empty_sidebar_takes_a_button() {
             others["sidebar"] = read(&yaml)["sidebar"].clone();
             assert_eq!(others, read(&yaml), "{sidebar} ({end})");
         }
+    }
+}
+
+// --- The title and the game ---
+
+/// The lines of the `metadata` of `yaml`, the one of the template.
+fn metadata_lines(yaml: &str) -> Range<usize> {
+    let lines: Vec<&str> = yaml.lines().collect();
+    let starts = |line: &&str| line.starts_with("metadata:") || line.starts_with("\"metadata\":");
+    let start = lines.iter().position(starts).expect("it has metadata");
+    let after = lines.iter().skip(start + 1);
+    let within = after.take_while(|line| {
+        let closes = line.starts_with(['}', ']']);
+        says_nothing(line) || indent_of(line) > 0 || closes
+    });
+    start..start + 1 + within.count()
+}
+
+/// Whether `after` is `before` line by line but for its `metadata`.
+fn only_the_metadata_changes(before: &str, after: &str) -> Result<(), String> {
+    // With their ends: `lines` would take the `\r` away.
+    let was: Vec<&str> = before.split_inclusive('\n').collect();
+    let is: Vec<&str> = after.split_inclusive('\n').collect();
+    let metadata = metadata_lines(before);
+    let rest = was.len() - metadata.end;
+    if is.len() < metadata.start + rest {
+        return Err("lines are lost".into());
+    }
+    if was[..metadata.start] != is[..metadata.start] {
+        return Err("what is before the metadata changed".into());
+    }
+    if was[metadata.end..] != is[is.len() - rest..] {
+        return Err("what is after the metadata changed".into());
+    }
+    Ok(())
+}
+
+fn retitle(text: &str, language: Option<&str>) -> Change {
+    Change::Title {
+        text: text.into(),
+        language: language.map(tag),
+    }
+}
+
+/// Those of the repository with one line, or lines, of `metadata`.
+fn with_metadata() -> Vec<(Found, Value)> {
+    let mut all = readable();
+    all.retain(|(_, root)| root.get("metadata").is_some_and(Value::is_object));
+    assert!(all.len() >= LEAST_FILES, "only {}", all.len());
+    all
+}
+
+/// With no title it gets one, and with one, or one for each language, it has
+/// this alone.
+#[test]
+fn titling_every_template_changes_only_its_title() {
+    on_every(&with_metadata(), |(found, root)| {
+        for (end, yaml) in both_ends(&found.yaml) {
+            for title in ["Mist 2", "霧の谷 🐺", HARD_TEXT] {
+                let change = [retitle(title, None)];
+                let name = format!("{} ({end}), {title}", found.name());
+                check_and_blame(&name, &yaml, root, &change, None)?;
+                let text = retitled(&yaml, title).map_err(|error| format!("{name}: {error:?}"))?;
+                let said = strict_yaml::from_str(&text).map_err(|error| error.to_string())?;
+                if said["metadata"]["name"] != json!(title) {
+                    return Err(format!("{name}: {}", said["metadata"]));
+                }
+                only_the_metadata_changes(&yaml, &text).map_err(|why| format!("{name}: {why}"))?;
+                // Titled again, it is as if it had been so at first.
+                let again = retitled(&text, "Raid").and_then(|text| retitled(&text, title));
+                if again.as_deref() != Ok(text.as_str()) {
+                    return Err(format!("{name}: titled three times it is another"));
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+/// The ways a title by language is written: each with the text it is in.
+const BY_LANGUAGE: [&str; 4] = [
+    "metadata: { name: { en: \"Mist\", es: 'Niebla' }, game: \"Demo\" }   # the head\n",
+    "metadata:\n  # What people call it.\n  name: { en: \"Mist\", es: 'Niebla' }  # by language\n  game: \"Demo\"\n",
+    "metadata:\n  game: \"Demo\"\n  name:\n    en: \"Mist\"\n    es: 'Niebla'\n",
+    "metadata:\n  name: { en: \"Mist\",\n    es: 'Niebla' }\n  game: \"Demo\"\n",
+];
+
+#[test]
+fn a_title_by_language_becomes_one() {
+    for head in BY_LANGUAGE {
+        let yaml = format!("# Mine.\n{head}# The pages.\npages: []  # none\n");
+        let root = read(&yaml);
+        for (end, yaml) in both_ends(&yaml) {
+            let name = format!("{head} ({end})");
+            for (change, title) in [
+                (retitle("Mist 2", None), json!("Mist 2")),
+                // For who has it by language, only theirs.
+                (
+                    retitle("Bruma", Some("es")),
+                    json!({ "en": "Mist", "es": "Bruma" }),
+                ),
+                (
+                    retitle("Fog", Some("en")),
+                    json!({ "en": "Fog", "es": "Niebla" }),
+                ),
+            ] {
+                let all = [change];
+                check_and_blame(&name, &yaml, &root, &all, None).unwrap();
+                let text = changed(&yaml, &all, None);
+                assert_eq!(read(&text)["metadata"]["name"], title, "{name}");
+                assert_eq!(read(&text)["metadata"]["game"], json!("Demo"), "{name}");
+                only_the_metadata_changes(&yaml, &text)
+                    .unwrap_or_else(|why| panic!("{name}: {why}"));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_game_changes_alone() {
+    let game = [Change::Game("V Rising".into())];
+    let text = changed(COMMENTED, &game, None);
+    assert_eq!(
+        text,
+        COMMENTED.replace("game: \"Game\"", "game: \"V Rising\"")
+    );
+    // With the title, both are written.
+    let both = [retitle("Mist", None), Change::Game("V Rising".into())];
+    let text = changed(COMMENTED, &both, None);
+    let metadata = json!({ "game": "V Rising", "version": "1", "author": "me", "name": "Mist" });
+    assert_eq!(read(&text)["metadata"], metadata);
+    only_the_metadata_changes(COMMENTED, &text).unwrap();
+
+    on_every(&with_metadata(), |(found, root)| {
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            for game in ["V Rising", "", HARD_TEXT] {
+                let change = Change::Game(game.into());
+                check_and_blame(&name, &yaml, root, &[change], None)?;
+            }
+        }
+        Ok(())
+    });
+}
+
+/// A change in one place would be one in others.
+#[test]
+fn one_with_aliases_is_not_titled() {
+    let yaml = "metadata: &head { game: \"Demo\" }\nother: *head\n";
+    assert_eq!(retitled(yaml, "Mist"), Err(EditError::Shortcuts));
+    for yaml in ["pages: [", "just words", "metadata: Demo\n"] {
+        assert!(retitled(yaml, "Mist").is_err(), "{yaml}");
     }
 }

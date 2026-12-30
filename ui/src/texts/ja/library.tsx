@@ -9,5 +9,11 @@ export const library: Texts["library"] = {
   editOne: (name) => `編集: ${name}`,
   duplicate: "複製",
   duplicateOne: (name) => `複製: ${name}`,
+  rename: "タイトルを変更",
+  renameOne: (name) => `タイトルを変更: ${name}`,
+  titleField: "タイトル",
+  gameField: "ゲームまたはアプリ（任意）",
+  done: "完了",
+  titleTooLong: "タイトルは 40 文字までです。",
   copiedSaved: (name) => `コピーは \`${name}\` の保存済みの内容です。保存していない変更は含まれません。`,
 };

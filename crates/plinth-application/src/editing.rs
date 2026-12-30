@@ -198,6 +198,14 @@ pub enum Change {
         rows: u16,
         cols: u16,
     },
+    /// The title of the template, in `language` if it has it in several;
+    /// `None` is the whole title, for every language.
+    Title {
+        text: String,
+        language: Option<LanguageTag>,
+    },
+    /// The game it is for.
+    Game(String),
 }
 
 /// What makes `to` of `from`: first what goes, then what changes, what moves,

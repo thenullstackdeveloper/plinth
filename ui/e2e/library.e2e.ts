@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { asRead } from "../src/testing/saying";
+import { CATALOGUES } from "../src/texts";
 import { LANGUAGES } from "../src/texts/languages";
 import { drawnWrong } from "./drawnWrong";
 import {
@@ -37,6 +38,11 @@ const row = (page: Page, group: Group, label: string): Locator =>
 const put = (of: Locator): Locator => of.getByRole("button", { name: /^Put\b.*\bon the panel\b/ });
 const edit = (of: Locator): Locator => of.getByRole("button", { name: /^Edit\b/ });
 const duplicate = (of: Locator): Locator => of.getByRole("button", { name: /^Duplicate\b/ });
+
+const rename = (of: Locator): Locator => of.getByRole("button", { name: /^Rename\b/ });
+/** The fields of a row whose template is being given a title. */
+const titleIn = (of: Locator): Locator => of.getByRole("textbox", { name: /^Title\b/ });
+const gameIn = (of: Locator): Locator => of.getByRole("textbox", { name: /^Game\b/ });
 
 /** What the row of the one on the panel says. */
 const MARK = "On the panel";
@@ -77,9 +83,9 @@ const BROKEN: FakeTemplate = {
   game: "Diablo IV",
   refuse: "components `a` and `b` share a cell on page main",
 };
-const DESKTOP: FakeTemplate = { key: "builtin:desktop/", label: "desktop/", game: "Windows" };
+const DESKTOP: FakeTemplate = { key: "builtin:desktop/", label: "Desktop", game: "Windows" };
 
-/** `editor`, on the panel, and `other/`, both of the user's, with `desktop/` of Plinth. */
+/** `editor`, on the panel, and `other/`, both of the user's, with `Desktop` of Plinth. */
 const TWO: FakeOptions = {
   templates: { active: { key: "editor.yaml", label: "editor" }, builtin: [DESKTOP], user: [EDITOR, OTHER] },
 };
@@ -147,7 +153,7 @@ test("the_menu_has_the_library_between_the_panel_and_the_buttons", async ({ page
     { group: "My templates", label: "broken (invalid)", says: ["Diablo IV", why] },
     { group: "My templates", label: "editor", says: ["Enshrouded", MARK] },
     { group: "My templates", label: "other/", says: ["V Rising", "First game", "Second game"] },
-    { group: "Built-in", label: "desktop/", says: ["Windows", "Files"] },
+    { group: "Built-in", label: "Desktop", says: ["Windows", "Files"] },
   ] as const) {
     const one = row(page, group, label);
     for (const said of says) await expect(one, label).toContainText(said);
@@ -162,7 +168,7 @@ test("a_template_is_put_on_the_panel_from_its_row", async ({ page }) => {
     templates: { builtin: [DESKTOP], user: [{ ...OTHER, shows: { pages: [[game("ready", "Ready check", 0, 0)]] } }] },
   });
   const other = row(page, "My templates", "other/");
-  const desktop = row(page, "Built-in", "desktop/");
+  const desktop = row(page, "Built-in", "Desktop");
   await expect(desktop).toContainText(MARK);
   await expect(put(desktop)).toHaveCount(0);
 
@@ -210,7 +216,7 @@ test("a_locked_panel_says_so", async ({ page }) => {
 
   await emitLocked(page, true);
   await expect(put(other)).toBeDisabled();
-  await expect(put(row(page, "Built-in", "desktop/"))).toBeDisabled();
+  await expect(put(row(page, "Built-in", "Desktop"))).toBeDisabled();
   await expect(page.getByText("Panel locked: unlock it to change template", { exact: true }).first()).toBeInViewport();
   // A copy changes nothing on the panel.
   await expect(duplicate(other)).toBeEnabled();
@@ -231,7 +237,7 @@ test("a_locked_panel_says_so", async ({ page }) => {
 
 test("with_an_application_the_panel_asks", async ({ page }) => {
   await openLibrary(page, {
-    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "desktop/" } },
+    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Desktop" } },
     applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }], inUse: "enshrouded.exe" },
   });
   const mine = row(page, "My templates", "editor");
@@ -245,7 +251,7 @@ test("with_an_application_the_panel_asks", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await emitAnswered(page, false);
-  await expect(line(page)).toHaveText("Enshrouded is in use. desktop/ comes back when you leave it.");
+  await expect(line(page)).toHaveText("Enshrouded is in use. Desktop comes back when you leave it.");
   await expect(mine).toContainText(MARK);
 
   await put(other).click();
@@ -264,8 +270,8 @@ test("edit_goes_to_the_buttons", async ({ page }) => {
 
   // It goes with the one on the panel, one of Plinth's too.
   await section(page, "Templates").click();
-  await put(row(page, "Built-in", "desktop/")).click();
-  await expect(edit(row(page, "Built-in", "desktop/"))).toHaveCount(1);
+  await put(row(page, "Built-in", "Desktop")).click();
+  await expect(edit(row(page, "Built-in", "Desktop"))).toHaveCount(1);
   await expect(edit(library(page))).toHaveCount(1);
 });
 
@@ -273,13 +279,14 @@ test("duplicating_the_one_with_changes_says_what_was_copied", async ({ page }) =
   await openWithChanges(page);
   const said = library(page).getByRole("status").filter({ hasText: /\bsaved\b/i });
 
-  // Of another one all that there is was copied: there is nothing to say.
+  // Of another one all that there is was copied: there is nothing to say. The copy opens to be given a title now,
+  // so it is found by its field, and it is called after the title and not after the folder.
   await duplicate(row(page, "My templates", "other/")).click();
-  await expect(row(page, "My templates", "other 2/")).toBeVisible();
+  await expect(titleIn(library(page))).toHaveValue("other 2");
   await expect(said).toHaveCount(0);
 
   await duplicate(row(page, "My templates", "editor")).click();
-  await expect(row(page, "My templates", "editor 2/")).toBeVisible();
+  await expect(titleIn(library(page))).toHaveValue("editor 2");
   await expect(said).toBeInViewport();
   expect(await argsOf(page, "duplicate_template")).toEqual([{ key: "other/" }, { key: "editor.yaml" }]);
   expect(await argsOf(page, "save_edit")).toEqual([]);
@@ -306,13 +313,167 @@ test("reload_and_open_the_folder_are_asked_of_rust", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+/** Opens the row of `label`, writes `title` and, if it is given, `game` in it, and leaves it with Enter. */
+async function renameTo(page: Page, label: string, title: string, newGame?: string): Promise<void> {
+  await rename(row(page, "My templates", label)).click();
+  // Its name is a field now, so the row is no longer found by it.
+  await titleIn(library(page)).fill(title);
+  if (newGame !== undefined) await gameIn(library(page)).fill(newGame);
+  await page.keyboard.press("Enter");
+}
+
+test("a_new_title_is_seen_everywhere", async ({ page }) => {
+  await openLibrary(page, {
+    ...TWO,
+    applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }] },
+  });
+  // Those of Plinth keep theirs.
+  await expect(rename(row(page, "My templates", "editor"))).toBeVisible();
+  await expect(rename(row(page, "Built-in", "Desktop"))).toHaveCount(0);
+
+  await rename(row(page, "My templates", "editor")).click();
+  await expect(titleIn(library(page))).toHaveValue("editor");
+  await expect(gameIn(library(page))).toHaveValue("Enshrouded");
+  await titleIn(library(page)).fill("霧の谷");
+  await gameIn(library(page)).fill("Palworld");
+  await page.keyboard.press("Enter");
+
+  const mist = row(page, "My templates", "霧の谷");
+  await expect(mist).toContainText("Palworld");
+  await expect(mist).toContainText(MARK);
+  await expect(titleIn(library(page))).toHaveCount(0);
+  await expect(row(page, "My templates", "editor")).toHaveCount(0);
+  expect(await argsOf(page, "rename_template")).toEqual([{ key: "editor.yaml", title: "霧の谷", game: "Palworld" }]);
+  // It is the same one: on the panel, over the settings and in its applications.
+  await expect(picker(page)).toHaveValue("editor.yaml");
+  await expect(picker(page).locator("option:checked")).toHaveText("霧の谷");
+  await expect(mist).toContainText("Used by Enshrouded");
+  expect(await argsOf(page, "set_template")).toEqual([]);
+  await section(page, "Applications").click();
+  await expect(page.getByRole("region", { name: "Applications", exact: true }).locator("option:checked")).toHaveText("霧の谷");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("renaming_keeps_the_draft", async ({ page }) => {
+  await openWithChanges(page);
+  await renameTo(page, "other/", "Fog");
+  await expect(row(page, "My templates", "Fog")).toBeVisible();
+  await renameTo(page, "editor", "Mist");
+  await expect(row(page, "My templates", "Mist")).toContainText(MARK);
+  // Nothing would be lost, so nothing is asked; what asks says the new title.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await put(row(page, "My templates", "Fog")).click();
+  const asks = page.getByRole("dialog", { name: "There are unsaved changes in `Mist`", exact: true });
+  await asks.getByRole("button", { name: "Stay here", exact: true }).click();
+  await expectTheDraft(page);
+
+  // And what is saved is that draft, in the one it was made of.
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".editor__status")).toContainText("Saved");
+  const [saved, ...more] = await argsOf(page, "save_edit");
+  expect(more).toEqual([]);
+  expect(saved).toMatchObject({ key: "editor.yaml", asCopy: false });
+  await expect(picker(page).locator("option:checked")).toHaveText("Mist");
+});
+
+test("a_copy_is_ready_to_be_renamed", async ({ page }) => {
+  await openLibrary(page);
+  await expect(titleIn(library(page))).toHaveCount(0);
+  await duplicate(row(page, "My templates", "other/")).click();
+  // The copy is, and only it: what is typed now is its title.
+  await expect(titleIn(library(page))).toHaveCount(1);
+  await expect(titleIn(library(page))).toHaveValue("other 2");
+  await expect(titleIn(library(page))).toBeFocused();
+  await expect(titleIn(library(page))).toBeInViewport({ ratio: 1 });
+  await expect(rows(page, "My templates")).toHaveCount(3);
+  await expect(row(page, "My templates", "other/")).toBeVisible();
+
+  await titleIn(library(page)).fill("Fog");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "My templates", "Fog")).toContainText("V Rising");
+  await expect(titleIn(library(page))).toHaveCount(0);
+  expect(await argsOf(page, "rename_template")).toEqual([{ key: "other 2/", title: "Fog", game: null }]);
+
+  // The copy of one of Plinth too, and nothing else opens a row by itself.
+  await duplicate(row(page, "Built-in", "Desktop")).click();
+  await expect(titleIn(library(page))).toHaveValue("Desktop 2");
+  await page.keyboard.press("Enter");
+  await expect(titleIn(library(page))).toHaveCount(0);
+  await expect(row(page, "My templates", "Desktop 2")).toBeVisible();
+  await library(page).getByRole("button", { name: "Reload templates", exact: true }).click();
+  await expect(rows(page, "My templates")).toHaveCount(4);
+  await expect(titleIn(library(page))).toHaveCount(0);
+});
+
+/** What nobody touched is not sent: a template without a title goes on without one. */
+test("the_game_changes_without_a_title", async ({ page }) => {
+  // Two templates, as a folder and a file with the same name are.
+  await openLibrary(page, {
+    templates: { ...TWO.templates, user: [EDITOR, { key: "plain/", label: "plain/", game: "V Rising" }, { key: "plain.yaml", label: "plain" }] },
+  });
+  await rename(row(page, "My templates", "plain/")).click();
+  await gameIn(library(page)).fill("Palworld");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "My templates", "plain/")).toContainText("Palworld");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await argsOf(page, "rename_template")).toEqual([{ key: "plain/", title: null, game: "Palworld" }]);
+
+  // And the title alone, with the spaces around the game as they were.
+  await rename(row(page, "My templates", "plain/")).click();
+  await titleIn(library(page)).fill("Mist");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "My templates", "Mist")).toContainText("Palworld");
+  expect((await argsOf(page, "rename_template"))[1]).toEqual({ key: "plain/", title: "Mist", game: null });
+});
+
+test("a_title_taken_is_told", async ({ page }) => {
+  await openLibrary(page, { templates: { ...TWO.templates, user: [EDITOR, { ...OTHER, label: "Fog" }] } });
+  await renameTo(page, "editor", "fOG", "Palworld");
+  await expect(page.getByRole("alert")).toHaveText(asRead("Another of your templates is already called `fOG`."));
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  // Nothing changed, the game either.
+  await expect(picker(page).locator("option:checked")).toHaveText("editor");
+  await expect(row(page, "My templates", "Fog")).toHaveCount(1);
+  await expect(library(page).getByText("Palworld")).toHaveCount(0);
+
+  // One of Plinth's is nobody's: with it, there is nothing to say.
+  if ((await titleIn(library(page)).count()) === 0) await rename(row(page, "My templates", "editor")).click();
+  await titleIn(library(page)).fill("Desktop");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "My templates", "Desktop")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a title has forty letters of any alphabet, and no more are sent", async ({ page }) => {
+  await openLibrary(page);
+  // Each one is two units of what the browser counts.
+  const longest = "🐺".repeat(40);
+  await renameTo(page, "editor", longest);
+  await expect(row(page, "My templates", longest)).toBeVisible();
+  const titles = async () => (await argsOf(page, "rename_template")).map((args) => (args as { title: string }).title);
+  expect(await titles()).toEqual([longest]);
+
+  await rename(row(page, "My templates", "other/")).click();
+  await titleIn(library(page)).focus();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText("霧".repeat(41));
+  await page.keyboard.press("Enter");
+  // It is either cut or not sent: Rust is never asked for a longer one.
+  await expect(row(page, "My templates", longest)).toBeVisible();
+  for (const title of await titles()) expect([...title].length).toBeLessThanOrEqual(40);
+});
+
 test("duplicating_keeps_the_draft", async ({ page }) => {
   await openWithChanges(page);
   for (const [label, copy] of [
-    ["other/", "other 2/"],
-    ["editor", "editor 2/"],
+    ["other/", "other 2"],
+    ["editor", "editor 2"],
   ]) {
     await duplicate(row(page, "My templates", label)).click();
+    // It opens to be given a title: left as it is, the row is as any other.
+    await expect(titleIn(library(page))).toHaveValue(copy);
+    await page.keyboard.press("Enter");
     await expect(row(page, "My templates", copy)).toBeVisible();
     await expect(row(page, "My templates", copy)).not.toContainText(MARK);
   }
@@ -354,7 +515,7 @@ test("one that is gone when it is copied says so, and leaves the list", async ({
 const SIX: FakeOptions = {
   templates: {
     active: { key: "mist/", label: "mist/" },
-    builtin: [DESKTOP, { key: "builtin:features.yaml", label: "features", game: "Windows" }, { key: "builtin:v-rising/", label: "v-rising/", game: "V Rising" }],
+    builtin: [DESKTOP, { key: "builtin:features.yaml", label: "Features", game: "Windows" }, { key: "builtin:v-rising/", label: "V Rising", game: "V Rising" }],
     user: [BROKEN, { key: "mist/", label: "mist/", game: "Enshrouded" }, { key: "my desktop/", label: "my desktop/" }],
   },
   applications: {
@@ -379,6 +540,13 @@ for (const { tag } of LANGUAGES) {
     await entries.nth(1).click();
     await expect(page.locator(".template-row")).toHaveCount(6);
     await expect(page.locator("html")).toHaveAttribute("lang", tag);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+
+    // With a row open to give it a title, too.
+    const { duplicateOne } = CATALOGUES[tag].library;
+    await page.getByRole("button", { name: duplicateOne("V Rising"), exact: true }).click();
+    await expect(page.locator(".template-row")).toHaveCount(7);
+    await expect(page.locator(".template-row").getByRole("textbox").first()).toHaveValue("V Rising 2");
     expect(await page.evaluate(drawnWrong)).toEqual([]);
   });
 }

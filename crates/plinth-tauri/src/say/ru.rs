@@ -7,7 +7,7 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
@@ -16,7 +16,7 @@ use super::plural::{plural, Forms};
 use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct Russian;
 
@@ -122,7 +122,9 @@ impl Catalogue for Russian {
                  «Перезагрузить шаблоны» в трее.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::Russian), &refusal.why)
+            }
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -335,7 +337,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("Шаблона `{name}` больше нет в его папке"),
         Refusal::Locked => "Панель заблокирована: разблокируй её, чтобы сменить шаблон".into(),
@@ -366,16 +368,25 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "содержит перенос строки",
+        TitleProblem::Empty => "пустое",
+        TitleProblem::TooLong => "длиннее 40 символов",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` входит в Plinth и не меняется: сделай копию и меняй её.")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("Название {}.", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("Другой твой шаблон уже называется `{title}`.")
+        }
         LibraryError::Read(error) => {
             format!("Не удалось скопировать `{name}`: {}", template_error(error))
         }
@@ -702,6 +713,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("`{id}` не подходит как id папки: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("id `{id}` есть у нескольких папок"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("название шаблона не подходит: оно {}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part, Case::Genitive),

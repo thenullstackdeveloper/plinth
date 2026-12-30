@@ -27,7 +27,7 @@ use crate::templates::{
     app_template, check_template, pick_startup_template, unread, Refusal, TemplateFolders,
     TemplateRefusal,
 };
-use crate::tray::{check_active_template, put_menu_again, switch_or_explain, template_label};
+use crate::tray::{check_active_template, put_menu_again, switch_or_explain};
 
 /// How often what is in front is looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -114,7 +114,7 @@ pub fn applications_of(
             problem: problem_of(folders, &a.template, size).map(|why| why.reason(language)),
             template: TemplateChoiceDto::named(
                 &a.template,
-                template_label(&a.template).to_string(),
+                folders.title_of(Some(&a.template), language),
             ),
         })
         .collect();
@@ -133,7 +133,7 @@ fn problem_of(folders: &TemplateFolders, key: &str, size: PanelSize) -> Option<T
         Ok(package) => check_template(&package, size).err()?,
         Err(e) => Refusal::DidNotLoad(e),
     };
-    Some(TemplateRefusal::of(Some(key), why))
+    Some(TemplateRefusal::of(folders, Some(key), why))
 }
 
 /// Why an application cannot have the template asked for it.
@@ -210,6 +210,7 @@ pub fn set_association(
     let app = program_of(program)?;
     if !is_listed(folders, template) {
         return Err(ApplicationError::Template(TemplateRefusal::of(
+            folders,
             Some(template),
             Refusal::Gone,
         )));
@@ -508,7 +509,7 @@ where
         follow.drop_question();
         return Ok(Picked::Same);
     }
-    let refuse = |why| TemplateRefusal::of(Some(key), why);
+    let refuse = |why| TemplateRefusal::of(folders, Some(key), why);
     let package = folders
         .read(key)
         .map_err(|e| refuse(unread(folders, key, e)))?;
@@ -552,8 +553,10 @@ pub struct QuestionDto {
 }
 
 impl QuestionDto {
-    pub fn of(question: &Question) -> Self {
-        let label = |key: &str| template_label(key).to_string();
+    /// `question` in `language`. It reads the templates it names, so whoever has
+    /// the lock of the question copies it first.
+    pub fn of(question: &Question, folders: &TemplateFolders, language: UiLanguage) -> Self {
+        let label = |key: &str| folders.title_of(Some(key), language);
         Self {
             id: question.id,
             app: question.app.clone(),
@@ -576,9 +579,16 @@ pub(crate) fn follow_of<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, AppFol
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What is being asked now, if anything, with its templates as people call them.
+fn question_now<R: Runtime>(app: &AppHandle<R>) -> Option<QuestionDto> {
+    let question = follow_of(app).question().cloned();
+    let folders = app.state::<TemplateFolders>();
+    question.map(|question| QuestionDto::of(&question, &folders, language_now(app)))
+}
+
 /// Tells the panel what is being asked now, if anything.
 pub(crate) fn tell_question<R: Runtime>(app: &AppHandle<R>) {
-    let question = follow_of(app).question().map(QuestionDto::of);
+    let question = question_now(app);
     if let Err(e) = app.emit(TEMPLATE_QUESTION_EVENT, question) {
         eprintln!("plinth: could not tell the panel what to ask: {e}");
     }
@@ -619,7 +629,7 @@ fn emit<R: Runtime>(app: &AppHandle<R>, event: &str) {
 /// What the panel asks now, for one that has just been loaded.
 #[tauri::command]
 pub async fn template_question(app: AppHandle) -> Result<Option<QuestionDto>, String> {
-    Ok(follow_of(&app).question().map(QuestionDto::of))
+    Ok(question_now(&app))
 }
 
 /// The user's answer to the question `id`: with `change`, the template it
@@ -741,7 +751,7 @@ mod tests {
     use crate::commands::TemplateErrorPayload;
     use crate::panel::StartupError;
     use crate::panel::{NavIntentDto, PANEL_SIZE};
-    use crate::templates::{columns_template, follow_with_app};
+    use crate::templates::{columns_template, follow_with_app, no_folders, titled};
     use crate::window::MonitorInfo;
     use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
     use plinth_application::testing::{
@@ -1503,6 +1513,7 @@ sidebar:
         let resize = |desk: &mut Desk, size| {
             let wanted = desk.follow.lock().unwrap().wanted().map(str::to_string);
             crate::commands::resize_panel(&desk.folders, wanted.as_deref(), &mut desk.panel, size)
+                .map_err(|why| why.told(&desk.folders))
         };
         let small = PanelSize {
             width: 600,
@@ -1707,7 +1718,7 @@ sidebar:
         let problem = told.applications[0].problem.clone().map(|why| why.message);
         assert_eq!(problem.as_deref(), Some(gone));
 
-        let refused = TemplateRefusal::of(Some("gone.yaml"), Refusal::Gone);
+        let refused = TemplateRefusal::of(&desk.folders, Some("gone.yaml"), Refusal::Gone);
         let said = ApplicationError::Template(refused)
             .say(UiLanguage::Spanish)
             .message;
@@ -2081,6 +2092,7 @@ sidebar:
         assert!(original.starts_with("invalid YAML: "), "{original}");
 
         let refused = ApplicationError::Template(TemplateRefusal::of(
+            &desk.folders,
             Some("broken.yaml"),
             Refusal::DidNotLoad(plinth_application::TemplateError::Missing { field: "id".into() }),
         ));
@@ -2627,7 +2639,8 @@ sidebar:
             on_panel: "builtin:desktop/".into(),
             asked: "raid.yaml".into(),
         };
-        let dto = QuestionDto::of(&question);
+        // None of the three says its title, so they go by their names, as before.
+        let dto = QuestionDto::of(&question, &no_folders(), UiLanguage::English);
         assert_eq!(
             dto,
             QuestionDto {
@@ -2647,6 +2660,72 @@ sidebar:
                 "onPanel": "desktop/",
                 "asked": "raid",
             })
+        );
+    }
+
+    #[test]
+    fn the_question_says_the_titles() {
+        let desk = Desk::new("question-titles", &[]);
+        let with = |name: &str| titled(&columns_template(3), name);
+        std::fs::write(
+            desk.root.join("builtin/desktop/template.yaml"),
+            with("{ en: Desktop, es: Escritorio }"),
+        )
+        .unwrap();
+        desk.write("mist.yaml", &with("Niebla"));
+        let question = Question {
+            id: 3,
+            app: "The game".into(),
+            uses: "mist.yaml".into(),
+            on_panel: "builtin:desktop/".into(),
+            asked: "chat.yaml".into(),
+        };
+        for (language, desktop) in [
+            (UiLanguage::English, "Desktop"),
+            (UiLanguage::Spanish, "Escritorio"),
+        ] {
+            assert_eq!(
+                QuestionDto::of(&question, &desk.folders, language),
+                QuestionDto {
+                    id: 3,
+                    app: "The game".into(),
+                    uses: "Niebla".into(),
+                    on_panel: desktop.into(),
+                    // It does not say it.
+                    asked: "chat".into(),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn an_application_says_the_title_of_its_template() {
+        let desk = Desk::new("application-titles", &[]);
+        let broken = "metadata: { name: { en: Raid, es: Banda } }\npages: 3\n";
+        desk.write("mist.yaml", &titled(&columns_template(3), "Niebla"));
+        desk.write("broken.yaml", broken);
+        let list = applications_of(
+            &desk.folders,
+            Ok(vec![
+                labelled("game.exe", "The game", "mist.yaml"),
+                labelled("chat.exe", "The chat", "chat.yaml"),
+                labelled("raid.exe", "The raid", "broken.yaml"),
+            ]),
+            PANEL_SIZE,
+            true,
+            UiLanguage::Spanish,
+        );
+        let named = list.applications.iter().map(|one| &one.template);
+        let labels: Vec<_> = named
+            .map(|one| (one.key.as_str(), one.label.as_str()))
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                ("mist.yaml", "Niebla"),
+                ("chat.yaml", "chat"),
+                ("broken.yaml", "Banda")
+            ]
         );
     }
 

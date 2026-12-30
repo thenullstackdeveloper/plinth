@@ -192,6 +192,8 @@ type EditorState = {
    * do the page and the button, if they are still there.
    */
   open(): Promise<void>;
+  /** Reads which template the panel shows, and how the one opened is called now, with its draft as it is. */
+  readPanel(): Promise<void>;
   /** Chooses a button, and shows its page. */
   choose(id: string): void;
   showPage(key: string): void;
@@ -345,10 +347,27 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   };
   const readPanel = async () => {
     try {
-      const { active } = await panelApi.listTemplates();
+      const { active, user } = await panelApi.listTemplates();
       set({ onPanel: active });
+      const { editor } = get();
+      // One that does not load has it marked in the list, and is not on the panel.
+      const listed = [active, ...user].find((one) => one !== null && one.key === editor?.key && one.problem == null);
+      if (editor !== null && listed != null && listed.label !== editor.label) set({ editor: { ...editor, label: listed.label } });
     } catch {
       // Without an answer nothing is said of it.
+    }
+  };
+  /** How the copy of one of Plinth would be called now: another may have been given that title since it was opened. */
+  const readCopyName = async () => {
+    const before = get().editor;
+    if (before === null || before.own) return;
+    try {
+      // Only asked for: opening the one on the panel would take this one away from those Rust keeps.
+      const copyName = await panelApi.copyNameOf(before.key);
+      const { editor } = get();
+      if (editor !== null && !editor.own && editor.key === before.key) set({ editor: { ...editor, copyName } });
+    } catch {
+      // Saving says why.
     }
   };
 
@@ -365,13 +384,17 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     saving: false,
     copied: null,
     ...UNTOUCHED,
+    readPanel,
 
     async open() {
       const turn = ++opening;
       void readPanel();
       const isLate = () => turn !== opening || get().dirty || get().saving;
       // What the panel shows now may change what is wrong with the draft: its size, or its lock.
-      if (get().dirty) checkSoon();
+      if (get().dirty) {
+        checkSoon();
+        void readCopyName();
+      }
       if (isLate()) return;
       try {
         const opened = await panelApi.openEditor();

@@ -10,5 +10,11 @@ export const library: Texts["library"] = {
   editOne: (name) => `Editar ${name}`,
   duplicate: "Duplicar",
   duplicateOne: (name) => `Duplicar ${name}`,
+  rename: "Cambiar el título",
+  renameOne: (name) => `Cambiar el título de ${name}`,
+  titleField: "Título",
+  gameField: "Juego o programa (opcional)",
+  done: "Listo",
+  titleTooLong: "Un título tiene como máximo 40 caracteres.",
   copiedSaved: (name) => `La copia tiene lo guardado de \`${name}\`, sin tus cambios.`,
 };

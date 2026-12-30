@@ -36,6 +36,8 @@ const NO_KEY: EditProblem = {
 
 /** The template the panel has, as its file is now. */
 let onPanel: Editor;
+/** What `copy_name` answers. */
+let copyName: string;
 /** What `check_edit` answers. */
 let check: () => Promise<EditProblem | null>;
 /** Why `save_edit` refuses, if it does. */
@@ -61,6 +63,8 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
         builtin: [],
         user: [EDITOR, OTHER].map(({ key, label }) => ({ key, label })),
       };
+    case "copy_name":
+      return copyName;
     case "check_edit":
       return check();
     case "save_edit": {
@@ -111,6 +115,7 @@ beforeEach(async () => {
   onPanel = structuredClone(EDITOR);
   check = () => Promise.resolve(null);
   refuse = null;
+  copyName = "Editor 2";
   invokeMock.mockReset();
   invokeMock.mockImplementation(backend);
   listenMock.mockReset();
@@ -218,6 +223,74 @@ test("undoing goes on after a template of Plinth is saved in a copy", async () =
   store().undo();
   expect(keysOf("map")).toEqual(["m"]);
   expect(store().dirty).toBe(true);
+});
+
+test("a new title is the one of the template that is changed, with its draft as it was", async () => {
+  setKey("map", "h");
+  onPanel = { ...onPanel, label: "Mist" };
+  await store().readPanel();
+  expect(store().editor?.label).toBe("Mist");
+  expect(store()).toMatchObject({ dirty: true, canUndo: true });
+  expect(keysOf("map")).toEqual(["h"]);
+
+  // With another one on the panel, it is not called as that one.
+  onPanel = OTHER;
+  await store().readPanel();
+  expect(store().editor?.label).toBe(EDITOR.label);
+});
+
+/** The templates Rust keeps open: the last four, as `KEPT` says. */
+const KEPT = 4;
+
+test("the draft of one of Plinth can be saved after others go by on the panel", async () => {
+  const kept: (string | null)[] = [];
+  invokeMock.mockImplementation(async (cmd, args) => {
+    if (cmd === "open_editor") {
+      const at = kept.indexOf(onPanel.key);
+      if (at >= 0) kept.splice(at, 1);
+      kept.push(onPanel.key);
+      if (kept.length > KEPT) kept.shift();
+    }
+    if (cmd === "save_edit" && !kept.includes((args as SentDraft).key)) throw { message: "changed", original: null, changed: true };
+    return backend(cmd, args);
+  });
+  const ofPlinth: Editor = { ...structuredClone(EDITOR), key: "builtin:editor.yaml", own: false, copyName: "Editor 2" };
+  onPanel = ofPlinth;
+  await store().open();
+  setKey("map", "h");
+  for (const n of [1, 2, 3, 4]) {
+    onPanel = { ...structuredClone(OTHER), key: `other ${n}/` };
+    await store().open();
+    await pass(CHECK_MS);
+  }
+  await store().save();
+  expect(store()).toMatchObject({ error: null, changedOutside: false });
+  expect(sent("save_edit")).toHaveLength(1);
+});
+
+test("what the copy would be called is read again with changes, which stay", async () => {
+  onPanel = { ...structuredClone(EDITOR), key: "builtin:editor.yaml", own: false, copyName: "Editor 2" };
+  await store().open();
+  setKey("map", "h");
+  // Another copy took that title meanwhile.
+  copyName = "Editor 3";
+  invokeMock.mockClear();
+  await store().open();
+  await pass(0);
+  expect(store().editor?.copyName).toBe("Editor 3");
+  expect(store().dirty).toBe(true);
+  expect(keysOf("map")).toEqual(["h"]);
+  expect(sent("copy_name")).toEqual([{ key: "builtin:editor.yaml" }]);
+
+  // One of the user's has none.
+  onPanel = structuredClone(EDITOR);
+  store().discard();
+  await store().open();
+  setKey("map", "h");
+  invokeMock.mockClear();
+  await store().open();
+  await pass(0);
+  expect(sent("copy_name")).toEqual([]);
 });
 
 test("undo and redo bring back the button and its page", () => {

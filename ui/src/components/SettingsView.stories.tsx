@@ -142,8 +142,8 @@ function backend(
     if (cmd === "render_state") return panel?.view ?? panelNow();
     if (cmd === "template_images") return panel?.images ?? {};
     if (cmd === "list_templates") {
-      const desktop = named("builtin:desktop/", "desktop/");
-      return { active: desktop, app: null, waiting: null, locked: false, question: null, builtin: [desktop], user: [] };
+      const desktop = named("builtin:desktop/", "Desktop");
+      return { active: desktop, app: null, waiting: null, locked: false, question: null, builtin: [desktop], user: [], embedded: "Desktop" };
     }
     if (cmd === "list_applications") return { supported: followsApplications, applications: [], error: null };
     if (cmd === "set_display_settings") {

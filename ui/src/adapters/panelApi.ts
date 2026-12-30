@@ -462,7 +462,8 @@ export type TemplateChoice = {
  * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
  * the one compiled into Plinth; `app`, the application in use when that one is its own; `waiting`,
  * the one the user chose when it is not on the panel; `locked`, whether the panel is, so its
- * template does not change; `question`, the one the panel is asking about.
+ * template does not change; `question`, the one the panel is asking about; `embedded`, the title of
+ * the one compiled into Plinth, which has no file.
  */
 export type TemplateList = {
   active: TemplateChoice | null;
@@ -472,6 +473,7 @@ export type TemplateList = {
   question: TemplateChoice | null;
   builtin: TemplateChoice[];
   user: TemplateChoice[];
+  embedded: string;
 };
 
 /** The templates in both folders now. */
@@ -487,6 +489,14 @@ export function setTemplate(key: string): Promise<void> {
 /** Copies the template `key`, as its file is, to the user's, and gives the key of the copy; or rejects with the reason. */
 export function duplicateTemplate(key: string): Promise<string> {
   return invoke<string>("duplicate_template", { key });
+}
+
+/**
+ * Gives the user's template `key` this title and this game, at once; or rejects with why, and nothing
+ * changes. One that is null was not touched, and stays as it is in the file.
+ */
+export function renameTemplate(key: string, title: string | null, game: string | null): Promise<void> {
+  return invoke<void>("rename_template", { key, title, game });
 }
 
 /** Asks for a Stream Deck profile and opens its window, as the tray does. */
@@ -723,6 +733,11 @@ export function openEditor(): Promise<Editor> {
   return invoke<Editor>("open_editor");
 }
 
+/** How the copy of the template of Plinth `key`, null for the one compiled into it, would be called now. */
+export function copyNameOf(key: string | null): Promise<string | null> {
+  return invoke<string | null>("copy_name", { key });
+}
+
 /** What is written on the keys of the keyboard in use, by their names in a template: `{ ";": "ñ" }` on a Spanish one. */
 export function keyLabels(): Promise<Record<string, string>> {
   return invoke<Record<string, string>>("key_labels");
@@ -790,13 +805,14 @@ export type ImportNote = {
 export type ImportLauncher = { name: string; target: string; kind: "link" | "program" };
 
 /**
- * The profile being imported: its name, the template folder it makes, how many pages and buttons
- * it has, every note and the pairs of its colours that fall short of their contrast; with `reportOnly`, a profile with nothing to import, whose notes only
+ * The profile being imported: its name, the template folder it makes and the title it gets, how many
+ * pages and buttons it has, every note and the pairs of its colours that fall short of their contrast; with `reportOnly`, a profile with nothing to import, whose notes only
  * its report keeps; or only why it cannot be imported, in `error`.
  */
 export type ImportSummary = {
   profile: string;
   folderName: string;
+  title: string;
   pages: number;
   buttons: number;
   notes: ImportNote[];

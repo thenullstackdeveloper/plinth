@@ -54,8 +54,8 @@ use plinth_domain::{
     ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
     LongPressEffect, MemoryUnit, NamedIcon, NamedPart, Page, PageId, PageTransition, PressEffect,
     SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
-    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
-    VisualProps,
+    TemplateInvalid, TemplateMetadata, TemplateTitle, Theme, ThemeCatalog, ThemeOverrides,
+    TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -205,6 +205,7 @@ impl FsTemplateSource {
         images: &mut ImageLoader<'_>,
     ) -> Result<Template, TemplateError> {
         let meta_node = doc.get("metadata").ok_or_else(|| missing("metadata"))?;
+        let (title, titles) = map_titles(meta_node)?;
         let metadata = TemplateMetadata {
             game: str_field(meta_node, "game")?,
             version: str_field(meta_node, "version")?,
@@ -213,6 +214,8 @@ impl FsTemplateSource {
                 .get("imported_from")
                 .map(map_imported_from)
                 .transpose()?,
+            title,
+            titles,
         };
 
         // The default background first, then the panel's, then each page's
@@ -1496,6 +1499,33 @@ fn map_folder_id(folder: &Value) -> Result<FolderId, TemplateError> {
     })
 }
 
+/// The optional title of the template, the `name` of its `metadata`, and those
+/// in other languages, each checked by the domain. One that fails in another
+/// language ends with it, as `InLanguage` does.
+fn map_titles(
+    metadata: &Value,
+) -> Result<(Option<TemplateTitle>, BTreeMap<LanguageTag, TemplateTitle>), TemplateError> {
+    let refused = |code: InvalidCode| {
+        domain_err(TemplateInvalid {
+            at: Location::Template,
+            code,
+        })
+    };
+    let title = |raw: &str| {
+        TemplateTitle::new(raw).map_err(|reason| refused(InvalidCode::InvalidTitle { reason }))
+    };
+    let (own, others) = map_text(metadata, "name").map_err(refused)?;
+    let own = own.as_deref().map(title).transpose()?;
+    let others = others
+        .into_iter()
+        .map(|(language, raw)| match title(&raw) {
+            Ok(title) => Ok((language, title)),
+            Err(error) => Err(error.in_language(language)),
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((own, others))
+}
+
 /// `raw` as a display name, or the domain's reason why it is not one, of the
 /// page or the folder `at`.
 fn display_name(raw: &str, at: &Location) -> Result<DisplayName, TemplateError> {
@@ -1662,7 +1692,9 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_domain::{ActionId, AppAction, GameAction, LockRule, ScanCode, ViewKey};
+    use plinth_domain::{
+        ActionId, AppAction, GameAction, LockRule, ScanCode, TitleProblem, ViewKey,
+    };
 
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_eject")])
@@ -6559,5 +6591,120 @@ sidebar:
             }
         }
         assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    // --- The title of the template ---
+
+    /// `VALID` with the title `name`, as YAML.
+    fn titled(name: &str) -> Result<Template, TemplateError> {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        src.load_str(&with_metadata(&format!("  name: {name}\n")))
+    }
+
+    fn title_of(template: &Template) -> Option<&str> {
+        let title = template.metadata().title.as_ref();
+        title.map(|title| title.as_str())
+    }
+
+    /// Its titles in the languages that are not its own.
+    fn titles_of(template: &Template) -> Vec<(&str, &str)> {
+        let titles = &template.metadata().titles;
+        titles
+            .iter()
+            .map(|(language, title)| (language.as_str(), title.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn a_title_in_any_alphabet_loads() {
+        for letter in ["a", "Я", "霧", "🐺"] {
+            for title in [letter.to_string(), letter.repeat(40)] {
+                let template = titled(&format!("\"{title}\""))
+                    .unwrap_or_else(|error| panic!("{title}: {error}"));
+                assert_eq!(title_of(&template), Some(title.as_str()));
+                assert_eq!(titles_of(&template), []);
+            }
+        }
+        // By language it is the one in English, with the others beside it.
+        let template = titled("{ es: \"Niebla\", en: \"Mist\", ja: \"霧\" }")
+            .unwrap_or_else(|error| panic!("by language: {error}"));
+        assert_eq!(title_of(&template), Some("Mist"));
+        assert_eq!(titles_of(&template), [("es", "Niebla"), ("ja", "霧")]);
+        // Any English will do, and it is asked for, as in any text.
+        let template = titled("{ es: \"Niebla\", en-GB: \"Mist\" }").unwrap();
+        assert_eq!(title_of(&template), Some("Mist"));
+        assert!(titled("{ es: \"Niebla\" }").is_err());
+    }
+
+    /// What `refused` breaks, with the language it is of.
+    fn title_problem(refused: Result<Template, TemplateError>) -> (TitleProblem, Option<String>) {
+        let error = refused.expect_err("it is no title");
+        let (error, outer) = match error {
+            TemplateError::InLanguage { language, error } => (*error, Some(language.to_string())),
+            other => (other, None),
+        };
+        let TemplateError::Invalid(invalid) = error else {
+            panic!("it is not refused by its title: {error}");
+        };
+        assert_eq!(invalid.at, Location::Template);
+        match invalid.code {
+            InvalidCode::InvalidTitle { reason } => (reason, outer),
+            InvalidCode::InLanguage { language, code } => match *code {
+                InvalidCode::InvalidTitle { reason } => (reason, Some(language)),
+                other => panic!("it is not refused by its title: {other}"),
+            },
+            other => panic!("it is not refused by its title: {other}"),
+        }
+    }
+
+    #[test]
+    fn an_empty_or_long_title_is_refused() {
+        for (name, problem) in [
+            ("\"\"".to_string(), TitleProblem::Empty),
+            ("\"  \"".into(), TitleProblem::Empty),
+            (format!("\"{}\"", "霧".repeat(41)), TitleProblem::TooLong),
+            ("\"Mist\\nRaid\"".into(), TitleProblem::LineBreak),
+        ] {
+            assert_eq!(title_problem(titled(&name)), (problem, None), "{name}");
+        }
+        assert_eq!(
+            titled("\"\"").unwrap_err().to_string(),
+            "the template has an invalid title: it is empty"
+        );
+        // It is a text, or one for each language.
+        for name in ["3", "[Mist]"] {
+            let error = titled(name).unwrap_err().to_string();
+            let at_the_title = "the template does not satisfy the schema at `/metadata/name";
+            assert!(error.starts_with(at_the_title), "{name}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_template_without_a_title_loads() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_str(VALID).unwrap();
+        assert_eq!(title_of(&template), None);
+        assert_eq!(titles_of(&template), []);
+    }
+
+    #[test]
+    fn a_long_title_in_one_language_is_refused() {
+        let by_language =
+            |count: usize| format!("{{ en: \"Mist\", ja: \"{}\" }}", "霧".repeat(count));
+        let longest = titled(&by_language(40)).unwrap_or_else(|error| panic!("40: {error}"));
+        assert_eq!(titles_of(&longest), [("ja", "霧".repeat(40).as_str())]);
+        // It says in which one, as the name of a page does.
+        assert_eq!(
+            title_problem(titled(&by_language(41))),
+            (TitleProblem::TooLong, Some("ja".into()))
+        );
+        assert_eq!(
+            title_problem(titled("{ en: \"Mist\", ja: \" \" }")),
+            (TitleProblem::Empty, Some("ja".into()))
+        );
+        // The one in English is the title of the template itself.
+        let long = "a".repeat(41);
+        let (problem, _) = title_problem(titled(&format!("{{ en: \"{long}\", ja: \"霧\" }}")));
+        assert_eq!(problem, TitleProblem::TooLong);
     }
 }

@@ -5,8 +5,9 @@
 //! Plinth writes in it only what the user asks for: a Stream Deck profile they
 //! import and choose to put there, which never goes over a folder that is
 //! there; the copy of a template they duplicate in Plinth settings, in a
-//! folder of its own; and a template they change there and save, where only
-//! what they changed is another. A template
+//! folder of its own and with a title of its own; a template whose title or
+//! game they change there, where only that is another; and a template they
+//! change there and save, where only what they changed is another. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
 
@@ -49,18 +50,50 @@ pub fn folder_name(name: &str) -> String {
     kept.to_string()
 }
 
-/// `base`, or the first of `base 2`, `base 3`… that is not in `folder`.
-pub fn free_name(folder: &Path, base: &str) -> String {
-    first_free(base, |name| is_there(&folder.join(name)))
+/// [`folder_name`], or `template` when nothing is left of it, as of one
+/// without Latin letters.
+pub fn given_name(name: &str) -> String {
+    match folder_name(name) {
+        name if name.is_empty() => "template".to_string(),
+        name => name,
+    }
 }
 
-fn first_free(base: &str, taken: impl Fn(&str) -> bool) -> String {
-    if !taken(base) {
+/// `name`, that of a folder, with the number `n`: before its first dot, since
+/// Windows takes `NUL.x 2` for `NUL`.
+pub fn numbered(name: &str, n: u32) -> String {
+    match name.split_once('.') {
+        Some((stem, rest)) => format!("{} {n}.{rest}", stem.trim_end()),
+        None => format!("{name} {n}"),
+    }
+}
+
+/// Whether Windows keeps `name` for a device, with an extension or not: no
+/// folder can have it.
+fn is_reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let stem = stem.to_ascii_uppercase();
+    let port = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"));
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || port.is_some_and(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// `base`, or the first of `base 2`, `base 3`… that is not in `folder`.
+pub fn free_name(folder: &Path, base: &str) -> String {
+    let with = |n: u32| format!("{base} {n}");
+    first_free(base, with, |name| !is_there(&folder.join(name)))
+}
+
+/// `base`, or the first `with` a number, from 2, that `is_free`.
+fn first_free(base: &str, with: impl Fn(u32) -> String, is_free: impl Fn(&str) -> bool) -> String {
+    if is_free(base) {
         return base.to_string();
     }
     (2u32..)
-        .map(|n| format!("{base} {n}"))
-        .find(|name| !taken(name))
+        .map(with)
+        .find(|name| is_free(name))
         .expect("a free name")
 }
 
@@ -285,17 +318,20 @@ impl TemplateDir {
             })
     }
 
+    /// Whether a new template folder can be called `name`: no folder nor file
+    /// has it, and Windows does not keep it for itself.
+    pub fn is_free(&self, name: &str) -> bool {
+        !is_reserved(name)
+            && !is_there(&self.root.join(name))
+            && !is_there(&self.root.join(format!("{name}.yaml")))
+    }
+
     /// The name a new template folder called `base` would have here: `base`
-    /// as [`folder_name`] leaves it, or the first of `base 2`, `base 3`… that
-    /// no template has, a folder or a file.
+    /// as [`given_name`] leaves it, or the first of `base 2`, `base 3`… that
+    /// is free ([`TemplateDir::is_free`]).
     pub fn free_name(&self, base: &str) -> String {
-        let base = match folder_name(base) {
-            name if name.is_empty() => "template".to_string(),
-            name => name,
-        };
-        first_free(&base, |name| {
-            is_there(&self.root.join(name)) || is_there(&self.root.join(format!("{name}.yaml")))
-        })
+        let base = given_name(base);
+        first_free(&base, |n| numbered(&base, n), |name| self.is_free(name))
     }
 
     /// Puts here a new template folder named after `base`
@@ -1005,6 +1041,64 @@ mod tests {
         assert!(error.contains("read-only"), "{error}");
         assert_eq!(dir.read("a.yaml").unwrap().yaml, before);
         std::fs::set_permissions(&file, writable).unwrap();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_reserved_name_gets_a_number_before_its_dot() {
+        for (name, n, expected) in [
+            ("con", 2, "con 2"),
+            ("NUL.x", 2, "NUL 2.x"),
+            ("NUL.x.y", 3, "NUL 3.x.y"),
+            ("com1", 2, "com1 2"),
+            ("raid", 10, "raid 10"),
+        ] {
+            assert_eq!(numbered(name, n), expected);
+        }
+
+        let root = temp_root("reserved");
+        std::fs::create_dir_all(root.join("raid")).unwrap();
+        std::fs::write(root.join("mist.yaml"), "a: 1\n").unwrap();
+        let dir = TemplateDir::new(root.clone());
+        let digits = 0..10;
+        let ports = digits.flat_map(|n| [format!("COM{n}"), format!("LPT{n}")]);
+        let reserved = ["CON", "PRN", "AUX", "NUL"].map(str::to_string);
+        for name in reserved.into_iter().chain(ports) {
+            let with_an_extension = format!("{name}.x");
+            for name in [name.to_lowercase(), name, with_an_extension] {
+                assert!(!dir.is_free(&name), "{name}");
+                assert!(dir.is_free(&numbered(&name, 2)), "{name} with a number");
+                // The folder it gets is one Windows can make.
+                assert_eq!(dir.free_name(&name), numbered(&name, 2), "{name}");
+            }
+        }
+        // They only look like them.
+        for name in ["CONS", "COM", "COM10", "LPT", "NULL.x", "x.NUL", "raid 2"] {
+            assert!(dir.is_free(name), "{name}");
+        }
+        // Taken by a folder, with a template or not, and by a file.
+        assert!(!dir.is_free("raid"));
+        assert!(!dir.is_free("mist"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_name_without_latin_letters_gets_a_folder() {
+        let root = temp_root("not-latin");
+        let dir = TemplateDir::new(root.clone());
+        let package = TemplatePackage::single_file("a: 1\n");
+        for expected in ["template/", "template 2/", "template 3/"] {
+            assert_eq!(
+                dir.copy_from(&package, "a: 1\n", "霧の谷"),
+                Ok(expected.into())
+            );
+        }
+        assert_eq!(
+            dir.list().unwrap(),
+            ["template 2/", "template 3/", "template/"]
+        );
+        // What it has of them is kept.
+        assert_eq!(dir.free_name("Туман Mist"), "Mist");
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -341,3 +341,8 @@ components/library/TemplateRow.stories.tsx#NotOnThePanel
 components/library/TemplateRow.stories.tsx#OnThePanel
 components/library/TemplateRow.stories.tsx#DoesNotLoad
 components/library/TemplateRow.stories.tsx#Locked
+components/library/TemplateRow.stories.tsx#Renaming
+components/library/TemplateRow.stories.tsx#JustCopied
+components/library/TemplateRow.stories.tsx#TitleTooLong
+components/library/TemplateRow.stories.tsx#TitleLeft
+components/library/TemplateRow.stories.tsx#LongFolder

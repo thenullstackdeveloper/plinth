@@ -10,6 +10,7 @@ import {
   type Reason,
   reasonOf,
   reloadLibrary,
+  renameTemplate,
   setTemplate,
   type TemplateChoice,
   type TemplateList,
@@ -74,6 +75,10 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
     setHasPut(false);
   }, [hasPut]);
 
+  /** The copy that has just been made: its row opens to be given a title. */
+  const [copied, setCopied] = useState<string | null>(null);
+
+  /** Whether `request` was done. */
   const ask = async (request: () => Promise<unknown>) => {
     if (busy.current) return false;
     busy.current = true;
@@ -96,7 +101,12 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
   const duplicate = async ({ key, label }: TemplateChoice) => {
     const { dirty, editor } = useEditorStore.getState();
     const hasChanges = dirty && editor?.key === key;
-    if ((await ask(() => duplicateTemplate(key))) && hasChanges) setCopiedSaved(label);
+    const isDone = await ask(async () => setCopied(await duplicateTemplate(key)));
+    if (isDone && hasChanges) setCopiedSaved(label);
+  };
+  const rename = async (key: string, newTitle: string | null, game: string | null) => {
+    // What is being changed in the buttons has its name in several places.
+    if (await ask(() => renameTemplate(key, newTitle, game))) void useEditorStore.getState().readPanel();
   };
 
   const group = (name: string, templates: TemplateChoice[], own: boolean) => (
@@ -118,6 +128,8 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
               onPut={() => useEditorStore.getState().leave(() => void put(template.key))}
               onEdit={onEdit}
               onDuplicate={() => void duplicate(template)}
+              renaming={template.key === copied}
+              onRename={(newTitle, game) => void rename(template.key, newTitle, game)}
             />
           ))}
         </ul>

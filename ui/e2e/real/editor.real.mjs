@@ -156,6 +156,9 @@ test("a draft of a template with large pictures is checked in time", async ({ ed
 
 const MINE = fileURLToPath(new URL("./mine", import.meta.url));
 
+/** `yaml` without the title of its template, alone or by language: a copy has its own. */
+const untitled = (yaml) => yaml.replace(/^  name:.*\r?\n(?: {4,}\S.*\r?\n)*/m, "");
+
 test("the_copy_comes_back_with_its_application", async () => {
   // The templates of Plinth, next to the program.
   const bundled = join(dirname(EXE), "templates", "v-rising", "template.yaml");
@@ -192,21 +195,25 @@ test("the_copy_comes_back_with_its_application", async () => {
       await settings.waitForSelector(".editor");
       await change(settings, "Map", H);
       await expect(key(settings)).toHaveText("H", TAKEN);
-      await expect(settings.locator(".editor__status")).toContainText("Saving makes v-rising");
+      await expect(settings.locator(".editor__status")).toContainText("Saving makes V Rising 2");
       await shot(settings, "editor-copy");
       await save(settings).click();
       await expect(settings.locator(".editor__status")).toHaveText(
-        /^Saved in v-rising\/?\. The panel has it now\.$/,
+        /^Saved in V Rising 2\. The panel has it now\.$/,
         TAKEN,
       );
-      expect(readdirSync(join(dir, "templates")).sort()).toEqual(["mine", "v-rising"]);
-      const copy = readFileSync(join(dir, "templates", "v-rising", "template.yaml"), "utf8");
-      expect(copy).toBe(original.replace('keys: "m"', 'keys: "h"'));
+      expect(readdirSync(join(dir, "templates")).sort()).toEqual(["V Rising 2", "mine"]);
+      const copy = readFileSync(join(dir, "templates", "V Rising 2", "template.yaml"), "utf8");
+      expect(copy).toContain('  name: "V Rising 2"');
+      expect(untitled(copy)).toBe(untitled(original).replace('keys: "m"', 'keys: "h"'));
       expect(readFileSync(bundled, "utf8"), "the one of Plinth").toBe(original);
-      expect(saved()).toEqual(applications("v-rising/"));
+      expect(saved()).toEqual(applications("V Rising 2/"));
       expect(chosen(), "what the user chose").toBe("mine/");
-      const inTray = async () => (await plinth.trayTemplates()).filter(({ name }) => name === "v-rising/").length;
-      await expect.poll(inTray, { ...TAKEN, message: "the tray has the one of Plinth and the copy" }).toBe(2);
+      const inTray = async () =>
+        (await plinth.trayTemplates()).map(({ name }) => name).filter((name) => name.startsWith("V Rising"));
+      await expect
+        .poll(inTray, { ...TAKEN, message: "the tray has the one of Plinth and the copy" })
+        .toEqual(["V Rising", "V Rising 2"]);
       await expect(button("Map")).toBeVisible();
     });
 
@@ -229,7 +236,7 @@ test("the_copy_comes_back_with_its_application", async () => {
       await expect(button("Map")).toBeVisible(TAKEN);
       await press("Map");
       await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("hh");
-      expect(saved()).toEqual(applications("v-rising/"));
+      expect(saved()).toEqual(applications("V Rising 2/"));
     });
   } finally {
     await plinth?.stop();
@@ -374,7 +381,7 @@ test("the_tray_asks_with_changes", async ({ editor }) => {
     await pick();
     await leaveWith(settings, "Discard");
     await expect(onPanel("Map")).toBeVisible(TAKEN);
-    await expect.poll(checked, TAKEN).toEqual(["v-rising/"]);
+    await expect.poll(checked, TAKEN).toEqual(["V Rising"]);
     expect(text(plinth)).toBe(before);
   });
 });
@@ -416,7 +423,7 @@ test("a draft stays while an application has its own template on the panel", asy
     programs.push((await openNotepad()).pid);
     await expect(onPanel("Map")).toBeVisible(TAKEN);
     await expect(settings.locator(".editor__other")).toHaveText(
-      /^You are changing mine\/?\. The panel shows v-rising\/?\.$/,
+      /^You are changing mine\/?\. The panel shows V Rising\.$/,
       TAKEN,
     );
     await expect(question(settings, "mine"), "nobody chose it").toHaveCount(0);

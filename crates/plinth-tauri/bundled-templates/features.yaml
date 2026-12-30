@@ -1,5 +1,7 @@
 schema_version: "1"
 metadata:
+  name: { en: "Features", es: "Funciones", pt-BR: "Recursos", fr: "Fonctions", de: "Funktionen", pl: "Funkcje",
+      ru: "Возможности", zh-Hans: "功能", ja: "機能", ko: "기능" }
   game: "Windows"
   version: "features"
   author: "thenullstackdeveloper"

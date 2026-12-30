@@ -24,10 +24,10 @@ const display: Display = {
   primary: true,
 };
 
-const desktop: TemplateChoice = named("builtin:desktop/", "desktop/");
-const features: TemplateChoice = named("builtin:features.yaml", "features");
+const desktop: TemplateChoice = named("builtin:desktop/", "Desktop");
+const features: TemplateChoice = named("builtin:features.yaml", "Features");
 const raid: TemplateChoice = named("raid.yaml", "raid");
-/** One of the user with the name of one of Plinth's. */
+/** One of the user in a folder called as one of Plinth's. */
 const ownDesktop: TemplateChoice = named("desktop/", "desktop/");
 const broken: TemplateChoice = named("broken.yaml", "broken (invalid)");
 
@@ -36,7 +36,7 @@ let templates: TemplateList;
 
 /**
  * The backend as the Tauri commands answer: `list_templates` with Plinth's own
- * templates, `desktop/` on the panel, and what `list` changes of it;
+ * templates, `Desktop` on the panel, and what `list` changes of it;
  * `set_template` puts the one chosen on the panel, or throws `refusal` when it
  * is given. The chosen display is `monitor`, or the window on the main one.
  */
@@ -49,6 +49,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     question: null,
     builtin: [desktop, features],
     user: [],
+    embedded: "Desktop",
     ...list,
   };
   const settings: DisplaySettings = {
@@ -151,7 +152,7 @@ export const WithOwnTemplates: Story = {
     const picker = await findPicker(canvas);
     await expect(picker).toBeVisible();
     await expect(shown(picker)).toBe("raid");
-    await expect(texts(listed(picker, "Built-in"))).toEqual(["desktop/", "features"]);
+    await expect(texts(listed(picker, "Built-in"))).toEqual(["Desktop", "Features"]);
     await expect(texts(listed(picker, "My templates"))).toEqual(["desktop/", "raid"]);
     for (const option of within(picker).getAllByRole("option")) await expect(option).toBeEnabled();
     await expect(waitingLine(canvasElement)).toBeNull();
@@ -164,7 +165,7 @@ export const WithoutOwnTemplates: Story = {
   name: "Without my templates",
   play: async ({ canvas }) => {
     const picker = await findPicker(canvas);
-    await expect(shown(picker)).toBe("desktop/");
+    await expect(shown(picker)).toBe("Desktop");
     const own = listed(picker, "My templates");
     await expect(texts(own)).toEqual(["(none)"]);
     await expect(own[0]).toBeDisabled();
@@ -182,7 +183,7 @@ export const OneThatDoesNotLoad: Story = {
     await expect(texts(own)).toEqual(["broken (invalid)", "raid"]);
     // It can be chosen, to read why.
     await expect(own[0]).toBeEnabled();
-    await expect(shown(picker)).toBe("desktop/");
+    await expect(shown(picker)).toBe("Desktop");
   },
 };
 
@@ -198,24 +199,25 @@ export const TheActiveOneIsGone: Story = {
     await expect(first).toBe(picker.selectedOptions[0]);
     await expect(first).toBeDisabled();
     await expect(first.value).toBe("");
-    await expect(texts(rest)).toEqual(["desktop/", "features", "raid"]);
+    await expect(texts(rest)).toEqual(["Desktop", "Features", "raid"]);
   },
 };
 
 export const TheEmbeddedOne: Story = {
   name: "Embedded template",
   beforeEach: () => {
-    backend({ active: null, builtin: [], user: [raid] });
+    // Its title is told by Rust, in the language of Plinth: here nobody can know it.
+    backend({ active: null, builtin: [], user: [raid], embedded: "Escritorio" });
   },
   play: async ({ canvas, userEvent }) => {
     const picker = await findPicker(canvas);
-    await expect(shown(picker)).toBe("desktop");
+    await expect(shown(picker)).toBe("Escritorio");
     await expect(picker.selectedOptions[0]).toBeDisabled();
     await expect(picker.options[0]).toBe(picker.selectedOptions[0]);
     // Another one can take its place, and then it is not listed.
     await userEvent.selectOptions(picker, "raid");
     await waitFor(() => expect(shown(picker)).toBe("raid"));
-    await expect(within(picker).queryByRole("option", { name: "desktop" })).toBeNull();
+    await expect(within(picker).queryByRole("option", { name: "Escritorio" })).toBeNull();
   },
 };
 
@@ -226,7 +228,7 @@ export const WaitingForItsDisplay: Story = {
   },
   play: async ({ canvas, canvasElement }) => {
     const picker = await findPicker(canvas);
-    await expect(shown(picker)).toBe("desktop/");
+    await expect(shown(picker)).toBe("Desktop");
     const line = await canvas.findByText(saying("raid comes back with its display."));
     await expect(line).toBeVisible();
     // Beside the picker, in the head of the window.
@@ -242,7 +244,7 @@ export const WaitingThoughItsDisplayIsThere: Story = {
     backend({ waiting: raid, user: [{ ...raid, label: "raid (invalid)" }] }, DISPLAY1);
   },
   play: async ({ canvas }) => {
-    await expect(shown(await findPicker(canvas))).toBe("desktop/");
+    await expect(shown(await findPicker(canvas))).toBe("Desktop");
     await expect(await canvas.findByText(saying("raid is not on the panel: it does not load or fit."))).toBeVisible();
     await expect(canvas.queryByText(/comes back with its display/)).toBeNull();
   },
@@ -258,7 +260,7 @@ export const AnApplicationHasItsOwn: Story = {
     const picker = await findPicker(canvas);
     await expect(shown(picker)).toBe("raid");
     await expect(picker).toBeEnabled();
-    await expectLine(canvasElement, "Enshrouded is in use. desktop/ comes back when you leave it.");
+    await expectLine(canvasElement, "Enshrouded is in use. Desktop comes back when you leave it.");
   },
 };
 
@@ -282,13 +284,13 @@ export const AskedOnThePanel: Story = {
   play: async ({ canvas, canvasElement }) => {
     const picker = await findPicker(canvas);
     // The one on the panel, not the one asked for.
-    await expect(shown(picker)).toBe("features");
+    await expect(shown(picker)).toBe("Features");
     await expect(picker).toBeEnabled();
     await expectLine(canvasElement, "Answer on the panel: change to raid?");
 
     // Answered there, it says again what rules.
     fromThePanel({ question: null });
-    await expectLine(canvasElement, "Enshrouded is in use. desktop/ comes back when you leave it.");
+    await expectLine(canvasElement, "Enshrouded is in use. Desktop comes back when you leave it.");
     await expect(asked()).toEqual([]);
   },
 };
@@ -346,7 +348,7 @@ export const ARefusedTemplateSaysWhy: Story = {
     const body = canvasElement.querySelector(".settings-window__body")!.getBoundingClientRect();
     await expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(body.bottom - 0.5);
     await expect(asked()).toEqual([{ key: "broken.yaml" }]);
-    await waitFor(() => expect(shown(picker)).toBe("desktop/"));
+    await waitFor(() => expect(shown(picker)).toBe("Desktop"));
     await expect(picker).toBeEnabled();
   },
 };
@@ -366,7 +368,7 @@ export const ChoosingATemplateCallsSet: Story = {
 
     await userEvent.selectOptions(picker, listed(picker, "Built-in")[1]);
     await waitFor(() => expect(asked()).toEqual([{ key: "desktop/" }, { key: "builtin:features.yaml" }]));
-    await waitFor(() => expect(shown(picker)).toBe("features"));
+    await waitFor(() => expect(shown(picker)).toBe("Features"));
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };

@@ -37,14 +37,16 @@ use plinth_infra::streamdeck::{
     ProposedLauncher, ReportOnly, Translation, MAX_PROFILE_BYTES,
 };
 use plinth_infra::template_dir::{free_name, TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
+use plinth_infra::template_edit::retitled;
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
+use crate::displays::in_turn;
 use crate::panel::Panel;
 use crate::say::{language_now, Failure, Label, UiLanguage};
-use crate::templates::TemplateFolders;
+use crate::templates::{FreeTitle, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
 
@@ -377,7 +379,7 @@ pub fn prepare(
     };
     let mut translation = translation;
     let staging = staging_root.join(&translation.folder_name);
-    write_template(&staging, &translation, false).map_err(|e| {
+    write_template(&staging, &translation, &translation.yaml, false).map_err(|e| {
         remove_folder(&staging);
         refused(ImportProblem::NotPrepared(e.to_string()))
     })?;
@@ -499,14 +501,19 @@ fn read_capped(path: &Path) -> Result<Vec<u8>, ImportProblem> {
     Ok(bytes)
 }
 
-/// Writes `translation`'s template to the folder `dir`, made anew, with
-/// its images and, when `report`, `import-report.json`.
-fn write_template(dir: &Path, translation: &Translation, report: bool) -> std::io::Result<()> {
+/// Writes `yaml`, `translation`'s template, to the folder `dir`, made anew,
+/// with its images and, when `report`, `import-report.json`.
+fn write_template(
+    dir: &Path,
+    translation: &Translation,
+    yaml: &str,
+    report: bool,
+) -> std::io::Result<()> {
     if std::fs::symlink_metadata(dir).is_ok() {
         std::fs::remove_dir_all(dir)?;
     }
     std::fs::create_dir_all(dir)?;
-    std::fs::write(dir.join(FOLDER_TEMPLATE_FILE), &translation.yaml)?;
+    std::fs::write(dir.join(FOLDER_TEMPLATE_FILE), yaml)?;
     for (path, bytes) in &translation.images {
         // `images/<button id>.<ext>`, as the translation names them: only
         // plain names, so nothing is written out of `dir`.
@@ -543,8 +550,10 @@ fn remove_folder(dir: &Path) {
 
 /// Writes the template of `pending` to a new folder of `dest`, named as
 /// the profile, or `<name> 2`, `<name> 3`… when that one exists: first to
-/// `.<name>.importing`, then renamed. Says where it went, and whether that
-/// is `my_templates`, where the tray lists it. Then every launcher the
+/// `.<name>.importing`, then renamed. In the user's folder its title has the
+/// same number ([`TemplateFolders::free_title`]); elsewhere it is the one of
+/// the profile. Says where it went, and whether that
+/// is the user's folder of `folders`, where the tray lists it. Then every launcher the
 /// template proposes goes to `launchers_file` ([`add_launchers`]), shown if
 /// its name is in `accepted`; with none proposed, the file is not touched.
 /// The template is written even when the launchers cannot be, and
@@ -552,7 +561,7 @@ fn remove_folder(dir: &Path) {
 pub fn finish_import(
     pending: &PendingImport,
     dest: &Path,
-    my_templates: &Path,
+    folders: &TemplateFolders,
     accepted: &[String],
     launchers_file: Option<&Path>,
     language: UiLanguage,
@@ -560,9 +569,20 @@ pub fn finish_import(
     let base = &pending.translation.folder_name;
     let say = |why: NotWritten| language.explain(&Failure::NotWritten(&why));
     let failed = |e: std::io::Error| say(NotWritten::Template(e.to_string()));
-    let target = dest.join(free_name(dest, base));
+    let in_my_templates = same_folder(dest, folders.user.root());
+    let free = if in_my_templates {
+        free_among(folders, &pending.translation)
+    } else {
+        FreeTitle {
+            title: pending.translation.title.clone(),
+            folder: free_name(dest, base),
+        }
+    };
+    let yaml = retitled(&pending.translation.yaml, &free.title)
+        .map_err(|error| say(NotWritten::Template(error.to_string())))?;
+    let target = dest.join(free.folder);
     let temporary = dest.join(format!(".{base}.importing"));
-    if let Err(e) = write_template(&temporary, &pending.translation, true) {
+    if let Err(e) = write_template(&temporary, &pending.translation, &yaml, true) {
         remove_folder(&temporary);
         return Err(failed(e));
     }
@@ -582,9 +602,15 @@ pub fn finish_import(
     };
     Ok(ImportDoneDto {
         path: Some(target.display().to_string()),
-        in_my_templates: same_folder(dest, my_templates),
+        in_my_templates,
         launchers_error,
     })
+}
+
+/// The title and the folder of the template of `translation` among those of the
+/// user, in `folders`: both of the profile, with the same number.
+fn free_among(folders: &TemplateFolders, translation: &Translation) -> FreeTitle {
+    folders.free_title_in(&translation.title, &translation.folder_name)
 }
 
 /// Adds `proposed` to the `launchers.json` at `file`, after what it has, or
@@ -633,6 +659,8 @@ pub fn cancel_import(pending: PendingImport) {
 pub struct ImportSummaryDto {
     pub profile: String,
     pub folder_name: String,
+    /// The title the template will have.
+    pub title: String,
     pub pages: u32,
     pub buttons: u32,
     pub notes: Vec<NoteDto>,
@@ -677,9 +705,11 @@ pub struct ImportDoneDto {
     pub launchers_error: Option<String>,
 }
 
-/// The window's summary of `import`, in `language`.
+/// The window's summary of `import`, in `language`, with the title it gets among
+/// the templates of `folders`.
 pub fn import_summary_of(
     import: &Result<ImportReady, ImportError>,
+    folders: &TemplateFolders,
     language: UiLanguage,
 ) -> ImportSummaryDto {
     let pending = match import {
@@ -688,6 +718,7 @@ pub fn import_summary_of(
             return ImportSummaryDto {
                 profile: report.profile.clone(),
                 folder_name: report.folder_name.clone(),
+                title: String::new(),
                 pages: 0,
                 buttons: 0,
                 notes: note_dtos(&report.notes, language),
@@ -701,6 +732,7 @@ pub fn import_summary_of(
             return ImportSummaryDto {
                 profile: String::new(),
                 folder_name: String::new(),
+                title: String::new(),
                 pages: 0,
                 buttons: 0,
                 notes: Vec::new(),
@@ -719,6 +751,7 @@ pub fn import_summary_of(
     ImportSummaryDto {
         profile,
         folder_name: translation.folder_name.clone(),
+        title: free_among(folders, translation).title,
         pages: translation.pages,
         buttons: translation.buttons,
         notes: note_dtos(&translation.notes, language),
@@ -892,10 +925,11 @@ fn template_of(
 /// What the window shows of `import`, or that there is none, in `language`.
 pub(crate) fn summary_of(
     import: Option<&Result<ImportReady, ImportError>>,
+    folders: &TemplateFolders,
     language: UiLanguage,
 ) -> Result<ImportSummaryDto, String> {
     import
-        .map(|import| import_summary_of(import, language))
+        .map(|import| import_summary_of(import, folders, language))
         .ok_or_else(|| language.explain(&Failure::NoImport))
 }
 
@@ -922,14 +956,17 @@ pub async fn accept_import<R: Runtime>(
     let done = tauri::async_runtime::spawn_blocking(move || {
         let start = my_templates.is_dir().then(|| my_templates.clone());
         match RfdPicker::new(handle.clone()).pick_folder(start.as_deref()) {
-            Some(dest) => finish_import(
-                &pending,
-                &dest,
-                &my_templates,
-                &accepted,
-                Some(&written),
-                language_now(&handle),
-            ),
+            // In turn with whatever else gives a title.
+            Some(dest) => in_turn(|| {
+                finish_import(
+                    &pending,
+                    &dest,
+                    &handle.state::<TemplateFolders>(),
+                    &accepted,
+                    Some(&written),
+                    language_now(&handle),
+                )
+            }),
             None => Ok(ImportDoneDto {
                 path: None,
                 in_my_templates: false,
@@ -1011,6 +1048,7 @@ mod tests {
     use super::*;
     use crate::panel::PANEL_SIZE;
     use crate::templates::columns_template;
+    use crate::templates::no_folders;
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_infra::streamdeck::{Note, NoteKind, NoteReason, ProposedLauncher};
 
@@ -1074,6 +1112,7 @@ mod tests {
             file_name: "MESH.streamDeckProfile".into(),
             translation: Translation {
                 folder_name: "MESH".into(),
+                title: "MESH LIVE".into(),
                 yaml: String::new(),
                 images: Vec::new(),
                 notes: vec![
@@ -1112,12 +1151,18 @@ mod tests {
 
     #[test]
     fn the_summary_shows_the_profile_and_every_note() {
-        let summary = import_summary_of(&Ok(ImportReady::Template(pending())), UiLanguage::English);
+        let summary = import_summary_of(
+            &Ok(ImportReady::Template(pending())),
+            &no_folders(),
+            UiLanguage::English,
+        );
         assert_eq!(
             summary,
             ImportSummaryDto {
                 profile: "MESH LIVE".into(),
                 folder_name: "MESH".into(),
+                // What people will know it by, and not its folder.
+                title: "MESH LIVE".into(),
                 pages: 2,
                 buttons: 7,
                 notes: vec![
@@ -1151,6 +1196,7 @@ mod tests {
         );
         let json = serde_json::to_value(&summary).unwrap();
         assert_eq!(json["folderName"], "MESH");
+        assert_eq!(json["title"], "MESH LIVE");
         assert_eq!(json["error"], serde_json::Value::Null);
         assert_eq!(json["reportOnly"], false);
     }
@@ -1211,7 +1257,11 @@ mod tests {
 
     #[test]
     fn the_notes_of_the_summary_are_in_the_language_of_the_window() {
-        let summary = import_summary_of(&Ok(ImportReady::Template(pending())), UiLanguage::Spanish);
+        let summary = import_summary_of(
+            &Ok(ImportReady::Template(pending())),
+            &no_folders(),
+            UiLanguage::Spanish,
+        );
         let notes: Vec<(&str, &str)> = summary
             .notes
             .iter()
@@ -1268,8 +1318,8 @@ mod tests {
             ready_of(Some(&only_report), spanish),
             only_report.as_ref().map_err(|_| String::new())
         );
-        assert_eq!(summary_of(None, spanish).unwrap_err(), none);
-        let summary = summary_of(Some(&refused), spanish).unwrap();
+        assert_eq!(summary_of(None, &no_folders(), spanish).unwrap_err(), none);
+        let summary = summary_of(Some(&refused), &no_folders(), spanish).unwrap();
         assert_eq!(summary.error.as_deref(), Some(not_one));
     }
 
@@ -1283,7 +1333,7 @@ mod tests {
             Vec::new(),
             Path::new("staging"),
         );
-        let summary = import_summary_of(&refused, UiLanguage::English);
+        let summary = import_summary_of(&refused, &no_folders(), UiLanguage::English);
         let why = summary.error.unwrap_or_default();
         assert!(
             why.starts_with("`gone.streamDeckProfile` could not be read: "),
@@ -1345,7 +1395,7 @@ mod tests {
 
         let ready = prepare(&file, PANEL_SIZE, KeySize::Small, Vec::new(), &staging)
             .expect("a template with low contrast is still imported");
-        let summary = import_summary_of(&Ok(ready.clone()), UiLanguage::English);
+        let summary = import_summary_of(&Ok(ready.clone()), &no_folders(), UiLanguage::English);
         let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
         let ratio = |background| plinth_domain::contrast(hex(0x33, 0x33, 0x33), background);
         let (rest, pressed) = (ratio(hex(0x26, 0x2a, 0x3b)), ratio(hex(0x34, 0x3a, 0x55)));
@@ -1383,7 +1433,12 @@ mod tests {
         let ImportReady::Template(pending) = ready else {
             panic!("the profile makes a template");
         };
-        let done = finish_import(&pending, &dest, &dest, &[], None, UiLanguage::English).unwrap();
+        let folders = TemplateFolders {
+            builtin: TemplateDir::new(dest.join("no-such-folder")),
+            user: TemplateDir::new(dest.clone()),
+        };
+        let done =
+            finish_import(&pending, &dest, &folders, &[], None, UiLanguage::English).unwrap();
         let written = PathBuf::from(done.path.unwrap()).join(REPORT_FILE);
         let report: Value =
             serde_json::from_str(&std::fs::read_to_string(written).unwrap()).unwrap();
@@ -1523,7 +1578,10 @@ mod tests {
         let done = finish_import(
             &pending,
             templates.root(),
-            templates.root(),
+            &TemplateFolders {
+                builtin: TemplateDir::new(own.join("builtin")),
+                user: TemplateDir::user_in(&data),
+            },
             &["example-com".to_string()],
             Some(&launchers_path(&data)),
             UiLanguage::English,

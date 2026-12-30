@@ -35,7 +35,7 @@ Mode → Windowed (Fullscreen)*. It is how Plinth is tested.
   that stays down until you touch it again, or keys that repeat. Without that, holding a button does
   the same as a tap. Nothing fires on its own: it all starts with your gesture and stops when you stop
   it. See [The template format](templates.md#pages-and-buttons).
-- The shortcuts of the built-in `desktop/` template are those of Windows in English. An app with
+- The shortcuts of the built-in **Desktop** template are those of Windows in English. An app with
   translated shortcuts, such as Notepad in Spanish, may use others.
 
 ### Pages and folders
@@ -112,7 +112,7 @@ Under the map, a line says where the panel is now, and your panel is drawn small
 with the settings chosen. It is only to look at.
 
 If the display you chose is not connected, the panel is a window on the main display. It is also when
-neither your template nor `desktop/`, which Plinth tries next, fits it. A line under the map says so
+neither your template nor **Desktop**, which Plinth tries next, fits it. A line under the map says so
 and your choice is kept.
 
 **The size of the panel** is 900×300 as a window. In full screen it is the size of the display in
@@ -218,9 +218,17 @@ does not fit says why. What is done here is done at once.
 - **Put on the panel** changes the one on the panel, as choosing it at the top does. With changes in the
   buttons that are not saved it asks first, and while the panel is locked it cannot be pressed.
 - **Edit**, on the one that is on the panel, goes to [its buttons](#buttons-1).
-- **Duplicate** makes a copy of one, with its images, among yours. One that does not load or does not fit
+- **Rename**, the pencil on each one of yours, changes its title, of up to 40 characters, and its game. `Enter`
+  or **Done** keeps them, and `Esc` leaves them as they were. The new title is seen at once in the tray, in the settings and
+  on the panel; the template stays on the panel and with its applications, and changes in its buttons that are
+  not saved stay too. Its folder keeps its name. Two of yours cannot have the same title. Those of Plinth
+  keep theirs.
+- **Duplicate** makes a copy of one, with its images, among yours, and leaves it ready to be given a title.
+  Meanwhile it has the one of the other with a number: `Desktop 2`. One that does not load or does not fit
   the panel cannot be copied here. The panel keeps the one it has, and the applications theirs. A template with changes that are not saved is copied as it is saved, and a
   line says so.
+- A template written with YAML shortcuts, the signs `&` and `*`, can only be changed by hand, in its file: it is
+  neither renamed nor copied here, and Plinth says so.
 - **Import Stream Deck profile…**, **Reload templates** and **Open templates folder** do the same as in
   [the tray](#the-tray-icon).
 
@@ -287,7 +295,7 @@ disconnected, you go on with yours: a line says which one you are changing and w
 Saving writes it, and the panel shows it when its turn comes. Without changes, you see the one on the panel.
 
 **A template that comes with Plinth is not written.** What you change goes to a copy in **My templates**: the
-foot of the window says its name before you save. The copy takes its place: it is the one you chose, also the
+foot of the window says its title before you save, `Desktop 2`. The copy takes its place: it is the one you chose, also the
 next time you open Plinth, and every application that used the other uses the copy. If the one you had chosen
 is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
 If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
@@ -402,4 +410,4 @@ Plinth behaves like a hardware macro keypad, never like a bot:
   closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
   a Plinth still running in the background, and end it.
 - **The panel is a window on the main display.** The one you chose is not connected, or neither your
-  template nor `desktop/` fits it. See [Where the panel goes](#where-the-panel-goes).
+  template nor **Desktop** fits it. See [Where the panel goes](#where-the-panel-goes).

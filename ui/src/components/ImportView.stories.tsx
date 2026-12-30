@@ -10,6 +10,7 @@ import { ImportView } from "./ImportView";
 const SUMMARY: ImportSummary = {
   profile: "MESH LIVE",
   folderName: "MESH LIVE",
+  title: "MESH: Live!",
   pages: 2,
   buttons: 14,
   notes: [
@@ -50,6 +51,7 @@ const LAUNCHERS: ImportLauncher[] = [
 const REFUSED: ImportSummary = {
   profile: "",
   folderName: "",
+  title: "",
   pages: 0,
   buttons: 0,
   notes: [],
@@ -63,6 +65,7 @@ const REFUSED: ImportSummary = {
 const REPORT_ONLY: ImportSummary = {
   profile: "Live: Plugins!",
   folderName: "Live Plugins",
+  title: "",
   pages: 0,
   buttons: 0,
   notes: [
@@ -152,6 +155,8 @@ export const LossesAndChanges: Story = {
   name: "Summary",
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText("MESH LIVE", { selector: "strong:first-child" })).toBeVisible();
+    // The template by its title: its folder has less of the name.
+    await expect(canvas.getByText("MESH: Live!", { selector: "strong" })).toBeVisible();
     // In the import window, 560 wide, not in the panel's frame, on a canvas of the theme.
     await expect(canvasElement.querySelector(".panel")).toBeNull();
     await expect(canvasElement.querySelector("main.settings")?.getBoundingClientRect().width).toBe(560);
@@ -392,7 +397,7 @@ export const InSpanish: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("heading", { level: 1 })).toHaveTextContent(/^Importar perfil de Stream Deck$/);
     await expect(await canvas.findByText(/se convierte en/)).toHaveTextContent(
-      /^MESH LIVE se convierte en la plantilla MESH LIVE, con 2 páginas y 14 botones\.$/,
+      /^MESH LIVE se convierte en la plantilla MESH: Live!, con 2 páginas y 14 botones\.$/,
     );
     await expect(
       canvas.getByText(
@@ -441,7 +446,7 @@ export const OneOfEachInSpanish: Story = {
   beforeEach: () => backend({ ...SUMMARY, pages: 1, buttons: 1, notes: [] }, IN_MY_TEMPLATES),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/se convierte en/)).toHaveTextContent(
-      /^MESH LIVE se convierte en la plantilla MESH LIVE, con 1 página y 1 botón\.$/,
+      /^MESH LIVE se convierte en la plantilla MESH: Live!, con 1 página y 1 botón\.$/,
     );
     await expect(canvas.getByText("Todo lo que hay en el perfil se importa.")).toBeVisible();
     await expect(canvas.queryByRole("region")).toBeNull();
@@ -454,7 +459,7 @@ export const OneOfEach: Story = {
   beforeEach: () => backend({ ...SUMMARY, pages: 1, buttons: 12, notes: [] }, IN_MY_TEMPLATES),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/becomes the template/)).toHaveTextContent(
-      /^MESH LIVE becomes the template MESH LIVE, with 1 page and 12 buttons\.$/,
+      /^MESH LIVE becomes the template MESH: Live!, with 1 page and 12 buttons\.$/,
     );
     await expect(canvas.getByText("Everything in the profile is imported.")).toBeVisible();
   },

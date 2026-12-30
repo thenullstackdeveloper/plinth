@@ -1217,6 +1217,43 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* Instead of what the row says, while its title and its game are written. */
+.template-row__fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.template-row__field {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.template-row__field > .editor__name {
+  flex: none;
+  width: 100%;
+  max-width: none;
+}
+
+.template-row:has(.template-row__fields) {
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+}
+
+.template-row__field > label {
+  font-weight: 600;
+}
+
+.template-row__fields > .settings-window__hints {
+  flex: 1 0 100%;
+}
+
 .template-row__what > .settings-window__problem {
   margin: 0;
 }

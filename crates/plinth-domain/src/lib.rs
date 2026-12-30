@@ -50,7 +50,7 @@ pub use step::{Sequence, Step};
 pub use template::{
     key_capacity_with, AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect,
     LongPressEffect, Page, PageTransition, PressEffect, Sidebar, Template, TemplateBuilder,
-    TemplateMetadata, Visible,
+    TemplateMetadata, TemplateTitle, TitleProblem, Visible, MAX_TITLE_CHARS,
 };
 pub use theme::{
     must_be_opaque, AliasProblem, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8,

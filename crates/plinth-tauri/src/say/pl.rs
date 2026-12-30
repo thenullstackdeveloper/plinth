@@ -7,7 +7,7 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
@@ -16,7 +16,7 @@ use super::plural::{plural, Forms};
 use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct Polish;
 
@@ -94,7 +94,7 @@ impl Catalogue for Polish {
                  wybierzesz „Odśwież szablony” w zasobniku.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => template(refusal.shown(UiLanguage::Polish), &refusal.why),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -313,7 +313,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("Szablonu `{name}` nie ma już w jego folderze"),
         Refusal::Locked => "Panel jest zablokowany: odblokuj go, aby zmienić szablon".into(),
@@ -345,16 +345,25 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "zawiera podział wiersza",
+        TitleProblem::Empty => "jest pusty",
+        TitleProblem::TooLong => "ma ponad 40 znaków",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` jest częścią Plinth i się nie zmienia: powiel go i zmień kopię.")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("Tytuł {}.", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("Inny z twoich szablonów nazywa się już `{title}`.")
+        }
         LibraryError::Read(error) => format!(
             "Nie udało się skopiować `{name}`: {}",
             template_error(error)
@@ -648,6 +657,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("`{id}` nie może być id folderu: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("więcej niż jeden folder ma id `{id}`"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("tytuł szablonu jest nieprawidłowy: {}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part),

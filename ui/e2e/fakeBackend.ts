@@ -310,6 +310,7 @@ export type HeldCommand =
   | "choose_application_file"
   | "set_application"
   | "remove_application"
+  | "copy_name"
   | "open_editor"
   | "save_edit";
 
@@ -337,6 +338,8 @@ export type FakeTemplates = {
   waiting: NamedTemplate | null;
   builtin: FakeTemplate[];
   user: FakeTemplate[];
+  /** The title of the one compiled into Plinth, in the language of Plinth. */
+  embedded: string;
 };
 
 /** An application of the list as it is saved: its template by its key alone. */
@@ -368,15 +371,16 @@ export const DEFAULT_APPLICATIONS: FakeApplications = {
   inUse: null,
 };
 
-/** Plinth's own, with `desktop/` on the panel, and none of the user's. */
+/** Plinth's own, by their titles, with `Desktop` on the panel, and none of the user's. */
 export const DEFAULT_TEMPLATES: FakeTemplates = {
-  active: { key: "builtin:desktop/", label: "desktop/" },
+  active: { key: "builtin:desktop/", label: "Desktop" },
   waiting: null,
   builtin: [
-    { key: "builtin:desktop/", label: "desktop/" },
-    { key: "builtin:features.yaml", label: "features" },
+    { key: "builtin:desktop/", label: "Desktop" },
+    { key: "builtin:features.yaml", label: "Features" },
   ],
   user: [],
+  embedded: "Desktop",
 };
 
 /**
@@ -386,6 +390,7 @@ export const DEFAULT_TEMPLATES: FakeTemplates = {
 export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
   profile: "MESH",
   folderName: "MESH",
+  title: "MESH",
   pages: 2,
   buttons: 16,
   notes: [
@@ -776,7 +781,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   importSummary: ImportSummary;
   importDone: ImportDone;
   startupErrors: TemplateError[];
-  templates: Pick<FakeTemplates, "active" | "app" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
+  templates: Pick<FakeTemplates, "active" | "app" | "waiting" | "embedded"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
@@ -1224,8 +1229,18 @@ export function fakeWindow(
     state.values.clear();
   };
 
-  /** The name of the template `key`, whether it is in its folder or not, as Rust's `template_label`. */
-  const labelOf = (key: string) => key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+  /** What people call the template `key`: its label or, once it is not in its folder, the name it had there, as Rust's `title_of`. */
+  const labelOf = (key: string): string => {
+    const entry = [...templates.builtin, ...templates.user].find((one) => one.key === key);
+    if (entry === undefined) return key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+    // One that does not load is marked, in the language of Plinth.
+    return entry.refuse === undefined ? entry.label : entry.label.replace(/ \([^()]*\)$/, "");
+  };
+  /** Whether another template than `key` is called `title`, whatever its capitals; one of Plinth's only with `all`. */
+  const isTaken = (title: string, all: boolean, key?: string) =>
+    [...(all ? templates.builtin : []), ...templates.user].some(
+      (one) => one.key !== key && labelOf(one.key).replace(/\/$/, "").toLowerCase() === title.toLowerCase(),
+    );
   /** A template by its name alone, as Rust's `TemplateChoiceDto::named`. */
   const named = ({ key, label }: NamedTemplate): TemplateChoice => ({
     key,
@@ -1602,6 +1617,7 @@ export function fakeWindow(
             question: question && named({ key: question.key, label: question.asked }),
             builtin: choices(templates.builtin),
             user: choices(templates.user),
+            embedded: templates.embedded,
           };
           // Held, it still says what there was when it was asked for.
           await whileHeld(cmd);
@@ -1616,14 +1632,40 @@ export function fakeWindow(
           const key = args.key as string;
           const original = entryOf(key);
           if (original === undefined) throw reason(`\`${labelOf(key)}\` is no longer in its folder`);
+          // Its title and its folder, with the first number that is free.
           const base = labelOf(key).replace(/\/$/, "");
-          const taken = (name: string) => templates.user.some((one) => labelOf(one.key).replace(/\/$/, "") === name);
           let name = base;
-          for (let number = 2; taken(name); number += 1) name = `${base} ${number}`;
-          const copy = { ...original, key: `${name}/`, label: original.label.replace(labelOf(key), `${name}/`) };
+          for (let number = 2; isTaken(name, true); number += 1) name = `${base} ${number}`;
+          const copy = { ...original, key: `${name}/`, label: original.label.replace(labelOf(key), name) };
           templates = { ...templates, user: [...templates.user, copy] };
           emit("settings-changed", null);
           return copy.key;
+        }
+        case "rename_template": {
+          const { key, title: asked, game } = args as { key: string; title: string | null; game: string | null };
+          const label = labelOf(key);
+          // What is null was not touched.
+          const title = asked ?? label;
+          if (key.startsWith("builtin:")) {
+            throw reason(`\`${label}\` comes with Plinth, so it does not change: duplicate it and change the copy.`);
+          }
+          if (entryOf(key) === undefined) throw reason(`\`${label}\` is no longer in its folder`);
+          if (asked !== null && title.trim() === "") throw reason("The title is empty.");
+          if (asked !== null && [...title].length > 40) throw reason("The title is longer than 40 characters.");
+          if (asked !== null && isTaken(title, false, key)) throw reason(`Another of your templates is already called \`${title}\`.`);
+          const called = <T extends NamedTemplate>(one: T): T =>
+            one.key === key ? { ...one, label: one.label.replace(label, () => title) } : one;
+          templates = {
+            ...templates,
+            active: templates.active && called(templates.active),
+            waiting: templates.waiting && called(templates.waiting),
+            user: templates.user.map((one) => (one.key === key ? { ...called(one), game: game ?? one.game } : one)),
+          };
+          // What was opened to edit it goes on from the file as it is now, under the same number.
+          const opened = editors.get(key);
+          if (opened !== undefined) editors.set(key, { ...opened, label: title });
+          emit("settings-changed", null);
+          return null;
         }
         case "reload_library":
           // The menu of the tray is made again, and the window is told, whatever was read.
@@ -1672,6 +1714,8 @@ export function fakeWindow(
         case "remove_application":
           await whileHeld(cmd);
           return saveApplications((saved) => saved.filter(({ program }) => program !== args.program));
+        case "copy_name":
+          return args.key === "builtin:editor.yaml" ? "editor 2" : null;
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
@@ -1725,7 +1769,7 @@ export function fakeWindow(
             template: draft,
             revision: revisions,
             bases: [...before.bases, revisions],
-            ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),
+            ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2" }),
           };
           editors.set(after.key, after);
           const { key, label, revision } = after;

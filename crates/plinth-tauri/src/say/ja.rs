@@ -7,15 +7,15 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label};
+use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct Japanese;
 
@@ -100,7 +100,9 @@ impl Catalogue for Japanese {
                  を選ぶまで、ランチャーは表示されません。",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::Japanese), &refusal.why)
+            }
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -321,7 +323,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` はもうフォルダーにありません"),
         Refusal::Locked => "パネルはロック中です。テンプレートを変更するには、ロックを\
@@ -354,16 +356,27 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "改行が含まれています",
+        TitleProblem::Empty => "空です",
+        TitleProblem::TooLong => "40 文字を超えています",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` は Plinth に付属するテンプレートのため、変更できません。複製して、そのコピーを変更してください。")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => {
+            format!("このタイトルは使えません: {}。", bad_title(*problem))
+        }
+        LibraryError::TitleTaken(title) => {
+            format!("`{title}` というタイトルのテンプレートがすでにあります。")
+        }
         LibraryError::Read(error) => format!(
             "`{name}` をコピーできませんでした: {}",
             template_error(error)
@@ -665,6 +678,12 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             )
         }
         InvalidCode::DuplicateFolderId(id) => format!("ID が `{id}` のフォルダーが複数あります"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!(
+                "テンプレートのタイトルが正しくありません: {}",
+                bad_title(*reason)
+            )
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part),

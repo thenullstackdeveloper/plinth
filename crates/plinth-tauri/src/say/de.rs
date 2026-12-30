@@ -7,7 +7,7 @@ use plinth_application::{
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
@@ -16,7 +16,7 @@ use super::plural::{plural, Forms};
 use super::{Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::library::LibraryError;
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::templates::Refusal;
 
 pub struct German;
 
@@ -96,7 +96,7 @@ impl Catalogue for German {
                  „Vorlagen neu laden“ wählst.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => template(refusal.shown(UiLanguage::German), &refusal.why),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -339,7 +339,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` ist nicht mehr im Ordner"),
         Refusal::Locked => {
@@ -372,16 +372,25 @@ fn edit(name: &str, error: &EditError) -> String {
     }
 }
 
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "enthält einen Zeilenumbruch",
+        TitleProblem::Empty => "ist leer",
+        TitleProblem::TooLong => "hat mehr als 40 Zeichen",
+    }
+}
+
 fn library(name: &str, error: &LibraryError) -> String {
     match error {
-        LibraryError::NotListed => template(&TemplateRefusal {
-            name: name.into(),
-            why: Refusal::Gone,
-        }),
+        LibraryError::NotListed => template(name, &Refusal::Gone),
         LibraryError::Builtin => {
             format!("`{name}` gehört zu Plinth und wird nicht geändert: Dupliziere sie und ändere die Kopie.")
         }
         LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("Der Titel {}.", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("Eine andere deiner Vorlagen heißt schon `{title}`.")
+        }
         LibraryError::Read(error) => format!(
             "`{name}` konnte nicht kopiert werden: {}",
             template_error(error)
@@ -684,6 +693,12 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("`{id}` ist keine gültige Ordner-ID: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("Mehr als ein Ordner hat die ID `{id}`"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!(
+                "Der Titel der Vorlage ist ungültig: Er {}",
+                bad_title(*reason)
+            )
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(_) | Location::View(_) => who(at),

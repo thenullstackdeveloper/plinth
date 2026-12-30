@@ -2,17 +2,20 @@
 //! read from: the built-in ones installed next to the executable, and the
 //! user's own.
 
+use std::collections::BTreeSet;
+
 use plinth_application::ports::{DisplayPrefs, KeySize};
 use plinth_application::{GameKeybindProvider, ReadProblem, TemplateError};
-use plinth_domain::{PanelSize, TemplateInvalid};
+use plinth_domain::{PanelSize, TemplateInvalid, TemplateTitle};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
-use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use plinth_infra::template_dir::{given_name, numbered, TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_head::{head_of, TemplateHead, Titles};
 
 use crate::commands::is_listed;
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::say::{Failure, ReasonDto, UiLanguage};
-use crate::tray::template_label;
+use crate::tray::{keys_in, template_label};
 use crate::window::{chosen_monitor, panel_size, placement, MonitorInfo, Placement};
 
 /// Starts the key of a built-in template; the key of a user template is its
@@ -60,6 +63,138 @@ impl TemplateFolders {
             })),
         }
     }
+
+    /// What the template `key` says of itself; nothing if it cannot be read.
+    pub fn head(&self, key: &str) -> TemplateHead {
+        self.read(key)
+            .map(|package| head_of(&package.yaml))
+            .unwrap_or_default()
+    }
+
+    /// What people call the template `key` in `language`: its title or, without
+    /// one, its name in the folder. `None` is the one compiled into Plinth.
+    pub fn title_of(&self, key: Option<&str>, language: UiLanguage) -> String {
+        title_in(&self.head_or_embedded(key), key, language)
+    }
+
+    fn head_or_embedded(&self, key: Option<&str>) -> TemplateHead {
+        key.map_or_else(|| head_of(DESKTOP_FALLBACK_TEMPLATE), |key| self.head(key))
+    }
+
+    /// What people call the user's templates, by their keys: each one in every
+    /// language it has a title in.
+    pub fn titles_of_user(&self) -> Vec<(String, Vec<String>)> {
+        let titled = |key: String| {
+            let titles = self.titles_of(Some(&key));
+            (key, titles)
+        };
+        keys_in(&self.user, "").into_iter().map(titled).collect()
+    }
+
+    fn titles_of(&self, key: Option<&str>) -> Vec<String> {
+        match self.head_or_embedded(key).title {
+            Some(Titles::One(title)) => vec![title],
+            Some(Titles::ByLanguage(titles)) => titles
+                .values()
+                .filter_map(|title| title.as_str().map(str::to_string))
+                .collect(),
+            None => vec![label_of(key).to_string()],
+        }
+    }
+
+    /// The title and the folder of a new template called `base`, both with the
+    /// same number: the first that leaves both free. The templates of Plinth
+    /// count, the one compiled into it too, each in all its languages, and
+    /// capitals do not.
+    pub fn free_title(&self, base: &str) -> FreeTitle {
+        // One with nothing to be called by is called as its folder would be.
+        let title = TemplateTitle::numbered(base, None)
+            .map_or_else(|| given_name(base), |title| title.as_str().to_string());
+        self.free_title_in(&title, &given_name(&title))
+    }
+
+    /// [`TemplateFolders::free_title`], for one that says its `folder` apart.
+    pub fn free_title_in(&self, base: &str, folder: &str) -> FreeTitle {
+        let mut taken: BTreeSet<String> = [None]
+            .into_iter()
+            .chain(keys_in(&self.builtin, BUILTIN_PREFIX).into_iter().map(Some))
+            .flat_map(|key| self.titles_of(key.as_deref()))
+            .map(|title| same_title(&title))
+            .collect();
+        let mine = self.titles_of_user().into_iter();
+        taken.extend(
+            mine.flat_map(|(_, titles)| titles)
+                .map(|title| same_title(&title)),
+        );
+        let with = |n: Option<u32>| {
+            let title = TemplateTitle::numbered(base, n)?;
+            Some(FreeTitle {
+                title: title.as_str().to_string(),
+                folder: n.map_or_else(|| folder.to_string(), |n| numbered(folder, n)),
+            })
+        };
+        std::iter::once(None)
+            .chain((2u32..).map(Some))
+            .filter_map(with)
+            .find(|free| {
+                !taken.contains(&same_title(&free.title)) && self.user.is_free(&free.folder)
+            })
+            .expect("a free title")
+    }
+
+    /// The title and the folder a copy of the template `key` gets.
+    pub fn free_title_of_copy(&self, key: Option<&str>, language: UiLanguage) -> FreeTitle {
+        let title = self.title_of(key, language);
+        self.free_title(without_slash(&title))
+    }
+}
+
+/// What people call the template `key`, of head `head`, in `language`.
+pub(crate) fn title_in(head: &TemplateHead, key: Option<&str>, language: UiLanguage) -> String {
+    match &head.title {
+        Some(title) => title.shown(&language.language()).to_string(),
+        None => label_of(key).to_string(),
+    }
+}
+
+/// How a template without a title is called: by its name in the folder.
+fn label_of(key: Option<&str>) -> &str {
+    key.map_or("desktop", template_label)
+}
+
+/// `title` without the `/` of a folder, which only the name of one can have at
+/// its end.
+fn without_slash(title: &str) -> &str {
+    title.strip_suffix('/').unwrap_or(title)
+}
+
+/// `title` as it is compared with others: they are the same whatever their
+/// capitals and the spaces around them, and one called as its folder is so
+/// without its `/`.
+pub(crate) fn same_title(title: &str) -> String {
+    without_slash(title.trim()).to_lowercase()
+}
+
+/// The titles of `all`, templates of one folder by their keys, in their order.
+/// Two that say the same, as only one written by hand can, have their folder
+/// or their file after it.
+pub(crate) fn told_apart(all: &[(String, String)]) -> Vec<String> {
+    all.iter()
+        .map(|(key, title)| {
+            let same = all.iter().filter(|(_, other)| other == title).count();
+            match same {
+                0 | 1 => title.clone(),
+                _ => format!("{title} ({})", template_label(key)),
+            }
+        })
+        .collect()
+}
+
+/// A title no template has, and a folder for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FreeTitle {
+    pub title: String,
+    pub folder: String,
 }
 
 /// The template to open: its key (`None` for the embedded fallback), what
@@ -77,7 +212,9 @@ pub struct StartupTemplate {
 /// the language of when it is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateRefusal {
-    pub name: String,
+    pub name: Box<str>,
+    /// What people call it, if it says it: what is shown, and not in the log.
+    pub title: Option<Box<Titles>>,
     pub why: Refusal,
 }
 
@@ -101,10 +238,24 @@ pub enum Refusal {
 
 impl TemplateRefusal {
     /// Why the template `key`, or the embedded one, cannot be on the panel.
-    pub fn of(key: Option<&str>, why: Refusal) -> Self {
+    pub fn of(folders: &TemplateFolders, key: Option<&str>, why: Refusal) -> Self {
+        Self::titled(key, folders.head_or_embedded(key).title, why)
+    }
+
+    /// [`TemplateRefusal::of`], for who knows its `title`, or cannot read it now.
+    pub(crate) fn titled(key: Option<&str>, title: Option<Titles>, why: Refusal) -> Self {
         Self {
-            name: key.map_or("desktop", template_label).to_string(),
+            name: label_of(key).into(),
+            title: title.map(Box::new),
             why,
+        }
+    }
+
+    /// What people call it in `language`.
+    pub fn shown(&self, language: UiLanguage) -> &str {
+        match &self.title {
+            Some(title) => title.shown(&language.language()),
+            None => &self.name,
         }
     }
 
@@ -181,7 +332,7 @@ fn pick_and_tell(
                 refused: None,
             }
         }
-        Some((key, Err(why))) => tell(&why).then(|| TemplateRefusal::of(Some(key), why)),
+        Some((key, Err(why))) => tell(&why).then(|| TemplateRefusal::of(folders, Some(key), why)),
         None => None,
     };
     match open(DEFAULT_TEMPLATE_KEY) {
@@ -306,7 +457,7 @@ pub fn choose_for_display(
 ) -> Result<StartupTemplate, TemplateRefusal> {
     if let Some((key, package)) = last.and_then(|key| Some((key, folders.read(key).ok()?))) {
         if let Err(why @ Refusal::DoesNotFit(_)) = check_template(&package, size) {
-            return Err(TemplateRefusal::of(Some(key), why));
+            return Err(TemplateRefusal::of(folders, Some(key), why));
         }
     }
     if let Some(template) = app_template(folders, wanted, size) {
@@ -318,8 +469,29 @@ pub fn choose_for_display(
         Some(_) => Ok(startup),
         None => match check(&startup.package) {
             Ok(()) => Ok(startup),
-            Err(why) => Err(TemplateRefusal::of(None, why)),
+            Err(why) => Err(TemplateRefusal::of(folders, None, why)),
         },
+    }
+}
+
+/// `yaml` with `name`, as YAML, for its title, for the tests.
+#[cfg(test)]
+pub(crate) fn titled(yaml: &str, name: &str) -> String {
+    let titled = match yaml.contains("metadata: {") {
+        true => yaml.replacen("metadata: {", &format!("metadata: {{ name: {name},"), 1),
+        false => yaml.replacen("metadata:\n", &format!("metadata:\n  name: {name}\n"), 1),
+    };
+    assert_ne!(titled, yaml);
+    titled
+}
+
+/// Two folders with no template in them, for the tests of what is said of one.
+#[cfg(test)]
+pub(crate) fn no_folders() -> TemplateFolders {
+    let nowhere = std::env::temp_dir().join("plinth-no-such-folder");
+    TemplateFolders {
+        builtin: TemplateDir::new(nowhere.join("builtin")),
+        user: TemplateDir::new(nowhere.join("user")),
     }
 }
 
@@ -857,7 +1029,7 @@ mod tests {
             let (eleven, _) = open("eleven.yaml");
             assert_eq!(eleven.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
             let refused = eleven.refused.expect("the one that does not fit is told");
-            assert_eq!(refused.name, "eleven");
+            assert_eq!(&*refused.name, "eleven");
             assert!(matches!(refused.why, Refusal::DoesNotFit(_)), "{refused:?}");
         }
         let _ = std::fs::remove_dir_all(root);
@@ -919,7 +1091,7 @@ mod tests {
     fn does_not_fit(name: &str, yaml: &str, size: PanelSize) -> String {
         match check_template(&TemplatePackage::single_file(yaml), size) {
             Err(why @ Refusal::DoesNotFit(_)) => {
-                let refusal = TemplateRefusal::of(Some(name), why);
+                let refusal = TemplateRefusal::of(&no_folders(), Some(name), why);
                 refusal.reason(UiLanguage::English).message
             }
             other => panic!("it must load and not fit: {other:?}"),
@@ -2800,6 +2972,8 @@ sidebar:
         };
         assert_eq!(folders(&fallback), folders(&desktop));
         assert_eq!(fallback.metadata().game, desktop.metadata().game);
+        assert_eq!(fallback.metadata().title, desktop.metadata().title);
+        assert_eq!(fallback.metadata().titles, desktop.metadata().titles);
         assert!(fallback.images().is_empty());
         for component in fallback.components() {
             assert_eq!(component.visual.icon, None, "{}", component.id.as_str());
@@ -3202,5 +3376,280 @@ sidebar:
             );
         }
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    // --- What people call them ---
+
+    /// Two folders of the test alone, with `builtin` and `user` in them: each
+    /// file by its path, with its text.
+    struct Named {
+        root: PathBuf,
+        folders: TemplateFolders,
+    }
+
+    impl Named {
+        fn new(test: &str, builtin: &[(&str, String)], user: &[(&str, String)]) -> Self {
+            let root = temp_root(test);
+            for (folder, files) in [("builtin", builtin), ("user", user)] {
+                std::fs::create_dir_all(root.join(folder)).unwrap();
+                for (path, yaml) in files {
+                    let file = root.join(folder).join(path);
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    std::fs::write(file, yaml).unwrap();
+                }
+            }
+            let folders = TemplateFolders {
+                builtin: TemplateDir::new(root.join("builtin")),
+                user: TemplateDir::new(root.join("user")),
+            };
+            Self { root, folders }
+        }
+
+        /// The title and the folder a new one called `base` gets.
+        fn free(&self, base: &str) -> (String, String) {
+            let FreeTitle { title, folder } = self.folders.free_title(base);
+            (title, folder)
+        }
+    }
+
+    impl Drop for Named {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn called(name: &str) -> String {
+        titled(KEYS_TEMPLATE, name)
+    }
+
+    fn both(title: &str, folder: &str) -> (String, String) {
+        (title.into(), folder.into())
+    }
+
+    const DESKTOP: &str = "{ en: Desktop, es: Escritorio }";
+
+    #[test]
+    fn the_title_and_the_folder_have_the_same_number() {
+        let desk = Named::new(
+            "same-number",
+            &[("desktop/template.yaml", called(DESKTOP))],
+            &[
+                ("mist/template.yaml", called("Mist")),
+                // The folder of the second one is of another, and the title of
+                // the third too.
+                ("Mist 2/template.yaml", called("Raid")),
+                ("fog.yaml", called("Mist 3")),
+                ("plain.yaml", KEYS_TEMPLATE.into()),
+                ("template/template.yaml", called("霧の谷")),
+            ],
+        );
+        assert_eq!(desk.free("Bruma"), both("Bruma", "Bruma"));
+        assert_eq!(desk.free("Mist"), both("Mist 4", "Mist 4"));
+        assert_eq!(desk.free("Raid"), both("Raid 2", "Raid 2"));
+        // The title is free, and its folder is of a file, or of nobody.
+        assert_eq!(desk.free("fog"), both("fog 2", "fog 2"));
+        assert_eq!(desk.free("NUL.x"), both("NUL.x 2", "NUL 2.x"));
+        // One without a title is called as its file.
+        assert_eq!(desk.free("plain"), both("plain 2", "plain 2"));
+        // Those of Plinth count, by what they are called in any language.
+        assert_eq!(desk.free("Desktop"), both("Desktop 2", "Desktop 2"));
+        assert_eq!(
+            desk.free("Escritorio"),
+            both("Escritorio 2", "Escritorio 2")
+        );
+        // Of a title without a Latin letter, the folder has the number alone.
+        assert_eq!(desk.free("霧の谷"), both("霧の谷 2", "template 2"));
+        assert_eq!(desk.free("霧"), both("霧 2", "template 2"));
+
+        // At forty, the title gives way to its number, and the folder has it too.
+        let longest = "a".repeat(40);
+        let desk = Named::new("same-number-long", &[], &[("a.yaml", called(&longest))]);
+        let (title, folder) = desk.free(&longest);
+        assert_eq!(title, "a".repeat(38) + " 2");
+        assert!(
+            folder.starts_with("aaa") && folder.ends_with("a 2"),
+            "{folder}"
+        );
+        assert!(desk.folders.user.is_free(&folder));
+    }
+
+    #[test]
+    fn a_title_is_taken_whatever_its_capitals() {
+        let desk = Named::new(
+            "capitals",
+            &[("desktop/template.yaml", called(DESKTOP))],
+            &[
+                ("one.yaml", called("Mist")),
+                ("two.yaml", called("Туман")),
+                ("three.yaml", called("ÁRBOL")),
+            ],
+        );
+        for (base, title) in [
+            ("mist", "mist 2"),
+            ("MIST", "MIST 2"),
+            ("туман", "туман 2"),
+            ("árbol", "árbol 2"),
+            ("DESKTOP", "DESKTOP 2"),
+            // Another word, and not another way to write it.
+            ("Misty", "Misty"),
+            ("arbol", "arbol"),
+        ] {
+            assert_eq!(desk.free(base).0, title);
+        }
+    }
+
+    /// A title is of its template in every language, whichever is spoken now, and
+    /// the spaces around it are not seen.
+    #[test]
+    fn a_title_is_taken_in_every_language() {
+        let desk = Named::new(
+            "every-language",
+            &[("desktop/template.yaml", called(DESKTOP))],
+            &[
+                ("one.yaml", called("{ en: Mist, es: Niebla, ja: \"霧\" }")),
+                ("two.yaml", called("\" Raid  \"")),
+            ],
+        );
+        for (base, title) in [
+            ("Desktop", "Desktop 2"),
+            ("escritorio", "escritorio 2"),
+            ("Mist", "Mist 2"),
+            ("霧", "霧 2"),
+            ("Raid", "Raid 2"),
+            ("Bruma", "Bruma"),
+        ] {
+            assert_eq!(desk.free(base).0, title);
+        }
+    }
+
+    /// What Plinth calls its own, and the one compiled into it as the one it is
+    /// a copy of. A title can be one text for all, as the name of a game is.
+    #[test]
+    fn the_built_in_titles_are_in_the_ten_languages() {
+        let folders = TemplateFolders {
+            builtin: shipped_dir(),
+            user: no_folders().user,
+        };
+        let ten: Vec<&str> = {
+            let mut ten = UiLanguage::ALL.map(UiLanguage::tag).to_vec();
+            ten.sort_unstable();
+            ten
+        };
+        for (key, english, spanish) in [
+            ("builtin:desktop/", "Desktop", "Escritorio"),
+            ("builtin:v-rising/", "V Rising", "V Rising"),
+            ("builtin:features.yaml", "Features", "Funciones"),
+        ] {
+            assert_eq!(folders.title_of(Some(key), UiLanguage::English), english);
+            assert_eq!(folders.title_of(Some(key), UiLanguage::Spanish), spanish);
+            match folders.head(key).title.expect("it has a title") {
+                Titles::One(title) => {
+                    assert_eq!(english, spanish, "{key} is not the same in all");
+                    assert_eq!(title, english);
+                }
+                Titles::ByLanguage(titles) => {
+                    let mut tags: Vec<&String> = titles.keys().collect();
+                    tags.sort_unstable();
+                    assert_eq!(tags, ten, "{key}");
+                }
+            }
+        }
+        for language in UiLanguage::ALL {
+            let of = |key| folders.title_of(key, language);
+            assert_eq!(of(Some("builtin:v-rising/")), "V Rising", "{language:?}");
+            assert_eq!(of(None), of(Some(DEFAULT_TEMPLATE_KEY)), "{language:?}");
+        }
+        // With other letters, it is not left in English.
+        for language in [UiLanguage::Russian, UiLanguage::Japanese] {
+            for key in ["builtin:desktop/", "builtin:features.yaml"] {
+                let title = folders.title_of(Some(key), language);
+                assert!(!title.is_ascii(), "{key}, {language:?}: {title}");
+            }
+        }
+        // It is there with no folder at all.
+        assert_eq!(
+            no_folders().title_of(None, UiLanguage::Spanish),
+            "Escritorio"
+        );
+    }
+
+    #[test]
+    fn one_without_a_title_is_called_as_its_folder() {
+        let too_long = format!("\"{}\"", "a".repeat(41));
+        let desk = Named::new(
+            "untitled",
+            &[("features.yaml", KEYS_TEMPLATE.into())],
+            &[
+                ("raid.yaml", KEYS_TEMPLATE.into()),
+                ("mist/template.yaml", KEYS_TEMPLATE.into()),
+                ("words.yaml", "pages: [".into()),
+                ("long.yaml", called(&too_long)),
+                ("titled/template.yaml", called("Bruma")),
+                // It does not load, and says its title all the same.
+                ("broken.yaml", "metadata: { name: Fog }\npages: 3\n".into()),
+            ],
+        );
+        for (key, called) in [
+            ("raid.yaml", "raid"),
+            ("mist/", "mist/"),
+            ("builtin:features.yaml", "features"),
+            ("words.yaml", "words"),
+            ("long.yaml", "long"),
+            ("titled/", "Bruma"),
+            ("broken.yaml", "Fog"),
+            // Nobody can read it any more.
+            ("gone.yaml", "gone"),
+        ] {
+            for language in [UiLanguage::English, UiLanguage::Spanish] {
+                assert_eq!(desk.folders.title_of(Some(key), language), called);
+            }
+        }
+        assert_eq!(desk.folders.head("gone.yaml"), TemplateHead::default());
+        assert_eq!(desk.folders.head("titled/").game, "Desktop");
+    }
+
+    /// People see the title, in the language of when it is told; the log, what
+    /// `measure.mjs` looks for.
+    #[test]
+    fn a_template_that_does_not_load_is_told_by_its_title() {
+        let broken = "metadata: { name: { en: Mist, es: Niebla } }\npages: 3\n";
+        let desk = Named::new(
+            "told-title",
+            &[],
+            &[
+                ("raid/template.yaml", broken.into()),
+                ("plain.yaml", "pages: 3\n".into()),
+            ],
+        );
+        let of = |key, why| TemplateRefusal::of(&desk.folders, Some(key), why);
+        let refusal = of("raid/", Refusal::Locked);
+        assert_eq!(&*refusal.name, "raid/");
+        assert_eq!(refusal.shown(UiLanguage::English), "Mist");
+        assert_eq!(refusal.shown(UiLanguage::Spanish), "Niebla");
+        assert_eq!(
+            of("plain.yaml", Refusal::Gone).shown(UiLanguage::English),
+            "plain"
+        );
+
+        let (_, _, startup) =
+            startup_display(&DisplayPrefs::default(), &[], &desk.folders, Some("raid/"));
+        let refused = startup.refused.expect("it does not load");
+        assert_eq!(
+            crate::say::log_line(&refused).find("`raid/` did not load"),
+            Some(8)
+        );
+        let error = StartupError::Template(refused);
+        assert_eq!(error.card(UiLanguage::English).name, "Mist");
+        assert_eq!(error.card(UiLanguage::Spanish).name, "Niebla");
+
+        let big = titled(&columns_template(30), "{ en: Wide, es: Ancha }");
+        std::fs::write(desk.root.join("user/big.yaml"), big).unwrap();
+        let package = desk.folders.read("big.yaml").unwrap();
+        let why = check_template(&package, PANEL_SIZE).unwrap_err();
+        let said = of("big.yaml", why).reason(UiLanguage::Spanish).message;
+        assert!(
+            said.starts_with("`Ancha` no cabe en esta pantalla"),
+            "{said}"
+        );
     }
 }

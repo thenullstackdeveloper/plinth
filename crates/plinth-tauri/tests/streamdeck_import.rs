@@ -37,7 +37,7 @@ use plinth_tauri_lib::import::{
 };
 use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE};
 use plinth_tauri_lib::say::UiLanguage;
-use plinth_tauri_lib::templates::check_template;
+use plinth_tauri_lib::templates::{check_template, TemplateFolders};
 use serde_json::{json, Value};
 
 /// A fresh folder for `test` under the system's temp folder, with
@@ -69,6 +69,14 @@ impl Folders {
 
     fn my_templates(&self) -> PathBuf {
         self.root.join("my templates")
+    }
+
+    /// The two folders of templates: `my templates/`, and none of Plinth's.
+    fn templates(&self) -> TemplateFolders {
+        TemplateFolders {
+            builtin: TemplateDir::new(self.root.join("builtin")),
+            user: TemplateDir::new(self.my_templates()),
+        }
     }
 
     fn elsewhere(&self) -> PathBuf {
@@ -463,7 +471,7 @@ fn importing_writes_a_template_that_loads_and_its_report() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::English,
@@ -517,7 +525,7 @@ fn importing_elsewhere_is_not_in_my_templates() {
     let done = finish_import(
         &pending,
         &folders.elsewhere(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::English,
@@ -539,7 +547,7 @@ fn importing_never_writes_over_a_folder() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::English,
@@ -552,7 +560,7 @@ fn importing_never_writes_over_a_folder() {
     let again = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::English,
@@ -579,9 +587,19 @@ fn cancelling_deletes_the_work_folder() {
     assert!(names(&folders.my_templates()).is_empty());
 }
 
+/// Two folders with no template in them, for what is said of a profile that makes
+/// none.
+fn nowhere() -> TemplateFolders {
+    let nowhere = PathBuf::from("no-such-folder");
+    TemplateFolders {
+        builtin: TemplateDir::new(nowhere.join("builtin")),
+        user: TemplateDir::new(nowhere.join("user")),
+    }
+}
+
 /// Why `refused` cannot be imported, as the window says it in `language`.
 fn why_not(refused: ImportError, language: UiLanguage) -> String {
-    import_summary_of(&Err(refused), language)
+    import_summary_of(&Err(refused), &nowhere(), language)
         .error
         .expect("it says why")
 }
@@ -736,7 +754,7 @@ fn a_profile_of_plugins_only_is_ready_as_a_report() {
     // No template, so no work folder.
     assert!(names(&folders.staging()).is_empty());
 
-    let summary = import_summary_of(&Ok(ready.clone()), UiLanguage::English);
+    let summary = import_summary_of(&Ok(ready.clone()), &nowhere(), UiLanguage::English);
     assert!(summary.report_only);
     assert_eq!(summary.error, None);
     assert_eq!(summary.profile, "Live: Plugins!");
@@ -941,7 +959,7 @@ fn importing_writes_the_images_and_what_is_written_loads() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::English,
@@ -1162,7 +1180,7 @@ fn accepting_launchers_writes_them_to_launchers_json() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &["notepad".to_string()],
         Some(&file),
         UiLanguage::English,
@@ -1186,7 +1204,7 @@ fn accepting_launchers_writes_them_to_launchers_json() {
     finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &["example-com".to_string(), "notepad".to_string()],
         Some(&file),
         UiLanguage::English,
@@ -1213,7 +1231,7 @@ fn without_launchers_proposed_launchers_json_is_not_touched() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &["anything".to_string()],
         Some(&file),
         UiLanguage::English,
@@ -1228,7 +1246,7 @@ fn without_launchers_proposed_launchers_json_is_not_touched() {
     finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         Some(&file),
         UiLanguage::English,
@@ -1248,7 +1266,7 @@ fn a_launchers_json_not_valid_is_left_as_it_is() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &["notepad".to_string()],
         Some(&file),
         UiLanguage::English,
@@ -1380,7 +1398,7 @@ fn the_demo_profile_imports_with_everything_and_loads() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &["example-com".to_string()],
         Some(&file),
         UiLanguage::English,
@@ -1561,7 +1579,7 @@ fn the_report_of_an_import_does_not_change_by_a_letter() {
     let done = finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::English,
@@ -1639,7 +1657,7 @@ fn a_profile_that_is_refused_says_why_in_each_language() {
             (UiLanguage::Spanish, spanish),
             (UiLanguage::English, english),
         ] {
-            let summary = import_summary_of(&refused, language);
+            let summary = import_summary_of(&refused, &nowhere(), language);
             let Some(said) = &summary.error else {
                 panic!("{} is refused: {summary:?}", path.display());
             };
@@ -1672,7 +1690,7 @@ fn what_cannot_be_written_is_said_in_each_language() {
         finish_import(
             &pending,
             dest,
-            &folders.my_templates(),
+            &folders.templates(),
             &[],
             launchers,
             language,
@@ -1772,7 +1790,7 @@ fn imported_with_a_folder(folders: &Folders) -> TemplatePackage {
     finish_import(
         &pending,
         &folders.my_templates(),
-        &folders.my_templates(),
+        &folders.templates(),
         &[],
         None,
         UiLanguage::Spanish,
@@ -1870,5 +1888,143 @@ fn what_plinth_adds_to_the_template_is_in_the_language_of_plinth() {
             "{language}"
         );
         panel.answer_navigate(&NavIntentDto::Home).unwrap();
+    }
+}
+
+// --- The title of what is imported ---
+
+/// The profile `profile`, called `name`, ready to be imported.
+fn ready_as(folders: &Folders, name: Option<&str>) -> PendingImport {
+    let profile = name.map_or_else(
+        || {
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(65))))
+        },
+        |name| mesh().name(name),
+    );
+    let path = folders.profile("Any.streamDeckProfile", &profile.build());
+    let staging = folders.staging();
+    prepare_import(&path, PANEL_SIZE, KeySize::Small, Vec::new(), &staging).unwrap()
+}
+
+/// Imports `pending` to `dest`: the folder it goes to, and its template there.
+fn imported(folders: &Folders, pending: &PendingImport, dest: &Path) -> (String, Template) {
+    let all = folders.templates();
+    let done = finish_import(pending, dest, &all, &[], None, UiLanguage::English).unwrap();
+    let folder = PathBuf::from(done.path.expect("it was written"));
+    let folder = folder.file_name().unwrap().to_str().unwrap().to_string();
+    let package = TemplateDir::new(dest.to_path_buf())
+        .read(&format!("{folder}/"))
+        .unwrap();
+    assert_eq!(check_template(&package, PANEL_SIZE), Ok(()), "{folder}");
+    let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog()).unwrap();
+    (folder, source.load_package(&package).unwrap())
+}
+
+fn title_of(template: &Template) -> Option<&str> {
+    let metadata = template.metadata();
+    assert!(metadata.titles.is_empty(), "it is one for every language");
+    metadata.title.as_ref().map(|title| title.as_str())
+}
+
+#[test]
+fn the_same_profile_twice_has_two_titles() {
+    let folders = Folders::new("two-titles");
+    let pending = ready_as(&folders, Some("MESH"));
+    assert_eq!(pending.translation.title, "MESH");
+    let summary = |pending: &PendingImport| {
+        let ready = Ok(ImportReady::Template(pending.clone()));
+        import_summary_of(&ready, &folders.templates(), UiLanguage::English).title
+    };
+    assert_eq!(summary(&pending), "MESH");
+
+    let mine = folders.my_templates();
+    for title in ["MESH", "MESH 2", "MESH 3"] {
+        let (folder, template) = imported(&folders, &pending, &mine);
+        assert_eq!(title_of(&template), Some(title));
+        assert_eq!(folder, title);
+        // Where it comes from is what it was.
+        let from = template.metadata().imported_from.as_ref().unwrap();
+        assert_eq!(from.profile, "MESH");
+        assert_eq!(template.metadata().game, "MESH");
+    }
+
+    // One of mine has the title, in a folder with another name.
+    std::fs::create_dir_all(mine.join("raid")).unwrap();
+    let raid = std::fs::read_to_string(mine.join("MESH/template.yaml")).unwrap();
+    let raid = plinth_infra::template_edit::retitled(&raid, "Raid").unwrap();
+    std::fs::write(mine.join("raid/template.yaml"), raid).unwrap();
+    let raid = ready_as(&folders, Some("RAID"));
+    let (folder, template) = imported(&folders, &raid, &mine);
+    assert_eq!(
+        (title_of(&template), folder.as_str()),
+        (Some("RAID 2"), "RAID 2")
+    );
+
+    // Out of there nobody looks at the titles, and only the folder has a number.
+    let elsewhere = folders.elsewhere();
+    for expected in ["MESH", "MESH 2"] {
+        let (folder, template) = imported(&folders, &pending, &elsewhere);
+        assert_eq!(
+            (title_of(&template), folder.as_str()),
+            (Some("MESH"), expected)
+        );
+    }
+}
+
+/// What the window says before importing is what the file has after, with the
+/// number it needs then.
+#[test]
+fn the_summary_says_the_title_the_file_gets() {
+    let folders = Folders::new("summary-title");
+    let mine = folders.my_templates();
+    let pending = ready_as(&folders, Some("MESH"));
+    let ready = Ok(ImportReady::Template(pending.clone()));
+    for expected in ["MESH", "MESH 2"] {
+        let summary = import_summary_of(&ready, &folders.templates(), UiLanguage::English);
+        assert_eq!(summary.title, expected);
+        let (folder, template) = imported(&folders, &pending, &mine);
+        assert_eq!(title_of(&template), Some(summary.title.as_str()));
+        assert_eq!(folder, summary.title);
+    }
+}
+
+/// Its folder is the one the guide says, in the user's templates and out of them.
+#[test]
+fn a_profile_without_latin_letters_goes_to_its_folder() {
+    let folders = Folders::new("not-latin");
+    let pending = ready_as(&folders, Some("霧"));
+    for dest in [folders.my_templates(), folders.elsewhere()] {
+        for expected in ["Stream Deck", "Stream Deck 2"] {
+            assert_eq!(imported(&folders, &pending, &dest).0, expected);
+        }
+    }
+    let mine = TemplateDir::new(folders.my_templates());
+    let text = mine.read("Stream Deck 2/").unwrap().yaml;
+    assert!(text.contains("name: \"霧 2\""), "{text}");
+}
+
+#[test]
+fn a_long_profile_name_is_cut_and_loads() {
+    let folders = Folders::new("long-title");
+    let mine = folders.my_templates();
+    for (name, letter) in [("a".repeat(200), "a"), ("霧".repeat(41), "霧")] {
+        let pending = ready_as(&folders, Some(&name));
+        for title in [letter.repeat(40), letter.repeat(38) + " 2"] {
+            let (folder, template) = imported(&folders, &pending, &mine);
+            assert_eq!(title_of(&template), Some(title.as_str()));
+            assert_eq!(title.ends_with(" 2"), folder.ends_with(" 2"), "{folder}");
+            let from = template.metadata().imported_from.as_ref().unwrap();
+            assert_eq!(from.profile, name, "it is cut only in the title");
+        }
+    }
+    // The longest that is whole.
+    let whole = "霧".repeat(40);
+    assert_eq!(ready_as(&folders, Some(&whole)).translation.title, whole);
+
+    // One that says nothing goes by the application it comes from.
+    for name in [None, Some("  ")] {
+        assert_eq!(ready_as(&folders, name).translation.title, "Stream Deck");
     }
 }
