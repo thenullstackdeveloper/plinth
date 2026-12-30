@@ -118,7 +118,44 @@ test("AltGr with a key is told apart from ctrl and alt", () => {
   });
 });
 
-test.each(["IntlBackslash", "BrowserBack", "Unidentified", ""])("a key without a name, `%s`, is unknown", (code) => {
+test.each(["BrowserBack", "Unidentified", ""])("a key without a name, `%s`, is unknown", (code) => {
   expect(down(code)).toEqual({ kind: "unknown" });
   expect(down(code, { ctrlKey: true })).toEqual({ kind: "unknown" });
 });
+
+/** What the browser says of every key while AltGr is down. */
+const ALTGR: KeyboardEventInit = { ctrlKey: true, altKey: true, modifierAltGraph: true };
+
+test("the key between the left shift and the z is iso", () => {
+  expect(down("IntlBackslash", { key: "<" })).toEqual({ kind: "keys", keys: "iso" });
+  expect(down("IntlBackslash", { key: ">", shiftKey: true })).toEqual({ kind: "keys", keys: "shift+iso" });
+});
+
+test("altgr_and_a_key_offers_ctrl_alt", () => {
+  // Windows sends the left Ctrl before the right Alt, and neither is taken for the key.
+  expect(down("ControlLeft", { key: "Control", ctrlKey: true })).toEqual({ kind: "waiting" });
+  expect(down("AltRight", { key: "AltGraph", ...ALTGR })).toEqual({ kind: "waiting" });
+  // The key goes by itself, for whoever offers it with Ctrl + Alt.
+  expect(down("KeyE", { key: "€", ...ALTGR })).toEqual({ kind: "altgr", key: "e" });
+  expect(down("Semicolon", { key: "ñ", ...ALTGR })).toEqual({ kind: "altgr", key: ";" });
+  expect(down("IntlBackslash", { key: "<", ...ALTGR })).toEqual({ kind: "altgr", key: "iso" });
+  // Ctrl and Alt pressed by hand are what they are.
+  expect(down("KeyE", { key: "e", ctrlKey: true, altKey: true })).toEqual({ kind: "keys", keys: "ctrl+alt+e" });
+});
+
+test("altgr_alone_is_ralt", () => {
+  expect(down("ControlLeft", { key: "Control", ctrlKey: true })).toEqual({ kind: "waiting" });
+  expect(down("AltRight", { key: "AltGraph", ...ALTGR })).toEqual({ kind: "waiting" });
+  expect(up("AltRight", { key: "AltGraph" })).toEqual({ kind: "keys", keys: "ralt" });
+});
+
+test.each(["BrowserBack", "LaunchMail", "IntlRo", "Unidentified", ""])(
+  "an_unknown_code_changes_nothing: `%s`",
+  (code) => {
+    expect(down(code)).toEqual({ kind: "unknown" });
+    expect(down(code, { ctrlKey: true, shiftKey: true })).toEqual({ kind: "unknown" });
+    // Nor is it offered with Ctrl + Alt.
+    expect(down(code, ALTGR)).toEqual({ kind: "unknown" });
+    expect(up(code)).toEqual({ kind: "waiting" });
+  },
+);

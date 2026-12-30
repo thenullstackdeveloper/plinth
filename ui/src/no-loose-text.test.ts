@@ -2,6 +2,8 @@
 import { parseSync } from "vite";
 import { expect, test } from "vitest";
 
+import { KEY_BY_CODE } from "./keyCapture";
+
 /**
  * No text for people is written loose in the interface: they are all in `src/texts/`, where every
  * language has them. This reads the source of the rest and looks for literals written like a text.
@@ -18,13 +20,19 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["components/PageView.tsx", "longPress", "a gesture, as Rust names it"],
   ["components/PageView.tsx", "doubleTap", "a gesture, as Rust names it"],
   ["components/PageView.tsx", "popLayout", "how Motion takes a page away"],
+  ["components/editor/KeyField.tsx", "altGr", "the name of a text"],
   ["components/editor/UnsavedDialog.tsx", "Tab", "a key, as the browser names it"],
   ["swipe.ts", "nextPage", "a move, as Rust names it"],
   ["swipe.ts", "prevPage", "a move, as Rust names it"],
 ];
 
-/** Files with nothing anybody reads: the setup of the tests, and the names the browser gives to the keys. */
-const NOTHING_FOR_PEOPLE = ["test-setup.ts", "keyCapture.ts"];
+/** Files with nothing anybody reads: the setup of the tests. */
+const NOTHING_FOR_PEOPLE = ["test-setup.ts"];
+
+/** Whether `text`, of `file`, is what the browser calls a key, or the start of it. */
+const isKeyCode = (file: string, text: string): boolean =>
+  file === "keyCapture.ts" &&
+  (Object.hasOwn(KEY_BY_CODE, text) || ["Key", "Digit", "Numpad", "AltGraph"].includes(text));
 
 /** Written like a text for people: a word that starts with a capital letter, or two words. */
 const LIKE_A_TEXT = /[A-Z][a-z]|[a-z] [a-z]/;
@@ -66,7 +74,7 @@ function looseTexts(file: string, source: string): string[] {
 const LOOSE: { file: string; text: string }[] = Object.entries(SOURCES)
   .map(([path, source]) => ({ file: path.replace("./", ""), source }))
   .filter(({ file }) => !/^(texts|testing|docs)\//.test(file) && !NOTHING_FOR_PEOPLE.includes(file))
-  .flatMap(({ file, source }) => looseTexts(file, source).map((text) => ({ file, text })));
+  .flatMap(({ file, source }) => looseTexts(file, source).filter((text) => !isKeyCode(file, text)).map((text) => ({ file, text })));
 
 test("every text for people is in src/texts/", () => {
   const loose = LOOSE.filter(({ file, text }) => !NOT_FOR_PEOPLE.some(([f, t]) => f === file && t === text));

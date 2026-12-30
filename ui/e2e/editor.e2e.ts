@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
 import {
   calls,
   DEFAULT_EDITOR,
@@ -988,6 +989,88 @@ test("another_language_keeps_the_draft", async ({ page }) => {
   });
 });
 
+/** What a Spanish keyboard has written on its keys. */
+const SPANISH = { ";": "ñ", "`": "º", "\\": "ç", iso: "<" };
+const GROUPS = ["Letters", "Numbers", "Function", "Moving around", "Typing", "Number pad", "Media", "Others"];
+
+const NO_ALTGR = "Plinth does not combine AltGr with another key.";
+const NO_KEY = "That key cannot be used.";
+
+const picker = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a key", exact: true });
+const keysIn = (page: Page, group: string): Locator =>
+  picker(page).getByRole("group", { name: group, exact: true }).getByRole("button");
+const keyIn = (page: Page, group: string, name: string): Locator =>
+  picker(page).getByRole("group", { name: group, exact: true }).getByRole("button", { name, exact: true });
+const searchKey = (page: Page): Locator => picker(page).getByRole("searchbox", { name: "Search a key", exact: true });
+/** The key in the card, also while the list is over it. */
+const keyBehind = (page: Page): Locator => page.locator(".key-field__key");
+const offer = (page: Page, label: string): Locator => card(page, label).getByRole("button", { name: /^Use Ctrl \+ Alt/ });
+
+/** Chooses `label` in the small panel and opens the list of keys beside its key. */
+async function openPicker(page: Page, label: string): Promise<void> {
+  await onPanel(page, label).click();
+  await card(page, label).getByRole("button", { name: "Choose from the list of keys", exact: true }).click();
+  await expect(picker(page)).toBeVisible();
+}
+
+/** Which modifiers are pressed in the list. */
+async function expectTogether(page: Page, pressed: string[]): Promise<void> {
+  await expect(keysIn(page, "Together with")).toHaveText(["Ctrl", "Shift", "Alt", "Win"]);
+  for (const name of ["Ctrl", "Shift", "Alt", "Win"]) {
+    await expect(keyIn(page, "Together with", name), name).toHaveAttribute(
+      "aria-pressed",
+      String(pressed.includes(name)),
+    );
+  }
+}
+
+/** Saves, and gives what was sent for the button `label`. */
+async function savedTap(page: Page, label: string): Promise<unknown> {
+  const before = (await saved(page)).length;
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(before + 1);
+  return tapOf((await saved(page))[before], label);
+}
+
+/** What an event says of its key; the window it has cannot be sent to the page. */
+type KeyInit = Omit<KeyboardEventInit, "view">;
+
+/** Events of the keyboard on what has the focus: for the keys Playwright does not have, and for AltGr. */
+async function send(page: Page, events: [type: "keydown" | "keyup", init: KeyInit][]): Promise<void> {
+  await page.evaluate((all) => {
+    for (const [type, init] of all) {
+      document.activeElement?.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+    }
+  }, events);
+}
+
+/** A key that Playwright does not have, down and up. */
+const pressCode = (page: Page, code: string, init: KeyInit = {}): Promise<void> =>
+  send(page, [
+    ["keydown", { code, ...init }],
+    ["keyup", { code, ...init }],
+  ]);
+
+// Windows sends AltGr as the left Ctrl and then the right Alt.
+const HELD: KeyInit = { ctrlKey: true, altKey: true, modifierAltGraph: true };
+const ALTGR_DOWN: [type: "keydown" | "keyup", init: KeyInit][] = [
+  ["keydown", { code: "ControlLeft", key: "Control", ctrlKey: true }],
+  ["keydown", { code: "AltRight", key: "AltGraph", ...HELD }],
+];
+const ALTGR_UP: [type: "keydown" | "keyup", init: KeyInit][] = [
+  ["keyup", { code: "ControlLeft", key: "Control", altKey: true }],
+  ["keyup", { code: "AltRight", key: "AltGraph" }],
+];
+
+/** AltGr with the key `code`, which types `key`. */
+const altGrWith = (page: Page, code: string, key: string): Promise<void> =>
+  send(page, [
+    ...ALTGR_DOWN,
+    ["keydown", { code, key, ...HELD }],
+    ["keyup", { code, key, ...HELD }],
+    ...ALTGR_UP,
+  ]);
+
 test("with the keyboard the focus is not lost when a button of the foot has nothing more to do", async ({ page }) => {
   await openButtons(page);
   await changeMap(page);
@@ -999,4 +1082,268 @@ test("with the keyboard the focus is not lost when a button of the foot has noth
   await page.keyboard.press("Enter");
   await expect(undoButton(page)).toBeDisabled();
   await expect(redoButton(page)).toBeFocused();
+});
+
+test("the list has every key, by groups", async ({ page }) => {
+  await openButtons(page);
+  await openPicker(page, "Map");
+  let total = 0;
+  for (const group of GROUPS) total += await keysIn(page, group).count();
+  expect(total).toBe(allKeys.length);
+
+  await expect(keysIn(page, "Letters")).toHaveCount(26);
+  await expect(keysIn(page, "Numbers")).toHaveCount(10);
+  await expect(keysIn(page, "Function")).toHaveText(Array.from({ length: 24 }, (_, n) => `F${n + 1}`));
+  await expect(keysIn(page, "Media")).toHaveCount(7);
+  for (const [group, name] of [
+    ["Letters", "M"],
+    ["Moving around", "Page Up"],
+    ["Moving around", "↑"],
+    ["Typing", "<"],
+    ["Number pad", "Num 1"],
+    ["Media", "Play or pause"],
+    ["Others", "Right Alt"],
+  ]) {
+    await expect(keyIn(page, group, name), name).toHaveCount(1);
+  }
+});
+
+for (const { group, name, key } of [
+  { group: "Function", name: "F13", key: "f13" },
+  { group: "Function", name: "F24", key: "f24" },
+  { group: "Media", name: "Volume up", key: "volumeup" },
+  { group: "Others", name: "Print Screen", key: "printscreen" },
+  { group: "Typing", name: "<", key: "iso" },
+]) {
+  test(`${name} is put from the list`, async ({ page }) => {
+    await openButtons(page);
+    await openPicker(page, "Map");
+    await keyIn(page, group, name).click();
+    await expect(picker(page)).toHaveCount(0);
+    await expect(keyOf(page, "Map")).toHaveText(name);
+    expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: [key] });
+  });
+}
+
+test("the modifiers of the list start as those of the key, and change it at once", async ({ page }) => {
+  await openButtons(page);
+  await openPicker(page, "Heal");
+  await expectTogether(page, ["Shift"]);
+
+  await keyIn(page, "Together with", "Win").click();
+  await keyIn(page, "Together with", "Ctrl").click();
+  await expectTogether(page, ["Ctrl", "Shift", "Win"]);
+  await expect(keyBehind(page), "in their order, not in the one they were pressed").toHaveText("Ctrl + Shift + Win + 7");
+
+  await keyIn(page, "Together with", "Shift").click();
+  await keyIn(page, "Together with", "Win").click();
+  await expectTogether(page, ["Ctrl"]);
+  await expect(keyBehind(page)).toHaveText("Ctrl + 7");
+  await expect(picker(page)).toBeVisible();
+
+  await keyIn(page, "Function", "F13").click();
+  await expect(picker(page)).toHaveCount(0);
+  await expect(keyOf(page, "Heal")).toHaveText("Ctrl + F13");
+  expect(await savedTap(page, "Heal")).toEqual({ kind: "keys", keys: ["ctrl+f13"] });
+
+  // The list of another button has its own.
+  await openPicker(page, "Map");
+  await expectTogether(page, []);
+});
+
+test("a modifier picked as the key is not held with itself", async ({ page }) => {
+  await openButtons(page);
+  await openPicker(page, "Heal");
+  await keyIn(page, "Others", "Shift").click();
+  await expect(keyOf(page, "Heal")).toHaveText("Shift");
+  expect(await savedTap(page, "Heal")).toEqual({ kind: "keys", keys: ["shift"] });
+});
+
+test("a key is searched by the name shown and by the one of the format", async ({ page }) => {
+  await openButtons(page, { keyLabels: SPANISH });
+  await openPicker(page, "Map");
+  const found = async (written: string, group: string, names: string[]) => {
+    await searchKey(page).fill(written);
+    await expect(keysIn(page, group), written).toHaveText(names);
+    for (const other of GROUPS.filter((one) => one !== group)) {
+      await expect(picker(page).getByRole("group", { name: other, exact: true }), `${written}: ${other}`).toHaveCount(0);
+    }
+  };
+  await found("volumeup", "Media", ["Volume up"]);
+  await found("Volume up", "Media", ["Volume up"]);
+  await found("f13", "Function", ["F13"]);
+  await found("ñ", "Typing", ["Ñ"]);
+  await found(";", "Typing", ["Ñ"]);
+
+  await searchKey(page).fill("nothing like this");
+  await expect(picker(page).getByText("No key matches.", { exact: true })).toBeVisible();
+  for (const group of GROUPS) {
+    await expect(picker(page).getByRole("group", { name: group, exact: true }), group).toHaveCount(0);
+  }
+
+  await searchKey(page).fill("");
+  await expect(picker(page).getByText("No key matches.", { exact: true })).toHaveCount(0);
+  await expect(keysIn(page, "Letters")).toHaveCount(26);
+
+  // The one found is put as any other.
+  await searchKey(page).fill("volumeup");
+  await keyIn(page, "Media", "Volume up").click();
+  await expect(keyOf(page, "Map")).toHaveText("Volume up");
+});
+
+for (const { how, close } of [
+  { how: "Close", close: (page: Page) => picker(page).getByRole("button", { name: "Close", exact: true }).click() },
+  { how: "Esc", close: (page: Page) => page.keyboard.press("Escape") },
+]) {
+  test(`${how} leaves the list and the key there was`, async ({ page }) => {
+    await openButtons(page);
+    await openPicker(page, "Map");
+    await close(page);
+    await expect(picker(page)).toHaveCount(0);
+    await expect(keyOf(page, "Map")).toHaveText("M");
+    await expect(save(page)).toBeDisabled();
+  });
+}
+
+test("the keys are read as the keyboard has them, and saved by their place", async ({ page }) => {
+  await openButtons(page, { keyLabels: SPANISH });
+  for (const { code, shows, key } of [
+    { code: "Semicolon", shows: "Ñ", key: ";" },
+    { code: "Backquote", shows: "º", key: "`" },
+    { code: "Backslash", shows: "Ç", key: "\\" },
+    { code: "IntlBackslash", shows: "<", key: "iso" },
+  ]) {
+    const field = await startCapture(page, "Map");
+    await pressCode(page, code);
+    await expect(field, code).toHaveText(shows);
+    await expect(row(page, "Map"), code).toHaveText(new RegExp(`^Map\\s*${shows}$`));
+    expect(await savedTap(page, "Map"), code).toEqual({ kind: "keys", keys: [key] });
+  }
+
+  await openPicker(page, "Map");
+  await expect(keyIn(page, "Typing", "Ñ")).toHaveCount(1);
+  await expect(keyIn(page, "Typing", ";")).toHaveCount(0);
+});
+
+test("without the names of a keyboard the keys have the sign of the format", async ({ page }) => {
+  await openButtons(page);
+  for (const { code, shows } of [
+    { code: "Semicolon", shows: ";" },
+    { code: "IntlBackslash", shows: "<" },
+  ]) {
+    const field = await startCapture(page, "Map");
+    await pressCode(page, code);
+    await expect(field, code).toHaveText(shows);
+  }
+});
+
+test("another layout changes how a key is read and not which one it is", async ({ page }) => {
+  // A French keyboard has the A where the format has the Q.
+  await openButtons(page, { keyLabels: { q: "a", a: "q" } });
+  await search(page).fill("attack");
+  await expect(row(page, "Attack")).toHaveText(/^Attack\s*A$/);
+  await search(page).fill("");
+
+  const field = await startCapture(page, "Map");
+  await pressCode(page, "KeyA", { key: "q" });
+  await expect(field).toHaveText("Q");
+  expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: ["a"] });
+  expect(tapOf((await saved(page))[0], "Attack"), "the one nobody touched").toEqual({ kind: "keys", keys: ["q"] });
+});
+
+test("the names of the keys are asked for again when the window gets the focus back", async ({ page }) => {
+  await openButtons(page, { keyLabels: SPANISH });
+  const asked = async () => (await argsOf(page, "key_labels")).length;
+  await expect.poll(asked).toBeGreaterThan(0);
+  const before = await asked();
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect.poll(asked).toBeGreaterThan(before);
+});
+
+test("AltGr with a key is not combined, and Ctrl + Alt is offered", async ({ page }) => {
+  await openButtons(page);
+  const field = await startCapture(page, "Map");
+  await altGrWith(page, "KeyE", "€");
+  await expect(card(page, "Map").getByText(NO_ALTGR, { exact: true })).toBeVisible();
+  await expect(field, "the key there was").toHaveText("M");
+  await expect(save(page)).toBeDisabled();
+  await expect(offer(page, "Map")).toHaveText("Use Ctrl + Alt + E");
+
+  await offer(page, "Map").click();
+  await expect(field).toHaveText("Ctrl + Alt + E");
+  await expect(card(page, "Map").getByText(NO_ALTGR, { exact: true })).toHaveCount(0);
+  await expect(offer(page, "Map")).toHaveCount(0);
+  expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: ["ctrl+alt+e"] });
+});
+
+test("what is offered for AltGr is read as the keyboard has it", async ({ page }) => {
+  await openButtons(page, { keyLabels: SPANISH });
+  await startCapture(page, "Map");
+  await altGrWith(page, "Semicolon", "ñ");
+  await expect(offer(page, "Map")).toHaveText("Use Ctrl + Alt + Ñ");
+  await offer(page, "Map").click();
+  expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: ["ctrl+alt+;"] });
+});
+
+test("another key can be pressed instead of what is offered for AltGr", async ({ page }) => {
+  await openButtons(page);
+  const field = await startCapture(page, "Map");
+  await altGrWith(page, "KeyE", "€");
+  await expect(offer(page, "Map")).toBeVisible();
+  await field.click();
+  await expect(field).toHaveText(WAITING);
+  await page.keyboard.press("h");
+  await expect(field).toHaveText("H");
+  await expect(offer(page, "Map")).toHaveCount(0);
+});
+
+test("AltGr alone is the right Alt", async ({ page }) => {
+  await openButtons(page);
+  const field = await startCapture(page, "Map");
+  await send(page, ALTGR_DOWN);
+  await expect(field, "it waits for a key").toHaveText(WAITING);
+  await send(page, ALTGR_UP);
+  await expect(field).toHaveText("Right Alt");
+  await expect(card(page, "Map").getByText(NO_ALTGR, { exact: true })).toHaveCount(0);
+  expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: ["ralt"] });
+});
+
+test("Ctrl and Alt pressed by hand are taken with their key", async ({ page }) => {
+  await openButtons(page);
+  const field = await startCapture(page, "Map");
+  await page.keyboard.press("ControlLeft+AltLeft+KeyE");
+  await expect(field).toHaveText("Ctrl + Alt + E");
+  await expect(offer(page, "Map")).toHaveCount(0);
+});
+
+test("a key that cannot be used says so and changes nothing", async ({ page }) => {
+  await openButtons(page);
+  const field = await startCapture(page, "Map");
+  await pressCode(page, "BrowserBack", { key: "BrowserBack" });
+  await expect(card(page, "Map").getByText(NO_KEY, { exact: true })).toBeVisible();
+  await expect(field).toHaveText("M");
+  await expect(row(page, "Map")).toHaveText(/^Map\s*M$/);
+  await expect(offer(page, "Map")).toHaveCount(0);
+  await expect(save(page)).toBeDisabled();
+
+  // One that can be used takes the note away.
+  await field.click();
+  await page.keyboard.press("h");
+  await expect(field).toHaveText("H");
+  await expect(card(page, "Map").getByText(NO_KEY, { exact: true })).toHaveCount(0);
+});
+
+test("the list of keys gives the focus back to what opened it", async ({ page }) => {
+  await openButtons(page);
+  const opens = card(page, "Map").getByRole("button", { name: "Choose from the list of keys", exact: true });
+  await openPicker(page, "Map");
+  await keyIn(page, "Function", "F13").click();
+  await expect(opens).toBeFocused();
+  await opens.click();
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(opens).toBeFocused();
 });

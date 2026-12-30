@@ -220,6 +220,12 @@ or moves the panel.
 - At the right, the button you choose. **To change its key,** press on the key and then the new one, alone or
   with `Ctrl`, `Shift`, `Alt` or `Win`. While it waits, `Esc`, `Tab`, `F5` and the shortcuts of the window are
   keys like any other. A press anywhere else leaves the key there was.
+- **Choose from the list of keys**, beside the key, has every key Plinth can send, by groups and with a search:
+  `F13` to `F24`, those of the media and the ones Windows keeps for itself. There you also add or take away
+  `Ctrl`, `Shift`, `Alt` and `Win`.
+- On Windows the keys are read as your keyboard has them (`Ñ`, `º`, `Ç`). Another keyboard layout changes how
+  they are read, not which key is pressed. `AltGr` can be a key by itself; with another one Plinth does not
+  combine it, and offers `Ctrl` and `Alt` with that key.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 

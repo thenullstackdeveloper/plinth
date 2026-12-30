@@ -1,35 +1,6 @@
 import type { EditAction, EditStep, EditTemplate } from "./adapters/panelApi";
-import type { Texts } from "./texts";
+import { chordNames, type Say } from "./keyNames";
 import { folderPath, pageName } from "./store/editorStore";
-
-type Say = Texts["editor"];
-
-/** The keys of the numeric pad that have a sign. */
-const PAD: Record<string, string> = {
-  nummultiply: "*",
-  numminus: "-",
-  numplus: "+",
-  numdecimal: ".",
-  numdivide: "/",
-};
-
-const ARROWS: Record<string, string> = { up: "↑", down: "↓", left: "←", right: "→" };
-
-/** A key as it is read: `esc` is Esc, `m` is M and `num1` is Num 1. */
-export function keyName(name: string, say: Say): string {
-  const names: Record<string, string> = say.keys;
-  if (Object.hasOwn(names, name)) return names[name];
-  if (Object.hasOwn(ARROWS, name)) return ARROWS[name];
-  if (Object.hasOwn(PAD, name)) return say.numpad(PAD[name]);
-  const pad = /^num(\d)$/.exec(name);
-  return pad === null ? name.toUpperCase() : say.numpad(pad[1]);
-}
-
-/** The keys of a chord, `shift+m`, each as it is read. */
-export function chordNames(chord: string, say: Say): string[] {
-  const names = chord.toLowerCase().split("+").map((name) => name.trim());
-  return names.map((name) => keyName(name, say));
-}
 
 function chords(all: string[], say: Say): string {
   return all.map((chord) => chordNames(chord, say).join(" + ")).join(", ");

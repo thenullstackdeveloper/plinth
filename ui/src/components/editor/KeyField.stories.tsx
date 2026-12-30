@@ -58,3 +58,16 @@ export const AKeyWithoutAName: Story = {
     await expect(mocked(args.onKeys)).not.toHaveBeenCalled();
   },
 };
+
+export const AltGrCombined: Story = {
+  name: "AltGr combined",
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const key = canvas.getByRole("button", { name: /^Press (a new|the) key/ });
+    await userEvent.click(key);
+    const down = new KeyboardEvent("keydown", { code: "KeyE", key: "€", modifierAltGraph: true, ctrlKey: true, altKey: true, bubbles: true, cancelable: true });
+    canvasElement.querySelector(".key-field__key")?.dispatchEvent(down);
+    await expect(await canvas.findByRole("status")).toHaveTextContent("Plinth does not combine AltGr with another key.");
+    await userEvent.click(canvas.getByRole("button", { name: "Use Ctrl + Alt + E" }));
+    await expect(mocked(args.onKeys).mock.calls).toEqual([["ctrl+alt+e"]]);
+  },
+};

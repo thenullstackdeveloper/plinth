@@ -2,18 +2,20 @@
 //! keeps the draft; here the template is opened, the draft judged, by loading
 //! what would be written, and written once it is saved.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::{
     changes, AppFollow, ApplicationsStore, Association, Cell, Clock, ConfigStore, EditAction,
     EditButton, EditError, EditFace, EditFolder, EditPage, EditStep, EditTemplate,
-    GameKeybindProvider, InputSender, Launchers, OnPanel, Place, ReadProblem, StoreError,
-    TemplateError,
+    GameKeybindProvider, InputSender, KeyLabels, Launchers, OnPanel, Place, ReadProblem,
+    StoreError, TemplateError,
 };
 use plinth_domain::{
     Action, AppAction, ComponentId, ImageOrigin, LanguageTag, Location, PanelSize, Template,
 };
+use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateAssets, TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, Revision};
@@ -532,6 +534,25 @@ impl OpenedTemplates {
             .map(|(_, opened)| Arc::clone(opened))
             .ok_or(EditError::Changed)
     }
+}
+
+/// What says what is written on the keys, on the running platform. Only Windows
+/// is read; elsewhere every key is shown by its name in the format.
+#[cfg(target_os = "windows")]
+fn platform_key_labels() -> impl KeyLabels {
+    plinth_infra::key_labels::WindowsKeyLabels::default()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn platform_key_labels() -> impl KeyLabels {
+    plinth_infra::key_labels::NoKeyLabels
+}
+
+/// What is written on the keys of the keyboard in use, by their names in a
+/// template.
+#[tauri::command]
+pub async fn key_labels() -> BTreeMap<String, String> {
+    labels_of(&platform_key_labels())
 }
 
 /// What would lose the changes that are not saved, and is done once the user
@@ -1154,7 +1175,6 @@ fn tell(app: &AppHandle, event: &str) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::path::Path;
     use std::time::Instant;
 

@@ -192,6 +192,49 @@ public static class Desk {
     Thread.Sleep(30);
   }
 
+  [DllImport("user32.dll", SetLastError = true)] static extern int GetKeyboardLayoutList(int size, IntPtr[] all);
+  [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+  [StructLayout(LayoutKind.Sequential)] struct Gui {
+    public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public Rect Area;
+  }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Gui info);
+
+  // The window that has the keys: that of WebView2, inside the one in front and of a thread of its own.
+  static IntPtr Focused() {
+    var info = new Gui(); info.Size = Marshal.SizeOf(typeof(Gui));
+    return GetGUIThreadInfo(0, ref info) && info.Focus != IntPtr.Zero ? info.Focus : GetForegroundWindow();
+  }
+
+  static IntPtr LayoutOf(IntPtr window) { uint process; return GetKeyboardLayout(GetWindowThreadProcessId(window, out process)); }
+
+  // The keyboards of the user, each with its language in the low half and its layout in the high one: that of Spain
+  // is 040A0C0A, and Windows takes no other pair.
+  static IntPtr[] Layouts() {
+    var all = new IntPtr[GetKeyboardLayoutList(0, null)];
+    Check(GetKeyboardLayoutList(all.Length, all) > 0);
+    return all;
+  }
+
+  static string Named(IntPtr[] all) { return String.Join(", ", Array.ConvertAll(all, each => ((uint)each.ToInt64()).ToString("X8"))); }
+
+  static IntPtr Loaded(string pair) {
+    IntPtr found = IntPtr.Zero;
+    Wait(() => (found = Array.Find(Layouts(), each => ((uint)each.ToInt64()).ToString("X8") == pair)) != IntPtr.Zero, 5000);
+    if (found == IntPtr.Zero) throw new Exception("there is no keyboard " + pair + " among " + Named(Layouts()));
+    return found;
+  }
+
+  // Puts the keyboard `pair` on what has the keys in `window`, which has to be in front, as the bar of
+  // languages does: WM_INPUTLANGCHANGEREQUEST, which only takes one of the languages of the user.
+  public static void Layout(long window, string pair) {
+    ToFront(window);
+    IntPtr layout = Loaded(pair), inner = Focused(), outer = new IntPtr(window);
+    PostMessageW(inner, 0x0050, IntPtr.Zero, layout);
+    if (!Wait(() => LayoutOf(inner) == layout, 5000)) {
+      throw new Exception("the keyboard of " + Kind(inner.ToInt64()) + " is " + Named(new[] { LayoutOf(inner) }) + ", that of " + Kind(window) + ", " + Named(new[] { LayoutOf(outer) }) + ", and not " + pair + ", of " + Named(Layouts()));
+    }
+  }
+
   // Only something pressed wakes them for sure: the key 0xE8, which is nobody's.
   public static void ScreensOn() {
     Displays(-1);
@@ -489,6 +532,20 @@ switch ($What) {
   'open-start' { [Desk]::OpenStart() }
   'close-start' { [Desk]::CloseStart() }
   'alt-tab' { [Desk]::AltTab($A) }
+  'layout' { [Desk]::Layout($A, $Text) }
+  # Adds the language $Text, with its keyboard, to those of the user. Says the ones there were, for `languages-back`.
+  'language-add' {
+    $all = Get-WinUserLanguageList
+    @($all | ForEach-Object { $_.LanguageTag }) -join ','
+    $all.Add($Text)
+    Set-WinUserLanguageList $all -Force -WarningAction SilentlyContinue
+  }
+  'languages-back' {
+    $first, $rest = $Text.Split(',')
+    $all = New-WinUserLanguageList $first
+    foreach ($tag in $rest) { $all.Add($tag) }
+    Set-WinUserLanguageList $all -Force -WarningAction SilentlyContinue
+  }
   'chord' { [Desk]::Chord($Text) }
   'key-down' { "$([Desk]::KeyDown($A))" }
   'open-folder' { "$([Desk]::OpenFolder())" }

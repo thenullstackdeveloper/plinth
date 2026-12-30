@@ -687,6 +687,11 @@ export function openEditor(): Promise<Editor> {
   return invoke<Editor>("open_editor");
 }
 
+/** What is written on the keys of the keyboard in use, by their names in a template: `{ ";": "ñ" }` on a Spanish one. */
+export function keyLabels(): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>("key_labels");
+}
+
 /** What is wrong with `draft`, or null. Nothing is written. */
 export function checkEdit(key: string | null, revision: number, draft: EditTemplate): Promise<EditProblem | null> {
   return invoke<EditProblem | null>("check_edit", { key, revision, draft });

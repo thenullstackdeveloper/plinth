@@ -1,7 +1,7 @@
 import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditTemplate } from "../../adapters/panelApi";
+import { useSay } from "../../keyNames";
 import { placeKey } from "../../store/editorStore";
-import { useTexts } from "../../texts";
 import { ButtonIcon } from "./ButtonIcon";
 
 export interface EditorPanelProps {
@@ -23,7 +23,7 @@ export const calledAs = ({ label, id }: EditButton): string => (label.trim() ===
  * double tap.
  */
 export function EditorPanel({ template, images, page, chosen, onChoose }: EditorPanelProps) {
-  const { editor: say } = useTexts();
+  const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
   const sidebar = on("sidebar");

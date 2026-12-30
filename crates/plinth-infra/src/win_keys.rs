@@ -291,7 +291,7 @@ mod tests {
     #[test]
     fn the_main_block_passes_through_and_is_read_by_layout() {
         assert_eq!(key(30), main_block(30)); // a
-        assert_eq!(key(86), main_block(86)); // the 102nd key, unnamed
+        assert_eq!(key(86), main_block(86)); // the 102nd key, `iso`
         for code in (1..=88).filter(|code| !FIXED_IN_THE_MAIN_BLOCK.contains(code)) {
             assert_eq!(key(code), main_block(code), "{code}");
         }
@@ -512,5 +512,24 @@ mod tests {
         for name in NAMES_OF_THE_MAIN_BLOCK {
             assert!(KEY_NAMES.contains(&name), "`{name}`");
         }
+    }
+
+    #[test]
+    fn the_iso_key_is_sent() {
+        let code = scan_code("iso").expect("`iso` has a code");
+        assert_eq!(code, ScanCode::new(86));
+        assert!(KEY_NAMES.contains(&"iso"));
+        for (event, up) in [(KeyEvent::down(code), false), (KeyEvent::up(code), true)] {
+            assert_eq!(
+                scan_event(&event).unwrap(),
+                ScanEvent {
+                    scan: 0x56,
+                    extended: false,
+                    up
+                }
+            );
+        }
+        // What it types changes with the layout, so it is read by it.
+        assert_eq!(key_read(code), Some(KeyRead::ByLayout(0x56)));
     }
 }

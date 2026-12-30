@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
+import { useKeyLabels } from "../../keyNames";
 import { changeButton, pageTabs, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
@@ -26,6 +27,15 @@ export function ButtonsView() {
     const stops = [subscription(onPanelChanged(again)), subscription(onSettingsChanged(again))];
     return () => stops.forEach((stop) => stop());
   }, [open]);
+
+  // Another keyboard may be in use when the window comes back.
+  useEffect(() => {
+    const { read } = useKeyLabels.getState();
+    const again = () => void read();
+    again();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, []);
 
   // Not in a field, whose own changes these keys undo; one that waits for a key keeps it.
   useEffect(() => {

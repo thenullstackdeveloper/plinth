@@ -34,10 +34,10 @@ pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher,
     FrontAppReader, GameKeybindProvider, InputError, InputSender, InstanceError, InstanceLock,
-    KeyEvent, KeyValue, LaunchError, Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers,
-    NoReadings, OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError,
-    ScreenNotice, ScreenWatcher, SingleInstance, StoreError, StoreProblem, SystemReadings,
-    TemplateError, TemplateSource, WatchError, WindowPlacement,
+    KeyEvent, KeyLabels, KeyValue, LaunchError, Launchers, LoopJob, NoBackground, NoCursorKeeper,
+    NoLaunchers, NoReadings, OpenApps, PlacementError, Prefs, ProviderError, ReadError,
+    ResolveError, ScreenNotice, ScreenWatcher, SingleInstance, StoreError, StoreProblem,
+    SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use template_error::{
     IconProblem, ImageProblem, KeyProblem, LineColumn, ReadProblem, ShapeProblem, ShapeType,

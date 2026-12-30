@@ -94,6 +94,18 @@ export const altTab = async ({ holdMs }) => JSON.parse(await windows("alt-tab", 
 /** Presses the keys of `codes` together, each by its scan code (0xE0 as 0x100), and lets them go: the window in front gets them. */
 export const chord = (...codes) => windows("chord", 0, "-Text", codes.join(","));
 
+/**
+ * Adds Spanish, with its keyboard, to the languages of Windows. `on(hwnd)` puts it on the window `hwnd`, which comes to
+ * the front, and `takeAway()` leaves Windows as it was.
+ */
+export async function spanishKeyboard() {
+  const before = await windows("language-add", 0, "-Text", "es-ES");
+  return {
+    on: (hwnd) => windows("layout", hwnd, "-Text", "040A0C0A"),
+    takeAway: () => windows("languages-back", 0, "-Text", before),
+  };
+}
+
 /** Whether Windows has the key `code`, a virtual key, down. */
 export const isKeyDown = async (code) => (await windows("key-down", code)) === "True";
 

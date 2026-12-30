@@ -19,6 +19,7 @@ pub mod input_uinput;
 #[cfg(target_os = "windows")]
 pub mod input_windows;
 pub mod instance;
+pub mod key_labels;
 pub mod key_names;
 pub mod key_state;
 #[cfg(target_os = "windows")]

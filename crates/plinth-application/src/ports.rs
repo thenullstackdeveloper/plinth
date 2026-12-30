@@ -161,6 +161,13 @@ pub trait KeyStateReader: Send + Sync {
     fn is_down(&self, key: ScanCode) -> bool;
 }
 
+/// What the keyboard in use has written on a key that types something: `Ñ` on
+/// the one a template calls `;`. `None` for a key that types nothing, or when
+/// nothing says it.
+pub trait KeyLabels: Send + Sync {
+    fn label(&self, code: ScanCode) -> Option<String>;
+}
+
 /// What a loop sends, over and over: its body, already compiled to keys
 /// and waits only, and the time from the start of one turn to the start of
 /// the next. A body that takes longer starts its next turn as soon as it

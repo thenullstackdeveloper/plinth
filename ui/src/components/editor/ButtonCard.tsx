@@ -1,6 +1,6 @@
 import { actionSummary, onlyKey, withKey } from "../../actionSummary";
 import type { EditButton, EditorImage, EditTemplate, Reason } from "../../adapters/panelApi";
-import { useTexts } from "../../texts";
+import { useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
 import { ButtonIcon } from "./ButtonIcon";
 import { calledAs } from "./EditorPanel";
@@ -20,7 +20,7 @@ export interface ButtonCardProps {
 
 /** A button and what it does when it is tapped, to change its key. */
 export function ButtonCard({ template, button, image, readOnly, problem = null, onChange }: ButtonCardProps) {
-  const { editor: say } = useTexts();
+  const say = useSay();
   const name = calledAs(button);
   const { tap } = button;
   const key = onlyKey(tap);

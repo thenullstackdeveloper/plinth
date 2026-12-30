@@ -266,6 +266,8 @@ A button:
   30 ms apart (`["c", "b"]`). A modifier written twice in a chord is refused. The keys are:
   - letters, digits, `f1` to `f24`, `space`, `enter`, `esc`, `tab`, `backspace` and the
     punctuation keys of the main block;
+  - `iso`, the key between the left shift and `z` that European keyboards have and those of the United
+    States lack: `<` on a Spanish or a German one;
   - the modifiers `shift`, `ctrl`, `alt` and `win` (the left-hand ones), and `rshift`, `rctrl`
     and `ralt`, which are keys of their own and never modifiers of a chord (`ralt+a` is
     refused);

@@ -274,6 +274,8 @@ export type FakeOptions = {
    * Plinth's, and `readOnly` one that can only be looked at.
    */
   editor?: FakeEditor;
+  /** What is written on the keys, by their names in the format; nothing when absent, and each key keeps its name. */
+  keyLabels?: Record<string, string>;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
@@ -769,6 +771,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   editor: Editor;
   editorSays: Pick<FakeEditor, "problem" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
+  keyLabels: Record<string, string>;
   hold: HeldCommand[];
 };
 
@@ -811,6 +814,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       notShown: options.editor?.notShown,
     },
     editorChangedSays: CHANGED,
+    keyLabels: options.keyLabels ?? {},
     hold: options.hold ?? [],
   };
 }
@@ -1605,6 +1609,8 @@ export function fakeWindow(
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
           return structuredClone(editorNow());
+        case "key_labels":
+          return setup.keyLabels;
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
           const { draft } = args as { draft: EditTemplate };

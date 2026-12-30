@@ -443,6 +443,7 @@ pub fn run() {
             commands::set_template,
             commands::template_checks,
             editor::open_editor,
+            editor::key_labels,
             editor::check_edit,
             editor::save_edit,
             editor::editor_unsaved,

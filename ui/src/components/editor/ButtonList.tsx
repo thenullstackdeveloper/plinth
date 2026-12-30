@@ -2,8 +2,8 @@ import { useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
 import type { EditButton, EditorImage, EditTemplate } from "../../adapters/panelApi";
+import { useSay } from "../../keyNames";
 import { inOrder, placeKey } from "../../store/editorStore";
-import { useTexts } from "../../texts";
 import { ButtonIcon } from "./ButtonIcon";
 import { calledAs } from "./EditorPanel";
 
@@ -23,7 +23,7 @@ export interface ButtonListProps {
  * name or a key in every page.
  */
 export function ButtonList({ template, images, page, chosen, faulty = null, onChoose }: ButtonListProps) {
-  const { editor: say } = useTexts();
+  const say = useSay();
   const [looked, setLooked] = useState("");
   const wanted = looked.trim().toLowerCase();
 

@@ -6,8 +6,10 @@ import { expect, test as base } from "@playwright/test";
 
 import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
 import {
+  altTab,
   chord,
   click,
+  closeStart,
   closeWindow,
   isMinimized,
   kill,
@@ -15,7 +17,9 @@ import {
   notepadText,
   openCharmap,
   openNotepad,
+  openStart,
   settingsWindow,
+  spanishKeyboard,
   toFront,
 } from "./windows.mjs";
 
@@ -432,5 +436,119 @@ test("a draft stays while an application has its own template on the panel", asy
   } finally {
     await plinth?.stop();
     for (const pid of programs) await kill(pid);
+  }
+});
+
+/** The keys a Spanish keyboard has of its own, by their scan codes. AltGr is the right Alt, after 0xE0. */
+const [ENYE, ORDINAL, CEDILLA, ISO, GRAVE, ACUTE, E, ALTGR] = [0x27, 0x29, 0x2b, 0x56, 0x1a, 0x28, 0x12, 0x138];
+
+const section = (settings, name) =>
+  settings.getByRole("navigation", { name: "Sections", exact: true }).getByRole("button", { name, exact: true });
+
+test("the_keys_of_a_spanish_keyboard_are_captured", async ({ editor }) => {
+  const spanish = await spanishKeyboard();
+  try {
+    const plinth = await editor();
+    const { child, settingsPage: settings } = plinth;
+    const before = text(plinth);
+    await spanish.on(await settingsWindow(child.pid));
+    // The names are asked for when the section opens.
+    await section(settings, "Panel").click();
+    await expect(settings.locator(".editor")).toHaveCount(0);
+    await section(settings, "Buttons").click();
+    await settings.waitForSelector(".editor");
+
+    await test.step("each is read as it is written on the keyboard", async () => {
+      for (const [code, shown] of [
+        [ENYE, "Ñ"],
+        [ORDINAL, "º"],
+        [CEDILLA, "Ç"],
+        // The two that wait for a letter to go over.
+        [GRAVE, "`"],
+        [ACUTE, "´"],
+        [ISO, "<"],
+      ]) {
+        await change(settings, "Key", code);
+        await expect(key(settings), shown).toHaveText(shown, TAKEN);
+      }
+      await shot(settings, "editor-spanish");
+    });
+
+    await test.step("AltGr with a key offers Ctrl + Alt", async () => {
+      await change(settings, "Key", ALTGR, E);
+      const note = settings.getByText("Plinth does not combine AltGr with another key.", { exact: true });
+      await expect(note).toBeVisible(TAKEN);
+      await expect(key(settings), "the key there was").toHaveText("<");
+      await shot(settings, "editor-altgr");
+      await settings.getByRole("button", { name: "Use Ctrl + Alt + E", exact: true }).click();
+      await expect(key(settings)).toHaveText("Ctrl + Alt + E");
+      await expect(note).toHaveCount(0);
+    });
+
+    await test.step("AltGr alone is the right Alt", async () => {
+      await change(settings, "Key", ALTGR);
+      await expect(key(settings)).toHaveText("Right Alt", TAKEN);
+    });
+
+    await test.step("the file has the name of the format", async () => {
+      await change(settings, "Key", ISO);
+      await expect(key(settings)).toHaveText("<", TAKEN);
+      await save(settings).click();
+      await expect.poll(() => text(plinth), TAKEN).toBe(before.replace('keys: "m"', 'keys: "iso"'));
+    });
+  } finally {
+    await spanish.takeAway();
+  }
+});
+
+test("what_windows_keeps_does_not_break_the_field", async ({ editor }) => {
+  const { child, settingsPage: settings } = await editor();
+  const hwnd = await settingsWindow(child.pid);
+  // Another window for Alt+Tab to go to.
+  const notepad = await openNotepad();
+  const wait = async () => {
+    await toFront(hwnd);
+    await settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true }).click();
+    await key(settings).click();
+    await expect(key(settings)).toHaveText("Press the key…");
+  };
+  /**
+   * The key is one of these, or it goes on waiting for one. The page of a test always believes it has the focus, so
+   * it does not hear that another window came, which is what stops the waiting.
+   */
+  const isStill = async (...names) => {
+    await expect(key(settings)).toHaveText(new RegExp(`^(${names.join("|")}|Press the key…)$`), TAKEN);
+    if ((await key(settings).innerText()).startsWith("Press")) await key(settings).click();
+  };
+  /** The next key is taken alone: nothing stays held. */
+  const takesTheNext = async (code, shown) => {
+    await toFront(hwnd);
+    await change(settings, "Key", code);
+    await expect(key(settings)).toHaveText(shown, TAKEN);
+  };
+  try {
+    await settings.evaluate(() => void (window.isTheSame = true));
+
+    await test.step("Win opens the Start menu", async () => {
+      await wait();
+      await openStart();
+      await closeStart();
+      await toFront(hwnd);
+      // Win alone is a key a template can have: Windows may let the window see it or not.
+      await isStill("M", "Win");
+      await takesTheNext(H, "H");
+    });
+
+    await test.step("Alt+Tab brings another window", async () => {
+      await wait();
+      await altTab({ holdMs: 500 });
+      await toFront(hwnd);
+      await isStill("H");
+      await takesTheNext(X, "X");
+    });
+
+    expect(await settings.evaluate(() => window.isTheSame), "the window was not loaded again").toBe(true);
+  } finally {
+    await kill(notepad.pid);
   }
 });

@@ -119,5 +119,6 @@
   "playpause",
   "nexttrack",
   "prevtrack",
-  "stop"
+  "stop",
+  "iso"
 ]

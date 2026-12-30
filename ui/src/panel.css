@@ -1777,6 +1777,81 @@ main:has(> .panel) {
   font-weight: 600;
 }
 
+.key-picker {
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 440px;
+  height: 460px;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 10px;
+  background-color: var(--plinth-color-surface-raised);
+  color: inherit;
+}
+
+.key-picker[open] {
+  display: flex;
+}
+
+.key-picker::backdrop {
+  background-color: rgb(0 0 0 / 55%);
+}
+
+.key-picker__head,
+.key-picker__held,
+.key-picker__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.key-picker__head > .editor__search {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-picker__groups {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.key-picker__title {
+  margin: 0 0 4px;
+  color: var(--plinth-color-button-secondary-text-rest);
+}
+
+.key-picker__key {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 5px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.key-picker__key[aria-pressed="true"],
+.key-picker__key[data-chosen] {
+  border-color: var(--plinth-color-surface-accent);
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+}
+
+.key-picker__key:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: 1px;
+}
+
 .editor__foot {
   box-sizing: border-box;
   display: flex;

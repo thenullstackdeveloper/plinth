@@ -9,8 +9,9 @@
 //! modifiers), the arrows and navigation keys, the numpad (`num0`-`num9`,
 //! with its operators in words, since `+` splits a chord), `win`, the
 //! right-hand modifiers, the locks, `printscreen`, `menu`, `f13`-`f24` and
-//! the media keys are nameable. The right-hand modifiers are keys of their
-//! own, never modifiers of a chord.
+//! the media keys are nameable, and `iso`, the key European keyboards have
+//! between the left shift and `z` and the one of the United States lacks. The
+//! right-hand modifiers are keys of their own, never modifiers of a chord.
 
 use plinth_application::{KeyProblem, TemplateError};
 use plinth_domain::{InvalidCode, KeyChord, ScanCode};
@@ -141,6 +142,7 @@ pub const KEY_NAMES: &[&str] = &[
     "nexttrack",
     "prevtrack",
     "stop",
+    "iso",
 ];
 
 /// Maps a lowercase key name to its evdev scancode.
@@ -229,6 +231,7 @@ pub fn scan_code(name: &str) -> Option<ScanCode> {
         "num3" => 81,
         "num0" => 82,
         "numdecimal" => 83,
+        "iso" => 86,
         "f11" => 87,
         "f12" => 88,
         "numenter" => 96,
@@ -504,5 +507,16 @@ mod tests {
     #[test]
     fn parse_chord_rejects_repeated_modifier() {
         assert!(parse_chord("shift+shift+1").is_err());
+    }
+
+    #[test]
+    fn the_iso_key_goes_with_modifiers_and_is_not_one() {
+        let chord = parse_chord("Shift + ISO").unwrap();
+        assert_eq!(chord.modifiers(), &[ScanCode::new(42)]);
+        assert_eq!(chord.key(), ScanCode::new(86));
+        assert_eq!(
+            parse_chord("iso+a").unwrap_err().to_string(),
+            "`iso` in `iso+a` is not a modifier (shift, ctrl, alt, win)"
+        );
     }
 }

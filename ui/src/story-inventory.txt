@@ -285,3 +285,7 @@ components/editor/UnsavedDialog.stories.tsx#Asked
 components/editor/UnsavedDialog.stories.tsx#CannotBeSaved
 components/editor/UnsavedDialog.stories.tsx#EachAnswerCallsItsOwn
 components/editor/SaveBar.stories.tsx#WithoutTheirNames
+components/editor/KeyPicker.stories.tsx#EveryKey
+components/editor/KeyPicker.stories.tsx#SpanishKeyboard
+components/editor/KeyPicker.stories.tsx#NoneFound
+components/editor/KeyField.stories.tsx#AltGrCombined

@@ -1,8 +1,8 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
-import { chordNames } from "../../actionSummary";
 import { isModifier, keyOf } from "../../keyCapture";
-import { useTexts } from "../../texts";
+import { chordNames, useSay } from "../../keyNames";
+import { KeyPicker } from "./KeyPicker";
 
 export interface KeyFieldProps {
   /** The key there is, as the template writes it (`shift+m`); empty for none yet. */
@@ -18,9 +18,11 @@ export interface KeyFieldProps {
  * leaves the one there was. A key that cannot be used says so and changes nothing.
  */
 export function KeyField({ keys, disabled = false, onKeys }: KeyFieldProps) {
-  const { editor: say } = useTexts();
+  const say = useSay();
   const [waiting, setWaiting] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  /** Why the last key was not taken, and the one to use in its place, if there is one. */
+  const [note, setNote] = useState<{ why: "unknown" | "altGr"; instead?: string } | null>(null);
+  const [choosing, setChoosing] = useState(false);
   /** The modifier that went down last with no key after it: let go, it is the key. */
   const alone = useRef<string | null>(null);
   /** The key that was taken, until it is let go: held, it goes on coming, and F5 would load the window again. */
@@ -56,7 +58,8 @@ export function KeyField({ keys, disabled = false, onKeys }: KeyFieldProps) {
     taken.current = event.type === "keyup" ? null : event.code;
     setWaiting(false);
     if (captured.kind === "keys") onKeys(captured.keys);
-    else setNote(captured.kind === "altgr" ? say.altGr : say.unknown);
+    else if (captured.kind === "altgr") setNote({ why: "altGr", instead: `ctrl+alt+${captured.key}` });
+    else setNote({ why: "unknown" });
   };
 
   const names = keys === "" ? [] : chordNames(keys, say);
@@ -86,10 +89,34 @@ export function KeyField({ keys, disabled = false, onKeys }: KeyFieldProps) {
             </span>
           ))}
       </button>
+      <button
+        type="button"
+        className="settings-window__button"
+        disabled={disabled}
+        onClick={() => {
+          setNote(null);
+          setChoosing(true);
+        }}
+      >
+        {say.fromList}
+      </button>
+      {choosing && <KeyPicker keys={keys} onKeys={onKeys} onClose={() => setChoosing(false)} />}
       {note !== null && (
         <p className="editor__note" role="status">
-          {note}
+          {say[note.why]}
         </p>
+      )}
+      {note?.instead !== undefined && (
+        <button
+          type="button"
+          className="settings-window__button"
+          onClick={() => {
+            onKeys(note.instead ?? "");
+            setNote(null);
+          }}
+        >
+          {say.useInstead(chordNames(note.instead, say).join(" + "))}
+        </button>
       )}
     </div>
   );

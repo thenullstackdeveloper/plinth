@@ -35,6 +35,7 @@ export const KEY_BY_CODE: Record<string, string> = {
   Quote: "'",
   Backquote: "`",
   Backslash: "\\",
+  IntlBackslash: "iso",
   Comma: ",",
   Period: ".",
   Slash: "/",
