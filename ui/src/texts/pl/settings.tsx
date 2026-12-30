@@ -27,6 +27,7 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Okno: ${name}`,
     windowOnMain: "Okno na ekranie głównym",
   },
+  onScreen: { title: "Pokazuj panel na tym komputerze", hint: "Bez niego Plinth działa dalej w zasobniku" },
   shownAs: { title: "Pokaż jako", fullScreen: "Pełny ekran", window: "Okno" },
   sidebarSide: { title: "Położenie paska", left: "Z lewej", right: "Z prawej" },
   mouse: {

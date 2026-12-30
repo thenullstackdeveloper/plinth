@@ -69,7 +69,7 @@ function inUse(chosen: KeySize, fit: KeySize[]): KeySize {
  * The backend answers the settings with `fitRows` by `fitCols` and the
  * displays given, none unless told; the panel is where the saved choice puts
  * it, unless `patch` says `placed`. `set_display_settings`, `set_key_size`,
- * `set_keep_mouse_off`, `set_keep_windows_off` and `set_sidebar_side` save what they get and answer with all the settings.
+ * `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen` and `set_sidebar_side` save what they get and answer with all the settings.
  * The panel has one key, `Volume up`, and no images.
  */
 function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}, connected: Display[] = []) {
@@ -91,6 +91,7 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     panelWidth: 900,
     panelHeight: 300,
     placed: { monitor: null, fullScreen: false },
+    onScreen: true,
     ...patch,
   };
   if (patch.placed === undefined) saved = { ...saved, placed: placedNow() };
@@ -117,6 +118,10 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     }
     if (command === "set_keep_windows_off") {
       saved = { ...saved, keepWindowsOff: (args as { on: boolean }).on };
+      return Promise.resolve(saved);
+    }
+    if (command === "set_panel_on_screen") {
+      saved = { ...saved, onScreen: (args as { on: boolean }).on };
       return Promise.resolve(saved);
     }
     if (command === "set_sidebar_side") {
@@ -408,12 +413,58 @@ test("the mouse box shows the saved choice with its line, and sends a change", a
   await waitFor(() => expect(box).toHaveProperty("checked", false));
 });
 
+test("the panel box is over the others, shows the saved choice, and sends a change", async () => {
+  backend(3, 8);
+  show();
+  const box = await screen.findByRole("checkbox", { name: "Show the panel on this PC" });
+  const names = screen.getAllByRole("checkbox").map((each) => each.closest("label")?.textContent);
+  expect(names[0]).toBe("Show the panel on this PC");
+  expect(box).toHaveProperty("checked", true);
+
+  await userEvent.click(box);
+
+  expect(invokeMock).toHaveBeenCalledWith("set_panel_on_screen", { on: false });
+  await waitFor(() => expect(box).toHaveProperty("checked", false));
+  // The mouse and the windows are other choices, which stay as they were.
+  for (const name of ["Keep the mouse off the panel", "Keep windows off the panel"]) {
+    expect(screen.getByRole("checkbox", { name })).toHaveProperty("checked", true);
+  }
+  expect(invokeMock).not.toHaveBeenCalledWith("set_keep_mouse_off", expect.anything());
+  expect(invokeMock).not.toHaveBeenCalledWith("set_keep_windows_off", expect.anything());
+});
+
+test("with the panel off its box opens unchecked, and every other setting can still be changed", async () => {
+  backend(3, 8, { onScreen: false, layout: "fixed" });
+  show();
+  const box = await screen.findByRole("checkbox", { name: "Show the panel on this PC" });
+  expect(box).toHaveProperty("checked", false);
+  for (const name of ["Show as", "Sidebar side", "Layout", "Key size"]) {
+    expect(screen.getByRole("group", { name })).toBeTruthy();
+  }
+  // A list, which was a group of buttons.
+  const animations = screen.getByRole("combobox", { name: "Animations" });
+  for (const control of [animations, ...screen.getAllByRole("checkbox"), ...screen.getAllByRole("radio")]) {
+    // With no display there is none to fill.
+    if (control.closest("label")?.textContent === "Full screen") continue;
+    expect(control, control.closest("label")?.textContent ?? "").toHaveProperty("disabled", false);
+  }
+
+  await userEvent.click(screen.getByRole("radio", { name: "Left" }));
+  expect(invokeMock).toHaveBeenCalledWith("set_sidebar_side", { side: "left" });
+  expect(box).toHaveProperty("checked", false);
+
+  await userEvent.click(box);
+  expect(invokeMock).toHaveBeenCalledWith("set_panel_on_screen", { on: true });
+  await waitFor(() => expect(box).toHaveProperty("checked", true));
+});
+
 test("the windows box is under the mouse one, shows the saved choice with its line, and sends a change", async () => {
   backend(3, 8);
   show();
   const box = await screen.findByRole("checkbox", { name: "Keep windows off the panel" });
   const names = screen.getAllByRole("checkbox").map((each) => each.closest("label")?.textContent);
-  expect(names).toEqual(["Keep the mouse off the panel", "Keep windows off the panel"]);
+  // That of the panel itself, which came later, is over both.
+  expect(names).toEqual(["Show the panel on this PC", "Keep the mouse off the panel", "Keep windows off the panel"]);
   expect(box).toHaveProperty("checked", true);
   const hint = document.getElementById(box.getAttribute("aria-describedby") ?? "");
   expect(hint?.textContent).toMatch(/full screen/);
@@ -927,17 +978,17 @@ test("another language changes what the settings say, and not where the focus is
   backend(3, 8, { monitor: DISPLAY2, layout: "fixed" }, threeDisplays);
   const { rerender } = render(speaking("en"));
   await screen.findByText("Window on DISPLAY2");
-  const controls = () => [...document.querySelectorAll<HTMLInputElement>("input")];
+  const controls = () => [...document.querySelectorAll<HTMLInputElement>("input, select")];
   const before = controls();
-  // Three displays, twelve choices and the mouse.
-  // One more than before: the windows kept off the panel.
-  expect(before).toHaveLength(17);
-  const chosen = before.map(({ checked }) => checked);
+  // Three displays, nine choices, the mouse, the windows, the panel itself, and the list of the animations, which
+  // were three choices more.
+  expect(before).toHaveLength(16);
+  const state = ({ checked, value }: HTMLInputElement) => [checked, value];
+  const chosen = before.map(state);
 
   for (const [english, spanish] of [
     ["Window", "Ventana"],
     ["Medium", "Mediano"],
-    ["Follow Windows", "Según Windows"],
   ]) {
     act(() => radio(english).focus());
     rerender(speaking("es"));
@@ -946,10 +997,19 @@ test("another language changes what the settings say, and not where the focus is
     rerender(speaking("en"));
     expect(document.activeElement).toBe(radio(english));
   }
+  const list = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
+  const names = (name: string) => [...list(name).options].map(({ text }) => text);
+  act(() => list("Animations").focus());
+  rerender(speaking("es"));
+  expect(document.activeElement).toBe(list("Animaciones"));
+  expect(names("Animaciones")).toEqual(["Siempre", "Según Windows", "Reducir movimiento"]);
+  rerender(speaking("en"));
+  expect(document.activeElement).toBe(list("Animations"));
+  expect(names("Animations")).toEqual(["Always animate", "Follow Windows", "Reduce motion"]);
 
   rerender(speaking("es"));
   expect(screen.getByText("Ventana en DISPLAY2")).toBeTruthy();
   // The very same controls: none was made again for its new name.
   expect(controls().map((control, index) => control === before[index])).toEqual(before.map(() => true));
-  expect(controls().map(({ checked }) => checked)).toEqual(chosen);
+  expect(controls().map(state)).toEqual(chosen);
 });

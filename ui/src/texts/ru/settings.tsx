@@ -27,6 +27,7 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `В окне: ${name}`,
     windowOnMain: "В окне на основном мониторе",
   },
+  onScreen: { title: "Показывать панель на этом ПК", hint: "Без неё Plinth остаётся в трее" },
   shownAs: { title: "Показывать", fullScreen: "Во весь экран", window: "В окне" },
   sidebarSide: { title: "Боковая панель", left: "Слева", right: "Справа" },
   mouse: {

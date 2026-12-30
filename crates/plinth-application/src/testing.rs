@@ -494,6 +494,7 @@ impl Default for InMemoryConfigStore {
             motion: Motion::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         })
     }

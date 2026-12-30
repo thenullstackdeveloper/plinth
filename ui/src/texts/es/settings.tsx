@@ -27,6 +27,7 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Ventana en ${name}`,
     windowOnMain: "Ventana en la pantalla principal",
   },
+  onScreen: { title: "Mostrar el panel en este PC", hint: "Al quitarlo, Plinth sigue en la bandeja" },
   shownAs: { title: "Mostrar como", fullScreen: "Pantalla completa", window: "Ventana" },
   sidebarSide: { title: "Lado de la barra lateral", left: "Izquierda", right: "Derecha" },
   mouse: {

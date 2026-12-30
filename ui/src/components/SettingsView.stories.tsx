@@ -53,6 +53,7 @@ const byDefault: Omit<
   keepMouseOff: true,
   keepWindowsOff: true,
   sidebarSide: "right",
+  onScreen: true,
 };
 
 /** The rows, and the keys in a row, that fit the window with keys of each size. */
@@ -107,7 +108,7 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
 /**
  * The backend as the Tauri commands answer: `set_display_settings`,
  * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off`,
- * `set_keep_windows_off` and `set_sidebar_side` save what they get and answer with all the settings, or
+ * `set_keep_windows_off`, `set_panel_on_screen` and `set_sidebar_side` save what they get and answer with all the settings, or
  * throw `failSet` when it is given; `template_checks` answers `checks`,
  * `list_templates` the built-in `desktop/`, on the panel, and
  * `default_theme` the default theme. The panel is where the choice puts it,
@@ -181,6 +182,11 @@ function backend(
       settings = { ...settings, keepWindowsOff: (args as { on: boolean }).on };
       return settings;
     }
+    if (cmd === "set_panel_on_screen") {
+      if (failSet !== undefined) throw failSet;
+      settings = { ...settings, onScreen: (args as { on: boolean }).on };
+      return settings;
+    }
     if (cmd === "set_sidebar_side") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, sidebarSide: (args as { side: SidebarSide }).side };
@@ -235,9 +241,11 @@ export const TwoDisplays: Story = {
       "Sidebar side",
       "Layout",
       "Key size",
-      "Animations",
     ]);
-    for (const group of groups) {
+    // The animations, a list, go under them.
+    const animations = canvas.getByRole("combobox", { name: "Animations" });
+    await expect(animations.getBoundingClientRect().top).toBeGreaterThan(groups.at(-1)!.getBoundingClientRect().bottom);
+    for (const group of [...groups, animations]) {
       await expect(group.getBoundingClientRect().left).toBeGreaterThan(map.getBoundingClientRect().right);
     }
     // The panel, small, under the line that says where it is, inside its column.
@@ -426,6 +434,26 @@ export const ADisplayNoTemplateFits: Story = {
     await expect(canvas.getByRole("radio", { name: SECOND })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeEnabled();
+  },
+};
+
+export const ThePanelIsOnThisPcByDefault: Story = {
+  tags: ["!dev", "!autodocs"],
+  play: async ({ canvas, userEvent }) => {
+    const box = await canvas.findByRole("checkbox", { name: "Show the panel on this PC" });
+    await expect(box).toBeChecked();
+    await expect(box).toBeEnabled();
+
+    await userEvent.click(box);
+    await waitFor(() => expect(lastCall("set_panel_on_screen")).toEqual({ on: false }));
+    await waitFor(() => expect(box).not.toBeChecked());
+    // What is chosen for the panel is still there for when it is back.
+    await expect(canvas.getByRole("checkbox", { name: "Keep the mouse off the panel" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Right" })).toBeEnabled();
+
+    await userEvent.click(box);
+    await waitFor(() => expect(lastCall("set_panel_on_screen")).toEqual({ on: true }));
+    await waitFor(() => expect(box).toBeChecked());
   },
 };
 
@@ -769,26 +797,23 @@ export const ChoosingALayoutCallsSet: Story = {
 export const AnimationsAlwaysAnimateByDefault: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
-    const group = await canvas.findByRole("group", { name: "Animations" });
-    await expect(group).toBeVisible();
-    await expect(canvas.getByRole("radio", { name: "Always animate" })).toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "Follow Windows" })).not.toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "Reduce motion" })).not.toBeChecked();
-    // The group is described by what the checked choice does.
-    await expect(group).toHaveAccessibleDescription("Slides and zooms even when Windows asks for less motion");
+    const list = await canvas.findByRole<HTMLSelectElement>("combobox", { name: "Animations" });
+    await expect(list).toBeVisible();
+    await expect([...list.options].map(({ text }) => text)).toEqual(["Always animate", "Follow Windows", "Reduce motion"]);
+    await expect(list).toHaveDisplayValue("Always animate");
+    // The list is described by what the chosen one does.
+    await expect(list).toHaveAccessibleDescription("Slides and zooms even when Windows asks for less motion");
   },
 };
 
 export const AnimationsFollowWindows: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "Follow Windows" }));
+    const list = await canvas.findByRole("combobox", { name: "Animations" });
+    await userEvent.selectOptions(list, "Follow Windows");
     await waitFor(() => expect(lastCall("set_motion")).toEqual({ motion: "system" }));
-    await waitFor(() => expect(canvas.getByRole("radio", { name: "Follow Windows" })).toBeChecked());
-    await expect(canvas.getByRole("radio", { name: "Always animate" })).not.toBeChecked();
-    await expect(canvas.getByRole("group", { name: "Animations" })).toHaveAccessibleDescription(
-      "Slides and zooms unless Windows asks for less motion",
-    );
+    await waitFor(() => expect(list).toHaveDisplayValue("Follow Windows"));
+    await expect(list).toHaveAccessibleDescription("Slides and zooms unless Windows asks for less motion");
     // The layout stays as it was.
     await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
   },
@@ -801,12 +826,9 @@ export const AnimationsReduceMotion: Story = {
   },
   play: async ({ canvas }) => {
     // The saved choice is the one shown.
-    await expect(await canvas.findByRole("radio", { name: "Reduce motion" })).toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "Always animate" })).not.toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "Follow Windows" })).not.toBeChecked();
-    await expect(canvas.getByRole("group", { name: "Animations" })).toHaveAccessibleDescription(
-      "Fades instead of sliding or zooming",
-    );
+    const list = await canvas.findByRole("combobox", { name: "Animations" });
+    await expect(list).toHaveDisplayValue("Reduce motion");
+    await expect(list).toHaveAccessibleDescription("Fades instead of sliding or zooming");
   },
 };
 
@@ -940,8 +962,10 @@ export const InSpanish: Story = {
       ["Lado de la barra lateral", "Izquierda", "Derecha"],
       ["Distribución", "Llenar pantalla", "Teclas fijas"],
       ["Tamaño de tecla", "Pequeño", "Mediano", "Grande"],
-      ["Animaciones", "Siempre", "Según Windows", "Reducir movimiento"],
     ]);
+    const animations = canvas.getByRole<HTMLSelectElement>("combobox", { name: "Animaciones" });
+    await expect([...animations.options].map(({ text }) => text)).toEqual(["Siempre", "Según Windows", "Reducir movimiento"]);
+    await expect(canvas.getByRole("checkbox", { name: "Mostrar el panel en este PC" })).toBeChecked();
     const mouse = canvas.getByRole("checkbox", { name: "Mantener el ratón fuera del panel" });
     await expect(mouse).toHaveAccessibleDescription(
       "Solo con el panel a pantalla completa, en una pantalla que no sea la principal",

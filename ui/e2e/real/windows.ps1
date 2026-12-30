@@ -518,6 +518,17 @@ public static class Desk {
 
   public static long Panel(long process) { return WindowOf(process, null, "Plinth").ToInt64(); }
 
+  // `Panel` only finds it in view. Hidden, it is told from any other window of the process by its class, the one Tauri gives.
+  public static bool PanelIsVisible(long process) {
+    IntPtr window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, "Tauri Window", "Plinth")) != IntPtr.Zero) {
+      uint owner;
+      GetWindowThreadProcessId(window, out owner);
+      if (owner == process) return IsWindowVisible(window);
+    }
+    throw new Exception("process " + process + " has no panel, in view or hidden");
+  }
+
   public static long Settings(long process, string title) { return WindowOf(process, null, title).ToInt64(); }
 
   public static bool Minimized(long window) {
@@ -752,6 +763,7 @@ switch ($What) {
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
   'panel' { "$([Desk]::Panel($A))" }
+  'panel-visible' { "$([Desk]::PanelIsVisible($A))" }
   'settings-window' { "$([Desk]::Settings($A, $Text))" }
   'minimize' { [Desk]::Minimize($A, $true) }
   'restore' { [Desk]::Minimize($A, $false) }

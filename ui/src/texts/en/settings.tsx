@@ -29,6 +29,7 @@ export const settings = {
     windowOn: (name: string): string => `Window on ${name}`,
     windowOnMain: "Window on the main display",
   },
+  onScreen: { title: "Show the panel on this PC", hint: "Off, Plinth goes on in the tray" },
   shownAs: { title: "Show as", fullScreen: "Full screen", window: "Window" },
   sidebarSide: { title: "Sidebar side", left: "Left", right: "Right" },
   mouse: {

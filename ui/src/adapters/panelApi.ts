@@ -385,7 +385,8 @@ export type KeySize = "small" | "medium" | "large";
  * the keys in use, as Rust counts them; the panel's size, in CSS pixels; and
  * where the panel really is (`placed`), which is the window on the main
  * display while the chosen one is missing or no template fits it. Its
- * `monitor` is null when that display has no `id`.
+ * `monitor` is null when that display has no `id`. `onScreen` is whether the
+ * panel is shown on this computer.
  */
 export type DisplaySettings = {
   monitor: string | null;
@@ -404,6 +405,7 @@ export type DisplaySettings = {
   panelWidth: number;
   panelHeight: number;
   placed: { monitor: string | null; fullScreen: boolean };
+  onScreen: boolean;
 };
 
 /** The displays connected now, in the system's order. */
@@ -444,6 +446,15 @@ export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
 /** Saves whether the windows of other applications are kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeepWindowsOff(on: boolean): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_keep_windows_off", { on });
+}
+
+/**
+ * Saves whether the panel is shown on this computer, and shows it or takes it away at once; resolves to the
+ * settings as saved. Rejects with the reason in text when they could not be saved: it holds until Plinth closes,
+ * and `settings-changed` has them read again.
+ */
+export function setPanelOnScreen(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_panel_on_screen", { on });
 }
 
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */

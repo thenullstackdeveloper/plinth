@@ -11,6 +11,7 @@ import {
   dialogTexts,
   fileDialog,
   monitorNames,
+  panelIsVisible,
   resize,
   resolution,
   setResolution,
@@ -185,6 +186,103 @@ test("full screen and window move the panel, and the settings say so", async ({ 
   await expectPanelAt(plinth, asWindow);
   await expect(where(settings)).toHaveText(`Window on ${name}`);
   await expect(radio(settings, "Window")).toBeChecked();
+});
+
+/** The switch that takes the panel off this computer and puts it back. */
+const onThisPc = (settings) => settings.getByRole("checkbox", { name: "Show the panel on this PC", exact: true });
+
+/** Until the panel is in view, or is not. */
+const expectVisible = (plinth, isIt) =>
+  expect.poll(() => panelIsVisible(plinth.child.pid), { ...DONE, message: "the panel is in view" }).toBe(isIt);
+
+/** The panel is out of view, and stays so for a while. */
+async function expectStaysHidden(plinth, why) {
+  await expectVisible(plinth, false);
+  for (let looks = 0; looks < 4; looks += 1) {
+    await new Promise((done) => setTimeout(done, 500));
+    expect(await panelIsVisible(plinth.child.pid), why).toBe(false);
+  }
+}
+
+test("off_the_window_is_not_visible", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const before = await resolution();
+  await expectVisible(plinth, true);
+  await expect(onThisPc(settings)).toBeChecked();
+
+  await onThisPc(settings).click();
+  await expect(onThisPc(settings)).not.toBeChecked();
+  await expectStaysHidden(plinth, "turned off");
+  // Plinth goes on, in the tray and in its settings.
+  expect(await checkedInTray(plinth)).toEqual(["panel/"]);
+  await expect(onThisPc(settings)).toBeEnabled();
+  await shot(settings, "settings-panel-off");
+
+  // Nothing that moves the panel or puts a template on it shows it.
+  try {
+    await setResolution(OTHER.width, OTHER.height);
+    await expect(mainDisplay(settings, OTHER)).toHaveCount(1, DONE);
+    await expectStaysHidden(plinth, "the displays changed");
+  } finally {
+    await setResolution(before.width, before.height);
+  }
+  await expect(mainDisplay(settings, before)).toHaveCount(1, DONE);
+  await pick(settings, "Full screen");
+  await expect(where(settings)).toHaveText(/^Full screen on /);
+  await picker(settings).selectOption({ label: "desktop/" });
+  await expect.poll(() => shownTemplate(settings), DONE).toBe("desktop/");
+  await expectStaysHidden(plinth, "it has another place and another template");
+  await expect(onThisPc(settings)).not.toBeChecked();
+});
+
+test("it_is_still_off_after_a_restart", async ({ plinth }) => {
+  await onThisPc(plinth.settingsPage).click();
+  await expect(onThisPc(plinth.settingsPage)).not.toBeChecked();
+  await expectVisible(plinth, false);
+
+  const again = await plinth.restart();
+  await expectStaysHidden(again, "it started off");
+  await expect(onThisPc(again.settingsPage)).not.toBeChecked();
+  expect(await checkedInTray(again)).toEqual(["panel/"]);
+
+  // And on, it is still on after another one.
+  await onThisPc(again.settingsPage).click();
+  await expect(onThisPc(again.settingsPage)).toBeChecked();
+  await expectVisible(again, true);
+  const last = await again.restart();
+  await expectVisible(last, true);
+  await expect(onThisPc(last.settingsPage)).toBeChecked();
+});
+
+test("on_it_is_back_in_its_place", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const size = await resolution();
+  const asWindow = await panelWindow(plinth);
+  for (const [name, place] of [
+    ["Window", asWindow],
+    ["Full screen", { x: 0, y: 0, ...size }],
+  ]) {
+    if (!(await radio(settings, name).isChecked())) await pick(settings, name);
+    await expectPanelAt(plinth, place);
+    await onThisPc(settings).click();
+    await expectVisible(plinth, false);
+    await onThisPc(settings).click();
+    await expect(onThisPc(settings)).toBeChecked();
+    await expectVisible(plinth, true);
+    await expectPanelAt(plinth, place);
+  }
+  // With what it had, drawn again.
+  await expectTemplate(plinth, "panel", "panel/");
+
+  // Off when Plinth starts, it has never been in view: it goes to its place all the same.
+  await onThisPc(settings).click();
+  await expectVisible(plinth, false);
+  const again = await plinth.restart();
+  await expectVisible(again, false);
+  await onThisPc(again.settingsPage).click();
+  await expectVisible(again, true);
+  await expectPanelAt(again, { x: 0, y: 0, ...size });
+  await expectTemplate(again, "panel", "panel/");
 });
 
 /** On which side of its page the sidebar of the panel `panel` is drawn, or nothing before it is. */

@@ -352,6 +352,7 @@ pub fn run() {
             let template = startup.refused.into_iter().map(StartupError::Template);
             let launchers = loaded.error.into_iter().map(StartupError::Launchers);
             panel.set_startup_errors(template.chain(launchers).collect());
+            let on_screen = panel.is_on_screen();
             let menu =
                 tray::templates_menu_for(&folders, panel.template_name(), panel.size(), false, ui);
             // Starts with the saved switch; it reads nothing of the panel
@@ -392,13 +393,16 @@ pub fn run() {
             app.manage(editor::Unsaved::default());
             app.manage(visibility::PanelVisibility::default());
             app.manage(window::SettingsWindowSize::default());
-            let main = window::build_panel_window(app)?;
+            let main = window::build_panel_window(app, on_screen)?;
             #[cfg(target_os = "windows")]
             if let Some(hwnd) = displays::panel_hwnd(&main) {
                 panel_window.store(hwnd, std::sync::atomic::Ordering::Release);
             }
             if let Some(monitors) = &monitors {
                 place_panel(&main, &display, monitors);
+            }
+            if !on_screen {
+                visibility::on_change(app.handle(), visibility::Unseen::TurnedOff, true);
             }
             tray::build_tray(app, menu)?;
             // Placed and with its tray, the panel follows the displays.
@@ -473,6 +477,7 @@ pub fn run() {
             commands::set_motion,
             commands::set_keep_mouse_off,
             commands::set_keep_windows_off,
+            commands::set_panel_on_screen,
             commands::set_sidebar_side,
             commands::language_settings,
             commands::set_language,

@@ -508,7 +508,17 @@ boundary and **only sends intent, never keys**.
   thread of its own. `show` and `hide` only queue their work and a failure does not come back, so every
   notice that finds the panel seen shows it again. Without notices the panel is always drawn. That the
   displays are off or the session locked is told to the window guard's `Pause` too; that the panel is
-  minimized is not.
+  minimized is not, nor that the user took it off this computer (`TurnedOff`).
+- The panel off this computer (`Panel::set_on_screen`, `panel_on_screen` in `prefs.json`): its window is made
+  and placed as always, and hidden. `set_panel_on_screen` takes its turn (`displays::in_turn`), lets go of what
+  runs with the panel taken, and then, with it let go, `displays::follow_switch` moves the window. Back, the
+  displays and the application in use are followed first, so it is seen in its place and with its template.
+  Everything that shows the window asks the switch before (`displays::show_if_on_screen`). It is hidden and shown
+  by its `HWND`, not with Tauri: its `show` would give it the focus. Meanwhile no press starts anything, no
+  application is followed, a pick is never asked about, and the guards of the mouse and of the windows are off
+  without their choices changing (`Panel::mouse_guard_switch`, `Panel::window_guard_switch`), since a hidden window
+  keeps its rectangle. The pointer's keeper needs no switch: it moves the pointer only after a touch, and still
+  remembers no place inside that rectangle, so the first touch once it is back does not leave it on the panel.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
   was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
@@ -519,7 +529,8 @@ boundary and **only sends intent, never keys**.
   tell it then, and shows one card after another; what the tray tries later is told with
   `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
-  `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_sidebar_side`, `list_templates` and
+  `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`, `set_sidebar_side`,
+  `list_templates` and
   `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
   the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but

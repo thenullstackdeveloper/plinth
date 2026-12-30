@@ -365,6 +365,7 @@ const USING_PARTS = [
 const SETTINGS = [
   "Template",
   "Where the panel goes",
+  "Show the panel on this PC",
   "Show as",
   "Sidebar side",
   "Keep the mouse off the panel",

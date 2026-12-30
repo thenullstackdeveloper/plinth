@@ -1,7 +1,7 @@
 //! Not drawing the panel while nobody can see it. The displays off, the
-//! session locked or the panel minimized are each a reason ([`Unseen`]) to
-//! hide its webview, which stops everything that moves in it; without any
-//! reason left it is shown again. In doubt, it is drawn.
+//! session locked, the panel minimized or taken off this computer are each a
+//! reason ([`Unseen`]) to hide its webview, which stops everything that moves in
+//! it; without any reason left it is shown again. In doubt, it is drawn.
 //!
 //! Taking note of a notice and acting on it are apart, and neither takes the
 //! panel's lock, which a press may hold for the waits of its steps.
@@ -29,6 +29,8 @@ pub enum Unseen {
     DisplaysOff,
     Locked,
     Minimized,
+    /// The user took it off this computer.
+    TurnedOff,
 }
 
 /// The reasons there are now not to draw the panel, and what is left to do
@@ -38,6 +40,7 @@ pub struct Visibility {
     displays_off: bool,
     locked: bool,
     minimized: bool,
+    turned_off: bool,
     pending: Option<bool>,
 }
 
@@ -53,6 +56,7 @@ impl Visibility {
             Unseen::DisplaysOff => self.displays_off = on,
             Unseen::Locked => self.locked = on,
             Unseen::Minimized => self.minimized = on,
+            Unseen::TurnedOff => self.turned_off = on,
         }
         if self.seen() {
             self.pending = Some(true);
@@ -63,7 +67,7 @@ impl Visibility {
 
     /// Whether the panel is to be drawn: there is no reason not to.
     pub fn seen(&self) -> bool {
-        !(self.displays_off || self.locked || self.minimized)
+        !(self.displays_off || self.locked || self.minimized || self.turned_off)
     }
 
     /// Whether to show the panel (`true`) or hide it, if there is anything
@@ -132,12 +136,12 @@ pub(crate) struct PanelVisibility {
 }
 
 /// Tells `pause` that `why` holds, or no longer does, if it is of the displays:
-/// with the panel minimized the windows on them are seen.
+/// with the panel minimized or turned off the windows on them are seen.
 pub fn pause_for(pause: &Pause, why: Unseen, on: bool, now: Instant) {
     match why {
         Unseen::DisplaysOff => pause.displays_off(on, now),
         Unseen::Locked => pause.locked(on, now),
-        Unseen::Minimized => {}
+        Unseen::Minimized | Unseen::TurnedOff => {}
     }
 }
 
@@ -175,7 +179,12 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    const ALL: [Unseen; 3] = [Unseen::DisplaysOff, Unseen::Locked, Unseen::Minimized];
+    const ALL: [Unseen; 4] = [
+        Unseen::DisplaysOff,
+        Unseen::Locked,
+        Unseen::Minimized,
+        Unseen::TurnedOff,
+    ];
 
     /// What is applied when there is nothing to apply.
     const NOTHING: [bool; 0] = [];
@@ -203,6 +212,7 @@ mod tests {
             (Unseen::DisplaysOff, true),
             (Unseen::Locked, true),
             (Unseen::Minimized, false),
+            (Unseen::TurnedOff, false),
         ] {
             let pause = Pause::default();
             pause_for(&pause, why, true, now);
@@ -244,22 +254,26 @@ mod tests {
 
     #[test]
     fn it_shows_only_when_no_reason_is_left() {
-        for order in [
-            [0, 1, 2],
-            [0, 2, 1],
-            [1, 0, 2],
-            [1, 2, 0],
-            [2, 0, 1],
-            [2, 1, 0],
-        ] {
+        // Every order of the four: there were three before the panel could be
+        // turned off.
+        let all = 0..ALL.len();
+        let orders: Vec<[usize; 4]> = all
+            .clone()
+            .flat_map(|a| all.clone().map(move |b| [a, b]))
+            .flat_map(|[a, b]| (0..ALL.len()).map(move |c| [a, b, c]))
+            .filter(|[a, b, c]| a != b && a != c && b != c)
+            .map(|[a, b, c]| [a, b, c, 6 - a - b - c])
+            .collect();
+        assert_eq!(orders.len(), 24);
+        for order in orders {
             let mut visibility = Visibility::default();
             for why in ALL {
                 visibility.set(why, true);
             }
             assert_eq!(visibility.take_pending(), Some(false));
 
-            let [first, second, last] = order.map(|i| ALL[i]);
-            for why in [first, second] {
+            let [first, second, third, last] = order.map(|i| ALL[i]);
+            for why in [first, second, third] {
                 visibility.set(why, false);
                 assert!(!visibility.seen(), "{order:?}: without {why:?}");
                 assert_eq!(visibility.take_pending(), None, "{order:?}: {why:?}");
@@ -270,6 +284,35 @@ mod tests {
             assert_eq!(visibility.take_pending(), Some(true), "{order:?}");
             assert_eq!(visibility.take_pending(), None, "{order:?}: taken once");
         }
+    }
+
+    #[test]
+    fn turned_off_and_unlocked_stays_hidden() {
+        let watcher = FakeScreenWatcher::default();
+        let (state, _changes) = watched(&watcher);
+        state.lock().unwrap().set(Unseen::TurnedOff, true);
+        assert_eq!(settled(&state), [false]);
+
+        // Locked and unlocked, the displays off and on, or whoever connects.
+        for notice in [
+            ScreenNotice::Locked(true),
+            ScreenNotice::Locked(false),
+            ScreenNotice::DisplaysOff(true),
+            ScreenNotice::DisplaysOff(false),
+            ScreenNotice::Connected,
+        ] {
+            watcher.send(notice);
+            assert!(!state.lock().unwrap().seen(), "{notice:?}");
+            assert_eq!(settled(&state), NOTHING, "{notice:?}");
+        }
+
+        // Turned on with the session locked, it waits for that too.
+        watcher.send(ScreenNotice::Locked(true));
+        state.lock().unwrap().set(Unseen::TurnedOff, false);
+        assert_eq!(settled(&state), NOTHING);
+        watcher.send(ScreenNotice::Locked(false));
+        assert!(state.lock().unwrap().seen());
+        assert_eq!(settled(&state), [true]);
     }
 
     #[test]

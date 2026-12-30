@@ -27,6 +27,7 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Fenêtre sur ${name}`,
     windowOnMain: "Fenêtre sur l’écran principal",
   },
+  onScreen: { title: "Afficher le panneau sur ce PC", hint: "Masqué, Plinth reste dans la zone de notification" },
   shownAs: { title: "Affichage", fullScreen: "Plein écran", window: "Fenêtre" },
   sidebarSide: { title: "Côté de la barre latérale", left: "Gauche", right: "Droite" },
   mouse: {

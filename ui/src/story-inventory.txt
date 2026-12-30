@@ -169,6 +169,7 @@ components/SettingsView.stories.tsx#ShowsTheError
 components/SettingsView.stories.tsx#ASavedDisplayThatIsNotConnected
 components/SettingsView.stories.tsx#AnotherDisplayInsteadOfTheMissingOne
 components/SettingsView.stories.tsx#ADisplayNoTemplateFits
+components/SettingsView.stories.tsx#ThePanelIsOnThisPcByDefault
 components/SettingsView.stories.tsx#TheMouseIsKeptOffByDefault
 components/SettingsView.stories.tsx#TheMouseButtonOfThePanelUnchecksTheBox
 components/SettingsView.stories.tsx#ChoosingASidebarSideCallsSet

@@ -26,6 +26,7 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `“${name}”上的窗口`,
     windowOnMain: "主显示器上的窗口",
   },
+  onScreen: { title: "在这台电脑上显示面板", hint: "关闭后，Plinth 仍在托盘中运行" },
   shownAs: { title: "显示方式", fullScreen: "全屏", window: "窗口" },
   sidebarSide: { title: "侧边栏位置", left: "左侧", right: "右侧" },
   mouse: {

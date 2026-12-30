@@ -27,6 +27,7 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Janela em ${name}`,
     windowOnMain: "Janela no monitor principal",
   },
+  onScreen: { title: "Mostrar o painel neste PC", hint: "Sem ele, o Plinth continua na bandeja do sistema" },
   shownAs: { title: "Mostrar como", fullScreen: "Tela cheia", window: "Janela" },
   sidebarSide: { title: "Lado da barra lateral", left: "Esquerda", right: "Direita" },
   mouse: {

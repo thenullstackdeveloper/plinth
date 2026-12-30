@@ -122,6 +122,18 @@ fit is refused, with the reason, and the panel stays where it was.
 The tray and this window check every template against that size with keys of 64 pixels, whatever your
 [Key size](#key-size). So only one that needs a larger panel even then is listed as `name (invalid)`.
 
+### Show the panel on this PC
+
+On by default. Turn it off and the panel goes away: what its buttons held or repeated stops, and Plinth goes on
+in the tray and in this window, also after you restart it.
+
+- Turn it on and it is back where it was, on its display and with its template. If an application with a
+  template of its own is in use, it has that one.
+- While it is off, the mouse and the windows can go where it was, whatever the two settings that keep them off
+  say. Your choices are kept for when it is back.
+- Everything else can still be changed. A template you pick is put on it without asking, even with an application
+  in use that has its own.
+
 ### Show as
 
 - **Full screen** fills the display you chose. It is the way to use a touch screen.
@@ -206,6 +218,8 @@ other key, gap or sidebar sizes may fit a different number.
 
 ### Animations
 
+A list with three ways to move:
+
 - **Always animate**, the default, slides the pages and zooms into a folder and out of it, even when
   Windows asks for less motion. A key shrinks a little while it is held, if the template asks for it. A
   template can also ask its pages to fade or to change at once.
@@ -213,7 +227,7 @@ other key, gap or sidebar sizes may fit a different number.
   Accessibility → Visual effects*), and fades while they are off.
 - **Reduce motion** fades instead, and a held key keeps its size.
 
-A line under it says what the choice does.
+A line under its name says what the choice does.
 
 ### Language
 

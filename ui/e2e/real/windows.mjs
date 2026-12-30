@@ -232,6 +232,9 @@ export const touchAndScreensOff = (x, y, ms, after) => windows("finger-screens-o
 /** The window of the panel of the Plinth `pid`. */
 export const panelWindow = (pid) => windows("panel", pid);
 
+/** Whether the panel of the Plinth `pid` is in view, minimized or not. Fails if it has no window for it at all. */
+export const panelIsVisible = async (pid) => (await windows("panel-visible", pid)) === "True";
+
 /** The window of the settings of the Plinth `pid`, by its title, which is in the language Plinth speaks. */
 export const settingsWindow = (pid, title = "Plinth settings") => windows("settings-window", pid, "-Text", title);
 

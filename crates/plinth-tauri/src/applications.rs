@@ -393,7 +393,8 @@ pub fn look_once(reader: &mut dyn FrontAppReader, follow: &Mutex<AppFollow>, now
 
 /// Puts `panel` up to date with `follow`, as [`put_wanted`] says, and takes
 /// back a question about a template that is no longer there. Returns whether
-/// the template on screen changed.
+/// the template on screen changed. A panel off this computer follows nothing
+/// and asks nothing: it is put up to date when it is back.
 pub fn settle_panel<I, P, C, S>(
     folders: &TemplateFolders,
     follow: &mut AppFollow,
@@ -405,6 +406,10 @@ where
     C: Clock,
     S: ConfigStore,
 {
+    if !panel.is_on_screen() {
+        follow.drop_question();
+        return false;
+    }
     let changed = put_wanted(folders, follow.wanted(), panel);
     // Even if it did not change now: a display may have changed it before.
     follow.drop_question_without(panel.template_name());
@@ -481,7 +486,9 @@ pub enum Picked {
 /// Puts the template `key` on `panel`, picked by the user, unless the
 /// application in use has its own there: then it is asked before anything
 /// changes, so what is held or looping goes on. One that does not load or
-/// fit is refused without asking.
+/// fit is refused without asking. On a panel off this computer it is never
+/// asked, since nobody would see it: it is put there, and the one of the
+/// application comes when the panel is back.
 pub fn pick_on<I, P, C, S>(
     folders: &TemplateFolders,
     follow: &mut AppFollow,
@@ -498,7 +505,8 @@ where
         return Ok(Picked::Locked);
     }
     let on_panel = panel.template_name().map(str::to_string);
-    let Some(on_panel) = on_panel.filter(|name| follow.wanted() == Some(name)) else {
+    let asks = |name: &String| panel.is_on_screen() && follow.wanted() == Some(name);
+    let Some(on_panel) = on_panel.filter(asks) else {
         switch_or_explain(folders, panel, key)?;
         // Whatever was asked was about another one.
         follow.drop_question();
@@ -648,7 +656,7 @@ pub(crate) fn settle<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// [`settle`]'s work, with its turn already taken.
-fn settle_now<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn settle_now<R: Runtime>(app: &AppHandle<R>) {
     {
         let changed = {
             let mut follow = follow_of(app);
@@ -882,6 +890,7 @@ sidebar:
                     motion: Motion::default(),
                     keep_mouse_off: true,
                     keep_windows_off: true,
+                    panel_on_screen: true,
                     language: None,
                 }),
                 size,
@@ -2465,6 +2474,109 @@ sidebar:
             [association("game.exe", "mist.yaml")]
         );
         desk.assert_chosen_kept();
+    }
+
+    // --- The panel taken off this computer ---
+
+    #[test]
+    fn off_a_pick_does_not_ask() {
+        let mut desk = playing("off-pick");
+        desk.write("broken.yaml", "pages: nope\n");
+        // On, it asks; and off, what it asked no longer waits for anybody.
+        assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Asked));
+        assert!(desk.question().is_some());
+        desk.panel.set_on_screen(false);
+
+        assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Put));
+
+        assert_eq!(desk.question(), None);
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert_eq!(desk.panel.last_template(), Some("chat.yaml"));
+        let saved = desk.panel.config().load().unwrap();
+        assert_eq!(saved.last_template.as_deref(), Some("chat.yaml"));
+
+        // One that does not load is still refused, and changes nothing.
+        assert!(desk.pick("broken.yaml").is_err());
+        assert_eq!(desk.question(), None);
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert_eq!(desk.panel.last_template(), Some("chat.yaml"));
+
+        // The application in use is not followed: what was picked stays.
+        assert!(!desk.settle());
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+    }
+
+    #[test]
+    fn off_the_displays_do_not_bring_the_one_of_the_application() {
+        let mut desk = playing("off-displays");
+        desk.panel.set_on_screen(false);
+        assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Put));
+
+        follow_panel(&mut desk, false);
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert!(!desk.panel.is_for_app());
+
+        desk.panel.set_on_screen(true);
+        follow_panel(&mut desk, false);
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+    }
+
+    #[test]
+    fn turned_off_it_takes_back_what_it_asked() {
+        let mut desk = playing("off-asked");
+        assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Asked));
+        desk.panel.set_on_screen(false);
+
+        assert!(!desk.settle());
+
+        assert_eq!(desk.question(), None);
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+        // Nor is it asked again as it comes back.
+        desk.panel.set_on_screen(true);
+        desk.settle();
+        assert_eq!(desk.question(), None);
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+    }
+
+    #[test]
+    fn on_again_it_has_the_one_of_the_application() {
+        // The displays are followed first, as when it is turned on, or not.
+        for follows_displays in [true, false] {
+            let turn_on = |desk: &mut Desk| {
+                desk.panel.set_on_screen(true);
+                if follows_displays {
+                    follow_panel(desk, false);
+                }
+                desk.settle();
+            };
+            let mut desk = playing(&format!("on-again-{follows_displays}"));
+            desk.panel.set_on_screen(false);
+            assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Put));
+
+            turn_on(&mut desk);
+            assert_eq!(desk.shown(), Some("mist.yaml"));
+            assert_eq!(desk.question(), None);
+            // The one picked is the user's own, and comes back after the game.
+            assert_eq!(desk.panel.last_template(), Some("chat.yaml"));
+            assert!(desk.go_to(Front::Desktop));
+            assert_eq!(desk.shown(), Some("chat.yaml"));
+
+            // An application that comes while it is off waits for it too.
+            desk.panel.set_on_screen(false);
+            assert!(!desk.go_to(app("game.exe")));
+            assert_eq!(desk.shown(), Some("chat.yaml"));
+            turn_on(&mut desk);
+            assert_eq!(desk.shown(), Some("mist.yaml"));
+            // On, a pick asks again.
+            assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Asked));
+
+            // Without an application in use, the one picked is the one there is.
+            desk.panel.set_on_screen(false);
+            assert!(!desk.go_to(Front::Desktop));
+            assert_eq!(told(desk.pick("mine.yaml")), Ok(Picked::Put));
+            turn_on(&mut desk);
+            assert_eq!(desk.shown(), Some("mine.yaml"));
+        }
     }
 
     #[test]

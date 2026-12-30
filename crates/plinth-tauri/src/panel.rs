@@ -640,11 +640,17 @@ where
     layout: Layout,
     /// How the panel moves, as the user chose it.
     motion: Motion,
-    /// Whether the mouse is kept off the panel, as the user chose it. Shared
-    /// with what keeps it off, which reads it on its own thread.
-    mouse_guard: Arc<AtomicBool>,
+    /// Whether the panel is shown on this computer, as the user chose it.
+    on_screen: bool,
+    /// Whether the mouse is kept off the panel, as the user chose it.
+    keep_mouse_off: bool,
     /// Whether the windows of other applications are kept off the panel, as
-    /// the user chose it. Shared in the same way.
+    /// the user chose it.
+    keep_windows_off: bool,
+    /// `keep_mouse_off`, while the panel is shown ([`Panel::set_guards`]).
+    /// Shared with what keeps the mouse off, which reads it on its own thread.
+    mouse_guard: Arc<AtomicBool>,
+    /// `keep_windows_off` in the same way.
     window_guard: Arc<AtomicBool>,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it, with `Small` keys at least.
@@ -709,18 +715,10 @@ where
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
         // On at the first launch, before there are prefs to say otherwise.
-        let mouse_guard = Arc::new(AtomicBool::new(
-            saved
-                .as_ref()
-                .map(|prefs| prefs.keep_mouse_off)
-                .unwrap_or(true),
-        ));
-        let window_guard = Arc::new(AtomicBool::new(
-            saved
-                .as_ref()
-                .map(|prefs| prefs.keep_windows_off)
-                .unwrap_or(true),
-        ));
+        let on = |choice: fn(&Prefs) -> bool| saved.as_ref().map(choice).unwrap_or(true);
+        let on_screen = on(|prefs| prefs.panel_on_screen);
+        let keep_mouse_off = on(|prefs| prefs.keep_mouse_off);
+        let keep_windows_off = on(|prefs| prefs.keep_windows_off);
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -745,7 +743,7 @@ where
         );
         // Home is the first page left on screen, not the template's.
         let state = RuntimeState::new(side, shown.home().clone());
-        Ok(Self {
+        let panel = Self {
             template: shown,
             full_template: template,
             languages,
@@ -767,8 +765,11 @@ where
             key_size,
             layout,
             motion,
-            mouse_guard,
-            window_guard,
+            on_screen,
+            keep_mouse_off,
+            keep_windows_off,
+            mouse_guard: Arc::default(),
+            window_guard: Arc::default(),
             size,
             state,
             generation,
@@ -783,7 +784,9 @@ where
             held_waker: Arc::new(|| {}),
             readings: Arc::new(NoReadings),
             schedule: Schedule::new(),
-        })
+        };
+        panel.set_guards();
+        Ok(panel)
     }
 
     /// Names the template the panel was opened with (its key, see
@@ -1175,29 +1178,61 @@ where
 
     /// Whether the mouse is kept off the panel, as last chosen.
     pub fn keep_mouse_off(&self) -> bool {
-        self.mouse_guard.load(Ordering::Relaxed)
+        self.keep_mouse_off
     }
 
     /// Takes `on` as whether the mouse is kept off the panel and saves it
     /// with the other preferences. It is never refused: what keeps the
     /// mouse off follows the switch on its own.
     pub fn set_keep_mouse_off(&mut self, on: bool) {
-        self.mouse_guard.store(on, Ordering::Relaxed);
+        self.keep_mouse_off = on;
+        self.set_guards();
         self.save_prefs();
     }
 
     /// Whether the windows of other applications are kept off the panel, as
     /// last chosen.
     pub fn keep_windows_off(&self) -> bool {
-        self.window_guard.load(Ordering::Relaxed)
+        self.keep_windows_off
     }
 
     /// Takes `on` as whether the windows of other applications are kept off
     /// the panel and saves it with the other preferences. It is never
     /// refused, as [`Panel::set_keep_mouse_off`].
     pub fn set_keep_windows_off(&mut self, on: bool) {
-        self.window_guard.store(on, Ordering::Relaxed);
+        self.keep_windows_off = on;
+        self.set_guards();
         self.save_prefs();
+    }
+
+    /// Puts the switches of the guards where the choices say. With the panel
+    /// off this computer both are off, and the choices stay: its window keeps
+    /// its place while it is hidden, and the guards only look at that.
+    fn set_guards(&self) {
+        let keeps = |choice: bool| choice && self.on_screen;
+        self.mouse_guard
+            .store(keeps(self.keep_mouse_off), Ordering::Relaxed);
+        self.window_guard
+            .store(keeps(self.keep_windows_off), Ordering::Relaxed);
+    }
+
+    /// Whether the panel is shown on this computer, as last chosen.
+    pub fn is_on_screen(&self) -> bool {
+        self.on_screen
+    }
+
+    /// Takes `on` as whether the panel is shown on this computer and saves it
+    /// with the other preferences. Taken off, it lets go of everything its
+    /// buttons keep running, and no press starts anything until it is back
+    /// ([`Panel::answer_press`]). It is never refused. If it could not be saved
+    /// it says why: it holds until Plinth closes.
+    pub fn set_on_screen(&mut self, on: bool) -> Option<StoreError> {
+        self.on_screen = on;
+        self.set_guards();
+        if !on {
+            self.release_all();
+        }
+        self.config.save(&self.prefs()).err()
     }
 
     /// The side the sidebar is on now.
@@ -1524,8 +1559,9 @@ where
             key_size: self.key_size,
             layout: self.layout,
             motion: self.motion,
-            keep_mouse_off: self.keep_mouse_off(),
-            keep_windows_off: self.keep_windows_off(),
+            keep_mouse_off: self.keep_mouse_off,
+            keep_windows_off: self.keep_windows_off,
+            panel_on_screen: self.on_screen,
             language: self.language.clone(),
         }
     }
@@ -1557,7 +1593,8 @@ where
     /// from the one before, whether the app must quit, and whether the press
     /// changed the sidebar's side or the mouse guard. A press the lock, the
     /// view or a gesture the button lacks refused answers with the unchanged
-    /// view and `"none"`; any other error is no answer.
+    /// view and `"none"`; any other error is no answer. So does one that comes as
+    /// the panel is taken off this computer: nobody could let go of what it holds.
     pub fn answer_press(
         &mut self,
         component_id: &str,
@@ -1565,6 +1602,9 @@ where
         touch: bool,
         gesture: Gesture,
     ) -> Result<Answer, PanelError> {
+        if !self.on_screen {
+            return Ok(Answer::unchanged(self.render()));
+        }
         let settings = |panel: &Self| (panel.state.sidebar_side(), panel.keep_mouse_off());
         let before = settings(self);
         let was_locked = self.is_locked();
@@ -2035,6 +2075,7 @@ mod tests {
             motion: Motion::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         });
         let panel = panel_with_config(FOLDERS_TEMPLATE, config);
@@ -3981,6 +4022,7 @@ sidebar:
             motion: Motion::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         }
     }
@@ -4067,6 +4109,7 @@ sidebar:
                 motion: Motion::default(),
                 keep_mouse_off: true,
                 keep_windows_off: true,
+                panel_on_screen: true,
                 language: None,
             }
         );
@@ -4743,6 +4786,164 @@ sidebar:
         assert!(!panel.keep_windows_off());
         assert!(!panel.window_guard_switch().load(Ordering::Relaxed));
         assert!(panel.keep_mouse_off());
+    }
+
+    // --- The panel taken off this computer ---
+
+    #[test]
+    fn turning_it_off_lets_everything_go() {
+        let (mut panel, background) = running(small_keys());
+        let before = panel.config().load().unwrap();
+        let farm = vec![ComponentId::new("farm")];
+
+        // On already: what runs goes on.
+        panel.set_on_screen(true);
+        assert!(panel.is_on_screen());
+        assert_eq!(panel.input().recorded(), vec![KeyEvent::down(W)]);
+        assert_eq!(background.stopped(), vec![]);
+        assert_eq!(kinds_running(&panel), vec!["hold", "loop"]);
+
+        panel.set_on_screen(false);
+
+        assert!(!panel.is_on_screen());
+        let let_go = vec![KeyEvent::down(W), KeyEvent::up(W)];
+        assert_eq!(panel.input().recorded(), let_go);
+        assert_eq!(background.stopped(), farm);
+        assert_eq!(kinds_running(&panel), vec![serde_json::Value::Null; 2]);
+        // It is where it was, and only this choice is saved.
+        assert_eq!(panel.render().view.location.page_index, 1);
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                panel_on_screen: false,
+                ..before.clone()
+            }
+        );
+
+        // Any other choice made meanwhile keeps it off.
+        panel.set_motion(before.motion);
+        assert!(!panel.config().load().unwrap().panel_on_screen);
+
+        // Off again, or on again, sends nothing: what ran does not come back.
+        panel.set_on_screen(false);
+        panel.set_on_screen(true);
+        assert!(panel.is_on_screen());
+        assert_eq!(panel.input().recorded(), let_go);
+        assert_eq!(background.started().len(), 1);
+        assert_eq!(panel.config().load().unwrap(), before);
+    }
+
+    #[test]
+    fn off_and_not_saved_it_lets_everything_go_and_says_why() {
+        let (mut panel, background) = running(FailingConfigStore);
+
+        assert!(panel.set_on_screen(false).is_some());
+
+        assert_eq!(
+            panel.input().recorded(),
+            vec![KeyEvent::down(W), KeyEvent::up(W)]
+        );
+        assert_eq!(background.stopped(), vec![ComponentId::new("farm")]);
+        // It holds until Plinth closes, as any other choice.
+        assert!(!panel.is_on_screen());
+        assert!(!panel.mouse_guard_switch().load(Ordering::Relaxed));
+        assert!(panel.set_on_screen(true).is_some());
+        assert!(panel.is_on_screen());
+
+        let (mut panel, _) = running(small_keys());
+        assert_eq!(panel.set_on_screen(false), None, "saved");
+    }
+
+    #[test]
+    fn off_a_press_that_was_waiting_starts_nothing() {
+        let (mut panel, background) = running(small_keys());
+        panel.set_on_screen(false);
+        let let_go = panel.input().recorded();
+        let seen = panel.render().view.key;
+
+        for id in ["run", "farm"] {
+            let answer = panel.answer_press(id, &seen, true, Gesture::Tap).unwrap();
+            let json = |view: &RenderView| serde_json::to_value(view).unwrap();
+            assert_eq!(json(&answer.view), json(&panel.render()), "{id}");
+        }
+        assert_eq!(panel.input().recorded(), let_go);
+        assert_eq!(background.started().len(), 1);
+
+        // Back, they work again.
+        panel.set_on_screen(true);
+        panel
+            .answer_press("run", &seen, true, Gesture::Tap)
+            .unwrap();
+        assert_eq!(panel.input().recorded().last(), Some(&KeyEvent::down(W)));
+    }
+
+    /// Whether the mouse and the windows are kept off `panel` now, as what
+    /// keeps them off reads it.
+    fn kept_off<S: ConfigStore>(panel: &TestPanel<S>) -> (bool, bool) {
+        (
+            panel.mouse_guard_switch().load(Ordering::Relaxed),
+            panel.window_guard_switch().load(Ordering::Relaxed),
+        )
+    }
+
+    #[test]
+    fn off_the_mouse_and_the_windows_are_let_in() {
+        let mut panel = panel_with(KEYS_TEMPLATE);
+        // The guards took theirs when Plinth started.
+        let (mouse, windows) = (panel.mouse_guard_switch(), panel.window_guard_switch());
+        let read = || {
+            (
+                mouse.load(Ordering::Relaxed),
+                windows.load(Ordering::Relaxed),
+            )
+        };
+        assert_eq!(read(), (true, true));
+
+        panel.set_on_screen(false);
+        assert_eq!(read(), (false, false));
+        // The choices are the same, for the settings, the panel and the file.
+        assert!(panel.keep_mouse_off() && panel.keep_windows_off());
+        assert!(panel.render().mouse_guard);
+        let saved = panel.config().load().unwrap();
+        assert!(saved.keep_mouse_off && saved.keep_windows_off);
+
+        panel.set_on_screen(true);
+        assert_eq!(read(), (true, true));
+
+        // Changed while it is off, they wait for it to be back.
+        panel.set_on_screen(false);
+        panel.set_keep_mouse_off(false);
+        panel.set_keep_windows_off(false);
+        panel.set_keep_windows_off(true);
+        assert_eq!(read(), (false, false));
+        assert!(!panel.keep_mouse_off() && panel.keep_windows_off());
+        panel.set_on_screen(true);
+        assert_eq!(read(), (false, true));
+        panel.set_keep_mouse_off(true);
+        assert_eq!(read(), (true, true));
+    }
+
+    #[test]
+    fn a_panel_saved_off_starts_off_with_the_mouse_and_the_windows_let_in() {
+        let saved = |panel_on_screen| {
+            InMemoryConfigStore::new(Prefs {
+                panel_on_screen,
+                ..prefs(SidebarSide::Right, None)
+            })
+        };
+        let panel = panel_with_config(KEYS_TEMPLATE, saved(false));
+        assert_eq!(kept_off(&panel), (false, false));
+        assert!(panel.keep_mouse_off() && panel.keep_windows_off());
+        assert!(!panel.is_on_screen());
+
+        let panel = panel_with_config(KEYS_TEMPLATE, saved(true));
+        assert_eq!(kept_off(&panel), (true, true));
+        assert!(panel.is_on_screen());
+
+        // The first launch, with nothing saved.
+        let panel = panel_with_config(FOLDERS_TEMPLATE, FailingConfigStore);
+        assert_eq!(kept_off(&panel), (true, true));
+        assert!(panel.is_on_screen());
     }
 
     #[test]

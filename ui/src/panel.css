@@ -1352,7 +1352,8 @@ main:has(> .panel) {
 }
 
 .settings-window__options-row,
-.settings-window__switch {
+.settings-window__switch,
+.settings-window__listed > .settings-window__select {
   grid-row: 1 / span 2;
   grid-column: 2;
 }
@@ -1363,22 +1364,16 @@ main:has(> .panel) {
 }
 
 /* As wide as its longest choice, and never wider than what the name leaves. */
-.settings-window__language > .settings-window__select {
+.settings-window__language > .settings-window__select,
+.settings-window__listed > .settings-window__select {
   width: auto;
   max-width: 250px;
   height: var(--settings-option-height);
 }
 
-/* Its choices are too long to share the row with its name. */
-.settings-window__setting[data-stacked] {
-  grid-template-columns: auto;
-  justify-content: start;
-}
-
-.settings-window__setting[data-stacked] > .settings-window__options-row {
-  grid-row: auto;
-  grid-column: 1;
-  margin-top: 6px;
+/* What is beside it is an odd number of pixels tall: with this one it is centred on a whole one. */
+.settings-window__listed > .settings-window__select {
+  margin-top: 1px;
 }
 
 .settings-window__options-row {
