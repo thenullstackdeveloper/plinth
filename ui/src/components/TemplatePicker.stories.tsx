@@ -8,6 +8,7 @@ import { usePanelStore } from "../store/panelStore";
 import defaultTheme from "../testing/fixtures/themes/default.json";
 import { component, viewWith } from "../testing/views";
 import { SettingsApp } from "./App";
+import { saying } from "../testing/saying";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
 
@@ -225,7 +226,7 @@ export const WaitingForItsDisplay: Story = {
   play: async ({ canvas, canvasElement }) => {
     const picker = await findPicker(canvas);
     await expect(shown(picker)).toBe("desktop/");
-    const line = await canvas.findByText("`raid` comes back with its display.");
+    const line = await canvas.findByText(saying("raid comes back with its display."));
     await expect(line).toBeVisible();
     // Beside the picker, in the head of the window.
     await expect(line.closest(".settings-window__waiting")).not.toBeNull();
@@ -241,7 +242,7 @@ export const WaitingThoughItsDisplayIsThere: Story = {
   },
   play: async ({ canvas }) => {
     await expect(shown(await findPicker(canvas))).toBe("desktop/");
-    await expect(await canvas.findByText("`raid` is not on the panel: it does not load or fit.")).toBeVisible();
+    await expect(await canvas.findByText(saying("raid is not on the panel: it does not load or fit."))).toBeVisible();
     await expect(canvas.queryByText(/comes back with its display/)).toBeNull();
   },
 };
@@ -256,7 +257,7 @@ export const AnApplicationHasItsOwn: Story = {
     const picker = await findPicker(canvas);
     await expect(shown(picker)).toBe("raid");
     await expect(picker).toBeEnabled();
-    await expectLine(canvasElement, "Enshrouded is in use. `desktop/` comes back when you leave it.");
+    await expectLine(canvasElement, "Enshrouded is in use. desktop/ comes back when you leave it.");
   },
 };
 
@@ -282,11 +283,11 @@ export const AskedOnThePanel: Story = {
     // The one on the panel, not the one asked for.
     await expect(shown(picker)).toBe("features");
     await expect(picker).toBeEnabled();
-    await expectLine(canvasElement, "Answer on the panel: change to `raid`?");
+    await expectLine(canvasElement, "Answer on the panel: change to raid?");
 
     // Answered there, it says again what rules.
     fromThePanel({ question: null });
-    await expectLine(canvasElement, "Enshrouded is in use. `desktop/` comes back when you leave it.");
+    await expectLine(canvasElement, "Enshrouded is in use. desktop/ comes back when you leave it.");
     await expect(asked()).toEqual([]);
   },
 };
@@ -339,7 +340,7 @@ export const ARefusedTemplateSaysWhy: Story = {
     const picker = await findPicker(canvas);
     await userEvent.selectOptions(picker, "broken (invalid)");
     const alert = await canvas.findByRole("alert");
-    await expect(alert).toHaveTextContent("`broken` did not load: components `a` and `b` share a cell on page main");
+    await expect(alert).toHaveTextContent("broken did not load: components a and b share a cell on page main");
     // At the foot, under everything.
     const body = canvasElement.querySelector(".settings-window__body")!.getBoundingClientRect();
     await expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(body.bottom - 0.5);

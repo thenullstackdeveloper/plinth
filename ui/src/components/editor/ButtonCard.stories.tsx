@@ -4,6 +4,7 @@ import { expect, fn, mocked } from "storybook/test";
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import type { EditAction, EditButton } from "../../adapters/panelApi";
 import { ButtonCard } from "./ButtonCard";
+import { saying } from "../../testing/saying";
 
 const { template, images, launchers } = DEFAULT_EDITOR;
 const [MAP] = template.buttons;
@@ -62,7 +63,7 @@ export const ReadOnly: Story = { args: { readOnly: true } };
 export const AnApplication: Story = {
   args: { button: { ...doing({ kind: "app", action: "app.launch:razer" }), hasLook: false } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("The panel does not show it: `razer` is not on this computer, or is hidden.")).toBeVisible();
+    await expect(canvas.getByText(saying("The panel does not show it: razer is not on this computer, or is hidden."))).toBeVisible();
     await expect(canvas.getByRole("combobox", { name: "Application" })).toHaveValue("razer");
   },
 };

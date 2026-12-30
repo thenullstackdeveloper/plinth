@@ -4,6 +4,7 @@ import type { EditAction, EditButton, Editor } from "../src/adapters/panelApi";
 import type { UiLanguage } from "../src/texts/languages";
 import rustSays from "../src/testing/fixtures/editor-says.json" with { type: "json" };
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
+import { asRead } from "../src/testing/saying";
 import { drawnWrong } from "./drawnWrong";
 import {
   calls,
@@ -450,12 +451,12 @@ test("saving_a_builtin_says_where_it_goes", async ({ page }) => {
   await expect(save(page)).toBeDisabled();
 
   await changeMap(page);
-  await expect(status(page)).toHaveText("Saving makes `editor 2` in My templates, and the panel changes to it.");
+  await expect(status(page)).toHaveText("Saving makes editor 2 in My templates, and the panel changes to it.");
   await expect(save(page)).toBeEnabled();
   expect(await saved(page), "nothing is saved before it is asked for").toEqual([]);
 
   await save(page).click();
-  await expect(status(page)).toHaveText("Saved in `editor 2`. The panel has it now.");
+  await expect(status(page)).toHaveText("Saved in editor 2. The panel has it now.");
   await expect(save(page)).toBeDisabled();
   await expect(keyOf(page, "Map")).toHaveText("H");
   await expect(alert(page)).toHaveCount(0);
@@ -501,7 +502,7 @@ test("what could not be saved goes to a copy when it is asked for", async ({ pag
   await refusedForItsFile(page);
 
   await mineInACopy(page).click();
-  await expect(status(page)).toHaveText(/^Saved in `.+`\. The panel has it now\.$/);
+  await expect(status(page)).toHaveText(/^Saved in .+\. The panel has it now\.$/);
   await expect(alert(page)).toHaveCount(0);
   await expect(readAgain(page)).toHaveCount(0);
   await expect(keyOf(page, "Map")).toHaveText("H");
@@ -890,7 +891,7 @@ test("the_panel_changing_alone_keeps_the_draft", async ({ page }) => {
   await expect(otherLine(page)).toHaveCount(0);
   await changeMap(page);
   await emitTemplatePicked(page, "other.yaml");
-  await expect(otherLine(page)).toHaveText("You are changing `editor`. The panel shows `other`.");
+  await expect(otherLine(page)).toHaveText("You are changing editor. The panel shows other.");
   await expect(templatePicker(page)).toHaveValue("other.yaml");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(keyOf(page, "Map")).toHaveText("H");
@@ -905,7 +906,7 @@ test("the_panel_changing_alone_keeps_the_draft", async ({ page }) => {
   await expect(otherLine(page)).toBeVisible();
   await save(page).click();
   await expect(onPanel(page, "Chart")).toBeVisible();
-  await expect(foot(page)).toHaveText("Saved `editor`. The panel shows it when its turn comes.");
+  await expect(foot(page)).toHaveText("Saved editor. The panel shows it when its turn comes.");
   await expect(otherLine(page)).toHaveCount(0);
   await expect(undoButton(page)).toBeDisabled();
   expect(await argsOf(page, "save_edit")).toMatchObject([{ key: "editor.yaml", asCopy: false }]);
@@ -927,7 +928,7 @@ test("one saved while it is not on the panel says if it does not fit there", asy
   await emitTemplatePicked(page, "other.yaml");
   await expect(otherLine(page)).toBeVisible();
   await save(page).click();
-  await expect(foot(page)).toHaveText("Saved `editor`. The panel cannot show it now: It needs 9 columns.");
+  await expect(foot(page)).toHaveText("Saved editor. The panel cannot show it now: It needs 9 columns.");
   await expect(onPanel(page, "Chart")).toBeVisible();
 });
 
@@ -1725,11 +1726,11 @@ test("a button of an application that is not here is in the list, and says why t
     }),
   );
   await expect(row(page, "Build")).toHaveAttribute("data-absent");
-  await expect(row(page, "Build")).toContainText("The panel does not show it: `steam` is not on this computer, or is hidden.");
+  await expect(row(page, "Build")).toContainText("The panel does not show it: steam is not on this computer, or is hidden.");
   await expect(row(page, "Map")).not.toHaveAttribute("data-absent");
   await expect(row(page, "Map")).not.toContainText("The panel does not show it");
   await row(page, "Build").click();
-  await expect(card(page, "Build").getByText("The panel does not show it: `steam` is not on this computer, or is hidden.")).toBeVisible();
+  await expect(card(page, "Build").getByText("The panel does not show it: steam is not on this computer, or is hidden.")).toBeVisible();
   await expect(choice(page, "Build", "Application").locator("option:checked")).toHaveText("Steam (not available)");
   await row(page, "Map").click();
   await expect(card(page, "Map").getByText(/The panel does not show it/)).toHaveCount(0);
@@ -3194,7 +3195,7 @@ for (const { name, of, id, label, problem } of [
     await expect(said).toHaveCount(0);
 
     await removeButton(page, label).click();
-    await expect(said).toHaveText(problem.message);
+    await expect(said).toHaveText(asRead(problem.message));
     await expect(onPanel(page, label)).toBeVisible();
     await expect(row(page, label)).toHaveCount(1);
 
@@ -3217,7 +3218,7 @@ test("without the button that unlocks it, a locked panel is not saved", async ({
   await onPanel(page, "Lock").click();
   await removeButton(page, "Lock").click();
   await expect(onPanel(page, "Lock")).toHaveCount(0);
-  await expect(foot(page)).toHaveText(problem.message);
+  await expect(foot(page)).toHaveText(asRead(problem.message));
   await expect(foot(page)).toHaveAttribute("role", "alert");
   await expect(save(page)).toBeDisabled();
   await undoButton(page).click();
@@ -3923,7 +3924,7 @@ const copiedNote = (page: Page): Locator =>
   page.getByRole("tabpanel").getByRole("status").filter({ hasText: "Copied:" });
 
 const NOT_COPIED = "Nothing has been copied yet.";
-const notIn = (id: string): string => `This template does not have \`${id}\`.`;
+const notIn = (id: string): string => `This template does not have ${id}.`;
 
 /** Copies what the gesture shown of `label` does, which is said as `says`. */
 async function copy(page: Page, label: string, says: string): Promise<void> {

@@ -80,7 +80,7 @@ export const ARefusedSaveSaysWhy: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: /^Press (a new|the) key/ }));
     await userEvent.keyboard("[KeyH]");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("The file of `editor` changed.");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("The file of editor changed.");
     // The draft stays, to try again.
     await expect(canvas.getByRole("button", { name: /^Press (a new|the) key/ })).toHaveTextContent("H");
     await waitFor(() => expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled());

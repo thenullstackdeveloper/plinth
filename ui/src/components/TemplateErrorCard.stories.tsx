@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 
 import { TemplateErrorCard } from "./TemplateErrorCard";
+import { saying } from "../testing/saying";
 
 const message = "components `a` and `b` share a cell on page 0";
 
@@ -20,8 +21,9 @@ export const Default: Story = {
   name: "Default",
   play: async ({ canvas }) => {
     const alert = canvas.getByRole("alert");
-    await expect(alert).toHaveTextContent("`broken` did not load");
-    await expect(alert).toHaveTextContent(message);
+    await expect(alert).toHaveTextContent("broken did not load");
+    await expect(alert).toHaveTextContent("components a and b share a cell on page 0");
+    await expect([...alert.querySelectorAll("code")].map((name) => name.textContent)).toEqual(["broken", "a", "b"]);
     await expect(within(alert).getByRole("button", { name: "Close" })).toBeVisible();
     // It does not take the focus: the panel never does.
     await expect(alert.contains(document.activeElement)).toBe(false);
@@ -45,11 +47,11 @@ export const InSpanish: Story = {
   },
   play: async ({ canvas }) => {
     const alert = canvas.getByRole("alert");
-    await expect(alert).toHaveTextContent("`broken` no se cargó");
+    await expect(alert).toHaveTextContent("broken no se cargó");
     // The reason is in Spanish, and under it, smaller, the original in English.
-    await expect(within(alert).getByText("falta `id` en `/pages/0`")).toBeVisible();
+    await expect(within(alert).getByText(saying("falta id en /pages/0"))).toBeVisible();
     const original = alert.querySelector('[lang="en"]')!;
-    await expect(original).toHaveTextContent('the template does not satisfy the schema at `/pages/0`: "id" is a required property');
+    await expect(original).toHaveTextContent('the template does not satisfy the schema at /pages/0: "id" is a required property');
     await expect(original).toBeVisible();
     await expect(within(alert).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cerrar"]);
   },

@@ -4,6 +4,7 @@ import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditTemplate } from "../../adapters/panelApi";
 import { type Gesture, missingTarget, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
+import { WithNames } from "../WithNames";
 
 export interface CopyPasteProps {
   template: EditTemplate;
@@ -58,7 +59,11 @@ export function CopyPaste({ template, button, gesture, copied, disabled, onCopy,
       </button>
       {/* There before it says anything: a screen reader only reads what comes into it. */}
       <span role="status">{isJustCopied && say.copied(actionSummary(copied, template, say))}</span>
-      {!isJustCopied && why !== null && <span className="editor__paste-why">{why}</span>}
+      {!isJustCopied && why !== null && (
+        <span className="editor__paste-why">
+          <WithNames text={why} />
+        </span>
+      )}
     </div>
   );
 }

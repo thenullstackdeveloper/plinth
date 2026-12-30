@@ -5,6 +5,7 @@ import type { EditButton, EditorImage, EditTemplate, Launcher } from "../../adap
 import { whyAbsent } from "../../buttonAction";
 import { useSay } from "../../keyNames";
 import { inOrder, placeKey } from "../../store/editorStore";
+import { WithNames } from "../WithNames";
 import { ButtonIcon } from "./ButtonIcon";
 import { calledAs } from "./EditorPanel";
 
@@ -75,7 +76,11 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
                 {does(button).map((line) => (
                   <span key={line}>{line}</span>
                 ))}
-                {absent !== null && <span>{absent}</span>}
+                {absent !== null && (
+                  <span>
+                    <WithNames text={absent} />
+                  </span>
+                )}
               </span>
             </button>
           </li>

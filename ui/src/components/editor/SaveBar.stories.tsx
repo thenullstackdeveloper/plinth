@@ -5,6 +5,7 @@ import { expect, fn, mocked } from "storybook/test";
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { useEditorStore } from "../../store/editorStore";
 import { SaveBar } from "./SaveBar";
+import { saying } from "../../testing/saying";
 
 type State = ReturnType<typeof useEditorStore.getState>;
 
@@ -74,7 +75,7 @@ export const GoesToACopy: Story = {
   beforeEach: () => opened({ editor: OF_PLINTH, template: CHANGED, dirty: true }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent(
-      "Saving makes `v-rising` in My templates, and the panel changes to it.",
+      "Saving makes v-rising in My templates, and the panel changes to it.",
     );
     await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
   },
@@ -88,7 +89,7 @@ export const SavedInACopy: Story = {
       justSaved: { ...COPIED, still: null },
     }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("status")).toHaveTextContent("Saved in `v-rising`. The panel has it now.");
+    await expect(canvas.getByRole("status")).toHaveTextContent("Saved in v-rising. The panel has it now.");
   },
 };
 
@@ -104,7 +105,7 @@ export const StillWithTheOriginal: Story = {
     }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
-      "Saved in `v-rising`. The panel has it now. These applications still have the original: V Rising, Notes. Access is denied.",
+      "Saved in v-rising. The panel has it now. These applications still have the original: V Rising, Notes. Access is denied.",
     );
   },
 };
@@ -134,7 +135,7 @@ export const AnotherOnThePanel: Story = {
   name: "Another on panel",
   beforeEach: () => opened({ template: CHANGED, dirty: true, onPanel: RAID }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You are changing `editor`. The panel shows `raid`.")).toBeVisible();
+    await expect(canvas.getByText(saying("You are changing editor. The panel shows raid."))).toBeVisible();
   },
 };
 
@@ -151,7 +152,7 @@ export const SavedForLater: Story = {
     }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
-      "Saved `tall`. The panel cannot show it now: It needs 7 rows and there are 4.",
+      "Saved tall. The panel cannot show it now: It needs 7 rows and there are 4.",
     );
   },
 };
@@ -184,7 +185,7 @@ export const WithoutTheirNames: Story = {
     }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
-      "Saved in `v-rising`. The panel has it now. The list cannot be read.",
+      "Saved in v-rising. The panel has it now. The list cannot be read.",
     );
   },
 };

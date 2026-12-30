@@ -1,6 +1,7 @@
 import type { ComponentDto, TemplateError } from "../adapters/panelApi";
 import { useAsItCame, useTexts } from "../texts";
 import { PanelButton } from "./PageView";
+import { WithNames } from "./WithNames";
 
 /** Close, as a panel button: it closes as the pointer lifts, as every panel button presses. */
 const CLOSE: ComponentDto = { id: "template_error_close", label: null, actionKind: "app", appAction: null, enabled: true, row: 0, col: 0 };
@@ -15,7 +16,7 @@ export interface TemplateErrorCardProps {
 
 /**
  * Why a template picked in the tray did not load: its name and the
- * validator's message, exactly as Rust sent them. Only `Close` dismisses it,
+ * validator's message, as Rust sent them, with the names in them as code. Only `Close` dismisses it,
  * and it does not take the focus, since the panel never does. `Close` is a
  * panel button, so it closes on the lift of a finger or a mouse, not on the
  * browser's click: on a Windows touch screen the first tap after a swipe
@@ -27,12 +28,16 @@ export function TemplateErrorCard({ error, onClose }: TemplateErrorCardProps) {
   const close = useAsItCame(error, () => texts.close);
   return (
     <div className="template-error-card" role="alert">
-      <p className="template-error-card__title">{title}</p>
+      <p className="template-error-card__title">
+        <WithNames text={title} />
+      </p>
       <div className="template-error-card__reason">
-        <p className="template-error-card__message">{error.message}</p>
+        <p className="template-error-card__message">
+          <WithNames text={error.message} />
+        </p>
         {error.original !== null && (
           <p className="template-error-card__original" lang="en">
-            {error.original}
+            <WithNames text={error.original} />
           </p>
         )}
       </div>

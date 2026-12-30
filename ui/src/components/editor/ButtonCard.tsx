@@ -7,6 +7,7 @@ import type { WhyNotThere } from "../../buttonPlaces";
 import type { Gesture } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
+import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
 import { ActionPicker } from "./ActionPicker";
 import { ButtonIcon } from "./ButtonIcon";
@@ -99,7 +100,11 @@ export function ButtonCard({
         <p className="editor__hint">{say.notInYours(languageName(language), languageName(button.labelLanguage))}</p>
       )}
       {button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
-      {absent !== null && <p className="editor__hint">{absent}</p>}
+      {absent !== null && (
+        <p className="editor__hint">
+          <WithNames text={absent} />
+        </p>
+      )}
       <GestureTabs template={template} button={button} gesture={gesture} onGesture={setGesture}>
         <ActionPicker
           key={`${gesture}/${pasted}`}

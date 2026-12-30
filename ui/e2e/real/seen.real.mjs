@@ -476,7 +476,7 @@ test("what changes meanwhile is there when it comes back", async ({ desk: { page
   await drawsAgain(page);
   await expect(page.locator(".panel")).toHaveAttribute("data-motion", "reduced");
   await expect(quit).toBeVisible();
-  await expect(refused).toContainText("`broken` did not load");
+  await expect(refused).toContainText("broken did not load");
   await expect(refused).toContainText("two buttons share a cell");
   await shot(page, "seen-changed");
   expect(await lightsMove(page), "the lights move with motion reduced").toBe(false);

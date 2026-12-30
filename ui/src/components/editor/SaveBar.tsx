@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { isElsewhere, nameOfTemplate, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
+import { WithNames } from "../WithNames";
 import { calledAs } from "./EditorPanel";
 
 /**
@@ -38,19 +39,19 @@ export function SaveBar() {
         </>
       );
     }
-    if (dirty) return own ? say.unsaved : say.goesToCopy(copyName ?? "");
+    if (dirty) return <WithNames text={own ? say.unsaved : say.goesToCopy(copyName ?? "")} />;
     if (justSaved === null) return own ? say.allSaved : say.fromPlinth;
     const { name, copy, away, notShown, still } = justSaved;
     const kept = () => {
       if (notShown !== null) {
         return (
           <>
-            {say.savedNotShown(name)} <ReasonText reason={notShown} />
+            <WithNames text={say.savedNotShown(name)} /> <ReasonText reason={notShown} />
           </>
         );
       }
-      if (away) return say.savedAway(name);
-      return copy ? say.savedCopy(name) : say.saved;
+      if (away) return <WithNames text={say.savedAway(name)} />;
+      return <WithNames text={copy ? say.savedCopy(name) : say.saved} />;
     };
     return (
       <>
@@ -87,7 +88,9 @@ export function SaveBar() {
       </button>
       <div className="editor__lines">
         {isAway && onPanel !== null && (
-          <p className="editor__other">{say.elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))}</p>
+          <p className="editor__other">
+            <WithNames text={say.elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))} />
+          </p>
         )}
         <p className="editor__status" role={isAlert ? "alert" : "status"}>
           {line()}

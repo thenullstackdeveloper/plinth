@@ -27,6 +27,7 @@ import {
   TEN_LANGUAGES,
   viewKey,
 } from "./fakeBackend";
+import { asRead } from "../src/testing/saying";
 import { CATALOGUES } from "../src/texts";
 import type { UiLanguage } from "../src/texts/languages";
 import { blankPoint, box, swipe } from "./gestures";
@@ -1286,7 +1287,7 @@ for (const [tag, said] of Object.entries(SAID)) {
     await emitTemplateError(page, { name: "broken", message: UNREAD, original: null });
     const card = page.getByRole("alert");
     const [title, close] = said.card;
-    await expect(card.locator("p")).toHaveText([title, UNREAD]);
+    await expect(card.locator("p")).toHaveText([title, UNREAD].map(asRead));
     await expect(card.getByRole("button")).toHaveText([close]);
     expect(await cutTexts(card)).toEqual([]);
   });

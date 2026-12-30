@@ -9,6 +9,7 @@ import type { Application, Reason, RenderView, TemplateError, TemplateList, Temp
 import { usePanelStore } from "../store/panelStore";
 import { appComponent, component, viewWith } from "../testing/views";
 import { App } from "./App";
+import { asRead, saying } from "../testing/saying";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -144,8 +145,8 @@ test("shows why a template did not load, over the panel, until Close", async () 
   await act(async () => emit("template-error", { name: "broken", message, original: null }));
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("`broken` did not load");
-  expect(alert.textContent).toContain(message);
+  expect(alert.textContent).toContain("broken did not load");
+  expect(alert.textContent).toContain("components a and b share a cell on page 0");
   // The panel keeps its template, and is not asked for it again.
   expect(screen.getByRole("button", { name: "Volume up" })).toBeTruthy();
   expect(invokeMock.mock.calls.filter(([command]) => command === "render_state")).toHaveLength(1);
@@ -176,8 +177,8 @@ const timesAsked = () => invokeMock.mock.calls.filter(([command]) => command ===
 /** The only card on screen is the one of `error`. */
 function expectCard(error: TemplateError) {
   const alert = screen.getByRole("alert");
-  expect(alert.textContent).toContain(`\`${error.name}\` did not load`);
-  expect(alert.textContent).toContain(error.message);
+  expect(alert.textContent).toContain(`${error.name} did not load`);
+  expect(alert.textContent).toContain(asRead(error.message));
 }
 
 const close = () => userEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -416,7 +417,7 @@ test("the card of a template that did not load stays whole as it came out in ano
   // The next one is in the new language, its button too.
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
   await act(async () => emit("template-error", { name: "broken", message: "no pages", original: null }));
-  expect(lines()).toEqual(["`broken` no se cargó", "no pages", "Cerrar"]);
+  expect(lines()).toEqual(["broken no se cargó", "no pages", "Cerrar"]);
 });
 
 test("the card has the original in English under a reason in another language, and keeps it", async () => {
@@ -429,13 +430,13 @@ test("the card has the original in English under a reason in another language, a
 
   const card = screen.getByRole("alert");
   const original = card.querySelector('[lang="en"]');
-  expect(original?.textContent).toBe("missing `id`");
+  expect(original?.textContent).toBe("missing id");
   // Only the original is in English, and it comes after the reason.
-  const reason = screen.getByText(told.message);
+  const reason = screen.getByText(saying("falta id en /pages/0"));
   expect(reason.closest("[lang]")?.getAttribute("lang")).toBe("es");
   expect(reason.compareDocumentPosition(original!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const came = card.textContent;
-  expect(came).toBe("`raid` no se cargófalta `id` en `/pages/0`missing `id`Cerrar");
+  expect(came).toBe("raid no se cargófalta id en /pages/0missing idCerrar");
   // It takes no focus: the panel never does.
   expect(card.contains(document.activeElement)).toBe(false);
 
@@ -446,7 +447,7 @@ test("the card has the original in English under a reason in another language, a
   // The next one is in English, and is said once.
   await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   await act(async () => emit("template-error", { name: "raid", message: "missing `id`", original: null }));
-  expect(screen.getByRole("alert").textContent).toBe("`raid` did not loadmissing `id`Close");
+  expect(screen.getByRole("alert").textContent).toBe("raid did not loadmissing idClose");
   expect(screen.getByRole("alert").querySelector("[lang]")).toBeNull();
 });
 
@@ -571,7 +572,7 @@ test("the settings window shows a refusal at its foot, until another choice", as
   await userEvent.click(await screen.findByRole("radio", { name: "Full screen" }));
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toBe("`tall` does not fit this display");
+  expect(alert.textContent).toBe("tall does not fit this display");
   // Outside of what scrolls.
   expect(alert.closest(".settings-window__body")).toBeNull();
   expect(alert.closest("main.settings-window")).not.toBeNull();
@@ -585,11 +586,12 @@ const IN_SPANISH: Reason = {
   message: "`raid` no se cargó: falta `id` en `/pages/0`",
   original: 'the template does not satisfy the schema at `/pages/0`: "id" is a required property',
 };
-const WITH_ORIGINAL = `${IN_SPANISH.message} (${IN_SPANISH.original})`;
+const WITH_ORIGINAL =
+  'raid no se cargó: falta id en /pages/0 (the template does not satisfy the schema at /pages/0: "id" is a required property)';
 
 test.each<[string, Reason, string]>([
   ["with its original after it, in brackets", IN_SPANISH, WITH_ORIGINAL],
-  ["once, without one", { message: "`raid` did not load: missing `id`", original: null }, "`raid` did not load: missing `id`"],
+  ["once, without one", { message: "`raid` did not load: missing `id`", original: null }, "raid did not load: missing id"],
 ])("a refusal is said at the foot of the settings %s", async (_, refusal, said) => {
   settingsBackend(refusal);
   render(<App />);
@@ -658,7 +660,7 @@ test("the settings window shows a refused template at its foot, and another choi
 
   expect(invokeMock).toHaveBeenCalledWith("set_template", { key: "raid.yaml" });
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toBe("`raid` did not load: page grid width");
+  expect(alert.textContent).toBe("raid did not load: page grid width");
   expect(alert.closest(".settings-window__head, .settings-window__body")).toBeNull();
   await waitFor(() => expect(shownIn(picker)).toBe("desktop/"));
 
@@ -689,8 +691,8 @@ test("the applications say why a template is not on the panel, with its original
     const by = select.getAttribute("aria-describedby");
     return by && document.getElementById(by)?.textContent;
   };
-  expect(await saidOf("One")).toBe("falta `id` (missing `id`)");
-  expect(await saidOf("Two")).toBe("missing `id`");
+  expect(await saidOf("One")).toBe("falta id (missing id)");
+  expect(await saidOf("Two")).toBe("missing id");
   expect(await saidOf("Three")).toBeNull();
 });
 
@@ -802,7 +804,7 @@ test("a template that waits is not said to wait for a display when the displays 
   expect(shownIn(await templatePicker())).toBe("desktop/");
   await waitFor(() =>
     expect(container.querySelector(".settings-window__waiting")?.textContent).toBe(
-      "`raid` is not on the panel: it does not load or fit.",
+      "raid is not on the panel: it does not load or fit.",
     ),
   );
 });

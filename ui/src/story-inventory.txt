@@ -241,6 +241,9 @@ components/TemplatePicker.stories.tsx#UnlockingLetsItChange
 components/TemplatePicker.stories.tsx#ARefusedTemplateSaysWhy
 components/TemplatePicker.stories.tsx#ChoosingATemplateCallsSet
 components/ThemeGallery.stories.tsx#Gallery
+components/WithNames.stories.tsx#Names
+components/WithNames.stories.tsx#AMarkWithoutItsPair
+components/WithNames.stories.tsx#AnEmptyName
 docs/TokenReference.stories.tsx#TokenTable
 components/editor/ButtonCard.stories.tsx#AKey
 components/editor/ButtonCard.stories.tsx#AHeldKey

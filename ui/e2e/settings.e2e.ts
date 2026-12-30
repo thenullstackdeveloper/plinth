@@ -3,6 +3,7 @@ import { type BrowserContext, expect, type Locator, type Page, test } from "@pla
 import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
 import type { KeySize, OpenApplication } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
+import { asRead } from "../src/testing/saying";
 import { CATALOGUES } from "../src/texts";
 import { sameAsEnglish } from "../src/texts/cases";
 import type { UiLanguage } from "../src/texts/languages";
@@ -290,7 +291,7 @@ test("with many contrast problems only the settings scroll, and a refusal is sti
   // A refused display is told at the foot, whatever is scrolled, and nothing changes.
   const alert = page.getByRole("alert");
   await choice(page, "DISPLAY2, 1920 × 480").click();
-  await expect(alert).toHaveText(REFUSAL);
+  await expect(alert).toHaveText(asRead(REFUSAL));
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("radio", { name: "DISPLAY1, 5120 × 1440, main display" })).toBeChecked();
   await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
@@ -300,7 +301,7 @@ test("with many contrast problems only the settings scroll, and a refusal is sti
   await choice(page, "Window").click();
   await expect(alert).toHaveCount(0);
   await choice(page, "Full screen").click();
-  await expect(alert).toHaveText(REFUSAL);
+  await expect(alert).toHaveText(asRead(REFUSAL));
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("radio", { name: "Window", exact: true })).toBeChecked();
   for (const selector of others) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
@@ -1600,7 +1601,7 @@ test("a template that does not load says why at the foot, and nothing changes", 
   await picker(page).selectOption({ label: "broken (invalid)" });
 
   const alert = page.getByRole("alert");
-  await expect(alert).toHaveText(BROKEN_REFUSAL);
+  await expect(alert).toHaveText(asRead(BROKEN_REFUSAL));
   await expect(alert).toBeInViewport({ ratio: 1 });
   const body = (await page.locator(".settings-window__body").boundingBox())!;
   expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 0.5);
@@ -1667,7 +1668,7 @@ test("the chosen template that is not on the panel is told, with what it waits f
   // Its display goes away, and the panel shows one that fits the window.
   await changeTemplates(page, { active: DEFAULT_TEMPLATES.active, waiting: RAID_NAMED });
   await emitDisplaysChanged(page, [WIDE, ABOVE]);
-  await expect(waitingLine(page)).toHaveText("`raid` comes back with its display.");
+  await expect(waitingLine(page)).toHaveText("raid comes back with its display.");
   await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
   // Under the picker.
   const [over, under] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
@@ -1676,7 +1677,7 @@ test("the chosen template that is not on the panel is told, with what it waits f
 
   // The display is back, but too low for it now.
   await emitDisplaysChanged(page, [WIDE, ABOVE, { ...TOUCH, height: 160 }]);
-  await expect(waitingLine(page)).toHaveText("`raid` is not on the panel: it does not load or fit.");
+  await expect(waitingLine(page)).toHaveText("raid is not on the panel: it does not load or fit.");
 
   // Another one chosen takes its place.
   await picker(page).selectOption({ label: "work" });
@@ -1688,12 +1689,12 @@ for (const { name, options, told } of [
   {
     name: "its display is missing",
     options: { displays: THREE_DISPLAYS, saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true } },
-    told: "`raid` comes back with its display.",
+    told: "raid comes back with its display.",
   },
   {
     name: "it does not fit",
     options: { displays: [ON_ITS_SIDE], saved: { monitor: ON_ITS_SIDE.id, fullScreen: true } },
-    told: "`raid` is not on the panel: it does not load or fit.",
+    told: "raid is not on the panel: it does not load or fit.",
   },
 ] satisfies { name: string; options: FakeOptions; told: string }[]) {
   test(`with a template that waits nothing overflows: ${name}`, async ({ page }) => {
@@ -1736,7 +1737,7 @@ for (const full of KEY_SIZE_LINES) {
   const { line } = full;
   test(`with the columns full nothing overflows: ${line}`, async ({ page }) => {
     await openListening(page, fullColumns(full));
-    await expect(waitingLine(page)).toHaveText("`raid` comes back with its display.");
+    await expect(waitingLine(page)).toHaveText("raid comes back with its display.");
     await expect(page.getByText("The panel is a window on the main display until it is back.")).toBeVisible();
     const hint = page.locator("#key-size-hint");
     await expect(hint).toHaveText(line);
@@ -1758,7 +1759,7 @@ const IN_ENSHROUDED: FakeOptions = {
   },
 };
 
-const IN_USE = "Enshrouded is in use. `desktop/` comes back when you leave it.";
+const IN_USE = "Enshrouded is in use. desktop/ comes back when you leave it.";
 const LOCKED = "Panel locked: unlock it to change template";
 
 test("the application in use is told, with the template that comes back", async ({ page }) => {
@@ -1778,13 +1779,13 @@ test("the application in use is told, with the template that comes back", async 
   await expect.poll(() => shownTemplate(page)).toBe("work");
   await expect(waitingLine(page)).toHaveCount(0);
   await emitInUse(page, "enshrouded.exe");
-  await expect(waitingLine(page)).toHaveText("Enshrouded is in use. `work` comes back when you leave it.");
+  await expect(waitingLine(page)).toHaveText("Enshrouded is in use. work comes back when you leave it.");
 });
 
 test("a template chosen with an application in use waits for the answer on the panel", async ({ page }) => {
   await openListening(page, IN_ENSHROUDED);
   await picker(page).selectOption({ label: "work" });
-  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `work`?");
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to work?");
   await expect(waitingLine(page)).toHaveCount(1);
   await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
   // The picker goes back to the one on the panel, and can be used.
@@ -1798,14 +1799,14 @@ test("a template chosen with an application in use waits for the answer on the p
 
   // The last one chosen is the one asked about.
   await picker(page).selectOption({ label: "features" });
-  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `features`?");
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to features?");
 
   await emitAnswered(page, false);
   await expect(waitingLine(page)).toHaveText(IN_USE);
   expect(await shownTemplate(page)).toBe("raid");
 
   await picker(page).selectOption({ label: "work" });
-  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `work`?");
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to work?");
   await emitAnswered(page, true);
   await expect.poll(() => shownTemplate(page)).toBe("work");
   await expect(smallLabels(page)).toHaveText(["Mute"]);
@@ -1816,7 +1817,7 @@ test("a template chosen with an application in use waits for the answer on the p
 test("one picked in the tray is told to wait too, and leaving the application takes it away", async ({ page }) => {
   await openListening(page, IN_ENSHROUDED);
   await emitTemplatePicked(page, "work.yaml");
-  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `work`?");
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to work?");
   await emitInUse(page, null);
   await expect(waitingLine(page)).toHaveCount(0);
   await expect.poll(() => shownTemplate(page)).toBe("desktop/");
@@ -1825,7 +1826,7 @@ test("one picked in the tray is told to wait too, and leaving the application ta
 test("with an application in use, one that does not load is refused and nothing is asked", async ({ page }) => {
   await openListening(page, IN_ENSHROUDED);
   await picker(page).selectOption({ label: "broken (invalid)" });
-  await expect(page.getByRole("alert")).toHaveText(BROKEN_REFUSAL);
+  await expect(page.getByRole("alert")).toHaveText(asRead(BROKEN_REFUSAL));
   await expect.poll(() => shownTemplate(page)).toBe("raid");
   await expect(waitingLine(page)).toHaveText(IN_USE);
 });
@@ -1923,7 +1924,7 @@ for (const { name, asked } of [
     });
     if (asked) await emitTemplatePicked(page, `${own}.yaml`);
     await expect(waitingLine(page)).toHaveText(
-      asked ? `Answer on the panel: change to \`${own}\`?` : `${program} is in use. \`${own}\` comes back when you leave it.`,
+      asked ? `Answer on the panel: change to ${own}?` : `${program} is in use. ${own} comes back when you leave it.`,
     );
     await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
     for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
@@ -1954,7 +1955,7 @@ test("a template is chosen with the keyboard, and the focus stays on the picker"
   await page.keyboard.press("b");
   await expect.poll(() => heldAnswers(page, "set_template")).toBe(2);
   await letAnswerGo(page, "set_template", 1);
-  await expect(page.getByRole("alert")).toHaveText(BROKEN_REFUSAL);
+  await expect(page.getByRole("alert")).toHaveText(asRead(BROKEN_REFUSAL));
   await expect.poll(() => shownTemplate(page)).toBe("raid");
   await expect(picker(page)).toBeFocused();
   expect(await picked(page)).toEqual([{ key: "raid.yaml" }, { key: "broken.yaml" }]);
@@ -2512,7 +2513,7 @@ test("a file that is in the list already is told at the foot, and not repeated",
   });
   await addButton(page).click();
   await chooseFile(page).click();
-  await expectRefusal(page, "`Enshrouded` is already in the list");
+  await expectRefusal(page, "Enshrouded is already in the list");
   await expectApplications(page, { Enshrouded: "raid" });
   await expect(adding(page)).toBeVisible();
   expect(await asked(page)).toEqual([]);
@@ -2616,8 +2617,8 @@ test("why the template of an application is not on the panel is read under it", 
   });
   await expectApplications(page, { Enshrouded: "broken (invalid)", Notepad: "old", Paint: "raid" });
   for (const [index, name, why] of [
-    [0, "Enshrouded", "components `a` and `b` share a cell on page main"],
-    [1, "Notepad", "`old` is no longer in its folder"],
+    [0, "Enshrouded", "components a and b share a cell on page main"],
+    [1, "Notepad", "old is no longer in its folder"],
   ] as const) {
     await expect(templateFor(page, name)).toHaveAccessibleDescription(why);
     const row = rows(page).nth(index);
@@ -2659,27 +2660,28 @@ test("in Spanish the original in English goes after the reason, at the foot and 
   await page.goto("/?lang=es#settings");
   await page.getByRole("combobox", { name: "Plantilla", exact: true }).selectOption({ label: "broken (no válida)" });
   const foot = page.getByRole("alert");
-  await expect(foot).toHaveText("`broken` no se cargó: falta `id` en `/pages/0` (missing `id`)");
+  await expect(foot).toHaveText("broken no se cargó: falta id en /pages/0 (missing id)");
   await expect(foot).toBeInViewport({ ratio: 1 });
 
   await page.getByRole("button", { name: "Aplicaciones", exact: true }).click();
   const select = page.getByRole("combobox", { name: "Plantilla para Enshrouded", exact: true });
-  await expect(select).toHaveAccessibleDescription("falta `id` en `/pages/0` (missing `id`)");
+  await expect(select).toHaveAccessibleDescription("falta id en /pages/0 (missing id)");
   await expect(foot).toHaveCount(0);
   expect(await cutTexts(page)).toEqual([]);
 });
 
 test("a file of applications that is not valid is told, and none is added until it is mended", async ({ page }) => {
   const why = "applications.json: expected `,` or `]` at line 3 column 5";
+  const said = asRead(why);
   await openApplicationsView(page, { applications: { error: why, saved: THREE } });
-  await expect(applications(page).getByText(why, { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(applications(page).getByText(said, { exact: true })).toBeInViewport({ ratio: 1 });
   await expect(addButton(page)).toBeDisabled();
   await expect(rows(page)).toHaveCount(0);
 
   await changeApplications(page, { error: null });
   await comeBack(page);
   await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "features" });
-  await expect(applications(page).getByText(why)).toHaveCount(0);
+  await expect(applications(page).getByText(said)).toHaveCount(0);
   await expect(addButton(page)).toBeEnabled();
 });
 
@@ -3052,7 +3054,7 @@ test("a refusal at the foot asks for no more height", async ({ page }) => {
   const asked = await heightsAsked(page);
 
   await choice(page, "DISPLAY2, 1920 × 480").click();
-  await expect(page.getByRole("alert")).toHaveText(REFUSAL);
+  await expect(page.getByRole("alert")).toHaveText(asRead(REFUSAL));
   // It takes its height from the settings, which scroll meanwhile.
   expect(await heightMissing(page)).toBeGreaterThan(0);
   await painted(page);
@@ -3069,7 +3071,7 @@ test("the foot is not in the height asked for", async ({ page }) => {
   await openSpeaking(page, "en", { displays: THREE_DISPLAYS, refuse: REFUSAL });
   await choice(page, "DISPLAY2, 1920 × 480").click();
   const alert = page.getByRole("alert");
-  await expect(alert).toHaveText(REFUSAL);
+  await expect(alert).toHaveText(asRead(REFUSAL));
 
   // More to say comes with the refusal still there.
   await emitPanelChanged(page, { contrast: contrastProblems(12) });
@@ -3247,7 +3249,7 @@ const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) =>
 
 /** What is the same in every language: names of displays, languages, programs and templates, the tokens of a theme, and Rust's own texts. */
 const NAMES =
-  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|desktop\/$|features$|raid$|work$|old$|`old` is no longer|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
+  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|desktop\/$|features$|raid$|work$|old$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
 
 /** The texts of `tag` that its catalogue says are as in English. */
 function sameIn(tag: UiLanguage): unknown[] {

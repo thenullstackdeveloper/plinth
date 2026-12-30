@@ -802,28 +802,28 @@ test("the last template picked is the one asked about, and leaving the applicati
   const charmap = await desk.charmap();
   const notepad = await desk.notepad();
   await expectShown(plinth, "notes");
-  await expect(settingsLine(settings)).toHaveText("notepad.exe is in use. `mine/` comes back when you leave it.", CHANGED);
+  await expect(settingsLine(settings)).toHaveText("notepad.exe is in use. mine/ comes back when you leave it.", CHANGED);
   const from = Date.now();
 
   plinth.pickInTray("template:glyphs/");
   await expect(question(page, "glyphs/")).toBeVisible(CHANGED);
-  await expect(settingsLine(settings)).toHaveText("Answer on the panel: change to `glyphs/`?", CHANGED);
+  await expect(settingsLine(settings)).toHaveText("Answer on the panel: change to glyphs/?", CHANGED);
   // Chosen in the settings, without coming to the front.
   await picker(settings).selectOption({ label: "mine/" });
   await expect(question(page, "mine/")).toBeVisible(CHANGED);
   await expect(page.getByRole("alertdialog")).toHaveCount(1);
-  await expect(settingsLine(settings)).toHaveText("Answer on the panel: change to `mine/`?", CHANGED);
+  await expect(settingsLine(settings)).toHaveText("Answer on the panel: change to mine/?", CHANGED);
   await expect.poll(() => shownInSettings(settings), CHANGED).toBe("notes/");
   await shot(settings, "applications-question-settings");
 
   // The one there is, picked again, is as Keep.
   plinth.pickInTray("template:notes/");
   await expect(page.getByRole("alertdialog")).toHaveCount(0, CHANGED);
-  await expect(settingsLine(settings)).toHaveText("notepad.exe is in use. `mine/` comes back when you leave it.", CHANGED);
+  await expect(settingsLine(settings)).toHaveText("notepad.exe is in use. mine/ comes back when you leave it.", CHANGED);
 
   // One that does not load is refused, not asked about.
   await picker(settings).selectOption({ label: "broken (invalid)" });
-  await expect(settings.getByRole("alert")).toHaveText(/^`broken` did not load: ./, CHANGED);
+  await expect(settings.getByRole("alert")).toHaveText(/^broken did not load: ./, CHANGED);
   await expectStill(plinth, "notes", from);
 
   plinth.pickInTray("template:glyphs/");

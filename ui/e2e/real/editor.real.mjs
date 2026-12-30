@@ -192,11 +192,11 @@ test("the_copy_comes_back_with_its_application", async () => {
       await settings.waitForSelector(".editor");
       await change(settings, "Map", H);
       await expect(key(settings)).toHaveText("H", TAKEN);
-      await expect(settings.locator(".editor__status")).toContainText("Saving makes `v-rising");
+      await expect(settings.locator(".editor__status")).toContainText("Saving makes v-rising");
       await shot(settings, "editor-copy");
       await save(settings).click();
       await expect(settings.locator(".editor__status")).toHaveText(
-        /^Saved in `v-rising\/?`\. The panel has it now\.$/,
+        /^Saved in v-rising\/?\. The panel has it now\.$/,
         TAKEN,
       );
       expect(readdirSync(join(dir, "templates")).sort()).toEqual(["mine", "v-rising"]);
@@ -416,7 +416,7 @@ test("a draft stays while an application has its own template on the panel", asy
     programs.push((await openNotepad()).pid);
     await expect(onPanel("Map")).toBeVisible(TAKEN);
     await expect(settings.locator(".editor__other")).toHaveText(
-      /^You are changing `mine\/?`\. The panel shows `v-rising\/?`\.$/,
+      /^You are changing mine\/?\. The panel shows v-rising\/?\.$/,
       TAKEN,
     );
     await expect(question(settings, "mine"), "nobody chose it").toHaveCount(0);
@@ -426,7 +426,7 @@ test("a draft stays while an application has its own template on the panel", asy
     await toFront(hwnd);
     await save(settings).click();
     await expect(settings.locator(".editor__status")).toHaveText(
-      /^Saved `mine\/?`\. The panel shows it when its turn comes\.$/,
+      /^Saved mine\/?\. The panel shows it when its turn comes\.$/,
       TAKEN,
     );
     expect(mine()).toBe(before.replace('keys: "m"', 'keys: "h"'));

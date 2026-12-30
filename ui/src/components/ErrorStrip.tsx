@@ -4,6 +4,7 @@ import type { ActionError, Failed } from "../actionError";
 import { createPointerPress } from "../pointerPress";
 import { type Texts, useAsItCame, useTexts } from "../texts";
 import { over } from "./PageView";
+import { WithNames } from "./WithNames";
 
 /** What an `ErrorStrip` shows and answers to. */
 export interface ErrorStripProps {
@@ -54,7 +55,9 @@ export function ErrorStrip({ error, onDismiss }: ErrorStripProps) {
       }}
     >
       <p className="error-strip__title">{title}</p>
-      <p className="error-strip__reason">{error.reason}</p>
+      <p className="error-strip__reason">
+        <WithNames text={error.reason} />
+      </p>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from "../adapters/panelApi";
 import { type Texts, useTexts } from "../texts";
 import { ContrastProblems } from "./SettingsView";
+import { WithNames } from "./WithNames";
 
 /** Where a note was: its page, and its cell when it was a key. */
 function place(note: ImportNote, texts: Texts["importing"]): string {
@@ -32,7 +33,9 @@ function NoteList(props: { heading: string; notes: ImportNote[] }) {
           <li className="import-view__note" key={index}>
             <span className="import-view__note-title">{note.title === "" ? texts.untitled : note.title}</span>
             <span className="import-view__note-place">{place(note, texts)}</span>
-            <span className="import-view__note-reason">{note.reason}</span>
+            <span className="import-view__note-reason">
+              <WithNames text={note.reason} />
+            </span>
           </li>
         ))}
       </ul>
@@ -86,7 +89,7 @@ function Imported(props: { done: ImportDone }) {
       </p>
       {props.done.launchersError !== null && (
         <p className="import-view__error" role="alert">
-          {props.done.launchersError}
+          <WithNames text={props.done.launchersError} />
         </p>
       )}
     </>
@@ -171,7 +174,7 @@ export function ImportView() {
       <h1 className="import-view__title">{texts.title}</h1>
       {summary !== null && summary.error !== null && (
         <p className="import-view__error" role="alert">
-          {summary.error}
+          <WithNames text={summary.error} />
         </p>
       )}
       {ready && !finished && summary.reportOnly && (
@@ -209,7 +212,7 @@ export function ImportView() {
       )}
       {failure !== null && (
         <p className="import-view__error" role="alert">
-          {failure}
+          <WithNames text={failure} />
         </p>
       )}
       <div className="import-view__buttons">

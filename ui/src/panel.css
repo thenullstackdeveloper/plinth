@@ -698,6 +698,17 @@ main:has(> .panel) {
   color: var(--plinth-color-button-secondary-text-toggled);
 }
 
+/* A name in a text, which came between grave accents: a file, a template, a
+   place in one. It makes no line taller, whatever its font. */
+.plinth-name {
+  padding: 0 0.2em;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  font-family: Consolas, ui-monospace, monospace;
+  font-size: 0.92em;
+  line-height: 0;
+}
+
 /* The layer of the template error card, over the pages and the sidebar. It
    lets touches through around the card, so the panel stays usable while the
    card is shown; App sets the template's tokens on it, as on .panel. */
@@ -718,6 +729,7 @@ main:has(> .panel) {
    14.0:1). A long message scrolls inside it, never out of the window. */
 .template-error-card {
   pointer-events: auto;
+  color-scheme: dark; /* its scroll bar */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -744,6 +756,9 @@ main:has(> .panel) {
    wrapped wherever they have to be, and moved together when they do not fit. */
 .template-error-card__reason {
   min-height: 0;
+  /* Letters taller than their line, as those of Segoe UI, end under the last one: without this
+     room they are what scrolls, and one line gets a scroll bar. */
+  padding-bottom: 0.25em;
   overflow: auto;
 }
 
@@ -897,6 +912,7 @@ main:has(> .panel) {
    tokens, which ImportApp sets on it. It scrolls when its notes are longer. */
 .settings {
   box-sizing: border-box;
+  color-scheme: dark; /* its scroll bar, and the boxes to tick */
   overflow: auto;
   padding: var(--plinth-size-page-padding);
   background-color: var(--plinth-color-panel-background);

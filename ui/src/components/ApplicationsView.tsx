@@ -20,6 +20,7 @@ import { subscription } from "../subscription";
 import { useTexts } from "../texts";
 import { ReasonText } from "./ReasonText";
 import { TemplateGroups } from "./TemplatePicker";
+import { WithNames } from "./WithNames";
 
 /** What a row asks for: its template, or to go. */
 interface RowProps {
@@ -269,7 +270,11 @@ export function ApplicationsView({ onError }: { onError: (reason: Reason | null)
 
   return (
     <section ref={view} className="settings-window__applications" aria-label={texts.title}>
-      {error !== null && <p className="settings-window__problem">{error}</p>}
+      {error !== null && (
+        <p className="settings-window__problem">
+          <WithNames text={error} />
+        </p>
+      )}
       {error === null && applications.length === 0 && pending === null && (
         <p className="settings-window__hints">{texts.empty}</p>
       )}

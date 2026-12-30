@@ -3,6 +3,7 @@ import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { CopyPaste } from "./CopyPaste";
+import { saying } from "../../testing/saying";
 
 const { template } = DEFAULT_EDITOR;
 const [MAP] = template.buttons;
@@ -34,7 +35,7 @@ export const NothingCopied: Story = {
 export const NotInTemplate: Story = {
   args: { copied: { kind: "app", action: "app.go_to_page:spells" } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("This template does not have `spells`.")).toBeVisible();
+    await expect(canvas.getByText(saying("This template does not have spells."))).toBeVisible();
   },
 };
 

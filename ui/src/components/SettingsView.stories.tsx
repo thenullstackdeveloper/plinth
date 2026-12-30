@@ -355,7 +355,7 @@ export const ShowsTheError: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: SECOND }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("`big` does not fit this display: too wide");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("big does not fit this display: too wide");
     // Nothing changed: the saved choice is still the one shown.
     await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
@@ -715,7 +715,7 @@ export const ARefusedDisplayShowsWhy: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "Full screen" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "`tall` does not fit this display: page grid height needs 328px",
+      "tall does not fit this display: page grid height needs 328px",
     );
     // What is saved is still what is shown.
     await expect(canvas.getByRole("radio", { name: "Window" })).toBeChecked();

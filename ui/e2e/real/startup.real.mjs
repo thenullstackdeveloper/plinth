@@ -18,7 +18,7 @@ pages:
       - { id: b, position: { row: 0, col: 0 }, keys: "n", label: "B" }
 sidebar: { default_side: right, components: [] }
 `;
-const REASON = "components `a` and `b` share a cell on page main";
+const REASON = "components a and b share a cell on page main";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -39,7 +39,7 @@ async function withABrokenTemplate(files, check) {
 test("a last template that does not load is told at the start", async () => {
   await withABrokenTemplate({}, async ({ page, dir }) => {
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText("`broken` did not load");
+    await expect(alert).toContainText("broken did not load");
     await expect(alert).toContainText(REASON);
     await shot(page, "startup-broken");
 
@@ -59,11 +59,11 @@ test("a last template that does not load is told at the start", async () => {
 test("a launchers.json that is not valid is told after the template", async () => {
   await withABrokenTemplate({ "launchers.json": "{ not json" }, async ({ page }) => {
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText("`broken` did not load");
+    await expect(alert).toContainText("broken did not load");
     await shot(page, "startup-broken-first");
     await alert.getByRole("button", { name: "Close", exact: true }).click();
 
-    await expect(alert).toContainText("`launchers.json` did not load");
+    await expect(alert).toContainText("launchers.json did not load");
     await expect(alert).toContainText("No launcher is shown");
     await shot(page, "startup-launchers-second");
     await alert.getByRole("button", { name: "Close", exact: true }).click();

@@ -266,7 +266,7 @@ test("a template that does not load is told in the settings, and the panel keeps
   await expect.poll(() => listed(settings, "My templates"), DONE).toEqual(["broken (invalid)", "panel/"]);
 
   await picker(settings).selectOption({ label: "broken (invalid)" });
-  await expect(settings.getByRole("alert")).toHaveText(/^`broken` did not load: ./, DONE);
+  await expect(settings.getByRole("alert")).toHaveText(/^broken did not load: ./, DONE);
   await expectTemplate(plinth, "panel", "panel/");
   // The panel is not covered with it.
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -845,18 +845,18 @@ test("a template that cannot be on the panel is told in Spanish, in the settings
     await expect.poll(() => settings.locator('option[value="broken.yaml"]').count(), DONE).toBe(1);
 
     await pick("broken.yaml");
-    await expect(foot).toHaveText(/^`broken` no se cargó: .+ \(invalid YAML: .+\)$/, DONE);
+    await expect(foot).toHaveText(/^broken no se cargó: .+ \(invalid YAML: .+\)$/, DONE);
 
     // Picked in the tray, it is told on the panel.
     plinth.pickInTray("template:broken.yaml");
     const card = page.getByRole("alert");
-    await expect(card).toContainText("`broken` no se cargó", DONE);
+    await expect(card).toContainText("broken no se cargó", DONE);
     await card.getByRole("button", { name: "Cerrar", exact: true }).click();
 
     // Taken away after it was listed.
     rmSync(join(dir, "templates", "broken.yaml"));
     await pick("broken.yaml");
-    await expect(foot).toHaveText("`broken` ya no está en su carpeta", DONE);
+    await expect(foot).toHaveText("broken ya no está en su carpeta", DONE);
     await shot(settings, "settings-gone-spanish");
   } finally {
     await plinth.stop();

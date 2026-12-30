@@ -13,6 +13,7 @@ import {
 import type { OpenApplication } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { SettingsApp } from "./App";
+import { saying } from "../testing/saying";
 
 const RAID: FakeTemplate = { key: "raid.yaml", label: "raid" };
 const WORK: FakeTemplate = { key: "work.yaml", label: "work" };
@@ -145,15 +146,15 @@ export const OneWithAProblem: Story = {
     const view = await openView(canvas, userEvent);
     const broken = await templateFor(view, "Enshrouded");
     await expect(shown(broken)).toBe("broken (invalid)");
-    await expect(broken).toHaveAccessibleDescription("components `a` and `b` share a cell on page main");
+    await expect(broken).toHaveAccessibleDescription("components a and b share a cell on page main");
     // One that left its folder is shown as the one it has, and cannot be chosen again.
     const gone = await templateFor(view, "Notepad");
-    await expect(gone).toHaveAccessibleDescription("`old` is no longer in its folder");
+    await expect(gone).toHaveAccessibleDescription("old is no longer in its folder");
     await expect(shown(gone)).toBe("old");
     await expect(gone.selectedOptions[0]).toBeDisabled();
     await expect(await templateFor(view, "Paint")).not.toHaveAccessibleDescription();
-    for (const [index, why] of ["components `a` and `b` share a cell on page main", "`old` is no longer in its folder"].entries()) {
-      await expect(within(listed(view)[index]).getByText(why)).toBeVisible();
+    for (const [index, why] of ["components a and b share a cell on page main", "old is no longer in its folder"].entries()) {
+      await expect(within(listed(view)[index]).getByText(saying(why))).toBeVisible();
     }
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
@@ -225,7 +226,7 @@ export const AnInvalidFile: Story = {
   play: async ({ canvas, userEvent }) => {
     const view = await openView(canvas, userEvent);
     await expect(
-      await view.findByText("applications.json: expected `,` or `]` at line 3 column 5"),
+      await view.findByText(saying("applications.json: expected , or ] at line 3 column 5")),
     ).toBeVisible();
     await expect(view.getByRole("button", { name: "Add application…" })).toBeDisabled();
     await expect(view.queryByRole("list")).toBeNull();
@@ -410,8 +411,8 @@ export const ProblemInSpanish: Story = {
     const view = await openInSpanish(canvas, userEvent);
     const broken = await view.findByRole<HTMLSelectElement>("combobox", { name: "Plantilla para Enshrouded" });
     await expect(shown(broken)).toBe("broken (no válida)");
-    await expect(broken).toHaveAccessibleDescription("falta `id` en `/pages/0` (missing `id`)");
-    await expect(view.getByText(/^falta `id` en `\/pages\/0`/)).toBeVisible();
+    await expect(broken).toHaveAccessibleDescription("falta id en /pages/0 (missing id)");
+    await expect(view.getByText(saying("falta id en /pages/0 (missing id)"))).toBeVisible();
     await expect(
       view.getByRole("combobox", { name: "Plantilla para Notepad" }),
     ).not.toHaveAccessibleDescription();

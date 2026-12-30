@@ -61,7 +61,7 @@ export const LaunchersErrorOverThePanel: Story = {
   beforeEach: () => {
     mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === "render_state") return viewWith([[volumeUp]]);
-      if (cmd === "startup_errors") return [{ name: "launchers.json", message: "line 3: expected a list" }];
+      if (cmd === "startup_errors") return [{ name: "launchers.json", message: "line 3: expected a list", original: null }];
       return answerAsRust(cmd);
     });
   },

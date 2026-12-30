@@ -15,6 +15,7 @@ import {
 import { useEditorStore } from "../store/editorStore";
 import { subscription } from "../subscription";
 import { type Texts, useTexts } from "../texts";
+import { WithNames } from "./WithNames";
 
 /** The name of the template compiled into Plinth, which has no file. */
 const EMBEDDED = "desktop";
@@ -163,7 +164,11 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
           <TemplateGroups builtin={builtin} user={user} />
         </select>
       </label>
-      {line !== null && <p className="settings-window__waiting">{line}</p>}
+      {line !== null && (
+        <p className="settings-window__waiting">
+          <WithNames text={line} />
+        </p>
+      )}
     </header>
   );
 }

@@ -107,7 +107,7 @@ test("a profile that cannot be imported shows why, with no Import", async ({ pag
     importSummary: { ...DEFAULT_IMPORT_SUMMARY, notes: [], pages: 0, buttons: 0, error },
   });
   await page.goto("/#import");
-  await expect(page.getByRole("alert")).toHaveText(error);
+  await expect(page.getByRole("alert")).toHaveText("notes.streamDeckProfile is not a Stream Deck profile");
   await expect(page.getByRole("button", { name: "Import" })).toHaveCount(0);
   await expect(page.getByRole("region")).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).click();
@@ -233,4 +233,16 @@ test("another language changes the import that is open, with its notes, and keep
   await expect(notes.filter({ hasText: SUMMARY_IN_SPANISH.notes[0].reason })).toHaveCount(1);
   await expect(notes.filter({ hasText: DEFAULT_IMPORT_SUMMARY.notes[0].reason })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: "notepad" })).toBeChecked();
+});
+
+test("the import window scrolls with a dark bar, and names what it says as code", async ({ page }) => {
+  const [note] = DEFAULT_IMPORT_SUMMARY.notes;
+  const notes = Array.from({ length: 30 }, () => ({ ...note, reason: "it opens `raid`" }));
+  await installFakeBackend(page, { importSummary: { ...DEFAULT_IMPORT_SUMMARY, notes } });
+  await page.goto("/#import");
+  await expect(page.getByText("it opens raid").first()).toBeVisible();
+  await expect(page.getByText("it opens raid").first().locator("code")).toHaveText("raid");
+  const view = page.locator("main.settings");
+  expect(await view.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expect(view).toHaveCSS("color-scheme", "dark");
 });
