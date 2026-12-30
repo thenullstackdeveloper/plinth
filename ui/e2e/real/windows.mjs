@@ -46,6 +46,12 @@ export const openCharmap = () => openProgram("charmap.exe");
 /** Opens a folder in a window of its own, in front, and gives that window. `closeWindow` closes it. */
 export const openFolder = () => windows("open-folder");
 
+/** Opens the properties of a file of the folder in the window `hwnd`, from that window and without the keyboard. */
+export const openProperties = (hwnd) => windows("open-properties", hwnd);
+
+/** Every window in view, a line each, with its class, its program and its place: for what a failure says. */
+export const allWindows = () => windows("all-windows");
+
 /** Asks the window `hwnd` to close, and waits until it has. */
 export const closeWindow = (hwnd) => windows("close-window", hwnd);
 
@@ -187,6 +193,16 @@ export const resize = (hwnd, width, height) => windows("resize", hwnd, width, he
  */
 export const put = async (hwnd, { x, y, width, height }, ms) =>
   JSON.parse(await windows("put", hwnd, x, y, width, height, ms));
+
+/**
+ * Drags the window `hwnd` by its title until its corner is at `x`,`y`, holds it there with the button down for `hold`,
+ * drops it and looks at it for `ms` more. Gives where it was `held`, whether it `strayed` before it was dropped, where it is
+ * `now`, and how long `after` the drop somebody moved it, or null.
+ */
+export const drag = async (hwnd, { x, y }, { hold, ms }) => JSON.parse(await windows("drag", hwnd, x, y, hold, ms));
+
+/** Takes the title of the window `hwnd` away, and leaves it a border to size it by. */
+export const bare = (hwnd) => windows("bare", hwnd);
 
 /** Pins the window `hwnd` always on top, without the focus. */
 export const pin = (hwnd) => windows("pin", hwnd);

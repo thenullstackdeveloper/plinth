@@ -302,6 +302,7 @@ mod tests {
 
         #[test]
         fn an_open_program_is_there_once_and_the_shell_and_plinth_are_not() {
+            let _alone = crate::front_app::alone();
             // Two windows of one program are still one application.
             let _notepads = [Notepad::open(), Notepad::open()];
             let _own = OwnWindow::open();

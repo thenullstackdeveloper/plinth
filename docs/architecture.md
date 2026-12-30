@@ -371,11 +371,20 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   250 ms: with nothing to guard it lists no window, and it never takes the panel's lock. The decisions are
   pure: which display a window is on (`display_of`: the one it covers most of), whether it may be moved
   (`movable`), when (`Looks`: at the second look in a row that finds it there) and where it goes
-  (`landing`). Before each move the switch, the panel and the displays are read again, and a change starts
-  the looks over. The move waits for nobody and takes neither the focus nor a place in front
-  (`SWP_ASYNCWINDOWPOS`, `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only
-  where the window is at the next look. It sends no key, installs no hook and opens no other process but
-  to ask its name.
+  (`landing`). `Looks` also counts: a window that stays is asked three times, until it leaves or the
+  displays change, and one that comes back on its own is moved three times in a minute and then left for
+  another; one that the user drops there always leaves. Dialogs move if they have a title, those of the
+  Explorer too, which `front_app` takes for the shell (`of_an_application`). With a game that has the
+  display for itself (`SHQueryUserNotificationState`) there is no look, and no try is used. Before each
+  move the switch, the panel and the displays are read again, and a change starts the looks over. A window
+  that left with another size than it was asked, as one may at another scale, is placed once more at the
+  next look. A maximized or snapped window goes by its normal place (`SetWindowPlacement`), so that
+  restoring it does not bring it back, and is put again behind the window it was behind. That has to be
+  waited for, since without waiting (`WPF_ASYNCWINDOWPLACEMENT`) a maximized window is activated: a thread
+  of its own does it, one for each window at a time, so a program that hangs stops only that one. Every
+  other move waits for nobody and takes neither the focus nor a place in front (`SWP_ASYNCWINDOWPOS`,
+  `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
+  the next look. It sends no key, installs no hook and opens no other process but to ask its name.
 - `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
   and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a

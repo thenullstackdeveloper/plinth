@@ -155,8 +155,15 @@ neither see it nor drag it.
 - **It takes no focus.** You stay in your game, and a window that was behind it arrives behind it.
 - The windows that were already there leave too: as you turn it on, as Plinth starts and as you put the panel
   on that display.
-- These stay where they are: the windows of Plinth, the taskbar and the Start menu, one always on top, a
-  maximized, snapped or minimized one, a dialog, and a game or a video that fills the display.
+- Dialogs leave too, such as "Save as" or the properties of a file, even when their application is on
+  another display.
+- A maximized window arrives maximized, and stays on the main display when you restore it. A minimized one stays
+  minimized, and leaves when you open it. One snapped to a side arrives with its normal size, not snapped.
+- While you drag a window it is not moved. Drop it with most of it on the panel and it leaves; otherwise it stays
+  where you dropped it.
+- These stay where they are: the windows of Plinth, the taskbar and the Start menu, palettes of tools, one always
+  on top, and a game or a video that fills the display. While Windows says that a game has the display for itself, no
+  window is moved.
 
 As a window, or full screen on the main display, the panel moves no window.
 

@@ -68,7 +68,17 @@ impl FrontAppReader for NoFrontApp {
 #[cfg(target_os = "windows")]
 pub use win::WindowsFrontApp;
 #[cfg(target_os = "windows")]
-pub(crate) use win::{name_window, pid_of};
+pub(crate) use win::{class_of, name_window, pid_of};
+
+/// Held by each test that opens a program or looks at the window in front:
+/// there is one front, and one at a time.
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ALONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 #[cfg(target_os = "windows")]
 mod win {
@@ -172,7 +182,8 @@ mod win {
         pid
     }
 
-    fn class_of(hwnd: HWND) -> String {
+    /// The class of the window `hwnd`; empty if the window is gone.
+    pub(crate) fn class_of(hwnd: HWND) -> String {
         let mut name = [0u16; 256];
         // SAFETY: the buffer is ours, and its length goes with it.
         let length = unsafe { GetClassNameW(hwnd, &mut name) };
@@ -388,6 +399,7 @@ mod win {
 
         #[test]
         fn the_reader_names_a_window_in_front() {
+            let _alone = crate::front_app::alone();
             let program = Program::open("charmap.exe");
             let expected = Front::App(FrontApp {
                 name: AppName::new("charmap.exe").unwrap(),
@@ -423,6 +435,7 @@ mod win {
 
         #[test]
         fn a_run_ends_when_its_program_closes() {
+            let _alone = crate::front_app::alone();
             // It waits for what is written to it, so it stays open.
             let mut program = Program::open("cmd.exe");
             let run = program.run();

@@ -326,6 +326,37 @@ public static class Desk {
 
   public static bool KeyDown(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
 
+  // One that has just ended has no name.
+  static string ProgramOf(uint process) {
+    try { if (process != 0) return System.Diagnostics.Process.GetProcessById((int)process).ProcessName.ToLowerInvariant() + ".exe"; } catch (Exception) { }
+    return "";
+  }
+
+  // Every window in view, the one on top first, a line each.
+  public static string AllWindows() {
+    var all = new StringBuilder();
+    IntPtr window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, null, null)) != IntPtr.Zero) {
+      if (!IsWindowVisible(window)) continue;
+      uint process;
+      GetWindowThreadProcessId(window, out process);
+      Rect area;
+      GetWindowRect(window, out area);
+      all.AppendLine(window.ToInt64() + (window == GetForegroundWindow() ? " (in front)" : "") + ": " + Kind(window.ToInt64()) + ", of " + ProgramOf(process) + " " + process
+        + ", at " + area.Left + "," + area.Top + " to " + area.Right + "," + area.Bottom);
+    }
+    return all.ToString();
+  }
+
+  // What there is inside a window, a line each, with its number.
+  static void Inside(IntPtr window, string margin, StringBuilder all) {
+    IntPtr child = IntPtr.Zero;
+    while ((child = FindWindowEx(window, child, null, null)) != IntPtr.Zero) {
+      all.AppendLine(margin + Kind(child.ToInt64()) + " " + GetWindowLongW(child, -12)); // GWL_ID
+      Inside(child, margin + "  ", all);
+    }
+  }
+
   // One line for each window that comes to the front, for `seconds` at most.
   public static void WatchFront(int seconds) {
     var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -337,9 +368,7 @@ public static class Desk {
         long at = Now();
         uint process;
         GetWindowThreadProcessId(new IntPtr(window), out process);
-        string program = "";
-        // One that has just ended has no name.
-        try { if (process != 0) program = System.Diagnostics.Process.GetProcessById((int)process).ProcessName.ToLowerInvariant() + ".exe"; } catch (Exception) { }
+        string program = ProgramOf(process);
         Console.WriteLine("{\"at\":" + at + ",\"hwnd\":\"" + window + "\",\"pid\":" + process + ",\"program\":\"" + program + "\",\"kind\":\"" + Kind(window).Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}");
       }
       Thread.Sleep(10);
@@ -385,20 +414,48 @@ public static class Desk {
   }
 
   // Where a file dialog takes a path, found by number, the same in every language: cmb13, a list with
-  // its box inside, or edt1, a box alone. Zero if this is not a file dialog, or not yet.
+  // its box inside, or edt1, a box alone. One to save has neither: SavedBox. Zero if this is not a file
+  // dialog, or not yet.
   static IntPtr PathBox(IntPtr dialog) {
     IntPtr list = GetDlgItem(dialog, 0x047C);
-    if (list == IntPtr.Zero) return GetDlgItem(dialog, 0x0480);
+    if (list == IntPtr.Zero) {
+      IntPtr alone = GetDlgItem(dialog, 0x0480);
+      return alone != IntPtr.Zero ? alone : SavedBox(dialog);
+    }
     IntPtr inner = FindWindowEx(list, IntPtr.Zero, "ComboBox", null);
     return FindWindowEx(inner == IntPtr.Zero ? list : inner, IntPtr.Zero, "Edit", null);
   }
 
+  // A dialog to save draws its own things, and its name goes in a list with a box inside, in one of the
+  // frames of that drawing. The list of kinds of file, in another, has no box.
+  static IntPtr SavedBox(IntPtr dialog) {
+    // Inside no window, FindWindowEx would look at the whole desktop.
+    IntPtr view = FindWindowEx(dialog, IntPtr.Zero, "DUIViewWndClassName", null);
+    if (view == IntPtr.Zero) return view;
+    IntPtr drawing = FindWindowEx(view, IntPtr.Zero, "DirectUIHWND", null);
+    if (drawing == IntPtr.Zero) return drawing;
+    IntPtr frame = IntPtr.Zero;
+    while ((frame = FindWindowEx(drawing, frame, "FloatNotifySink", null)) != IntPtr.Zero) {
+      IntPtr list = FindWindowEx(frame, IntPtr.Zero, "ComboBox", null);
+      IntPtr box = list == IntPtr.Zero ? list : FindWindowEx(list, IntPtr.Zero, "Edit", null);
+      if (box != IntPtr.Zero) return box;
+    }
+    return IntPtr.Zero;
+  }
+
   public static string FileDialog(long process) {
     IntPtr dialog = IntPtr.Zero;
-    WaitForFront("process " + process + " opened no file dialog", () => {
+    if (!Wait(() => {
       dialog = Dialogs(process).Find(one => PathBox(one) != IntPtr.Zero);
       return dialog != IntPtr.Zero;
-    }, 15000);
+    }, 15000)) {
+      var said = new StringBuilder("process " + process + " opened no file dialog. The windows there are:\n" + AllWindows());
+      foreach (IntPtr one in Dialogs(process)) {
+        said.AppendLine("Inside " + one.ToInt64() + ":");
+        Inside(one, "  ", said);
+      }
+      throw new Exception(said.ToString());
+    }
     IntPtr owner = GetWindow(dialog, 4); // GW_OWNER
     return "{\"hwnd\":\"" + dialog.ToInt64() + "\",\"owner\":\"" + owner.ToInt64() + "\"}";
   }
@@ -485,6 +542,64 @@ public static class Desk {
     bool moved = Wait(() => (now = WindowSize(window)) != put, ms);
     string when = moved ? "\"after\":" + clock.ElapsedMilliseconds + ",\"at\":" + Now() : "\"after\":null,\"at\":null";
     return "{\"put\":" + put + ",\"now\":" + now + "," + when + "}";
+  }
+
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point at);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfoW(uint what, uint value, IntPtr extra, uint how);
+  [DllImport("user32.dll", SetLastError = true, EntryPoint = "SystemParametersInfoW")] static extern bool ReadParameter(uint what, uint value, out int found, uint how);
+
+  // Drags the window by its title with the mouse until its corner is at `x`,`y`, holds it there for `hold`, drops it, and
+  // looks at it for `ms` more. Gives where it was `held`, whether it `strayed` meanwhile, and then what Put gives.
+  // It is seen where it goes, whatever this Windows does: with only its outline drawn it would not be there yet.
+  public static string Drag(long window, int x, int y, int hold, int ms) {
+    IntPtr handle = new IntPtr(window);
+    ToFront(window);
+    Rect area;
+    Check(GetWindowRect(handle, out area));
+    var from = new Point { X = (area.Left + area.Right) / 2, Y = area.Top + 15 };
+    IntPtr under = GetAncestor(WindowFromPoint(from), 2); // GA_ROOT
+    if (under != handle) throw new Exception("over the title of the window " + window + " there is a window " + Kind(under.ToInt64()));
+    int whole;
+    Check(ReadParameter(0x0026, 0, out whole, 0)); // SPI_GETDRAGFULLWINDOWS
+    Check(SystemParametersInfoW(0x0025, 1, IntPtr.Zero, 0)); // SPI_SETDRAGFULLWINDOWS
+    string held, now;
+    bool strayed;
+    try {
+      Check(SetCursorPos(from.X, from.Y));
+      Thread.Sleep(50);
+      Button(0x0002); // MOUSEEVENTF_LEFTDOWN
+      try {
+        for (int i = 1; i <= 20; i++) {
+          Thread.Sleep(15);
+          Check(SetCursorPos(from.X + (x - area.Left) * i / 20, from.Y + (y - area.Top) * i / 20));
+        }
+        Rect at = area;
+        if (!Wait(() => GetWindowRect(handle, out at) && at.Left == x && at.Top == y, 2000)) {
+          throw new Exception("the window did not follow the mouse to " + x + "," + y + ": it is at " + at.Left + "," + at.Top);
+        }
+        held = WindowSize(window);
+        strayed = Wait(() => WindowSize(window) != held, hold);
+      } finally { Button(0x0004); } // MOUSEEVENTF_LEFTUP
+    } finally { SystemParametersInfoW(0x0025, (uint)whole, IntPtr.Zero, 0); }
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    now = held;
+    bool moved = Wait(() => (now = WindowSize(window)) != held, ms);
+    string after = moved ? clock.ElapsedMilliseconds.ToString() : "null";
+    return "{\"held\":" + held + ",\"strayed\":" + (strayed ? "true" : "false") + ",\"now\":" + now + ",\"after\":" + after + "}";
+  }
+
+  [DllImport("user32.dll", SetLastError = true)] static extern int GetWindowLongW(IntPtr window, int which);
+  [DllImport("user32.dll", SetLastError = true)] static extern int SetWindowLongW(IntPtr window, int which, int value);
+
+  // Without its title, and with a border to size it by: WS_CAPTION and WS_THICKFRAME of GWL_STYLE.
+  // SWP_FRAMECHANGED, with SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER and SWP_NOACTIVATE.
+  public static void Bare(long window) {
+    IntPtr handle = new IntPtr(window);
+    int style = (GetWindowLongW(handle, -16) & ~0x00C00000) | 0x00040000;
+    SetWindowLongW(handle, -16, style);
+    if (GetWindowLongW(handle, -16) != style) throw new Exception("the window " + window + " keeps its title");
+    Check(SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, 0x0020 | 0x0001 | 0x0002 | 0x0004 | 0x0010));
   }
 
   // Always on top: HWND_TOPMOST with SWP_NOMOVE, SWP_NOSIZE and SWP_NOACTIVATE.
@@ -576,6 +691,16 @@ switch ($What) {
   'chord' { [Desk]::Chord($Text) }
   'key-down' { "$([Desk]::KeyDown($A))" }
   'open-folder' { "$([Desk]::OpenFolder())" }
+  'all-windows' { [Desk]::AllWindows() }
+  # Asked of the Explorer that has the folder, so that the window is its own: asked of the shell here, it
+  # would be of this PowerShell, and close with it.
+  'open-properties' {
+    $window = @((New-Object -ComObject Shell.Application).Windows() | Where-Object { [long]$_.HWND -eq $A })[0]
+    if (-not $window) { throw "the Explorer has no folder in the window $A" }
+    $file = $window.Document.Folder.ParseName('explorer.exe')
+    if (-not $file) { throw "the folder in the window $A, $($window.LocationURL), has no explorer.exe" }
+    $file.InvokeVerb('properties')
+  }
   'close-window' { [Desk]::CloseWindow($A) }
   'file-dialog' { [Desk]::FileDialog($A) }
   'dialog-texts' {
@@ -610,6 +735,8 @@ switch ($What) {
   'window-size' { [Desk]::WindowSize($A) }
   'resize' { [Desk]::Resize($A, $B, $C) }
   'put' { [Desk]::Put($A, $B, $C, $D, $E, $F) }
+  'drag' { [Desk]::Drag($A, $B, $C, $D, $E) }
+  'bare' { [Desk]::Bare($A) }
   'pin' { [Desk]::Pin($A) }
   'taskbar' { "$([Desk]::Taskbar())" }
   'screens-off' { [Desk]::ScreensOff() }

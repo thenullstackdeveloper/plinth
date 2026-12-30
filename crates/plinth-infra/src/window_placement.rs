@@ -96,6 +96,7 @@ mod win {
 
         #[test]
         fn shows_a_minimized_window_without_activating_it() {
+            let _alone = crate::front_app::alone();
             // SAFETY: a null name asks for the module of the running executable.
             let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }.expect("the module");
             let class_name = w!("PlinthPlacementTest");
