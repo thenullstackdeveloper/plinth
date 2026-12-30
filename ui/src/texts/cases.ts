@@ -19,6 +19,23 @@ export const cases: Record<string, unknown[][]> = {
   "applications.templateFor": [["‹name›"]],
   "applications.removeOne": [["‹name›"]],
   "common.invalid": [["‹name›"]],
+  "editor.longPress": [["‹what›"]],
+  "editor.doubleTap": [["‹what›"]],
+  "editor.open": [["‹what›"]],
+  "editor.goTo": [["‹what›"]],
+  "editor.page": [["‹what›"]],
+  "editor.folder": [["‹what›"]],
+  "editor.held": [["‹what›"]],
+  "editor.repeated": [["‹what›"]],
+  "editor.looped": [["‹what›", 1500]],
+  "editor.steps": [
+    [1, "‹all›"],
+    [3, "‹all›"],
+    [16, "‹all›"],
+  ],
+  "editor.wait": [[200]],
+  "editor.keyFor": [["‹what›", 800]],
+  "editor.numpad": [["‹sign›"]],
   "importing.becomes": [
     ["‹profile›", "‹template›", 1, 1],
     ["‹profile›", "‹template›", 1, 12],
@@ -58,13 +75,22 @@ export const cases: Record<string, unknown[][]> = {
   "settings.check.theme": [["‹text›", "‹background›", "‹ratio›", "‹needed›"]],
 };
 
+/** The keys that many keyboards write as the English one does. */
+const NAMED_AS_IN_ENGLISH = [
+  "esc", "backspace", "tab", "enter", "ctrl", "shift", "alt", "win",
+  "home", "end", "pageup", "pagedown", "insert", "delete", "capslock", "numlock",
+  "scrolllock", "printscreen", "numenter",
+].map((key) => `editor.keys.${key}`);
+
 /** The texts that are written in a language as in English, by their paths. */
 export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
-  es: ["settings.panel", "settings.map.display"],
-  "pt-BR": ["settings.map.display"],
-  fr: ["applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title"],
-  de: ["settings.panel", "settings.map.display"],
-  pl: ["panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display"],
-  ru: ["settings.map.display"],
-  ko: ["settings.map.display"],
+  es: ["settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert"],
+  "pt-BR": ["settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
+  fr: ["applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu"],
+  de: ["settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win"],
+  pl: ["panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display", "editor.panel", "editor.folder", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
+  ru: ["settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
+  ko: ["settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
+  "zh-Hans": ["editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.shift", "editor.keys.alt", "editor.keys.win", "editor.keys.home", "editor.keys.end", "editor.keys.pageup", "editor.keys.pagedown", "editor.keys.insert", "editor.keys.delete", "editor.keys.capslock", "editor.keys.numlock", "editor.keys.scrolllock", "editor.keys.printscreen"],
+  ja: ["editor.numpad", ...NAMED_AS_IN_ENGLISH],
 };

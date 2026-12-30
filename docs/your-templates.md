@@ -107,7 +107,9 @@ Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templat
 4. Pick it.
 
 **Your edits are safe.** Plinth writes to that folder only when you import a Stream Deck profile there,
-and never over a folder that exists.
+never over a folder that exists, and when you change a template in
+[Plinth settings](using-plinth.md#buttons-1) and save it: it then writes only what you changed, and
+your comments and the rest of the file stay as they are.
 
 **If it reads `(invalid)`,** pick it: the panel shows why, and keeps the template it had. Picking a
 template reads its file again. Once it is fixed, **Reload templates** checks it again in the menu. What

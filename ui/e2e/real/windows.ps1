@@ -176,6 +176,22 @@ public static class Desk {
 
   static void Tap(int key) { Key(key, false); Key(key, true); }
 
+  // The keys of `codes`, scan codes, as a keyboard sends them: down in their order, and up from the last.
+  // One over 0xFF is of those that go after 0xE0.
+  public static void Chord(string codes) {
+    int[] keys = Array.ConvertAll(codes.Split(','), int.Parse);
+    foreach (int key in keys) Scan(key, 0);
+    Array.Reverse(keys);
+    foreach (int key in keys) Scan(key, 0x0002); // KEYEVENTF_KEYUP
+  }
+
+  static void Scan(int key, uint up) {
+    uint flags = 0x0008 | up | (key > 0xFF ? 0x0001u : 0); // KEYEVENTF_SCANCODE, KEYEVENTF_EXTENDEDKEY
+    var input = new[] { new Input { Type = 1, Mouse = new Mouse { X = (key & 0xFF) << 16, Y = (int)flags } } };
+    Check(SendInput(1, input, Marshal.SizeOf(typeof(Input))) == 1);
+    Thread.Sleep(30);
+  }
+
   // Only something pressed wakes them for sure: the key 0xE8, which is nobody's.
   public static void ScreensOn() {
     Displays(-1);
@@ -473,6 +489,7 @@ switch ($What) {
   'open-start' { [Desk]::OpenStart() }
   'close-start' { [Desk]::CloseStart() }
   'alt-tab' { [Desk]::AltTab($A) }
+  'chord' { [Desk]::Chord($Text) }
   'key-down' { "$([Desk]::KeyDown($A))" }
   'open-folder' { "$([Desk]::OpenFolder())" }
   'close-window' { [Desk]::CloseWindow($A) }

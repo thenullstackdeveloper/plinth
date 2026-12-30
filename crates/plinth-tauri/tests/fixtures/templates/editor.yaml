@@ -1,0 +1,28 @@
+# What the settings window edits in its tests: two pages, a folder and a button with a long press.
+schema_version: "1"
+metadata: { game: "Demo", version: "editor", author: "thenullstackdeveloper" }
+pages:
+  - id: menus
+    name: "Menus"
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map", icon: "lucide:map" }
+      - { id: build, position: { row: 0, col: 1 }, keys: "b", label: "Build", icon: "lucide:hammer" }
+      - { id: heal, position: { row: 1, col: 0 }, keys: "shift+7", long_press: { keys: "shift+8" }, label: "Heal", icon: "lucide:heart-pulse" }
+      - { id: open_raid, position: { row: 1, col: 2 }, action: "app.open_folder:raid", label: "Raid" }
+  - id: combat
+    name: "Combat"
+    components:
+      - { id: attack, position: { row: 0, col: 0 }, keys: "q", label: "Attack", icon: "lucide:sword" }
+folders:
+  - id: raid
+    name: "Raid"
+    pages:
+      - id: marks
+        name: "Marks"
+        components:
+          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf" }
+          - { id: back, position: { row: 0, col: 1 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }

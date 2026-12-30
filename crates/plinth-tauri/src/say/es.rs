@@ -1,8 +1,8 @@
 //! Spanish.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -95,6 +95,7 @@ impl Catalogue for Spanish {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("No se pudo abrir el cuadro de diálogo: {why}"),
@@ -308,6 +309,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::Locked => "El panel está bloqueado: desbloquéalo para cambiar su plantilla".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
         Refusal::DidNotLoad(error) => format!("`{name}` no se cargó: {}", template_error(error)),
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` usa atajos de YAML, los signos & y *. Solo se puede cambiar a mano, en su fichero."),
+        EditError::Unreadable => format!("La forma en que está escrita `{name}` solo se puede cambiar a mano, en su fichero."),
+        EditError::Changed => format!("El fichero de `{name}` ha cambiado desde que lo abriste, así que no se ha guardado nada."),
+        EditError::NotWhatWasAsked => "Este cambio no se puede escribir sin tocar algo más del fichero. No se ha guardado nada: hazlo a mano.".into(),
+        EditError::NoName(_) => "Falta el nombre del botón.".into(),
+        EditError::NoAction(_) => "Falta elegir qué hace el botón.".into(),
+        EditError::NoUnlock => "El panel está bloqueado y ningún botón lo desbloquearía.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("No se ha guardado nada: {why}"),
     }
 }
 

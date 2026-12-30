@@ -1,8 +1,8 @@
 //! Korean.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -97,6 +97,7 @@ impl Catalogue for Korean {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("대화 상자를 열지 못했어요: {why}"),
@@ -314,6 +315,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
 
 fn did_not_load(name: &str, why: &str) -> String {
     format!("`{name}` 템플릿을 불러오지 못했어요: {why}")
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}`: YAML 축약 기호(&와 *)를 쓰고 있어서 파일에서 직접 고쳐야만 해요."),
+        EditError::Unreadable => format!("`{name}`: 쓰인 방식 때문에 파일에서 직접 고쳐야만 해요."),
+        EditError::Changed => format!("`{name}`: 연 뒤에 파일이 바뀌어서 아무것도 저장하지 않았어요."),
+        EditError::NotWhatWasAsked => "이 변경을 쓰면 파일의 다른 부분도 바뀌어요. 아무것도 저장하지 않았으니 파일에서 직접 고치세요.".into(),
+        EditError::NoName(_) => "버튼 이름이 필요해요.".into(),
+        EditError::NoAction(_) => "버튼이 할 일을 고르세요.".into(),
+        EditError::NoUnlock => "패널이 잠겨 있는데 잠금을 해제할 버튼이 없어요.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("아무것도 저장하지 않았어요: {why}"),
+    }
 }
 
 /// What a template needs and what there is, for who does not write them.

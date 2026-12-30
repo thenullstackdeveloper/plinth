@@ -1,6 +1,6 @@
 //! English.
 
-use plinth_application::TemplateError;
+use plinth_application::{EditError, TemplateError};
 use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
 use plinth_infra::launchers::LAUNCHERS_FILE;
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
@@ -66,6 +66,7 @@ impl Catalogue for English {
                  in the tray."
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("the dialog could not be opened: {why}"),
@@ -117,6 +118,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::Locked => "The panel is locked: unlock it to change its template".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
         Refusal::DidNotLoad(error) => format!("`{name}` did not load: {}", error),
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file."),
+        EditError::Unreadable => format!("The way `{name}` is written can only be changed by hand, in its file."),
+        EditError::Changed => format!("The file of `{name}` changed since you opened it, so nothing was saved."),
+        EditError::NotWhatWasAsked => "This change cannot be written without touching something else in the file. Nothing was saved: make it by hand.".into(),
+        EditError::NoName(_) => "The button needs a name.".into(),
+        EditError::NoAction(_) => "Choose what the button does.".into(),
+        EditError::NoUnlock => "The panel is locked, and no button would unlock it.".into(),
+        EditError::Template(error) => error.to_string(),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("Nothing was saved: {why}"),
     }
 }
 

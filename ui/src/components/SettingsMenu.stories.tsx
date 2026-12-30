@@ -24,8 +24,8 @@ export const OnThePanel: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("navigation", { name: "Sections" })).toBeVisible();
     const entries = canvas.getAllByRole("button");
-    await expect(entries.map((entry) => entry.textContent)).toEqual(["Panel", "Applications"]);
-    await expect(entries.map((entry) => entry.getAttribute("aria-current"))).toEqual(["page", null]);
+    await expect(entries.map((entry) => entry.textContent)).toEqual(["Panel", "Buttons", "Applications"]);
+    await expect(entries.map((entry) => entry.getAttribute("aria-current"))).toEqual(["page", null, null]);
   },
 };
 
@@ -34,8 +34,16 @@ export const OnTheApplications: Story = {
   args: { section: "applications" },
   play: async ({ canvas }) => {
     const entries = canvas.getAllByRole("button");
-    await expect(entries.map((entry) => entry.textContent)).toEqual(["Panel", "Applications"]);
-    await expect(entries.map((entry) => entry.getAttribute("aria-current"))).toEqual([null, "page"]);
+    await expect(entries.map((entry) => entry.textContent)).toEqual(["Panel", "Buttons", "Applications"]);
+    await expect(entries.map((entry) => entry.getAttribute("aria-current"))).toEqual([null, null, "page"]);
+  },
+};
+
+export const WithoutApplications: Story = {
+  args: { without: ["applications"] },
+  play: async ({ canvas }) => {
+    const entries = canvas.getAllByRole("button");
+    await expect(entries.map((entry) => entry.textContent)).toEqual(["Panel", "Buttons"]);
   },
 };
 

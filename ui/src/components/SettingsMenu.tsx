@@ -1,16 +1,20 @@
 import { useTexts } from "../texts";
 
 /** The sections of the settings window, as its menu names them. */
-export type SettingsSection = "panel" | "applications";
+export type SettingsSection = "panel" | "buttons" | "applications";
 
-const SECTIONS: SettingsSection[] = ["panel", "applications"];
+const SECTIONS: SettingsSection[] = ["panel", "buttons", "applications"];
 
-/** What the settings window shows under the template: one section at a time. */
-export function SettingsMenu(props: { section: SettingsSection; onPick: (section: SettingsSection) => void }) {
+/** What the settings window shows under the template: one section at a time. `without` leaves some out. */
+export function SettingsMenu(props: {
+  section: SettingsSection;
+  without?: SettingsSection[];
+  onPick: (section: SettingsSection) => void;
+}) {
   const { settings } = useTexts();
   return (
     <nav className="settings-window__menu" aria-label={settings.sections}>
-      {SECTIONS.map((section) => (
+      {SECTIONS.filter((section) => !props.without?.includes(section)).map((section) => (
         <button
           key={section}
           type="button"

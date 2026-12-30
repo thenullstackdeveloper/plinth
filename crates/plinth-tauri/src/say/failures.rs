@@ -2,6 +2,7 @@
 //! the system says of it goes after, as it says it.
 
 use plinth_application::ports::{InputError, LaunchError, StoreError};
+use plinth_application::EditError;
 use plinth_infra::launchers::LaunchersFileError;
 
 use super::UiLanguage;
@@ -27,6 +28,9 @@ pub enum Failure<'a> {
     LaunchersIgnored(&'a LaunchersFileError),
     /// A template cannot be on the panel.
     Template(&'a TemplateRefusal),
+    /// The template `name` was not opened to change it, or what was changed
+    /// of it not saved.
+    Edit { name: &'a str, error: &'a EditError },
     /// A Stream Deck profile cannot be imported.
     Import(&'a ImportError),
     /// Something of an import was not written.
@@ -114,6 +118,65 @@ mod tests {
                  The system cannot find the file specified. (0x80070002)",
             ),
         ]);
+    }
+
+    #[test]
+    fn why_a_change_is_not_saved_is_said_in_each_language() {
+        let edit = |error| Failure::Edit {
+            name: "raid",
+            error,
+        };
+        let map = "map".to_string();
+        let (no_name, no_action) = (EditError::NoName(map.clone()), EditError::NoAction(map));
+        let denied = EditError::System("`raid.yaml`: Access is denied. (os error 5)".into());
+        let table = [
+            (
+                edit(&EditError::Shortcuts),
+                "`raid` uses YAML shortcuts, the signs & and *. \
+                 It can only be edited by hand, in its file.",
+                "`raid` usa atajos de YAML, los signos & y *. \
+                 Solo se puede cambiar a mano, en su fichero.",
+            ),
+            (
+                edit(&EditError::Unreadable),
+                "The way `raid` is written can only be changed by hand, in its file.",
+                "La forma en que está escrita `raid` solo se puede cambiar a mano, en su fichero.",
+            ),
+            (
+                edit(&EditError::Changed),
+                "The file of `raid` changed since you opened it, so nothing was saved.",
+                "El fichero de `raid` ha cambiado desde que lo abriste, \
+                 así que no se ha guardado nada.",
+            ),
+            (
+                edit(&EditError::NotWhatWasAsked),
+                "This change cannot be written without touching something else in the file. \
+                 Nothing was saved: make it by hand.",
+                "Este cambio no se puede escribir sin tocar algo más del fichero. \
+                 No se ha guardado nada: hazlo a mano.",
+            ),
+            (
+                edit(&no_name),
+                "The button needs a name.",
+                "Falta el nombre del botón.",
+            ),
+            (
+                edit(&no_action),
+                "Choose what the button does.",
+                "Falta elegir qué hace el botón.",
+            ),
+            (
+                edit(&denied),
+                "Nothing was saved: `raid.yaml`: Access is denied. (os error 5)",
+                "No se ha guardado nada: `raid.yaml`: Access is denied. (os error 5)",
+            ),
+            (
+                edit(&EditError::NoUnlock),
+                "The panel is locked, and no button would unlock it.",
+                "El panel está bloqueado y ningún botón lo desbloquearía.",
+            ),
+        ];
+        check(&table);
     }
 
     #[test]

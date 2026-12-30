@@ -25,6 +25,7 @@ pub mod background;
 pub mod commands;
 pub mod data_uri;
 pub mod displays;
+pub mod editor;
 pub mod import;
 mod instance;
 #[cfg(test)]
@@ -258,7 +259,8 @@ pub fn run() {
             let data = data.ok_or(NO_CONFIG_DIR)?;
             // The built-in templates are installed next to the executable
             // and renewed with every version; Plinth writes in the user's
-            // own only to import a profile, and only if the user picks it.
+            // own only what they ask for: a profile they import there and a
+            // template they change and save.
             let folders = TemplateFolders {
                 builtin: TemplateDir::new(app.path().resource_dir()?.join("templates")),
                 user: TemplateDir::user_in(&data),
@@ -349,6 +351,7 @@ pub fn run() {
             app.manage(folders);
             app.manage(Mutex::new(displays::PanelPlace::default()));
             app.manage(import::ImportState::default());
+            app.manage(editor::OpenedTemplates::default());
             app.manage(visibility::PanelVisibility::default());
             app.manage(window::SettingsWindowSize::default());
             let main = window::build_panel_window(app)?;
@@ -424,6 +427,9 @@ pub fn run() {
             commands::list_templates,
             commands::set_template,
             commands::template_checks,
+            editor::open_editor,
+            editor::check_edit,
+            editor::save_edit,
             applications::list_applications,
             applications::open_applications,
             applications::choose_application_file,

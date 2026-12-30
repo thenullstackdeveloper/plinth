@@ -8,6 +8,9 @@ import type {
   LanguageCheck,
   Display,
   DisplaySettings,
+  EditProblem,
+  Editor,
+  EditTemplate,
   Effects,
   Gestures,
   ImportDone,
@@ -24,12 +27,14 @@ import type {
   SidebarSide,
   TemplateChoice,
   Reason,
+  Saved,
   TemplateError,
   TemplateImages,
   TemplateList,
   TemplateQuestion,
   ThemeVars,
 } from "../src/adapters/panelApi";
+import editorFixture from "../src/testing/fixtures/editor.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 
 /** A game button in the cell `row`, `col`. */
@@ -262,6 +267,11 @@ export type FakeOptions = {
   asked?: string;
   /** The language of Plinth: each part absent is the one of `DEFAULT_LANGUAGE`, English alone. */
   language?: Partial<LanguageSettings>;
+  /**
+   * What the section of the buttons opens: `DEFAULT_EDITOR` when absent. `own` false makes it one of
+   * Plinth's, and `readOnly` one that can only be looked at.
+   */
+  editor?: FakeEditor;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
@@ -295,7 +305,9 @@ export type HeldCommand =
   | "open_applications"
   | "choose_application_file"
   | "set_application"
-  | "remove_application";
+  | "remove_application"
+  | "open_editor"
+  | "save_edit";
 
 /**
  * A template of a folder, as the list gives it, `(invalid)` included. `refuse` is why it does not
@@ -603,6 +615,26 @@ function templateEntries(templates: FakeTemplate[]): TemplateEntry[] {
   }));
 }
 
+/** The template the section of the buttons opens, and whether it can be changed. */
+export type FakeEditor = {
+  template?: EditTemplate;
+  own?: boolean;
+  readOnly?: boolean;
+  /** What `check_edit` says is wrong with every draft. */
+  problem?: EditProblem;
+  /** Why `save_edit` refuses every draft. */
+  refuse?: Reason;
+};
+
+/** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
+export const DEFAULT_EDITOR = editorFixture as Editor;
+
+/** Why a template with anchors or aliases is only to be looked at, as Rust says it. */
+const SHORTCUTS: Reason = {
+  message: "`editor` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file.",
+  original: null,
+};
+
 /** What the fake recorded, read back with `calls(page)`. */
 export type FakeCall = { cmd: string; args: unknown };
 
@@ -686,6 +718,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * rules then for the program in use, with `panel-changed` fired only if it is another, fire
  * `settings-changed` and answer with the list, as Rust does; a refused one changes and fires
  * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
+ * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
+ * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -712,6 +746,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   templates: Pick<FakeTemplates, "active" | "app" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
   applications: FakeApplications;
   language: LanguageSettings;
+  editor: Editor;
+  editorSays: Pick<FakeEditor, "problem" | "refuse">;
   hold: HeldCommand[];
 };
 
@@ -740,6 +776,13 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     },
     applications: { ...DEFAULT_APPLICATIONS, ...options.applications },
     language: { ...DEFAULT_LANGUAGE, ...options.language },
+    editor: {
+      ...DEFAULT_EDITOR,
+      template: options.editor?.template ?? DEFAULT_EDITOR.template,
+      ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml" }),
+      readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
+    },
+    editorSays: { problem: options.editor?.problem, refuse: options.editor?.refuse },
     hold: options.hold ?? [],
   };
 }
@@ -794,6 +837,8 @@ export function fakeWindow(
   let displays = setup.displays;
   /** The templates in the folders now, the one on the panel and the one that waits. */
   let templates = setup.templates;
+  /** The template the section of the buttons opens, as it is saved. */
+  let editor = setup.editor;
   /** The applications with a template now, and what is open. */
   let applications = setup.applications;
   /** Where the last change of the displays left the panel, when it said so, until another display is chosen. */
@@ -1502,6 +1547,20 @@ export function fakeWindow(
         case "remove_application":
           await whileHeld(cmd);
           return saveApplications((saved) => saved.filter(({ program }) => program !== args.program));
+        case "open_editor":
+          await whileHeld(cmd);
+          return structuredClone(editor);
+        case "check_edit":
+          return setup.editorSays.problem ?? null;
+        case "save_edit": {
+          await whileHeld(cmd);
+          if (setup.editorSays.refuse !== undefined) throw setup.editorSays.refuse;
+          const { draft } = structuredClone(args) as { draft: EditTemplate };
+          editor = { ...editor, template: draft, revision: editor.revision + 1 };
+          emit("panel-changed", null);
+          const { key, label, revision } = editor;
+          return { key: key ?? "", label, revision, notShown: null } satisfies Saved;
+        }
         case "import_summary":
           return setup.importSummary;
         case "import_accept":

@@ -1,8 +1,8 @@
 //! Simplified Chinese.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -91,6 +91,7 @@ impl Catalogue for SimplifiedChinese {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("无法打开对话框：{why}"),
@@ -284,6 +285,26 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::Locked => "面板已锁定：解锁后才能切换模板".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
         Refusal::DidNotLoad(error) => format!("`{name}` 未能加载：{}", template_error(error)),
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => {
+            format!("`{name}` 使用了 YAML 简写（& 和 * 符号），只能在文件中手动修改。")
+        }
+        EditError::Unreadable => format!("`{name}` 的写法只能在文件中手动修改。"),
+        EditError::Changed => format!("`{name}` 的文件在打开后有改动，因此没有保存任何内容。"),
+        EditError::NotWhatWasAsked => {
+            "写入此更改会影响文件中的其他内容。没有保存任何内容，请手动修改。".into()
+        }
+        EditError::NoName(_) => "按钮需要一个名称。".into(),
+        EditError::NoAction(_) => "请选择按钮的功能。".into(),
+        EditError::NoUnlock => "面板已锁定，而且没有按钮可以解锁。".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("没有保存任何内容：{why}"),
     }
 }
 

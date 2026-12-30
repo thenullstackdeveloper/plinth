@@ -904,7 +904,7 @@ export const InSpanish: Story = {
     await expect(canvas.getByText("Ventana en DISPLAY1")).toBeVisible();
     await expect(await canvas.findByRole("combobox", { name: "Plantilla" })).toBeVisible();
     const menu = within(await canvas.findByRole("navigation", { name: "Secciones" }));
-    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Aplicaciones"]);
+    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Botones", "Aplicaciones"]);
 
     // Each setting with its choices, in the order of the window.
     const groups = canvas.getAllByRole("group").filter((group) => group !== map && group.closest("select") === null);

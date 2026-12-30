@@ -91,6 +91,9 @@ export const closeStart = () => windows("close-start");
  */
 export const altTab = async ({ holdMs }) => JSON.parse(await windows("alt-tab", holdMs));
 
+/** Presses the keys of `codes` together, each by its scan code (0xE0 as 0x100), and lets them go: the window in front gets them. */
+export const chord = (...codes) => windows("chord", 0, "-Text", codes.join(","));
+
 /** Whether Windows has the key `code`, a virtual key, down. */
 export const isKeyDown = async (code) => (await windows("key-down", code)) === "True";
 

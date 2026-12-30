@@ -1,8 +1,8 @@
 //! German.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -96,6 +96,7 @@ impl Catalogue for German {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => {
@@ -346,6 +347,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::DidNotLoad(error) => {
             format!("`{name}` wurde nicht geladen: {}", template_error(error))
         }
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` nutzt YAML-Kürzel, die Zeichen & und *. Das lässt sich nur von Hand ändern, in der Datei."),
+        EditError::Unreadable => format!("So wie `{name}` geschrieben ist, lässt sich nur von Hand etwas ändern, in der Datei."),
+        EditError::Changed => format!("Die Datei von `{name}` hat sich geändert, seit du sie geöffnet hast. Es wurde nichts gespeichert."),
+        EditError::NotWhatWasAsked => "Diese Änderung lässt sich nicht schreiben, ohne in der Datei noch etwas anderes zu ändern. Es wurde nichts gespeichert: Mach sie von Hand.".into(),
+        EditError::NoName(_) => "Der Button braucht einen Namen.".into(),
+        EditError::NoAction(_) => "Wähle, was der Button tut.".into(),
+        EditError::NoUnlock => "Das Panel ist gesperrt, und kein Button würde es entsperren.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("Es wurde nichts gespeichert: {why}"),
     }
 }
 

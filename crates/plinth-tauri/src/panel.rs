@@ -31,6 +31,7 @@ use plinth_infra::key_state::NullKeyState;
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::TemplateErrorPayload;
@@ -815,6 +816,37 @@ where
         Ok(())
     }
 
+    /// Puts on screen the template there is, as `package` has it now that the
+    /// user changed it. The panel stays on its page, with the folders that were
+    /// open, locked if it was, and the buttons with two states as they were;
+    /// what was held goes up and the loops stop. If the view it was on, or one
+    /// it would go back to, is gone, it starts over. One that does not load or
+    /// does not fit gives `Err` and changes nothing.
+    pub fn put_edited(&mut self, package: &TemplatePackage) -> Result<(), NotShown> {
+        let source =
+            FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
+        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
+        template
+            .check_fit_keys(self.size, KeySize::Small.px())
+            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
+        let (for_app, held_back, starts_over) = (self.for_app, self.held_back, self.starts_over);
+        let mut back = self.state.at_rest();
+        let locked = self.state.is_locked();
+        let name = self.template_name.clone();
+        self.put_template(template, name.as_deref());
+        // It is the same one: why it is there does not change.
+        (self.for_app, self.held_back, self.starts_over) = (for_app, held_back, starts_over);
+        if locked {
+            back.toggle_lock();
+            self.state.toggle_lock();
+        }
+        let fresh = std::mem::replace(&mut self.state, back);
+        if self.leads_to_a_gone_view() {
+            self.state = fresh;
+        }
+        Ok(())
+    }
+
     /// The template the user last chose, as saved in the prefs. It can
     /// differ from the one on screen (see [`Panel::show_for_display`]).
     pub fn last_template(&self) -> Option<&str> {
@@ -997,6 +1029,15 @@ where
     /// Where the panel goes, as last chosen.
     pub fn display(&self) -> &DisplayPrefs {
         &self.display
+    }
+
+    /// The languages `template` is shown in here: the one of its texts and the
+    /// one of its keys, those it takes for the user.
+    pub fn languages_of(&self, template: &Template) -> EditLanguages {
+        EditLanguages {
+            texts: template.language_for(&self.languages),
+            keys: template.keys_language_for(self.keys.as_ref()),
+        }
     }
 
     /// The size the panel has, which every template is checked against.
@@ -6720,5 +6761,186 @@ sidebar:
             put(&mut panel, "hold.yaml", HOLD_TEMPLATE).unwrap();
             assert_eq!(panel.is_seen(), way != "switch", "{way}");
         }
+    }
+
+    // --- The template on screen, edited ---
+
+    const N: u16 = 49;
+    const X: u16 = 45;
+
+    /// [`LEFT_TEMPLATE`] with X on `mute` instead of N, and another name when it
+    /// is on.
+    fn left_edited() -> TemplatePackage {
+        let yaml = LEFT_TEMPLATE
+            .replace(r#"keys: "n""#, r#"keys: "x""#)
+            .replace(r#"label: "Unmute""#, r#"label: "Sound on""#);
+        assert_ne!(yaml, LEFT_TEMPLATE);
+        single(&yaml)
+    }
+
+    /// The folder `tools` open on its second page, over the page `third`.
+    fn in_tools<S: ConfigStore>(panel: &mut TestPanel<S>) {
+        go_to(panel, 2);
+        press_here(panel, "tools").unwrap();
+        go_to(panel, 1);
+        assert_eq!(view_key(panel), "tools/two");
+    }
+
+    #[test]
+    fn put_edited_keeps_the_page_the_folder_and_the_lock() {
+        let mut panel = left_panel();
+        in_tools(&mut panel);
+        assert_eq!(sent_by(&mut panel, "mute", Gesture::Tap), tap_of(N));
+        press_here(&mut panel, "lock").unwrap();
+        let generation = panel.render().generation;
+        let saves = panel.config().saves();
+
+        panel.put_edited(&left_edited()).unwrap();
+
+        assert_eq!(view_key(&panel), "tools/two");
+        assert!(panel.is_locked());
+        assert_eq!(panel.template_name(), Some("left.yaml"));
+        // It is new for the UI, which asks for its images again.
+        assert_eq!(panel.render().generation, generation + 1);
+        // Nothing was chosen, so there is nothing to save.
+        assert_eq!(panel.last_template(), None);
+        assert_eq!(panel.config().saves(), saves);
+
+        // Its keys are the new ones, and under the folder is the page it was
+        // opened over.
+        press_here(&mut panel, "lock").unwrap();
+        assert!(!panel.is_locked());
+        assert_eq!(sent_by(&mut panel, "mute", Gesture::Tap), tap_of(X));
+        back(&mut panel);
+        assert_eq!(dots(&panel), ("root/third".into(), 2, 3));
+
+        // Unlocked, it stays so.
+        panel.put_edited(&single(LEFT_TEMPLATE)).unwrap();
+        assert_eq!(view_key(&panel), "root/third");
+        assert!(!panel.is_locked());
+    }
+
+    #[test]
+    fn put_edited_lets_held_keys_go_and_stops_loops() {
+        let yaml = HOLD_TEMPLATE.replace(
+            r#"{ id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }"#,
+            r#"{ id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }"#,
+        );
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with(&yaml).named(Some("hold.yaml".into()));
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        press_here(&mut panel, "run").unwrap();
+        press_here(&mut panel, "farm").unwrap();
+        let down = [KeyEvent::down(SHIFT), KeyEvent::down(W)];
+        let up = [KeyEvent::up(W), KeyEvent::up(SHIFT)];
+        assert_eq!(panel.input().recorded(), down);
+        assert_eq!(background.started().len(), 1);
+
+        let edited = yaml.replace(r#"hold: "shift+w""#, r#"hold: "shift+e""#);
+        panel.put_edited(&single(&edited)).unwrap();
+
+        // The keys that go up are the ones that were down, not the new ones.
+        assert_eq!(panel.input().recorded(), [down, up].concat());
+        assert_eq!(background.stopped(), vec![ComponentId::new("farm")]);
+        assert_eq!(background.started().len(), 1);
+        assert!(!panel.watches_held_keys());
+        for id in ["run", "farm"] {
+            assert_eq!(button_of(&panel, id).get("active"), None, "{id}");
+        }
+
+        // The next tap holds the new ones: it was not taken for held.
+        assert_eq!(
+            sent_by(&mut panel, "run", Gesture::Tap),
+            [KeyEvent::down(SHIFT), KeyEvent::down(E)]
+        );
+    }
+
+    #[test]
+    fn put_edited_keeps_the_states() {
+        let mut panel = left_panel();
+        in_tools(&mut panel);
+        press_here(&mut panel, "mute").unwrap();
+        assert_eq!(button_of(&panel, "mute")["label"], "Unmute");
+
+        panel.put_edited(&left_edited()).unwrap();
+        assert_eq!(button_of(&panel, "mute")["label"], "Sound on");
+
+        // Off is kept as well.
+        press_here(&mut panel, "mute").unwrap();
+        assert_eq!(button_of(&panel, "mute")["label"], "Mute");
+        panel.put_edited(&single(LEFT_TEMPLATE)).unwrap();
+        assert_eq!(button_of(&panel, "mute")["label"], "Mute");
+        press_here(&mut panel, "mute").unwrap();
+        assert_eq!(button_of(&panel, "mute")["label"], "Unmute");
+    }
+
+    #[test]
+    fn put_edited_starts_over_if_the_page_is_gone() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        panel
+            .put_edited(&single(&without_page("third", "jump")))
+            .unwrap();
+        assert_eq!(dots(&panel), ("root/first".into(), 0, 2));
+
+        // Another one gone takes nothing from it.
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        panel
+            .put_edited(&single(&without_page("second", "browser")))
+            .unwrap();
+        assert_eq!(dots(&panel), ("root/third".into(), 1, 2));
+
+        // The folder is there, but not the page it would go back to.
+        let mut panel = left_panel();
+        in_tools(&mut panel);
+        panel
+            .put_edited(&single(&without_page("third", "jump")))
+            .unwrap();
+        assert_eq!(dots(&panel), ("root/first".into(), 0, 2));
+    }
+
+    #[test]
+    fn put_edited_works_for_the_template_of_an_application() {
+        let mut panel = panel_with(ONE_BUTTON_TEMPLATE).named(Some("other.yaml".into()));
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        panel.set_for_app(true);
+        in_tools(&mut panel);
+
+        panel.put_edited(&left_edited()).unwrap();
+
+        assert!(panel.is_for_app());
+        assert_eq!(panel.template_name(), Some("left.yaml"));
+        assert_eq!(view_key(&panel), "tools/two");
+        assert_eq!(sent_by(&mut panel, "mute", Gesture::Tap), tap_of(X));
+        // It is not the one the user chose.
+        assert_eq!(panel.last_template(), None);
+        assert_eq!(panel.config().saves(), 0);
+
+        // The application is left and used again: it comes back as it was left.
+        leave(&mut panel);
+        panel
+            .show_for_app(Some("left.yaml"), &left_edited())
+            .unwrap();
+        assert_eq!(view_key(&panel), "tools/two");
+        assert_eq!(button_of(&panel, "mute")["label"], "Sound on");
+    }
+
+    #[test]
+    fn put_edited_refuses_what_does_not_load_or_fit() {
+        let mut panel = panel_with(HOLD_TEMPLATE).named(Some("hold.yaml".into()));
+        press_here(&mut panel, "run").unwrap();
+        let before = json(panel.render());
+        let sent = panel.input().recorded();
+
+        let broken = panel.put_edited(&single("pages: nope"));
+        assert!(matches!(broken, Err(NotShown::DidNotLoad(_))), "{broken:?}");
+        let large = panel.put_edited(&single(&columns_template(20)));
+        assert!(matches!(large, Err(NotShown::DoesNotFit(_))), "{large:?}");
+
+        // What was held still is.
+        assert_eq!(json(panel.render()), before);
+        assert_eq!(panel.input().recorded(), sent);
+        assert!(panel.watches_held_keys());
     }
 }

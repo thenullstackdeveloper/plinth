@@ -560,6 +560,130 @@ export function templateChecks(): Promise<TemplateCheck> {
   return invoke<TemplateCheck>("template_checks");
 }
 
+/** Where a button is: a page of the root (`folder` null) or of a folder, or the sidebar. */
+export type EditPlace = { kind: "page"; folder: string | null; page: string } | { kind: "sidebar" };
+
+/** A step of a macro, its keys as the template writes them (`shift+m`). `other` is one the editor does not know. */
+export type EditStep =
+  | { kind: "keys"; keys: string[]; holdMs: number | null }
+  | { kind: "wait"; ms: number }
+  | { kind: "app"; action: string }
+  | { kind: "other"; action: string };
+
+/** What a gesture does. An `app` action is of the panel (`app.back`); `other` is one the editor does not know. */
+export type EditAction =
+  | { kind: "keys"; keys: string[] }
+  | { kind: "steps"; steps: EditStep[] }
+  | { kind: "hold"; key: string }
+  | { kind: "repeat"; keys: string[]; everyMs: number }
+  | { kind: "loop"; steps: EditStep[]; asKeys: boolean; everyMs: number }
+  | { kind: "app"; action: string }
+  | { kind: "other"; action: string };
+
+/** What a button shows and sends in one of its states: `on`, `off`, `above 80` or `below 10`. */
+export type EditFace = { value: string; label: string | null; tap: EditAction | null };
+
+/** Whether the panel shows a button: not one that opens an application that is not here, nor one that leads nowhere. */
+export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string } | { kind: "leadsNowhere" };
+
+/**
+ * A button of a template, with its texts and its keys in the languages it was opened in:
+ * `labelLanguage` and `keysLanguage` say which, when it has them in several, and
+ * `changesEveryLanguage` whether another kind of action takes the keys of all of them away. `icon`
+ * is a place in `Editor.images`.
+ */
+export type EditButton = {
+  id: string;
+  place: EditPlace;
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+  label: string;
+  labelLanguage: string | null;
+  tap: EditAction | null;
+  longPress: EditAction | null;
+  doubleTap: EditAction | null;
+  faces: EditFace[];
+  shows: boolean;
+  hasLook: boolean;
+  keysLanguage: string | null;
+  changesEveryLanguage: boolean;
+  onPanel: EditOnPanel;
+  icon: number | null;
+};
+
+/** A page, its size now and the least one its template asks for. */
+export type EditPage = {
+  place: EditPlace;
+  name: string | null;
+  rows: number;
+  cols: number;
+  minRows: number;
+  minCols: number;
+};
+
+/** A folder, and the one it is opened from, null for the root. */
+export type EditFolder = { id: string; name: string | null; parent: string | null };
+
+/** A template to edit: what `open_editor` gives, and the draft `check_edit` and `save_edit` take. */
+export type EditTemplate = {
+  pages: EditPage[];
+  folders: EditFolder[];
+  buttons: EditButton[];
+  longPressMs: number;
+  doubleTapMs: number;
+};
+
+/** The image of a button; `mask` says it is drawn in the colour of the text. */
+export type EditorImage = { uri: string; mask: boolean };
+
+/**
+ * The template on the panel, to edit it: its key, null for the one compiled into Plinth; whether it
+ * is one of the user's (`own`); how many rows and columns fit the panel and its window, and buttons
+ * its sidebar; the number of the text it was read from; and why it can only be looked at, if so.
+ */
+export type Editor = {
+  key: string | null;
+  label: string;
+  own: boolean;
+  template: EditTemplate;
+  maxRows: number;
+  maxCols: number;
+  windowRows: number;
+  windowCols: number;
+  maxSidebar: number;
+  revision: number;
+  images: EditorImage[];
+  readOnly: Reason | null;
+};
+
+/** What is wrong with a draft: `reason` names it, and the rest says where, when it is of a button. */
+export type EditProblem = Reason & {
+  reason: string;
+  button: string | null;
+  gesture: "tap" | "longPress" | "doubleTap" | null;
+  step: number | null;
+};
+
+/** What was saved, and why the panel, which shows another template, could not show it. */
+export type Saved = { key: string; label: string; revision: number; notShown: Reason | null };
+
+/** The template on the panel, to edit it. */
+export function openEditor(): Promise<Editor> {
+  return invoke<Editor>("open_editor");
+}
+
+/** What is wrong with `draft`, or null. Nothing is written. */
+export function checkEdit(key: string | null, revision: number, draft: EditTemplate): Promise<EditProblem | null> {
+  return invoke<EditProblem | null>("check_edit", { key, revision, draft });
+}
+
+/** Writes `draft` in the file of the template, and the panel shows it; or rejects with why, and nothing changes. */
+export function saveEdit(key: string | null, revision: number, draft: EditTemplate): Promise<Saved> {
+  return invoke<Saved>("save_edit", { key, revision, draft });
+}
+
 /** The variables of Plinth's `default` theme, which the settings and import windows are drawn with whatever the template. */
 export function defaultTheme(): Promise<ThemeVars> {
   return invoke<ThemeVars>("default_theme");

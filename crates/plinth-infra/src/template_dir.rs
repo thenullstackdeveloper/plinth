@@ -2,9 +2,10 @@
 //! (`%APPDATA%\plinth\templates` on Windows), or the built-in one installed
 //! next to the executable.
 //!
-//! Plinth only reads it, but for a Stream Deck profile the user imports and
-//! chooses to put there, which never goes over a folder that is there: so
-//! whatever the user edits there stays. A template
+//! Plinth writes in it only what the user asks for: a Stream Deck profile they
+//! import and choose to put there, which never goes over a folder that is
+//! there, and a template they change in Plinth settings and save, where only
+//! what they changed is another. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
 
@@ -208,6 +209,36 @@ impl TemplateDir {
         let path = self.file_path_of(name)?;
         let yaml = std::fs::read_to_string(&path).map_err(|e| io_err(&path, e))?;
         Ok(TemplatePackage::single_file(yaml))
+    }
+
+    /// Writes `yaml` as the template `name`, by the name `list` gives it, which
+    /// has to be there. It is written apart and then takes its place, so a
+    /// write that stops half way leaves the one there was.
+    pub fn write(&self, name: &str, yaml: &str) -> Result<(), TemplateError> {
+        // Reading it first refuses what is not a template.
+        self.read(name)?;
+        let file = match name.strip_suffix('/') {
+            Some(folder) => self.root.join(folder).join(FOLDER_TEMPLATE_FILE),
+            None => self.root.join(name),
+        };
+        let meta = std::fs::symlink_metadata(&file).map_err(|e| io_err(&file, e))?;
+        // A link would give its place to a file, and what it leads to would stay.
+        if !meta.is_file() {
+            return Err(not_a_template(name));
+        }
+        // Whoever marked it so does not want it changed, and a file that takes
+        // its place would not ask.
+        if meta.permissions().readonly() {
+            let why = std::io::Error::other("it is read-only");
+            return Err(io_err(&file, why));
+        }
+        let apart = file.with_extension("yaml.new");
+        std::fs::write(&apart, yaml)
+            .and_then(|()| std::fs::rename(&apart, &file))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&apart);
+                io_err(&file, e)
+            })
     }
 
     fn file_path_of(&self, name: &str) -> Result<PathBuf, TemplateError> {
@@ -523,5 +554,136 @@ mod tests {
         // An endless reader stops one byte past the limit.
         let endless = std::io::repeat(0);
         assert!(read_capped(endless, 1024).is_err());
+    }
+
+    /// What there is in `folder`, by name.
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn write_replaces_the_file_whole() {
+        let (root, dir) = two_templates("write");
+        // A longer text and then a shorter one: nothing of the one before stays.
+        for yaml in ["a: 1\r\nmore: \"é\"\r\n", "a\n"] {
+            dir.write("a.yaml", yaml).unwrap();
+            assert_eq!(std::fs::read(root.join("a.yaml")).unwrap(), yaml.as_bytes());
+        }
+        assert_eq!(dir.read("b.yaml").unwrap().yaml, "b: 1\n");
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"]);
+        let _ = std::fs::remove_dir_all(root);
+
+        // In a template folder, its file: the images stay.
+        let (root, folder) = template_folder("write-folder", &[("x.png", &[7u8; 3])]);
+        let dir = TemplateDir::new(root.clone());
+        dir.write("t/", "x: 2\n").unwrap();
+        assert_eq!(dir.read("t/").unwrap().yaml, "x: 2\n");
+        assert_eq!(std::fs::read(folder.join("x.png")).unwrap(), [7u8; 3]);
+        assert_eq!(names_in(&folder), vec![FOLDER_TEMPLATE_FILE, "x.png"]);
+        assert_eq!(names_in(&root), vec!["t"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_failed_write_leaves_the_old_one() {
+        let (root, dir) = two_templates("failed-write");
+        let file = root.join("a.yaml");
+
+        // The folder takes no new file, though the old one could be written over.
+        #[cfg(unix)]
+        let failed = {
+            use std::os::unix::fs::PermissionsExt;
+            let allow = |mode| {
+                std::fs::set_permissions(&root, std::fs::Permissions::from_mode(mode)).unwrap();
+            };
+            allow(0o555);
+            let failed = dir.write("a.yaml", "a: 2\n");
+            allow(0o755);
+            failed
+        };
+        // Another program has the file open for itself alone.
+        #[cfg(windows)]
+        let failed = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&file)
+                .unwrap();
+            dir.write("a.yaml", "a: 2\n")
+        };
+
+        assert!(
+            matches!(failed, Err(TemplateError::Read(ReadProblem::System { .. }))),
+            "{failed:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "a: 1\n");
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"]);
+
+        // What cannot be put in its place is not left beside it either.
+        std::fs::create_dir_all(root.join("c.yaml").join("kept")).unwrap();
+        assert!(dir.write("c.yaml", "c: 1\n").is_err());
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml", "c.yaml"]);
+        assert_eq!(names_in(&root.join("c.yaml")), vec!["kept"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn write_rejects_paths() {
+        let base = temp_root("write-paths");
+        let root = base.join("templates");
+        std::fs::create_dir_all(&root).unwrap();
+        let dir = TemplateDir::new(root.clone());
+        for name in ["../x.yaml", "a/b.yaml", "C:x.yaml", "x.txt", "../t/", ""] {
+            let err = dir.write(name, "x: 1\n").unwrap_err();
+            assert!(
+                err.to_string().contains("is not a template file name"),
+                "`{name}`: {err}"
+            );
+        }
+        assert_eq!(names_in(&base), vec!["templates"]);
+        assert!(names_in(&root).is_empty());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_does_not_take_the_place_of_a_link() {
+        let (root, dir) = two_templates("write-link");
+        std::os::unix::fs::symlink(root.join("a.yaml"), root.join("link.yaml")).unwrap();
+        let before = dir.read("a.yaml").unwrap().yaml;
+
+        assert_eq!(
+            dir.write("link.yaml", "x: 1\n"),
+            Err(not_a_template("link.yaml"))
+        );
+
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, before);
+        let link = std::fs::symlink_metadata(root.join("link.yaml")).unwrap();
+        assert!(link.file_type().is_symlink());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn write_leaves_a_read_only_file() {
+        let (root, dir) = two_templates("write-read-only");
+        let file = root.join("a.yaml");
+        let before = dir.read("a.yaml").unwrap().yaml;
+        let writable = std::fs::metadata(&file).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&file, locked).unwrap();
+
+        let error = dir.write("a.yaml", "x: 1\n").unwrap_err().to_string();
+
+        assert!(error.contains("read-only"), "{error}");
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, before);
+        std::fs::set_permissions(&file, writable).unwrap();
+        let _ = std::fs::remove_dir_all(root);
     }
 }

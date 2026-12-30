@@ -1,8 +1,8 @@
 //! Japanese.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -100,6 +100,7 @@ impl Catalogue for Japanese {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("ダイアログを開けませんでした: {why}"),
@@ -328,6 +329,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::DidNotLoad(error) => {
             format!("`{name}` を読み込めませんでした: {}", template_error(error))
         }
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` は YAML の省略記法（& と *）を使っています。変更するには、ファイルを直接編集してください。"),
+        EditError::Unreadable => format!("`{name}` の書き方では、ファイルを直接編集して変更するしかありません。"),
+        EditError::Changed => format!("`{name}` のファイルは、開いたあとに変更されています。何も保存していません。"),
+        EditError::NotWhatWasAsked => "この変更を書き込むと、ファイルのほかの部分も変わってしまいます。何も保存していません。ファイルを直接編集してください。".into(),
+        EditError::NoName(_) => "ボタンの名前が必要です。".into(),
+        EditError::NoAction(_) => "ボタンの動作を選んでください。".into(),
+        EditError::NoUnlock => "パネルはロック中で、ロックを解除できるボタンがありません。".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("何も保存していません: {why}"),
     }
 }
 

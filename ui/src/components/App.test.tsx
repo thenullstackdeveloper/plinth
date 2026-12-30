@@ -550,8 +550,8 @@ test("renders the settings view on #settings, with the panel only as a picture",
   expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
   await waitFor(() => expect(container.querySelector(".panel-miniature .panel")?.textContent).toContain("Volume up"));
   expect(container.querySelectorAll(".panel")).toHaveLength(1);
-  // None of its keys is a button of the window.
-  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  // None of its keys is a button of the window: only the entries of the menu.
+  expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Buttons"]);
   expect(screen.queryByRole("alert")).toBeNull();
   // It listens only to the language, and to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).

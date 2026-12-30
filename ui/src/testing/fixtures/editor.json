@@ -1,0 +1,330 @@
+{
+  "key": "editor.yaml",
+  "label": "editor",
+  "own": true,
+  "template": {
+    "pages": [
+      {
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "menus"
+        },
+        "name": "Menus",
+        "rows": 2,
+        "cols": 3,
+        "minRows": 0,
+        "minCols": 0
+      },
+      {
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "combat"
+        },
+        "name": "Combat",
+        "rows": 1,
+        "cols": 1,
+        "minRows": 0,
+        "minCols": 0
+      },
+      {
+        "place": {
+          "kind": "page",
+          "folder": "raid",
+          "page": "marks"
+        },
+        "name": "Marks",
+        "rows": 1,
+        "cols": 2,
+        "minRows": 0,
+        "minCols": 0
+      }
+    ],
+    "folders": [
+      {
+        "id": "raid",
+        "name": "Raid",
+        "parent": null
+      }
+    ],
+    "buttons": [
+      {
+        "id": "map",
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "menus"
+        },
+        "row": 0,
+        "col": 0,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Map",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "keys",
+          "keys": [
+            "m"
+          ]
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": true,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": 0
+      },
+      {
+        "id": "build",
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "menus"
+        },
+        "row": 0,
+        "col": 1,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Build",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "keys",
+          "keys": [
+            "b"
+          ]
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": true,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": 1
+      },
+      {
+        "id": "heal",
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "menus"
+        },
+        "row": 1,
+        "col": 0,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Heal",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "keys",
+          "keys": [
+            "shift+7"
+          ]
+        },
+        "longPress": {
+          "kind": "keys",
+          "keys": [
+            "shift+8"
+          ]
+        },
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": true,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": 2
+      },
+      {
+        "id": "open_raid",
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "menus"
+        },
+        "row": 1,
+        "col": 2,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Raid",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "app",
+          "action": "app.open_folder:raid"
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": false,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": null
+      },
+      {
+        "id": "attack",
+        "place": {
+          "kind": "page",
+          "folder": null,
+          "page": "combat"
+        },
+        "row": 0,
+        "col": 0,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Attack",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "keys",
+          "keys": [
+            "q"
+          ]
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": true,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": 3
+      },
+      {
+        "id": "wolf",
+        "place": {
+          "kind": "page",
+          "folder": "raid",
+          "page": "marks"
+        },
+        "row": 0,
+        "col": 0,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Wolf",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "keys",
+          "keys": [
+            "shift+1"
+          ]
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": false,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": null
+      },
+      {
+        "id": "back",
+        "place": {
+          "kind": "page",
+          "folder": "raid",
+          "page": "marks"
+        },
+        "row": 0,
+        "col": 1,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Back",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "app",
+          "action": "app.back"
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": false,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": null
+      },
+      {
+        "id": "lock",
+        "place": {
+          "kind": "sidebar"
+        },
+        "row": 0,
+        "col": 0,
+        "rowSpan": 1,
+        "colSpan": 1,
+        "label": "Lock",
+        "labelLanguage": null,
+        "tap": {
+          "kind": "app",
+          "action": "app.toggle_lock"
+        },
+        "longPress": null,
+        "doubleTap": null,
+        "faces": [],
+        "shows": false,
+        "hasLook": true,
+        "keysLanguage": null,
+        "changesEveryLanguage": false,
+        "onPanel": {
+          "kind": "shown"
+        },
+        "icon": 4
+      }
+    ],
+    "longPressMs": 400,
+    "doubleTapMs": 300
+  },
+  "maxRows": 4,
+  "maxCols": 10,
+  "windowRows": 4,
+  "windowCols": 10,
+  "maxSidebar": 5,
+  "revision": 1,
+  "images": [
+    {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTQuMTA2IDUuNTUzYTIgMiAwIDAgMCAxLjc4OCAwbDMuNjU5LTEuODNBMSAxIDAgMCAxIDIxIDQuNjE5djEyLjc2NGExIDEgMCAwIDEtLjU1My44OTRsLTQuNTUzIDIuMjc3YTIgMiAwIDAgMS0xLjc4OCAwbC00LjIxMi0yLjEwNmEyIDIgMCAwIDAtMS43ODggMGwtMy42NTkgMS44M0ExIDEgMCAwIDEgMyAxOS4zODFWNi42MThhMSAxIDAgMCAxIC41NTMtLjg5NGw0LjU1My0yLjI3N2EyIDIgMCAwIDEgMS43ODggMHoiIC8+CiAgPHBhdGggZD0iTTE1IDUuNzY0djE1IiAvPgogIDxwYXRoIGQ9Ik05IDMuMjM2djE1IiAvPgo8L3N2Zz4K",
+      "mask": true
+    },
+    {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJtMTUgMTItOS4zNzMgOS4zNzNhMSAxIDAgMCAxLTMuMDAxLTNMMTIgOSIgLz4KICA8cGF0aCBkPSJtMTggMTUgNC00IiAvPgogIDxwYXRoIGQ9Im0yMS41IDExLjUtMS45MTQtMS45MTRBMiAyIDAgMCAxIDE5IDguMTcydi0uMzQ0YTIgMiAwIDAgMC0uNTg2LTEuNDE0bC0xLjY1Ny0xLjY1N0E2IDYgMCAwIDAgMTIuNTE2IDNIOWwxLjI0MyAxLjI0M0E2IDYgMCAwIDEgMTIgOC40ODVWMTBsMiAyaDEuMTcyYTIgMiAwIDAgMSAxLjQxNC41ODZMMTguNSAxNC41IiAvPgo8L3N2Zz4K",
+      "mask": true
+    },
+    {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMiA5LjVhNS41IDUuNSAwIDAgMSA5LjU5MS0zLjY3Ni41Ni41NiAwIDAgMCAuODE4IDBBNS40OSA1LjQ5IDAgMCAxIDIyIDkuNWMwIDIuMjktMS41IDQtMyA1LjVsLTUuNDkyIDUuMzEzYTIgMiAwIDAgMS0zIC4wMTlMNSAxNWMtMS41LTEuNS0zLTMuMi0zLTUuNSIgLz4KICA8cGF0aCBkPSJNMy4yMiAxM0g5LjVsLjUtMSAyIDQuNSAyLTcgMS41IDMuNWg1LjI3IiAvPgo8L3N2Zz4K",
+      "mask": true
+    },
+    {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJtMTEgMTktNi02IiAvPgogIDxwYXRoIGQ9Im01IDIxLTItMiIgLz4KICA8cGF0aCBkPSJtOCAxNi00IDQiIC8+CiAgPHBhdGggZD0iTTkuNSAxNy41IDIwLjQxNCA2LjU4NkEyIDIgMCAwMDIxIDUuMTcyVjNoLTIuMTcyYTIgMiAwIDAwLTEuNDE0LjU4Nkw2LjUgMTQuNSIgLz4KPC9zdmc+Cg==",
+      "mask": true
+    },
+    {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iMTgiIGhlaWdodD0iMTEiIHg9IjMiIHk9IjExIiByeD0iMiIgcnk9IjIiIC8+CiAgPHBhdGggZD0iTTcgMTFWN2E1IDUgMCAwIDEgMTAgMHY0IiAvPgo8L3N2Zz4K",
+      "mask": true
+    }
+  ],
+  "readOnly": null
+}

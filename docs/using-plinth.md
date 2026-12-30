@@ -88,7 +88,9 @@ game for a moment. The panel itself never takes the focus.
 ![Plinth settings: at the top the template, on the left the menu with Panel and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
 
 An ordinary window for the mouse, made for your main display: the template at the top and, on the left,
-a menu with **Panel**, where the panel goes and how it looks, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies at once and is kept for next time. If one is refused, the reason is read
+a menu with **Panel**, where the panel goes and how it looks, **[Buttons](#buttons-1)**, what each one
+does, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies
+at once and is kept for next time, except those of the buttons, which wait for **Save**. If one is refused, the reason is read
 at the foot of the window.
 
 ### Template
@@ -206,6 +208,24 @@ Under them, the languages the template is in, and how many texts each one lacks,
 missing`: those are shown in English. How to write them is in [Languages](templates.md#languages).
 
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
+
+### Buttons
+
+What each button of the template on the panel does, to see it and to change it. Nothing here presses a key
+or moves the panel.
+
+- At the left, a tab for each page, those of a folder with their path (`Raid › Marks`), then the page in
+  small and its buttons in a list, with what each one does. A dot marks a button that does something else
+  with a long press or a double tap. The search looks for a name or a key in every page.
+- At the right, the button you choose. **To change its key,** press on the key and then the new one, alone or
+  with `Ctrl`, `Shift`, `Alt` or `Win`. While it waits, `Esc`, `Tab`, `F5` and the shortcuts of the window are
+  keys like any other. A press anywhere else leaves the key there was.
+- **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
+  if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
+
+In the file only what you changed is another: the comments, the order and the rest stay as they are. A
+comment in the same line as something that goes, goes with it. If the change cannot be written so, nothing
+is, and it says so. A template that uses the YAML signs `&` and `*` is shown, and is changed by hand.
 
 ### Applications
 

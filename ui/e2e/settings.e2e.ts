@@ -71,16 +71,16 @@ const picker = (page: Page): Locator => page.getByRole("combobox", { name: "Temp
 const shownTemplate = (page: Page): Promise<string | undefined> =>
   picker(page).evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.text);
 
-/** The menu of the window, with its two sections. */
+/** The menu of the window, with its sections. */
 const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Sections", exact: true });
 
 /** The entry `name` of the menu. */
-const section = (page: Page, name: "Panel" | "Applications"): Locator =>
+const section = (page: Page, name: "Panel" | "Buttons" | "Applications"): Locator =>
   menu(page).getByRole("button", { name, exact: true });
 
 /**
  * Opens Plinth settings on the backend of `options` and waits until it is
- * painted: the templates, the menu unless Plinth has no applications, and every setting there, on the
+ * painted: the templates, the menu, with the applications if Plinth has them, and every setting there, on the
  * default theme, with its fonts.
  */
 async function openSettings(page: Page, options: FakeOptions = {}): Promise<void> {
@@ -92,7 +92,7 @@ async function openSettings(page: Page, options: FakeOptions = {}): Promise<void
   }
   await expect(page.getByRole("region", { name: "Template check" })).toBeVisible();
   // It comes with its own answer, and moves what is beside it.
-  if (options.applications?.supported !== false) await expect(menu(page)).toBeVisible();
+  if (options.applications?.supported !== false) await expect(section(page, "Applications")).toBeVisible();
   await expect(page.locator("main.settings-window")).toHaveCSS("background-color", "rgb(17, 18, 26)");
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -174,9 +174,9 @@ test("the settings view draws the displays and saves a choice", async ({ page })
   await expect(asWindow).toBeChecked();
   await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
   // The panel is only a picture in the settings window: none of its keys is a button there, only
-  // the two entries of the menu.
+  // the entries of the menu.
   await expect(miniature(page)).toBeVisible();
-  await expect(page.getByRole("button")).toHaveText(["Panel", "Applications"]);
+  await expect(page.getByRole("button")).toHaveText(["Panel", "Buttons", "Applications"]);
 
   await choice(page, SECOND).click();
   await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: false });
@@ -236,7 +236,7 @@ test("on a display of 1024 pixels of width the menu gives way, and every setting
   const menu = page.getByRole("navigation", { name: "Sections", exact: true });
   const { width } = (await menu.boundingBox())!;
   expect(width).toBeLessThan(160);
-  for (const name of ["Panel", "Applications"]) {
+  for (const name of ["Panel", "Buttons", "Applications"]) {
     const entry = menu.getByRole("button", { name, exact: true });
     expect(await entry.evaluate((button) => button.scrollWidth - button.clientWidth), name).toBe(0);
   }
@@ -427,7 +427,7 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
   await page.keyboard.press("Tab");
   await expect(picker(page)).toBeFocused();
   // Then the menu, which says whose settings they are.
-  for (const name of ["Panel", "Applications"] as const) {
+  for (const name of ["Panel", "Buttons", "Applications"] as const) {
     await page.keyboard.press("Tab");
     await expect(section(page, name)).toBeFocused();
   }
@@ -656,7 +656,7 @@ async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}):
   await page.goto(`/?lang=${tag}#settings`);
   await expect(language(page)).toBeVisible();
   await expect(page.locator(".settings-window__template select")).toBeVisible();
-  await expect(menuEntries(page)).toHaveCount(2);
+  await expect(menuEntries(page)).toHaveCount(3);
   await expect(page.locator(".display-map")).toBeVisible();
   await expect(contrastCheck(page)).toBeVisible();
   await expect(miniature(page)).toBeVisible();
@@ -667,7 +667,7 @@ async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}):
   });
 }
 
-/** The entries of the menu, whatever the language: the panel and the applications. */
+/** The entries of the menu, whatever the language: the panel, the buttons and the applications. */
 const menuEntries = (page: Page): Locator => page.locator(".settings-window__menu button");
 
 test("a window that opens in Spanish is never painted in English first", async ({ page }) => {
@@ -2141,7 +2141,7 @@ async function expectEveryControlReached(page: Page, count: number): Promise<voi
 
 test("the window opens on the panel, and the menu goes to the applications and back", async ({ page }) => {
   await openSettings(page);
-  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Applications"]);
+  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Buttons", "Applications"]);
   const where = page.getByRole("group", { name: "Where the panel goes" });
   const expectSection = async (current: "Panel" | "Applications", other: "Panel" | "Applications") => {
     await expect(section(page, current)).toHaveAttribute("aria-current", "page");
@@ -2167,31 +2167,27 @@ test("the window opens on the panel, and the menu goes to the applications and b
   await expectSection("Panel", "Applications");
 });
 
-test("there is no menu until Plinth says it follows the applications", async ({ page }) => {
+test("the menu has no applications until Plinth says it follows them", async ({ page }) => {
   await installFakeBackend(page, { hold: ["list_applications"] });
   await page.goto("/#settings");
   await expect(miniature(page)).toBeVisible();
   await expect.poll(() => heldAnswers(page, "list_applications")).toBeGreaterThan(0);
-  await expect(menu(page)).toHaveCount(0);
+  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Buttons"]);
 
   const count = await heldAnswers(page, "list_applications");
   for (let index = 0; index < count; index += 1) await letAnswerGo(page, "list_applications", index);
-  await expect(menu(page)).toBeVisible();
+  await expect(section(page, "Applications")).toBeVisible();
   await expect(section(page, "Panel")).toHaveAttribute("aria-current", "page");
 });
 
-test("where the applications are not followed there is no menu, and the settings have the window", async ({ page }) => {
+test("where the applications are not followed the menu has the other sections", async ({ page }) => {
   await openListening(page, { applications: { supported: false } });
   await expect.poll(() => timesAsked(page, "list_applications")).toBeGreaterThan(0);
   // Read again, it says the same.
   await emitSettingsChanged(page, {});
   await comeBack(page);
   await page.waitForTimeout(200);
-  await expect(menu(page)).toHaveCount(0);
-  await expect(page.getByRole("button")).toHaveCount(0);
-  expect((await boxOf(page, ".settings-window__map")).x).toBe(0);
-  const options = await boxOf(page, ".settings-window__options");
-  expect(options.x + options.width).toBe(1040);
+  await expect(page.getByRole("button")).toHaveText(["Panel", "Buttons"]);
 });
 
 test("with no application a line says what they are for", async ({ page }) => {
@@ -2573,7 +2569,7 @@ test("removing one leaves the focus on the one that takes its place", async ({ p
 
 test("an application is added, changed and removed with the keyboard", async ({ page }) => {
   await openSettings(page, { templates: { user: [RAID, WORK] }, applications: { open: [ENSHROUDED] } });
-  const stops = [picker(page), section(page, "Panel"), section(page, "Applications")];
+  const stops = [picker(page), section(page, "Panel"), section(page, "Buttons"), section(page, "Applications")];
   for (const stop of stops) {
     await page.keyboard.press("Tab");
     await expect(stop).toBeFocused();
@@ -2804,7 +2800,7 @@ test("twelve applications scroll, and neither the menu nor the templates move", 
 test("in a small window everything of the applications is reached", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 400 });
   await openApplicationsView(page, { applications: { saved: THREE, open: [{ ...PAINT, program: "paint2.exe" }] } });
-  for (const name of ["Panel", "Applications"] as const) await expect(section(page, name)).toBeInViewport({ ratio: 1 });
+  for (const name of ["Panel", "Buttons", "Applications"] as const) await expect(section(page, name)).toBeInViewport({ ratio: 1 });
   // The three templates and their buttons, and the one that adds.
   await expectEveryControlReached(page, 7);
   await addButton(page).click();
@@ -2843,7 +2839,7 @@ test("an application with a name of 80 letters stays inside the window", async (
 
 /** Goes to the applications by the menu, whatever the language. */
 async function goToApplications(page: Page): Promise<void> {
-  await menuEntries(page).nth(1).click();
+  await menuEntries(page).nth(2).click();
   await expect(page.locator(".settings-window__applications button").first()).toBeVisible();
 }
 

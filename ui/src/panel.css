@@ -1457,6 +1457,361 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* The buttons: the page in small and its list at one side, the button chosen
+   at the other, and at the foot what there is to save. Only the tabs, the list
+   and the card scroll. */
+.editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.editor__columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor__side {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 352px;
+  padding: 12px 12px 12px 16px;
+  background-color: var(--plinth-color-surface-raised);
+}
+
+.editor__main {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px var(--settings-side);
+  overflow: auto;
+}
+
+/* All the pages in a row, which scrolls when they do not fit. */
+.editor__tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.editor__tab {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.editor__tab[aria-selected="true"] {
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+}
+
+.editor-panel {
+  --editor-gap: 4px;
+
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  gap: var(--editor-gap);
+  height: 104px;
+  padding: var(--editor-gap);
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 8px;
+  background-color: var(--plinth-color-panel-background);
+}
+
+.editor-panel[data-dense] {
+  --editor-gap: 2px;
+}
+
+.editor-panel__page,
+.editor-panel__sidebar {
+  display: grid;
+  gap: var(--editor-gap);
+}
+
+.editor-panel__page {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-panel__sidebar {
+  flex: none;
+  width: 28px;
+}
+
+.editor-panel__button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  line-height: 12px;
+  cursor: pointer;
+}
+
+.editor-panel__button[aria-pressed="true"] {
+  border-color: var(--plinth-color-surface-accent);
+  box-shadow: 0 0 0 1px var(--plinth-color-surface-accent);
+}
+
+.editor-panel__button[data-more]::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--plinth-color-surface-accent);
+  content: "";
+}
+
+.editor-panel__button[data-absent],
+.editor-list__button[data-absent] {
+  opacity: 0.6;
+}
+
+.editor-panel__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-icon {
+  display: block;
+  flex: none;
+  width: 16px;
+  max-width: 80%;
+  height: 16px;
+  max-height: 80%;
+  object-fit: contain;
+}
+
+.editor-icon--mask {
+  background-color: currentcolor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.editor__search {
+  box-sizing: border-box;
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+}
+
+.editor__search::placeholder {
+  color: var(--plinth-color-button-secondary-text-rest);
+  opacity: 1;
+}
+
+.editor-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+}
+
+.editor-list:empty {
+  flex: none;
+}
+
+.editor-list__button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editor-list__button[aria-pressed="true"] {
+  background-color: var(--plinth-color-button-background-pressed);
+}
+
+.editor-list__icon {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 18px;
+}
+
+.editor-list__name {
+  flex: none;
+  width: 86px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-list__does {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--settings-hint);
+  line-height: 16px;
+}
+
+.editor-list__does > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.editor-card__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--settings-title);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.editor-card__does,
+.editor__hint,
+.editor__note,
+.editor__empty {
+  margin: 0;
+}
+
+.editor__hint {
+  color: var(--plinth-color-button-secondary-text-rest);
+}
+
+.editor__empty {
+  padding: 16px var(--settings-side);
+}
+
+.key-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.key-field__key {
+  box-sizing: border-box;
+  min-width: 190px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.key-field__key[data-waiting] {
+  border-color: var(--plinth-color-surface-accent);
+  font-weight: 600;
+}
+
+.key-field__key:disabled {
+  cursor: default;
+}
+
+.key-field__key kbd {
+  padding: 2px 8px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  background-color: var(--plinth-color-panel-background);
+  font: inherit;
+  font-weight: 600;
+}
+
+.editor__foot {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px var(--settings-side);
+  border-top: 1px solid var(--settings-line);
+  background-color: var(--plinth-color-surface-raised);
+}
+
+.editor__status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.editor__save:enabled {
+  border-color: var(--plinth-color-surface-accent);
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+  font-weight: 600;
+}
+
+.editor__tab:focus-visible,
+.editor__search:focus-visible,
+.editor-panel__button:focus-visible,
+.editor-list__button:focus-visible,
+.key-field__key:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: -1px;
+}
+
 /* The displays, placed by `layOut` as the system arranges them. */
 .display-map {
   min-width: 0;

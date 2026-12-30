@@ -4,6 +4,7 @@ import { plural } from "../plural";
 export const settings: Texts["settings"] = {
   sections: "Bereiche",
   panel: "Panel",
+  buttons: "Buttons",
   applications: "Apps",
   template: {
     title: "Vorlage",

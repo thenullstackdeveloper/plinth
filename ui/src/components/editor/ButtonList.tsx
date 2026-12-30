@@ -1,0 +1,76 @@
+import { useState } from "react";
+
+import { actionSummary } from "../../actionSummary";
+import type { EditButton, EditorImage, EditTemplate } from "../../adapters/panelApi";
+import { inOrder, placeKey } from "../../store/editorStore";
+import { useTexts } from "../../texts";
+import { ButtonIcon } from "./ButtonIcon";
+import { calledAs } from "./EditorPanel";
+
+export interface ButtonListProps {
+  template: EditTemplate;
+  images: EditorImage[];
+  /** The page whose buttons are listed, by its `placeKey`, while nothing is looked for. */
+  page: string;
+  chosen: string | null;
+  onChoose: (id: string) => void;
+}
+
+/**
+ * The buttons of the page shown and of the sidebar, each with what it does, and a search that looks for a
+ * name or a key in every page.
+ */
+export function ButtonList({ template, images, page, chosen, onChoose }: ButtonListProps) {
+  const { editor: say } = useTexts();
+  const [looked, setLooked] = useState("");
+  const wanted = looked.trim().toLowerCase();
+
+  /** What it does, a line for each gesture it has. */
+  const does = ({ tap, longPress, doubleTap }: EditButton): string[] => [
+    actionSummary(tap, template, say),
+    ...(longPress === null ? [] : [say.longPress(actionSummary(longPress, template, say))]),
+    ...(doubleTap === null ? [] : [say.doubleTap(actionSummary(doubleTap, template, say))]),
+  ];
+  const isListed = (button: EditButton) => {
+    const place = placeKey(button.place);
+    if (wanted === "") return place === page || place === "sidebar";
+    return [calledAs(button), ...does(button)].some((text) => text.toLowerCase().includes(wanted));
+  };
+  const listed = inOrder(template).filter(isListed);
+  return (
+    <>
+      <input
+        type="search"
+        className="editor__search"
+        aria-label={say.search}
+        placeholder={say.search}
+        value={looked}
+        onChange={(event) => setLooked(event.target.value)}
+      />
+      <ul className="editor-list" aria-label={say.list}>
+        {listed.map((button) => (
+          <li key={button.id}>
+            <button
+              type="button"
+              className="editor-list__button"
+              aria-pressed={button.id === chosen}
+              data-absent={button.onPanel.kind !== "shown" || undefined}
+              onClick={() => onChoose(button.id)}
+            >
+              <span className="editor-list__icon">
+                <ButtonIcon image={button.icon === null ? undefined : images[button.icon]} />
+              </span>
+              <span className="editor-list__name">{calledAs(button)}</span>{" "}
+              <span className="editor-list__does">
+                {does(button).map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {listed.length === 0 && <p className="editor__hint">{say.noneFound}</p>}
+    </>
+  );
+}

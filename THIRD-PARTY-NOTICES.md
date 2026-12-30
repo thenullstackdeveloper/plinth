@@ -14,6 +14,7 @@ its source code is; the licence texts follow.
 | alloc-stdlib | 0.3.0 | BSD-3-Clause | https://crates.io/crates/alloc-stdlib/0.3.0 |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 | https://crates.io/crates/allocator-api2/0.2.21 |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | https://crates.io/crates/anyhow/1.0.104 |
+| arraydeque | 0.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/arraydeque/0.5.1 |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT | https://crates.io/crates/autocfg/1.5.1 |
 | base64 | 0.23.1 | MIT OR Apache-2.0 | https://crates.io/crates/base64/0.23.1 |
 | bit-set | 0.8.0 | Apache-2.0 OR MIT | https://crates.io/crates/bit-set/0.8.0 |
@@ -170,6 +171,7 @@ its source code is; the licence texts follow.
 | rustversion | 1.0.22 | MIT OR Apache-2.0 | https://crates.io/crates/rustversion/1.0.22 |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | https://crates.io/crates/ryu/1.0.23 |
 | same-file | 1.0.6 | Unlicense OR MIT | https://crates.io/crates/same-file/1.0.6 |
+| saphyr-parser | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/saphyr-parser/0.5.0 |
 | schemars | 0.8.22 | MIT | https://crates.io/crates/schemars/0.8.22 |
 | schemars_derive | 0.8.22 | MIT | https://crates.io/crates/schemars_derive/0.8.22 |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | https://crates.io/crates/scopeguard/1.2.0 |
@@ -213,8 +215,8 @@ its source code is; the licence texts follow.
 | tauri-utils | 2.10.4 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-utils/2.10.4 |
 | tauri-winres | 0.3.7 | MIT | https://crates.io/crates/tauri-winres/0.3.7 |
 | tendril | 0.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/tendril/0.5.1 |
-| thiserror | 2.0.18 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror/2.0.18 |
-| thiserror-impl | 2.0.18 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror-impl/2.0.18 |
+| thiserror | 2.0.20 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror/2.0.20 |
+| thiserror-impl | 2.0.20 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror-impl/2.0.20 |
 | time | 0.3.55 | MIT OR Apache-2.0 | https://crates.io/crates/time/0.3.55 |
 | time-core | 0.1.9 | MIT OR Apache-2.0 | https://crates.io/crates/time-core/0.1.9 |
 | time-macros | 0.2.32 | MIT OR Apache-2.0 | https://crates.io/crates/time-macros/0.2.32 |
@@ -1005,7 +1007,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Licence text 6
 
-Used by: allocator-api2 0.2.21, anyhow 1.0.104, cargo_toml 1.0.1, constant_time_eq 0.6.2, dirs 6.0.0, dirs 7.0.0, dirs-sys 0.5.0, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, erased-serde 0.4.11, fdeflate 0.3.7, ident_case 1.0.1, image 0.25.10, image-webp 0.2.5, itoa 1.0.18, libc 0.2.186, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-cmp 0.1.0, num-conv 0.2.2, pin-project-lite 0.2.18, proc-macro2 1.0.106, quote 1.0.45, raw-window-handle 0.6.2, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.3, rustversion 1.0.22, ryu 1.0.23, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, shlex 2.0.1, syn 2.0.117, syn 3.0.10, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, thiserror 2.0.18, thiserror-impl 2.0.18, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.24
+Used by: allocator-api2 0.2.21, anyhow 1.0.104, arraydeque 0.5.1, cargo_toml 1.0.1, constant_time_eq 0.6.2, dirs 6.0.0, dirs 7.0.0, dirs-sys 0.5.0, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, erased-serde 0.4.11, fdeflate 0.3.7, ident_case 1.0.1, image 0.25.10, image-webp 0.2.5, itoa 1.0.18, libc 0.2.186, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-cmp 0.1.0, num-conv 0.2.2, pin-project-lite 0.2.18, proc-macro2 1.0.106, quote 1.0.45, raw-window-handle 0.6.2, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.3, rustversion 1.0.22, ryu 1.0.23, saphyr-parser 0.5.0, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, shlex 2.0.1, syn 2.0.117, syn 3.0.10, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, thiserror 2.0.20, thiserror-impl 2.0.20, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.24
 
 ````text
 Apache License

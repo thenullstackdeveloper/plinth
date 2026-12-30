@@ -1,0 +1,333 @@
+{
+  "buttons": [
+    {
+      "changesEveryLanguage": true,
+      "col": 0,
+      "colSpan": 1,
+      "doubleTap": {
+        "asKeys": false,
+        "everyMs": 2000,
+        "kind": "loop",
+        "steps": [
+          {
+            "holdMs": 800,
+            "keys": [
+              "shift+m"
+            ],
+            "kind": "keys"
+          },
+          {
+            "kind": "wait",
+            "ms": 200
+          },
+          {
+            "holdMs": null,
+            "keys": [
+              "c",
+              "b"
+            ],
+            "kind": "keys"
+          },
+          {
+            "action": "app.back",
+            "kind": "app"
+          },
+          {
+            "action": "demo.open_map",
+            "kind": "other"
+          }
+        ]
+      },
+      "faces": [],
+      "hasLook": true,
+      "icon": 3,
+      "id": "all",
+      "keysLanguage": "es",
+      "label": "all",
+      "labelLanguage": "es",
+      "longPress": {
+        "kind": "steps",
+        "steps": [
+          {
+            "holdMs": 800,
+            "keys": [
+              "shift+m"
+            ],
+            "kind": "keys"
+          },
+          {
+            "kind": "wait",
+            "ms": 200
+          },
+          {
+            "holdMs": null,
+            "keys": [
+              "c",
+              "b"
+            ],
+            "kind": "keys"
+          },
+          {
+            "action": "app.back",
+            "kind": "app"
+          },
+          {
+            "action": "demo.open_map",
+            "kind": "other"
+          }
+        ]
+      },
+      "onPanel": {
+        "kind": "shown"
+      },
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "row": 0,
+      "rowSpan": 2,
+      "shows": false,
+      "tap": {
+        "keys": [
+          "m"
+        ],
+        "kind": "keys"
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 1,
+      "colSpan": 1,
+      "doubleTap": null,
+      "faces": [
+        {
+          "label": "On",
+          "tap": {
+            "keys": [
+              "l"
+            ],
+            "kind": "keys"
+          },
+          "value": "on"
+        },
+        {
+          "label": null,
+          "tap": null,
+          "value": "above 80"
+        }
+      ],
+      "hasLook": false,
+      "icon": null,
+      "id": "light",
+      "keysLanguage": null,
+      "label": "light",
+      "labelLanguage": null,
+      "longPress": null,
+      "onPanel": {
+        "kind": "noLauncher",
+        "name": "discord"
+      },
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": true,
+      "tap": {
+        "action": "demo.open_bags",
+        "kind": "other"
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 2,
+      "colSpan": 1,
+      "doubleTap": null,
+      "faces": [],
+      "hasLook": false,
+      "icon": null,
+      "id": "run",
+      "keysLanguage": null,
+      "label": "run",
+      "labelLanguage": null,
+      "longPress": null,
+      "onPanel": {
+        "kind": "shown"
+      },
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": false,
+      "tap": {
+        "key": "w",
+        "kind": "hold"
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 3,
+      "colSpan": 1,
+      "doubleTap": null,
+      "faces": [],
+      "hasLook": false,
+      "icon": null,
+      "id": "zoom",
+      "keysLanguage": null,
+      "label": "zoom",
+      "labelLanguage": null,
+      "longPress": null,
+      "onPanel": {
+        "kind": "shown"
+      },
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": false,
+      "tap": {
+        "everyMs": 120,
+        "keys": [
+          "shift+z"
+        ],
+        "kind": "repeat"
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 4,
+      "colSpan": 1,
+      "doubleTap": null,
+      "faces": [],
+      "hasLook": false,
+      "icon": null,
+      "id": "farm",
+      "keysLanguage": null,
+      "label": "farm",
+      "labelLanguage": null,
+      "longPress": null,
+      "onPanel": {
+        "kind": "shown"
+      },
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": false,
+      "tap": {
+        "asKeys": true,
+        "everyMs": 1500,
+        "kind": "loop",
+        "steps": [
+          {
+            "holdMs": null,
+            "keys": [
+              "f"
+            ],
+            "kind": "keys"
+          }
+        ]
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 0,
+      "colSpan": 1,
+      "doubleTap": null,
+      "faces": [],
+      "hasLook": false,
+      "icon": null,
+      "id": "away",
+      "keysLanguage": null,
+      "label": "away",
+      "labelLanguage": null,
+      "longPress": null,
+      "onPanel": {
+        "kind": "leadsNowhere"
+      },
+      "place": {
+        "folder": "raid",
+        "kind": "page",
+        "page": "marks"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": false,
+      "tap": {
+        "action": "app.home",
+        "kind": "app"
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 0,
+      "colSpan": 1,
+      "doubleTap": null,
+      "faces": [],
+      "hasLook": false,
+      "icon": null,
+      "id": "lock",
+      "keysLanguage": null,
+      "label": "lock",
+      "labelLanguage": null,
+      "longPress": null,
+      "onPanel": {
+        "kind": "shown"
+      },
+      "place": {
+        "kind": "sidebar"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": false,
+      "tap": null
+    }
+  ],
+  "doubleTapMs": 300,
+  "folders": [
+    {
+      "id": "raid",
+      "name": "Raid",
+      "parent": "outer"
+    }
+  ],
+  "longPressMs": 400,
+  "pages": [
+    {
+      "cols": 6,
+      "minCols": 6,
+      "minRows": 1,
+      "name": "Main",
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "rows": 2
+    },
+    {
+      "cols": 1,
+      "minCols": 0,
+      "minRows": 0,
+      "name": null,
+      "place": {
+        "folder": "raid",
+        "kind": "page",
+        "page": "marks"
+      },
+      "rows": 1
+    }
+  ]
+}

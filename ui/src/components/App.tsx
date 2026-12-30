@@ -20,6 +20,7 @@ import { languageOf, TextsProvider } from "../texts";
 import { isUiLanguage, type UiLanguage } from "../texts/languages";
 import { themeStyle } from "../theme";
 import { ApplicationsView } from "./ApplicationsView";
+import { ButtonsView } from "./editor/ButtonsView";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
@@ -103,8 +104,8 @@ function useDefaultTheme(): ThemeVars {
 
 /**
  * The settings window, on the default theme: at its head the template, which
- * the panel shows; on the left the menu of its sections, where the system says
- * which application is in front; the section chosen; and at its foot,
+ * the panel shows; on the left the menu of its sections, the applications only
+ * where the system says which one is in front; the section chosen; and at its foot,
  * always in view, why the last change was refused, until another choice is
  * picked.
  */
@@ -115,7 +116,7 @@ export function SettingsApp() {
   const [hasApplications, setHasApplications] = useState(false);
   const main = useRef<HTMLElement>(null);
   useWindowFitsContent(main);
-  // Without an answer there is only one section, and no menu.
+  // Without an answer there are none to list.
   useEffect(() => {
     listApplications().then(({ supported }) => setHasApplications(supported), () => {});
   }, []);
@@ -127,9 +128,11 @@ export function SettingsApp() {
     <main className="settings-window" ref={main} style={themeStyle(theme)}>
       <TemplatePicker onError={setError} />
       <div className="settings-window__sections">
-        {hasApplications && <SettingsMenu section={section} onPick={pick} />}
+        <SettingsMenu section={section} without={hasApplications ? [] : ["applications"]} onPick={pick} />
         <div className="settings-window__section">
-          {section === "panel" ? <SettingsView onError={setError} /> : <ApplicationsView onError={setError} />}
+          {section === "panel" && <SettingsView onError={setError} />}
+          {section === "buttons" && <ButtonsView />}
+          {section === "applications" && <ApplicationsView onError={setError} />}
         </div>
       </div>
       {error !== null && (

@@ -34,7 +34,7 @@ mod zh_hans;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
-use plinth_application::{TemplateError, ThemeProblem};
+use plinth_application::{EditError, TemplateError, ThemeProblem};
 use plinth_domain::{choose, LanguageTag, TemplateInvalid};
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
 use tauri::{Manager, Runtime};
@@ -184,7 +184,11 @@ impl UiLanguage {
         if let Failure::Template(TemplateRefusal {
             why: Refusal::DidNotLoad(error),
             ..
-        }) = failure
+        })
+        | Failure::Edit {
+            error: EditError::Template(error),
+            ..
+        } = failure
         {
             reason.original = self.original(error);
         }

@@ -1,8 +1,8 @@
 //! Brazilian Portuguese.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -94,6 +94,7 @@ impl Catalogue for BrazilianPortuguese {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => {
@@ -333,6 +334,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::Locked => "O painel está bloqueado: desbloqueie para mudar de modelo".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
         Refusal::DidNotLoad(error) => format!("`{name}` não carregou: {}", template_error(error)),
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` usa atalhos de YAML, os sinais & e *. Só dá para mudar à mão, no arquivo."),
+        EditError::Unreadable => format!("Do jeito que `{name}` está escrito, só dá para mudar à mão, no arquivo."),
+        EditError::Changed => format!("O arquivo de `{name}` mudou desde que você o abriu, então nada foi salvo."),
+        EditError::NotWhatWasAsked => "Não dá para escrever esta mudança sem mexer em mais alguma coisa do arquivo. Nada foi salvo: faça à mão.".into(),
+        EditError::NoName(_) => "Falta o nome do botão.".into(),
+        EditError::NoAction(_) => "Falta escolher o que o botão faz.".into(),
+        EditError::NoUnlock => "O painel está bloqueado e nenhum botão o desbloquearia.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("Nada foi salvo: {why}"),
     }
 }
 

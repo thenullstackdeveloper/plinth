@@ -1,0 +1,334 @@
+//! A template as the settings window edits it: its buttons, what each gesture
+//! of them does and where they are, as the template writes them. It is made from
+//! a file and never becomes one: what goes to the file is the list of
+//! [`changes`] between the template that was opened and the draft of the user,
+//! so what nobody touched stays as it is written.
+
+use std::collections::BTreeMap;
+
+use plinth_domain::{LanguageTag, TemplateInvalid};
+
+use crate::template_error::TemplateError;
+
+/// Where a button is: a page of the root, a page of a folder, or the sidebar.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Place {
+    Page {
+        folder: Option<String>,
+        page: String,
+    },
+    Sidebar,
+}
+
+/// The cells a button covers, from its first one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cell {
+    pub row: u16,
+    pub col: u16,
+    pub row_span: u16,
+    pub col_span: u16,
+}
+
+/// A gesture of a button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EditGesture {
+    Tap,
+    LongPress,
+    DoubleTap,
+}
+
+impl EditGesture {
+    pub const ALL: [Self; 3] = [Self::Tap, Self::LongPress, Self::DoubleTap];
+}
+
+/// A step of a macro. Keys are as the template writes them, `shift+m`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditStep {
+    Keys {
+        keys: Vec<String>,
+        hold_ms: Option<u32>,
+    },
+    Wait(u32),
+    /// An action of the panel, `app.back`.
+    App(String),
+    /// One the window does not know how to edit, with what the template says.
+    Other(String),
+}
+
+/// What a gesture does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditAction {
+    Keys(Vec<String>),
+    Steps(Vec<EditStep>),
+    Hold(String),
+    Repeat {
+        keys: Vec<String>,
+        every_ms: u32,
+    },
+    Loop {
+        steps: Vec<EditStep>,
+        /// Whether the template writes its one step as `keys`.
+        as_keys: bool,
+        every_ms: u32,
+    },
+    /// An action of the panel, `app.toggle_lock`.
+    App(String),
+    /// One the window does not know how to edit, with what the template says.
+    Other(String),
+}
+
+/// One of the faces of a button that shows something, to read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditFace {
+    /// When it shows: `on`, `off`, `above 80` or `below 10`.
+    pub value: String,
+    pub label: Option<String>,
+    pub tap: Option<EditAction>,
+}
+
+/// Whether the panel shows a button of its template.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum OnPanel {
+    #[default]
+    Shown,
+    /// It opens an application this computer does not have, by its launcher.
+    NoLauncher(String),
+    /// It goes to a page or a folder the panel does not show either.
+    LeadsNowhere,
+}
+
+/// A button, with its texts and its keys in the languages it was opened in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditButton {
+    pub id: String,
+    pub place: Place,
+    pub cell: Cell,
+    pub label: String,
+    /// The language `label` is written in, when the button has it in several:
+    /// the one that changes. `None` for a button that says the same in all.
+    pub label_language: Option<LanguageTag>,
+    pub tap: Option<EditAction>,
+    pub long_press: Option<EditAction>,
+    pub double_tap: Option<EditAction>,
+    /// What it shows and sends in each of its states.
+    pub faces: Vec<EditFace>,
+    /// Whether it shows something Plinth reads, or has two states.
+    pub shows: bool,
+    /// Whether it has colours, an icon, an image or a second text of its own.
+    pub has_look: bool,
+    /// The language its keys are those of, when they change with the one of
+    /// Windows.
+    pub keys_language: Option<LanguageTag>,
+    /// Whether another kind of action takes the keys of every language away.
+    pub changes_every_language: bool,
+    pub on_panel: OnPanel,
+    /// Its icon, among the images that go with the template.
+    pub icon: Option<usize>,
+}
+
+impl EditButton {
+    /// What `gesture` does.
+    pub fn action(&self, gesture: EditGesture) -> Option<&EditAction> {
+        match gesture {
+            EditGesture::Tap => self.tap.as_ref(),
+            EditGesture::LongPress => self.long_press.as_ref(),
+            EditGesture::DoubleTap => self.double_tap.as_ref(),
+        }
+    }
+}
+
+/// A page: its size now, and the least one the template asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditPage {
+    pub place: Place,
+    pub name: Option<String>,
+    pub rows: u16,
+    pub cols: u16,
+    pub min_rows: u16,
+    pub min_cols: u16,
+}
+
+/// A folder, and the one it is opened from, if it is not the root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditFolder {
+    pub id: String,
+    pub name: Option<String>,
+    pub parent: Option<String>,
+}
+
+/// A template, to edit it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditTemplate {
+    pub pages: Vec<EditPage>,
+    pub folders: Vec<EditFolder>,
+    pub buttons: Vec<EditButton>,
+    pub long_press_ms: u32,
+    pub double_tap_ms: u32,
+}
+
+/// One thing to change in the file of a template.
+// There are a handful at a time: a new button takes no room worth a box.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// What a gesture does; `None` takes the gesture away.
+    Action {
+        id: String,
+        gesture: EditGesture,
+        action: Option<EditAction>,
+    },
+    /// The name of a button, in `language` if it has it in several.
+    Label {
+        id: String,
+        text: String,
+        language: Option<LanguageTag>,
+    },
+    Cell {
+        id: String,
+        place: Place,
+        cell: Cell,
+    },
+    Add(EditButton),
+    Remove {
+        id: String,
+    },
+    /// The size of a page.
+    Grid {
+        place: Place,
+        rows: u16,
+        cols: u16,
+    },
+}
+
+/// What makes `to` of `from`: first what goes, then what changes, what moves,
+/// what is new and the size of the pages. A button is the same one while it
+/// keeps its id.
+pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
+    let before = by_id(from);
+    let after = by_id(to);
+    let kept = || {
+        to.buttons
+            .iter()
+            .filter_map(|button| Some((*before.get(button.id.as_str())?, button)))
+    };
+    let mut all: Vec<Change> = from
+        .buttons
+        .iter()
+        .filter(|button| !after.contains_key(button.id.as_str()))
+        .map(|button| Change::Remove {
+            id: button.id.clone(),
+        })
+        .collect();
+    for (old, new) in kept() {
+        for gesture in EditGesture::ALL {
+            if old.action(gesture) != new.action(gesture) {
+                all.push(Change::Action {
+                    id: new.id.clone(),
+                    gesture,
+                    action: new.action(gesture).cloned(),
+                });
+            }
+        }
+        if old.label != new.label {
+            all.push(Change::Label {
+                id: new.id.clone(),
+                text: new.label.clone(),
+                language: new.label_language.clone(),
+            });
+        }
+    }
+    for (old, new) in kept() {
+        if (&old.place, old.cell) != (&new.place, new.cell) {
+            all.push(Change::Cell {
+                id: new.id.clone(),
+                place: new.place.clone(),
+                cell: new.cell,
+            });
+        }
+    }
+    all.extend(
+        to.buttons
+            .iter()
+            .filter(|button| !before.contains_key(button.id.as_str()))
+            .cloned()
+            .map(Change::Add),
+    );
+    all.extend(
+        to.pages
+            .iter()
+            .filter(|page| natural_size(page, to) != (page.rows, page.cols))
+            .map(|page| Change::Grid {
+                place: page.place.clone(),
+                rows: page.rows,
+                cols: page.cols,
+            }),
+    );
+    all
+}
+
+fn by_id(template: &EditTemplate) -> BTreeMap<&str, &EditButton> {
+    template
+        .buttons
+        .iter()
+        .map(|button| (button.id.as_str(), button))
+        .collect()
+}
+
+/// The rows and the columns `page` has by itself: where the buttons `template`
+/// has on it end, and at least what it declares.
+fn natural_size(page: &EditPage, template: &EditTemplate) -> (u16, u16) {
+    template
+        .buttons
+        .iter()
+        .filter(|button| button.place == page.place)
+        .fold((page.min_rows, page.min_cols), |(rows, cols), button| {
+            let cell = button.cell;
+            (
+                rows.max(cell.row.saturating_add(cell.row_span)),
+                cols.max(cell.col.saturating_add(cell.col_span)),
+            )
+        })
+}
+
+/// Why a template was not opened, or what was done to it not saved.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EditError {
+    /// It is written with anchors and aliases, `&` and `*`, so a change in one
+    /// place would be one in others.
+    #[error("the template uses YAML anchors or aliases (`&`, `*`): it can only be edited by hand")]
+    Shortcuts,
+    /// It is written in a way whose pieces cannot be told apart, though it
+    /// loads.
+    #[error("the template is written in a way that can only be edited by hand")]
+    Unreadable,
+    /// Its file is not as it was when it was opened.
+    #[error("the file changed since it was opened")]
+    Changed,
+    /// Its file, changed, would not say what was asked, so it was not written.
+    #[error("the change could not be written without touching something else")]
+    NotWhatWasAsked,
+    /// The button has no name.
+    #[error("`{0}` has no name")]
+    NoName(String),
+    /// The new button does nothing yet.
+    #[error("`{0}` has no action")]
+    NoAction(String),
+    /// The panel is locked, and no button would unlock it.
+    #[error("the panel is locked and no button would unlock it")]
+    NoUnlock,
+    /// It does not load.
+    #[error("{0}")]
+    Template(TemplateError),
+    /// It is larger than the panel.
+    #[error("{0}")]
+    DoesNotFit(Box<TemplateInvalid>),
+    /// Its file was not written: what the system says.
+    #[error("nothing was saved: {0}")]
+    System(String),
+}
+
+impl From<TemplateError> for EditError {
+    fn from(error: TemplateError) -> Self {
+        Self::Template(error)
+    }
+}

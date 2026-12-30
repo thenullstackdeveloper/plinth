@@ -88,7 +88,8 @@ It behaves like a hardware macro keypad, never like a bot:
 ## Documentation
 
 - **To use it:** [Using Plinth](docs/using-plinth.md), the panel, its settings and touch screens.
-- **To make it yours:** [Your templates](docs/your-templates.md), then [the template format](docs/templates.md),
+- **To make it yours:** change its keys in [Plinth settings](docs/using-plinth.md#buttons-1), or read
+  [Your templates](docs/your-templates.md), then [the template format](docs/templates.md),
   which can still change, and [its themes](docs/theming.md). Or make one
   [with an AI assistant](docs/your-templates.md#with-an-ai-assistant).
 - **In your language:** Plinth speaks ten, the one of your Windows or the one you pick.

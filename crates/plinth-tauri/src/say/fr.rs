@@ -1,8 +1,8 @@
 //! French.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -98,6 +98,7 @@ impl Catalogue for French {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => {
@@ -350,6 +351,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
 
 fn not_loaded(name: &str, why: &str) -> String {
     format!("`{name}` n’a pas pu être chargé : {why}")
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` utilise des raccourcis YAML, les signes & et *. On ne peut la modifier qu’à la main, dans son fichier."),
+        EditError::Unreadable => format!("Tel qu’il est écrit, `{name}` ne peut être modifié qu’à la main, dans son fichier."),
+        EditError::Changed => format!("Le fichier de `{name}` a changé depuis que vous l’avez ouvert : rien n’a été enregistré."),
+        EditError::NotWhatWasAsked => "Impossible d’écrire ce changement sans toucher à autre chose dans le fichier. Rien n’a été enregistré : faites-le à la main.".into(),
+        EditError::NoName(_) => "Il manque le nom du bouton.".into(),
+        EditError::NoAction(_) => "Choisissez ce que fait le bouton.".into(),
+        EditError::NoUnlock => "Le panneau est verrouillé et aucun bouton ne le déverrouillerait.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("Rien n’a été enregistré : {why}"),
+    }
 }
 
 /// What a template needs and what there is, for who does not write them.

@@ -6,6 +6,7 @@
 
 pub mod app_templates;
 pub mod dto;
+pub mod editing;
 pub mod plan;
 pub mod ports;
 pub mod template_error;
@@ -24,6 +25,10 @@ pub use app_templates::{
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
     ThemeVar,
+};
+pub use editing::{
+    changes, Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditGesture,
+    EditPage, EditStep, EditTemplate, OnPanel, Place,
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{

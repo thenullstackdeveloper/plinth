@@ -1239,6 +1239,22 @@ impl Template {
         key_capacity_with(&self.theme, panel, key)
     }
 
+    /// How many buttons the sidebar can have on `panel`: the same sums as
+    /// [`Template::check_fit_keys`], solved for the count.
+    pub fn sidebar_capacity(&self, panel: PanelSize) -> u32 {
+        let token = |path: &str| u32::from(self.theme.px(path).unwrap_or(0));
+        let (touch, gap) = (token("size.touch-target.min"), token("size.sidebar.gap"));
+        let room =
+            u32::from(panel.height).saturating_sub(token("size.sidebar.padding").saturating_mul(2));
+        // Between the buttons there is one gap less than buttons; the strip
+        // has one of its own.
+        let room = match self.has_indicator() {
+            true => room.saturating_sub(token("size.sidebar-indicator.height")),
+            false => room.saturating_add(gap),
+        };
+        room / touch.saturating_add(gap).max(1)
+    }
+
     /// Whether every page's grid and the sidebar fit `panel` with the theme's
     /// layout tokens. A template that does not fit is rejected, never cropped.
     pub fn check_fit(&self, panel: PanelSize) -> Result<(), TemplateInvalid> {

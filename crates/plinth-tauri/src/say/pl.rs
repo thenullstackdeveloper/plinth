@@ -1,8 +1,8 @@
 //! Polish.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -94,6 +94,7 @@ impl Catalogue for Polish {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("Nie udało się otworzyć okna dialogowego: {why}"),
@@ -319,6 +320,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
             "Szablon `{name}` nie wczytał się: {}",
             template_error(error)
         ),
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("`{name}` używa skrótów YAML, znaków & i *. Można to zmienić tylko ręcznie, w pliku."),
+        EditError::Unreadable => format!("Sposób zapisu `{name}` pozwala zmieniać go tylko ręcznie, w pliku."),
+        EditError::Changed => format!("Plik `{name}` zmienił się od otwarcia, więc nic nie zapisano."),
+        EditError::NotWhatWasAsked => "Tej zmiany nie da się zapisać bez ruszania czegoś jeszcze w pliku. Nic nie zapisano: zrób ją ręcznie.".into(),
+        EditError::NoName(_) => "Przycisk potrzebuje nazwy.".into(),
+        EditError::NoAction(_) => "Wybierz, co robi przycisk.".into(),
+        EditError::NoUnlock => "Panel jest zablokowany i żaden przycisk by go nie odblokował.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("Nic nie zapisano: {why}"),
     }
 }
 

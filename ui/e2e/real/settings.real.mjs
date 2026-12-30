@@ -112,7 +112,7 @@ test("the settings open whole where they fit, and as large as the display where 
   await expect(radio(settings, "Window")).toBeChecked();
   // On the panel, with the menu that goes to the applications.
   const menu = settings.getByRole("navigation", { name: "Sections", exact: true });
-  await expect(menu.getByRole("button")).toHaveText(["Panel", "Applications"]);
+  await expect(menu.getByRole("button")).toHaveText(["Panel", "Buttons", "Applications"]);
   await expect(menu.getByRole("button", { name: "Panel", exact: true })).toHaveAttribute("aria-current", "page");
   expect(await scrolling(settings)).toEqual([]);
   await shot(settings, "settings");
@@ -777,7 +777,7 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
       expect(await settingsWindow(child.pid, SAID.es.title), "the title of the settings").not.toBe("0");
     });
 
-    await settings.locator(".settings-window__menu-item").nth(1).click();
+    await settings.locator(".settings-window__menu-item").nth(2).click();
     await settings.locator(".settings-window__applications > .settings-window__buttons button").click();
     const spanish = await test.step("the dialog too", () => openDialog(titles(SAID.es)));
 

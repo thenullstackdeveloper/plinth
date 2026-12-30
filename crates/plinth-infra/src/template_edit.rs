@@ -1,0 +1,377 @@
+//! A template opened to edit it, and its file with what was changed. Nothing
+//! is written here: what comes out has been read again and says what was asked
+//! and nothing else.
+
+use plinth_application::{
+    Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep,
+    EditTemplate, OnPanel, Place,
+};
+use plinth_domain::{GestureTimes, LanguageTag};
+use serde_json::Value;
+
+use crate::strict_yaml;
+use crate::template_change::{
+    action_field, at, button_lists, entry_of, has_keys_apart, items, read_action, text, Seg,
+};
+use crate::template_dir::TemplatePackage;
+use crate::template_text::{EditLanguages, TemplateText};
+
+/// The text of a template when it was opened: it is written only over that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revision(String);
+
+impl Revision {
+    pub fn new(yaml: &str) -> Self {
+        Self(yaml.to_string())
+    }
+
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A template opened to edit it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    pub template: EditTemplate,
+    pub revision: Revision,
+    /// Why it can only be looked at, if so.
+    pub read_only: Option<EditError>,
+}
+
+/// Reads `package` to edit it, with its texts and its keys in `languages`.
+pub fn open(package: &TemplatePackage, languages: &EditLanguages) -> Result<Opened, EditError> {
+    let doc = strict_yaml::from_str(&package.yaml)?;
+    // It loads, so whatever it is, it can be looked at.
+    let read_only = TemplateText::parse(&package.yaml).err();
+    Ok(Opened {
+        template: template_of(&doc, languages),
+        revision: Revision::new(&package.yaml),
+        read_only,
+    })
+}
+
+/// The text of `revision` with `changes`, once it says that and nothing else.
+pub fn edited(
+    revision: &Revision,
+    changes: &[Change],
+    languages: &EditLanguages,
+) -> Result<String, EditError> {
+    let (text, wanted) = TemplateText::parse(revision.text())?.apply_both(changes, languages)?;
+    says(&text, &wanted)?;
+    if !keeps_the_comments(revision.text(), &text) {
+        return Err(EditError::NotWhatWasAsked);
+    }
+    Ok(text)
+}
+
+/// Whether every comment that fills a line of `before` is in `after`: what they
+/// say is no part of the value, so nothing else would tell that one is lost.
+fn keeps_the_comments(before: &str, after: &str) -> bool {
+    let comments = |text: &str| {
+        let lines = text.lines().map(str::trim);
+        let mut all: Vec<String> = lines
+            .filter(|line| line.starts_with('#'))
+            .map(str::to_string)
+            .collect();
+        all.sort();
+        all
+    };
+    let mut left = comments(after).into_iter();
+    // Both in order: each one is found after the one before.
+    comments(before)
+        .iter()
+        .all(|comment| left.any(|other| other == *comment))
+}
+
+/// Whether `text` is a template of the value `wanted`.
+fn says(text: &str, wanted: &Value) -> Result<(), EditError> {
+    match strict_yaml::from_str(text) {
+        Ok(value) if value == *wanted => Ok(()),
+        _ => Err(EditError::NotWhatWasAsked),
+    }
+}
+
+fn template_of(doc: &Value, languages: &EditLanguages) -> EditTemplate {
+    let times = |field: &str, default: u128| {
+        doc.get("gestures")
+            .and_then(|times| times.get(field))
+            .and_then(Value::as_u64)
+            .and_then(|ms| u32::try_from(ms).ok())
+            .unwrap_or_else(|| u32::try_from(default).unwrap_or(u32::MAX))
+    };
+    let default = GestureTimes::default();
+    let mut pages = Vec::new();
+    let mut buttons = Vec::new();
+    for (place, path) in button_lists(doc) {
+        let nodes = at(doc, &path).and_then(Value::as_array);
+        let on_page: Vec<EditButton> = nodes
+            .into_iter()
+            .flatten()
+            .filter_map(|node| button_of(node, &place, languages))
+            .collect();
+        if place != Place::Sidebar {
+            if let Some(node) = at(doc, &path[..path.len() - 1]) {
+                pages.push(page_of(doc, node, place, &on_page, languages));
+            }
+        }
+        buttons.extend(on_page);
+    }
+    let folders = items(doc, "folders")
+        .iter()
+        .filter_map(|node| {
+            let id = text(node, "id")?;
+            Some(EditFolder {
+                name: text_in(node, "name", languages.texts.as_ref()).map(|(name, _)| name),
+                parent: opened_from(&id, &buttons),
+                id,
+            })
+        })
+        .collect();
+    EditTemplate {
+        pages,
+        folders,
+        buttons,
+        long_press_ms: times("long_press_ms", default.long_press().as_millis()),
+        double_tap_ms: times("double_tap_ms", default.double_tap().as_millis()),
+    }
+}
+
+fn page_of(
+    doc: &Value,
+    node: &Value,
+    place: Place,
+    buttons: &[EditButton],
+    languages: &EditLanguages,
+) -> EditPage {
+    let grid = node.get("grid").or_else(|| doc.get("grid"));
+    let least = |field: &str| grid.and_then(|grid| number(grid, field)).unwrap_or(0);
+    let (min_rows, min_cols) = (least("rows"), least("cols"));
+    let end = |of: fn(&Cell) -> u16| buttons.iter().map(|button| of(&button.cell)).max();
+    let rows = end(|cell| cell.row.saturating_add(cell.row_span));
+    let cols = end(|cell| cell.col.saturating_add(cell.col_span));
+    EditPage {
+        place,
+        name: text_in(node, "name", languages.texts.as_ref()).map(|(name, _)| name),
+        rows: rows.unwrap_or(0).max(min_rows),
+        cols: cols.unwrap_or(0).max(min_cols),
+        min_rows,
+        min_cols,
+    }
+}
+
+fn number(node: &Value, field: &str) -> Option<u16> {
+    node.get(field)
+        .and_then(Value::as_u64)
+        .and_then(|n| u16::try_from(n).ok())
+}
+
+/// The text `field` of `node` in `language`, or its own, and the language it is
+/// in when it says it.
+fn text_in(
+    node: &Value,
+    field: &str,
+    language: Option<&LanguageTag>,
+) -> Option<(String, Option<LanguageTag>)> {
+    if let Some(map) = node.get(field).and_then(Value::as_object) {
+        let entry = entry_of(map, language)?;
+        let tag = LanguageTag::parse(&entry).ok();
+        return Some((map.get(&entry)?.as_str()?.to_string(), tag));
+    }
+    let apart = language.and_then(|language| {
+        let entry = node.get("languages")?.get(language.as_str())?;
+        Some((text(entry, field)?, Some(language.clone())))
+    });
+    apart.or_else(|| Some((text(node, field)?, None)))
+}
+
+fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<EditButton> {
+    let position = node.get("position")?;
+    let keys = languages.keys.as_ref();
+    let gesture = |field: &str| read_action(node.get(field)?, keys);
+    let apart = has_keys_apart(node);
+    // The tap of its language, when it has them apart.
+    let tap = keys
+        .filter(|_| apart)
+        .and_then(|language| read_action(node.get("languages")?.get(language.as_str())?, None))
+        .or_else(|| read_action(node, keys));
+    let beside = [Some(node), node.get("long_press"), node.get("double_tap")]
+        .into_iter()
+        .flatten()
+        .find_map(keys_beside);
+    let label = text_in(node, "label", languages.texts.as_ref());
+    let (label, label_language) = label.unwrap_or_default();
+    let has = |field: &str| node.get(field).is_some();
+    Some(EditButton {
+        id: text(node, "id")?,
+        place: place.clone(),
+        cell: Cell {
+            row: number(position, "row")?,
+            col: number(position, "col")?,
+            row_span: number(position, "row_span").unwrap_or(1),
+            col_span: number(position, "col_span").unwrap_or(1),
+        },
+        label,
+        label_language,
+        tap,
+        long_press: gesture("long_press"),
+        double_tap: gesture("double_tap"),
+        faces: faces_of(node, languages),
+        shows: has("show"),
+        has_look: ["icon", "image", "sublabel", "style", "tone", "hide_label"]
+            .into_iter()
+            .any(has),
+        keys_language: match beside {
+            Some(map) => entry_of(map, keys).and_then(|tag| LanguageTag::parse(&tag).ok()),
+            None => keys.filter(|_| apart).cloned(),
+        },
+        changes_every_language: apart || beside.is_some(),
+        on_panel: OnPanel::Shown,
+        icon: None,
+    })
+}
+
+/// The keys of the gesture `node` by language, if it has them so.
+fn keys_beside(node: &Value) -> Option<&serde_json::Map<String, Value>> {
+    let (_, place) = action_field(node)?;
+    let path: Vec<Seg> = place.into_iter().map(Seg::from).collect();
+    at(node, &path)?.as_object()
+}
+
+fn faces_of(node: &Value, languages: &EditLanguages) -> Vec<EditFace> {
+    let states = node.get("show").map(|show| items(show, "states"));
+    states
+        .unwrap_or_default()
+        .iter()
+        .map(|state| {
+            let limit = |side: &str| {
+                let limit = state.get("when")?.get(side)?.as_u64()?;
+                Some(format!("{side} {limit}"))
+            };
+            EditFace {
+                value: text(state, "value")
+                    .or_else(|| limit("above"))
+                    .or_else(|| limit("below"))
+                    .unwrap_or_default(),
+                label: text_in(state, "label", languages.texts.as_ref()).map(|(label, _)| label),
+                tap: read_action(state, languages.keys.as_ref()),
+            }
+        })
+        .collect()
+}
+
+/// The folder whose page has the button that opens the folder `id`; none if
+/// one of the root or of the sidebar does.
+fn opened_from(id: &str, buttons: &[EditButton]) -> Option<String> {
+    let opens = format!("app.open_folder:{id}");
+    let does = |action: &EditAction| match action {
+        EditAction::App(action) => *action == opens,
+        EditAction::Steps(steps) => steps
+            .iter()
+            .any(|step| matches!(step, EditStep::App(action) if *action == opens)),
+        _ => false,
+    };
+    let from: Vec<Option<&String>> = buttons
+        .iter()
+        .filter(|button| {
+            let faces = button.faces.iter().filter_map(|face| face.tap.as_ref());
+            [&button.tap, &button.long_press, &button.double_tap]
+                .into_iter()
+                .flatten()
+                .chain(faces)
+                .any(does)
+        })
+        .map(|button| match &button.place {
+            Place::Page { folder, .. } => folder.as_ref(),
+            Place::Sidebar => None,
+        })
+        // One that opens itself says nothing of where it is.
+        .filter(|folder| folder.is_none_or(|folder| folder != id))
+        .collect();
+    match from.contains(&None) {
+        true => None,
+        false => from.into_iter().flatten().next().cloned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plinth_application::EditGesture;
+
+    use super::*;
+
+    /// A template with `button` written as it is, in lines.
+    fn with(button: &str) -> Revision {
+        Revision::new(&format!(
+            "schema_version: \"1\"\npages:\n  - id: main\n    components:\n{button}sidebar: {{ default_side: right }}\n"
+        ))
+    }
+
+    fn doing(action: EditAction) -> [Change; 1] {
+        [Change::Action {
+            id: "map".into(),
+            gesture: EditGesture::Tap,
+            action: Some(action),
+        }]
+    }
+
+    #[test]
+    fn a_text_that_says_something_else_is_not_given() {
+        let wanted = serde_json::json!({ "a": 1 });
+        assert_eq!(says("a: 1\n", &wanted), Ok(()));
+        for text in ["a: 2\n", "a: 1\nb: 1\n", "a: [\n"] {
+            assert_eq!(
+                says(text, &wanted),
+                Err(EditError::NotWhatWasAsked),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_comment_that_would_be_lost_is_told() {
+        let before = "# one\na: 1 # beside\n  # two\n# one\n";
+        for (after, kept) in [
+            (before, true),
+            ("# one\n# one\n# new\n# two\n", true),
+            ("# one\n# two\n", false),
+            ("a: 1\n", false),
+        ] {
+            assert_eq!(keeps_the_comments(before, after), kept, "{after}");
+        }
+    }
+
+    /// Two buttons that share a line: the comment in the one that goes has
+    /// nowhere to stay.
+    #[test]
+    fn a_change_that_would_lose_a_comment_is_not_made() {
+        let revision = Revision::new(
+            "pages: [{ id: main, components: [{ id: map, position: { row: 0, col: 0 }, keys: [\n  # as in the game\n  \"m\" ] }, { id: bag, position: { row: 0, col: 1 }, keys: \"b\" }] }]\n",
+        );
+        let remove = |id: &str| [Change::Remove { id: id.into() }];
+        let languages = EditLanguages::default();
+        assert_eq!(
+            edited(&revision, &remove("map"), &languages),
+            Err(EditError::NotWhatWasAsked)
+        );
+        let text = edited(&revision, &remove("bag"), &languages).unwrap();
+        assert!(text.contains("# as in the game"), "{text}");
+    }
+
+    /// YAML lets a key go after a `?`, which nobody writes and the cut does not know.
+    #[test]
+    fn a_way_of_writing_it_does_not_know_is_not_spoiled() {
+        let revision = with(
+            "      - id: map\n        position: { row: 0, col: 0 }\n        ? keys\n        : \"m\"\n",
+        );
+        let languages = EditLanguages::default();
+        let macro_of_one = doing(EditAction::Steps(vec![EditStep::Wait(10)]));
+        assert_eq!(
+            edited(&revision, &macro_of_one, &languages),
+            Err(EditError::NotWhatWasAsked)
+        );
+        let another_key = doing(EditAction::Keys(vec!["h".into()]));
+        let text = edited(&revision, &another_key, &languages).unwrap();
+        assert_eq!(text, revision.text().replace("\"m\"", "\"h\""));
+    }
+}

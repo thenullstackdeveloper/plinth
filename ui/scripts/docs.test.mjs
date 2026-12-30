@@ -373,6 +373,7 @@ const SETTINGS = [
   "Animations",
   "Language",
   "Template check",
+  "Buttons",
   "Applications",
 ];
 

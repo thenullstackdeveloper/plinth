@@ -1,8 +1,8 @@
 //! Russian.
 
 use plinth_application::{
-    IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
-    ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
+    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -122,6 +122,7 @@ impl Catalogue for Russian {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("Не удалось открыть диалоговое окно: {why}"),
@@ -340,6 +341,22 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::DidNotLoad(error) => {
             format!("Шаблон `{name}` не загрузился: {}", template_error(error))
         }
+    }
+}
+
+/// Why what was changed of a template is not saved, or it cannot be opened.
+fn edit(name: &str, error: &EditError) -> String {
+    match error {
+        EditError::Shortcuts => format!("В `{name}` есть сокращения YAML, знаки & и *. Изменить это можно только вручную, в файле."),
+        EditError::Unreadable => format!("`{name}` записан так, что менять его можно только вручную, в файле."),
+        EditError::Changed => format!("Файл `{name}` изменился с тех пор, как был открыт, поэтому ничего не сохранено."),
+        EditError::NotWhatWasAsked => "Это изменение нельзя записать, не затронув что-то ещё в файле. Ничего не сохранено: внеси его вручную.".into(),
+        EditError::NoName(_) => "Кнопке нужно название.".into(),
+        EditError::NoAction(_) => "Выбери, что делает кнопка.".into(),
+        EditError::NoUnlock => "Панель заблокирована, и ни одна кнопка её не разблокирует.".into(),
+        EditError::Template(error) => template_error(error),
+        EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::System(why) => format!("Ничего не сохранено: {why}"),
     }
 }
 

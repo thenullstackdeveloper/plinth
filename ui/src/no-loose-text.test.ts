@@ -22,6 +22,9 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["swipe.ts", "prevPage", "a move, as Rust names it"],
 ];
 
+/** Files with nothing anybody reads: the setup of the tests, and the names the browser gives to the keys. */
+const NOTHING_FOR_PEOPLE = ["test-setup.ts", "keyCapture.ts"];
+
 /** Written like a text for people: a word that starts with a capital letter, or two words. */
 const LIKE_A_TEXT = /[A-Z][a-z]|[a-z] [a-z]/;
 
@@ -61,7 +64,7 @@ function looseTexts(file: string, source: string): string[] {
 /** Every loose text of the interface, with its file, by its path in `src/`. */
 const LOOSE: { file: string; text: string }[] = Object.entries(SOURCES)
   .map(([path, source]) => ({ file: path.replace("./", ""), source }))
-  .filter(({ file }) => !/^(texts|testing|docs)\//.test(file) && file !== "test-setup.ts")
+  .filter(({ file }) => !/^(texts|testing|docs)\//.test(file) && !NOTHING_FOR_PEOPLE.includes(file))
   .flatMap(({ file, source }) => looseTexts(file, source).map((text) => ({ file, text })));
 
 test("every text for people is in src/texts/", () => {

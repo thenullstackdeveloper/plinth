@@ -23,6 +23,10 @@
 //!   each language that has its texts, as `{ "<tag>": { "<key>": … } }`: both say the same;
 //! - `ui/src/testing/fixtures/decimal-marks.json`: what each language writes between the units and
 //!   the tenths of a reading, as `{ "<tag>": "," }`, for the UI to compare with its own;
+//! - `ui/src/testing/fixtures/editor.json`: what the settings window gets to edit
+//!   `tests/fixtures/templates/editor.yaml`, for the fake backend of the UI;
+//! - `ui/src/testing/fixtures/key-names.json`: the name of every key a template can have, for the
+//!   UI to know them all;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
 //!   `base`), the names of the tones (`tone`), and a `properties` entry for each key a template
 //!   may write in `theme` and in `style`. Those entries only document the keys for an author's
@@ -39,7 +43,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::testing::{
@@ -54,11 +58,14 @@ use plinth_domain::{
 };
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
+use plinth_infra::key_names::KEY_NAMES;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
+use plinth_tauri_lib::editor::{open_on, OpenedTemplates};
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Label, UiLanguage};
+use plinth_tauri_lib::templates::TemplateFolders;
 use serde_json::{json, Map, Value};
 
 /// Set it to rewrite the generated files with what the catalog gives now.
@@ -97,6 +104,12 @@ const DECIMAL_MARKS: &str = "../../ui/src/testing/fixtures/decimal-marks.json";
 
 /// The words the tray and the pages share, relative to this crate.
 const HOST_TEXTS: &str = "../../ui/src/testing/fixtures/host-texts.json";
+
+/// A template opened to edit it, relative to this crate.
+const EDITOR: &str = "../../ui/src/testing/fixtures/editor.json";
+
+/// The names of the keys, relative to this crate.
+const KEYS: &str = "../../ui/src/testing/fixtures/key-names.json";
 
 /// The template schema, relative to this crate.
 const SCHEMA: &str = "../../schema/plinth.template.schema.json";
@@ -532,6 +545,34 @@ const COMPARED: &[&str] = &[
     "th", "hi", "ms", "fil",
 ];
 
+fn editor() -> Vec<(String, String)> {
+    let folder = at("tests/fixtures/templates");
+    let folders = TemplateFolders {
+        builtin: TemplateDir::new(folder.clone()),
+        user: TemplateDir::new(folder),
+    };
+    let key = "editor.yaml";
+    let panel = Panel::new(
+        &folders.read(key).unwrap(),
+        StaticKeybindProvider::none(),
+        FakeInputSender::new(),
+        FakeClock::new(),
+        InMemoryConfigStore::default(),
+        PANEL_SIZE,
+    )
+    .unwrap()
+    .named(Some(key.into()));
+    let all = OpenedTemplates::default();
+    let opened = open_on(&folders, &Mutex::new(panel), &all, UiLanguage::English).unwrap();
+    let text = serde_json::to_string_pretty(&opened).unwrap();
+    vec![(EDITOR.to_string(), format!("{text}\n"))]
+}
+
+fn key_names() -> Vec<(String, String)> {
+    let text = serde_json::to_string_pretty(KEY_NAMES).unwrap();
+    vec![(KEYS.to_string(), format!("{text}\n"))]
+}
+
 fn decimal_marks() -> Vec<(String, String)> {
     let marks: Map<String, Value> = COMPARED
         .iter()
@@ -734,11 +775,13 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 9] = [
+    let groups: [GeneratedFiles; 11] = [
         catalog_files,
         svg_stills,
         host_texts,
         decimal_marks,
+        editor,
+        key_names,
         reference_fixtures,
         niebla_fixture,
         desktop_fixture,

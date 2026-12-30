@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const settings: Texts["settings"] = {
   sections: "섹션",
   panel: "패널",
+  buttons: "버튼",
   applications: "앱",
   template: {
     title: "템플릿",

@@ -297,6 +297,9 @@ core.
     `plinth-tauri`'s `instance` module ends a second Plinth at once and silently, and lets Plinth
     run when the check fails. The adapter is chosen by platform in `plinth-tauri`, so another
     mechanism (such as Tauri's single-instance plugin) would be one more adapter of this port.
+- `editing` — a template as the settings window edits it: `EditTemplate`, its buttons with what each
+  gesture does as the template writes it. `changes` compares the one that was opened with the draft and
+  gives the list of `Change`s, which is what goes to the file: never the whole template.
 - **DTOs** (`RenderState`) for the UI, and reusable **fakes** behind the `testing` feature.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.
@@ -343,6 +346,12 @@ stays: `on_success` is applied with `LockRule::Blocks`.
 - `template_fs` — loads YAML (with a strict reader that rejects a repeated key anywhere) +
   validates against a **JSON Schema** + a mapper that applies the action catalog and the theme
   catalog.
+- `template_edit` — opens a template to edit it (`open`), and gives its text with some changes (`edited`).
+  `template_change` says what each `Change` is in the file, as edits of one field or one item, and does
+  them on its value; `template_text` does the same edits on the text, cutting where `saphyr-parser` says
+  each piece starts and ends, so the comments, the order and the way the rest is written stay. The text
+  that comes out is read again, and has to give the same value: if it does not, nothing is written. A
+  template with anchors or aliases is only read. `TemplateDir::write` writes it apart and renames it.
 - `image_check` — `describe` reads an image's `ImageFacts` from its header without decoding it,
   and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
   rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
@@ -450,6 +459,12 @@ boundary and **only sends intent, never keys**.
   it does not count. The commands of the settings' **Applications** are here
   too: each reads the file again, changes it, writes it and only then settles the panel, and a
   file that is not valid is told and never written over.
+- `editor` — `open_editor`, `check_edit` and `save_edit`, for the section `Buttons` of the settings. The page
+  keeps the draft (`ui/src/store/editorStore.ts`) and Rust judges it: `check` writes it in memory over the text
+  that was read, loads it, checks that it fits the panel and that it says what the draft does. Saving does the
+  same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
+  it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
+  names the text it opened by a number (`OpenedTemplates`).
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a

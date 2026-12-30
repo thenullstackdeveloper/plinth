@@ -185,8 +185,10 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
   program. Every new version replaces them; to change one, copy it into your folder.
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth writes to it
-  only when you import a Stream Deck profile and pick it as the place for the template (see
-  Importing a Stream Deck profile). The tray's
+  only what you ask for: a Stream Deck profile you import and put there (see
+  Importing a Stream Deck profile), and a template you change in
+  Plinth settings and save, where only what you changed is another: your
+  comments, the order and the rest stay as you wrote them. The tray's
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet, a template for everyday

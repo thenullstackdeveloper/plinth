@@ -1,0 +1,1864 @@
+//! A template is changed in its own text: what is read back is what was asked,
+//! and everything else, comments included, is as its author left it. It is
+//! checked on every template of the repository, with both ends of line. What to
+//! expect is worked out here on the JSON value, apart from the code under test.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use plinth_application::editing::{
+    changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, OnPanel, Place,
+};
+use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
+use plinth_infra::strict_yaml;
+use plinth_infra::template_dir::{TemplateAssets, TemplatePackage, FOLDER_TEMPLATE_FILE};
+use plinth_infra::template_edit::{edited, open, Revision};
+use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_text::{EditLanguages, TemplateText};
+use serde_json::{json, Map, Value};
+
+// --- The templates of the repository ---
+
+/// Fewer than these and the search is looking in the wrong place.
+const LEAST_FILES: usize = 150;
+const LEAST_THAT_LOAD: usize = 20;
+
+/// A template of the repository, with `\n` at the end of its lines.
+struct Found {
+    path: PathBuf,
+    yaml: String,
+}
+
+impl Found {
+    fn name(&self) -> String {
+        self.path.display().to_string()
+    }
+
+    fn package(&self, yaml: String) -> TemplatePackage {
+        let folder = self.path.parent().unwrap().to_path_buf();
+        let is_folder = self.path.ends_with(FOLDER_TEMPLATE_FILE);
+        TemplatePackage {
+            yaml,
+            assets: if is_folder {
+                TemplateAssets::Folder(folder)
+            } else {
+                TemplateAssets::None
+            },
+        }
+    }
+}
+
+fn templates() -> Vec<Found> {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut found = Vec::new();
+    for part in ["crates", "ui/e2e"] {
+        let before = found.len();
+        collect(&repository.join(part), &mut found);
+        assert!(found.len() > before, "no template under {part}");
+    }
+    assert!(found.len() >= LEAST_FILES, "only {} files", found.len());
+    found
+}
+
+fn collect(folder: &Path, found: &mut Vec<Found>) {
+    let mut entries: Vec<_> = std::fs::read_dir(folder)
+        .unwrap_or_else(|e| panic!("{}: {e}", folder.display()))
+        .map(|entry| entry.unwrap())
+        .collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let name = entry.file_name();
+        if entry.file_type().unwrap().is_dir() {
+            if name != "target" && name != "node_modules" {
+                collect(&path, found);
+            }
+        } else if path.extension().is_some_and(|e| e == "yaml" || e == "yml") {
+            let yaml = std::fs::read_to_string(&path).unwrap();
+            found.push(Found {
+                yaml: yaml.replace("\r\n", "\n"),
+                path,
+            });
+        }
+    }
+}
+
+/// The templates that are YAML. The others are the ones of the messages about
+/// what is not.
+fn readable() -> Vec<(Found, Value)> {
+    templates()
+        .into_iter()
+        .filter_map(|found| match strict_yaml::from_str(&found.yaml) {
+            Ok(value) => Some((found, value)),
+            Err(error) => {
+                let name = found.path.file_name().unwrap().to_str().unwrap();
+                assert!(name.starts_with("yaml-"), "{}: {error}", found.name());
+                None
+            }
+        })
+        .collect()
+}
+
+/// The templates the panel would show.
+fn that_load() -> Vec<Found> {
+    let catalog = ActionCatalog::from_actions(
+        [
+            "demo.open_map",
+            "demo.open_bags",
+            "v_eject",
+            "v_toggle_shields",
+        ]
+        .map(ActionId::new),
+    );
+    let source = FsTemplateSource::new(catalog).unwrap();
+    let found: Vec<_> = templates()
+        .into_iter()
+        .filter(|found| {
+            source
+                .load_package(&found.package(found.yaml.clone()))
+                .is_ok()
+        })
+        .collect();
+    assert!(found.len() >= LEAST_THAT_LOAD, "only {} load", found.len());
+    found
+}
+
+/// `yaml` with each end of line there is.
+fn both_ends(yaml: &str) -> [(&'static str, String); 2] {
+    [
+        ("LF", yaml.to_string()),
+        ("CRLF", yaml.replace('\n', "\r\n")),
+    ]
+}
+
+/// Runs `check` on every item, on every core, and says what failed.
+fn on_every<T: Sync>(items: &[T], check: impl Fn(&T) -> Result<(), String> + Sync) {
+    let next = AtomicUsize::new(0);
+    let failures = Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                while let Some(item) = items.get(next.fetch_add(1, Ordering::SeqCst)) {
+                    if let Err(why) = check(item) {
+                        failures.lock().unwrap().push(why);
+                    }
+                }
+            });
+        }
+    });
+    let failures = failures.into_inner().unwrap();
+    assert!(
+        failures.is_empty(),
+        "{} failed:\n{}",
+        failures.len(),
+        failures[..failures.len().min(5)].join("\n")
+    );
+}
+
+// --- The comments and the lines of a text ---
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Comment {
+    line: usize,
+    /// Whether it has the line for itself.
+    whole: bool,
+    text: String,
+}
+
+fn comments(yaml: &str) -> Vec<Comment> {
+    let mut found = Vec::new();
+    let mut quote = None;
+    for (line, text) in yaml.lines().enumerate() {
+        let mut before = None;
+        let mut after_space = true;
+        let mut chars = text.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            match quote {
+                Some('"') if c == '\\' => {
+                    chars.next();
+                }
+                Some('\'') if c == '\'' && chars.peek().is_some_and(|(_, next)| *next == '\'') => {
+                    chars.next();
+                }
+                Some(open) => {
+                    if c == open {
+                        quote = None;
+                    }
+                }
+                None if c == '#' && after_space => {
+                    found.push(Comment {
+                        line,
+                        whole: before.is_none(),
+                        text: text[at..].trim_end().to_string(),
+                    });
+                    break;
+                }
+                None => {
+                    // A quote opens a text only where a value starts.
+                    let starts = before.is_none_or(|b| ":[{,-".contains(b));
+                    if starts && (c == '"' || c == '\'') {
+                        quote = Some(c);
+                    }
+                }
+            }
+            after_space = c.is_whitespace();
+            if !after_space {
+                before = Some(c);
+            }
+        }
+    }
+    found
+}
+
+fn texts(comments: &[Comment], whole: bool) -> Vec<String> {
+    comments
+        .iter()
+        .filter(|comment| comment.whole == whole)
+        .map(|comment| comment.text.clone())
+        .collect()
+}
+
+fn sorted(mut texts: Vec<String>) -> Vec<String> {
+    texts.sort();
+    texts
+}
+
+/// `yaml` with a comment over each line and another at its end.
+fn commented(yaml: &str) -> String {
+    let own: BTreeSet<usize> = comments(yaml).iter().map(|c| c.line).collect();
+    let mut out = String::new();
+    for (n, line) in yaml.lines().enumerate() {
+        let indent = &line[..line.len() - line.trim_start().len()];
+        out += &format!("{indent}# over {n}.\n{line}");
+        if !own.contains(&n) && !line.trim().is_empty() {
+            out += &format!("  # beside {n}.");
+        }
+        out.push('\n');
+    }
+    out
+}
+
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+fn says_nothing(line: &str) -> bool {
+    let line = line.trim();
+    line.is_empty() || line.starts_with('#')
+}
+
+/// The lines the button `id` takes, without the comments around it.
+fn button_lines(yaml: &str, id: &str) -> Option<Range<usize>> {
+    let lines: Vec<&str> = yaml.lines().collect();
+    (0..lines.len()).find_map(|start| {
+        let dash = indent_of(lines[start]);
+        let first = lines[start].trim_start();
+        let in_line = first.starts_with(&format!("- {{ id: {id},"));
+        let in_block = first.split(" #").next().unwrap().trim_end() == format!("- id: {id}");
+        if !in_line && !in_block {
+            return None;
+        }
+        let mut end = start + 1;
+        for (n, line) in lines.iter().enumerate().skip(start + 1) {
+            if says_nothing(line) {
+                continue;
+            }
+            if indent_of(line) <= dash {
+                break;
+            }
+            end = n + 1;
+        }
+        // A page or a folder can have the same id.
+        let is_button = in_line
+            || lines[start..end].iter().any(|line| {
+                indent_of(line) == dash + 2 && line.trim_start().starts_with("position:")
+            });
+        is_button.then_some(start..end)
+    })
+}
+
+// --- What a change should do, on the JSON value ---
+
+const ACTIONS: [&str; 6] = ["keys", "action", "steps", "hold", "loop", "repeat"];
+/// What the old way of writing languages can change of a tap.
+const OLD_ACTIONS: [&str; 3] = ["keys", "action", "steps"];
+
+/// Each place and the pointer to the node with its `components`.
+fn places(root: &Value) -> Vec<(Place, String)> {
+    let list = |pointer: &str| {
+        root.pointer(pointer)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let id = |node: &Value| node["id"].as_str().map(str::to_string);
+    let mut all = Vec::new();
+    for (n, page) in list("/pages").iter().enumerate() {
+        if let Some(page) = id(page) {
+            all.push((Place::Page { folder: None, page }, format!("/pages/{n}")));
+        }
+    }
+    for (f, folder) in list("/folders").iter().enumerate() {
+        for (n, page) in list(&format!("/folders/{f}/pages")).iter().enumerate() {
+            if let (Some(folder), Some(page)) = (id(folder), id(page)) {
+                let place = Place::Page {
+                    folder: Some(folder),
+                    page,
+                };
+                all.push((place, format!("/folders/{f}/pages/{n}")));
+            }
+        }
+    }
+    all.push((Place::Sidebar, "/sidebar".into()));
+    let mut times = BTreeMap::new();
+    for (place, _) in &all {
+        *times.entry(place.clone()).or_insert(0) += 1;
+    }
+    all.retain(|(place, pointer)| {
+        times[place] == 1
+            && root
+                .pointer(&format!("{pointer}/components"))
+                .is_some_and(Value::is_array)
+    });
+    all
+}
+
+fn components<'a>(root: &'a mut Value, pointer: &str) -> &'a mut Vec<Value> {
+    root.pointer_mut(&format!("{pointer}/components"))
+        .and_then(Value::as_array_mut)
+        .unwrap_or_else(|| panic!("no components in {pointer}"))
+}
+
+fn pointer_of(root: &Value, place: &Place) -> String {
+    let found = places(root).into_iter().find(|(p, _)| p == place);
+    found.unwrap_or_else(|| panic!("no {place:?}")).1
+}
+
+/// Where the button `id` is: its page and its number there.
+fn find(root: &Value, id: &str) -> (Place, String, usize) {
+    places(root)
+        .into_iter()
+        .find_map(|(place, pointer)| {
+            let list = root.pointer(&format!("{pointer}/components"))?.as_array()?;
+            let n = list.iter().position(|button| button["id"] == id)?;
+            Some((place, pointer, n))
+        })
+        .unwrap_or_else(|| panic!("no button `{id}`"))
+}
+
+fn button<'a>(root: &'a mut Value, id: &str) -> &'a mut Map<String, Value> {
+    let (_, pointer, n) = find(root, id);
+    components(root, &pointer)[n].as_object_mut().unwrap()
+}
+
+fn keys_value(keys: &[String]) -> Value {
+    match keys {
+        [one] => json!(one),
+        several => json!(several),
+    }
+}
+
+fn step_value(step: &EditStep) -> Value {
+    match step {
+        EditStep::Keys {
+            keys,
+            hold_ms: None,
+        } => json!({ "keys": keys_value(keys) }),
+        EditStep::Keys {
+            keys,
+            hold_ms: Some(ms),
+        } => json!({ "keys": keys_value(keys), "hold_ms": ms }),
+        EditStep::Wait(ms) => json!({ "wait_ms": ms }),
+        EditStep::App(action) => json!({ "action": action }),
+        EditStep::Other(text) => panic!("`{text}` is not written here"),
+    }
+}
+
+/// The field an action goes in, the one inside it that can be by language,
+/// what goes there, and how often it runs.
+type Written = (&'static str, Option<&'static str>, Value, Option<u32>);
+
+fn written(action: &EditAction) -> Written {
+    let steps = |steps: &[EditStep]| steps.iter().map(step_value).collect::<Value>();
+    match action {
+        EditAction::Keys(keys) => ("keys", None, keys_value(keys), None),
+        EditAction::Steps(all) => ("steps", None, steps(all), None),
+        EditAction::Hold(key) => ("hold", None, json!(key), None),
+        EditAction::App(name) => ("action", None, json!(name), None),
+        EditAction::Repeat { keys, every_ms } => {
+            ("repeat", Some("keys"), keys_value(keys), Some(*every_ms))
+        }
+        EditAction::Loop {
+            steps: all,
+            as_keys: false,
+            every_ms,
+        } => ("loop", Some("steps"), steps(all), Some(*every_ms)),
+        EditAction::Loop {
+            steps, every_ms, ..
+        } => match steps.as_slice() {
+            [EditStep::Keys {
+                keys,
+                hold_ms: None,
+            }] => ("loop", Some("keys"), keys_value(keys), Some(*every_ms)),
+            other => panic!("{other:?} does not fit in `keys`"),
+        },
+        EditAction::Other(text) => panic!("`{text}` is not written here"),
+    }
+}
+
+/// The action field of `holder`, and the one inside it.
+fn field_of(holder: &Map<String, Value>) -> Option<(&'static str, Option<&'static str>)> {
+    let field = *ACTIONS.iter().find(|field| holder.contains_key(**field))?;
+    let inner = matches!(field, "loop" | "repeat").then(|| {
+        if holder[field].get("steps").is_some() {
+            "steps"
+        } else {
+            "keys"
+        }
+    });
+    Some((field, inner))
+}
+
+/// The entries of the old way that change what the tap does.
+fn old_entries(button: &Map<String, Value>) -> Vec<String> {
+    let Some(languages) = button.get("languages").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    languages
+        .iter()
+        .filter(|(_, entry)| OLD_ACTIONS.iter().any(|field| entry.get(field).is_some()))
+        .map(|(tag, _)| tag.clone())
+        .collect()
+}
+
+fn expect_action(
+    button: &mut Map<String, Value>,
+    gesture: EditGesture,
+    action: Option<&EditAction>,
+    language: Option<&str>,
+) {
+    let language = language.filter(|tag| *tag != "en");
+    let name = match gesture {
+        EditGesture::Tap => None,
+        EditGesture::LongPress => Some("long_press"),
+        EditGesture::DoubleTap => Some("double_tap"),
+    };
+    let Some(action) = action else {
+        match name {
+            Some(name) => button.remove(name),
+            None => field_of(button).and_then(|(field, _)| button.remove(field)),
+        };
+        return;
+    };
+    let (field, inner, value, every_ms) = written(action);
+    let old = match name {
+        None => old_entries(button),
+        Some(_) => Vec::new(),
+    };
+    let mine = language.filter(|tag| old.iter().any(|entry| entry == tag));
+    let holder = match name {
+        None => Some(&*button),
+        Some(name) => button.get(name).and_then(Value::as_object),
+    };
+    let now = match mine {
+        Some(tag) => field_of(button["languages"][tag].as_object().unwrap()),
+        None => holder.and_then(field_of),
+    };
+
+    if now == Some((field, inner)) {
+        if let (Some(tag), true) = (language, !old.is_empty()) {
+            button["languages"][tag][field] = value;
+            return;
+        }
+        let holder = match name {
+            None => button,
+            Some(name) => button[name].as_object_mut().unwrap(),
+        };
+        if let Some(ms) = every_ms {
+            holder[field]["every_ms"] = json!(ms);
+        }
+        let leaf = match inner {
+            None => &mut holder[field],
+            Some(inner) => &mut holder[field][inner],
+        };
+        match leaf.as_object_mut() {
+            Some(by_language) => {
+                by_language.insert(language.unwrap_or("en").into(), value);
+            }
+            None => *leaf = value,
+        }
+        return;
+    }
+
+    let whole = match inner {
+        None => value,
+        Some(inner) => json!({ inner: value, "every_ms": every_ms }),
+    };
+    if let Some(name) = name {
+        button.insert(name.into(), json!({ field: whole }));
+        return;
+    }
+    button.retain(|key, _| !ACTIONS.contains(&key.as_str()));
+    button.insert(field.into(), whole);
+    if let Some(languages) = button.get_mut("languages").and_then(Value::as_object_mut) {
+        for tag in &old {
+            let entry = languages[tag].as_object_mut().unwrap();
+            entry.retain(|key, _| !OLD_ACTIONS.contains(&key.as_str()));
+        }
+        languages.retain(|_, entry| entry.as_object().is_none_or(|entry| !entry.is_empty()));
+        if languages.is_empty() {
+            button.remove("languages");
+        }
+    }
+}
+
+fn cell_value(cell: Cell) -> Value {
+    json!({
+        "row": cell.row,
+        "col": cell.col,
+        "row_span": cell.row_span,
+        "col_span": cell.col_span,
+    })
+}
+
+fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
+    match change {
+        Change::Action {
+            id,
+            gesture,
+            action,
+        } => expect_action(button(root, id), *gesture, action.as_ref(), language),
+        Change::Label { id, text, language } => {
+            let button = button(root, id);
+            match language {
+                None => {
+                    button.insert("label".into(), json!(text));
+                }
+                Some(tag) if button.get("label").is_some_and(Value::is_object) => {
+                    button["label"][tag.as_str()] = json!(text);
+                }
+                Some(tag) => {
+                    let languages = button.entry("languages").or_insert_with(|| json!({}));
+                    languages[tag.as_str()]["label"] = json!(text);
+                }
+            }
+        }
+        Change::Cell { id, place, cell } => {
+            let (from, pointer, n) = find(root, id);
+            button(root, id).insert("position".into(), cell_value(*cell));
+            if from != *place {
+                let moved = components(root, &pointer).remove(n);
+                let target = pointer_of(root, place);
+                components(root, &target).push(moved);
+            }
+        }
+        Change::Add(new) => {
+            let mut added = Map::new();
+            added.insert("id".into(), json!(new.id));
+            added.insert("position".into(), cell_value(new.cell));
+            added.insert("label".into(), json!(new.label));
+            expect_action(&mut added, EditGesture::Tap, new.tap.as_ref(), None);
+            let target = pointer_of(root, &new.place);
+            components(root, &target).push(Value::Object(added));
+        }
+        Change::Remove { id } => {
+            let (_, pointer, n) = find(root, id);
+            components(root, &pointer).remove(n);
+        }
+        Change::Grid { place, rows, cols } => {
+            let pointer = pointer_of(root, place);
+            root.pointer_mut(&pointer).unwrap()["grid"] = json!({ "rows": rows, "cols": cols });
+        }
+    }
+}
+
+/// `root` without the spans of one cell, which say nothing.
+fn plain(mut root: Value) -> Value {
+    fn walk(value: &mut Value) {
+        match value {
+            Value::Array(all) => all.iter_mut().for_each(walk),
+            Value::Object(all) => {
+                if let Some(position) = all.get_mut("position").and_then(Value::as_object_mut) {
+                    position.retain(|key, span| !(key.ends_with("_span") && *span == 1));
+                }
+                all.values_mut().for_each(walk);
+            }
+            _ => {}
+        }
+    }
+    walk(&mut root);
+    root
+}
+
+/// The first place where `a` and `b` say different things.
+fn difference(at: &str, a: &Value, b: &Value) -> Option<String> {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            keys.into_iter().find_map(|key| {
+                let (x, y) = (x.get(key), y.get(key));
+                let at = format!("{at}/{key}");
+                match (x, y) {
+                    (Some(x), Some(y)) => difference(&at, x, y),
+                    _ => Some(format!("{at}: expected {x:?}, got {y:?}")),
+                }
+            })
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(n, (x, y))| difference(&format!("{at}/{n}"), x, y)),
+        _ if a == b => None,
+        _ => Some(format!("{at}: expected {a}, got {b}")),
+    }
+}
+
+// --- The sweep ---
+
+/// A button a change can be asked of: in the templates with a mistake, not the
+/// one with it.
+struct Known {
+    id: String,
+    place: Place,
+    fields: Map<String, Value>,
+}
+
+fn known(root: &Value) -> Vec<Known> {
+    let mut times: BTreeMap<String, usize> = BTreeMap::new();
+    let mut found = Vec::new();
+    for (place, pointer) in places(root) {
+        for node in components(&mut root.clone(), &pointer) {
+            let (Some(id), Some(fields)) = (node["id"].as_str(), node.as_object()) else {
+                continue;
+            };
+            *times.entry(id.to_string()).or_default() += 1;
+            if is_well_made(fields) {
+                found.push(Known {
+                    id: id.to_string(),
+                    place: place.clone(),
+                    fields: fields.clone(),
+                });
+            }
+        }
+    }
+    found.retain(|button| times[&button.id] == 1);
+    found
+}
+
+fn is_well_made(fields: &Map<String, Value>) -> bool {
+    let actions = |node: &Map<String, Value>| {
+        let has = |field: &str| node.contains_key(field);
+        ACTIONS.into_iter().filter(|field| has(field)).count()
+    };
+    let gesture = |name: &str| {
+        fields.get(name).is_none_or(|node| {
+            node.as_object()
+                .is_some_and(|node| actions(node) == 1 && runs_well(node))
+        })
+    };
+    fn runs_well(node: &Map<String, Value>) -> bool {
+        ["loop", "repeat"].iter().all(|field| {
+            node.get(*field).is_none_or(|run| {
+                let has = |inner: &str| run.get(inner).is_some();
+                run.is_object() && has("every_ms") && has("keys") != has("steps")
+            })
+        })
+    }
+    let languages = fields.get("languages").is_none_or(|all| {
+        all.as_object().is_some_and(|all| {
+            all.iter().all(|(tag, entry)| {
+                tag != "en" && entry.as_object().is_some_and(|entry| actions(entry) <= 1)
+            })
+        })
+    });
+    fields.get("position").is_some_and(Value::is_object)
+        && actions(fields) <= 1
+        && runs_well(fields)
+        && gesture("long_press")
+        && gesture("double_tap")
+        && languages
+        // What a language adds to a button with no tap is a mistake.
+        && (actions(fields) == 1 || old_entries(fields).is_empty())
+}
+
+fn owned(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|key| key.to_string()).collect()
+}
+
+fn keys(key: &str) -> EditAction {
+    EditAction::Keys(owned(&[key]))
+}
+
+fn key_step(key: &str, hold_ms: Option<u32>) -> EditStep {
+    EditStep::Keys {
+        keys: owned(&[key]),
+        hold_ms,
+    }
+}
+
+fn some_steps() -> Vec<EditStep> {
+    vec![
+        EditStep::Keys {
+            keys: owned(&["shift+f7", "f8"]),
+            hold_ms: Some(850),
+        },
+        EditStep::Wait(350),
+        EditStep::App("app.home".into()),
+        key_step("#", None),
+    ]
+}
+
+/// One action of each kind. The last one is only for a tap.
+fn every_action() -> [EditAction; 8] {
+    [
+        keys("ctrl+shift+f9"),
+        EditAction::Keys(owned(&["f7", "shift+f8"])),
+        EditAction::Steps(some_steps()),
+        EditAction::Hold("shift+f6".into()),
+        EditAction::Loop {
+            steps: vec![key_step("f5", None)],
+            as_keys: true,
+            every_ms: 1750,
+        },
+        EditAction::Loop {
+            steps: some_steps(),
+            as_keys: false,
+            every_ms: 9000,
+        },
+        EditAction::App("app.go_to_page:other".into()),
+        EditAction::Repeat {
+            keys: owned(&["f4"]),
+            every_ms: 175,
+        },
+    ]
+}
+
+/// A text with everything that could be taken for YAML.
+const HARD_TEXT: &str = "Nuevo: \"é\" # 1, {a} [b] & *c \\ 'd'";
+
+const KINDS: usize = 31;
+
+/// The change number `kind` on `button`, if it can be asked of it.
+fn change_of(
+    kind: usize,
+    button: &Known,
+    places: &[(Place, String)],
+    language: Option<&str>,
+) -> Option<Change> {
+    let id = button.id.clone();
+    let fields = &button.fields;
+    let has_old = !old_entries(fields).is_empty();
+    let action = |gesture, action: Option<EditAction>| {
+        // `stop_on_key` is only for a button that holds.
+        let holds = matches!(action, Some(EditAction::Hold(_)));
+        (holds || !fields.contains_key("stop_on_key")).then(|| Change::Action {
+            id: id.clone(),
+            gesture,
+            action,
+        })
+    };
+    let number = |name: &str| {
+        let value = fields["position"].get(name).and_then(Value::as_u64);
+        u16::try_from(value.unwrap_or(1)).unwrap()
+    };
+    let cell = Cell {
+        row: 11,
+        col: 12,
+        row_span: number("row_span"),
+        col_span: number("col_span"),
+    };
+    let to = |place: &Place, cell| {
+        Some(Change::Cell {
+            id: id.clone(),
+            place: place.clone(),
+            cell,
+        })
+    };
+    match kind {
+        0..=7 => action(EditGesture::Tap, Some(every_action()[kind].clone())),
+        8..=14 => action(
+            EditGesture::LongPress,
+            Some(every_action()[kind - 8].clone()),
+        ),
+        15..=21 => action(
+            EditGesture::DoubleTap,
+            Some(every_action()[kind - 15].clone()),
+        ),
+        22 if field_of(fields).is_some() && !has_old => action(EditGesture::Tap, None),
+        23 if fields.contains_key("long_press") => action(EditGesture::LongPress, None),
+        24 if fields.contains_key("double_tap") => action(EditGesture::DoubleTap, None),
+        25 => {
+            let by_language = match fields.get("label") {
+                Some(Value::Object(_)) => Some(language.unwrap_or("en")),
+                Some(_) if fields.contains_key("languages") => language,
+                _ => None,
+            };
+            Some(Change::Label {
+                id: id.clone(),
+                text: HARD_TEXT.into(),
+                language: by_language.map(tag),
+            })
+        }
+        26 => to(&button.place, cell),
+        27 => to(
+            &button.place,
+            Cell {
+                row_span: 3,
+                col_span: 2,
+                ..cell
+            },
+        ),
+        28 | 29 => {
+            let now = places
+                .iter()
+                .position(|(place, _)| *place == button.place)?;
+            let next = &places[(now + kind - 27) % places.len()].0;
+            to(next, cell)
+        }
+        30 => Some(Change::Remove { id: id.clone() }),
+        _ => None,
+    }
+}
+
+/// The order `changes` gives them in.
+fn rank(change: &Change) -> usize {
+    match change {
+        Change::Remove { .. } => 0,
+        Change::Action { .. } | Change::Label { .. } => 1,
+        Change::Cell { .. } => 2,
+        Change::Add(_) => 3,
+        Change::Grid { .. } => 4,
+    }
+}
+
+fn id_of(change: &Change) -> Option<&str> {
+    match change {
+        Change::Action { id, .. }
+        | Change::Label { id, .. }
+        | Change::Cell { id, .. }
+        | Change::Remove { id } => Some(id),
+        Change::Add(_) | Change::Grid { .. } => None,
+    }
+}
+
+/// Makes `all` in `yaml`, which says `before`, and checks what comes out.
+fn check(yaml: &str, before: &Value, all: &[Change], language: Option<&str>) -> Result<(), String> {
+    let text = TemplateText::parse(yaml)
+        .and_then(|text| text.apply(all, &reading_in(language)))
+        .map_err(|error| format!("{error:?}"))?;
+    let read = strict_yaml::from_str(&text).map_err(|error| format!("{error}\n{text}"))?;
+    let mut expected = before.clone();
+    for change in all {
+        expect(&mut expected, change, language);
+    }
+    if let Some(why) = difference("", &plain(expected), &plain(read)) {
+        return Err(why);
+    }
+    let bare = text.replace("\r\n", "");
+    if bare.contains('\r') || (yaml.contains('\r') && bare.contains('\n')) {
+        return Err("the ends of line are mixed".into());
+    }
+    check_comments(yaml, before, all, &text)
+}
+
+fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Result<(), String> {
+    let (was, is) = (comments(yaml), comments(text));
+    let moves = all.iter().any(|change| match change {
+        Change::Cell { id, place, .. } => find(root, id).0 != *place,
+        _ => false,
+    });
+    // A button that moves takes its own with it.
+    let in_order = |texts| if moves { sorted(texts) } else { texts };
+    let (whole_was, whole_is) = (in_order(texts(&was, true)), in_order(texts(&is, true)));
+    if whole_was != whole_is {
+        return Err(format!(
+            "comments of a whole line: {whole_was:?} are now {whole_is:?}"
+        ));
+    }
+
+    let (mut may_go, mut must_go) = (BTreeSet::new(), BTreeSet::new());
+    for change in all {
+        let Some(id) = id_of(change) else { continue };
+        let lines = button_lines(yaml, id).ok_or_else(|| format!("where is `{id}`?"))?;
+        match change {
+            Change::Remove { .. } => must_go.extend(lines),
+            Change::Action { .. } => may_go.extend(lines),
+            _ => {}
+        }
+    }
+    let mut left = sorted(texts(&is, false));
+    for comment in was.iter().filter(|comment| !comment.whole) {
+        let kept = left.iter().position(|text| *text == comment.text);
+        match kept {
+            Some(_) if must_go.contains(&comment.line) => {
+                return Err(format!("`{}` was not taken away", comment.text));
+            }
+            Some(n) => {
+                left.remove(n);
+            }
+            None if may_go.contains(&comment.line) || must_go.contains(&comment.line) => {}
+            None => return Err(format!("`{}` is lost", comment.text)),
+        }
+    }
+    if left.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("new comments: {left:?}"))
+    }
+}
+
+/// [`check`], and if it fails, which of the changes does by itself.
+fn check_and_blame(
+    name: &str,
+    yaml: &str,
+    before: &Value,
+    all: &[Change],
+    language: Option<&str>,
+) -> Result<(), String> {
+    check(yaml, before, all, language).map_err(|why| {
+        let alone = all.iter().find_map(|change| {
+            let why = check(yaml, before, std::slice::from_ref(change), language).err()?;
+            Some(format!("{change:?} alone: {why}"))
+        });
+        let what = alone.unwrap_or_else(|| format!("only together: {why}"));
+        format!("{name}, in {language:?}: {what}")
+    })
+}
+
+/// The groups of changes of the sweep: in each one every button has another
+/// kind of change. A template with few buttons has every kind on each; one
+/// with many, every kind on several.
+fn rounds(root: &Value, language: Option<&str>) -> Vec<Vec<Change>> {
+    let (buttons, places) = (known(root), places(root));
+    let count = if buttons.len() >= KINDS { 4 } else { KINDS };
+    (0..count)
+        .map(|round| {
+            let mut all: Vec<Change> = buttons
+                .iter()
+                .enumerate()
+                .filter_map(|(n, button)| {
+                    change_of((n + round * 7) % KINDS, button, &places, language)
+                })
+                .collect();
+            all.sort_by_key(rank);
+            all
+        })
+        .filter(|all| !all.is_empty())
+        .collect()
+}
+
+fn new_button(id: &str, place: Place) -> EditButton {
+    EditButton {
+        id: id.into(),
+        place,
+        cell: Cell {
+            row: 13,
+            col: 14,
+            row_span: 1,
+            col_span: 2,
+        },
+        label: HARD_TEXT.into(),
+        label_language: None,
+        tap: Some(keys("shift+f3")),
+        long_press: None,
+        double_tap: None,
+        faces: Vec::new(),
+        shows: false,
+        has_look: false,
+        keys_language: None,
+        changes_every_language: false,
+        on_panel: OnPanel::Shown,
+        icon: None,
+    }
+}
+
+/// A button more in every place, and another size for every page.
+fn growth(root: &Value) -> Vec<Change> {
+    let places = places(root);
+    let added = places
+        .iter()
+        .enumerate()
+        .map(|(n, (place, _))| Change::Add(new_button(&format!("added_{n}"), place.clone())));
+    let grids = places
+        .iter()
+        .filter(|(place, _)| *place != Place::Sidebar)
+        .map(|(place, _)| Change::Grid {
+            place: place.clone(),
+            rows: 14,
+            cols: 16,
+        });
+    added.chain(grids).collect()
+}
+
+fn emptying(root: &Value) -> Vec<Change> {
+    known(root)
+        .into_iter()
+        .map(|button| Change::Remove { id: button.id })
+        .collect()
+}
+
+fn tag(raw: &str) -> LanguageTag {
+    LanguageTag::parse(raw).unwrap()
+}
+
+fn reading_in(language: Option<&str>) -> EditLanguages {
+    EditLanguages {
+        texts: language.map(tag),
+        keys: language.map(tag),
+    }
+}
+
+#[test]
+fn every_kind_of_change_is_asked() {
+    // So that a condition of the sweep never leaves a kind out in silence.
+    let mut asked = BTreeSet::new();
+    for (_, root) in readable() {
+        let (buttons, places) = (known(&root), places(&root));
+        for kind in 0..KINDS {
+            if buttons
+                .iter()
+                .any(|button| change_of(kind, button, &places, Some("es")).is_some())
+            {
+                asked.insert(kind);
+            }
+        }
+    }
+    assert_eq!(asked, (0..KINDS).collect());
+}
+
+#[test]
+fn every_change_on_every_template_reads_back() {
+    on_every(&readable(), |(found, root)| {
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            for language in [None, Some("es")] {
+                for all in rounds(root, language) {
+                    check_and_blame(&name, &yaml, root, &all, language)?;
+                }
+            }
+            for all in [growth(root), emptying(root)] {
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn every_comment_stays_but_those_of_what_goes() {
+    on_every(&readable(), |(found, root)| {
+        let commented = commented(&found.yaml);
+        assert_eq!(
+            strict_yaml::from_str(&commented).as_ref(),
+            Ok(root),
+            "{}: the comments of the test changed it",
+            found.name()
+        );
+        for (end, yaml) in both_ends(&commented) {
+            let name = format!("{} commented ({end})", found.name());
+            for all in rounds(root, Some("es")) {
+                check_and_blame(&name, &yaml, root, &all, Some("es"))?;
+            }
+            for all in [growth(root), emptying(root)] {
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+}
+
+// --- One change at a time ---
+
+/// Two pages, a folder and the sidebar, with a comment in each kind of place.
+const COMMENTED: &str = r##"schema_version: "1"
+# Made by hand.
+metadata: { game: "Game", version: "1", author: "me" }   # the game
+grid: { rows: 2, cols: 4 }
+pages:
+  - id: main
+    name: "Main"
+    components:
+      # Opens the map.
+      - id: map
+        position: { row: 0, col: 0 }  # top left
+        keys:   "m"  # as in the game
+        label: 'Map'
+        long_press: { keys: "n" }  # the big one
+        double_tap: { action: "app.home" }
+      # Not used much.
+      - { id: bag, position: { row: 0, col: 1 }, keys: "b", label: "Bag & #1" }  # the bag
+  - id: more
+    grid: { rows: 1, cols: 2 }
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "w", label: { en: "Run", es: "Correr" } }
+folders:
+  - id: tools
+    name: "Tools"
+    pages:
+      - id: main
+        components:
+          - { id: hammer, position: { row: 0, col: 0 }, keys: "h", label: "Hammer" }  # the hammer
+          # The way out.
+          - { id: out, position: { row: 0, col: 1 }, action: "app.back", label: "Out" }
+sidebar:
+  default_side: right
+  components:
+    # Always at hand.
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }  # the lock
+    - { id: open_tools, position: { row: 1, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
+"##;
+
+fn read(yaml: &str) -> Value {
+    strict_yaml::from_str(yaml).unwrap_or_else(|error| panic!("{error}\n{yaml}"))
+}
+
+/// `yaml` with `all` made in it, by the text and by the whole way, which
+/// checks it.
+fn changed(yaml: &str, all: &[Change], language: Option<&str>) -> String {
+    let languages = reading_in(language);
+    let text = TemplateText::parse(yaml)
+        .and_then(|text| text.apply(all, &languages))
+        .unwrap_or_else(|error| panic!("{all:?}: {error:?}"));
+    assert_eq!(
+        edited(&Revision::new(yaml), all, &languages).as_ref(),
+        Ok(&text),
+        "{all:?}"
+    );
+    text
+}
+
+fn tap(id: &str, action: EditAction) -> Change {
+    gesture(id, EditGesture::Tap, Some(action))
+}
+
+fn gesture(id: &str, gesture: EditGesture, action: Option<EditAction>) -> Change {
+    Change::Action {
+        id: id.into(),
+        gesture,
+        action,
+    }
+}
+
+fn page(folder: Option<&str>, page: &str) -> Place {
+    Place::Page {
+        folder: folder.map(str::to_string),
+        page: page.into(),
+    }
+}
+
+fn cell(row: u16, col: u16) -> Cell {
+    Cell {
+        row,
+        col,
+        row_span: 1,
+        col_span: 1,
+    }
+}
+
+fn remove(id: &str) -> Change {
+    Change::Remove { id: id.into() }
+}
+
+/// The line of `yaml` with `what`, which is in one only.
+fn line_with<'a>(yaml: &'a str, what: &str) -> &'a str {
+    let lines: Vec<&str> = yaml.lines().filter(|line| line.contains(what)).collect();
+    assert_eq!(lines.len(), 1, "`{what}` in {lines:?}");
+    lines[0]
+}
+
+#[test]
+fn a_comment_between_brackets_stays() {
+    for (written, wanted) in [
+        (
+            "keys: [\n          # as in the game\n          \"m\"\n        ]",
+            "        keys: \"h\"\n        # as in the game\n        label",
+        ),
+        (
+            "keys: [\n          # as in the game\n          \"m\"  # beside\n        ]  # after",
+            "        keys: \"h\"  # after\n        # as in the game\n        label",
+        ),
+    ] {
+        let yaml = COMMENTED.replace(r#"keys:   "m"  # as in the game"#, written);
+        assert_ne!(yaml, COMMENTED);
+        for yaml in [yaml.clone(), yaml.replace('\n', "\r\n")] {
+            let text = changed(&yaml, &[tap("map", keys("h"))], None);
+            assert!(text.replace("\r\n", "\n").contains(wanted), "{text}");
+        }
+    }
+    // In a button between braces, and to another kind of action.
+    let bag = r#"{ id: bag, position: { row: 0, col: 1 }, keys: "b", label: "Bag & #1" }"#;
+    let yaml = COMMENTED.replace(
+        bag,
+        "{ id: bag, position: { row: 0, col: 1 }, keys: [\n          # the old one\n          \"b\" ], label: \"Bag & #1\" }",
+    );
+    assert_ne!(yaml, COMMENTED);
+    for action in [keys("h"), EditAction::Hold("w".into())] {
+        let text = changed(&yaml, &[tap("bag", action)], None);
+        assert!(text.contains("\n      # the old one\n"), "{text}");
+    }
+}
+
+/// Ways of writing it that Plinth loads, some of which YAML itself does not
+/// take: brackets and quotes that go on in a line not further in than their key.
+#[test]
+fn a_template_is_changed_however_it_is_laid_out() {
+    let map = r#"        keys:   "m"  # as in the game"#;
+    for written in [
+        "        keys: [\n          \"m\"\n        ]",
+        "        keys: [\n        \"m\",\n        ]  # as in the game",
+        "        keys:\n        - \"m\"",
+        "        keys: [ # it's one\n      \"m\" ]",
+        "        keys:\n          \"m\"",
+        "        sublabel: \"one: [\n        two\"\n        keys: [\n          \"m\"\n        ]",
+        "        sublabel: 'it''s {\n      two'\n        keys: [\n          \"m\"\n        ]",
+        "        sublabel: |\n          it's [\n          - {\n        keys: [\n          \"m\"\n        ]",
+        "        sublabel: it's [ {\n        keys: [\n          \"m\"\n        ]",
+        "        loop: {\n          keys: \"m\",\n          every_ms: 1000\n        }",
+    ] {
+        let yaml = COMMENTED.replace(map, written);
+        assert_ne!(yaml, COMMENTED);
+        for yaml in [yaml.clone(), yaml.replace('\n', "\r\n")] {
+            let package = TemplatePackage::single_file(yaml.as_str());
+            let opened = open(&package, &EditLanguages::default()).unwrap();
+            assert_eq!(opened.read_only, None, "{yaml}");
+            let all = [
+                tap("map", EditAction::Hold("w".into())),
+                Change::Label {
+                    id: "map".into(),
+                    text: "Chart".into(),
+                    language: None,
+                },
+                Change::Remove { id: "run".into() },
+                tap("hammer", keys("shift+h")),
+            ];
+            let text = changed(&yaml, &all, None);
+            let doc = read(&text);
+            let button = &doc["pages"][0]["components"][0];
+            assert_eq!(button["hold"], json!("w"), "{text}");
+            assert_eq!(button["label"], json!("Chart"), "{text}");
+            assert_eq!(button["sublabel"], read(&yaml)["pages"][0]["components"][0]["sublabel"]);
+            assert_eq!(doc["folders"][0]["pages"][0]["components"][0]["keys"], json!("shift+h"));
+        }
+    }
+}
+
+#[test]
+fn only_the_changed_button_changes() {
+    for (_, yaml) in both_ends(COMMENTED) {
+        // Only the value: not the spaces before it nor the comment after.
+        assert_eq!(
+            changed(&yaml, &[tap("map", keys("shift+7"))], None),
+            yaml.replace(r#""m"  #"#, r#""shift+7"  #"#)
+        );
+        assert_eq!(
+            changed(&yaml, &[tap("bag", keys("h"))], None),
+            yaml.replace(r#"keys: "b""#, r#"keys: "h""#)
+        );
+        assert_eq!(
+            changed(&yaml, &[tap("hammer", keys("j"))], None),
+            yaml.replace(r#"keys: "h""#, r#"keys: "j""#)
+        );
+    }
+
+    on_every(&readable(), |(found, root)| {
+        for (end, yaml) in both_ends(&found.yaml) {
+            let lines: Vec<&str> = yaml.split_inclusive('\n').collect();
+            for button in known(root) {
+                let name = format!("{} ({end}), `{}`", found.name(), button.id);
+                let Some(change) = change_of(0, &button, &[], None) else {
+                    continue;
+                };
+                let text = TemplateText::parse(&yaml)
+                    .and_then(|text| text.apply(&[change], &reading_in(None)))
+                    .map_err(|error| format!("{name}: {error:?}"))?;
+                let own = button_lines(&yaml, &button.id).ok_or(format!("{name}: where?"))?;
+                let (before, after) = (lines[..own.start].concat(), lines[own.end..].concat());
+                if text == yaml
+                    || !text.starts_with(&before)
+                    || !text[before.len()..].ends_with(&after)
+                {
+                    return Err(format!("{name} changed something else, or nothing"));
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn a_new_value_is_written_in_line() {
+    let steps = EditAction::Steps(vec![
+        key_step("a", Some(800)),
+        EditStep::Wait(300),
+        EditStep::App("app.home".into()),
+    ]);
+    let expected = json!([
+        { "keys": "a", "hold_ms": 800 },
+        { "wait_ms": 300 },
+        { "action": "app.home" },
+    ]);
+
+    // One step in each line of a button in block…
+    let text = changed(COMMENTED, &[tap("map", steps.clone())], None);
+    let map = &read(&text)["pages"][0]["components"][0];
+    assert_eq!(map["steps"], expected);
+    assert_eq!(map.get("keys"), None);
+    let own = button_lines(&text, "map").unwrap();
+    let dashes: Vec<&str> = text
+        .lines()
+        .skip(own.start + 1)
+        .take(own.len() - 1)
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("- "))
+        .collect();
+    assert_eq!(dashes.len(), 3, "{text}");
+    for (line, what) in dashes.iter().zip([r#""a""#, "300", r#""app.home""#]) {
+        assert!(line.contains(what), "`{line}` has no {what}");
+    }
+
+    // …and all in the line of one that is in line.
+    let text = changed(COMMENTED, &[tap("bag", steps)], None);
+    assert_eq!(read(&text)["pages"][0]["components"][1]["steps"], expected);
+    assert_eq!(text.lines().count(), COMMENTED.lines().count());
+    assert!(line_with(&text, "id: bag").ends_with("  # the bag"));
+
+    let moved = Change::Cell {
+        id: "map".into(),
+        place: page(None, "main"),
+        cell: cell(1, 3),
+    };
+    assert_eq!(
+        changed(COMMENTED, &[moved], None),
+        COMMENTED.replace("{ row: 0, col: 0 }  # top", "{ row: 1, col: 3 }  # top")
+    );
+    let named = Change::Label {
+        id: "map".into(),
+        text: "Carta".into(),
+        language: None,
+    };
+    assert_eq!(
+        changed(COMMENTED, &[named], None),
+        COMMENTED.replace("label: 'Map'", r#"label: "Carta""#)
+    );
+}
+
+#[test]
+fn a_label_is_written_in_its_language() {
+    let label = |id: &str, language: Option<&str>| Change::Label {
+        id: id.into(),
+        text: HARD_TEXT.into(),
+        language: language.map(tag),
+    };
+    let run = "/pages/1/components/0/label";
+    for (language, expected) in [
+        ("es", json!({ "en": "Run", "es": HARD_TEXT })),
+        ("en", json!({ "en": HARD_TEXT, "es": "Correr" })),
+        (
+            "fr",
+            json!({ "en": "Run", "es": "Correr", "fr": HARD_TEXT }),
+        ),
+    ] {
+        let mut whole = read(COMMENTED);
+        *whole.pointer_mut(run).unwrap() = expected;
+        let text = changed(COMMENTED, &[label("run", Some(language))], Some(language));
+        assert_eq!(read(&text), whole, "{language}");
+        assert_eq!(comments(&text), comments(COMMENTED), "{language}");
+    }
+
+    let mut whole = read(OLD_WAY);
+    whole["pages"][0]["components"][0]["languages"]["es"]["label"] = json!(HARD_TEXT);
+    let text = changed(OLD_WAY, &[label("find", Some("es"))], Some("es"));
+    assert_eq!(read(&text), whole);
+    let mut whole = read(OLD_WAY);
+    whole["pages"][0]["components"][0]["label"] = json!(HARD_TEXT);
+    let text = changed(OLD_WAY, &[label("find", None)], None);
+    assert_eq!(read(&text), whole);
+}
+
+#[test]
+fn the_other_gestures_are_changed_added_and_taken_away() {
+    let map = |text: &str| read(text)["pages"][0]["components"][0].clone();
+    let long = |action| gesture("map", EditGesture::LongPress, action);
+
+    assert_eq!(
+        changed(COMMENTED, &[long(Some(keys("x")))], None),
+        COMMENTED.replace(r#"keys: "n""#, r#"keys: "x""#)
+    );
+    let text = changed(COMMENTED, &[long(None)], None);
+    assert_eq!(map(&text).get("long_press"), None);
+    assert_eq!(map(&text)["double_tap"], json!({ "action": "app.home" }));
+    assert!(!text.contains("# the big one"), "{text}");
+    assert!(text.contains("# as in the game"), "{text}");
+
+    let double = |id: &str, action| gesture(id, EditGesture::DoubleTap, Some(action));
+    let held = double("map", EditAction::Hold("shift".into()));
+    let text = changed(COMMENTED, &[held], None);
+    assert_eq!(map(&text)["double_tap"], json!({ "hold": "shift" }));
+    assert_eq!(map(&text)["keys"], "m");
+    // On a button with no gesture but its tap.
+    let text = changed(COMMENTED, &[double("bag", keys("x"))], None);
+    let bag = &read(&text)["pages"][0]["components"][1];
+    assert_eq!(bag["double_tap"], json!({ "keys": "x" }));
+    assert_eq!(bag["keys"], "b");
+    assert_eq!(comments(&text), comments(COMMENTED));
+}
+
+#[test]
+fn a_button_moves_to_another_page_with_its_comments() {
+    let to = |id: &str, place: Place| Change::Cell {
+        id: id.into(),
+        place,
+        cell: cell(0, 2),
+    };
+    let ids = |text: &str, pointer: &str| -> Vec<String> {
+        let root = read(text);
+        let list = root.pointer(pointer).unwrap().as_array().unwrap();
+        list.iter()
+            .map(|button| button["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    for (_, yaml) in both_ends(COMMENTED) {
+        let text = changed(&yaml, &[to("map", page(Some("tools"), "main"))], None);
+        assert_eq!(ids(&text, "/pages/0/components"), ["bag"]);
+        let there = "/folders/0/pages/0/components";
+        assert_eq!(ids(&text, there), ["hammer", "out", "map"]);
+        let mut map = read(COMMENTED)["pages"][0]["components"][0].clone();
+        map["position"] = json!({ "row": 0, "col": 2 });
+        assert_eq!(read(&text).pointer(there).unwrap()[2], map);
+        assert!(line_with(&text, r#""m""#).ends_with("  # as in the game"));
+        assert!(line_with(&text, "# top left").contains("position:"));
+        assert_eq!(
+            sorted(texts(&comments(&text), true)),
+            sorted(texts(&comments(COMMENTED), true))
+        );
+    }
+
+    // The last one of a page leaves it with none.
+    let text = changed(COMMENTED, &[to("run", Place::Sidebar)], None);
+    assert_eq!(read(&text)["pages"][1]["components"], json!([]));
+    assert_eq!(
+        ids(&text, "/sidebar/components"),
+        ["lock", "open_tools", "run"]
+    );
+}
+
+#[test]
+fn the_size_of_a_page_is_written_in_that_page() {
+    let grid = |place| Change::Grid {
+        place,
+        rows: 3,
+        cols: 5,
+    };
+    let size = json!({ "rows": 3, "cols": 5 });
+    assert_eq!(
+        changed(COMMENTED, &[grid(page(None, "more"))], None),
+        COMMENTED.replace("{ rows: 1, cols: 2 }", "{ rows: 3, cols: 5 }")
+    );
+    // One without its own takes one, and the one of all stays.
+    for (place, pointer) in [
+        (page(None, "main"), "/pages/0"),
+        (page(Some("tools"), "main"), "/folders/0/pages/0"),
+    ] {
+        let mut expected = read(COMMENTED);
+        expected.pointer_mut(pointer).unwrap()["grid"] = size.clone();
+        let text = changed(COMMENTED, &[grid(place)], None);
+        assert_eq!(read(&text), expected, "{pointer}");
+        assert_eq!(expected["grid"], json!({ "rows": 2, "cols": 4 }));
+        assert_eq!(texts(&comments(&text), true).len(), 5);
+    }
+}
+
+#[test]
+fn the_sidebar_is_emptied_and_filled() {
+    let empty = changed(COMMENTED, &[remove("lock"), remove("open_tools")], None);
+    let mut expected = read(COMMENTED);
+    expected["sidebar"]["components"] = json!([]);
+    assert_eq!(read(&empty), expected);
+    assert!(empty.contains("# Always at hand."), "{empty}");
+    assert!(!empty.contains("# the lock"), "{empty}");
+
+    let filled = changed(
+        &empty,
+        &[
+            Change::Add(new_button("first", Place::Sidebar)),
+            Change::Add(new_button("second", Place::Sidebar)),
+        ],
+        None,
+    );
+    let added = |id: &str| {
+        json!({
+            "id": id,
+            "position": { "row": 13, "col": 14, "col_span": 2 },
+            "label": HARD_TEXT,
+            "keys": "shift+f3",
+        })
+    };
+    expected["sidebar"]["components"] = json!([added("first"), added("second")]);
+    assert_eq!(plain(read(&filled)), expected);
+    assert!(filled.contains("# Always at hand."), "{filled}");
+}
+
+// --- Keys by language ---
+
+/// Keys and texts with their languages beside them.
+const NEW_WAY: &str = r#"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - id: edit
+        position: { row: 0, col: 0 }
+        # The game follows the language.
+        keys: { en: "ctrl+a", es: "ctrl+e" }  # by language
+        long_press: { keys: { en: "x", es: "y" } }
+        double_tap: { loop: { keys: { en: "c", es: "d" }, every_ms: 1000 } }
+        label: { en: "Select all", es: "Seleccionar todo" }
+      - { id: run, position: { row: 0, col: 1 }, hold: { en: "w", es: "e" }, label: "Run" }
+      - { id: zoom, position: { row: 0, col: 2 }, repeat: { keys: { en: "q", es: "r" }, every_ms: 120 }, label: "Zoom" }
+      - id: anvil
+        position: { row: 0, col: 3 }
+        steps:
+          en:
+            - keys: "j"
+          es:
+            - keys: "k"
+              hold_ms: 100
+        label: "Anvil"
+      - { id: go, position: { row: 1, col: 0 }, action: { en: "app.home", es: "app.back" }, label: "Go" }
+      - { id: plain, position: { row: 1, col: 1 }, keys: "p", label: { en: "Plain", es: "Normal" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+/// The same with `languages`, as templates were written before.
+const OLD_WAY: &str = r#"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - id: find
+        position: { row: 0, col: 0 }
+        keys: "ctrl+f"
+        label: "Find"
+        languages:
+          # In Spanish.
+          es: { keys: "ctrl+b", label: "Buscar" }
+          de: { label: "Suchen" }
+      - { id: hammer, position: { row: 0, col: 1 }, keys: "h", label: "Hammer", languages: { es: { action: "app.home" } } }
+      - { id: anvil, position: { row: 0, col: 2 }, keys: "j", label: "Anvil", languages: { es: { steps: [{ keys: "j" }, { wait_ms: 50 }] }, de: { keys: "k" } } }
+      - { id: torch, position: { row: 0, col: 3 }, keys: "t", label: "Torch", languages: { es: { label: "Antorcha" } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+/// `yaml` read, with the fields of its button `n` in `fields` instead of the
+/// ones it has; one that is `null` goes.
+fn with_fields(yaml: &str, n: usize, fields: Value) -> Value {
+    let mut root = read(yaml);
+    let button = root["pages"][0]["components"][n].as_object_mut().unwrap();
+    for (name, value) in fields.as_object().unwrap() {
+        if value.is_null() {
+            assert!(button.remove(name).is_some(), "it had no `{name}`");
+        } else {
+            button.insert(name.clone(), value.clone());
+        }
+    }
+    root
+}
+
+#[test]
+fn keys_by_language_change_only_in_mine() {
+    let looped = |key: &str| EditAction::Loop {
+        steps: vec![key_step(key, None)],
+        as_keys: true,
+        every_ms: 1000,
+    };
+    let repeated = EditAction::Repeat {
+        keys: owned(&["h"]),
+        every_ms: 120,
+    };
+    let stepped = EditAction::Steps(vec![key_step("h", None)]);
+    let edit = |action| tap("edit", action);
+    let other = |g, action| gesture("edit", g, Some(action));
+    let old_steps = json!([{ "keys": "j" }, { "wait_ms": 50 }]);
+    #[rustfmt::skip]
+    let cases = [
+        // Beside the keys: the entry of the language, a new one, or English.
+        (NEW_WAY, 0, Some("es"), edit(keys("h")), json!({ "keys": { "en": "ctrl+a", "es": "h" } })),
+        (NEW_WAY, 0, Some("en"), edit(keys("h")), json!({ "keys": { "en": "h", "es": "ctrl+e" } })),
+        (NEW_WAY, 0, None, edit(keys("h")), json!({ "keys": { "en": "h", "es": "ctrl+e" } })),
+        (NEW_WAY, 0, Some("fr"), edit(keys("h")), json!({ "keys": { "en": "ctrl+a", "es": "ctrl+e", "fr": "h" } })),
+        (NEW_WAY, 0, Some("es"), other(EditGesture::LongPress, keys("h")), json!({ "long_press": { "keys": { "en": "x", "es": "h" } } })),
+        (NEW_WAY, 0, Some("es"), other(EditGesture::DoubleTap, looped("h")), json!({ "double_tap": { "loop": { "keys": { "en": "c", "es": "h" }, "every_ms": 1000 } } })),
+        (NEW_WAY, 1, Some("es"), tap("run", EditAction::Hold("h".into())), json!({ "hold": { "en": "w", "es": "h" } })),
+        (NEW_WAY, 2, Some("es"), tap("zoom", repeated), json!({ "repeat": { "keys": { "en": "q", "es": "h" }, "every_ms": 120 } })),
+        (NEW_WAY, 3, Some("es"), tap("anvil", stepped.clone()), json!({ "steps": { "en": [{ "keys": "j" }], "es": [{ "keys": "h" }] } })),
+        (NEW_WAY, 4, Some("es"), tap("go", EditAction::App("app.next_page".into())), json!({ "action": { "en": "app.home", "es": "app.next_page" } })),
+        // Its texts are by language, but not its keys.
+        (NEW_WAY, 5, Some("es"), tap("plain", keys("h")), json!({ "keys": "h" })),
+
+        // In `languages`: the same.
+        (OLD_WAY, 0, Some("es"), tap("find", keys("h")), json!({ "languages": { "es": { "keys": "h", "label": "Buscar" }, "de": { "label": "Suchen" } } })),
+        (OLD_WAY, 0, Some("en"), tap("find", keys("h")), json!({ "keys": "h" })),
+        (OLD_WAY, 0, None, tap("find", keys("h")), json!({ "keys": "h" })),
+        (OLD_WAY, 0, Some("de"), tap("find", keys("h")), json!({ "languages": { "es": { "keys": "ctrl+b", "label": "Buscar" }, "de": { "label": "Suchen", "keys": "h" } } })),
+        (OLD_WAY, 0, Some("fr"), tap("find", keys("h")), json!({ "languages": { "es": { "keys": "ctrl+b", "label": "Buscar" }, "de": { "label": "Suchen" }, "fr": { "keys": "h" } } })),
+        (OLD_WAY, 1, None, tap("hammer", keys("x")), json!({ "keys": "x" })),
+        (OLD_WAY, 1, Some("es"), tap("hammer", EditAction::App("app.back".into())), json!({ "languages": { "es": { "action": "app.back" } } })),
+        (OLD_WAY, 2, Some("es"), tap("anvil", stepped), json!({ "languages": { "es": { "steps": [{ "keys": "h" }] }, "de": { "keys": "k" } } })),
+        (OLD_WAY, 2, Some("de"), tap("anvil", keys("h")), json!({ "languages": { "es": { "steps": old_steps }, "de": { "keys": "h" } } })),
+        (OLD_WAY, 3, Some("es"), tap("torch", keys("h")), json!({ "keys": "h" })),
+    ];
+    for (yaml, n, language, change, fields) in cases {
+        for (end, yaml) in both_ends(yaml) {
+            let text = changed(&yaml, std::slice::from_ref(&change), language);
+            let what = format!("{change:?} in {language:?} ({end})");
+            assert_eq!(read(&text), with_fields(&yaml, n, fields.clone()), "{what}");
+            assert_eq!(comments(&text), comments(&yaml), "{what}");
+        }
+    }
+}
+
+#[test]
+fn another_kind_of_action_changes_every_language() {
+    let steps = || EditAction::Steps(vec![key_step("h", None), EditStep::Wait(60)]);
+    let written = json!([{ "keys": "h" }, { "wait_ms": 60 }]);
+    let loop_of_steps = EditAction::Loop {
+        steps: vec![key_step("h", None), EditStep::Wait(60)],
+        as_keys: false,
+        every_ms: 1000,
+    };
+    let double = |action| gesture("edit", EditGesture::DoubleTap, Some(action));
+    let long = |action| gesture("edit", EditGesture::LongPress, Some(action));
+    #[rustfmt::skip]
+    let cases = [
+        (NEW_WAY, 0, Some("es"), tap("edit", steps()), json!({ "keys": null, "steps": written })),
+        (NEW_WAY, 0, None, tap("edit", EditAction::Hold("h".into())), json!({ "keys": null, "hold": "h" })),
+        (NEW_WAY, 0, Some("es"), long(steps()), json!({ "long_press": { "steps": written } })),
+        (NEW_WAY, 0, Some("es"), double(loop_of_steps), json!({ "double_tap": { "loop": { "steps": written, "every_ms": 1000 } } })),
+        (NEW_WAY, 1, Some("es"), tap("run", keys("h")), json!({ "hold": null, "keys": "h" })),
+        (NEW_WAY, 3, Some("es"), tap("anvil", keys("h")), json!({ "steps": null, "keys": "h" })),
+
+        // The texts of an entry stay, and what is left empty goes.
+        (OLD_WAY, 0, Some("es"), tap("find", steps()), json!({ "keys": null, "steps": written, "languages": { "es": { "label": "Buscar" }, "de": { "label": "Suchen" } } })),
+        (OLD_WAY, 0, None, tap("find", steps()), json!({ "keys": null, "steps": written, "languages": { "es": { "label": "Buscar" }, "de": { "label": "Suchen" } } })),
+        (OLD_WAY, 1, None, tap("hammer", steps()), json!({ "keys": null, "steps": written, "languages": null })),
+        // In Spanish it is another kind of action already.
+        (OLD_WAY, 1, Some("es"), tap("hammer", keys("x")), json!({ "keys": "x", "languages": null })),
+        (OLD_WAY, 2, None, tap("anvil", EditAction::Hold("h".into())), json!({ "keys": null, "hold": "h", "languages": null })),
+        (OLD_WAY, 3, Some("es"), tap("torch", steps()), json!({ "keys": null, "steps": written })),
+    ];
+    for (yaml, n, language, change, fields) in cases {
+        for (end, yaml) in both_ends(yaml) {
+            let text = changed(&yaml, std::slice::from_ref(&change), language);
+            let what = format!("{change:?} in {language:?} ({end})");
+            assert_eq!(read(&text), with_fields(&yaml, n, fields.clone()), "{what}");
+            let whole = |yaml: &str| texts(&comments(yaml), true);
+            assert_eq!(whole(&text), whole(&yaml), "{what}");
+        }
+    }
+}
+
+// --- Opening and saving ---
+
+#[test]
+fn a_template_is_opened_as_it_is_written() {
+    let opened = open(
+        &TemplatePackage::single_file(COMMENTED),
+        &EditLanguages::default(),
+    )
+    .unwrap();
+    assert_eq!(opened.read_only, None);
+    let template = opened.template;
+    let button = |id: &str| template.buttons.iter().find(|b| b.id == id).unwrap();
+
+    let map = button("map");
+    assert_eq!(map.place, page(None, "main"));
+    assert_eq!(map.cell, cell(0, 0));
+    assert_eq!(map.label, "Map");
+    assert_eq!(map.tap, Some(keys("m")));
+    assert_eq!(map.long_press, Some(keys("n")));
+    assert_eq!(map.double_tap, Some(EditAction::App("app.home".into())));
+    assert_eq!(button("run").tap, Some(EditAction::Hold("w".into())));
+    assert_eq!(button("hammer").place, page(Some("tools"), "main"));
+    assert_eq!(button("lock").place, Place::Sidebar);
+
+    // The size of a page is what its buttons take, or more if it says so.
+    let size = |place: Place| {
+        let page = template.pages.iter().find(|p| p.place == place).unwrap();
+        (page.rows, page.cols, page.min_rows, page.min_cols)
+    };
+    assert_eq!(size(page(None, "main")), (2, 4, 2, 4));
+    assert_eq!(size(page(None, "more")), (1, 2, 1, 2));
+    let [tools] = template.folders.as_slice() else {
+        panic!("{:?}", template.folders);
+    };
+    assert_eq!(
+        (tools.id.as_str(), tools.name.as_deref(), &tools.parent),
+        ("tools", Some("Tools"), &None)
+    );
+}
+
+#[test]
+fn a_template_is_opened_in_the_languages_asked() {
+    for (yaml, id, own, spanish) in [
+        (
+            NEW_WAY,
+            "edit",
+            ("Select all", "ctrl+a"),
+            ("Seleccionar todo", "ctrl+e"),
+        ),
+        (OLD_WAY, "find", ("Find", "ctrl+f"), ("Buscar", "ctrl+b")),
+    ] {
+        for (language, (label, key)) in [("en", own), ("es", spanish)] {
+            let package = TemplatePackage::single_file(yaml);
+            let opened = open(&package, &reading_in(Some(language))).unwrap();
+            let buttons = opened.template.buttons;
+            let button = buttons.iter().find(|b| b.id == id).unwrap();
+            assert_eq!(button.label, label, "{id} in {language}");
+            assert_eq!(button.tap, Some(keys(key)), "{id} in {language}");
+            assert!(button.changes_every_language, "{id} in {language}");
+            let lock = buttons.iter().find(|b| b.id == "lock").unwrap();
+            assert_eq!(lock.label_language, None);
+            assert_eq!(lock.keys_language, None);
+            assert!(!lock.changes_every_language);
+            if language == "es" {
+                assert_eq!(button.label_language, Some(tag("es")), "{id}");
+                assert_eq!(button.keys_language, Some(tag("es")), "{id}");
+            }
+        }
+    }
+}
+
+#[test]
+fn opening_and_saving_untouched_writes_the_same_bytes() {
+    on_every(&that_load(), |found| {
+        for (end, yaml) in both_ends(&found.yaml) {
+            for language in [None, Some("es")] {
+                let name = format!("{} ({end}), in {language:?}", found.name());
+                let languages = reading_in(language);
+                let opened = open(&found.package(yaml.clone()), &languages)
+                    .map_err(|error| format!("{name}: {error:?}"))?;
+                if opened.read_only.is_some() || opened.revision.text() != yaml {
+                    return Err(format!("{name}: was not opened as it is"));
+                }
+                let root = read(&yaml);
+                let ids: BTreeSet<String> = known(&root).into_iter().map(|b| b.id).collect();
+                let seen: BTreeSet<String> = opened
+                    .template
+                    .buttons
+                    .iter()
+                    .map(|button| button.id.clone())
+                    .collect();
+                if ids.is_empty() || seen != ids {
+                    return Err(format!("{name}: has {ids:?}, but {seen:?} are seen"));
+                }
+                let untouched = changes(&opened.template, &opened.template.clone());
+                if !untouched.is_empty() {
+                    return Err(format!("{name}: {untouched:?} was asked by nobody"));
+                }
+                match edited(&opened.revision, &untouched, &languages) {
+                    Ok(saved) if saved == yaml => {}
+                    Ok(_) => return Err(format!("{name}: other bytes")),
+                    Err(error) => return Err(format!("{name}: {error:?}")),
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn what_was_not_asked_is_not_written() {
+    let revision = Revision::new(COMMENTED);
+    let to = |id: &str, place| Change::Cell {
+        id: id.into(),
+        place,
+        cell: cell(0, 3),
+    };
+    let good = tap("map", keys("h"));
+    assert!(edited(&revision, std::slice::from_ref(&good), &reading_in(None)).is_ok());
+
+    // Changes of what is not in the file: none of them could be read back.
+    let tricked = [
+        tap("nobody", keys("h")),
+        gesture("nobody", EditGesture::LongPress, None),
+        Change::Label {
+            id: "nobody".into(),
+            text: "Nobody".into(),
+            language: None,
+        },
+        to("nobody", page(None, "main")),
+        to("map", page(None, "nowhere")),
+        to("map", page(Some("nowhere"), "main")),
+        Change::Add(new_button("new", page(None, "nowhere"))),
+        remove("nobody"),
+        Change::Grid {
+            place: page(None, "nowhere"),
+            rows: 3,
+            cols: 3,
+        },
+    ];
+    for change in tricked {
+        // With one that is right too: it is all or nothing.
+        for all in [vec![change.clone()], vec![good.clone(), change.clone()]] {
+            assert_eq!(
+                edited(&revision, &all, &reading_in(None)),
+                Err(EditError::NotWhatWasAsked),
+                "{all:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_alias_is_seen_and_not_edited() {
+    let aliased = COMMENTED
+        .replace(r#"keys:   "m""#, r#"keys: &map "m""#)
+        .replace(r#"keys: "b""#, "keys: *map");
+    let package = TemplatePackage::single_file(aliased.clone());
+    let opened = open(&package, &EditLanguages::default()).unwrap();
+    assert_eq!(opened.read_only, Some(EditError::Shortcuts));
+    let bag = opened.template.buttons.iter().find(|b| b.id == "bag");
+    assert_eq!(bag.unwrap().tap, Some(keys("m")));
+
+    let only_the_anchor = COMMENTED.replace(r#"keys:   "m""#, r#"keys: &map "m""#);
+    for yaml in [aliased, only_the_anchor] {
+        assert_eq!(
+            TemplateText::parse(&yaml).err(),
+            Some(EditError::Shortcuts),
+            "{yaml}"
+        );
+        assert_eq!(
+            edited(
+                &Revision::new(&yaml),
+                &[tap("lock", keys("h"))],
+                &EditLanguages::default()
+            ),
+            Err(EditError::Shortcuts)
+        );
+    }
+
+    // In a text or in a comment they are only signs.
+    let signs = COMMENTED
+        .replace("# Made by hand.", "# Made by hand: &one *two.")
+        .replace("'Map'", "'&map *map'");
+    let package = TemplatePackage::single_file(signs.clone());
+    assert_eq!(
+        open(&package, &EditLanguages::default()).unwrap().read_only,
+        None
+    );
+    assert_eq!(
+        changed(&signs, &[tap("bag", keys("*"))], None),
+        signs.replace(r#"keys: "b""#, r#"keys: "*""#)
+    );
+}

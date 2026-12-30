@@ -1324,6 +1324,33 @@ mod tests {
     }
 
     #[test]
+    fn sidebar_capacity_is_what_fits() {
+        let one = |buttons| laid_out(row_of(1), sidebar_of(buttons), &[]);
+        let two =
+            |buttons| two_pages_laid_out(row_of(1), vec![at("b", 0, 0)], sidebar_of(buttons), &[]);
+        for height in [100, 300, 480] {
+            let panel = PanelSize { width: 900, height };
+            // With an indicator strip and without it.
+            for template in [&one as &dyn Fn(usize) -> Template, &two] {
+                let most = template(1).sidebar_capacity(panel);
+                let fits = |buttons: u32| {
+                    let error = template(buttons as usize).check_fit(panel).err();
+                    !matches!(
+                        error.map(|error| error.code),
+                        Some(InvalidCode::ThemeDoesNotFit {
+                            area: FitArea::SidebarHeight,
+                            ..
+                        })
+                    )
+                };
+                assert!(fits(most), "{most} in {height}");
+                assert!(!fits(most + 1), "{} in {height}", most + 1);
+            }
+        }
+        assert_eq!(two(1).sidebar_capacity(PANEL), 5);
+    }
+
+    #[test]
     fn key_capacity_fills_the_page_area() {
         // (900 − 128 − 16 + 8) / (key + 8) columns and (300 − 16 + 8) / (key + 8) rows.
         let template = laid_out(row_of(1), vec![], &[]);
