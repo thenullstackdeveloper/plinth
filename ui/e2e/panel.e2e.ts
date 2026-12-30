@@ -1240,16 +1240,27 @@ for (const { tag, name } of TEN_LANGUAGES) {
   };
 }
 
-/** The panel of `IN_ENSHROUDED` in the language `tag`, once it hears of what Rust tells it. */
-async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
+/** The size the panel's window opens with. */
+const OWN_WINDOW = { width: 900, height: 300 };
+
+/** The panel of `IN_ENSHROUDED` in the language `tag`, in a window of `size`, once it hears of what Rust tells it. */
+async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}, size = OWN_WINDOW): Promise<void> {
+  await page.setViewportSize(size);
   await installFakeBackend(page, { ...IN_ENSHROUDED, language: { offered: TEN_LANGUAGES, chosen: tag }, ...options });
   await page.goto(`/?lang=${tag}`);
   await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const heard = async () =>
     (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event);
   await expect.poll(heard).toEqual(expect.arrayContaining(["template-question", "template-error"]));
-  expect(page.viewportSize()).toEqual({ width: 900, height: 300 });
 }
+
+/** Where the dialogs are whole in every language: with the largest type a theme allows, and on a touch screen. */
+const DIALOG_WINDOWS: { where: string; options: FakeOptions; size: typeof OWN_WINDOW }[] = [
+  { where: "", options: {}, size: OWN_WINDOW },
+  { where: " with the max theme", options: { theme: maxTheme }, size: OWN_WINDOW },
+  { where: " on a touch screen", options: {}, size: { width: 1920, height: 480 } },
+  { where: " with the max theme on a touch screen", options: { theme: maxTheme }, size: { width: 1920, height: 480 } },
+];
 
 /** The lines of a dialog are `title`, `text` and its two buttons, and each is whole. */
 async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]): Promise<void> {
@@ -1261,18 +1272,20 @@ async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]
 }
 
 for (const [tag, said] of Object.entries(SAID)) {
-  test(`the quit dialog is whole in ${said.language}`, async ({ page }) => {
-    await openSpeaking(page, tag);
-    // The button of the sidebar is the template's.
-    await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
-    await expectWholeDialog(page, said.quit);
-  });
+  for (const { where, options, size } of DIALOG_WINDOWS) {
+    test(`the quit dialog is whole in ${said.language}${where}`, async ({ page }) => {
+      await openSpeaking(page, tag, options, size);
+      // The button of the sidebar is the template's.
+      await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
+      await expectWholeDialog(page, said.quit);
+    });
 
-  test(`the question about changing template is whole in ${said.language}`, async ({ page }) => {
-    await openSpeaking(page, tag);
-    await emitTemplatePicked(page, "raid.yaml");
-    await expectWholeDialog(page, said.question);
-  });
+    test(`the question about changing template is whole in ${said.language}${where}`, async ({ page }) => {
+      await openSpeaking(page, tag, options, size);
+      await emitTemplatePicked(page, "raid.yaml");
+      await expectWholeDialog(page, said.question);
+    });
+  }
 
   test(`the error strip is whole in ${said.language}`, async ({ page }) => {
     await openSpeaking(page, tag, { failPress: { componentId: "volume_up", error: REFUSED } });

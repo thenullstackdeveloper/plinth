@@ -104,7 +104,7 @@ components/Panel.stories.tsx#SidebarRight
 components/Panel.stories.tsx#Locked
 components/Panel.stories.tsx#CarriesTheMotion
 components/Panel.stories.tsx#ShowsTheCurrentPage
-components/Panel.stories.tsx#QuitDialogMatchesTheSidebar
+components/Panel.stories.tsx#QuitDialogKeepsItsSizeWhateverTheSidebar
 components/Panel.stories.tsx#Neon
 components/Panel.stories.tsx#Mosaico
 components/Panel.stories.tsx#Continuo
@@ -130,8 +130,17 @@ components/PanelButton.stories.tsx#WithAnIcon
 components/PanelButton.stories.tsx#LabelHidden
 components/PanelButton.stories.tsx#Readout
 components/PanelDialog.stories.tsx#Default
+components/PanelDialog.stories.tsx#BetweenTheTwo
+components/PanelDialog.stories.tsx#OnATouchScreen
+components/PanelDialog.stories.tsx#OnALargeMonitor
+components/PanelDialog.stories.tsx#Upright
+components/PanelDialog.stories.tsx#UprightWithTheMaxTheme
+components/PanelDialog.stories.tsx#SmallButtonLargeLetters
+components/PanelDialog.stories.tsx#SmallButtonShortLabels
 components/PanelDialog.stories.tsx#MaxTheme
 components/PanelDialog.stories.tsx#LowWindow
+components/PanelDialog.stories.tsx#SmallLetters
+components/PanelDialog.stories.tsx#WhereEachStepStarts
 components/PanelDialog.stories.tsx#OnlyATouchOutsideAnswers
 components/PanelMiniature.stories.tsx#AsAWindow
 components/PanelMiniature.stories.tsx#AllOfATouchScreen
@@ -142,6 +151,7 @@ components/PanelMiniature.stories.tsx#OutOfReach
 components/QuitDialog.stories.tsx#Default
 components/QuitDialog.stories.tsx#InSpanish
 components/QuitDialog.stories.tsx#MaxTheme
+components/QuitDialog.stories.tsx#WithATheme
 components/QuitDialog.stories.tsx#LowWindow
 components/ReasonText.stories.tsx#Once
 components/ReasonText.stories.tsx#WithItsOriginal
@@ -219,6 +229,7 @@ components/SwitchDialog.stories.tsx#AfterAChange
 components/SwitchDialog.stories.tsx#MaxTheme
 components/SwitchDialog.stories.tsx#LongNames
 components/SwitchDialog.stories.tsx#LongNamesWithTheMaxTheme
+components/SwitchDialog.stories.tsx#LongNamesInTheTightestWindow
 components/SwitchDialog.stories.tsx#EachButtonAnswers
 components/SwitchDialog.stories.tsx#OutsideKeeps
 components/SwitchDialog.stories.tsx#ALiftFromBeforeAnswersNothing

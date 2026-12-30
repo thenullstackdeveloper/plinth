@@ -141,7 +141,7 @@ test("the quit dialog and the template card cover the error strip, and Quit stay
 
   await page.getByRole("button", { name: "Quit" }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
-  expect(await onTop()).toBe("quit-dialog-layer");
+  expect(await onTop()).toBe("panel-dialog-layer");
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(strip).toBeVisible();
 
