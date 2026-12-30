@@ -156,6 +156,13 @@ mod tests {
                  No se ha guardado nada: hazlo a mano.",
             ),
             (
+                edit(&EditError::OriginalGone),
+                "Plinth no longer has what this goes back to, so something would be missing. \
+                 Nothing was saved: discard the changes.",
+                "Plinth ya no tiene lo que había antes, así que faltaría algo. \
+                 No se ha guardado nada: descarta los cambios.",
+            ),
+            (
                 edit(&no_name),
                 "The button needs a name.",
                 "Falta el nombre del botón.",

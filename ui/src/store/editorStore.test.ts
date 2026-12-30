@@ -23,7 +23,7 @@ const listenMock = vi.mocked(listen);
 const CHECK_MS = 150;
 
 const EDITOR = editorFixture as Editor;
-const OTHER: Editor = { ...EDITOR, key: "other.yaml", label: "other", revision: 7 };
+const OTHER: Editor = { ...EDITOR, key: "other.yaml", label: "other", revision: 7, bases: [7] };
 
 const NO_KEY: EditProblem = {
   message: "The key is not one.",
@@ -72,7 +72,8 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
         label: copy ? "editor 2/" : "editor",
         revision: revision + 1,
       };
-      if (key === onPanel.key) onPanel = { ...onPanel, ...saved, own: true, copyName: null, template: draft };
+      const bases = [...onPanel.bases, saved.revision];
+      if (key === onPanel.key) onPanel = { ...onPanel, ...saved, bases, own: true, copyName: null, template: draft };
       return { ...saved, notShown: null, still: null };
     }
     case "editor_unsaved":

@@ -45,6 +45,11 @@ const SMALLEST_KEY: u16 = 64;
 /// has just left may still be saved.
 const KEPT: usize = 4;
 
+/// How many bytes of the texts a template had before are kept, to undo what was
+/// saved: hundreds of saves of the largest templates there are. Their pictures
+/// are files, and are not in it.
+const KEPT_BEFORE: usize = 16 * 1024 * 1024;
+
 /// Where a button is, as the page has it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -440,6 +445,9 @@ pub struct EditorDto {
     pub max_sidebar: u32,
     /// Names the text it was read from.
     pub revision: u64,
+    /// The texts a draft can be made of: that one, and those it comes from by
+    /// saving here, with nobody else in between.
+    pub bases: Vec<u64>,
     pub images: Vec<EditorImageDto>,
     /// What a button can open, in the order of the list.
     pub launchers: Vec<LauncherDto>,
@@ -510,41 +518,142 @@ impl NotSavedDto {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opened {
     pub key: Option<String>,
+    /// What its file has.
     pub revision: Revision,
+    /// What a draft is made of and written over: that, or what the file had
+    /// before something was saved here, when that is undone.
+    pub base: Revision,
     pub assets: TemplateAssets,
     pub languages: EditLanguages,
     /// What the changes of a draft are counted from.
     pub template: EditTemplate,
 }
 
-/// The templates the page has open, by the number it has of each: the last
-/// number given, and those it still has.
-#[derive(Debug, Default)]
-pub struct OpenedTemplates(Mutex<Numbered>);
+/// A text a template had, with the languages it was shown in.
+type Before = Arc<(Revision, EditLanguages)>;
 
-type Numbered = (u64, Vec<(u64, Arc<Opened>)>);
+/// A template the page has open, by its number, and the texts it comes from,
+/// the oldest first.
+#[derive(Debug)]
+struct Kept {
+    number: u64,
+    opened: Arc<Opened>,
+    before: Vec<(u64, Before)>,
+}
+
+impl Kept {
+    /// What comes before the one that follows it: its own text too.
+    fn and_itself(&self) -> Vec<(u64, Before)> {
+        let Opened {
+            revision,
+            languages,
+            ..
+        } = &*self.opened;
+        let mut before = self.before.clone();
+        before.push((self.number, Arc::new((revision.clone(), languages.clone()))));
+        let size = |all: &[(u64, Before)]| -> usize {
+            all.iter().map(|(_, text)| text.0.text().len()).sum()
+        };
+        while before.len() > 1 && size(&before) > KEPT_BEFORE {
+            before.remove(0);
+        }
+        before
+    }
+}
+
+/// The templates the page has open: the last number given, and those it still
+/// has.
+#[derive(Debug, Default)]
+pub struct OpenedTemplates(Mutex<(u64, Vec<Kept>)>);
 
 impl OpenedTemplates {
-    fn keep(&self, opened: Opened) -> u64 {
+    /// Keeps one read from its file. Read again as it was, it is the same one;
+    /// if its file is another one now, nothing of before can be gone back to.
+    fn read(&self, opened: Opened) -> u64 {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (last, all) = &mut *state;
+        let latest = all.iter().rposition(|kept| kept.opened.key == opened.key);
+        let same = latest.filter(|at| all[*at].opened.revision == opened.revision);
+        let Some(at) = same else {
+            return Self::push(last, all, opened, Vec::new());
+        };
+        if all[at].opened.languages != opened.languages {
+            let before = all[at].and_itself();
+            return Self::push(last, all, opened, before);
+        }
+        let mut kept = all.remove(at);
+        let number = kept.number;
+        kept.opened = Arc::new(opened);
+        all.push(kept);
+        number
+    }
+
+    /// Keeps what was saved from the draft of the one of number `from`.
+    fn saved(&self, from: u64, opened: Opened) -> u64 {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (last, all) = &mut *state;
+        let from = all.iter().find(|kept| kept.number == from);
+        let before = from.map(Kept::and_itself).unwrap_or_default();
+        Self::push(last, all, opened, before)
+    }
+
+    fn push(
+        last: &mut u64,
+        all: &mut Vec<Kept>,
+        opened: Opened,
+        before: Vec<(u64, Before)>,
+    ) -> u64 {
         *last += 1;
-        all.push((*last, Arc::new(opened)));
+        all.push(Kept {
+            number: *last,
+            opened: Arc::new(opened),
+            before,
+        });
         if all.len() > KEPT {
             all.remove(0);
         }
         *last
     }
 
-    /// The one of number `revision`, of the template `key`.
-    fn get(&self, key: Option<&str>, revision: u64) -> Result<Arc<Opened>, EditError> {
+    /// The numbers of the texts a draft of `revision` can be made of.
+    fn bases(&self, revision: u64) -> Vec<u64> {
         let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        state
-            .1
-            .iter()
-            .find(|(number, opened)| *number == revision && opened.key.as_deref() == key)
-            .map(|(_, opened)| Arc::clone(opened))
-            .ok_or(EditError::Changed)
+        let kept = state.1.iter().find(|kept| kept.number == revision);
+        let before = kept.into_iter().flat_map(|kept| &kept.before);
+        before
+            .map(|(number, _)| *number)
+            .chain([revision])
+            .collect()
+    }
+
+    /// The one of number `revision`, of the template `key`, for a draft made of
+    /// the text of number `base`.
+    fn get(&self, key: Option<&str>, revision: u64, base: u64) -> Result<Arc<Opened>, EditError> {
+        let (opened, before) = {
+            let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut all = state.1.iter();
+            let kept = all
+                .find(|kept| kept.number == revision && kept.opened.key.as_deref() == key)
+                .ok_or(EditError::Changed)?;
+            let opened = Arc::clone(&kept.opened);
+            if base == revision {
+                return Ok(opened);
+            }
+            let before = kept.before.iter().find(|(number, _)| *number == base);
+            let (_, before) = before.ok_or(EditError::OriginalGone)?;
+            (opened, Arc::clone(before))
+        };
+        let (text, languages) = &*before;
+        let package = TemplatePackage {
+            yaml: text.text().to_string(),
+            assets: opened.assets.clone(),
+        };
+        Ok(Arc::new(Opened {
+            template: open(&package, languages)?.template,
+            base: text.clone(),
+            languages: languages.clone(),
+            ..(*opened).clone()
+        }))
     }
 }
 
@@ -699,14 +808,14 @@ pub fn check(
     }
     named_and_with_an_action(&opened.template, draft)?;
     let asked = changes(&opened.template, draft);
-    let yaml = edited(&opened.revision, &asked, &opened.languages)?;
+    let yaml = edited(&opened.base, &asked, &opened.languages)?;
     let package = TemplatePackage {
         yaml,
         assets: opened.assets.clone(),
     };
     let loaded = load(&package).map_err(|error| cut_off(error, draft))?;
     let template = open(&package, &opened.languages)?.template;
-    if !changes(&template, draft).is_empty() {
+    if !changes(&template, draft).is_empty() || !as_dressed_as(&template, draft) {
         return Err(EditError::NotWhatWasAsked);
     }
     let is_on_panel = situation.on_panel == opened.key;
@@ -723,6 +832,15 @@ pub fn check(
             not_shown,
         }),
     }
+}
+
+/// Whether each button of `template` has a look and states if the one of `draft`
+/// has: they are not changed here, so if not it was written over another one.
+fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
+    draft.buttons.iter().all(|one| {
+        let there = template.buttons.iter().find(|button| button.id == one.id);
+        there.is_some_and(|there| (there.has_look, there.shows) == (one.has_look, one.shows))
+    })
 }
 
 /// The page of `draft` left without buttons, which no template can have, by its
@@ -833,6 +951,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         EditError::NoName(id) | EditError::NoAction(id) => (Some(id.clone()), None),
         EditError::Template(error) => place_of(error),
         EditError::DoesNotFit(_)
+        | EditError::OriginalGone
         | EditError::Shortcuts
         | EditError::Unreadable
         | EditError::Changed
@@ -850,6 +969,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::Unreadable => "unreadable",
             EditError::Changed => "changed",
             EditError::NotWhatWasAsked => "not-what-was-asked",
+            EditError::OriginalGone => "original-gone",
             EditError::NoName(_) => "no-name",
             EditError::NoAction(_) => "no-action",
             EditError::NoUnlock => "no-unlock",
@@ -934,6 +1054,14 @@ where
         language.reason(&Failure::Edit { name, error })
     });
     let dto = EditTemplateDto::from(template.clone());
+    let revision = all.read(Opened {
+        key: on_panel.clone(),
+        base: opened.revision.clone(),
+        revision: opened.revision,
+        assets: package.assets,
+        languages,
+        template,
+    });
     Ok(EditorDto {
         label,
         own: own_name(key).is_some(),
@@ -956,13 +1084,8 @@ where
             })
             .collect(),
         read_only,
-        revision: all.keep(Opened {
-            key: on_panel.clone(),
-            revision: opened.revision,
-            assets: package.assets,
-            languages,
-            template,
-        }),
+        revision,
+        bases: all.bases(revision),
         key: on_panel,
     })
 }
@@ -987,17 +1110,19 @@ pub async fn open_editor(app: AppHandle) -> Result<EditorDto, ReasonDto> {
     })
 }
 
-/// What is wrong with `draft`, if anything is: nothing is written.
+/// What is wrong with `draft`, made of the text `base`, if anything is: nothing
+/// is written.
 #[tauri::command]
 pub async fn check_edit(
     key: Option<String>,
     revision: u64,
+    base: u64,
     draft: EditTemplateDto,
     app: AppHandle,
 ) -> Result<Option<ProblemDto>, String> {
     let checked = app
         .state::<OpenedTemplates>()
-        .get(key.as_deref(), revision)
+        .get(key.as_deref(), revision, base)
         .and_then(|opened| check(&opened, &draft.into(), &situation_now(&app)));
     Ok(checked
         .err()
@@ -1177,18 +1302,19 @@ where
     }
 }
 
-/// Saves `draft`, in a copy with `as_copy`, and answers with what the template
-/// is now.
+/// Saves `draft`, made of the text `base`, in a copy with `as_copy`, and
+/// answers with what the template is now.
 #[tauri::command]
 pub async fn save_edit(
     key: Option<String>,
     revision: u64,
+    base: u64,
     draft: EditTemplateDto,
     as_copy: bool,
     app: AppHandle,
 ) -> Result<SavedDto, NotSavedDto> {
     let all = app.state::<OpenedTemplates>();
-    let saved = all.get(key.as_deref(), revision).and_then(|opened| {
+    let saved = all.get(key.as_deref(), revision, base).and_then(|opened| {
         let store = app.state::<Arc<dyn ApplicationsStore>>();
         let places = Places {
             folders: &app.state::<TemplateFolders>(),
@@ -1221,15 +1347,30 @@ pub async fn save_edit(
             reason: language.reason(&Failure::Store(&error)),
         }),
         label: label_of(Some(&saved.key)),
-        revision: all.keep(Opened {
-            key: Some(saved.key.clone()),
-            revision: Revision::new(&saved.checked.package.yaml),
-            assets: saved.checked.package.assets,
-            languages: opened.languages.clone(),
-            template: saved.checked.template,
-        }),
+        revision: keep_saved(&all, revision, &opened, saved.checked, &saved.key),
         key: saved.key,
     })
+}
+
+/// Keeps `checked`, saved as the template `key` from the draft of `opened`, the
+/// one of number `from`.
+fn keep_saved(
+    all: &OpenedTemplates,
+    from: u64,
+    opened: &Opened,
+    checked: Checked,
+    key: &str,
+) -> u64 {
+    let revision = Revision::new(&checked.package.yaml);
+    let saved = Opened {
+        key: Some(key.to_string()),
+        base: revision.clone(),
+        revision,
+        assets: checked.package.assets,
+        languages: opened.languages.clone(),
+        template: checked.template,
+    };
+    all.saved(from, saved)
 }
 
 fn tell(app: &AppHandle, event: &str) {
@@ -1300,7 +1441,10 @@ mod tests {
 
         fn open(&self) -> (EditorDto, Arc<Opened>) {
             let dto = open_on(&self.folders, &self.panel, &self.all, UiLanguage::English).unwrap();
-            let opened = self.all.get(Some("mine.yaml"), dto.revision).unwrap();
+            let opened = self
+                .all
+                .get(Some("mine.yaml"), dto.revision, dto.revision)
+                .unwrap();
             (dto, opened)
         }
 
@@ -1633,7 +1777,7 @@ mod tests {
     fn a_draft_of_another_template_is_not_known() {
         let bench = Bench::new("number", TEMPLATE);
         let (dto, _) = bench.open();
-        let get = |key: &str, revision| bench.all.get(Some(key), revision).err();
+        let get = |key: &str, revision| bench.all.get(Some(key), revision, revision).err();
         assert_eq!(get("mine.yaml", dto.revision), None);
         assert_eq!(get("other.yaml", dto.revision), Some(EditError::Changed));
         assert_eq!(get("mine.yaml", dto.revision + 1), Some(EditError::Changed));
@@ -1779,7 +1923,10 @@ mod tests {
         /// The template on the panel, whichever it is, opened to edit it.
         fn open_shown(&self) -> (EditorDto, Arc<Opened>) {
             let dto = open_on(&self.folders, &self.panel, &self.all, UiLanguage::English).unwrap();
-            let opened = self.all.get(dto.key.as_deref(), dto.revision).unwrap();
+            let opened = self
+                .all
+                .get(dto.key.as_deref(), dto.revision, dto.revision)
+                .unwrap();
             (dto, opened)
         }
 
@@ -2721,5 +2868,504 @@ mod tests {
         lock.tap = Some(EditAction::App("app.toggle_lock".into()));
         draft.buttons.push(lock);
         assert_eq!(judge(&bench, &opened, &draft, true), Ok(()));
+    }
+
+    // --- Undoing what was saved ---
+
+    /// A template with all a button can have and the editor does not know,
+    /// written as people write it: comments, blank lines and quotes of both
+    /// kinds.
+    const DRESSED: &str = r##"schema_version: "1"
+metadata: { game: "Demo", version: "dressed", author: "thenullstackdeveloper" }
+pages:
+  - id: main
+    components:
+      # The first one.
+      - id: map
+        position: { row: 0, col: 0 }
+        label: { en: "Map", es: "Mapa" }   # as in the game
+        icon: "lucide:map"
+        style: { color.button.background.rest: "#202020" }
+        keys: { en: "m", es: "p" }
+
+      - id: run
+        position: { row: 0, col: 1 }
+        label: 'Run'
+        # It goes on until it is touched again.
+        hold: "w"
+        stop_on_key: false
+        long_press: { keys: { en: "r", es: "t" } }
+      - id: mute
+        position: { row: 1, col: 3 }
+        label: "Mute"
+        keys: "f13"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, icon: "lucide:mic-off", tone: danger, label: { en: "Muted", es: "Callado" } }
+            - { value: off, icon: "lucide:mic" }   # talking
+      - { id: raid, position: { row: 0, col: 2 }, label: "Raid", action: "app.open_folder:raid" }
+folders:
+  - id: raid
+    pages:
+      - id: marks
+        components:
+          - { id: back, position: { row: 0, col: 0 }, label: "Back", action: "app.back" }
+          # Only in a raid.
+          - id: skull
+            position: { row: 0, col: 1 }
+            image: "img/sword.svg"
+            label: "Skull"
+            keys: "f7"
+sidebar:
+  default_side: right
+  components:
+    - id: lock
+      position: { row: 0, col: 0 }
+      icon: "lucide:lock"
+      label: { en: "Lock", es: "Bloquear" }
+      action: "app.toggle_lock"
+    - id: chat
+      position: { row: 1, col: 0 }
+      icon: "lucide:message-circle"   # the bubble
+      label: "Chat"
+      keys: "enter"
+"##;
+
+    /// The page as it edits a template: its draft, with the text it is made of,
+    /// saved and opened again as it does.
+    struct Desk<'a> {
+        bench: &'a Bench,
+        now: EditorDto,
+    }
+
+    impl<'a> Desk<'a> {
+        fn new(bench: &'a Bench) -> Self {
+            let (now, _) = bench.open_shown();
+            Self { bench, now }
+        }
+
+        /// What was opened, to go back to it.
+        fn moment(&self) -> (u64, EditTemplate) {
+            (self.now.revision, self.now.template.clone().into())
+        }
+
+        fn save(&mut self, moment: &(u64, EditTemplate)) -> Result<(), EditError> {
+            self.save_as(moment, false)
+        }
+
+        fn save_as(&mut self, moment: &(u64, EditTemplate), copy: bool) -> Result<(), EditError> {
+            let (base, draft) = moment;
+            let EditorDto { key, revision, .. } = &self.now;
+            let all = &self.bench.all;
+            let opened = all.get(key.as_deref(), *revision, *base)?;
+            let saved = self.bench.save_as(&opened, draft, copy)?;
+            let number = keep_saved(all, *revision, &opened, saved.checked, &saved.key);
+            let (now, _) = self.bench.open_shown();
+            assert!(
+                now.bases.contains(&number),
+                "it goes on from what was saved"
+            );
+            self.now = now;
+            Ok(())
+        }
+
+        fn text(&self) -> String {
+            let folders = &self.bench.folders;
+            read(folders, self.now.key.as_deref()).unwrap().yaml
+        }
+    }
+
+    /// [`DRESSED`] on the panel, as a template of the user in its folder or as
+    /// one of Plinth.
+    fn dressed(test: &str, source: &str) -> Bench {
+        let key = match source {
+            "user" => "dressed/",
+            _ => "builtin:dressed/",
+        };
+        let mut bench = Bench::showing(test, None, None, &[]);
+        let folder = bench.root.join(source).join("dressed");
+        std::fs::create_dir_all(folder.join("img")).unwrap();
+        std::fs::write(folder.join("template.yaml"), DRESSED).unwrap();
+        std::fs::write(folder.join("img/sword.svg"), SWORD).unwrap();
+        let panel = Panel::new(
+            &read(&bench.folders, Some(key)).unwrap(),
+            StaticKeybindProvider::none(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads")
+        .named(Some(key.into()));
+        bench.panel = Mutex::new(panel);
+        bench
+    }
+
+    fn of(
+        moment: &(u64, EditTemplate),
+        change: impl FnOnce(&mut EditTemplate),
+    ) -> (u64, EditTemplate) {
+        let (base, mut draft) = moment.clone();
+        change(&mut draft);
+        (base, draft)
+    }
+
+    /// On a page, in a folder and in the sidebar, one by one and all at once,
+    /// with what the page keeps larger once its farthest button goes.
+    #[test]
+    fn a_button_taken_away_and_saved_comes_back_as_it_was() {
+        for ids in [
+            &["map"][..],
+            &["run"],
+            &["mute"],
+            &["skull"],
+            &["chat"],
+            &["map", "run", "mute", "skull", "chat"],
+        ] {
+            let bench = dressed("undo", "user");
+            let mut desk = Desk::new(&bench);
+            let first = desk.moment();
+            let gone = (first.0, without(&first.1, ids));
+            desk.save(&gone).unwrap();
+            let after = desk.text();
+            for _ in 0..3 {
+                desk.save(&first).unwrap();
+                assert_eq!(desk.text(), DRESSED, "{ids:?}");
+                // And done again.
+                desk.save(&gone).unwrap();
+                assert_eq!(desk.text(), after, "{ids:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn it_comes_back_after_other_changes_were_saved() {
+        let bench = dressed("undo-between", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&(first.0, without(&first.1, &["mute"]))).unwrap();
+        let second = desk.moment();
+        let without_mute = desk.text();
+        desk.save(&of(&second, |draft| button(draft, "chat").tap = key("t")))
+            .unwrap();
+        let third = desk.moment();
+        desk.save(&(third.0, without(&third.1, &["map"]))).unwrap();
+
+        desk.save(&third).unwrap();
+        assert_eq!(desk.text(), with(&without_mute, r#""enter""#, r#""t""#));
+        desk.save(&second).unwrap();
+        assert_eq!(desk.text(), without_mute);
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), DRESSED);
+    }
+
+    /// What is changed in one that is back wins, and the rest of it stays.
+    #[test]
+    fn what_is_changed_once_it_is_back_is_all_that_changes() {
+        let bench = dressed("undo-changed", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let gone = (first.0, without(&first.1, &["map"]));
+        let named = |draft: &mut EditTemplate| button(draft, "map").label = "Atlas".into();
+        let keyed = |draft: &mut EditTemplate| button(draft, "map").tap = key("h");
+        let moved = |draft: &mut EditTemplate| button(draft, "map").cell.row = 1;
+        type Case<'a> = (&'a dyn Fn(&mut EditTemplate), &'a str, &'a str);
+        let cases: [Case<'_>; 3] = [
+            (&named, r#"en: "Map""#, r#"en: "Atlas""#),
+            (&keyed, r#"en: "m""#, r#"en: "h""#),
+            (
+                &moved,
+                "map\n        position: { row: 0",
+                "map\n        position: { row: 1",
+            ),
+        ];
+        for (change, from, to) in cases {
+            desk.save(&gone).unwrap();
+            desk.save(&of(&first, change)).unwrap();
+            assert_eq!(desk.text(), with(DRESSED, from, to));
+        }
+
+        // To another page it goes with all it has.
+        desk.save(&gone).unwrap();
+        let away = of(&first, |draft| {
+            let marks = button(draft, "skull").place.clone();
+            let map = button(draft, "map");
+            (map.place, map.cell.col) = (marks, 2);
+            draft.pages[1].cols = 3;
+        });
+        desk.save(&away).unwrap();
+        let mut left = said(DRESSED);
+        let mut map = left["pages"][0]["components"]
+            .as_array_mut()
+            .unwrap()
+            .remove(0);
+        map["position"]["col"] = 2.into();
+        let marks = &mut left["folders"][0]["pages"][0]["components"];
+        marks.as_array_mut().unwrap().push(map);
+        assert_eq!(said(&desk.text()), left);
+        assert!(desk.text().contains("# as in the game"), "{}", desk.text());
+    }
+
+    /// One of Plinth is changed in a copy, and one of the user's can be: what
+    /// was taken away on the way comes back in the copy, its picture too.
+    #[test]
+    fn it_comes_back_in_a_copy() {
+        for (source, copy) in [("builtin", false), ("user", true)] {
+            let bench = dressed(&format!("undo-copy-{source}"), source);
+            let mut desk = Desk::new(&bench);
+            let from = desk.now.key.clone();
+            let first = desk.moment();
+            let gone = (first.0, without(&first.1, &["skull", "map"]));
+            desk.save_as(&gone, copy).unwrap();
+            assert_ne!(desk.now.key, from);
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), DRESSED);
+            assert_eq!(read(&bench.folders, from.as_deref()).unwrap().yaml, DRESSED);
+        }
+    }
+
+    /// The same loss, without any button going: what goes with a gesture, with
+    /// its keys by language or with the size of a page.
+    #[test]
+    fn what_goes_with_a_change_comes_back_with_it() {
+        type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
+        let changes: [Case<'_>; 6] = [
+            ("stop_on_key", &|draft| button(draft, "run").tap = key("h")),
+            ("a gesture", &|draft| button(draft, "run").long_press = None),
+            ("the keys by language", &|draft| {
+                button(draft, "map").tap = Some(EditAction::Hold("m".into()));
+            }),
+            ("a size", &|draft| draft.pages[0].rows = 4),
+            ("a place", &|draft| {
+                let to = button(draft, "skull").place.clone();
+                let mute = button(draft, "mute");
+                (mute.place, mute.cell.row) = (to, 0);
+                draft.pages[1].cols = 4;
+            }),
+            ("a comment", &|draft| {
+                button(draft, "run").tap = Some(EditAction::Steps(vec![
+                    EditStep::Wait(10),
+                    EditStep::App("app.home".into()),
+                ]));
+            }),
+        ];
+        let bench = dressed("undo-others", "user");
+        let mut desk = Desk::new(&bench);
+        for (what, change) in changes {
+            let first = desk.moment();
+            desk.save(&of(&first, change)).unwrap();
+            assert_ne!(desk.text(), DRESSED, "{what}");
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), DRESSED, "{what}");
+        }
+    }
+
+    /// Looking at another window and coming back reads the file again.
+    #[test]
+    fn it_comes_back_however_many_times_the_file_is_read() {
+        let bench = dressed("undo-read", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&(first.0, without(&first.1, &["map"]))).unwrap();
+        for _ in 0..3 * KEPT {
+            let again = bench.open_shown().0;
+            assert_eq!(
+                (again.revision, &again.bases),
+                (desk.now.revision, &desk.now.bases)
+            );
+        }
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), DRESSED);
+
+        // In other languages it is another draft, of the same file.
+        let spanish = LanguageTag::parse("es").unwrap();
+        bench
+            .panel
+            .lock()
+            .unwrap()
+            .set_languages(vec![spanish.clone()], Some(spanish));
+        let now = bench.open_shown().0;
+        assert_ne!(now.revision, desk.now.revision);
+        assert!(now.bases.starts_with(&desk.now.bases), "{:?}", now.bases);
+        desk.now = now;
+        desk.save(&of(&first, |draft| button(draft, "map").tap = key("h")))
+            .unwrap();
+        assert_eq!(desk.text(), with(DRESSED, r#"en: "m""#, r#"en: "h""#));
+    }
+
+    /// What somebody else wrote is never undone.
+    #[test]
+    fn a_file_changed_outside_leaves_nothing_to_go_back_to() {
+        let bench = dressed("undo-outside", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&(first.0, without(&first.1, &["map"]))).unwrap();
+        let outside = with(&desk.text(), "lucide:lock", "lucide:key");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), &outside).unwrap();
+        assert_eq!(desk.save(&first), Err(EditError::Changed));
+
+        desk.now = bench.open_shown().0;
+        assert_eq!(desk.now.bases, [desk.now.revision]);
+        assert_eq!(desk.save(&first), Err(EditError::OriginalGone));
+        assert_eq!(desk.text(), outside);
+    }
+
+    /// Nor is a button written with half of what it had.
+    #[test]
+    fn without_what_it_was_it_is_not_saved() {
+        let bench = dressed("undo-gone", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&(first.0, without(&first.1, &["map"]))).unwrap();
+        let left = desk.text();
+        assert_eq!(
+            desk.save(&(0, first.1.clone())),
+            Err(EditError::OriginalGone)
+        );
+        // Said to be made of what there is now, which does not have it.
+        let wrong = (desk.now.revision, first.1.clone());
+        assert_eq!(desk.save(&wrong), Err(EditError::OriginalGone));
+        assert_eq!(desk.text(), left);
+        assert_eq!(told(&EditError::OriginalGone).0, "original-gone");
+    }
+
+    /// The page never does it, but if it gave a new button the id of one its
+    /// text still has, it would be written over that one and take its look.
+    #[test]
+    fn a_new_button_is_not_written_over_another() {
+        for id in ["map", "mute"] {
+            let bench = dressed("undo-over", "user");
+            let mut desk = Desk::new(&bench);
+            let first = desk.moment();
+            let place = first.1.pages[0].place.clone();
+            desk.save(&(first.0, without(&first.1, &[id]))).unwrap();
+            let left = desk.text();
+            let over = of(&first, |draft| {
+                draft.buttons.retain(|button| button.id != id);
+                draft.buttons.push(new_button(id, place, 1, 0));
+            });
+            assert!(desk.save(&over).is_err(), "{id}");
+            assert_eq!(desk.text(), left, "{id}");
+        }
+    }
+
+    #[test]
+    fn what_there_was_before_does_not_grow_without_end() {
+        let large = format!("{TEMPLATE}# {}\n", "x".repeat(KEPT_BEFORE / 4));
+        let bench = Bench::new("undo-large", &large);
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        for n in 0..5 {
+            let now = desk.moment();
+            let next = ["h", "j"][n % 2];
+            desk.save(&of(&now, |draft| button(draft, "map").tap = key(next)))
+                .unwrap();
+        }
+        // Three fit, and the one there is now.
+        assert_eq!(desk.now.bases.len(), 4);
+        assert_eq!(desk.save(&first), Err(EditError::OriginalGone));
+    }
+
+    /// Every template of the repository, as a file of the user.
+    fn every_template() -> Vec<(std::path::PathBuf, TemplatePackage)> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut folders = vec![root.join("crates"), root.join("ui/e2e")];
+        let mut found = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    if !path.ends_with("node_modules") && !path.ends_with("target") {
+                        folders.push(path);
+                    }
+                    continue;
+                }
+                if path.extension().is_none_or(|kind| kind != "yaml") {
+                    continue;
+                }
+                let folder = path.parent().unwrap().to_path_buf();
+                let package = TemplatePackage {
+                    yaml: std::fs::read_to_string(&path).unwrap(),
+                    assets: match path.ends_with("template.yaml") {
+                        true => TemplateAssets::Folder(folder),
+                        false => TemplateAssets::None,
+                    },
+                };
+                if load(&package).is_ok() {
+                    found.push((path, package));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        found
+    }
+
+    /// Whatever button of whatever template is taken away and saved, undoing it
+    /// and saving again leaves the file as it was.
+    #[test]
+    fn every_button_of_every_template_comes_back() {
+        let templates = every_template();
+        assert!(templates.len() >= 20, "{}", templates.len());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let came_back = std::sync::atomic::AtomicUsize::new(0);
+        let work = || {
+            while let Some((path, package)) = templates.get(next.fetch_add(1, Ordering::SeqCst)) {
+                let languages = EditLanguages {
+                    texts: LanguageTag::parse("es").ok(),
+                    keys: LanguageTag::parse("es").ok(),
+                };
+                let on_disk = |yaml: String| {
+                    let package = TemplatePackage {
+                        yaml,
+                        assets: package.assets.clone(),
+                    };
+                    let opened = open(&package, &languages).unwrap();
+                    Opened {
+                        key: Some("mine.yaml".into()),
+                        base: opened.revision.clone(),
+                        revision: opened.revision,
+                        assets: package.assets,
+                        languages: languages.clone(),
+                        template: opened.template,
+                    }
+                };
+                // On another template, so that its size says nothing.
+                let situation = Situation {
+                    on_panel: None,
+                    size: PANEL_SIZE,
+                    locked: false,
+                };
+                if open(package, &languages).unwrap().read_only.is_some() {
+                    continue;
+                }
+                let as_it_was = on_disk(package.yaml.clone());
+                for gone in &as_it_was.template.buttons {
+                    let all = OpenedTemplates::default();
+                    let first = all.read(as_it_was.clone());
+                    let opened = all.get(Some("mine.yaml"), first, first).unwrap();
+                    let draft = without(&opened.template, &[&gone.id]);
+                    // One nothing works without stays.
+                    let Ok(checked) = check(&opened, &draft, &situation) else {
+                        continue;
+                    };
+                    let saved = checked.package.yaml.clone();
+                    let number = keep_saved(&all, first, &opened, checked, "mine.yaml");
+                    assert_eq!(all.read(on_disk(saved)), number);
+                    let undone = all.get(Some("mine.yaml"), number, first).unwrap();
+                    let back = check(&undone, &opened.template, &situation).unwrap();
+                    let name = path.display();
+                    assert!(back.package.yaml == package.yaml, "{name}: {}", gone.id);
+                    came_back.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+                scope.spawn(work);
+            }
+        });
+        let came_back = came_back.into_inner();
+        assert!(came_back > 200, "{came_back}");
     }
 }

@@ -644,7 +644,8 @@ export type Launcher = { name: string; shown: boolean };
 /**
  * The template on the panel, to edit it: its key, null for the one compiled into Plinth; whether it
  * is one of the user's (`own`), and if not how the copy it is saved in would be called (`copyName`); how many rows and columns fit the panel and its window, and buttons
- * its sidebar; the number of the text it was read from; and why it can only be looked at, if so.
+ * its sidebar; the number of the text it was read from (`revision`), and those of the texts a draft can be made
+ * of (`bases`), that one and what it was before each save; and why it can only be looked at, if so.
  */
 export type Editor = {
   key: string | null;
@@ -658,6 +659,7 @@ export type Editor = {
   windowCols: number;
   maxSidebar: number;
   revision: number;
+  bases: number[];
   images: EditorImage[];
   launchers: Launcher[];
   readOnly: Reason | null;
@@ -696,17 +698,28 @@ export function keyLabels(): Promise<Record<string, string>> {
   return invoke<Record<string, string>>("key_labels");
 }
 
-/** What is wrong with `draft`, or null. Nothing is written. */
-export function checkEdit(key: string | null, revision: number, draft: EditTemplate): Promise<EditProblem | null> {
-  return invoke<EditProblem | null>("check_edit", { key, revision, draft });
+/** What is wrong with `draft`, made of the text `base`, or null. Nothing is written. */
+export function checkEdit(
+  key: string | null,
+  revision: number,
+  base: number,
+  draft: EditTemplate,
+): Promise<EditProblem | null> {
+  return invoke<EditProblem | null>("check_edit", { key, revision, base, draft });
 }
 
 /**
- * Writes `draft` in the file of the template, or in a copy if it is one of Plinth or with `asCopy`, and the
- * panel shows it; or rejects with a `NotSaved`, and nothing changes.
+ * Writes `draft`, made of the text `base`, in the file of the template, or in a copy if it is one of Plinth or
+ * with `asCopy`, and the panel shows it; or rejects with a `NotSaved`, and nothing changes.
  */
-export function saveEdit(key: string | null, revision: number, draft: EditTemplate, asCopy: boolean): Promise<Saved> {
-  return invoke<Saved>("save_edit", { key, revision, draft, asCopy });
+export function saveEdit(
+  key: string | null,
+  revision: number,
+  base: number,
+  draft: EditTemplate,
+  asCopy: boolean,
+): Promise<Saved> {
+  return invoke<Saved>("save_edit", { key, revision, base, draft, asCopy });
 }
 
 /** Tells Rust whether there are changes that are not saved: with them, closing, quitting and another template ask first. */

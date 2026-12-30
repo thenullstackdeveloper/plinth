@@ -1,0 +1,279 @@
+import { invoke } from "@tauri-apps/api/core";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import type { EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import editorFixture from "../testing/fixtures/editor.json";
+import { changeButton, useEditorStore } from "./editorStore";
+
+// What a draft does not know of a button is in the text it is made of: each draft goes with the number of its own.
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+
+const invokeMock = vi.mocked(invoke);
+
+const CHECK_MS = 150;
+const EDITOR = editorFixture as Editor;
+
+type Sent = { key: string | null; revision: number; base: number; draft: EditTemplate };
+
+/** The template the panel has, as its file is now. */
+let onPanel: Editor;
+/** What `check_edit` answers. */
+let check: (sent: Sent) => EditProblem | null;
+
+/** `template` with only the images its buttons have, as Rust gives them. */
+function dressed(template: EditTemplate): Pick<Editor, "template" | "images"> {
+  const uris = new Map(EDITOR.template.buttons.map(({ id, icon }) => [id, icon === null ? null : EDITOR.images[icon]]));
+  const images: Editor["images"] = [];
+  const buttons = template.buttons.map((button) => {
+    const image = uris.get(button.id) ?? null;
+    return { ...button, icon: image === null ? null : images.push(image) - 1 };
+  });
+  return { images, template: { ...template, buttons } };
+}
+
+async function backend(cmd: string, args: unknown): Promise<unknown> {
+  switch (cmd) {
+    case "open_editor":
+      return structuredClone(onPanel);
+    case "list_templates":
+      return { active: { key: onPanel.key, label: onPanel.label } };
+    case "check_edit":
+      return check(structuredClone(args) as Sent);
+    case "save_edit": {
+      const { key, revision, draft } = structuredClone(args) as Sent;
+      const now = revision + 1;
+      onPanel = { ...onPanel, revision: now, bases: [...onPanel.bases, now], ...dressed(draft) };
+      return { key, label: onPanel.label, revision: now, notShown: null, still: null };
+    }
+    case "editor_unsaved":
+      return null;
+    default:
+      throw new Error(`unexpected command ${cmd}`);
+  }
+}
+
+const store = () => useEditorStore.getState();
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const ids = (template = store().template) => template?.buttons.map(({ id }) => id);
+
+/** What each save or check was sent: over which text, and made of which. */
+const sent = (cmd: "save_edit" | "check_edit") =>
+  invokeMock.mock.calls.filter(([name]) => name === cmd).map(([, args]) => structuredClone(args) as Sent);
+const bases = (cmd: "save_edit" | "check_edit") => sent(cmd).map(({ revision, base }) => [revision, base]);
+
+const setKey = (id: string, key: string) =>
+  store().change((template) => changeButton(template, id, (button) => ({ ...button, tap: { kind: "keys", keys: [key] } })));
+
+/** The image the button `id` is drawn with. */
+const imageOf = (id: string) => {
+  const icon = store().template?.buttons.find((button) => button.id === id)?.icon ?? null;
+  return icon === null ? null : store().editor?.images[icon];
+};
+const ICONS = Object.fromEntries(
+  EDITOR.template.buttons.map(({ id, icon }) => [id, icon === null ? null : EDITOR.images[icon]]),
+);
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  onPanel = structuredClone(EDITOR);
+  check = () => null;
+  invokeMock.mockReset();
+  invokeMock.mockImplementation(backend);
+  useEditorStore.setState(useEditorStore.getInitialState(), true);
+  await store().open();
+  await pass(CHECK_MS);
+  invokeMock.mockClear();
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
+
+test("a button that comes back once it was saved is made of the text that had it", async () => {
+  await store().remove("map");
+  await store().save();
+  store().undo();
+  expect(ids()).toEqual(ids(EDITOR.template));
+  await pass(CHECK_MS);
+  expect(bases("check_edit").at(-1), "it is checked as it will be saved").toEqual([2, 1]);
+  await store().save();
+
+  // Done and undone again, each time over what there is, and made of the same.
+  store().redo();
+  expect(ids()).not.toContain("map");
+  await store().save();
+  store().undo();
+  await store().save();
+  expect(bases("save_edit")).toEqual([
+    [1, 1],
+    [2, 1],
+    [3, 1],
+    [4, 1],
+  ]);
+  expect(store()).toMatchObject({ dirty: false, base: 5 });
+});
+
+test("what is changed once it is back goes with it", async () => {
+  await store().remove("map");
+  await store().save();
+  store().undo();
+  setKey("map", "h");
+  await store().move("map", { place: { kind: "page", folder: null, page: "menus" }, row: 0, col: 2 });
+  expect(bases("check_edit").at(-1), "so is whether it can be moved").toEqual([2, 1]);
+  await store().save();
+  expect(bases("save_edit")).toEqual([
+    [1, 1],
+    [2, 1],
+  ]);
+  // From then on, of what was saved.
+  setKey("map", "j");
+  await store().save();
+  expect(bases("save_edit").at(-1)).toEqual([3, 3]);
+});
+
+test("with other changes saved in between, each is made of its own", async () => {
+  await store().remove("map");
+  await store().save();
+  setKey("build", "h");
+  await store().save();
+  await store().remove("heal");
+  await store().save();
+  for (let time = 0; time < 3; time += 1) {
+    store().undo();
+    await store().save();
+  }
+  expect(bases("save_edit").slice(3)).toEqual([
+    [4, 3],
+    [5, 2],
+    [6, 1],
+  ]);
+  expect(ids()).toEqual(ids(EDITOR.template));
+});
+
+test("discarding goes back to the text there is, and undoing it to the one it was", async () => {
+  await store().remove("map");
+  await store().save();
+  store().undo();
+  expect(store().base).toBe(1);
+  store().discard();
+  expect(store()).toMatchObject({ dirty: false, base: 2 });
+  expect(ids()).not.toContain("map");
+
+  store().undo();
+  expect(store()).toMatchObject({ dirty: true, base: 1 });
+  expect(ids()).toContain("map");
+  store().redo();
+  expect(store()).toMatchObject({ dirty: false, base: 2 });
+  setKey("build", "h");
+  await store().save();
+  expect(bases("save_edit").at(-1)).toEqual([2, 2]);
+});
+
+test("a file somebody else changed has nothing to undo, though it looks the same", async () => {
+  setKey("map", "h");
+  await store().save();
+  expect(store().canUndo).toBe(true);
+  // A colour, which the window does not show.
+  onPanel = { ...onPanel, revision: 9, bases: [9] };
+  await store().open();
+  expect(store()).toMatchObject({ canUndo: false, base: 9 });
+});
+
+test("each button keeps its icon while they come and go", async () => {
+  const drawn = () => Object.fromEntries((ids() ?? []).map((id) => [id, imageOf(id)]));
+  const { map, ...others } = ICONS;
+  expect(map).not.toBeNull();
+  await store().remove("map");
+  await store().save();
+  expect(drawn()).toEqual(others);
+  store().undo();
+  expect(drawn()).toEqual(ICONS);
+  store().redo();
+  expect(drawn()).toEqual(others);
+  expect(store().dirty, "it is as it was saved").toBe(false);
+});
+
+/** Adds one of the ids the editor gives, dressed by hand in its file, to the template on the panel. */
+async function withButton1() {
+  const map = EDITOR.template.buttons.find(({ id }) => id === "map");
+  if (map === undefined) throw new Error("no map");
+  const buttons = [...EDITOR.template.buttons, { ...map, id: "button_1", row: 3, col: 3, hasLook: true }];
+  onPanel = { ...onPanel, template: { ...EDITOR.template, buttons }, revision: 20, bases: [20] };
+  await store().open();
+  return map.place;
+}
+
+// With its id it would be that one changed, and take its icon, its colours and its states.
+test("a new button never takes the id of one its text still has", async () => {
+  const place = await withButton1();
+  await store().remove("button_1");
+  setKey("build", "h");
+  await store().save();
+  // One step back it is still gone, in a draft made of the text that has it.
+  store().undo();
+  expect(store().base).toBe(20);
+  expect(ids()).not.toContain("button_1");
+  store().add(place, 3, 3);
+  expect(store().chosen).toBe("button_2");
+});
+
+test("nor of one that was taken away again, by hand or with Redo", async () => {
+  const place = await withButton1();
+  await store().remove("button_1");
+  await store().save();
+  store().undo();
+  store().redo();
+  expect(store().base).toBe(20);
+  store().add(place, 3, 3);
+  expect(store().chosen).toBe("button_2");
+  store().undo();
+  store().undo();
+  await store().remove("button_1");
+  store().add(place, 3, 3);
+  expect(store().chosen).toBe("button_2");
+});
+
+test("two images that are the same do not make it look changed", async () => {
+  const [one, other] = EDITOR.template.buttons.filter(({ icon }) => icon !== null);
+  if (one === undefined || other === undefined) throw new Error("two buttons with an icon are needed");
+  const twins = structuredClone(onPanel);
+  const image = { uri: "data:image/png;base64,AA==", mask: false };
+  const first = twins.images.push(image) - 1;
+  twins.images.push({ ...image });
+  for (const button of twins.template.buttons) {
+    if (button.id === one.id) button.icon = first;
+    if (button.id === other.id) button.icon = first + 1;
+  }
+  onPanel = { ...twins, revision: 30, bases: [30] };
+  await store().open();
+  setKey("map", "h");
+  store().undo();
+  expect(store()).toMatchObject({ dirty: false, canRedo: true });
+  // Read again, as when something else changes in the settings.
+  await store().open();
+  expect(store()).toMatchObject({ dirty: false, canRedo: true });
+});
+
+test("without the text that had it, it says so and nothing is saved", async () => {
+  await store().remove("map");
+  await store().save();
+  const gone: EditProblem = {
+    message: "Plinth no longer has it.",
+    original: null,
+    reason: "original-gone",
+    button: null,
+    gesture: null,
+    step: null,
+  };
+  check = ({ revision, base }) => (base === revision ? null : gone);
+  store().undo();
+  await pass(CHECK_MS);
+  expect(store().problem).toEqual(gone);
+  await store().save();
+  expect(sent("save_edit")).toHaveLength(1);
+  store().discard();
+  expect(store()).toMatchObject({ dirty: false, problem: null });
+});

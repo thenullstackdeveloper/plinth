@@ -588,6 +588,7 @@ fn editor_says() -> Vec<(String, String)> {
         ("noName", EditError::NoName("button_1".into())),
         ("noWayIn", EditError::NoWayIn("Raid".into())),
         ("changed", EditError::Changed),
+        ("originalGone", EditError::OriginalGone),
         (
             "doesNotFit",
             EditError::DoesNotFit(Box::new(does_not_fit.into())),

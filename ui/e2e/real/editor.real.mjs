@@ -143,7 +143,7 @@ test("a draft of a template with large pictures is checked in time", async ({ ed
     const all = [];
     for (let turn = 0; turn < 5; turn += 1) {
       const from = performance.now();
-      const problem = await invoke("check_edit", { key, revision, draft: template });
+      const problem = await invoke("check_edit", { key, revision, base: revision, draft: template });
       if (problem !== null) throw new Error(problem.message);
       all.push(Math.round(performance.now() - from));
     }
@@ -638,6 +638,38 @@ test("a_macro_made_in_the_editor_types_in_notepad", async ({ editor }) => {
   } finally {
     await kill(notepad.pid);
   }
+});
+
+test("buttons_taken_away_and_saved_come_back_as_they_were", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const small = settings.locator(".editor-panel");
+  const inSettings = (name) => small.getByRole("button", { name, exact: true });
+  const said = settings.locator(".editor__status");
+  const saveIt = async () => {
+    await save(settings).click();
+    await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  };
+  // One with a picture of its own and one with its name in two languages.
+  for (const name of ["Moving", "Key"]) {
+    await inSettings(name).click();
+    await settings.getByRole("button", { name: "Remove the button", exact: true }).click();
+    await expect(inSettings(name)).toHaveCount(0);
+    await saveIt();
+  }
+  expect(text(plinth)).not.toMatch(/moving|Tecla/);
+  await expect(page.getByRole("button", { name: "Moving", exact: true })).toHaveCount(0);
+
+  const undo = settings.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(inSettings("Key")).toBeVisible();
+  await undo.click();
+  await expect(inSettings("Moving")).toBeVisible();
+  await expect(inSettings("Moving").locator(".editor-icon"), "with its picture").toHaveCount(1);
+  await saveIt();
+  expect(text(plinth), "the file is as it was").toBe(before);
+  await expect(page.getByRole("button", { name: "Moving", exact: true })).toBeVisible();
 });
 
 test("a_new_button_works", async ({ editor }) => {

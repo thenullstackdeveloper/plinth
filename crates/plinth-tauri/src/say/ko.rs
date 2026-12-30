@@ -324,6 +324,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Unreadable => format!("`{name}`: 쓰인 방식 때문에 파일에서 직접 고칠 수밖에 없어요."),
         EditError::Changed => format!("`{name}`: 연 뒤에 파일이 바뀌어서 아무것도 저장하지 않았어요."),
         EditError::NotWhatWasAsked => "이 변경을 쓰면 파일의 다른 부분도 바뀌어요. 아무것도 저장하지 않았으니 파일에서 직접 고치세요.".into(),
+        EditError::OriginalGone => "Plinth에 되돌릴 이전 내용이 남아 있지 않아 일부가 빠지게 돼요. 아무것도 저장하지 않았으니 변경 사항을 버리세요.".into(),
         EditError::NoName(_) => "버튼 이름이 필요해요.".into(),
         EditError::NoAction(_) => "버튼이 할 일을 고르세요.".into(),
         EditError::NoUnlock => "패널이 잠겨 있는데 잠금을 해제할 버튼이 없어요.".into(),

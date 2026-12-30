@@ -360,6 +360,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Unreadable => format!("Tel qu’il est écrit, `{name}` ne peut être modifié qu’à la main, dans son fichier."),
         EditError::Changed => format!("Le fichier de `{name}` a changé depuis que vous l’avez ouvert : rien n’a été enregistré."),
         EditError::NotWhatWasAsked => "Impossible d’écrire ce changement sans toucher à autre chose dans le fichier. Rien n’a été enregistré : faites-le à la main.".into(),
+        EditError::OriginalGone => "Plinth n’a plus la version à laquelle revenir : il manquerait quelque chose. Rien n’a été enregistré : abandonnez les modifications.".into(),
         EditError::NoName(_) => "Il manque le nom du bouton.".into(),
         EditError::NoAction(_) => "Choisissez ce que fait le bouton.".into(),
         EditError::NoUnlock => "Le panneau est verrouillé et aucun bouton ne le déverrouillerait.".into(),

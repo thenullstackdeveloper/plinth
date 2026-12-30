@@ -299,6 +299,10 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NotWhatWasAsked => {
             "写入此更改会影响文件中的其他内容。没有保存任何内容，请手动修改。".into()
         }
+        EditError::OriginalGone => {
+            "Plinth 已没有可恢复的先前内容，因此会缺少部分内容。没有保存任何内容，请放弃更改。"
+                .into()
+        }
         EditError::NoName(_) => "按钮需要一个名称。".into(),
         EditError::NoAction(_) => "请选择按钮的功能。".into(),
         EditError::NoUnlock => "面板已锁定，而且没有按钮可以解锁。".into(),

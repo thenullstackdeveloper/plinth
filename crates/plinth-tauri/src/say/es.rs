@@ -319,6 +319,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Unreadable => format!("La forma en que está escrita `{name}` solo se puede cambiar a mano, en su archivo."),
         EditError::Changed => format!("El archivo de `{name}` ha cambiado desde que lo abriste, así que no se ha guardado nada."),
         EditError::NotWhatWasAsked => "Este cambio no se puede escribir sin tocar algo más del archivo. No se ha guardado nada: hazlo a mano.".into(),
+        EditError::OriginalGone => "Plinth ya no tiene lo que había antes, así que faltaría algo. No se ha guardado nada: descarta los cambios.".into(),
         EditError::NoName(_) => "Falta el nombre del botón.".into(),
         EditError::NoAction(_) => "Falta elegir qué hace el botón.".into(),
         EditError::NoUnlock => "El panel está bloqueado y ningún botón lo desbloquearía.".into(),

@@ -308,6 +308,10 @@ pub enum EditError {
     /// Its file, changed, would not say what was asked, so it was not written.
     #[error("the change could not be written without touching something else")]
     NotWhatWasAsked,
+    /// What it goes back to is no longer there to be read, and without it
+    /// something nobody took away would be missing.
+    #[error("what this goes back to is no longer there, so something would be missing")]
+    OriginalGone,
     /// The button has no name.
     #[error("`{0}` has no name")]
     NoName(String),

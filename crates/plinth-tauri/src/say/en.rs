@@ -128,6 +128,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Unreadable => format!("The way `{name}` is written can only be changed by hand, in its file."),
         EditError::Changed => format!("The file of `{name}` changed since you opened it, so nothing was saved."),
         EditError::NotWhatWasAsked => "This change cannot be written without touching something else in the file. Nothing was saved: make it by hand.".into(),
+        EditError::OriginalGone => "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.".into(),
         EditError::NoName(_) => "The button needs a name.".into(),
         EditError::NoAction(_) => "Choose what the button does.".into(),
         EditError::NoUnlock => "The panel is locked, and no button would unlock it.".into(),

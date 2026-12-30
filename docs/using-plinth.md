@@ -261,9 +261,10 @@ or moves the panel.
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 
 **Nothing is lost by mistake.** Every change is undone and done again, with the buttons at the foot or with
-`Ctrl+Z` and `Ctrl+Y`, also once it is saved; inside a field those keys are the field's. **Discard** leaves the
-template as it is saved, and can be undone too. If something is wrong it is said at once, at the foot and by
-its button, and it cannot be saved until it is mended.
+`Ctrl+Z` and `Ctrl+Y`, also once it is saved; inside a field those keys are the field's. A button that comes
+back has all it had, what this window does not show too. If you change the file by hand, what you did before is
+no longer undone. **Discard** leaves the template as it is saved, and can be undone too. If something is wrong it
+is said at once, at the foot and by its button, and it cannot be saved until it is mended.
 
 Another template, closing the window and quitting Plinth ask first if there are changes: **Save**,
 **Discard** or **Stay here**. If the panel changes by itself, because you go to a game or a display is

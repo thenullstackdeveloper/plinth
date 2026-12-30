@@ -253,6 +253,8 @@ pub(crate) fn plan(
             }
             Some(edits)
         }),
+        // It has more than what is written of a new one.
+        Change::Add(button) if !is_new(button) => return Err(EditError::OriginalGone),
         Change::Add(button) => list_of(doc, &button.place).map(|list| {
             let value = button_value(button);
             match at(doc, &list).and_then(Value::as_array) {
@@ -549,6 +551,17 @@ fn label_edits(
     };
     path.map(|path| set_value(doc, path, json!(text)))
         .unwrap_or_default()
+}
+
+/// Whether [`button_value`] writes all that `button` has: one the editor made
+/// has no look, states or languages.
+fn is_new(button: &EditButton) -> bool {
+    !button.has_look
+        && !button.shows
+        && button.faces.is_empty()
+        && button.label_language.is_none()
+        && button.keys_language.is_none()
+        && !button.changes_every_language
 }
 
 /// A new button, as it goes in the file.

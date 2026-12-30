@@ -777,6 +777,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   editor: Editor;
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
+  /** What is said of a draft made of a text that is not there. */
+  originalGone: EditProblem & NotSaved;
   keyLabels: Record<string, string>;
   hold: HeldCommand[];
 };
@@ -821,6 +823,16 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       changed: options.editor?.changed,
       still: options.editor?.still,
       notShown: options.editor?.notShown,
+    },
+    originalGone: {
+      message:
+        "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.",
+      original: null,
+      changed: false,
+      reason: "original-gone",
+      button: null,
+      gesture: null,
+      step: null,
     },
     editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
@@ -892,6 +904,7 @@ export function fakeWindow(
     const isFirst = editors.size === 0;
     const { editor: its, label } = [...templates.builtin, ...templates.user].find((one) => one.key === key) ?? {};
     const own = isFirst ? setup.editor.own : (its?.own ?? !(key ?? "builtin:").startsWith("builtin:"));
+    revisions += 1;
     const opened: Editor = {
       ...setup.editor,
       key,
@@ -899,7 +912,8 @@ export function fakeWindow(
       own,
       copyName: own ? null : "editor 2",
       template: (isFirst ? undefined : its?.template) ?? setup.editor.template,
-      revision: (revisions += 1),
+      revision: revisions,
+      bases: [revisions],
     };
     editors.set(key, opened);
     return opened;
@@ -1622,7 +1636,8 @@ export function fakeWindow(
           return setup.keyLabels;
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
-          const { draft } = args as { draft: EditTemplate };
+          const { base, draft } = args as { base: number; draft: EditTemplate };
+          if (!editorNow().bases.includes(base)) return setup.originalGone;
           const of = (reason: string, message: string, { id }: { id: string }): EditProblem => ({
             reason,
             message,
@@ -1644,8 +1659,9 @@ export function fakeWindow(
         case "save_edit": {
           await whileHeld(cmd);
           if (setup.editorSays.refuse !== undefined) throw setup.editorSays.refuse;
-          const { key: from, draft, asCopy } = structuredClone(args) as {
+          const { key: from, base, draft, asCopy } = structuredClone(args) as {
             key: string | null;
+            base: number;
             draft: EditTemplate;
             asCopy: boolean;
           };
@@ -1656,12 +1672,15 @@ export function fakeWindow(
           editorChanged = "no";
           const before = editors.get(from);
           if (before === undefined) throw reason("nothing was opened");
+          if (!before.bases.includes(base)) throw setup.originalGone;
           const isCopy = asCopy || !before.own;
           const isShown = (templates.active?.key ?? null) === from;
+          revisions += 1;
           const after: Editor = {
             ...before,
             template: draft,
-            revision: (revisions += 1),
+            revision: revisions,
+            bases: [...before.bases, revisions],
             ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),
           };
           editors.set(after.key, after);

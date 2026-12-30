@@ -330,6 +330,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Unreadable => format!("Sposób zapisu `{name}` pozwala zmieniać go tylko ręcznie, w pliku."),
         EditError::Changed => format!("Plik `{name}` zmienił się od otwarcia, więc nic nie zapisano."),
         EditError::NotWhatWasAsked => "Tej zmiany nie da się zapisać bez ruszania czegoś innego w pliku. Nic nie zapisano: zrób ją ręcznie.".into(),
+        EditError::OriginalGone => "Plinth nie ma już wcześniejszej wersji, więc czegoś by brakowało. Nic nie zapisano: odrzuć zmiany.".into(),
         EditError::NoName(_) => "Przycisk potrzebuje nazwy.".into(),
         EditError::NoAction(_) => "Wybierz, co robi przycisk.".into(),
         EditError::NoUnlock => "Panel jest zablokowany i żaden przycisk by go nie odblokował.".into(),

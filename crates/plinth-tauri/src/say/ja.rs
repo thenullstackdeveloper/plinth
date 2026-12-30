@@ -339,6 +339,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::Unreadable => format!("`{name}` の書き方では、ファイルを直接編集して変更するしかありません。"),
         EditError::Changed => format!("`{name}` のファイルは、開いたあとに変更されています。何も保存していません。"),
         EditError::NotWhatWasAsked => "この変更を書き込むと、ファイルのほかの部分も変わってしまいます。何も保存していません。ファイルを直接編集してください。".into(),
+        EditError::OriginalGone => "元に戻すための以前の内容が Plinth に残っていないため、一部が失われます。何も保存していません。変更を破棄してください。".into(),
         EditError::NoName(_) => "ボタンの名前が必要です。".into(),
         EditError::NoAction(_) => "ボタンの動作を選んでください。".into(),
         EditError::NoUnlock => "パネルはロック中で、ロックを解除できるボタンがありません。".into(),

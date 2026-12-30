@@ -16,7 +16,7 @@ const listenMock = vi.mocked(listen);
 const CHECKED_MS = 200;
 
 const EDITOR = editorFixture as Editor;
-const OTHER: Editor = { ...EDITOR, key: "other.yaml", label: "other", revision: 7 };
+const OTHER: Editor = { ...EDITOR, key: "other.yaml", label: "other", revision: 7, bases: [7] };
 
 const STEPS: EditStep[] = [
   { kind: "keys", keys: ["i"], holdMs: 500 },
@@ -44,7 +44,7 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
       };
     case "save_edit": {
       const { revision, draft } = structuredClone(args) as { revision: number; draft: EditTemplate };
-      onPanel = { ...onPanel, revision: revision + 1, template: draft };
+      onPanel = { ...onPanel, revision: revision + 1, bases: [...onPanel.bases, revision + 1], template: draft };
       return { key: onPanel.key, label: onPanel.label, revision: revision + 1, notShown: null, still: null };
     }
     case "check_edit":

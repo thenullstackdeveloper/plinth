@@ -5,6 +5,7 @@
     "noName": "Der Button braucht einen Namen.",
     "noWayIn": "Nichts würde den Ordner `Raid` öffnen.",
     "notWritten": "applications.json konnte nicht gespeichert werden: Access is denied. (os error 5)",
+    "originalGone": "Plinth hat den früheren Stand nicht mehr, daher würde etwas fehlen. Es wurde nichts gespeichert: Verwirf die Änderungen.",
     "tooSlow": "`map` dauert 3870 ms, pro Tippen sind höchstens 3000 ms erlaubt"
   },
   "en": {
@@ -13,6 +14,7 @@
     "noName": "The button needs a name.",
     "noWayIn": "Nothing would open the folder `Raid`.",
     "notWritten": "applications.json could not be written: Access is denied. (os error 5)",
+    "originalGone": "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.",
     "tooSlow": "`map` takes 3870 ms, more than the 3000 ms a press may take"
   },
   "es": {
@@ -21,6 +23,7 @@
     "noName": "Falta el nombre del botón.",
     "noWayIn": "Nada abriría la carpeta `Raid`.",
     "notWritten": "No se pudo escribir applications.json: Access is denied. (os error 5)",
+    "originalGone": "Plinth ya no tiene lo que había antes, así que faltaría algo. No se ha guardado nada: descarta los cambios.",
     "tooSlow": "`map` tarda 3870 ms, más de los 3000 ms que puede durar una pulsación"
   },
   "fr": {
@@ -29,6 +32,7 @@
     "noName": "Il manque le nom du bouton.",
     "noWayIn": "Plus rien n’ouvrirait le dossier `Raid`.",
     "notWritten": "Impossible d’écrire applications.json : Access is denied. (os error 5)",
+    "originalGone": "Plinth n’a plus la version à laquelle revenir : il manquerait quelque chose. Rien n’a été enregistré : abandonnez les modifications.",
     "tooSlow": "`map` dure 3870 ms, alors qu’un appui ne peut pas dépasser 3000 ms"
   },
   "ja": {
@@ -37,6 +41,7 @@
     "noName": "ボタンの名前が必要です。",
     "noWayIn": "フォルダー `Raid` を開くものがなくなります。",
     "notWritten": "applications.json を書き込めませんでした: Access is denied. (os error 5)",
+    "originalGone": "元に戻すための以前の内容が Plinth に残っていないため、一部が失われます。何も保存していません。変更を破棄してください。",
     "tooSlow": "`map` は 3870 ミリ秒かかり、1 回のタップの上限 3000 ミリ秒を超えています"
   },
   "ko": {
@@ -45,6 +50,7 @@
     "noName": "버튼 이름이 필요해요.",
     "noWayIn": "`Raid` 폴더를 열 방법이 없어져요.",
     "notWritten": "applications.json 파일을 저장하지 못했어요: Access is denied. (os error 5)",
+    "originalGone": "Plinth에 되돌릴 이전 내용이 남아 있지 않아 일부가 빠지게 돼요. 아무것도 저장하지 않았으니 변경 사항을 버리세요.",
     "tooSlow": "`map` 버튼의 단계에 3870ms가 걸려서 한 번 누를 때의 최대 시간인 3000ms를 넘어요"
   },
   "pl": {
@@ -53,6 +59,7 @@
     "noName": "Przycisk potrzebuje nazwy.",
     "noWayIn": "Nic nie otwierałoby folderu `Raid`.",
     "notWritten": "Nie udało się zapisać pliku applications.json: Access is denied. (os error 5)",
+    "originalGone": "Plinth nie ma już wcześniejszej wersji, więc czegoś by brakowało. Nic nie zapisano: odrzuć zmiany.",
     "tooSlow": "`map` trwa 3870 ms, a naciśnięcie może trwać najwyżej 3000 ms"
   },
   "pt-BR": {
@@ -61,6 +68,7 @@
     "noName": "Falta o nome do botão.",
     "noWayIn": "Nada abriria a pasta `Raid`.",
     "notWritten": "Não foi possível salvar applications.json: Access is denied. (os error 5)",
+    "originalGone": "O Plinth não tem mais o que havia antes, então faltaria algo. Nada foi salvo: descarte as mudanças.",
     "tooSlow": "`map` leva 3870 ms, e o máximo por toque é 3000 ms"
   },
   "ru": {
@@ -69,6 +77,7 @@
     "noName": "Кнопке нужно название.",
     "noWayIn": "Папку `Raid` ничто бы не открывало.",
     "notWritten": "Не удалось записать applications.json: Access is denied. (os error 5)",
+    "originalGone": "У Plinth больше нет прежней версии, поэтому чего-то бы не хватало. Ничего не сохранено: откажись от изменений.",
     "tooSlow": "нажатие кнопки `map` длится 3870 мс, а можно не дольше 3000 мс"
   },
   "zh-Hans": {
@@ -77,6 +86,7 @@
     "noName": "按钮需要一个名称。",
     "noWayIn": "将没有任何按钮能打开文件夹 `Raid`。",
     "notWritten": "无法写入 applications.json：Access is denied. (os error 5)",
+    "originalGone": "Plinth 已没有可恢复的先前内容，因此会缺少部分内容。没有保存任何内容，请放弃更改。",
     "tooSlow": "`map` 执行需要 3870 毫秒，超过了每次按下最多可执行 3000 毫秒的限制"
   }
 }

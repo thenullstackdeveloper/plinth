@@ -465,6 +465,12 @@ boundary and **only sends intent, never keys**.
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
+  A draft says too which text it is made of, its `base`: what the page does not know of a button (its colours,
+  its states, its other languages) is only there. Undoing what was saved goes back to a draft of an earlier
+  text, and it is that one that is changed and written over the one there is, so what was taken away comes back
+  as it was written. Those texts are kept while only Plinth writes the file, up to 16 MiB of them and without
+  their pictures, which stay in the folder; a draft of one that is not there is not saved
+  (`EditError::OriginalGone`), and a file changed by somebody else leaves nothing to undo.
   While the page has changes that are not saved (`editor_unsaved`), closing its window, quitting and a pick in the
   tray do nothing but ask (`asks_first`, `settings-close-asked`), and the page answers with `close_settings`.
   One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives

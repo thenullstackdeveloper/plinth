@@ -25,7 +25,7 @@ const WAITING = "Press the key…";
 
 /** What is sent with `save_edit`, as far as these tests read it. */
 type SentButton = { label: string; tap: unknown; longPress: unknown };
-type SentEdit = { draft: { buttons: SentButton[] } };
+type SentEdit = { revision: number; base: number; draft: { buttons: SentButton[] } };
 
 const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Sections", exact: true });
 const tabs = (page: Page): Locator => page.getByRole("tablist", { name: "Pages", exact: true }).getByRole("tab");
@@ -3113,6 +3113,31 @@ test("it_cannot_be_saved_without_a_name", async ({ page }) => {
 
 // --- Taking buttons away ---
 
+test("a button taken away and saved comes back made of the text that had it", async ({ page }) => {
+  await openButtons(page);
+  const icon = row(page, "Build").locator(".editor-icon");
+  await expect(icon).toHaveCount(1);
+  const drawn = await icon.getAttribute("style");
+  await onPanel(page, "Build").click();
+  await removeButton(page, "Build").click();
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(onPanel(page, "Build")).toHaveCount(0);
+
+  await undoButton(page).click();
+  await expect(card(page, "Build")).toBeVisible();
+  expect(await icon.getAttribute("style")).toBe(drawn);
+  await expect(foot(page)).toHaveText("There are unsaved changes.");
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  const [gone, back, ...more] = await saved(page);
+  expect(more).toEqual([]);
+  // What the page does not know of it, its colours or its states, is only there.
+  expect(back.revision).toBeGreaterThan(gone.revision);
+  expect(back.base).toBe(gone.base);
+  expect(back.draft.buttons).toEqual(DEFAULT_EDITOR.template.buttons);
+});
+
 test("a_button_is_removed_and_comes_back", async ({ page }) => {
   await openButtons(page);
   await onPanel(page, "Build").click();
@@ -4639,6 +4664,17 @@ const LOOKS: Look[] = [
       await writeAName(page);
       await page.locator(".editor__save").click();
       await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "what was undone and can no longer come back",
+    options: (tag) => ({
+      editor: { problem: { ...BAD_KEY, reason: "original-gone", message: rustSays[tag].originalGone, button: null, gesture: null } },
+    }),
+    reach: async (page) => {
+      await writeAName(page);
+      await expect(page.locator(".editor__foot")).toContainText("Plinth");
+      await expect(page.locator(".editor__save")).toBeDisabled();
     },
   },
   {
