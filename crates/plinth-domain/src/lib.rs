@@ -25,8 +25,8 @@ pub mod view;
 pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
 pub use contrast::{
-    chip_failures, contrast, contrast_failures, luminance, theme_failures, ContrastFailure,
-    Requirement, CONTRAST_PAIRS,
+    button_failures, chip_failures, contrast, contrast_failures, luminance, theme_failures,
+    ContrastFailure, Requirement, CONTRAST_PAIRS,
 };
 pub use error::{
     app_name, other_condition, ByLanguage, DomainError, FitArea, InvalidCode, Location, NamedPart,

@@ -444,6 +444,7 @@ pub fn run() {
             commands::template_checks,
             editor::open_editor,
             editor::find_icons,
+            editor::look_edit,
             editor::key_labels,
             editor::check_edit,
             editor::save_edit,

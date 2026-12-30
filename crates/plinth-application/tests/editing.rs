@@ -471,3 +471,89 @@ fn the_second_text_is_kept() {
     to.pages[0].cols = 3;
     assert_eq!(changes(&from, &to), [Change::Add(new)]);
 }
+
+// --- The tone, the colours and the name that is not seen ---
+
+#[test]
+fn what_is_changed_of_a_look_is_a_change_for_each_thing() {
+    let mut from = with_states();
+    let token = |token: &str| format!("color.button.{token}");
+    from.buttons[0].look.tone = Some("info".into());
+    from.buttons[0].look.style = [
+        (token("border"), "#ffffff".to_string()),
+        (token("shadow"), "#00000080".to_string()),
+    ]
+    .into();
+    let made = |edit: &dyn Fn(&mut EditTemplate)| {
+        let mut to = from.clone();
+        edit(&mut to);
+        changes(&from, &to)
+    };
+    let colour = |id: &str, face, name: &str, colour: Option<&str>| Change::Colour {
+        id: id.into(),
+        face,
+        token: token(name),
+        colour: colour.map(str::to_string),
+    };
+    let tone = |id: &str, face, tone: Option<&str>| Change::Tone {
+        id: id.into(),
+        face,
+        tone: tone.map(str::to_string),
+    };
+    let hide = |id: &str, hidden| Change::HideLabel {
+        id: id.into(),
+        hidden,
+    };
+
+    assert_eq!(
+        made(&|to| to.buttons[0].look.hide_label = true),
+        [hide("map", true)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[0].look.tone = None),
+        [tone("map", None, None)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[1].faces[0].look.tone = Some("danger".into())),
+        [tone("bag", Some(0), Some("danger"))]
+    );
+    // Only the colours that change: one more, another one and one less.
+    let more = made(&|to| {
+        let style = &mut to.buttons[0].look.style;
+        style.insert(token("text.rest"), "#112233".into());
+        style.insert(token("border"), "#ffffff80".into());
+        style.remove(&token("shadow"));
+    });
+    assert_eq!(more.len(), 3, "{more:?}");
+    for one in [
+        colour("map", None, "text.rest", Some("#112233")),
+        colour("map", None, "border", Some("#ffffff80")),
+        colour("map", None, "shadow", None),
+    ] {
+        assert!(more.contains(&one), "{one:?} is not in {more:?}");
+    }
+    assert_eq!(
+        made(&|to| {
+            let style = &mut to.buttons[1].faces[1].look.style;
+            style.insert(token("border"), "#112233".into());
+        }),
+        [colour("bag", Some(1), "border", Some("#112233"))]
+    );
+    // And back, each is the other way round.
+    let mut to = from.clone();
+    to.buttons[0].look.hide_label = true;
+    assert_eq!(changes(&to, &from), [hide("map", false)]);
+
+    // In a copy they are changes of the copy.
+    let copied = made(&|to| {
+        let mut one = copied(to, 0, "one", page("main"), cell(0, 2));
+        one.look.tone = None;
+        one.look.hide_label = true;
+        to.buttons.push(one);
+        to.pages[0].cols = 3;
+    });
+    assert_eq!(copied[0], copy("map", "one", page("main"), cell(0, 2)));
+    assert_eq!(copied.len(), 3, "{copied:?}");
+    assert!(copied.contains(&tone("one", None, None)), "{copied:?}");
+    assert!(copied.contains(&hide("one", true)), "{copied:?}");
+}

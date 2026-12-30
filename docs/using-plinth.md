@@ -241,6 +241,16 @@ or moves the panel.
 - **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
   brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
   page, and on the panel once you save. The button beside it takes the icon away.
+  Without **Show it on the button** the name is not seen on the key; it is still its name in the list and for a
+  screen reader. If there is no icon or image either, it says that the key will be blank.
+- There too, the **Tone**, one of twelve or the template's, and the eight **Colours**: the background, that of the
+  button while it is touched, the text, the icon, the border, the halo, the shadow and the disc behind the icon.
+  Press one to change it with the picker of the system or by its code, `#rrggbb`, and all but the text and the icon
+  with its opacity. A dot marks those you changed. They go back to the tone's one by one or all at once. The small
+  page has the colours of the template, and shows the one of the touch while you choose it.
+- If the name, the second text, the icon or the border is hard to see in those colours, it says so, with the
+  contrast there is and the one it takes. It warns, and lets you save. Over an image it cannot be measured, and it
+  says that. A button of the sidebar only has its icon and its name, in the colours of the template.
 - **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
   corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
   another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that

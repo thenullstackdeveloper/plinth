@@ -289,6 +289,24 @@ pub(crate) fn plan(
                 None => Vec::new(),
             })
         }),
+        Change::HideLabel { id, hidden } => button_of(doc, id)
+            .map(|(_, path)| field_edits(doc, path, "hide_label", hidden.then(|| json!(true)))),
+        Change::Tone { id, face, tone } => button_of(doc, id).and_then(|(_, path)| {
+            let holder = face_path(&path, *face);
+            at(doc, &holder)?;
+            let tone = tone.as_ref().map(|tone| json!(tone));
+            Some(field_edits(doc, holder, "tone", tone))
+        }),
+        Change::Colour {
+            id,
+            face,
+            token,
+            colour,
+        } => button_of(doc, id).and_then(|(_, path)| {
+            let holder = face_path(&path, *face);
+            at(doc, &holder)?;
+            Some(colour_edits(doc, holder, token, colour.as_deref()))
+        }),
         Change::Copy {
             from,
             id,
@@ -311,6 +329,31 @@ pub(crate) fn plan(
         }),
     };
     edits.ok_or(EditError::NotWhatWasAsked)
+}
+
+/// The edits that leave `value` in the field `key` of `holder`, or no such field
+/// for `None`.
+fn field_edits(doc: &Value, holder: Path, key: &str, value: Option<Value>) -> Vec<Edit> {
+    let field = join(&holder, &[key]);
+    match value {
+        Some(value) => set_value(doc, field, value),
+        None if at(doc, &field).is_some() => vec![Edit::Remove(field)],
+        None => Vec::new(),
+    }
+}
+
+/// The edits that give `token` this `colour` in the `style` of `holder`, or take
+/// it away for `None`. The last one takes `style` with it, which cannot be empty.
+fn colour_edits(doc: &Value, holder: Path, token: &str, colour: Option<&str>) -> Vec<Edit> {
+    let style = join(&holder, &["style"]);
+    let there = at(doc, &style).and_then(Value::as_object);
+    match (there, colour) {
+        (None, Some(colour)) => vec![Edit::Set(style, json!({ token: colour }))],
+        (Some(there), None) if there.len() == 1 && there.contains_key(token) => {
+            vec![Edit::Remove(style)]
+        }
+        _ => field_edits(doc, style, token, colour.map(|colour| json!(colour))),
+    }
 }
 
 /// The edits that leave `new` at `path`: only the fields that change, when

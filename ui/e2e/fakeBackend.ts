@@ -21,6 +21,7 @@ import type {
   KeySize,
   LanguageSettings,
   LayoutMode,
+  LooksDto,
   MotionMode,
   NavIntent,
   NavTransition,
@@ -315,6 +316,7 @@ export type HeldCommand =
   | "remove_application"
   | "open_editor"
   | "find_icons"
+  | "look_edit"
   | "save_edit";
 
 /**
@@ -649,7 +651,19 @@ export type FakeEditor = {
   notShown?: Reason;
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
+  /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
+  images?: Editor["images"];
+  /** The theme of the template, one of `src/testing/fixtures/themes`; Plinth's default one when absent. */
+  theme?: FakeTheme;
+  /**
+   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style`. The
+   * fake measures nothing: it is Rust that does, and leaves out what the button does not show.
+   */
+  badly?: { id: string; style?: Record<string, string>; failures: ContrastFailure[] }[];
 };
+
+/** A theme as its fixture has it: every colour, and those of each tone. */
+export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -769,6 +783,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
  * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
+ * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -796,6 +811,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
+  /** What the colours of a draft come from: the theme, its tones, and what is said that reads badly. */
+  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]> };
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
   /** The icons there are, how many are given at a time, and the drawings of those the template has. */
@@ -836,9 +853,11 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       template: options.editor?.template ?? DEFAULT_EDITOR.template,
       ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
       ...options.editor?.limits,
+      images: { ...DEFAULT_EDITOR.images, ...options.editor?.images },
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
+    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [] },
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -1681,6 +1700,55 @@ export function fakeWindow(
           const all = [...starts, ...has];
           const icons = all.slice(from, from + setup.icons.batch).map((name) => ({ name, uri: drawingOf(name) }));
           return { total: all.length, icons } satisfies FoundIcons;
+        }
+        case "look_edit": {
+          const { draft } = structuredClone(args) as { draft: EditTemplate };
+          await whileHeld(cmd);
+          const { theme, badly } = setup.looks;
+          const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
+          const tokens = [
+            "color.button.background.rest",
+            "color.button.text.rest",
+            "color.button.border",
+            "color.button.background.pressed",
+            "color.button.icon.rest",
+            "color.button.halo.rest",
+            "color.button.shadow",
+            "color.button.chip.background.rest",
+          ].map(property);
+          /** The eight colours of a button with `tone` and `style`, whose icon follows its text. */
+          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+            const text = style["color.button.text.rest"];
+            const own = Object.entries({ ...(text !== undefined && { "color.button.icon.rest": text }), ...style });
+            const all: Record<string, string> = {
+              ...theme.vars,
+              ...(tone !== null && theme.tones[tone]),
+              ...Object.fromEntries(own.map(([token, colour]) => [property(token), colour])),
+            };
+            return Object.fromEntries(tokens.map((token) => [token, all[token]]));
+          };
+          const buttons = draft.buttons.flatMap((button) => {
+            const isInSidebar = button.place.kind === "sidebar";
+            return [null, ...button.faces.keys()].map((face) => {
+              const over = face === null ? null : button.faces[face].look;
+              const style = { ...button.look.style, ...over?.style };
+              const bad = badly.filter(
+                (one) => one.id === button.id && Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
+              );
+              return {
+                button: button.id,
+                face,
+                vars: isInSidebar ? varsOf(null, {}) : varsOf(over?.tone ?? button.look.tone, style),
+                failures: isInSidebar ? [] : bad.flatMap(({ failures }) => failures),
+              };
+            });
+          });
+          const colours = Object.entries(theme.vars).filter(([name]) => name.startsWith("--plinth-color-"));
+          return {
+            panel: Object.fromEntries(colours),
+            tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
+            buttons,
+          } satisfies LooksDto;
         }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;

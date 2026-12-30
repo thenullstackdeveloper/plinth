@@ -17,7 +17,7 @@ use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateAssets, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_edit::{edited, open, Revision};
-use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_fs::{style_of, FsTemplateSource};
 use plinth_infra::template_text::{EditLanguages, TemplateText};
 use serde_json::{json, Map, Value};
 
@@ -526,6 +526,15 @@ fn cell_value(cell: Cell) -> Value {
     })
 }
 
+/// What holds the look of the button `id`, or of its state `face`.
+fn shown_by<'a>(root: &'a mut Value, id: &str, face: Option<usize>) -> &'a mut Map<String, Value> {
+    let button = button(root, id);
+    match face {
+        None => button,
+        Some(n) => button["show"]["states"][n].as_object_mut().unwrap(),
+    }
+}
+
 fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
     match change {
         Change::Action {
@@ -580,6 +589,42 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
                     holder.insert("icon".into(), json!(raw));
                 }
                 Some(Picture::New(id)) => panic!("{id} is not written here"),
+            }
+        }
+        Change::HideLabel { id, hidden } => {
+            let button = button(root, id);
+            match hidden {
+                true => button.insert("hide_label".into(), json!(true)),
+                false => button.remove("hide_label"),
+            };
+        }
+        Change::Tone { id, face, tone } => {
+            let holder = shown_by(root, id, *face);
+            match tone {
+                Some(tone) => holder.insert("tone".into(), json!(tone)),
+                None => holder.remove("tone"),
+            };
+        }
+        Change::Colour {
+            id,
+            face,
+            token,
+            colour,
+        } => {
+            let holder = shown_by(root, id, *face);
+            match colour {
+                Some(colour) => {
+                    let style = holder.entry("style").or_insert_with(|| json!({}));
+                    style[token.as_str()] = json!(colour);
+                }
+                None => {
+                    let style = holder.get_mut("style").and_then(Value::as_object_mut);
+                    let is_last = style
+                        .is_some_and(|style| style.remove(token).is_some() && style.is_empty());
+                    if is_last {
+                        holder.remove("style");
+                    }
+                }
             }
         }
         Change::Copy {
@@ -860,6 +905,7 @@ fn rank(change: &Change) -> usize {
         Change::Copy { .. } => 0,
         Change::Remove { .. } => 1,
         Change::Action { .. } | Change::Label { .. } | Change::Icon { .. } => 2,
+        Change::HideLabel { .. } | Change::Tone { .. } | Change::Colour { .. } => 2,
         Change::Cell { .. } => 3,
         Change::Add(_) => 4,
         Change::Grid { .. } => 5,
@@ -872,6 +918,9 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::Label { id, .. }
         | Change::Cell { id, .. }
         | Change::Icon { id, .. }
+        | Change::HideLabel { id, .. }
+        | Change::Tone { id, .. }
+        | Change::Colour { id, .. }
         | Change::Remove { id } => Some(id),
         // What is copied stays as it is, with its comments.
         Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
@@ -921,6 +970,9 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
             Change::Remove { .. } => must_go.extend(lines),
             // The one beside an icon goes with it.
             Change::Action { .. } | Change::Icon { icon: None, .. } => may_go.extend(lines),
+            Change::HideLabel { hidden: false, .. }
+            | Change::Tone { tone: None, .. }
+            | Change::Colour { colour: None, .. } => may_go.extend(lines),
             _ => {}
         }
     }
@@ -2569,5 +2621,316 @@ fn a_new_button_is_written_with_its_look() {
         },
     ] {
         assert_eq!(why(unsaved), Some(EditError::NotWhatWasAsked));
+    }
+}
+
+// --- The tone, the colours and the name that is not seen ---
+
+fn hide(id: &str, hidden: bool) -> Change {
+    Change::HideLabel {
+        id: id.into(),
+        hidden,
+    }
+}
+
+fn tone(id: &str, face: Option<usize>, tone: Option<&str>) -> Change {
+    Change::Tone {
+        id: id.into(),
+        face,
+        tone: tone.map(str::to_string),
+    }
+}
+
+fn colour(id: &str, face: Option<usize>, token: &str, colour: Option<&str>) -> Change {
+    Change::Colour {
+        id: id.into(),
+        face,
+        token: token.into(),
+        colour: colour.map(str::to_string),
+    }
+}
+
+const REST: &str = "color.button.background.rest";
+const BORDER: &str = "color.button.border";
+
+/// The tokens the look of `holder`, a button or a state, gives a colour to.
+fn colours_of(holder: &Value) -> Vec<String> {
+    let style = holder.get("style").and_then(Value::as_object);
+    style
+        .into_iter()
+        .flat_map(|style| style.keys().cloned())
+        .collect()
+}
+
+#[test]
+fn every_look_change_on_every_template_reads_back() {
+    let asked = AtomicUsize::new(0);
+    let emptied = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            // Everything put, everything taken away, and what there is changed for another.
+            for round in 0..3 {
+                let mut all = Vec::new();
+                for button in &buttons {
+                    let id = button.id.as_str();
+                    all.push(hide(id, round != 1));
+                    let whole = Value::Object(button.fields.clone());
+                    let faces = (0..states_of(button)).map(Some);
+                    for face in [None].into_iter().chain(faces) {
+                        let holder = match face {
+                            None => &whole,
+                            Some(n) => &whole["show"]["states"][n],
+                        };
+                        let there = colours_of(holder);
+                        let put = |token: &str, hex: &str| colour(id, face, token, Some(hex));
+                        match round {
+                            0 => {
+                                all.push(tone(id, face, Some("group-4")));
+                                all.push(put(REST, "#102030"));
+                                all.push(put(BORDER, "#10203040"));
+                            }
+                            1 => {
+                                emptied.fetch_add(there.len().min(1), Ordering::SeqCst);
+                                all.push(tone(id, face, None));
+                                all.extend(there.iter().map(|one| colour(id, face, one, None)));
+                                // One that is not there is not taken away from anywhere.
+                                all.push(colour(id, face, "color.button.shadow", None));
+                            }
+                            _ => {
+                                all.push(tone(id, face, Some("danger")));
+                                all.extend(there.iter().map(|one| put(one, "#aabbcc")));
+                            }
+                        }
+                    }
+                }
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let (asked, emptied) = (asked.into_inner(), emptied.into_inner());
+    assert!(asked > 5_000, "only {asked} changes were asked");
+    assert!(emptied > 20, "only {emptied} styles were emptied");
+}
+
+/// Colours in each way they are written: in a line, one below the other with a
+/// comment, and in a state.
+const COLOURED: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # The map.
+      - id: map
+        position: { row: 0, col: 0 }
+        label: "Map"
+        hide_label: true
+        tone: info   # as the sea
+        style:
+          color.button.background.rest: "#202020"
+          color.button.border: '#80808080'
+        icon: "lucide:map"
+        keys: "m"
+      - { id: bag, position: { row: 0, col: 1 }, keys: "b", label: "Bag", style: { color.button.border: "#ffffff" } }  # the bag
+      - id: mute
+        position: { row: 0, col: 2 }
+        label: "Mute"
+        keys: "f13"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, tone: danger, style: { color.button.border: "#ff0000", color.button.background.rest: "#300000" } }  # quiet
+            - { value: off }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+/// `yaml` with `to` in place of `from`, which is there once.
+fn once(yaml: &str, from: &str, to: &str) -> String {
+    assert_eq!(yaml.matches(from).count(), 1, "`{from}`");
+    yaml.replace(from, to)
+}
+
+/// `yaml` without the lines that have any of `gone`.
+fn without_lines(yaml: &str, gone: &[&str]) -> String {
+    yaml.split_inclusive('\n')
+        .filter(|line| !gone.iter().any(|what| line.contains(what)))
+        .collect()
+}
+
+#[test]
+fn only_what_is_changed_of_a_look_changes_in_the_file() {
+    for (_, yaml) in both_ends(COLOURED) {
+        for (change, from, to) in [
+            (tone("map", None, Some("group-2")), "info", r#""group-2""#),
+            (
+                tone("mute", Some(0), Some("warning")),
+                "danger",
+                r#""warning""#,
+            ),
+            (
+                colour("map", None, REST, Some("#123456")),
+                "#202020",
+                "#123456",
+            ),
+            (
+                colour("mute", Some(0), REST, Some("#123456")),
+                "#300000",
+                "#123456",
+            ),
+        ] {
+            let wanted = once(&yaml, from, to);
+            assert_eq!(changed(&yaml, &[change], None), wanted);
+        }
+        // Each in its line, which goes with it.
+        assert_eq!(
+            changed(&yaml, &[hide("map", false)], None),
+            without_lines(&yaml, &["hide_label"])
+        );
+        assert_eq!(
+            changed(&yaml, &[tone("map", None, None)], None),
+            without_lines(&yaml, &["tone: info"])
+        );
+        // What says so already is not written again, nor what is not there taken away.
+        for nothing in [
+            hide("map", true),
+            hide("bag", false),
+            tone("bag", None, None),
+            tone("map", None, Some("info")),
+            colour("map", None, REST, Some("#202020")),
+            colour("map", None, "color.button.shadow", None),
+            colour("lock", None, REST, None),
+        ] {
+            assert_eq!(
+                changed(&yaml, std::slice::from_ref(&nothing), None),
+                yaml,
+                "{nothing:?}"
+            );
+        }
+        // Where there is no such button or state, it is told.
+        for nowhere in [
+            hide("gone", true),
+            tone("gone", None, None),
+            tone("mute", Some(2), Some("info")),
+            colour("bag", Some(0), REST, Some("#123456")),
+        ] {
+            let languages = EditLanguages::default();
+            assert_eq!(
+                edited(&Revision::new(&yaml), &[nowhere], &languages).err(),
+                Some(EditError::NotWhatWasAsked)
+            );
+        }
+    }
+}
+
+#[test]
+fn the_last_colour_takes_the_style_away() {
+    for (_, yaml) in both_ends(COLOURED) {
+        // One of two leaves the other, and what holds them.
+        let one = changed(&yaml, &[colour("map", None, BORDER, None)], None);
+        assert_eq!(one, without_lines(&yaml, &["#80808080"]));
+        let none = changed(&one, &[colour("map", None, REST, None)], None);
+        assert_eq!(
+            none,
+            without_lines(&yaml, &["#80808080", "#202020", "        style:"])
+        );
+        // Both at once, in either order.
+        for tokens in [[REST, BORDER], [BORDER, REST]] {
+            let all = tokens.map(|token| colour("map", None, token, None));
+            assert_eq!(changed(&yaml, &all, None), none);
+            let all = tokens.map(|token| colour("mute", Some(0), token, None));
+            let text = changed(&yaml, &all, None);
+            assert_eq!(
+                button(&mut read(&text), "mute")["show"]["states"][0],
+                json!({ "value": "on", "tone": "danger" }),
+                "{text}"
+            );
+        }
+        // In a line, with the comma.
+        assert_eq!(
+            changed(&yaml, &[colour("bag", None, BORDER, None)], None),
+            once(
+                &yaml,
+                r##", style: { color.button.border: "#ffffff" }"##,
+                ""
+            )
+        );
+        assert_eq!(loads(&none), Ok(()));
+    }
+}
+
+#[test]
+fn a_colour_keeps_its_opacity() {
+    for (hex, there) in [
+        ("#11223380", "#80808080"),
+        ("#11223300", "#80808080"),
+        ("#112233fe", "#80808080"),
+        // Opaque, it is written with six figures.
+        ("#112233", "#80808080"),
+    ] {
+        let text = changed(COLOURED, &[colour("map", None, BORDER, Some(hex))], None);
+        let style = button(&mut read(&text), "map")["style"].clone();
+        assert_eq!(style[BORDER], json!(hex), "{text}");
+        assert_eq!(style[REST], json!("#202020"), "{text}");
+        assert!(!text.contains(there), "{text}");
+        let opened = opened_in(&text, "en");
+        let map = opened.buttons.iter().find(|one| one.id == "map").unwrap();
+        assert_eq!(map.look.style[BORDER], hex);
+        assert_eq!(loads(&text), Ok(()), "{text}");
+    }
+    // Read and not touched, it is not lost either.
+    let text = changed(
+        COLOURED,
+        &[colour("map", None, REST, Some("#112233"))],
+        None,
+    );
+    assert!(text.contains("'#80808080'"), "{text}");
+}
+
+#[test]
+fn the_colours_of_a_draft_are_read_as_those_of_a_file() {
+    let style = |all: &[(&str, &str)]| {
+        let all = all
+            .iter()
+            .map(|(token, hex)| (token.to_string(), hex.to_string()));
+        style_of(&all.collect()).map(|style| {
+            let all = style.iter();
+            all.map(|(path, value)| (path.to_string(), value.to_string()))
+                .collect::<BTreeMap<_, _>>()
+        })
+    };
+    let read = |all: &[(&str, &str)]| style(all).unwrap();
+    let text = "color.button.text.rest";
+    assert_eq!(read(&[]), BTreeMap::new());
+    assert_eq!(
+        read(&[(BORDER, "#80808080")]),
+        BTreeMap::from([(BORDER.to_string(), "#80808080".to_string())])
+    );
+    // The icon and the second text take the one of the text.
+    let followed = read(&[(text, "#112233")]);
+    for token in [
+        text,
+        "color.button.icon.rest",
+        "color.button.secondary.text.rest",
+    ] {
+        assert_eq!(followed[token], "#112233", "{token}");
+    }
+    let own = read(&[(text, "#112233"), ("color.button.icon.rest", "#445566")]);
+    assert_eq!(own["color.button.icon.rest"], "#445566");
+    // What the loader refuses is refused.
+    for (token, hex) in [
+        (text, "#11223380"),
+        ("color.button.icon.rest", "#112233fe"),
+        (BORDER, "#12345"),
+        (BORDER, "red"),
+        ("color.panel.background", "#112233"),
+        ("color.button.nothing", "#112233"),
+    ] {
+        assert!(style(&[(token, hex)]).is_err(), "{token}: {hex}");
     }
 }

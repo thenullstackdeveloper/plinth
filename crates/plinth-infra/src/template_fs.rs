@@ -34,6 +34,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use jsonschema::error::{TypeKind, ValidationErrorKind};
@@ -146,6 +147,48 @@ pub struct FsTemplateSource {
     validator: jsonschema::Validator,
     catalog: ActionCatalog,
     theme_catalog: ThemeCatalog,
+}
+
+/// `style` as the loader reads the one of a button: each token with its colour,
+/// and the icon following the text.
+pub fn style_of(style: &BTreeMap<String, String>) -> Result<ThemeOverrides, TemplateInvalid> {
+    // It is asked for each button while a colour is dragged.
+    static CATALOG: OnceLock<ThemeCatalog> = OnceLock::new();
+    let catalog = CATALOG.get_or_init(|| embedded_catalog().expect("the tokens of Plinth load"));
+    let entries = style.iter();
+    let entries = entries.map(|(token, colour)| (token.clone(), Value::from(colour.as_str())));
+    read_style(catalog, &entries.collect())
+}
+
+/// The entries of a `style`, checked like those of a `theme` and then against the
+/// eight colours a button may change, with the icon following the text.
+fn read_style(
+    catalog: &ThemeCatalog,
+    entries: &serde_json::Map<String, Value>,
+) -> Result<ThemeOverrides, TemplateInvalid> {
+    parse_overrides(catalog, entries).and_then(|overrides| catalog.resolve_partial(overrides))
+}
+
+/// The entries of a `theme` or a `style` as typed values. Per entry, in
+/// this order: the token exists, a template may change it, the value
+/// parses to its kind; the catalog then checks the range.
+fn parse_overrides(
+    catalog: &ThemeCatalog,
+    entries: &serde_json::Map<String, Value>,
+) -> Result<Vec<(String, TokenValue)>, TemplateInvalid> {
+    let mut overrides = Vec::with_capacity(entries.len());
+    for (name, raw) in entries {
+        let spec = catalog.template_spec(name)?;
+        let expected = spec.default.kind();
+        let value = parse_scalar(expected, raw).ok_or_else(|| {
+            TemplateInvalid::from(InvalidCode::TokenKindMismatch {
+                token: name.clone(),
+                expected,
+            })
+        })?;
+        overrides.push((name.clone(), value));
+    }
+    Ok(overrides)
 }
 
 impl FsTemplateSource {
@@ -318,8 +361,7 @@ impl FsTemplateSource {
         entries: &serde_json::Map<String, Value>,
     ) -> Result<(Option<ThemeName>, Theme), TemplateError> {
         let base = base.map(ThemeName::new).transpose().map_err(theme_err)?;
-        let theme = self
-            .parse_overrides(entries)
+        let theme = parse_overrides(&self.theme_catalog, entries)
             .and_then(|overrides| {
                 let name = base.clone().unwrap_or_else(ThemeName::default_name);
                 self.theme_catalog.resolve_with(&name, overrides)
@@ -336,34 +378,10 @@ impl FsTemplateSource {
         let Some(entries) = node.get("style").and_then(Value::as_object) else {
             return Ok(ThemeOverrides::default());
         };
-        self.parse_overrides(entries)
-            .and_then(|overrides| self.theme_catalog.resolve_partial(overrides))
-            .map_err(|e| TemplateError::InStyle {
-                id: id.as_str().to_string(),
-                error: Box::new(e.into()),
-            })
-    }
-
-    /// The entries of a `theme` or a `style` as typed values. Per entry, in
-    /// this order: the token exists, a template may change it, the value
-    /// parses to its kind; the catalog then checks the range.
-    fn parse_overrides(
-        &self,
-        entries: &serde_json::Map<String, Value>,
-    ) -> Result<Vec<(String, TokenValue)>, TemplateInvalid> {
-        let mut overrides = Vec::with_capacity(entries.len());
-        for (name, raw) in entries {
-            let spec = self.theme_catalog.template_spec(name)?;
-            let expected = spec.default.kind();
-            let value = parse_scalar(expected, raw).ok_or_else(|| {
-                TemplateInvalid::from(InvalidCode::TokenKindMismatch {
-                    token: name.clone(),
-                    expected,
-                })
-            })?;
-            overrides.push((name.clone(), value));
-        }
-        Ok(overrides)
+        read_style(&self.theme_catalog, entries).map_err(|e| TemplateError::InStyle {
+            id: id.as_str().to_string(),
+            error: Box::new(e.into()),
+        })
     }
 
     /// The pages of a deck, the root's or `folder`'s, in order. `grid` is

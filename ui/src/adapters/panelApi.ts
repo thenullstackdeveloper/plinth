@@ -722,6 +722,26 @@ export function keyLabels(): Promise<Record<string, string>> {
   return invoke<Record<string, string>>("key_labels");
 }
 
+/** The colours of a button, or of its state `face`, by the custom properties of the panel, and what of it reads badly. */
+export type ButtonLookDto = {
+  button: string;
+  face: number | null;
+  vars: Record<string, string>;
+  failures: ContrastFailure[];
+};
+
+/** How the buttons of a draft look: the colours of the template, those of each tone by its name, and those of each button. */
+export type LooksDto = {
+  panel: Record<string, string>;
+  tones: Record<string, Record<string, string>>;
+  buttons: ButtonLookDto[];
+};
+
+/** How the buttons of `draft` look, made of the template of number `revision`. */
+export function lookEdit(key: string | null, revision: number, draft: EditTemplate): Promise<LooksDto> {
+  return invoke<LooksDto>("look_edit", { key, revision, draft });
+}
+
 /** What is wrong with `draft`, made of the text `base`, or null. Nothing is written. */
 export function checkEdit(
   key: string | null,

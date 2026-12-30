@@ -30,7 +30,8 @@ export function GestureTabs({ template, button, gesture, onGesture, children }: 
   const names = { tap: say.tapTab, longPress: say.longPressTab, doubleTap: say.doubleTapTab, look: say.lookTab };
   const why = gesture === "look" ? null : whyNot(button, gesture, A_KEY);
   const { tone, style } = button.look;
-  const look = tone === null && Object.keys(style).length === 0 ? say.lookOfTemplate : say.lookOfItsOwn;
+  const isPlain = Object.keys(style).length === 0;
+  const look = tone !== null ? say.tones[tone] : isPlain ? say.lookOfTemplate : say.lookOfItsOwn;
   return (
     <>
       <div className="editor-gestures" role="tablist" aria-label={say.cardParts}>

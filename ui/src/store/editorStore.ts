@@ -10,6 +10,7 @@ import {
   type EditorImage,
   type EditProblem,
   type EditTemplate,
+  type LooksDto,
   type NotSaved,
   type Reason,
   reasonOf,
@@ -185,6 +186,8 @@ type EditorState = {
   refused: Reason | NotDone | null;
   /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
   pictures: Record<string, EditorImage>;
+  /** How the buttons of the draft look, as Rust said last. */
+  looks: LooksDto | null;
   canUndo: boolean;
   canRedo: boolean;
   /** The template on the panel now. */
@@ -383,6 +386,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     saving: false,
     copied: null,
     pictures: {},
+    looks: null,
     ...UNTOUCHED,
 
     async open() {
@@ -423,6 +427,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           canUndo: past.length > 0,
           canRedo: next.length > 0,
           justSaved: isSame || justSaved?.away === true ? justSaved : null,
+          // Those of another template say nothing of this one.
+          ...(!isSame && { looks: null }),
         });
       } catch (e) {
         if (turn === opening) set({ error: reasonOf(e) });
@@ -644,6 +650,27 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (what !== "stay") then?.();
     },
   };
+});
+
+/** The last time it was asked how the buttons look, and the last one whose answer is shown. */
+let asked = 0;
+let answered = 0;
+// They are asked of each draft. One that comes after the answer to a newer one is not shown, and one that
+// fails leaves what there was.
+useEditorStore.subscribe(({ template, editor }, before) => {
+  if (template === before.template) return;
+  const turn = ++asked;
+  // What was asked of another template is not waited for any more.
+  if (editor?.key !== before.editor?.key) answered = turn - 1;
+  if (template === null || editor === null) return;
+  panelApi
+    .lookEdit(editor.key, editor.revision, template)
+    .then((looks) => {
+      if (turn <= answered) return;
+      answered = turn;
+      useEditorStore.setState({ looks });
+    })
+    .catch(() => {});
 });
 
 // Closing, quitting and another template ask first while there is something to save.

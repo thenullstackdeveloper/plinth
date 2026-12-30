@@ -1,10 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import type { EditAction, EditButton, Editor } from "../src/adapters/panelApi";
+import type { Look as ButtonLook, ContrastFailure, EditAction, EditButton, Editor } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
 import type { UiLanguage } from "../src/texts/languages";
 import rustSays from "../src/testing/fixtures/editor-says.json" with { type: "json" };
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
+import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
+import neon from "../src/testing/fixtures/themes/neon.json" with { type: "json" };
 import { asRead } from "../src/testing/saying";
 import { drawnWrong } from "./drawnWrong";
 import { lookRoom, putLookRoom } from "./lookRoom";
@@ -203,7 +205,8 @@ test("choosing_a_button_presses_nothing", async ({ page }) => {
 
   const sent = (await calls(page)).slice(before).map(({ cmd }) => cmd);
   // Reading and checking the template is all the window may ask for.
-  expect(sent.filter((cmd) => !["open_editor", "check_edit", "template_images"].includes(cmd))).toEqual([]);
+  // How the buttons look is asked now too, which only reads.
+  expect(sent.filter((cmd) => !["open_editor", "check_edit", "look_edit", "template_images"].includes(cmd))).toEqual([]);
 });
 
 test("the_search_finds_by_name_and_by_key", async ({ page }) => {
@@ -4190,9 +4193,10 @@ test("in the sidebar a button has no size, and says why", async ({ page }) => {
 test("the look of a button of the sidebar says that there they are all of one size", async ({ page }) => {
   await openButtons(page);
   await openLook(page, "Lock");
-  await expect(line(page, "Lock", SIDEBAR_SIZE)).toBeVisible();
+  // One line says all that it does not have, and the size is in it: two would say it twice.
+  await expect(card(page, "Lock").getByRole("tabpanel").locator(".editor__hint")).toHaveText([/sidebar.*size/]);
   await openLook(page, "Map");
-  await expect(line(page, "Map", SIDEBAR_SIZE), "one of a page has its own").toHaveCount(0);
+  await expect(card(page, "Map").getByRole("tabpanel").locator(".editor__hint"), "one of a page has its own").toHaveCount(0);
 });
 
 test("duplicating a button and taking it away are two signs that say what they are", async ({ page }) => {
@@ -4873,6 +4877,50 @@ async function reachIcons(page: Page): Promise<void> {
   await expect(page.locator(".icon-picker__icons button")).toHaveCount(ICON_BATCH);
 }
 
+/** A picture behind a button. */
+const FIRE = { kind: "file", path: "images/the-gates-of-the-burning-fortress.png" } as const;
+const FIRE_DRAWN =
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4IDgiPjxwYXRoIGZpbGw9IiNjMjQxMGMiIGQ9Ik0wIDBoOHY4SDB6Ii8+PC9zdmc+";
+
+/** What of a button can read badly, as Rust says it. */
+const failing = (foreground: string, background: string, ratio: number, required: number): ContrastFailure => ({
+  component: null,
+  tone: null,
+  foreground: `color.${foreground}`,
+  background: `color.${background}`,
+  ratio,
+  required,
+});
+const BAD = {
+  name: failing("button.text.rest", "button.background.rest", 1.23, 4.5),
+  second: failing("button.secondary.text.rest", "button.background.pressed", 1.23, 4.5),
+  icon: failing("button.icon.rest", "button.background.rest", 1.23, 3),
+  border: failing("button.border", "panel.background", 1.23, 3),
+};
+
+/** `map` with an icon, a second text, a colour and a tone of its own, and `its` over that, with what is said that reads badly. */
+function badlyDressed(its: Partial<ButtonLook>, failures: ContrastFailure[], more: Partial<EditButton> = {}): FakeOptions {
+  const look: ButtonLook = {
+    ...NO_LOOK,
+    icon: { kind: "named", name: "game:lorc/crossed-swords" },
+    tone: "danger",
+    style: { "color.button.border": "#33669980" },
+    sublabel: "Of the world",
+    ...its,
+  };
+  const { editor } = withButton("map", { look, ...more });
+  // Rust sends the drawing of every icon of the template.
+  const images = { [FIRE.path]: { uri: FIRE_DRAWN, mask: false }, "game:lorc/crossed-swords": DEFAULT_EDITOR.images["lucide:map"] };
+  return { editor: { ...editor, images, badly: [{ id: "map", failures }] } };
+}
+
+/** Opens the look of the button `map`, with its tones and its colours. */
+async function reachColours(page: Page): Promise<void> {
+  await reachLook(page);
+  await expect(page.locator(".tone-picker__one")).toHaveCount(13);
+  await expect(page.locator(".colour-list__one")).toHaveCount(8);
+}
+
 /** What there is to look at in the section of the buttons. */
 const LOOKS: Look[] = [
   {
@@ -5161,6 +5209,55 @@ const LOOKS: Look[] = [
     options: (tag) => withButton("map", { look: NO_LOOK, labelLanguage: tag === "en" ? "es" : "en", changesEveryLanguage: true }),
     reach: reachLook,
   },
+  {
+    name: "a button over an image, whose border is not seen",
+    options: () => badlyDressed({ image: FIRE }, [BAD.border]),
+    reach: async (page) => {
+      await reachColours(page);
+      await expect(page.locator(".look-warnings__one")).toHaveCount(2);
+    },
+  },
+  {
+    name: "a button with everything hard to read, its name in another language",
+    options: (tag) =>
+      badlyDressed({}, [BAD.name, BAD.second, BAD.icon, BAD.border], {
+        labelLanguage: tag === "en" ? "es" : "en",
+        changesEveryLanguage: true,
+      }),
+    reach: async (page) => {
+      await reachColours(page);
+      await expect(page.locator(".look-warnings__one")).toHaveCount(4);
+      // The one of the name, which leaves less room.
+      await expect(page.locator(".editor-card > .editor__hint")).toHaveCount(1);
+    },
+  },
+  {
+    name: "a button with everything hard to read",
+    options: () => badlyDressed({}, [BAD.name, BAD.second, BAD.icon, BAD.border]),
+    reach: async (page) => {
+      await reachColours(page);
+      await expect(page.locator(".look-warnings__one")).toHaveCount(4);
+    },
+  },
+  ...["the first colour", "the last colour"].map((which, index) => ({
+    name: `${which}, being changed`,
+    options: () => badlyDressed({}, [BAD.name, BAD.second, BAD.icon, BAD.border]),
+    reach: async (page: Page) => {
+      await reachColours(page);
+      await page.locator(".colour-list__one").nth(index * 7).click();
+      await expect(page.locator(".colour-field")).toBeVisible();
+      await expect(page.locator(".colour-field input")).toHaveCount(3);
+    },
+  })),
+  {
+    name: "how a button of the sidebar looks",
+    options: () => ({}),
+    reach: async (page) => {
+      await small(page, "lock").click();
+      await gestureAt(page, 3).click();
+      await expect(page.locator(".look-panel__why")).toBeVisible();
+    },
+  },
   { name: "the list of icons", options: () => ({}), reach: reachIcons },
   {
     name: "how a button looks that cannot be larger, by one of a long name",
@@ -5295,19 +5392,21 @@ test("the look of a button is a tab of its own, after its gestures", async ({ pa
   await expect(chooseIcon(page, "Map")).toHaveCount(0);
 });
 
-test("the tab of the look says whose colours the button has", async ({ page }) => {
-  await openButtons(page, withButton("build", { look: { ...NO_LOOK, tone: "danger" } }));
-  await onPanel(page, "Map").click();
-  await expect(lookTab(page, "Map"), "an icon is none").toHaveText(/^Look\s*The template’s$/);
-  await onPanel(page, "Build").click();
-  await expect(lookTab(page, "Build")).toHaveText(/^Look\s*Its own$/);
-});
-
-test("the tab of the look says so of a colour without a tone too", async ({ page }) => {
-  await openButtons(page, withButton("build", { look: { ...NO_LOOK, style: { "color.button.border": "#ffffff" } } }));
-  await onPanel(page, "Build").click();
-  await expect(lookTab(page, "Build")).toHaveText(/^Look\s*Its own$/);
-});
+// The tone was said as «Its own» while it could not be chosen. Now it is, and the tab is where its name is read
+// without pointing at it.
+for (const [what, look, says] of [
+  ["neither a tone nor a colour, though it has an icon", { icon: { kind: "named", name: "lucide:hammer" } }, "The template’s"],
+  ["a tone", { tone: "danger" }, "Danger"],
+  ["a tone and a colour over it", { tone: "muted", style: { "color.button.border": "#ffffff" } }, "Subtle"],
+  ["a colour without a tone", { style: { "color.button.border": "#ffffff" } }, "Its own"],
+] as [string, Partial<ButtonLook>, string][]) {
+  test(`the tab of the look says whose colours the button has: ${what}`, async ({ page }) => {
+    await openButtons(page, withButton("build", { look: { ...NO_LOOK, ...look } }));
+    await onPanel(page, "Build").click();
+    await expect(lookTab(page, "Build")).toHaveText(new RegExp(`^Look\\s*${says}$`));
+    await expect(lookTab(page, "Build").locator(".editor-gestures__does"), "whole, if it is cut").toHaveAttribute("title", says);
+  });
+}
 
 const notRead = (page: Page): Locator => icons(page).getByRole("alert");
 const tryAgain = (page: Page): Locator => icons(page).getByRole("button", { name: "Try again", exact: true });
@@ -5603,6 +5702,592 @@ test("the look of a template that is only to be read is seen and not changed", a
   await expect(iconRow(page, "Map")).toContainText("lucide:map");
   await expect(chooseIcon(page, "Map")).toBeDisabled();
   await expect(removeIcon(page, "Map")).toBeDisabled();
+});
+
+// --- The tone, the colours and what reads badly ---
+
+const REST = "color.button.background.rest";
+const PRESSED = "color.button.background.pressed";
+const TEXT = "color.button.text.rest";
+const BORDER = "color.button.border";
+const ICON = "color.button.icon.rest";
+const HALO = "color.button.halo.rest";
+const SHADOW = "color.button.shadow";
+const DISC = "color.button.chip.background.rest";
+
+/** The colour of `token` among `vars`, as Rust sends them. */
+const colourIn = (vars: Record<string, string>, token: string): string => vars[`--plinth-${token.replaceAll(".", "-")}`];
+
+/** The eight colours, in their order, and whether each can be translucent. */
+const COLOURS: [name: string, token: string, takesOpacity: boolean][] = [
+  ["Background", REST, true],
+  ["Touched", PRESSED, true],
+  ["Text", TEXT, false],
+  ["Icon", ICON, false],
+  ["Border", BORDER, true],
+  ["Halo", HALO, true],
+  ["Shadow", SHADOW, true],
+  ["Disc", DISC, true],
+];
+
+const lookPart = (page: Page, label: string, name: string): Locator =>
+  card(page, label).getByRole("tabpanel").getByRole("group", { name, exact: true });
+const toneOf = (page: Page, label: string, name: string): Locator =>
+  lookPart(page, label, "Tone").getByRole("button", { name, exact: true });
+const coloursOf = (page: Page, label: string): Locator => lookPart(page, label, "Colours").locator(".colour-list__one");
+const colourOf = (page: Page, label: string, name: string): Locator => coloursOf(page, label).filter({ hasText: new RegExp(`^\\s*${name}`) });
+const allBack = (page: Page, label: string): Locator =>
+  lookPart(page, label, "Colours").getByRole("button", { name: "Back to the tone’s", exact: true });
+const nameShown = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("checkbox", { name: "Show it on the button", exact: true });
+const warnings = (page: Page, label: string): Locator => card(page, label).locator(".look-warnings__one");
+
+/** What changes the colour `name`, once it is open. */
+const colourField = (page: Page, name: string): Locator => page.getByRole("dialog", { name, exact: true });
+const codeOf = (page: Page, name: string): Locator => colourField(page, name).getByRole("textbox", { name: "Code", exact: true });
+const pickerOf = (page: Page, name: string): Locator => colourField(page, name).locator('input[type="color"]');
+const opacityOf = (page: Page, name: string): Locator =>
+  colourField(page, name).getByRole("spinbutton", { name: "Opacity", exact: true });
+
+async function openColour(page: Page, label: string, name: string): Promise<void> {
+  await colourOf(page, label, name).click();
+  await expect(colourField(page, name)).toBeVisible();
+}
+async function closeColour(page: Page, name: string): Promise<void> {
+  await colourField(page, name).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(colourField(page, name)).toHaveCount(0);
+}
+/** Writes in a field of the colour that is open, and leaves it. */
+async function writeIn(field: Locator, text: string): Promise<void> {
+  await field.fill(text);
+  await field.blur();
+}
+
+/** `colour` as the page gives it back. */
+const asDrawn = (page: Page, colour: string): Promise<string> =>
+  page.evaluate((colour) => {
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = colour;
+    document.body.append(probe);
+    const drawn = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return drawn;
+  }, colour);
+
+type Drawn = "backgroundColor" | "borderTopColor" | "color" | "boxShadow";
+const drawnWith = (one: Locator, what: Drawn): Promise<string> => one.evaluate((element, what) => getComputedStyle(element)[what], what);
+async function expectDrawn(page: Page, one: Locator, what: Drawn, colour: string, why?: string): Promise<void> {
+  await expect.poll(() => drawnWith(one, what), { message: why }).toBe(await asDrawn(page, colour));
+}
+
+/** The look of the button `id` in the draft that is saved. */
+const savedLook = async (page: Page, id: string) => find(await savedTemplate(page), id)?.look;
+
+/** The look of the button `id` in the draft there is now, which is the last one Rust was asked of. */
+const lookNow = async (page: Page, id: string): Promise<ButtonLook | undefined> => {
+  const last = (await argsOf(page, "look_edit")).at(-1) as { draft: Editor["template"] } | undefined;
+  return last && find(last.draft, id)?.look;
+};
+
+test("the_small_panel_has_the_colours_of_the_template", async ({ page }) => {
+  const icon = { kind: "named", name: "lucide:hammer" } as const;
+  const style = { [HALO]: "#11223344", [SHADOW]: "#55667788", [DISC]: "#99aabb" };
+  const { editor } = withButton("build", { look: { ...NO_LOOK, icon, tone: "danger", style } });
+  await openButtons(page, { editor: { ...editor, theme: neon } });
+  await onPanel(page, "Map").click();
+
+  // One without colours of its own, though it is the one that is chosen: that is said outside of it.
+  const map = onPanel(page, "Map");
+  await expectDrawn(page, map, "backgroundColor", colourIn(neon.vars, REST));
+  await expectDrawn(page, map, "borderTopColor", colourIn(neon.vars, BORDER), "the border is the template's");
+  await expectDrawn(page, map, "color", colourIn(neon.vars, TEXT));
+  await expectDrawn(page, smallIcon(page, "Map"), "backgroundColor", colourIn(neon.vars, ICON));
+  const outlineOf = (one: Locator) => one.evaluate((element) => getComputedStyle(element).outlineStyle);
+  expect(await outlineOf(map)).not.toBe("none");
+  expect(await outlineOf(onPanel(page, "Build"))).toBe("none");
+
+  // One with a tone, and with the colours a tone does not have.
+  const build = onPanel(page, "Build");
+  await expectDrawn(page, build, "borderTopColor", colourIn(neon.tones.danger, BORDER));
+  await expectDrawn(page, smallIcon(page, "Build"), "backgroundColor", colourIn(neon.tones.danger, ICON));
+  const around = await drawnWith(build, "boxShadow");
+  expect(around, "its halo").toContain(await asDrawn(page, style[HALO]));
+  expect(around, "its shadow").toContain(await asDrawn(page, style[SHADOW]));
+  const discs = (one: Locator) =>
+    one.evaluate((element) => [...element.querySelectorAll("*")].map((inside) => getComputedStyle(inside).backgroundColor));
+  expect(await discs(build), "the disc behind its icon").toContain(await asDrawn(page, style[DISC]));
+
+  // What is under them, and the sidebar.
+  await expectDrawn(page, panel(page), "backgroundColor", colourIn(neon.vars, "color.panel.background"));
+  await expectDrawn(page, onPanel(page, "Lock"), "borderTopColor", colourIn(neon.vars, BORDER));
+  // The window has its own.
+  await expectDrawn(page, page.locator(".settings-window"), "color", colourIn(defaultTheme.vars, "color.text.default"));
+});
+
+test("the small panel has the icon and the name of a button, and only the icon in a large page", async ({ page }) => {
+  await openButtons(page);
+  await expect(onPanel(page, "Map")).toHaveText("Map");
+  const nameBox = await onPanel(page, "Map").evaluate((button) => {
+    const range = document.createRange();
+    const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    range.selectNodeContents(texts.nextNode()!);
+    return range.getBoundingClientRect().top;
+  });
+  const icon = await boxOf(smallIcon(page, "Map"));
+  expect(nameBox, "the name is under it").toBeGreaterThanOrEqual(icon.y + icon.height - 1);
+
+  const { template } = DEFAULT_EDITOR;
+  // Icon and name do not fit in four rows, and there it is the icon that is seen.
+  for (const [rows, hasName] of [
+    [3, true],
+    [5, false],
+  ] as const) {
+    const other = await page.context().newPage();
+    const pages = template.pages.map((one, at) => (at === 0 ? { ...one, rows, minRows: rows } : one));
+    await openButtons(other, { editor: { template: { ...template, pages } } });
+    await expect(smallIcon(other, "Map"), `${rows} rows`).toBeVisible();
+    expect(await onPanel(other, "Map").innerText(), `${rows} rows`).toBe(hasName ? "Map" : "");
+    await other.close();
+  }
+});
+
+test("the small panel has the image behind a button", async ({ page }) => {
+  await openButtons(page, badlyDressed({ image: FIRE }, []));
+  const pictures = await onPanel(page, "Map").evaluate((button) =>
+    [button, ...button.querySelectorAll("*")].map((one) =>
+      one instanceof HTMLImageElement ? one.src : getComputedStyle(one).backgroundImage,
+    ),
+  );
+  expect(pictures.filter((one) => one.includes(FIRE_DRAWN))).toHaveLength(1);
+  await expect(smallIcon(page, "Map").last(), "its icon is over it").toBeVisible();
+});
+
+test("the_pressed_colour_is_seen_while_it_is_chosen", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  const map = onPanel(page, "Map");
+  const { vars } = defaultTheme;
+  await expectDrawn(page, map, "backgroundColor", colourIn(vars, REST));
+  await openColour(page, "Map", "Border");
+  await expectDrawn(page, map, "backgroundColor", colourIn(vars, REST), "another colour is not it");
+  await closeColour(page, "Border");
+
+  await openColour(page, "Map", "Touched");
+  await expectDrawn(page, map, "backgroundColor", colourIn(vars, PRESSED));
+  await expectDrawn(page, onPanel(page, "Build"), "backgroundColor", colourIn(vars, REST), "only that button");
+  await writeIn(codeOf(page, "Touched"), "#8a2be2");
+  await expectDrawn(page, map, "backgroundColor", "#8a2be2");
+  // What chooses it does not hide it.
+  const [button, field] = [await boxOf(map), await boxOf(colourField(page, "Touched"))];
+  const isApart =
+    field.x >= button.x + button.width || field.x + field.width <= button.x || field.y >= button.y + button.height || field.y + field.height <= button.y;
+  expect(isApart, "the button is in sight").toBe(true);
+  await closeColour(page, "Touched");
+  await expectDrawn(page, map, "backgroundColor", colourIn(vars, REST));
+});
+
+test("a_tone_is_chosen_among_twelve_or_none", async ({ page }) => {
+  await openButtons(page, withButton("map", { look: { ...NO_LOOK, style: { [TEXT]: "#fafafa" } } }));
+  await openLook(page, "Map");
+  const all = lookPart(page, "Map", "Tone").getByRole("button");
+  await expect(all).toHaveCount(13);
+  const marked = () => all.evaluateAll((all) => all.filter((one) => one.getAttribute("aria-pressed") === "true").map((one) => one.getAttribute("title")));
+  expect(await marked()).toEqual(["The template’s"]);
+  await toneOf(page, "Map", "Danger").click();
+  await expect.poll(marked).toEqual(["Danger"]);
+  await expectDrawn(page, onPanel(page, "Map"), "backgroundColor", colourIn(defaultTheme.tones.danger, REST));
+  await expectDrawn(page, onPanel(page, "Map"), "color", "#fafafa", "a colour of its own stays over the tone");
+  expect(await savedLook(page, "map")).toEqual({ ...NO_LOOK, tone: "danger", style: { [TEXT]: "#fafafa" } });
+  await toneOf(page, "Map", "Subtle").click();
+  expect((await savedLook(page, "map"))?.tone).toBe("muted");
+  await toneOf(page, "Map", "The template’s").click();
+  expect((await savedLook(page, "map"))?.tone).toBeNull();
+  await expectDrawn(page, onPanel(page, "Map"), "backgroundColor", colourIn(defaultTheme.vars, REST));
+});
+
+test("a_colour_is_written_by_its_code", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  for (const [name, token] of COLOURS) {
+    await openColour(page, "Map", name);
+    await writeIn(codeOf(page, name), "#ABCDEF");
+    await closeColour(page, name);
+    expect((await savedLook(page, "map"))?.style[token], name).toMatch(/^#abcdef([0-9a-f]{2})?$/);
+  }
+
+  // Half a code is none, and the colour there was stays.
+  await openColour(page, "Map", "Background");
+  await writeIn(codeOf(page, "Background"), "#123456");
+  await expectDrawn(page, onPanel(page, "Map"), "backgroundColor", "#123456");
+  for (const wrong of ["#12345", "#1234567", "#12345g", "red", ""]) {
+    await writeIn(codeOf(page, "Background"), wrong);
+    await expectDrawn(page, onPanel(page, "Map"), "backgroundColor", "#123456", wrong);
+  }
+  await pickerOf(page, "Background").fill("#654321");
+  await expectDrawn(page, onPanel(page, "Map"), "backgroundColor", "#654321", "with the picker");
+  await expect(codeOf(page, "Background")).toHaveValue("#654321");
+});
+
+test("the opacity of a colour goes from 0 to 100", async ({ page }) => {
+  await openButtons(page, withButton("map", { look: { ...NO_LOOK, style: { [BORDER]: "#33669980" } } }));
+  await openLook(page, "Map");
+  await openColour(page, "Map", "Border");
+  await expect(opacityOf(page, "Border")).toHaveValue("50");
+  await expect(codeOf(page, "Border"), "the code is the colour alone").toHaveValue("#336699");
+  for (const [many, wanted] of [
+    ["0", "#33669900"],
+    ["1", "#33669903"],
+    ["99", "#336699fc"],
+    // Opaque, it is written with six figures.
+    ["100", "#336699"],
+  ]) {
+    await writeIn(opacityOf(page, "Border"), many);
+    await expect.poll(async () => (await lookNow(page, "map"))?.style, { message: many }).toEqual({ [BORDER]: wanted });
+  }
+  // Past either end there is nothing: what there was stays, or it is the end.
+  await writeIn(opacityOf(page, "Border"), "40");
+  for (const [many, end] of [
+    ["101", "#336699"],
+    ["-1", "#33669900"],
+  ]) {
+    await writeIn(opacityOf(page, "Border"), many);
+    await expectOneOf(page, onPanel(page, "Map"), ["#33669966", end]);
+    await writeIn(opacityOf(page, "Border"), "40");
+  }
+  // Another colour keeps it.
+  await writeIn(codeOf(page, "Border"), "#112233");
+  await closeColour(page, "Border");
+  expect((await savedLook(page, "map"))?.style).toEqual({ [BORDER]: "#11223366" });
+});
+
+/** That the border of `one` is one of `colours`. */
+async function expectOneOf(page: Page, one: Locator, colours: string[]): Promise<void> {
+  await isPainted(page);
+  const wanted = await Promise.all(colours.map((colour) => asDrawn(page, colour)));
+  expect(wanted).toContain(await drawnWith(one, "borderTopColor"));
+}
+
+test("the_text_and_the_icon_have_no_opacity", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  await expect(coloursOf(page, "Map")).toHaveText(COLOURS.map(([name]) => new RegExp(`^\\s*${name}`)));
+  for (const [name, , takesOpacity] of COLOURS) {
+    await openColour(page, "Map", name);
+    await expect(codeOf(page, name)).toBeVisible();
+    await expect(opacityOf(page, name), name).toHaveCount(takesOpacity ? 1 : 0);
+    await closeColour(page, name);
+  }
+});
+
+test("a_colour_changed_has_a_dot_and_goes_back_alone", async ({ page }) => {
+  await openButtons(page, withButton("map", { look: { ...NO_LOOK, tone: "danger", style: { [REST]: "#101010" } } }));
+  await openLook(page, "Map");
+  const dotted = async () => {
+    const has = await coloursOf(page, "Map").evaluateAll((all) => all.map((one) => one.hasAttribute("data-changed")));
+    return COLOURS.filter((_, at) => has[at]).map(([name]) => name);
+  };
+  expect(await dotted()).toEqual(["Background"]);
+  await openColour(page, "Map", "Border");
+  const back = colourField(page, "Border").getByRole("button", { name: "Back to the tone’s", exact: true });
+  await expect(back, "it is the tone's already").toBeDisabled();
+  await writeIn(codeOf(page, "Border"), "#112233");
+  await expect.poll(dotted).toEqual(["Background", "Border"]);
+  await back.click();
+  await expect.poll(dotted).toEqual(["Background"]);
+  await expectDrawn(page, onPanel(page, "Map"), "borderTopColor", colourIn(defaultTheme.tones.danger, BORDER));
+  await expectDrawn(page, onPanel(page, "Map"), "backgroundColor", "#101010", "the other one stays");
+});
+
+test("the dot of a colour that was changed is drawn", async ({ page }) => {
+  await openButtons(page, withButton("map", { look: { ...NO_LOOK, style: { [REST]: "#101010" } } }));
+  await openLook(page, "Map");
+  const dot = (name: string) =>
+    colourOf(page, "Map", name).evaluate((one) => {
+      const { content, width, backgroundColor } = getComputedStyle(one, "::after");
+      return content !== "none" && parseFloat(width) >= 4 && backgroundColor !== "rgba(0, 0, 0, 0)";
+    });
+  expect(await dot("Background")).toBe(true);
+  expect(await dot("Border")).toBe(false);
+});
+
+test("all_the_colours_go_back_at_once", async ({ page }) => {
+  const style = { [REST]: "#101010", [BORDER]: "#20202080" };
+  await openButtons(page, withButton("map", { look: { ...NO_LOOK, tone: "danger", style } }));
+  await openLook(page, "Map");
+  await expect(coloursOf(page, "Map").and(page.locator("[data-changed]"))).toHaveCount(2);
+  await allBack(page, "Map").click();
+  await expect(coloursOf(page, "Map").and(page.locator("[data-changed]"))).toHaveCount(0);
+  await expect(allBack(page, "Map"), "there is nothing more to go back from").toBeDisabled();
+  expect(await savedLook(page, "map")).toEqual({ ...NO_LOOK, tone: "danger" });
+  await undoButton(page).click();
+  await expect(coloursOf(page, "Map").and(page.locator("[data-changed]")), "both at once").toHaveCount(2);
+});
+
+test("a_colour_that_reads_badly_is_told_and_saved", async ({ page }) => {
+  const badly = [{ id: "map", style: { [TEXT]: "#303240" }, failures: [BAD.name] }];
+  await openButtons(page, { editor: { badly } });
+  await openLook(page, "Map");
+  await expect(coloursOf(page, "Map")).toHaveCount(8);
+  await expect(warnings(page, "Map")).toHaveCount(0);
+  await openColour(page, "Map", "Text");
+  await writeIn(codeOf(page, "Text"), "#303240");
+  await expect(warnings(page, "Map")).toHaveText([/^The name is hard to read: a contrast of 1\.2\d?, and it takes 4\.5\.$/]);
+  await closeColour(page, "Text");
+  await expect(alert(page), "it is no fault").toHaveCount(0);
+  expect((await savedLook(page, "map"))?.style[TEXT]).toBe("#303240");
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await undoButton(page).click();
+  await expect(warnings(page, "Map")).toHaveCount(0);
+});
+
+test("each thing that reads badly is told once, by its worst", async ({ page }) => {
+  const name = (background: string, ratio: number) => failing("button.text.rest", background, ratio, 4.5);
+  const failures = [
+    name("button.background.rest", 3.1),
+    name("button.background.pressed", 2.1),
+    BAD.second,
+    BAD.icon,
+    { ...BAD.icon, background: "color.button.chip.background.rest", ratio: 1.1 },
+    // Just short, and not as if it were enough.
+    { ...BAD.border, ratio: 2.99 },
+  ];
+  await openButtons(page, badlyDressed({}, failures));
+  await openLook(page, "Map");
+  await expect(warnings(page, "Map")).toHaveText([/^The name .* 2\.1\d?, .* 4\.5\.$/, /^The second text .* 1\.2/, /^The icon .* 1\.1\d?, .* 3\.$/, /^The border /]);
+  const [, said] = /a contrast of ([\d.]+),/.exec((await warnings(page, "Map").last().textContent()) ?? "") ?? [];
+  expect(Number(said)).toBeLessThan(3);
+  expect(Number(said)).toBeGreaterThanOrEqual(2.9);
+});
+
+test("over_an_image_it_says_it_cannot_measure", async ({ page }) => {
+  await openButtons(page, badlyDressed({ image: FIRE }, []));
+  await openLook(page, "Map");
+  await expect(warnings(page, "Map")).toHaveText([/image/]);
+  // One without an image has nothing to be said.
+  await openLook(page, "Build");
+  await expect(coloursOf(page, "Build")).toHaveCount(8);
+  await expect(warnings(page, "Build")).toHaveCount(0);
+});
+
+test("the_name_is_hidden_and_stays_in_the_list", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  await expect(nameShown(page, "Map")).toBeChecked();
+  await nameShown(page, "Map").click();
+  await expect(nameShown(page, "Map")).not.toBeChecked();
+  // It is still found by its name, which is what a reader says.
+  await expect(onPanel(page, "Map")).toBeVisible();
+  expect(await onPanel(page, "Map").innerText()).toBe("");
+  await expect(smallIcon(page, "Map")).toBeVisible();
+  await expect(row(page, "Map")).toContainText("Map");
+  await expect(warnings(page, "Map"), "its icon is there").toHaveCount(0);
+  expect((await savedLook(page, "map"))?.hideLabel).toBe(true);
+  await undoButton(page).click();
+  await expect(nameShown(page, "Map")).toBeChecked();
+  expect(await onPanel(page, "Map").innerText()).toBe("Map");
+});
+
+test("a_blank_key_is_told", async ({ page }) => {
+  await openButtons(page, withButton("map", { look: NO_LOOK }));
+  await openLook(page, "Map");
+  await expect(nameShown(page, "Map")).toBeChecked();
+  await expect(warnings(page, "Map")).toHaveCount(0);
+  await nameShown(page, "Map").click();
+  await expect(warnings(page, "Map")).toHaveText([/blank/]);
+  expect((await savedLook(page, "map"))?.hideLabel, "it is saved all the same").toBe(true);
+  await chooseIcon(page, "Map").click();
+  await iconCalled(page, "lucide:swords").click();
+  await expect(warnings(page, "Map"), "with an icon it is not").toHaveCount(0);
+});
+
+test("dragging_a_colour_is_undone_at_once", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  const map = onPanel(page, "Map");
+  /** Goes over `colours` in the picker, as the mouse does without letting go. */
+  const drag = async (name: string, colours: string[]) => {
+    await openColour(page, "Map", name);
+    for (const colour of colours) {
+      await pickerOf(page, name).evaluate((input: HTMLInputElement, colour) => {
+        // As the browser puts it, so that React sees that it is another.
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, colour);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }, colour);
+    }
+    await closeColour(page, name);
+  };
+  await drag("Background", ["#101010", "#202020", "#303030"]);
+  await expectDrawn(page, map, "backgroundColor", "#303030");
+  await drag("Border", ["#404040", "#505050"]);
+  await expectDrawn(page, map, "borderTopColor", "#505050");
+
+  await undoButton(page).click();
+  await expectDrawn(page, map, "borderTopColor", colourIn(defaultTheme.vars, BORDER));
+  await expectDrawn(page, map, "backgroundColor", "#303030", "the other colour is another change");
+  await undoButton(page).click();
+  await expectDrawn(page, map, "backgroundColor", colourIn(defaultTheme.vars, REST));
+  await expect(undoButton(page)).toBeDisabled();
+  await redoButton(page).click();
+  await expectDrawn(page, map, "backgroundColor", "#303030");
+});
+
+test("the_sidebar_offers_the_icon_and_the_name", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Lock");
+  await expect(chooseIcon(page, "Lock")).toBeEnabled();
+  await expect(card(page, "Lock").locator(".look-panel__why")).toHaveText(/sidebar/);
+  await expect(lookPart(page, "Lock", "Tone")).toHaveCount(0);
+  await expect(lookPart(page, "Lock", "Colours")).toHaveCount(0);
+  await nameShown(page, "Lock").click();
+  expect((await savedLook(page, "lock"))?.hideLabel).toBe(true);
+  // One of a page has them all, and no reason to be said.
+  await openLook(page, "Map");
+  await expect(lookPart(page, "Map", "Tone")).toBeVisible();
+  await expect(lookPart(page, "Map", "Colours")).toBeVisible();
+  await expect(card(page, "Map").locator(".look-panel__why")).toHaveCount(0);
+});
+
+test("the colours of a template that is only to be read are seen and not changed", async ({ page }) => {
+  await openButtons(page, { editor: { readOnly: true } });
+  await openLook(page, "Map");
+  await expect(nameShown(page, "Map")).toBeDisabled();
+  await expect(allBack(page, "Map")).toBeDisabled();
+  for (const all of [coloursOf(page, "Map"), lookPart(page, "Map", "Tone").getByRole("button")]) {
+    await expect(all.first()).toBeVisible();
+    expect(await all.evaluateAll((all) => all.every((one) => (one as HTMLButtonElement).disabled))).toBe(true);
+  }
+});
+
+test("the name of a button in the small panel gives way to its icon where both do not fit", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const tall = template.buttons.map((one) => (one.id === "build" ? { ...one, rowSpan: 2 } : one.id === "heal" ? { ...one, look: NO_LOOK } : one));
+  for (const [rows, hasBoth] of [
+    [3, true],
+    [4, false],
+  ] as const) {
+    const other = await page.context().newPage();
+    const pages = template.pages.map((one, at) => (at === 0 ? { ...one, rows, minRows: rows } : one));
+    await openButtons(other, { editor: { template: { ...template, pages, buttons: tall } } });
+    const nameIn = (label: string) => onPanel(other, label).locator(".editor-panel__name");
+    await expect(smallIcon(other, "Map"), `${rows} rows`).toBeVisible();
+    await expect(nameIn("Map"), `${rows} rows`).toBeVisible({ visible: hasBoth });
+    // In two rows there is room, and without an icon there is nothing to give way to.
+    await expect(nameIn("Build"), `two of ${rows} rows`).toBeVisible();
+    await expect(nameIn("Heal"), `without an icon, ${rows} rows`).toBeVisible();
+    for (const label of hasBoth ? ["Map", "Build"] : ["Build"]) {
+      const [button, icon, name] = [await boxOf(onPanel(other, label)), await boxOf(smallIcon(other, label)), await boxOf(nameIn(label))];
+      expect(icon.y, `${label}: its icon is whole`).toBeGreaterThanOrEqual(button.y);
+      expect(name.y, `${label}: its name is under it`).toBeGreaterThanOrEqual(icon.y + icon.height - 0.5);
+      expect(name.y + name.height, `${label}: and whole`).toBeLessThanOrEqual(button.y + button.height);
+    }
+    await expect(row(other, "Map"), "it is still in the list").toContainText("Map");
+    await other.close();
+  }
+});
+
+test("over an image the small panel has the icon and the name, or the name at the bottom", async ({ page }) => {
+  const [map] = DEFAULT_EDITOR.template.buttons;
+  const images = { [FIRE.path]: { uri: FIRE_DRAWN, mask: false } };
+  /** What is on top at the middle of `one`. */
+  const onTop = (one: Locator) =>
+    one.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      return element === top || element.contains(top);
+    });
+  for (const [what, icon] of [
+    ["with an icon", map.look.icon],
+    ["without one", null],
+  ] as const) {
+    const other = await page.context().newPage();
+    const { editor } = withButton("map", { look: { ...map.look, icon, image: FIRE } });
+    await openButtons(other, { editor: { ...editor, images } });
+    await expect(onPanel(other, "Map").locator(".editor-panel__image"), what).toBeVisible();
+    await expect(smallIcon(other, "Map"), what).toHaveCount(icon === null ? 0 : 1);
+    if (icon !== null) expect(await onTop(smallIcon(other, "Map")), "the icon is over it").toBe(true);
+    const name = onPanel(other, "Map").locator(".editor-panel__name");
+    expect(await onTop(name), `${what}, the name is over it`).toBe(true);
+    if (icon === null) {
+      const [button, strip] = [await boxOf(onPanel(other, "Map")), await boxOf(name)];
+      expect(button.y + button.height - (strip.y + strip.height), "at the bottom").toBeLessThanOrEqual(1.5);
+      expect(strip.width, "from side to side").toBeGreaterThan(button.width - 3);
+    }
+    await other.close();
+  }
+});
+
+/** The theme of Plinth with its panel and its buttons of `colour`. */
+function allOf(colour: string): typeof defaultTheme {
+  const painted = ["color.panel.background", REST, BORDER].map((token) => [`--plinth-${token.replaceAll(".", "-")}`, colour]);
+  return { ...defaultTheme, vars: { ...defaultTheme.vars, ...Object.fromEntries(painted) } };
+}
+
+for (const [what, colour] of [
+  ["golden, as the mark is", "#e0b05c"],
+  ["dark", "#0b0c12"],
+  ["neither light nor dark", "#6f6f6f"],
+]) {
+  test(`the button chosen is told apart on a template that is ${what}`, async ({ page }) => {
+    await openButtons(page, { editor: { theme: allOf(colour) } });
+    await onPanel(page, "Map").click();
+    await expectDrawn(page, panel(page), "backgroundColor", colour);
+    /** The lines around `one`: the colour and how wide of each. */
+    const lines = (one: Locator) =>
+      one.evaluate((element) => {
+        const { outlineStyle, outlineColor, outlineWidth, boxShadow } = getComputedStyle(element);
+        const [, edge, width] = /^(rgba?\([^)]*\)) 0px 0px 0px ([\d.]+)px/.exec(boxShadow) ?? [];
+        return [
+          ...(outlineStyle === "none" ? [] : [{ colour: outlineColor, width: parseFloat(outlineWidth) }]),
+          ...(edge === undefined ? [] : [{ colour: edge, width: parseFloat(width) }]),
+        ];
+      });
+    const around = await lines(onPanel(page, "Map"));
+    expect(around).toHaveLength(2);
+    for (const { width } of around) expect(width).toBeGreaterThanOrEqual(2);
+    const light = (drawn: string) => {
+      const [r, g, b] = drawn.match(/[\d.]+/g)!.map(Number);
+      const linear = [r, g, b].map((one) => (one / 255 <= 0.04045 ? one / 255 / 12.92 : ((one / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    };
+    const under = light(await asDrawn(page, colour));
+    const contrasts = around.map(({ colour }) => {
+      const [high, low] = [light(colour), under].sort((a, b) => b - a);
+      return (high + 0.05) / (low + 0.05);
+    });
+    expect(Math.max(...contrasts), "one of the two is seen").toBeGreaterThanOrEqual(3);
+    expect(await lines(onPanel(page, "Build")), "and only on that one").toEqual([]);
+  });
+}
+
+test("the disc is behind an icon that is a file too", async ({ page }) => {
+  const { editor } = withButton("map", { look: { ...NO_LOOK, icon: FIRE, style: { [DISC]: "#99aabb" } } });
+  await openButtons(page, { editor: { ...editor, images: { [FIRE.path]: { uri: FIRE_DRAWN, mask: false } } } });
+  const isOnTop = await smallIcon(page, "Map").evaluate((icon) => {
+    const { x, y, width, height } = icon.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === icon;
+  });
+  expect(isOnTop).toBe(true);
+});
+
+test("the button that quits has its own colours in the small panel", async ({ page }) => {
+  const { editor } = withButton("lock", { tap: { kind: "app", action: "app.quit" } });
+  await openButtons(page, { editor: { ...editor, theme: neon } });
+  await expectDrawn(page, onPanel(page, "Lock"), "backgroundColor", colourIn(neon.vars, "color.quit.background"));
+});
+
+test("a code that is none goes when it is left, and Esc gives the focus back", async ({ page }) => {
+  await openButtons(page);
+  await openLook(page, "Map");
+  await openColour(page, "Map", "Background");
+  const before = await codeOf(page, "Background").inputValue();
+  await codeOf(page, "Background").fill("#12345");
+  await expect(codeOf(page, "Background"), "while it is written it stays").toHaveValue("#12345");
+  await codeOf(page, "Background").blur();
+  await expect(codeOf(page, "Background")).toHaveValue(before);
+  await page.keyboard.press("Escape");
+  await expect(colourField(page, "Background")).toHaveCount(0);
+  await expect(colourOf(page, "Map", "Background")).toBeFocused();
+  await expect(undoButton(page), "nothing was changed").toBeDisabled();
 });
 
 /** All a look can have at once, before most of it is there: it goes away when the look itself is measured. */

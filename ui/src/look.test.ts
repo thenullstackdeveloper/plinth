@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { EditorImage, Look } from "./adapters/panelApi";
-import { drawingOf, hasLook, NO_LOOK, pictureKey } from "./look";
+import { drawingOf, hasLook, isBlank, NO_LOOK, pictureKey, withColour } from "./look";
 
 const OWN: [what: string, its: Partial<Look>][] = [
   ["an icon", { icon: { kind: "named", name: "lucide:map" } }],
@@ -39,4 +39,43 @@ test("a button is drawn with its icon, or with its image without one", () => {
   expect(drawingOf(images, { ...NO_LOOK, icon: { kind: "new", id: 7 } })).toEqual(drawing("seven"));
   expect(drawingOf(images, NO_LOOK)).toBeUndefined();
   expect(drawingOf(images, { ...NO_LOOK, icon: { kind: "named", name: "lucide:gone" } })).toBeUndefined();
+});
+
+const REST = "color.button.background.rest";
+const BORDER = "color.button.border";
+const TEXT = "color.button.text.rest";
+
+// The draft is compared as text, so another order would be a change that nobody made.
+test("colours_are_in_the_same_order_however_they_are_put", () => {
+  const put = (...tokens: string[]) => tokens.reduce((look, token) => withColour(look, token, "#112233"), NO_LOOK);
+  const wanted = JSON.stringify({ [REST]: "#112233", [BORDER]: "#112233", [TEXT]: "#112233" });
+  for (const order of [
+    [REST, BORDER, TEXT],
+    [TEXT, BORDER, REST],
+    [BORDER, TEXT, REST],
+  ]) {
+    expect(JSON.stringify(put(...order).style)).toBe(wanted);
+  }
+  // Changed again, or taken away and put back, it goes to its place.
+  const all = put(REST, BORDER, TEXT);
+  expect(JSON.stringify(withColour(withColour(all, REST, null), REST, "#112233"))).toBe(JSON.stringify(all));
+  expect(Object.entries(withColour(all, REST, "#445566").style)[0]).toEqual([REST, "#445566"]);
+});
+
+test("a colour that is taken away leaves the others and the rest of the look", () => {
+  const look: Look = { ...NO_LOOK, tone: "info", hideLabel: true, style: { [BORDER]: "#11223380", [TEXT]: "#445566" } };
+  const before = structuredClone(look);
+  expect(withColour(look, BORDER, null)).toEqual({ ...look, style: { [TEXT]: "#445566" } });
+  expect(withColour(withColour(look, BORDER, null), TEXT, null).style).toEqual({});
+  expect(withColour(look, REST, null), "one that is not there").toEqual(look);
+  expect(look, "the one of before is as it was").toEqual(before);
+});
+
+test("a button is blank with its name hidden and nothing in its place", () => {
+  const hidden: Look = { ...NO_LOOK, hideLabel: true };
+  expect(isBlank(hidden)).toBe(true);
+  expect(isBlank({ ...hidden, tone: "info", sublabel: "Of the world" }), "its second text goes with its name").toBe(true);
+  expect(isBlank(NO_LOOK), "its name is seen").toBe(false);
+  expect(isBlank({ ...hidden, icon: { kind: "named", name: "lucide:map" } })).toBe(false);
+  expect(isBlank({ ...hidden, image: { kind: "new", id: 7 } })).toBe(false);
 });

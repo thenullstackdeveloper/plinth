@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
@@ -133,6 +133,9 @@ export function ButtonsView() {
     },
   });
 
+  /** The button whose colour while it is touched is being chosen, by its id. */
+  const [touched, setTouched] = useState<string | null>(null);
+
   if (editor === null || template === null) {
     return error === null ? null : (
       <p className="editor__empty" role="alert">
@@ -168,6 +171,8 @@ export function ButtonsView() {
           <EditorPanel
             template={template}
             images={images}
+            looks={state.looks}
+            pressed={touched}
             launchers={editor.launchers}
             saved={editor.template}
             page={state.page}
@@ -226,6 +231,8 @@ export function ButtonsView() {
               onCopy={state.copy}
               refused={state.refused}
               onPicture={state.keepPicture}
+              looks={state.looks}
+              onTouched={(isTouched) => setTouched(isTouched ? chosen.id : null)}
               onRemove={() => void remove(chosen.id)}
               onDuplicate={() => duplicate(chosen.id)}
               onSize={(size) => resizeButton(chosen.id, size)}

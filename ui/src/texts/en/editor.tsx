@@ -148,6 +148,56 @@ export const editor = {
   lookTab: "Look",
   lookOfTemplate: "The template’s",
   lookOfItsOwn: "Its own",
+  /** The look but the icon: whether the name is seen, the tone and the eight colours. */
+  showName: "Show it on the button",
+  tone: "Tone",
+  tones: {
+    accent: "Accent",
+    danger: "Danger",
+    warning: "Warning",
+    success: "Success",
+    info: "Info",
+    muted: "Subtle",
+    "group-1": "Group 1",
+    "group-2": "Group 2",
+    "group-3": "Group 3",
+    "group-4": "Group 4",
+    "group-5": "Group 5",
+    "group-6": "Group 6",
+  } as Record<string, string>,
+  colours: "Colours",
+  dotMarksChanged: "A dot marks those you changed",
+  /** All the colours, and then one of them. */
+  backToTones: "Back to the tone’s",
+  backToTone: "Back to the tone’s",
+  colourNames: {
+    rest: "Background",
+    pressed: "Touched",
+    text: "Text",
+    icon: "Icon",
+    border: "Border",
+    halo: "Halo",
+    shadow: "Shadow",
+    disc: "Disc",
+  },
+  /** What changes one colour: the picker of the system, its code and how much of what is under it is hidden. */
+  colour: "Colour",
+  colourCode: "Code",
+  opacity: "Opacity",
+  /** What reads badly, with the contrast there is and the one it takes. */
+  readsBadly: {
+    name: (now: string, least: string): string =>
+      `The name is hard to read: a contrast of ${now}, and it takes ${least}.`,
+    second: (now: string, least: string): string =>
+      `The second text is hard to read: a contrast of ${now}, and it takes ${least}.`,
+    icon: (now: string, least: string): string =>
+      `The icon is hard to see: a contrast of ${now}, and it takes ${least}.`,
+    border: (now: string, least: string): string =>
+      `The border is hard to see on the panel: a contrast of ${now}, and it takes ${least}.`,
+  },
+  notOverImage: "Over an image Plinth cannot measure whether something can be read.",
+  blankKey: "The key will be blank: its name is hidden, and it has no icon or image.",
+  onlyInPages: "In the sidebar a button only has an icon and a name: it takes no image, tone, colours or size.",
   icon: "Icon",
   noIcon: "No icon",
   chooseIt: "Choose…",

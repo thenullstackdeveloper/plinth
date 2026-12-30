@@ -252,6 +252,102 @@ test("the window answers with every icon in the list", async ({ editor }) => {
   expect(answered).toBeLessThan(2_000);
 });
 
+/** Opens the colour `colour` of the button `name`, and gives what changes it. */
+async function openColour(settings, name, colour) {
+  await settings.locator(".editor-panel").getByRole("button", { name, exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  await settings.locator(".colour-list__one", { hasText: new RegExp(`^\\s*${colour}`) }).click();
+  const field = settings.getByRole("dialog", { name: colour, exact: true });
+  await expect(field).toBeVisible();
+  return field;
+}
+const closeColour = async (field) => {
+  await field.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(field).toHaveCount(0);
+};
+const behind = (one) => one.evaluate((button) => getComputedStyle(button).backgroundColor);
+
+test("a_colour_is_on_the_panel_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const onPanel = page.getByRole("button", { name: "Key", exact: true });
+  const small = settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true });
+  const asItWas = await behind(onPanel);
+  await expect.poll(() => behind(small), "both have the colours of the template").toBe(asItWas);
+
+  const field = await openColour(settings, "Key", "Background");
+  const code = field.getByRole("textbox", { name: "Code", exact: true });
+  await code.fill("#1B4D3E");
+  await code.blur();
+  await closeColour(field);
+  await expect.poll(() => behind(small)).toBe("rgb(27, 77, 62)");
+  await shot(settings, "editor-colour");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  expect(await behind(onPanel), "nor does the panel change").toBe(asItWas);
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect.poll(() => behind(onPanel), TAKEN).toBe("rgb(27, 77, 62)");
+  // Only its line has changed, with everything it had.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([
+    expect.stringMatching(/id: key,.*style: \{ ?"?color\.button\.background\.rest"?: "#1b4d3e" ?\}/),
+  ]);
+  expect(is).toHaveLength(was.length);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect.poll(() => behind(onPanel), TAKEN).toBe(asItWas);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
+test("the_colour_is_picked_with_the_keyboard", async ({ editor }) => {
+  const [SPACE, ENTER, LEFT, DOWN] = [0x39, 0x1c, 0x14b, 0x150];
+  const { settingsPage: settings } = await editor();
+  const field = await openColour(settings, "Key", "Background");
+  const picker = field.locator('input[type="color"]');
+  const before = await picker.inputValue();
+  await picker.focus();
+  // The picker is a window of WebView2, that only real keys reach: it opens, it is moved about, and it is accepted.
+  await chord(SPACE);
+  for (let time = 0; time < 5; time += 1) {
+    await chord(LEFT);
+    await chord(DOWN);
+  }
+  await shot(settings, "editor-colour-picker");
+  await chord(ENTER);
+  await expect.poll(() => picker.inputValue(), TAKEN).not.toBe(before);
+  const picked = await picker.inputValue();
+  await expect(field.getByRole("textbox", { name: "Code", exact: true })).toHaveValue(picked);
+  await expect(picker, "the focus is where it was").toBeFocused();
+  await closeColour(field);
+  // All of it is one change.
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(settings.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});
+
+test("the colours of a template with large pictures are answered in time", async ({ editor }) => {
+  const { settingsPage: settings } = await editor(NIEBLA);
+  const { times, buttons } = await settings.evaluate(async () => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const { key, revision, template } = await invoke("open_editor");
+    const times = [];
+    let buttons = 0;
+    for (let turn = 0; turn < 20; turn += 1) {
+      const from = performance.now();
+      const looks = await invoke("look_edit", { key, revision, draft: template });
+      times.push(Math.round(performance.now() - from));
+      buttons = looks.buttons.length;
+    }
+    return { times, buttons };
+  });
+  console.log(`look_edit with niebla: ${times.join(", ")} ms, ${buttons} looks`);
+  expect(buttons).toBeGreaterThan(0);
+  // It is asked while a colour is dragged: the usual one has to come before the eye sees that it waits.
+  expect(times.sort((a, b) => a - b)[10]).toBeLessThan(100);
+});
+
 const MINE = fileURLToPath(new URL("./mine", import.meta.url));
 
 test("the_copy_comes_back_with_its_application", async () => {
@@ -764,7 +860,8 @@ test("buttons_taken_away_and_saved_come_back_as_they_were", async ({ editor }) =
   await expect(inSettings("Key")).toBeVisible();
   await undo.click();
   await expect(inSettings("Moving")).toBeVisible();
-  await expect(inSettings("Moving").locator(".editor-icon"), "with its picture").toHaveCount(1);
+  // Its picture is no icon: the small panel has it behind the button, as the panel does.
+  await expect(inSettings("Moving").locator(".editor-panel__image"), "with its picture").toHaveCount(1);
   await saveIt();
   expect(text(plinth), "the file is as it was").toBe(before);
   await expect(page.getByRole("button", { name: "Moving", exact: true })).toBeVisible();

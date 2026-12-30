@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
+import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason } from "../../adapters/panelApi";
 import { stateName, whyAbsent } from "../../buttonAction";
 import type { NotDone, Size } from "../../buttonPlaces";
 import { type Say, useSay } from "../../keyNames";
@@ -42,6 +42,10 @@ export interface ButtonCardProps {
   onSize?: (size: Size) => void;
   /** The drawing of a picture that was just chosen, by its `pictureKey`. */
   onPicture?: (key: string, image: EditorImage) => void;
+  /** How the buttons look, as Rust said last. */
+  looks?: LooksDto | null;
+  /** Whether the colour it has while it is touched is being chosen. */
+  onTouched?: (isTouched: boolean) => void;
 }
 
 /** A language without its region: `en` for `en-GB`. */
@@ -73,6 +77,8 @@ export function ButtonCard({
   onDuplicate = () => {},
   onSize = () => {},
   onPicture = () => {},
+  looks = null,
+  onTouched,
 }: ButtonCardProps) {
   const say = useSay();
   const name = calledAs(button, say);
@@ -145,7 +151,16 @@ export function ButtonCard({
       )}
       <GestureTabs template={template} button={button} gesture={tab} onGesture={setTab}>
         {tab === "look" ? (
-          <LookPanel button={button} images={images} readOnly={readOnly} onChange={onChange} onPicture={onPicture} onSize={onSize} />
+          <LookPanel
+            button={button}
+            images={images}
+            readOnly={readOnly}
+            onChange={onChange}
+            onPicture={onPicture}
+            onSize={onSize}
+            looks={looks}
+            onTouched={onTouched}
+          />
         ) : (
           <>
             <ActionPicker

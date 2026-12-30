@@ -1,13 +1,16 @@
 import { useId, useRef, useState } from "react";
 
-import type { EditButton, EditorImage, Look } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/panelApi";
 import type { Size } from "../../buttonPlaces";
 import { useSay } from "../../keyNames";
-import { pictureKey } from "../../look";
+import { lookOf, pictureKey, PRESSED, withColour } from "../../look";
 import { ButtonIcon } from "./ButtonIcon";
 import { ButtonSize } from "./ButtonSize";
+import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
+import { LookWarnings } from "./LookWarnings";
 import { Sign } from "./Signs";
+import { TonePicker } from "./TonePicker";
 
 export interface LookPanelProps {
   button: EditButton;
@@ -21,13 +24,17 @@ export interface LookPanelProps {
   onPicture: (key: string, image: EditorImage) => void;
   /** The button is to be of another size. */
   onSize?: (size: Size) => void;
+  /** How the buttons look, as Rust said last. */
+  looks?: LooksDto | null;
+  /** Whether the colour it has while it is touched is being chosen. */
+  onTouched?: (isTouched: boolean) => void;
 }
 
 /** What a row of the look needs: the look there is, and how to change it. */
 type RowProps = Pick<LookPanelProps, "images" | "readOnly" | "onPicture"> & { look: Look; onLook: (look: Look) => void };
 
 /** The icon there is, to choose another one or to take it away. */
-function IconRow({ look, images, readOnly, onLook, onPicture }: RowProps) {
+function IconRow({ look, vars, images, readOnly, onLook, onPicture }: RowProps & { vars?: Record<string, string> }) {
   const say = useSay();
   const id = useId();
   const choose = useRef<HTMLButtonElement>(null);
@@ -39,7 +46,7 @@ function IconRow({ look, images, readOnly, onLook, onPicture }: RowProps) {
       <span id={id} className="look-panel__label">
         {say.icon}
       </span>
-      <span className="look-panel__tile">
+      <span className="look-panel__tile" style={vars}>
         <ButtonIcon image={icon === null ? undefined : images[pictureKey(icon)]} />
       </span>
       <span className="look-panel__what" title={name}>
@@ -83,17 +90,81 @@ function IconRow({ look, images, readOnly, onLook, onPicture }: RowProps) {
   );
 }
 
-/** How a button looks, to change it: a row for each thing. What it cannot have is not there, and a line says why. */
-export function LookPanel({ button, onChange, onSize = () => {}, ...rest }: LookPanelProps) {
+/** Whether its name is seen on it. */
+function NameRow({ look, readOnly, onLook }: Pick<RowProps, "look" | "readOnly" | "onLook">) {
+  const say = useSay();
+  const id = useId();
+  return (
+    <div className="look-panel__row" role="group" aria-labelledby={id}>
+      <span id={id} className="look-panel__label">
+        {say.name}
+      </span>
+      <label className="look-panel__check">
+        <input
+          type="checkbox"
+          checked={!look.hideLabel}
+          disabled={readOnly}
+          onChange={(event) => onLook({ ...look, hideLabel: !event.target.checked })}
+        />
+        {say.showName}
+      </label>
+    </div>
+  );
+}
+
+/** The tone, the colours and what of them reads badly. */
+function ColourRows({ button, looks = null, readOnly, onChange, onTouched }: LookPanelProps) {
+  const say = useSay();
+  const id = useId();
+  const { look } = button;
+  const shown = lookOf(looks, button.id);
+  const put = (look: Look, join?: string) => onChange({ ...button, look }, join);
+  return (
+    <>
+      <div className="look-panel__row" role="group" aria-labelledby={id}>
+        <span id={id} className="look-panel__label">
+          {say.tone}
+        </span>
+        <TonePicker tones={looks?.tones ?? {}} chosen={look.tone} disabled={readOnly} onPick={(tone) => put({ ...look, tone })} />
+      </div>
+      <ColourList
+        vars={shown?.vars}
+        own={look.style}
+        disabled={readOnly}
+        onColour={(token, colour, join) =>
+          // By the button and its state too, though only the button itself is changed here.
+          put(withColour(look, token, colour), join && `colour:${button.id}::${join}`)
+        }
+        onAllBack={() => put({ ...look, style: {} })}
+        onOpen={(token) => onTouched?.(token === PRESSED)}
+      />
+      <LookWarnings look={look} failures={shown?.failures ?? []} />
+    </>
+  );
+}
+
+/**
+ * How a button looks, to change it: a row for each thing. What it cannot have is not there, and a line says why:
+ * one of the sidebar has no size, tone or colours of its own, and the one that quits has nothing but its size.
+ */
+export function LookPanel(props: LookPanelProps) {
+  const { button, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
   const say = useSay();
   const isInSidebar = button.place.kind === "sidebar";
   const quits = button.tap?.kind === "app" && button.tap.action === "app.quit";
-  const why = quits ? (isInSidebar ? say.quitSame : say.quitSize) : isInSidebar ? say.sidebarSize : null;
+  const why = quits ? (isInSidebar ? say.quitSame : say.quitSize) : isInSidebar ? say.onlyInPages : null;
+  const row = { look: button.look, readOnly, onLook: (look: Look) => onChange({ ...button, look }) };
   return (
     <>
-      {!quits && <IconRow {...rest} look={button.look} onLook={(look) => onChange({ ...button, look })} />}
-      {!isInSidebar && <ButtonSize button={button} disabled={rest.readOnly} onSize={onSize} />}
-      {why !== null && <p className="editor__hint">{why}</p>}
+      {!quits && (
+        <>
+          <IconRow {...row} vars={lookOf(looks, button.id)?.vars} images={images} onPicture={onPicture} />
+          <NameRow {...row} />
+        </>
+      )}
+      {!isInSidebar && <ButtonSize button={button} disabled={readOnly} onSize={onSize} />}
+      {why !== null && <p className="editor__hint look-panel__why">{why}</p>}
+      {!quits && (isInSidebar ? <LookWarnings look={button.look} failures={[]} /> : <ColourRows {...props} />)}
     </>
   );
 }

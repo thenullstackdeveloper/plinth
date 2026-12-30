@@ -1,11 +1,12 @@
 import { useRef } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { type Say, useSay } from "../../keyNames";
 import { freeCells, resized, type Size, type Spot } from "../../buttonPlaces";
-import { drawingOf } from "../../look";
+import { safeImageSrc } from "../../image";
+import { lookOf, pictureKey } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
 import { placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
@@ -13,6 +14,10 @@ import { ButtonIcon } from "./ButtonIcon";
 export interface EditorPanelProps {
   template: EditTemplate;
   images: Record<string, EditorImage>;
+  /** How its buttons look; until it is known, as the window. */
+  looks?: LooksDto | null;
+  /** The button whose colour when it is touched is being chosen, by its id. */
+  pressed?: string | null;
   /** What a button can open. */
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
@@ -68,6 +73,7 @@ export function spotOf(key: string): Spot {
  */
 export function EditorPanel(props: EditorPanelProps) {
   const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
+  const { looks = null, pressed = null } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
@@ -78,6 +84,7 @@ export function EditorPanel(props: EditorPanelProps) {
   const freeSlot = Array.from({ length: slots }, (_, row) => row).find((row) => !sidebar.some((one) => one.row === row));
   const rows = shown?.rows ?? 1;
   const cols = shown?.cols ?? 1;
+  const isDense = rows > 4 || cols > 10;
 
   const grid = useRef<HTMLDivElement>(null);
   const corner = usePointerDrag<{ button: EditButton; size: Size; fits: boolean }>({
@@ -117,7 +124,12 @@ export function EditorPanel(props: EditorPanelProps) {
       button.longPress && say.longPress(actionSummary(button.longPress, template, say)),
       button.doubleTap && say.doubleTap(actionSummary(button.doubleTap, template, say)),
     ].filter(Boolean);
-    const image = drawingOf(images, button.look);
+    const { icon, image, hideLabel } = button.look;
+    const picture = safeImageSrc(image === null ? null : images[pictureKey(image)]?.uri);
+    const drawing = icon === null ? undefined : images[pictureKey(icon)];
+    const isInSidebar = button.place.kind === "sidebar";
+    // Beside its icon there is only room for the name in a page of few buttons.
+    const isNamed = !hideLabel && (drawing === undefined || (!isDense && !isInSidebar));
     return (
       <button
         key={button.id}
@@ -125,6 +137,7 @@ export function EditorPanel(props: EditorPanelProps) {
         className="editor-panel__button"
         style={{
           gridArea: `${button.row + 1} / ${button.col + 1} / span ${button.rowSpan} / span ${button.colSpan}`,
+          ...lookOf(looks, button.id)?.vars,
         }}
         aria-label={calledAs(button, say)}
         title={does.join("\n")}
@@ -132,6 +145,8 @@ export function EditorPanel(props: EditorPanelProps) {
         {...target(button.place, button.row, button.col)}
         data-button={button.id}
         data-dragged={button.id === dragged || undefined}
+        data-touched={button.id === pressed || undefined}
+        data-quits={(button.tap?.kind === "app" && button.tap.action === "app.quit") || undefined}
         onKeyDown={(event) => {
           const [rows, cols] = ARROWS[event.key] ?? [0, 0];
           if (!event.ctrlKey || (rows === 0 && cols === 0)) return;
@@ -144,7 +159,14 @@ export function EditorPanel(props: EditorPanelProps) {
         data-absent={whyAbsent(button, launchers, say, saved) !== null || undefined}
         onClick={() => onChoose(button.id)}
       >
-        {image === undefined ? <span className="editor-panel__name">{calledAs(button, say)}</span> : <ButtonIcon image={image} />}
+        {picture !== null && <img className="editor-panel__image" src={picture} alt="" draggable={false} />}
+        {drawing !== undefined && (
+          <span className="editor-panel__icon">
+            <span className="editor-panel__disc" />
+            <ButtonIcon image={drawing} />
+          </span>
+        )}
+        {isNamed && <span className="editor-panel__name">{calledAs(button, say)}</span>}
         {onSize !== undefined && button.id === chosen && button.place.kind === "page" && (
           <span
             data-corner
@@ -179,7 +201,7 @@ export function EditorPanel(props: EditorPanelProps) {
     </button>
   );
   return (
-    <div className="editor-panel" role="group" aria-label={say.panel} data-dense={rows > 4 || cols > 10 || undefined}>
+    <div className="editor-panel" role="group" aria-label={say.panel} data-dense={isDense || undefined} style={looks?.panel}>
       <div
         ref={grid}
         className="editor-panel__page"
