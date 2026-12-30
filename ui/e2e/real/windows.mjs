@@ -95,16 +95,22 @@ export const altTab = async ({ holdMs }) => JSON.parse(await windows("alt-tab", 
 export const chord = (...codes) => windows("chord", 0, "-Text", codes.join(","));
 
 /**
- * Adds Spanish, with its keyboard, to the languages of Windows. `on(hwnd)` puts it on the window `hwnd`, which comes to
- * the front, and `takeAway()` leaves Windows as it was.
+ * Adds the keyboard `added` to Windows, which knows it as `pair` from then on. `on(hwnd)` puts it on the window `hwnd`,
+ * which comes to the front, and `takeAway()` leaves Windows as it was.
  */
-export async function spanishKeyboard() {
-  const before = await windows("language-add", 0, "-Text", "es-ES");
+async function keyboard(added, pair) {
+  const before = await windows("language-add", 0, "-Text", added);
   return {
-    on: (hwnd) => windows("layout", hwnd, "-Text", "040A0C0A"),
+    on: (hwnd) => windows("layout", hwnd, "-Text", pair),
     takeAway: () => windows("languages-back", 0, "-Text", before),
   };
 }
+
+/** That of Spain, with its language. */
+export const spanishKeyboard = () => keyboard("es-ES", "040A0C0A");
+
+/** The international one of the United States, where AltGr and the N type an ñ. */
+export const internationalKeyboard = () => keyboard("en-US/0409:00020409", "F0010409");
 
 /** Whether Windows has the key `code`, a virtual key, down. */
 export const isKeyDown = async (code) => (await windows("key-down", code)) === "True";

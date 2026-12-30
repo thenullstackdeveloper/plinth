@@ -8,8 +8,11 @@ export type Captured =
   | { kind: "keys"; keys: string }
   /** A modifier that may wait for its key, or a key let go. */
   | { kind: "waiting" }
-  /** AltGr with `key`, which no template combines. */
-  | { kind: "altgr"; key: string }
+  /**
+   * AltGr with a key, which no template combines. `instead` is the same with Ctrl and Alt, which Windows takes
+   * for AltGr, and `types` the sign that both type; null for none that is seen, or that is not always the same.
+   */
+  | { kind: "altgr"; instead: string; types: string | null }
   /** One no template can have. */
   | { kind: "unknown" };
 
@@ -78,6 +81,12 @@ export const KEY_BY_CODE: Record<string, string> = {
   MediaStop: "stop",
 };
 
+/** `key` (`KeyboardEvent.key`) if it is a sign that is seen, and not the name of a key: `Dead`, `Enter`. */
+function signOf(key: string): string | null {
+  const isOne = [...new Intl.Segmenter().segment(key)].length === 1;
+  return isOne && !/[\p{C}\p{Z}]/u.test(key) ? key : null;
+}
+
 /** Whether the key of `code` is one that is held with others. */
 export function isModifier(code: string): boolean {
   return /^(Control|Shift|Alt|Meta)(Left|Right)$/.test(code);
@@ -94,7 +103,11 @@ export function keyOf(event: KeyboardEvent): Captured {
   }
   if (isModifier(event.code)) return { kind: "waiting" };
   if (key === undefined) return { kind: "unknown" };
-  if (event.getModifierState("AltGraph")) return { kind: "altgr", key };
+  if (event.getModifierState("AltGraph")) {
+    // With the capitals locked it is the sign of now, and another one once they are not.
+    const types = event.getModifierState("CapsLock") ? null : signOf(event.key);
+    return { kind: "altgr", instead: `ctrl+${event.shiftKey ? "shift+" : ""}alt+${key}`, types };
+  }
   const held = [event.ctrlKey && "ctrl", event.shiftKey && "shift", event.altKey && "alt", event.metaKey && "win"];
   return { kind: "keys", keys: [...held.filter((name) => name !== false), key].join("+") };
 }

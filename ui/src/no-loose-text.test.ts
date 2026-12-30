@@ -24,7 +24,6 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["buttonAction.ts", "leadsNowhere", "a reason, as Rust names it"],
   ["components/editor/ButtonCard.tsx", "longPress", "a gesture, as Rust names it"],
   ["components/editor/ButtonCard.tsx", "doubleTap", "a gesture, as Rust names it"],
-  ["components/editor/KeyField.tsx", "altGr", "the name of a text"],
   ["components/editor/RecordButton.tsx", "altGr", "the name of a text"],
   ["components/editor/UnsavedDialog.tsx", "Tab", "a key, as the browser names it"],
   ["pointerDrag.ts", "Escape", "a key, as the browser names it"],

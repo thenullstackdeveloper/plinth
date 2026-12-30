@@ -140,11 +140,10 @@ export function StepList({ template, steps, inLoop, disabled, faulty = null, onC
           onRefused={setRefused}
         />
       </div>
-      {refused !== null && (
-        <p className="editor__note" role="status">
-          {say[refused]}
-        </p>
-      )}
+      {/* There before it says anything: a screen reader only reads what comes into it. */}
+      <p className="editor__note" role="status">
+        {refused !== null && say[refused]}
+      </p>
       <MacroMeter steps={steps} />
     </>
   );

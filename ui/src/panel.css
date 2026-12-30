@@ -926,6 +926,7 @@ main:has(> .panel) {
   height: 100%;
   background-color: var(--plinth-color-panel-background);
   color: var(--plinth-color-text-default);
+  color-scheme: dark; /* also what the browser draws: the scroll bars, the lists and the numbers */
   font-family: var(--plinth-font-label-family);
   font-size: var(--settings-text);
   /* Whole pixels, so what is scrolled to is never cut by a part of one. */
@@ -962,7 +963,6 @@ main:has(> .panel) {
   border-radius: 6px;
   background-color: var(--plinth-color-button-background-rest);
   color: inherit;
-  color-scheme: dark;
   font: inherit;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -1799,6 +1799,11 @@ main:has(> .panel) {
   margin: 0;
 }
 
+/* It waits for what it has to say without taking any room. */
+.editor [role="status"]:empty {
+  position: absolute;
+}
+
 .editor__hint {
   color: var(--plinth-color-button-secondary-text-rest);
   font-size: var(--settings-hint);
@@ -2178,6 +2183,11 @@ main:has(> .panel) {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
+}
+
+/* In a line of its own, with what it offers beside it. */
+.key-field > .editor__note {
+  flex: 1 1 200px;
 }
 
 .key-field__key {

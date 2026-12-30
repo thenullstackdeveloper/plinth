@@ -20,6 +20,7 @@ export const editor = {
   close: "Close",
   unknown: "That key cannot be used.",
   altGr: "Plinth does not combine AltGr with another key.",
+  altGrTypes: (sign: string, keys: string): string => `Plinth does not combine AltGr with another key. ${keys} types “${sign}” too.`,
   useInstead: (keys: string): string => `Use ${keys}`,
   /** The line at the foot. */
   save: "Save",
@@ -138,6 +139,7 @@ export const editor = {
   name: "Name",
   /** `yours` and `other` are languages, by their names. */
   notInYours: (yours: string, other: string): string => `This button has no name in ${yours}. You are changing the ${other} one.`,
+  valueIs: "Where it says {value} goes what the button shows.",
   keysByLanguage: "Its keys change with the language of Windows. Another key changes only yours; another kind of action changes it in every language.",
   addHere: "Add a button here",
   addButton: "Add a button",

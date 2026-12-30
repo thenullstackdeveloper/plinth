@@ -45,7 +45,7 @@ type Story = StoryObj<typeof meta>;
 export const Opened: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("region", { name: "Map" })).toBeVisible();
-    await expect(canvas.getByRole("status")).toHaveTextContent("Everything is saved.");
+    await expect(canvas.getByText("Everything is saved.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
   },
 };
@@ -54,7 +54,7 @@ export const WithChanges: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /^Press (a new|the) key/ }));
     await userEvent.keyboard("[KeyH]");
-    await expect(canvas.getByRole("status")).toHaveTextContent("There are unsaved changes.");
+    await expect(canvas.getByText("There are unsaved changes.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
   },
 };
@@ -62,7 +62,7 @@ export const WithChanges: Story = {
 export const OfPlinth: Story = {
   beforeEach: () => backend({ own: false }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("status")).toHaveTextContent("It comes with Plinth");
+    await expect(await canvas.findByText(/^It comes with Plinth/)).toBeVisible();
   },
 };
 

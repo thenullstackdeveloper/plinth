@@ -110,11 +110,12 @@ test("a key that is not a modifier says nothing when it goes up", () => {
 });
 
 test("AltGr with a key is told apart from ctrl and alt", () => {
-  expect(down("KeyE", { key: "€", modifierAltGraph: true })).toEqual({ kind: "altgr", key: "e" });
+  expect(down("KeyE", { key: "€", modifierAltGraph: true })).toEqual({ kind: "altgr", instead: "ctrl+alt+e", types: "€" });
   // Windows sends AltGr as the left Ctrl and the right Alt.
   expect(down("KeyE", { key: "€", modifierAltGraph: true, ctrlKey: true, altKey: true })).toEqual({
     kind: "altgr",
-    key: "e",
+    instead: "ctrl+alt+e",
+    types: "€",
   });
 });
 
@@ -135,12 +136,35 @@ test("altgr_and_a_key_offers_ctrl_alt", () => {
   // Windows sends the left Ctrl before the right Alt, and neither is taken for the key.
   expect(down("ControlLeft", { key: "Control", ctrlKey: true })).toEqual({ kind: "waiting" });
   expect(down("AltRight", { key: "AltGraph", ...ALTGR })).toEqual({ kind: "waiting" });
-  // The key goes by itself, for whoever offers it with Ctrl + Alt.
-  expect(down("KeyE", { key: "€", ...ALTGR })).toEqual({ kind: "altgr", key: "e" });
-  expect(down("Semicolon", { key: "ñ", ...ALTGR })).toEqual({ kind: "altgr", key: ";" });
-  expect(down("IntlBackslash", { key: "<", ...ALTGR })).toEqual({ kind: "altgr", key: "iso" });
+  expect(down("KeyE", { key: "€", ...ALTGR })).toEqual({ kind: "altgr", instead: "ctrl+alt+e", types: "€" });
+  expect(down("Semicolon", { key: "ñ", ...ALTGR })).toEqual({ kind: "altgr", instead: "ctrl+alt+;", types: "ñ" });
+  expect(down("IntlBackslash", { key: "<", ...ALTGR })).toEqual({ kind: "altgr", instead: "ctrl+alt+iso", types: "<" });
   // Ctrl and Alt pressed by hand are what they are.
   expect(down("KeyE", { key: "e", ctrlKey: true, altKey: true })).toEqual({ kind: "keys", keys: "ctrl+alt+e" });
+});
+
+test("what AltGr and a key type is said only when it is a sign that is seen", () => {
+  const typed = (key: string) => down("KeyN", { key, ...ALTGR });
+  expect(typed("ñ")).toEqual({ kind: "altgr", instead: "ctrl+alt+n", types: "ñ" });
+  // A letter made of two pieces is one.
+  expect(typed("n\u0303")).toEqual({ kind: "altgr", instead: "ctrl+alt+n", types: "n\u0303" });
+  // A dead key waits for its letter; the others have a name and not a sign.
+  for (const key of ["Dead", "Process", "Unidentified", "Enter", " ", "\u00a0", ""]) {
+    expect(typed(key), key).toEqual({ kind: "altgr", instead: "ctrl+alt+n", types: null });
+  }
+});
+
+test("what AltGr types with the shift is offered with the shift", () => {
+  expect(down("KeyN", { key: "Ñ", ...ALTGR, shiftKey: true })).toEqual({
+    kind: "altgr",
+    instead: "ctrl+shift+alt+n",
+    types: "Ñ",
+  });
+});
+
+test("with the capitals locked what AltGr types is not said, as it is another without them", () => {
+  const locked = { ...ALTGR, modifierCapsLock: true };
+  expect(down("KeyN", { key: "Ñ", ...locked })).toEqual({ kind: "altgr", instead: "ctrl+alt+n", types: null });
 });
 
 test("altgr_alone_is_ralt", () => {

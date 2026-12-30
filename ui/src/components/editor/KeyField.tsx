@@ -28,8 +28,8 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
   const say = useSay();
   const [waiting, setWaiting] = useState(isAsking);
   const field = useRef<HTMLButtonElement>(null);
-  /** Why the last key was not taken, and the one to use in its place, if there is one. */
-  const [note, setNote] = useState<{ why: "unknown" | "altGr"; instead?: string } | null>(null);
+  /** Why the last key was not taken; with AltGr, what to use in its place and what the two typed. */
+  const [note, setNote] = useState<{ instead?: string; types?: string | null } | null>(null);
   const [choosing, setChoosing] = useState(false);
   /** The modifier that went down last with no key after it: let go, it is the key. */
   const alone = useRef<string | null>(null);
@@ -65,10 +65,15 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
     if (event.type === "keydown") takeUntilUp(event.code);
     setWaiting(false);
     if (captured.kind === "keys") onKeys(captured.keys);
-    else if (captured.kind === "altgr") setNote({ why: "altGr", instead: `ctrl+alt+${captured.key}` });
-    else setNote({ why: "unknown" });
+    else if (captured.kind === "altgr") setNote({ instead: captured.instead, types: captured.types });
+    else setNote({});
   };
 
+  const instead = note?.instead === undefined ? null : chordNames(note.instead, say).join(" + ");
+  const why = () => {
+    if (instead === null) return say.unknown;
+    return note?.types ? say.altGrTypes(note.types, instead) : say.altGr;
+  };
   const names = keys === "" ? [] : chordNames(keys, say);
   return (
     <div
@@ -114,21 +119,20 @@ export function KeyField({ keys, disabled = false, isShort = false, isAsking = f
         {isShort ? <Sign name="list" /> : say.fromList}
       </button>
       {choosing && <KeyPicker keys={keys} onKeys={onKeys} onClose={() => setChoosing(false)} />}
-      {note !== null && (
-        <p className="editor__note" role="status">
-          {say[note.why]}
-        </p>
-      )}
-      {note?.instead !== undefined && (
+      {/* There before it says anything: a screen reader only reads what comes into it. */}
+      <p className="editor__note" role="status">
+        {note !== null && why()}
+      </p>
+      {instead !== null && (
         <button
           type="button"
           className="settings-window__button"
           onClick={() => {
-            onKeys(note.instead ?? "");
+            onKeys(note?.instead ?? "");
             setNote(null);
           }}
         >
-          {say.useInstead(chordNames(note.instead, say).join(" + "))}
+          {say.useInstead(instead)}
         </button>
       )}
     </div>

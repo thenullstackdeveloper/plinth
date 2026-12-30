@@ -31,6 +31,7 @@ export function CopyPaste({ template, button, gesture, copied, disabled, onCopy,
   };
   const why = reason();
   const canPaste = copied !== null && why === null;
+  const isJustCopied = from === button && copied !== null;
   return (
     <div className="editor__copy">
       <button
@@ -55,11 +56,9 @@ export function CopyPaste({ template, button, gesture, copied, disabled, onCopy,
       >
         {say.paste}
       </button>
-      {from === button && copied !== null ? (
-        <span role="status">{say.copied(actionSummary(copied, template, say))}</span>
-      ) : (
-        why !== null && <span className="editor__paste-why">{why}</span>
-      )}
+      {/* There before it says anything: a screen reader only reads what comes into it. */}
+      <span role="status">{isJustCopied && say.copied(actionSummary(copied, template, say))}</span>
+      {!isJustCopied && why !== null && <span className="editor__paste-why">{why}</span>}
     </div>
   );
 }

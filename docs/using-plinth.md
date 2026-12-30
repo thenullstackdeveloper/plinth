@@ -225,7 +225,8 @@ or moves the panel.
   `Ctrl`, `Shift`, `Alt` and `Win`.
 - On Windows the keys are read as your keyboard has them (`Ñ`, `º`, `Ç`). Another keyboard layout changes how
   they are read, not which key is pressed. `AltGr` can be a key by itself; with another one Plinth does not
-  combine it, and offers `Ctrl` and `Alt` with that key.
+  combine it, and offers `Ctrl` and `Alt` with that key, which Windows takes for the same: if `AltGr` and `N`
+  type an `ñ` on your keyboard, so do `Ctrl`, `Alt` and `N`.
 - Each button has three gestures, **Tap**, **Long press** and **Double tap**, each with what it does: a key,
   opening an application, going to a page or a folder, or something of Plinth, such as locking the panel. With
   a double tap, the tap of that button waits a moment to see whether the second one comes.

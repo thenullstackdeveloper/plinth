@@ -69,6 +69,7 @@ export function ButtonCard({
   }, []);
   /** How many times something was pasted: what was being chosen gives way to it. */
   const [pasted, setPasted] = useState(0);
+  const hasValue = button.shows && button.label.includes("{value}");
   const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section className="editor-card" aria-label={name}>
@@ -82,12 +83,18 @@ export function ButtonCard({
           className="editor__name"
           value={button.label}
           disabled={readOnly}
+          aria-describedby={hasValue ? `${id}-value` : undefined}
           onChange={(event) => onChange({ ...button, label: event.target.value }, `name:${button.id}`)}
         />
         <button type="button" className="settings-window__button" disabled={readOnly} onClick={onRemove}>
           {say.removeButton}
         </button>
       </div>
+      {hasValue && (
+        <p id={`${id}-value`} className="editor__hint">
+          {say.valueIs}
+        </p>
+      )}
       {button.labelLanguage !== null && baseOf(button.labelLanguage) !== baseOf(language) && (
         <p className="editor__hint">{say.notInYours(languageName(language), languageName(button.labelLanguage))}</p>
       )}

@@ -419,7 +419,7 @@ type SentCopy = SentEdit & { asCopy: boolean };
 const sentCopies = async (page: Page): Promise<SentCopy[]> => (await saved(page)) as SentCopy[];
 const tapOf = ({ draft }: SentEdit, name: string): unknown => draft.buttons.find(({ label }) => label === name)?.tap;
 
-const status = (page: Page): Locator => page.locator(".editor").getByRole("status");
+const status = (page: Page): Locator => page.locator(".editor__foot").getByRole("status");
 const alert = (page: Page): Locator => page.locator(".editor").getByRole("alert");
 const readAgain = (page: Page): Locator => page.getByRole("button", { name: "Read it again, without my changes", exact: true });
 const mineInACopy = (page: Page): Locator => page.getByRole("button", { name: "Save mine in a copy", exact: true });
@@ -1009,7 +1009,7 @@ const keyIn = (page: Page, group: string, name: string): Locator =>
 const searchKey = (page: Page): Locator => picker(page).getByRole("searchbox", { name: "Search for a key", exact: true });
 /** The key in the card, also while the list is over it. */
 const keyBehind = (page: Page): Locator => page.locator(".key-field__key");
-const offer = (page: Page, label: string): Locator => card(page, label).getByRole("button", { name: /^Use Ctrl \+ Alt/ });
+const offer = (page: Page, label: string): Locator => card(page, label).getByRole("button", { name: /^Use Ctrl/ });
 
 /** Chooses `label` in the small panel and opens the list of keys beside its key. */
 async function openPicker(page: Page, label: string): Promise<void> {
@@ -1067,12 +1067,12 @@ const ALTGR_UP: [type: "keydown" | "keyup", init: KeyInit][] = [
   ["keyup", { code: "AltRight", key: "AltGraph" }],
 ];
 
-/** AltGr with the key `code`, which types `key`. */
-const altGrWith = (page: Page, code: string, key: string): Promise<void> =>
+/** AltGr with the key `code`, which types `key`, and with what `more` says. */
+const altGrWith = (page: Page, code: string, key: string, more: KeyInit = {}): Promise<void> =>
   send(page, [
     ...ALTGR_DOWN,
-    ["keydown", { code, key, ...HELD }],
-    ["keyup", { code, key, ...HELD }],
+    ["keydown", { code, key, ...HELD, ...more }],
+    ["keyup", { code, key, ...HELD, ...more }],
     ...ALTGR_UP,
   ]);
 
@@ -1314,14 +1314,14 @@ test("AltGr with a key is not combined, and Ctrl + Alt is offered", async ({ pag
   await openButtons(page);
   const field = await startCapture(page, "Map");
   await altGrWith(page, "KeyE", "€");
-  await expect(card(page, "Map").getByText(NO_ALTGR, { exact: true })).toBeVisible();
+  await expect(card(page, "Map").getByText(`${NO_ALTGR} Ctrl + Alt + E types “€” too.`, { exact: true })).toBeVisible();
   await expect(field, "the key there was").toHaveText("M");
   await expect(save(page)).toBeDisabled();
   await expect(offer(page, "Map")).toHaveText("Use Ctrl + Alt + E");
 
   await offer(page, "Map").click();
   await expect(field).toHaveText("Ctrl + Alt + E");
-  await expect(card(page, "Map").getByText(NO_ALTGR, { exact: true })).toHaveCount(0);
+  await expect(card(page, "Map").getByText(`${NO_ALTGR} Ctrl + Alt + E types “€” too.`, { exact: true })).toHaveCount(0);
   await expect(offer(page, "Map")).toHaveCount(0);
   expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: ["ctrl+alt+e"] });
 });
@@ -1333,6 +1333,56 @@ test("what is offered for AltGr is read as the keyboard has it", async ({ page }
   await expect(offer(page, "Map")).toHaveText("Use Ctrl + Alt + Ñ");
   await offer(page, "Map").click();
   expect(await savedTap(page, "Map")).toEqual({ kind: "keys", keys: ["ctrl+alt+;"] });
+});
+
+test("what AltGr and a key type is said, with the keys that type it too", async ({ page }) => {
+  await openButtons(page);
+  const field = await startCapture(page, "Map");
+  // It is there before it says anything, or it would not be read aloud.
+  const said = card(page, "Map").locator(".key-field [role=status]");
+  await expect(said).toHaveCount(1);
+  await expect(said).toBeEmpty();
+  await altGrWith(page, "KeyN", "ñ");
+  await expect(said).toHaveText(`${NO_ALTGR} Ctrl + Alt + N types “ñ” too.`);
+  await expect(offer(page, "Map")).toHaveText("Use Ctrl + Alt + N");
+
+  // The capital one needs the shift too.
+  await field.click();
+  await altGrWith(page, "KeyN", "Ñ", { shiftKey: true });
+  await expect(said).toHaveText(`${NO_ALTGR} Ctrl + Shift + Alt + N types “Ñ” too.`);
+  await offer(page, "Map").click();
+  await expect(field).toHaveText("Ctrl + Shift + Alt + N");
+
+  // A dead key types nothing by itself.
+  await field.click();
+  await expect(said).toBeEmpty();
+  await altGrWith(page, "Quote", "Dead");
+  await expect(said).toHaveText(NO_ALTGR);
+});
+
+test("a button that shows something says what {value} is in its name", async ({ page }) => {
+  const hint = "Where it says {value} goes what the button shows.";
+  await openButtons(page, withButton("build", { label: "{value} %", shows: true, tap: null }));
+  await onPanel(page, "{value} %").click();
+  await expect(line(page, "{value} %", hint)).toBeVisible();
+  await expect(nameField(page, "{value} %")).toHaveAccessibleDescription(hint);
+  await nameField(page, "{value} %").fill("CPU");
+  await expect(line(page, "CPU", hint)).toHaveCount(0);
+  // In one that shows nothing it is a text like any other.
+  await onPanel(page, "Map").click();
+  await nameField(page, "Map").fill("{value}");
+  await expect(line(page, "{value}", hint)).toHaveCount(0);
+});
+
+test("what scrolls has the dark bars of a dark window", async ({ page }) => {
+  await openButtons(page, withSteps([tapOne("i")]));
+  await onPanel(page, "Map").click();
+  const schemeOf = (one: Locator) => one.evaluate((element) => getComputedStyle(element).colorScheme);
+  for (const list of [".editor__tabs", ".editor-list", ".step-list", ".editor__main >> nth=0"]) {
+    expect(await schemeOf(page.locator(list)), list).toBe("dark");
+  }
+  await macroRow(page, "Map", 1).getByRole("button", { name: "Choose from the list of keys", exact: true }).click();
+  expect(await schemeOf(page.locator(".key-picker__groups"))).toBe("dark");
 });
 
 test("another key can be pressed instead of what is offered for AltGr", async ({ page }) => {
@@ -4481,6 +4531,23 @@ const LOOKS: Look[] = [
     reach: async (page) => {
       await small(page, "build").click();
       await expect(page.locator(".editor-card__faces li")).toHaveCount(2);
+    },
+  },
+  {
+    name: "a button that shows something, with AltGr just pressed",
+    options: (tag) =>
+      withButton("build", {
+        label: "{value} %",
+        labelLanguage: tag === "en" ? "es" : "en",
+        changesEveryLanguage: true,
+        shows: true,
+        tap: { kind: "keys", keys: ["f11"] },
+      }),
+    reach: async (page) => {
+      await small(page, "build").click();
+      await page.locator(".key-field__key").click();
+      await altGrWith(page, "KeyN", "ñ");
+      await expect(page.locator(".key-field [role=status]")).toContainText("ñ");
     },
   },
   {

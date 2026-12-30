@@ -12,6 +12,7 @@ import {
   click,
   closeStart,
   closeWindow,
+  internationalKeyboard,
   isMinimized,
   kill,
   minimize,
@@ -79,7 +80,7 @@ test("a_key_changed_in_the_editor_is_sent", async ({ editor }) => {
   expect(text(plinth), "nothing is written before it is saved").toBe(before);
   await shot(settings, "editor-changed");
   await save(settings).click();
-  await expect(settings.getByRole("status")).toHaveText("Saved. The panel has it now.");
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.");
   // Only the key: the comments and the rest are as they were.
   expect(text(plinth)).toBe(before.replace('keys: "m"', 'keys: "h"'));
 
@@ -126,7 +127,7 @@ test("the_page_stays_after_saving", async ({ editor }) => {
   await change(settings, "Other", X);
   await expect(key(settings)).toHaveText("X", TAKEN);
   await save(settings).click();
-  await expect(settings.getByRole("status")).toHaveText("Saved. The panel has it now.");
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.");
   const after = await ask("render_state");
   expect([after.view.key, after.locked]).toEqual(["root/second", true]);
   expect(after.generation).toBe(before.generation + 1);
@@ -191,10 +192,10 @@ test("the_copy_comes_back_with_its_application", async () => {
       await settings.waitForSelector(".editor");
       await change(settings, "Map", H);
       await expect(key(settings)).toHaveText("H", TAKEN);
-      await expect(settings.locator(".editor").getByRole("status")).toContainText("Saving makes `v-rising");
+      await expect(settings.locator(".editor__status")).toContainText("Saving makes `v-rising");
       await shot(settings, "editor-copy");
       await save(settings).click();
-      await expect(settings.locator(".editor").getByRole("status")).toHaveText(
+      await expect(settings.locator(".editor__status")).toHaveText(
         /^Saved in `v-rising\/?`\. The panel has it now\.$/,
         TAKEN,
       );
@@ -445,7 +446,9 @@ test("a draft stays while an application has its own template on the panel", asy
 });
 
 /** The keys a Spanish keyboard has of its own, by their scan codes. AltGr is the right Alt, after 0xE0. */
-const [ENYE, ORDINAL, CEDILLA, ISO, GRAVE, ACUTE, E, ALTGR] = [0x27, 0x29, 0x2b, 0x56, 0x1a, 0x28, 0x12, 0x138];
+const [ENYE, ORDINAL, CEDILLA, ISO, GRAVE, ACUTE, E, N, SHIFT, ALTGR] = [
+  0x27, 0x29, 0x2b, 0x56, 0x1a, 0x28, 0x12, 0x31, 0x2a, 0x138,
+];
 
 const section = (settings, name) =>
   settings.getByRole("navigation", { name: "Sections", exact: true }).getByRole("button", { name, exact: true });
@@ -481,7 +484,7 @@ test("the_keys_of_a_spanish_keyboard_are_captured", async ({ editor }) => {
 
     await test.step("AltGr with a key offers Ctrl + Alt", async () => {
       await change(settings, "Key", ALTGR, E);
-      const note = settings.getByText("Plinth does not combine AltGr with another key.", { exact: true });
+      const note = settings.getByText("Plinth does not combine AltGr with another key. Ctrl + Alt + E types “€” too.", { exact: true });
       await expect(note).toBeVisible(TAKEN);
       await expect(key(settings), "the key there was").toHaveText("<");
       await shot(settings, "editor-altgr");
@@ -505,6 +508,43 @@ test("the_keys_of_a_spanish_keyboard_are_captured", async ({ editor }) => {
     await spanish.takeAway();
   }
 });
+
+for (const { name, keys, sign, use } of [
+  { name: "a letter", keys: [ALTGR, N], sign: "ñ", use: "Ctrl + Alt + N" },
+  { name: "its capital", keys: [ALTGR, SHIFT, N], sign: "Ñ", use: "Ctrl + Shift + Alt + N" },
+]) {
+  test(`what_altgr_types_is_typed_with_ctrl_and_alt: ${name}`, async ({ editor }) => {
+    const international = await internationalKeyboard();
+    try {
+      const plinth = await editor();
+      const { child, page, settingsPage: settings } = plinth;
+      const hwnd = await settingsWindow(child.pid);
+      await international.on(hwnd);
+      await change(settings, "Key", ...keys);
+      await expect(
+        settings.getByText(`Plinth does not combine AltGr with another key. ${use} types “${sign}” too.`, { exact: true }),
+      ).toBeVisible(TAKEN);
+      await shot(settings, `editor-altgr-${sign === "ñ" ? "letter" : "capital"}`);
+      await settings.getByRole("button", { name: `Use ${use}`, exact: true }).click();
+      await save(settings).click();
+      await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+
+      // The settings go over the panel: it could not be pressed.
+      await closeWindow(hwnd);
+      const notepad = await openNotepad();
+      try {
+        await international.on(notepad.hwnd);
+        const { x, y } = await centerOf(page, "Key");
+        await click(x, y);
+        await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe(sign);
+      } finally {
+        await kill(notepad.pid);
+      }
+    } finally {
+      await international.takeAway();
+    }
+  });
+}
 
 test("what_windows_keeps_does_not_break_the_field", async ({ editor }) => {
   const { child, settingsPage: settings } = await editor();

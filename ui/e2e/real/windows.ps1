@@ -533,11 +533,13 @@ switch ($What) {
   'close-start' { [Desk]::CloseStart() }
   'alt-tab' { [Desk]::AltTab($A) }
   'layout' { [Desk]::Layout($A, $Text) }
-  # Adds the language $Text, with its keyboard, to those of the user. Says the ones there were, for `languages-back`.
+  # Adds the language $Text, with its keyboard, to those of the user; or one more keyboard to one they have, as
+  # `en-US/0409:00020409`. Says the ones there were, for `languages-back`.
   'language-add' {
     $all = Get-WinUserLanguageList
     @($all | ForEach-Object { $_.LanguageTag }) -join ','
-    $all.Add($Text)
+    $tag, $keyboard = $Text.Split('/')
+    if ($keyboard) { ($all | Where-Object LanguageTag -eq $tag).InputMethodTips.Add($keyboard) } else { $all.Add($tag) }
     Set-WinUserLanguageList $all -Force -WarningAction SilentlyContinue
   }
   'languages-back' {
@@ -562,7 +564,11 @@ switch ($What) {
   'is-above' { "$([Desk]::Above($A, $B))" }
   'watch-front' { [Desk]::WatchFront($A) }
   'foreground' { "$([Desk]::Foreground())" }
-  'text' { [Desk]::Text($A) }
+  # In UTF-8: the console of Windows has an ñ of its own.
+  'text' {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    [Desk]::Text($A)
+  }
   'cursor' { [Desk]::Cursor() }
   'click' { [Desk]::Click($A, $B) }
   'finger' { [Desk]::Finger($A, $B, $C, $D) }
