@@ -111,6 +111,10 @@ never over a folder that exists, and when you change a template in
 [Plinth settings](using-plinth.md#buttons-1) and save it: it then writes only what you changed, and
 your comments and the rest of the file stay as they are.
 
+**Updating Plinth keeps them, and so does uninstalling it,** unless you tick **Delete the application data**
+in the uninstaller: that deletes them with your preferences, and of a link only the link. An installer that
+uninstalls Plinth keeps them even so, and a message says where they are.
+
 **If it reads `(invalid)`,** pick it: the panel shows why, and keeps the template it had. Picking a
 template reads its file again. Once it is fixed, **Reload templates** checks it again in the menu. What
 each message means is in [When a template is refused](templates.md#when-a-template-is-refused).

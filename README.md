@@ -51,7 +51,7 @@ comes next, and then Linux.
    Microsoft Edge WebView2 if Windows 10 or 11 does not have it already.
 
 To remove it, uninstall **Plinth** in *Settings → Apps*. Your templates and preferences stay in
-`%APPDATA%\plinth`: delete that folder too if you want them gone.
+`%APPDATA%\plinth`, unless you tick **Delete the application data**. Installing never deletes them.
 
 ## First steps
 

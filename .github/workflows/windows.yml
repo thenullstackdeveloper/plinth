@@ -154,7 +154,8 @@ jobs:
 
   installer:
     # Builds the installer and runs it over a folder with the templates an earlier Plinth left,
-    # which it has to take away: Windows is the only place it runs.
+    # which it has to take away, and then updates and uninstalls it in each way there is, to see
+    # when the user's data is deleted: Windows is the only place it runs.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     runs-on: windows-latest
     timeout-minutes: 10
@@ -195,5 +196,5 @@ jobs:
       - name: Build the installer
         run: pnpm --dir ui release --debug
 
-      - name: Install, look at the templates and uninstall
+      - name: Install, update and uninstall, and look at the templates and the user's data
         run: ./scripts/windows/check-installer.ps1 -Folder target/debug/bundle/nsis

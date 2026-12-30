@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{LanguageTag, PanelSize, Template};
+use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -277,10 +278,72 @@ fn the_installer_removes_the_templates_it_no_longer_brings() {
         ],
         "NSIS_HOOK_PREINSTALL deletes those two files and no other"
     );
-    assert!(
-        !script.to_ascii_lowercase().contains("rmdir"),
-        "no folder is deleted: {script}"
+    // The installer deletes no folder. The uninstaller does, when it is asked to.
+    for name in ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_POSTINSTALL"] {
+        for line in hook(&script, name) {
+            let line = line.to_ascii_lowercase();
+            assert!(
+                !line.starts_with("rmdir") && !line.starts_with("call "),
+                "{name}: {line}"
+            );
+        }
+    }
+}
+
+/// Tauri deletes the folders with the identifier of the app when its box is
+/// ticked, and Plinth keeps the user's things in another one.
+#[test]
+fn the_uninstaller_deletes_the_user_s_data_only_when_its_box_is_ticked() {
+    let data = DataDir::user().expect("the user has a folder");
+    let folder = data.path().file_name().and_then(|name| name.to_str());
+    let folder = folder.expect("the folder has a name");
+
+    assert_eq!(
+        hook(&installer_hooks(), "NSIS_HOOK_POSTUNINSTALL"),
+        [
+            "${If} $AskedToDelete = 1",
+            "SetShellVarContext current",
+            r#"${If} $APPDATA != """#,
+            "${If} $DeleteAppDataCheckboxState = 1",
+            "${AndIf} $UpdateMode <> 1",
+            &format!(r#"Push "$APPDATA\{folder}""#),
+            "Call un.DeleteTree",
+            "${EndIf}",
+            // Whatever the reason, what is still there is told.
+            &format!(r#"${{If}} ${{FileExists}} "$APPDATA\{folder}""#),
+            &format!(r#"!insertmacro SAY_DATA_IS_KEPT "$APPDATA\{folder}""#),
+            "${EndIf}",
+            "${EndIf}",
+            "${EndIf}",
+        ]
     );
+}
+
+/// A newer installer can run the uninstaller of the version it replaces, with
+/// its windows and without `/UPDATE`. It runs it where it is, and Windows runs
+/// a copy with another name.
+#[test]
+fn an_update_never_deletes_the_user_s_data() {
+    assert_eq!(
+        hook(&installer_hooks(), "NSIS_HOOK_PREUNINSTALL"),
+        [
+            "StrCpy $AskedToDelete $DeleteAppDataCheckboxState",
+            r#"${If} $EXEFILE == "uninstall.exe""#,
+            "StrCpy $DeleteAppDataCheckboxState 0",
+            "${EndIf}",
+        ]
+    );
+}
+
+/// `RMDir /r` goes into a link to a folder and deletes what is there.
+#[test]
+fn the_uninstaller_never_deletes_through_a_link() {
+    let script = installer_hooks().to_ascii_lowercase();
+    let recursive = script
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("rmdir ") && line.contains(" /r "));
+    assert_eq!(recursive, None);
 }
 
 /// What NSIS calls each language of Plinth.
@@ -296,6 +359,32 @@ fn nsis_name(language: UiLanguage) -> &'static str {
         UiLanguage::SimplifiedChinese => "SimpChinese",
         UiLanguage::Japanese => "Japanese",
         UiLanguage::Korean => "Korean",
+    }
+}
+
+/// The user ticked the box and their data is still there: it is told in the
+/// language of the uninstaller, with the letters of each one.
+#[test]
+fn the_data_that_is_kept_is_told_in_every_language() {
+    let script = installer_hooks();
+    assert!(script.starts_with('\u{feff}'), "NSIS reads it as UTF-8");
+    let said = hook(&script, "SAY_DATA_IS_KEPT folder");
+    let texts_after = |line: &str| -> Vec<&str> {
+        let at = said.iter().position(|one| *one == line);
+        let at = at.unwrap_or_else(|| panic!("no `{line}`"));
+        said[at + 1..at + 3].to_vec()
+    };
+    let mut texts = vec![texts_after("Push $1")];
+    for language in UiLanguage::ALL.into_iter().skip(1) {
+        let name = nsis_name(language).to_ascii_uppercase();
+        texts.push(texts_after(&format!(
+            "${{If}} $LANGUAGE = ${{LANG_{name}}}"
+        )));
+    }
+    for (index, text) in texts.iter().enumerate() {
+        assert!(text[0].starts_with("StrCpy $0 \""), "{text:?}");
+        assert!(text[1].starts_with("StrCpy $1 \""), "{text:?}");
+        assert!(!texts[..index].contains(text), "twice: {text:?}");
     }
 }
 

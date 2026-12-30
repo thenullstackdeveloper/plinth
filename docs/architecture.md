@@ -606,7 +606,11 @@ boundary and **only sends intent, never keys**.
   which templates it lists (`menu`), since no test can reach the tray. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
-  `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
+  `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable. Its
+  uninstaller deletes `%APPDATA%\plinth` only with `Delete the application data` ticked, which
+  Tauri offers for its own folders, and never when an installer runs it
+  (`windows/hooks.nsh`): ticked and with the folder still there, it says so. Of a link it deletes only the link, which is why it does not use
+  `RMDir /r`.
 
 ## Languages
 

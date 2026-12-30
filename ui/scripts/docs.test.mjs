@@ -409,13 +409,14 @@ const namesInBold = (markdown, inSentence) => {
     .filter((name) => /^\p{Lu}/u.test(name) && !/[.:,?]$|`/.test(name));
 };
 
-// What the guides have in bold and is no name of Plinth: of Windows, of a game or of the Stream Deck, and
-// what a page only stresses.
+// What the guides have in bold and is no name of Plinth: of Windows, of its uninstaller, of a game or of
+// the Stream Deck, and what a page only stresses.
 const NOT_OF_PLINTH = {
   "README.md": [
     ...["More info", "Run anyway", "World of Warcraft", "PolyForm Noncommercial 1.0.0"],
     ...["Plinth", "Open Plinth", "Pick a template", "Tap a button"],
     ...["No key without a gesture", "Templates carry no commands"],
+    "Delete the application data",
   ],
   "docs/using-plinth.md": [
     ...["Animation effects", "Tablet PC Settings", "Setup… → Touch input"],
@@ -425,6 +426,7 @@ const NOT_OF_PLINTH = {
   ],
   "docs/your-templates.md": [
     ...["Apps and Games open programs", "The media and volume keys", "Websites and programs", "Two pages", "Each button"],
+    "Delete the application data",
   ],
   "docs/templates.md": [
     ...["Hotkey", "Hotkey Switch", "Create Folder", "Parent Folder", "Previous Page", "Go to Page", "Multi Action"],
