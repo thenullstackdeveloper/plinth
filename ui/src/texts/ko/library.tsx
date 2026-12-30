@@ -16,4 +16,13 @@ export const library: Texts["library"] = {
   done: "완료",
   titleTooLong: "제목은 40자까지 쓸 수 있어요.",
   copiedSaved: (name) => `복사본에는 \`${name}\`의 저장된 내용만 있어요. 저장하지 않은 변경은 빠져 있어요.`,
+  newOne: "새 템플릿",
+  startFrom: "시작점",
+  blank: "빈 템플릿",
+  blankHas: "빈 템플릿에는 시간이 있는 페이지와 뒤로, 잠금, 마우스, 종료가 있는 사이드바가 있어요.",
+  create: "만들기",
+  cancel: "취소",
+  madeAs: (asked, title) => `이름이 \`${asked}\`인 템플릿이 이미 있어요. 새 템플릿의 이름: \`${title}\`.`,
+  madeLocked: (title) => `\`${title}\` 템플릿이 내 템플릿에 있어요. 패널에 표시하려면 패널 잠금을 해제하세요.`,
+  madeNotPut: (title) => `\`${title}\` 템플릿이 내 템플릿에 있지만 패널에는 없어요.`,
 };

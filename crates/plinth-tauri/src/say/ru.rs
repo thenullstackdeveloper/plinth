@@ -69,6 +69,10 @@ impl Catalogue for Russian {
             Label::ProgramFiles => "Программа".into(),
             Label::Invalid { name } => format!("{name} (с ошибкой)"),
             Label::Display { number } => format!("Монитор {number}"),
+            Label::BlankHome => "Главная".into(),
+            Label::BlankBack => "Назад".into(),
+            Label::BlankLock => "Блокировка".into(),
+            Label::BlankMouse => "Мышь".into(),
         }
     }
 

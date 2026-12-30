@@ -44,6 +44,10 @@ impl Catalogue for French {
             Label::ProgramFiles => "Programme".into(),
             Label::Invalid { name } => format!("{name} (non valide)"),
             Label::Display { number } => format!("Écran {number}"),
+            Label::BlankHome => "Accueil".into(),
+            Label::BlankBack => "Retour".into(),
+            Label::BlankLock => "Verrou".into(),
+            Label::BlankMouse => "Souris".into(),
         }
     }
 

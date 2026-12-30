@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
+  type Created,
+  createTemplate,
   duplicateTemplate,
   importProfile,
   listTemplates,
@@ -20,6 +22,7 @@ import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { Sign } from "../editor/Signs";
 import { WithNames } from "../WithNames";
+import { NewTemplateDialog } from "./NewTemplateDialog";
 import { TemplateRow } from "./TemplateRow";
 
 /**
@@ -54,9 +57,15 @@ function useTemplates(onError: (reason: Reason) => void) {
 /**
  * The section of the settings window with every template, the user's and Plinth's. What is done here is
  * done to whole templates and at once; one Rust refuses goes to `onError`, and all stays as it was. The one
- * on the panel is edited in the buttons, where `onEdit` goes.
+ * on the panel is edited in the buttons, where `onEdit` goes. One that was made, `asked` for with a title it
+ * may not have, goes to `onCreated`, which may take this view away.
  */
-export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | null) => void; onEdit: () => void }) {
+export function LibraryView(props: {
+  onError: (reason: Reason | null) => void;
+  onEdit: () => void;
+  onCreated: (created: Created, asked: string) => void;
+}) {
+  const { onError, onEdit, onCreated } = props;
   const { common, library: texts, settings } = useTexts();
   const { list, read } = useTemplates(onError);
   const title = useId();
@@ -77,6 +86,8 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
 
   /** The copy that has just been made: its row opens to be given a title. */
   const [copied, setCopied] = useState<string | null>(null);
+  /** Whether a new one is being asked for. */
+  const [isAsking, setIsAsking] = useState(false);
 
   /** Whether `request` was done. */
   const ask = async (request: () => Promise<unknown>) => {
@@ -103,6 +114,22 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
     const hasChanges = dirty && editor?.key === key;
     const isDone = await ask(async () => setCopied(await duplicateTemplate(key)));
     if (isDone && hasChanges) setCopiedSaved(label);
+  };
+  const create = async (newTitle: string, game: string, from: string | null) => {
+    let created = null as Created | null;
+    await ask(async () => {
+      created = await createTemplate(newTitle, game, from);
+    });
+    if (created !== null) onCreated(created, newTitle);
+  };
+  /** The new one goes on the panel, where the changes of the buttons would be lost; unless it does not go there now. */
+  const askToCreate = (...asked: Parameters<typeof create>) => {
+    const make = () => {
+      setIsAsking(false);
+      void create(...asked);
+    };
+    if (list?.locked === false && list.app === null) useEditorStore.getState().leave(make);
+    else make();
   };
   const rename = async (key: string, newTitle: string | null, game: string | null) => {
     // What is being changed in the buttons has its name in several places.
@@ -145,6 +172,15 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
         <p className="library__said" role="status">
           {copiedSaved !== null && <WithNames text={texts.copiedSaved(copiedSaved)} />}
         </p>
+        <button
+          type="button"
+          className="settings-window__button editor__save library__new"
+          disabled={list === null}
+          onClick={() => setIsAsking(true)}
+        >
+          <Sign name="plus" />
+          {texts.newOne}
+        </button>
       </div>
       <div className="library__groups">
         {list !== null && (
@@ -168,6 +204,9 @@ export function LibraryView({ onError, onEdit }: { onError: (reason: Reason | nu
           {common.openTemplatesFolder}
         </button>
       </div>
+      {isAsking && list !== null && (
+        <NewTemplateDialog templates={list} onCreate={askToCreate} onClose={() => setIsAsking(false)} />
+      )}
     </section>
   );
 }

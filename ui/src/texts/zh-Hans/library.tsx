@@ -16,4 +16,13 @@ export const library: Texts["library"] = {
   done: "完成",
   titleTooLong: "标题最多 40 个字符。",
   copiedSaved: (name) => `副本包含 \`${name}\` 已保存的内容，不含你的更改。`,
+  newOne: "新建模板",
+  startFrom: "起点",
+  blank: "空白",
+  blankHas: "空白模板有一个显示时间的页面，侧边栏有“返回”“锁定”“鼠标”和“退出”。",
+  create: "创建",
+  cancel: "取消",
+  madeAs: (asked, title) => `已有名为 \`${asked}\` 的模板：新模板叫 \`${title}\`。`,
+  madeLocked: (title) => `\`${title}\` 已在你的模板中。解锁面板后即可放上去。`,
+  madeNotPut: (title) => `\`${title}\` 已在你的模板中，但不在面板上。`,
 };

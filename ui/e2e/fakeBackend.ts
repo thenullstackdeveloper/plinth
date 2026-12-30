@@ -342,6 +342,12 @@ export type FakeTemplates = {
   embedded: string;
 };
 
+/**
+ * What `create_template` answers, as Rust's `CreatedDto`: the key and the title of the new one, whether it is on
+ * the panel and, `refused`, why it cannot be.
+ */
+export type FakeCreated = { key: string; title: string; put: "put" | "asked" | "locked" | "refused"; why: Reason | null };
+
 /** An application of the list as it is saved: its template by its key alone. */
 export type FakeApplication = Pick<Application, "program" | "name"> & { template: string };
 
@@ -660,6 +666,28 @@ export type FakeEditor = {
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
 
+/** A button of `BLANK_EDITOR`, the one of the lock with what is its own. */
+const blankButton = (own: Partial<EditTemplate["buttons"][number]>): EditTemplate["buttons"][number] => {
+  const lock = DEFAULT_EDITOR.template.buttons.find(({ id }) => id === "lock");
+  if (lock === undefined) throw new Error("the editor has no lock");
+  return { ...lock, ...own };
+};
+const BLANK_PAGE = { kind: "page", folder: null, page: "page_1" } as const;
+
+/** What the section of the buttons opens for a blank template, as `blank_template.rs` writes it, in English. */
+export const BLANK_EDITOR: EditTemplate = {
+  ...DEFAULT_EDITOR.template,
+  pages: [{ place: BLANK_PAGE, name: "Home", rows: 2, cols: 5, minRows: 2, minCols: 5 }],
+  folders: [],
+  buttons: [
+    blankButton({ id: "clock", place: BLANK_PAGE, label: "{value}", tap: null, shows: true, hasLook: false, icon: null }),
+    blankButton({ id: "back", label: "Back", tap: { kind: "app", action: "app.back" }, row: 0 }),
+    blankButton({ id: "lock", row: 1 }),
+    blankButton({ id: "mouse", label: "Mouse", tap: { kind: "app", action: "app.toggle_mouse_guard" }, row: 2 }),
+    blankButton({ id: "quit", label: "Quit", tap: { kind: "app", action: "app.quit" }, row: 3, hasLook: false, icon: null }),
+  ],
+};
+
 /** Why a template with anchors or aliases is only to be looked at, as Rust says it. */
 const SHORTCUTS: Reason = {
   message: "`editor` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file.",
@@ -750,6 +778,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * until the lock goes off; the lock fires `settings-changed`. `emitTemplatePicked` picks one as the tray does, `changeTemplates` changes what is in
  * the folders and says nothing, and `holdAnswers` keeps the answers of a command until
  * `letAnswerGo`.
+ * `create_template` adds one to the user's, blank or from another, with the first title that is free, and picks it as
+ * `set_template` does: with the lock on, or an application in use, it is made all the same, and the answer says so.
  * `list_applications` answers with `options.applications`, each with why its template does not
  * reach the panel, and `open_applications` with the programs that are open and not in that list.
  * `set_application` and `remove_application` change the list, put on the panel the template that
@@ -785,6 +815,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
+  /** What the section of the buttons opens for a blank template. */
+  blank: EditTemplate;
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
   editorChangedSays: NotSaved;
   /** What is said of a draft made of a text that is not there. */
@@ -826,6 +858,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
+    blank: BLANK_EDITOR,
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -1641,6 +1674,38 @@ export function fakeWindow(
           emit("settings-changed", null);
           return copy.key;
         }
+        case "create_template": {
+          const { title: asked, game, from } = args as { title: string; game: string; from: string | null };
+          const base = asked.trim();
+          if (base === "") throw reason("The title is empty.");
+          if ([...base].length > 40) throw reason("The title is longer than 40 characters.");
+          const original = from === null ? undefined : entryOf(from);
+          if (from !== null && original === undefined) throw reason(`\`${labelOf(from)}\` is no longer in its folder`);
+          // The one on the panel is opened first: what the section opens for it is its own, and not of the new one.
+          editorNow();
+          let title = base;
+          for (let number = 2; isTaken(title, true); number += 1) title = `${base} ${number}`;
+          const key = `${title}/`;
+          const made: TemplateEntry = {
+            ...original,
+            key,
+            label: original?.refuse === undefined ? title : `${title} (invalid)`,
+            // Of another, its own unless one was written.
+            game: game === "" ? original?.game : game,
+            editor: { template: original === undefined ? setup.blank : original.editor?.template },
+          };
+          templates = { ...templates, user: [...templates.user, made] };
+          emit("settings-changed", null);
+          // Then it is picked, as from the list: not being put there undoes nothing.
+          const answer = (put: FakeCreated["put"], why: Reason | null = null): FakeCreated => ({ key, title, put, why });
+          if (state.locked) return answer("locked");
+          try {
+            pickTemplate(key);
+          } catch (why) {
+            return answer("refused", why as Reason);
+          }
+          return answer(templates.active?.key === key ? "put" : "asked");
+        }
         case "rename_template": {
           const { key, title: asked, game } = args as { key: string; title: string | null; game: string | null };
           const label = labelOf(key);
@@ -1724,8 +1789,10 @@ export function fakeWindow(
           return setup.keyLabels;
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
-          const { base, draft } = args as { base: number; draft: EditTemplate };
-          if (!editorNow().bases.includes(base)) return setup.originalGone;
+          const { key, base, draft } = args as { key: string | null; base: number; draft: EditTemplate };
+          // The one that is changed, whatever the panel has now, as Rust does.
+          const opened = editors.get(key);
+          if (opened === undefined || !opened.bases.includes(base)) return setup.originalGone;
           const of = (reason: string, message: string, { id }: { id: string }): EditProblem => ({
             reason,
             message,
@@ -1734,7 +1801,7 @@ export function fakeWindow(
             gesture: null,
             step: null,
           });
-          const isNew = (id: string) => !editorNow().template.buttons.some((button) => button.id === id);
+          const isNew = (id: string) => !opened.template.buttons.some((button) => button.id === id);
           for (const button of draft.buttons) {
             if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
             if (isNew(button.id) && button.tap === null && !button.shows) {

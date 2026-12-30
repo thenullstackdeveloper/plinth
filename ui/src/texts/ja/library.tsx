@@ -16,4 +16,13 @@ export const library: Texts["library"] = {
   done: "完了",
   titleTooLong: "タイトルは 40 文字までです。",
   copiedSaved: (name) => `コピーは \`${name}\` の保存済みの内容です。保存していない変更は含まれません。`,
+  newOne: "新しいテンプレート",
+  startFrom: "元にするもの",
+  blank: "空白",
+  blankHas: "空白のテンプレートには、時刻のページと、「戻る」「ロック」「マウス」「終了」のサイドバーがあります。",
+  create: "作成",
+  cancel: "キャンセル",
+  madeAs: (asked, title) => `\`${asked}\` という名前のテンプレートは既にあるため、新しいものは \`${title}\` になりました。`,
+  madeLocked: (title) => `\`${title}\` をマイテンプレートに作成しました。表示するにはパネルのロックを解除してください。`,
+  madeNotPut: (title) => `\`${title}\` をマイテンプレートに作成しましたが、パネルには表示していません。`,
 };

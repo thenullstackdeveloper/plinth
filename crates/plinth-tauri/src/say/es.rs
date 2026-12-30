@@ -41,6 +41,10 @@ impl Catalogue for Spanish {
             Label::ProgramFiles => "Programa".into(),
             Label::Invalid { name } => format!("{name} (no válida)"),
             Label::Display { number } => format!("Pantalla {number}"),
+            Label::BlankHome => "Inicio".into(),
+            Label::BlankBack => "Atrás".into(),
+            Label::BlankLock => "Bloquear".into(),
+            Label::BlankMouse => "Ratón".into(),
         }
     }
 

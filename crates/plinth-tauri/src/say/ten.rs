@@ -6,7 +6,10 @@ use std::collections::BTreeSet;
 use super::{Catalogue, UiLanguage};
 
 /// The texts a language writes as in English.
-const AS_IN_ENGLISH: &[(UiLanguage, &str)] = &[(UiLanguage::Polish, "Program")];
+const AS_IN_ENGLISH: &[(UiLanguage, &str)] = &[
+    (UiLanguage::Polish, "Program"),
+    (UiLanguage::BrazilianPortuguese, "Mouse"),
+];
 
 /// Words English and Spanish share, and that another language has its own for.
 const SHARED: &[&str] = &[

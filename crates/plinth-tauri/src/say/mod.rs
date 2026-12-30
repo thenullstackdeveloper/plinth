@@ -452,6 +452,10 @@ mod tests {
                 "Guardar el informe de la importación",
             ),
             (Label::Display { number: 3 }, "Display 3", "Pantalla 3"),
+            (Label::BlankHome, "Home", "Inicio"),
+            (Label::BlankBack, "Back", "Atrás"),
+            (Label::BlankLock, "Lock", "Bloquear"),
+            (Label::BlankMouse, "Mouse", "Ratón"),
         ] {
             assert_eq!(UiLanguage::English.say(&label), english, "{label:?}");
             assert_eq!(UiLanguage::Spanish.say(&label), spanish, "{label:?}");

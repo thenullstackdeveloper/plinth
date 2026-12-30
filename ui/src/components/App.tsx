@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   closeSettings,
+  type Created,
   defaultTheme,
   languageSettings,
   listApplications,
@@ -29,6 +30,7 @@ import { UnsavedQuestion } from "./editor/UnsavedDialog";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
 import { LibraryView } from "./library/LibraryView";
+import { CreatedNote } from "./library/NewTemplateDialog";
 import { Panel } from "./Panel";
 import { type SettingsSection, SettingsMenu } from "./SettingsMenu";
 import { SettingsView } from "./SettingsView";
@@ -112,12 +114,18 @@ function useDefaultTheme(): ThemeVars {
  * The settings window, on the default theme: at its head the template, which
  * the panel shows; on the left the menu of its sections, the applications only
  * where the system says which one is in front; the section chosen; and at its foot,
- * always in view, why the last change was refused, until another choice is
- * picked.
+ * always in view, what there is to know of the template just made, whatever the
+ * section, and why the last change was refused, until another choice is picked.
  */
 export function SettingsApp() {
   const theme = useDefaultTheme();
   const [error, setError] = useState<Reason | null>(null);
+  const [made, setMade] = useState<{ created: Created; asked: string } | null>(null);
+  /** Why something was not done, or nothing as another is asked for; what was said of the one before goes. */
+  const tell = useCallback((reason: Reason | null) => {
+    setMade(null);
+    setError(reason);
+  }, []);
   const [section, setSection] = useState<SettingsSection>("panel");
   const [hasApplications, setHasApplications] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -131,28 +139,38 @@ export function SettingsApp() {
     () =>
       subscription(
         onSettingsCloseAsked((then) => {
-          useEditorStore.getState().leave(() => void closeSettings(then).catch((e) => setError(reasonOf(e))));
+          useEditorStore.getState().leave(() => void closeSettings(then).catch((e) => tell(reasonOf(e))));
         }),
       ),
-    [],
+    [tell],
   );
   const pick = (next: SettingsSection) => {
-    setError(null);
+    tell(null);
     setSection(next);
+  };
+  /** The one that is on the panel opens in the buttons. */
+  const goToNew = (created: Created, asked: string) => {
+    if (created.put === "put") pick("buttons");
+    setError(created.why);
+    setMade({ created, asked });
   };
   return (
     <main className="settings-window" ref={main} style={themeStyle(theme)}>
-      <TemplatePicker onError={setError} />
+      <TemplatePicker onError={tell} />
       <div className="settings-window__sections">
         <SettingsMenu section={section} without={hasApplications ? [] : ["applications"]} onPick={pick} />
         <div className="settings-window__section">
-          {section === "panel" && <SettingsView onError={setError} />}
-          {section === "library" && <LibraryView onError={setError} onEdit={() => pick("buttons")} />}
+          {section === "panel" && <SettingsView onError={tell} />}
+          {section === "library" && <LibraryView onError={tell} onEdit={() => pick("buttons")} onCreated={goToNew} />}
           {section === "buttons" && <ButtonsView />}
-          {section === "applications" && <ApplicationsView onError={setError} />}
+          {section === "applications" && <ApplicationsView onError={tell} />}
         </div>
       </div>
       <UnsavedQuestion />
+      {/* Always there: a screen reader says what comes to it, and not one that comes with it. */}
+      <p className="settings-window__made" role="status">
+        {made !== null && <CreatedNote {...made} />}
+      </p>
       {error !== null && (
         <p className="settings-window__foot" role="alert">
           <ReasonText reason={error} />

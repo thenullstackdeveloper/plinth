@@ -244,6 +244,47 @@ test("the_copy_comes_back_with_its_application", async () => {
   }
 });
 
+test("a_blank_one_is_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, dir, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  await expect(page.getByRole("button", { name: "Key", exact: true })).toBeVisible();
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  await library.getByRole("button", { name: "New template", exact: true }).click();
+  const dialog = settings.getByRole("dialog", { name: "New template", exact: true });
+  await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+  await shot(settings, "library-new");
+  // It is the button of the dialog, which goes with it.
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0, TAKEN);
+
+  // The panel has the time and its four buttons, and nothing of the one before.
+  await expect(page.getByRole("button", { name: "Key", exact: true })).toHaveCount(0, TAKEN);
+  await expect(page.locator("[data-readout]")).toHaveText(/^\d{1,2}:\d{2}/, TAKEN);
+  for (const name of ["Back", "Lock", "Mouse", "Quit"]) {
+    await expect(page.getByRole("button", { name, exact: true }), name).toBeVisible();
+  }
+  await shot(page, "blank");
+
+  // It is open in the buttons, and it can be changed.
+  await expect(settings.getByRole("combobox", { name: "Template", exact: true })).toHaveValue("Night Shift/");
+  const small = settings.locator(".editor-panel");
+  await expect(small.getByRole("button", { name: "Mouse", exact: true })).toBeVisible(TAKEN);
+  await expect(small.getByRole("button", { name: "Key", exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+
+  // It is the one Plinth starts with, and the other is as it was.
+  expect(readdirSync(join(dir, "templates")).sort()).toEqual(["Night Shift", "panel"]);
+  expect(readFileSync(join(dir, "templates", "Night Shift", "template.yaml"), "utf8")).toContain('name: "Night Shift"');
+  expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template).toBe("Night Shift/");
+  expect(text(plinth)).toBe(before);
+});
+
 const question = (settings, name = "panel") =>
   settings.getByRole("dialog", { name: new RegExp(`^There are unsaved changes in \`${name}/?\`$`) });
 const answer = (settings, name) => question(settings).getByRole("button", { name, exact: true });

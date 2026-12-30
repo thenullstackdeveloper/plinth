@@ -491,6 +491,25 @@ export function duplicateTemplate(key: string): Promise<string> {
   return invoke<string>("duplicate_template", { key });
 }
 
+/** A template that has just been made; same shape as Rust's `CreatedDto`. */
+export interface Created {
+  key: string;
+  /** The one it got: with a number, if the one asked for was taken. */
+  title: string;
+  /** Whether it is on the panel, the panel asks first, it is locked, or it cannot be there. */
+  put: "put" | "asked" | "locked" | "refused";
+  /** Why it cannot be there, when it is `refused`. */
+  why: Reason | null;
+}
+
+/**
+ * Makes one of the user's with this title, for this game, empty if nobody wrote one, from the template `from`
+ * or blank, and puts it on the panel if it can be; or rejects with why, and there is no new one.
+ */
+export function createTemplate(title: string, game: string, from: string | null): Promise<Created> {
+  return invoke<Created>("create_template", { title, game, from });
+}
+
 /**
  * Gives the user's template `key` this title and this game, at once; or rejects with why, and nothing
  * changes. One that is null was not touched, and stays as it is in the file.

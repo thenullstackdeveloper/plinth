@@ -41,6 +41,10 @@ impl Catalogue for SimplifiedChinese {
             Label::ProgramFiles => "程序".into(),
             Label::Invalid { name } => format!("{name}（无效）"),
             Label::Display { number } => format!("显示器 {number}"),
+            Label::BlankHome => "主页".into(),
+            Label::BlankBack => "返回".into(),
+            Label::BlankLock => "锁定".into(),
+            Label::BlankMouse => "鼠标".into(),
         }
     }
 

@@ -34,6 +34,10 @@ impl Catalogue for English {
             Label::ProgramFiles => "Program".into(),
             Label::Invalid { name } => format!("{name} (invalid)"),
             Label::Display { number } => format!("Display {number}"),
+            Label::BlankHome => "Home".into(),
+            Label::BlankBack => "Back".into(),
+            Label::BlankLock => "Lock".into(),
+            Label::BlankMouse => "Mouse".into(),
         }
     }
 

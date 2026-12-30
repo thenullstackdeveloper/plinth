@@ -41,6 +41,10 @@ impl Catalogue for Japanese {
             Label::ProgramFiles => "プログラム".into(),
             Label::Invalid { name } => format!("{name} (エラー)"),
             Label::Display { number } => format!("ディスプレイ {number}"),
+            Label::BlankHome => "ホーム".into(),
+            Label::BlankBack => "戻る".into(),
+            Label::BlankLock => "ロック".into(),
+            Label::BlankMouse => "マウス".into(),
         }
     }
 

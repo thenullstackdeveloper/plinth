@@ -2,6 +2,7 @@
 //! defined in `plinth-application`.
 
 pub mod applications_fs;
+pub mod blank_template;
 pub mod clock;
 pub mod config_fs;
 pub mod cursor;

@@ -48,7 +48,7 @@ const meta = {
   title: "Views/LibraryView",
   component: LibraryView,
   parameters: { window: "settings" },
-  args: { onError: fn(), onEdit: fn() },
+  args: { onError: fn(), onEdit: fn(), onCreated: fn() },
   render: (args) => (
     <main className="settings-window">
       <LibraryView {...args} />
@@ -75,7 +75,8 @@ export const MineAndBuiltIn: Story = {
     const builtIn = await rowsOf(canvas, "Built-in");
     await expect(builtIn).toHaveLength(1);
     await expect(builtIn[0]).toHaveTextContent("On the panel");
-    for (const name of ["Import Stream Deck profile…", "Reload templates", "Open templates folder"]) {
+    // One can be made here too now.
+    for (const name of ["New template", "Import Stream Deck profile…", "Reload templates", "Open templates folder"]) {
       await expect(canvas.getByRole("button", { name })).toBeEnabled();
     }
   },

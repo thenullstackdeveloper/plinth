@@ -187,7 +187,7 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   Plinth settings, which saves it in a copy there.
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth writes to it
   only what you ask for: a Stream Deck profile you import and put there (see
-  Importing a Stream Deck profile), the copy of one you duplicate, the
+  Importing a Stream Deck profile), a new one you make, the copy of one you duplicate, the
   [title](#the-title) or the game you change in Plinth settings, and a template
   you change there and save, where only what you changed is another: your
   comments, the order and the rest stay as you wrote them. The tray's

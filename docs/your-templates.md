@@ -101,6 +101,9 @@ Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templat
 [Plinth settings](using-plinth.md#templates), **Open templates folder** opens it, and creates it if it does
 not exist yet.
 
+**New template**, in [Plinth settings](using-plinth.md#templates), makes one without writing any file yourself:
+blank, or from another. To make one by hand:
+
 1. Copy a template into your folder: a file ending in `.yaml`, or a whole folder with its
    `template.yaml`. Give it a new name, and a [title](templates.md#the-title) of its own inside.
 2. Change it with any text editor.
@@ -108,7 +111,7 @@ not exist yet.
 4. Pick it.
 
 **Your edits are safe.** Plinth writes to that folder only when you import a Stream Deck profile there,
-never over a folder that exists, when you duplicate a template in
+never over a folder that exists, when you make a new template or duplicate one in
 [Plinth settings](using-plinth.md#templates), which makes a new folder and leaves the original as it is,
 when you change its title or its game there, and when you change one [there](using-plinth.md#buttons-1)
 and save it: it then writes only what you changed, and your comments and the rest of the file stay as

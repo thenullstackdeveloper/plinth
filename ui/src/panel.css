@@ -1170,6 +1170,11 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+.library__new {
+  flex: none;
+  align-self: center;
+}
+
 .library__groups {
   flex: 1;
   min-height: 120px;
@@ -1191,7 +1196,8 @@ main:has(> .panel) {
   flex: none;
 }
 
-.library > .settings-window__buttons > .settings-window__button {
+.library > .settings-window__buttons > .settings-window__button,
+.library__new {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1628,6 +1634,20 @@ main:has(> .panel) {
   background-color: var(--plinth-color-surface-raised);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* What there is to know of the template just made, in the same place. */
+.settings-window__made {
+  flex: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-window__made:not(:empty) {
+  padding: 10px var(--settings-side);
+  border-top: 1px solid var(--settings-line);
+  background-color: var(--plinth-color-surface-raised);
+  color: var(--plinth-color-surface-accent);
 }
 
 /* The buttons: the page in small and its list at one side, the button chosen
@@ -2535,6 +2555,41 @@ main:has(> .panel) {
   font-size: var(--settings-title);
   line-height: 20px;
   overflow-wrap: anywhere;
+}
+
+/* What a new template is asked for with: as wide as the longest title needs, of forty Chinese letters. */
+.new-template {
+  box-sizing: border-box;
+  width: 640px;
+  max-width: calc(100% - 48px);
+}
+
+.new-template__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.new-template__fields > .unsaved-dialog__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.new-template__fields > .settings-window__buttons {
+  justify-content: flex-end;
+}
+
+/* One under another: what they are in a row does not count here. */
+.new-template__fields > .template-row__field {
+  flex: none;
+}
+
+.new-template__fields .settings-window__select {
+  width: 100%;
+}
+
+.new-template__fields .settings-window__hints {
+  margin: 0;
 }
 
 .editor__status {

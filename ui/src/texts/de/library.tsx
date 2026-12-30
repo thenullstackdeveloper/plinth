@@ -16,4 +16,13 @@ export const library: Texts["library"] = {
   done: "Fertig",
   titleTooLong: "Ein Titel hat höchstens 40 Zeichen.",
   copiedSaved: (name) => `Die Kopie enthält den gespeicherten Stand von \`${name}\`, ohne deine Änderungen.`,
+  newOne: "Neue Vorlage",
+  startFrom: "Ausgangspunkt",
+  blank: "Leer",
+  blankHas: "Eine leere Vorlage hat eine Seite mit der Uhrzeit und eine Seitenleiste mit Zurück, Sperren, Maus und Beenden.",
+  create: "Erstellen",
+  cancel: "Abbrechen",
+  madeAs: (asked, title) => `Es gab schon eine Vorlage namens \`${asked}\`: Die neue heißt \`${title}\`.`,
+  madeLocked: (title) => `\`${title}\` ist in deinen Vorlagen. Entsperre das Panel, um sie darauf zu legen.`,
+  madeNotPut: (title) => `\`${title}\` ist in deinen Vorlagen, aber nicht auf dem Panel.`,
 };

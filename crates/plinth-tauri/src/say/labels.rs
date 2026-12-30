@@ -43,4 +43,13 @@ pub enum Label<'a> {
     ProgramFiles,
     /// A display with no name, by its place in the list, from 1.
     Display { number: usize },
+    /// The name of the page of a blank template.
+    BlankHome,
+    /// The button of its sidebar that leaves a folder. The one that closes
+    /// Plinth is called as [`Label::Quit`].
+    BlankBack,
+    /// The one that locks the panel.
+    BlankLock,
+    /// The one that lets the mouse in.
+    BlankMouse,
 }

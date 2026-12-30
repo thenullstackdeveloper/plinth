@@ -511,6 +511,251 @@ test("one that is gone when it is copied says so, and leaves the list", async ({
   await expect(rows(page, "My templates")).toHaveCount(1);
 });
 
+/** The dialog a new template is asked for in, and what it is asked with. */
+const newDialog = (page: Page): Locator => page.getByRole("dialog", { name: "New template", exact: true });
+const newButton = (page: Page): Locator => library(page).getByRole("button", { name: "New template", exact: true });
+
+/** Asks for a new template called `title`, as it is typed, for `game` if it is given, from the one called `from` or blank. */
+async function createOne(page: Page, title: string, { game: newGame, from }: { game?: string; from?: string } = {}): Promise<void> {
+  await newButton(page).click();
+  await titleIn(newDialog(page)).fill(title);
+  if (newGame !== undefined) await gameIn(newDialog(page)).fill(newGame);
+  if (from !== undefined) await newDialog(page).getByRole("combobox", { name: "Start from", exact: true }).selectOption({ label: from });
+  await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
+}
+
+/** What is said of what was just done, wherever the window is then. */
+const said = (page: Page, text: string | RegExp): Locator => page.getByRole("status").filter({ hasText: text });
+
+/**
+ * What the title and the game are sent as is what `library.rs` is given in its tests: without the spaces around them,
+ * and with an empty game when nobody writes one.
+ */
+test("a_new_one_opens_in_the_buttons", async ({ page }) => {
+  await openLibrary(page);
+  await createOne(page, "  Night Shift  ");
+  await expect(newDialog(page)).toHaveCount(0);
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  await expect(picker(page)).toHaveValue("Night Shift/");
+  await expect(picker(page).locator("option:checked")).toHaveText("Night Shift");
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  // What opens is the new one, and not what the panel had.
+  for (const name of ["Back", "Lock", "Mouse", "Quit"]) await expect(onPanel(page, name)).toBeVisible();
+  await expect(onPanel(page, "Map")).toHaveCount(0);
+  // Rust puts it on the panel: the window does not ask for it again.
+  expect(await argsOf(page, "set_template")).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await section(page, "Templates").click();
+  await expect(row(page, "My templates", "Night Shift")).toContainText(MARK);
+});
+
+test("a_new_one_from_another_says_the_title_it_got", async ({ page }) => {
+  await openLibrary(page);
+  // One of Plinth, with its game as it is: nothing is sent of it.
+  await createOne(page, "Night Shift", { from: "Desktop" });
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  await expect(said(page, "Night Shift"), "it has the title that was asked for").toHaveCount(0);
+  await section(page, "Templates").click();
+  await expect(row(page, "My templates", "Night Shift")).toContainText("Windows");
+
+  // The title is taken now.
+  await createOne(page, "Night Shift", { from: "other/", game: " Palworld " });
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  await expect(picker(page)).toHaveValue("Night Shift 2/");
+  await expect(said(page, "Night Shift 2")).toBeInViewport({ ratio: 1 });
+  await expect(onPanel(page, "Chart"), "the buttons of the other one").toBeVisible();
+  await section(page, "Templates").click();
+  await expect(row(page, "My templates", "Night Shift 2")).toContainText("Palworld");
+  await expect(row(page, "My templates", "other/")).toContainText("V Rising");
+  expect(await argsOf(page, "create_template")).toEqual([
+    { title: "Night Shift", game: "", from: "builtin:desktop/" },
+    { title: "Night Shift", game: "Palworld", from: "other/" },
+  ]);
+});
+
+test("with_changes_it_asks_before_creating", async ({ page }) => {
+  await openWithChanges(page);
+  await createOne(page, "Night Shift");
+  await expect(question(page)).toBeVisible();
+  expect(await argsOf(page, "create_template"), "it asks first").toEqual([]);
+  await question(page).getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  await expect(picker(page)).toHaveValue("Night Shift/");
+  await expect(onPanel(page, "Back")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  expect(await argsOf(page, "save_edit")).toEqual([]);
+});
+
+test("with_changes_that_are_saved_it_is_created_after", async ({ page }) => {
+  await openWithChanges(page);
+  await createOne(page, "Night Shift");
+  await question(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(picker(page)).toHaveValue("Night Shift/");
+  const sent = (await calls(page)).map(({ cmd }) => cmd).filter((cmd) => cmd === "save_edit" || cmd === "create_template");
+  expect(sent).toEqual(["save_edit", "create_template"]);
+});
+
+test("staying_creates_nothing", async ({ page }) => {
+  await openWithChanges(page);
+  await createOne(page, "Night Shift");
+  await question(page).getByRole("button", { name: "Stay here", exact: true }).click();
+  await expect(question(page)).toHaveCount(0);
+  // The dialog of the new one may still be there, to go on with it or not.
+  if ((await newDialog(page).count()) > 0) await newDialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(newDialog(page)).toHaveCount(0);
+  await expect(rows(page, "My templates")).toHaveCount(2);
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expectTheDraft(page);
+  expect(await argsOf(page, "create_template")).toEqual([]);
+});
+
+test("the dialog of a new one is left with Escape, and creates nothing", async ({ page }) => {
+  await openLibrary(page);
+  await newButton(page).click();
+  await expect(titleIn(newDialog(page))).toBeFocused();
+  await page.keyboard.type("Night Shift");
+  await page.keyboard.press("Escape");
+  await expect(newDialog(page)).toHaveCount(0);
+  await expect(newButton(page)).toBeFocused();
+  await expect(rows(page, "My templates")).toHaveCount(2);
+  expect(await argsOf(page, "create_template")).toEqual([]);
+});
+
+test("a_locked_panel_asks_nothing_of_the_changes", async ({ page }) => {
+  await openWithChanges(page);
+  await emitLocked(page, true);
+  await expect(put(row(page, "My templates", "other/"))).toBeDisabled();
+  await createOne(page, "Night Shift");
+  await expect(row(page, "My templates", "Night Shift")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  // The panel has the one it had, and what to do to see the new one is said.
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expect(row(page, "My templates", "Night Shift")).not.toContainText(MARK);
+  await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
+  await expect(said(page, /\bunlock\b/i)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expectTheDraft(page);
+});
+
+test("with_an_application_the_draft_stays", async ({ page }) => {
+  await openWithChanges(page, {
+    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Desktop" } },
+    applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }], inUse: "enshrouded.exe" },
+  });
+  await createOne(page, "Night Shift");
+  await expect(line(page)).toHaveText("Answer on the panel: change to Night Shift?");
+  await expect(row(page, "My templates", "Night Shift")).not.toContainText(MARK);
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+
+  // Neither the question nor its answer takes the changes away.
+  await emitAnswered(page, true);
+  await expect(row(page, "My templates", "Night Shift")).toContainText(MARK);
+  // Not `expectTheDraft`: once undone with another one on the panel, the buttons open that one.
+  await section(page, "Buttons").click();
+  await expect(keyOfMap(page)).toHaveText("H");
+  await expect(page.locator(".editor__status")).toHaveText("There are unsaved changes.");
+  await expect(page.locator(".editor__other")).toHaveText("You are changing editor. The panel shows Night Shift.");
+  expect(await argsOf(page, "save_edit")).toEqual([]);
+  // And they are saved in the one they were made in.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await argsOf(page, "save_edit")).length).toBe(1);
+  expect((await argsOf(page, "save_edit"))[0]).toMatchObject({ key: "editor.yaml", asCopy: false });
+});
+
+test("a_new_one_that_cannot_be_on_the_panel_says_why", async ({ page }) => {
+  await openLibrary(page);
+  await newButton(page).click();
+  await titleIn(newDialog(page)).fill("Night Shift");
+  await newDialog(page).getByRole("combobox", { name: "Start from", exact: true }).selectOption({ label: "other/" });
+  // Its file was changed meanwhile, which tells nobody.
+  const refuse = "components `a` and `b` share a cell on page main";
+  await changeTemplates(page, { user: [EDITOR, { ...OTHER, refuse }] });
+  await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
+  // It is made, and it is not on the panel nor in the buttons.
+  await expect(row(page, "My templates", "Night Shift (invalid)")).toBeVisible();
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("alert").or(page.getByRole("status")).filter({ hasText: asRead(refuse) })).toBeInViewport({ ratio: 1 });
+});
+
+test("a new one starts from any that loads and fits, and from no other", async ({ page }) => {
+  await openLibrary(page, { templates: { ...TWO.templates, user: [BROKEN, EDITOR, OTHER] } });
+  await newButton(page).click();
+  const from = newDialog(page).getByRole("combobox", { name: "Start from", exact: true });
+  await expect(from.locator("option")).toHaveText(["Blank", "Desktop", "editor", "other/"]);
+  // One that stops loading while it is chosen is not chosen any more.
+  await from.selectOption({ label: "other/" });
+  await changeTemplates(page, { user: [EDITOR, { ...OTHER, refuse: "its file is empty" }] });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(from.locator("option")).toHaveText(["Blank", "Desktop", "editor"]);
+  await expect(from.locator("option:checked")).toHaveText("Blank");
+  // And what is asked for is what is seen.
+  await titleIn(newDialog(page)).fill("Night Shift");
+  await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+});
+
+test("the focus does not leave the dialog of a new one", async ({ page }) => {
+  await openLibrary(page);
+  await newButton(page).click();
+  const cancel = newDialog(page).getByRole("button", { name: "Cancel", exact: true });
+  await expect(titleIn(newDialog(page))).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(titleIn(newDialog(page))).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(gameIn(newDialog(page))).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(cancel, "there is nothing to create yet").toBeFocused();
+});
+
+test("staying goes back to what was written of the new one", async ({ page }) => {
+  await openWithChanges(page);
+  await createOne(page, "Night Shift", { game: "Palworld", from: "other/" });
+  await question(page).getByRole("button", { name: "Stay here", exact: true }).click();
+  await expect(titleIn(newDialog(page))).toHaveValue("Night Shift");
+  await expect(gameIn(newDialog(page))).toHaveValue("Palworld");
+  await expect(newDialog(page).locator("option:checked")).toHaveText("other/");
+});
+
+test("one that could not be made says why, and leaves all as it was", async ({ page }) => {
+  await openLibrary(page);
+  await newButton(page).click();
+  await titleIn(newDialog(page)).fill("Night Shift");
+  await newDialog(page).getByRole("combobox", { name: "Start from", exact: true }).selectOption({ label: "other/" });
+  await changeTemplates(page, { user: [EDITOR] });
+  await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("is no longer in its folder");
+  await expect(newDialog(page)).toHaveCount(0);
+  await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
+  await expect(rows(page, "My templates")).toHaveCount(1);
+});
+
+test("what is said of a new one goes with the next thing that is done", async ({ page }) => {
+  await openLibrary(page);
+  await createOne(page, "Desktop");
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  await expect(said(page, "There was already a template called Desktop: the new one is Desktop 2.")).toBeInViewport({ ratio: 1 });
+  await section(page, "Templates").click();
+  await expect(said(page, "Desktop 2")).toHaveCount(0);
+
+  await emitLocked(page, true);
+  await createOne(page, "Desktop");
+  await expect(said(page, "the new one is Desktop 3. Desktop 3 is in your templates. Unlock the panel")).toBeVisible();
+  await duplicate(row(page, "My templates", "editor")).click();
+  await expect(said(page, "Desktop 3")).toHaveCount(0);
+});
+
 /** Six templates: one on the panel, one that does not load, and some with applications. */
 const SIX: FakeOptions = {
   templates: {
@@ -548,5 +793,53 @@ for (const { tag } of LANGUAGES) {
     await expect(page.locator(".template-row")).toHaveCount(7);
     await expect(page.locator(".template-row").getByRole("textbox").first()).toHaveValue("V Rising 2");
     expect(await page.evaluate(drawnWrong)).toEqual([]);
+  });
+}
+
+/** The letters of Windows are somewhat wider than these: what is drawn has to have room for them. */
+const widenLetters = (page: Page) => page.addStyleTag({ content: "* { letter-spacing: 0.04em !important; }" });
+
+for (const { tag } of LANGUAGES) {
+  test(`a new template is asked for and told of whole in ${tag}`, async ({ page }) => {
+    const { library: texts } = CATALOGUES[tag];
+    /** As long as a title can be, in the letters of the language. */
+    const longest = [...`${texts.newOne}${/\p{Script=Han}|\p{Script=Katakana}/u.test(texts.newOne) ? "" : " "}`.repeat(40)].slice(0, 40).join("").replace(/ $/, "n");
+    await installFakeBackend(page, {
+      language: { system: tag, offered: LANGUAGES },
+      ...SIX,
+      templates: { ...SIX.templates, user: [...(SIX.templates?.user ?? []), { key: "long/", label: longest, game: longest }] },
+    });
+    await page.goto(`/?lang=${tag}#settings`);
+    await page.locator(".settings-window__menu button").nth(1).click();
+    await page.getByRole("button", { name: texts.newOne, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: texts.newOne, exact: true });
+    const [title, newGame] = [dialog.getByRole("textbox").nth(0), dialog.getByRole("textbox").nth(1)];
+    const from = dialog.getByRole("combobox");
+    await widenLetters(page);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+
+    // With all it can say: a title that is too long, by one letter.
+    await title.fill(`${longest}n`);
+    await newGame.fill(longest);
+    await from.selectOption({ label: longest });
+    await expect(dialog.getByRole("status")).toHaveText(texts.titleTooLong);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+    const box = await dialog.boundingBox();
+    expect(box?.height).toBeLessThan(560);
+
+    // With the list open, which goes over it, all is where it was.
+    await from.click();
+    await expect(dialog.locator("select:open")).toHaveCount(1);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+    expect(await dialog.boundingBox()).toEqual(box);
+
+    // The title is taken: what it got is said, in the buttons too.
+    await title.fill(longest);
+    await dialog.getByRole("button", { name: texts.create, exact: true }).click();
+    await expect(page.locator(".editor")).toBeVisible();
+    await expect(page.locator(".settings-window__made")).toContainText(longest);
+    // The template at the head of the window ends in an ellipsis when it is as long as this, wherever it comes from.
+    const wrong = (await page.evaluate(drawnWrong)).filter((one) => !one.startsWith(".settings-window__select"));
+    expect(wrong).toEqual([]);
   });
 }

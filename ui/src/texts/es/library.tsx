@@ -17,4 +17,13 @@ export const library: Texts["library"] = {
   done: "Listo",
   titleTooLong: "Un título tiene como máximo 40 caracteres.",
   copiedSaved: (name) => `La copia tiene lo guardado de \`${name}\`, sin tus cambios.`,
+  newOne: "Nueva plantilla",
+  startFrom: "Empezar desde",
+  blank: "En blanco",
+  blankHas: "En blanco trae una página con la hora y una barra lateral con Atrás, Bloquear, Ratón y Salir.",
+  create: "Crear",
+  cancel: "Cancelar",
+  madeAs: (asked, title) => `Ya había una plantilla llamada \`${asked}\`: la nueva es \`${title}\`.`,
+  madeLocked: (title) => `\`${title}\` está en tus plantillas. Desbloquea el panel para ponerla en él.`,
+  madeNotPut: (title) => `\`${title}\` está en tus plantillas, pero no en el panel.`,
 };

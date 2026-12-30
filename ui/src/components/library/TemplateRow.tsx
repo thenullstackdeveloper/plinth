@@ -24,7 +24,7 @@ interface TemplateRowProps {
 }
 
 /** The longest title, in letters of any alphabet: Rust's `MAX_TITLE_CHARS`. */
-const MAX_TITLE = 40;
+export const MAX_TITLE = 40;
 
 interface TitleFieldsProps {
   title: string;

@@ -15,4 +15,13 @@ export const library = {
   done: "Done",
   titleTooLong: "A title has 40 characters at most.",
   copiedSaved: (name: string): string => `The copy has what was saved of \`${name}\`, without your changes.`,
+  newOne: "New template",
+  startFrom: "Start from",
+  blank: "Blank",
+  blankHas: "A blank one has a page with the time, and a sidebar with Back, Lock, Mouse and Quit.",
+  create: "Create",
+  cancel: "Cancel",
+  madeAs: (asked: string, title: string): string => `There was already a template called \`${asked}\`: the new one is \`${title}\`.`,
+  madeLocked: (title: string): string => `\`${title}\` is in your templates. Unlock the panel to put it there.`,
+  madeNotPut: (title: string): string => `\`${title}\` is in your templates, but not on the panel.`,
 };

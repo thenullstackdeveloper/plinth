@@ -4,8 +4,9 @@
 //!
 //! Plinth writes in it only what the user asks for: a Stream Deck profile they
 //! import and choose to put there, which never goes over a folder that is
-//! there; the copy of a template they duplicate in Plinth settings, in a
-//! folder of its own and with a title of its own; a template whose title or
+//! there; a new template they make in Plinth settings, blank or from another,
+//! and the copy of one they duplicate there, each in a folder of its own and
+//! with a title of its own; a template whose title or
 //! game they change there, where only that is another; and a template they
 //! change there and save, where only what they changed is another. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own

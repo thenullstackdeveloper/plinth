@@ -41,6 +41,10 @@ impl Catalogue for Korean {
             Label::ProgramFiles => "프로그램".into(),
             Label::Invalid { name } => format!("{name} (잘못됨)"),
             Label::Display { number } => format!("모니터 {number}"),
+            Label::BlankHome => "홈".into(),
+            Label::BlankBack => "뒤로".into(),
+            Label::BlankLock => "잠금".into(),
+            Label::BlankMouse => "마우스".into(),
         }
     }
 

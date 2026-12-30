@@ -337,6 +337,10 @@ components/editor/StepList.stories.tsx#WithAProblem
 components/library/LibraryView.stories.tsx#MineAndBuiltIn
 components/library/LibraryView.stories.tsx#WithoutMine
 components/library/LibraryView.stories.tsx#LockedPanel
+components/library/NewTemplateDialog.stories.tsx#Blank
+components/library/NewTemplateDialog.stories.tsx#FromAnother
+components/library/NewTemplateDialog.stories.tsx#TitleTooLong
+components/library/NewTemplateDialog.stories.tsx#Left
 components/library/TemplateRow.stories.tsx#NotOnThePanel
 components/library/TemplateRow.stories.tsx#OnThePanel
 components/library/TemplateRow.stories.tsx#DoesNotLoad

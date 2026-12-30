@@ -16,4 +16,13 @@ export const library: Texts["library"] = {
   done: "Gotowe",
   titleTooLong: "Tytuł może mieć najwyżej 40 znaków.",
   copiedSaved: (name) => `Kopia zawiera to, co było zapisane w \`${name}\`, bez twoich zmian.`,
+  newOne: "Nowy szablon",
+  startFrom: "Zacznij od",
+  blank: "Pusty",
+  blankHas: "Pusty szablon ma stronę z godziną i pasek boczny z przyciskami Wstecz, Blokada, Mysz i Wyjdź.",
+  create: "Utwórz",
+  cancel: "Anuluj",
+  madeAs: (asked, title) => `Szablon o nazwie \`${asked}\` już był: nowy to \`${title}\`.`,
+  madeLocked: (title) => `\`${title}\` jest w twoich szablonach. Odblokuj panel, aby go na nim umieścić.`,
+  madeNotPut: (title) => `\`${title}\` jest w twoich szablonach, ale nie na panelu.`,
 };

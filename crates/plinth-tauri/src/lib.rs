@@ -444,6 +444,7 @@ pub fn run() {
             commands::set_template,
             commands::template_checks,
             library::duplicate_template,
+            library::create_template,
             library::rename_template,
             library::import_profile,
             library::reload_library,

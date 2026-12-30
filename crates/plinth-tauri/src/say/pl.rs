@@ -42,6 +42,10 @@ impl Catalogue for Polish {
             Label::ProgramFiles => "Program".into(),
             Label::Invalid { name } => format!("{name} (błędny)"),
             Label::Display { number } => format!("Ekran {number}"),
+            Label::BlankHome => "Start".into(),
+            Label::BlankBack => "Wstecz".into(),
+            Label::BlankLock => "Blokada".into(),
+            Label::BlankMouse => "Mysz".into(),
         }
     }
 

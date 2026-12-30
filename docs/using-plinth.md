@@ -215,6 +215,16 @@ Every template there is, yours under **My templates** and those of Plinth under 
 what game it is for, which applications use it and whether it is on the panel; one that does not load or
 does not fit says why. What is done here is done at once.
 
+- **New template** makes one of yours, puts it on the panel and opens it in [its buttons](#buttons-1). It asks for a
+  title, of up to 40 characters, the game or program if you want, and what to start from. **Blank** has a page
+  with the time and a sidebar with **Back**, **Lock**, **Mouse** and **Quit**, in the language of Plinth. From
+  another, it has everything the other has, with its images, and its game unless you write one. One that does not load or does not
+  fit the panel is not in the list.
+  - If the title is taken, the new one has it with a number, and Plinth says so.
+  - With changes in the buttons that are not saved it asks first, and **Stay here** makes nothing.
+  - While the panel is locked it is made all the same, and Plinth says to unlock the panel to put it there. While
+    an application has its own template on the panel, it is made and the panel asks whether to change. In both
+    your changes stay.
 - **Put on the panel** changes the one on the panel, as choosing it at the top does. With changes in the
   buttons that are not saved it asks first, and while the panel is locked it cannot be pressed.
 - **Edit**, on the one that is on the panel, goes to [its buttons](#buttons-1).

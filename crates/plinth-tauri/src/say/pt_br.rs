@@ -42,6 +42,10 @@ impl Catalogue for BrazilianPortuguese {
             Label::ProgramFiles => "Programa".into(),
             Label::Invalid { name } => format!("{name} (inválido)"),
             Label::Display { number } => format!("Monitor {number}"),
+            Label::BlankHome => "Início".into(),
+            Label::BlankBack => "Voltar".into(),
+            Label::BlankLock => "Bloquear".into(),
+            Label::BlankMouse => "Mouse".into(),
         }
     }
 

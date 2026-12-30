@@ -16,4 +16,13 @@ export const library: Texts["library"] = {
   done: "Pronto",
   titleTooLong: "Um título tem no máximo 40 caracteres.",
   copiedSaved: (name) => `A cópia tem o que estava salvo em \`${name}\`, sem as suas mudanças.`,
+  newOne: "Novo modelo",
+  startFrom: "Começar de",
+  blank: "Em branco",
+  blankHas: "Um modelo em branco tem uma página com a hora e uma barra lateral com Voltar, Bloquear, Mouse e Sair.",
+  create: "Criar",
+  cancel: "Cancelar",
+  madeAs: (asked, title) => `Já havia um modelo chamado \`${asked}\`: o novo é \`${title}\`.`,
+  madeLocked: (title) => `\`${title}\` está nos seus modelos. Desbloqueie o painel para colocá-lo nele.`,
+  madeNotPut: (title) => `\`${title}\` está nos seus modelos, mas não no painel.`,
 };

@@ -42,6 +42,10 @@ impl Catalogue for German {
             Label::ProgramFiles => "Programm".into(),
             Label::Invalid { name } => format!("{name} (ungültig)"),
             Label::Display { number } => format!("Bildschirm {number}"),
+            Label::BlankHome => "Startseite".into(),
+            Label::BlankBack => "Zurück".into(),
+            Label::BlankLock => "Sperren".into(),
+            Label::BlankMouse => "Maus".into(),
         }
     }
 
