@@ -279,13 +279,13 @@ export const ThreeDisplays: Story = {
 /** Plinth on a touch screen under the main monitor, as most use it: the picture of `docs/using-plinth.md`. */
 export const WithATouchScreen: Story = {
   tags: ["!dev", "!autodocs"],
-  beforeEach: () => {
+  beforeEach: async () => {
     const main = { id: DISPLAY1, name: "Main monitor", x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true };
     const second = { ...main, id: "\\\\.\\DISPLAY6", name: "Second monitor", x: 2560, y: 360, width: 1920, height: 1080, primary: false };
     const touch = { ...second, id: DISPLAY2, name: "Touch screen", x: 320, y: 1440, height: 480 };
     // Keys of 64 pixels, 6 rows of 24 on 1920 × 480, as Rust counts them.
     const saved = { monitor: DISPLAY2, fullScreen: true, keySize: "small" as const, fitRows: 6, fitCols: 24 };
-    backend([main, second, touch], saved, undefined, desktopPanel(), true);
+    backend([main, second, touch], saved, undefined, await desktopPanel(), true);
     const answer = mocked(invoke).getMockImplementation()!;
     mocked(invoke).mockImplementation(async (cmd, args) => {
       if (cmd === "language_settings") return { chosen: null, system: "en", offered: LANGUAGES };

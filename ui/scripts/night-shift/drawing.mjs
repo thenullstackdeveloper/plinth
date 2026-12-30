@@ -4,7 +4,7 @@
 // of nobody's alphabet.
 //
 // `render.mjs` draws them as the images of the template. Five of them move, each with a loop of its own
-// in its style (`LOOPS`), and the template shows them still.
+// in its style (`LOOPS`).
 
 /** The stops of a gradient: each its place, its colour and, if it is not opaque, how much. */
 const stops = (all) =>

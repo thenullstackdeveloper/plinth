@@ -15,6 +15,8 @@
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
 
+mod stilled;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -26,12 +28,13 @@ use plinth_application::testing::{
     Entry, InMemoryConfigStore, RecordingBackground, ShowAllLaunchers, Timeline,
 };
 use plinth_application::{Background, KeyValue, Prefs};
-use plinth_domain::{ComponentId, Gesture, LanguageTag, SidebarSide, Source, Template};
+use plinth_domain::{ComponentId, Gesture, ImageKind, LanguageTag, SidebarSide, Source, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, PANEL_SIZE};
 use serde_json::{json, Value};
+use stilled::{stilled, Stilled};
 
 /// The recorded timelines, relative to this crate.
 const FIXTURE: &str = "tests/key-timeline.json";
@@ -203,6 +206,14 @@ fn load(package: &TemplatePackage) -> Template {
     source.load_package(package).unwrap()
 }
 
+/// The template `name` of `folder`, which loads as it is, with its moving pictures stopped.
+fn read(folder: &str, name: &str) -> Stilled {
+    let package = TemplateDir::new(manifest_dir().join(folder))
+        .read(name)
+        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
+    stilled(&package, &load(&package))
+}
+
 /// What a panel speaks: the languages of its texts, the first one preferred, and the one of its
 /// keys.
 type Speaks<'a> = (&'a [LanguageTag], Option<&'a LanguageTag>);
@@ -290,9 +301,8 @@ fn buttons(label: &str, package: &TemplatePackage, (texts, keys): Speaks) -> Vec
 /// have, in order, every gesture of every button that changes in it, on a panel in that language,
 /// with `"language"`.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
-    let package = TemplateDir::new(manifest_dir().join(folder))
-        .read(name)
-        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
+    let opened = read(folder, name);
+    let package = &opened.package;
     let label = format!("{prefix}/{name}");
     let entry = |button: &Button,
                  gesture: Gesture,
@@ -319,7 +329,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let pressed = |button: &Button, gesture: Gesture, speaks: Speaks, presses: usize| {
         press(
             &label,
-            &package,
+            package,
             speaks,
             button.deck.as_deref(),
             button.page,
@@ -330,7 +340,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     };
 
     let mut entries = Vec::new();
-    for button in buttons(&label, &package, AS_WRITTEN) {
+    for button in buttons(&label, package, AS_WRITTEN) {
         for &gesture in &button.gestures {
             entries.push(entry(
                 &button,
@@ -350,7 +360,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
             }
         }
     }
-    let template = load(&package);
+    let template = load(package);
     for language in template.key_languages() {
         let in_language = template.in_language(Some(&language), Some(&language));
         let action = |template: &Template, id: &str, gesture: Gesture| {
@@ -360,7 +370,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         };
         let texts = [language.clone()];
         let speaks = (&texts[..], Some(&language));
-        for button in buttons(&label, &package, speaks) {
+        for button in buttons(&label, package, speaks) {
             for &gesture in &button.gestures {
                 if action(&template, &button.id, gesture)
                     == action(&in_language, &button.id, gesture)
@@ -531,11 +541,10 @@ fn the_language_chosen_does_not_change_what_a_button_sends() {
     let tag = |raw: &str| LanguageTag::parse(raw).unwrap();
     let mut compared = 0;
     for (prefix, folder, name) in TEMPLATES {
-        let package = TemplateDir::new(manifest_dir().join(folder))
-            .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
+        let opened = read(folder, name);
+        let package = &opened.package;
         // Any other sends the same whatever it is told.
-        if load(&package).key_languages().is_empty() {
+        if load(package).key_languages().is_empty() {
             continue;
         }
         let label = format!("{prefix}/{name}");
@@ -543,12 +552,12 @@ fn the_language_chosen_does_not_change_what_a_button_sends() {
             let windows = tag(windows);
             let alone = [windows.clone()];
             let with_chosen = [tag(chosen), windows.clone()];
-            for button in buttons(&label, &package, (&alone, Some(&windows))) {
+            for button in buttons(&label, package, (&alone, Some(&windows))) {
                 for &gesture in &button.gestures {
                     let sent = |texts: &[LanguageTag]| {
                         press(
                             &label,
-                            &package,
+                            package,
                             (texts, Some(&windows)),
                             button.deck.as_deref(),
                             button.page,
@@ -569,6 +578,37 @@ fn the_language_chosen_does_not_change_what_a_button_sends() {
         }
     }
     assert!(compared > 0, "no template has keys by language");
+}
+
+/// No picture of a template opened here moves, and its template is the one of its folder but for
+/// that: the same pictures, of the same size, in the same order.
+#[test]
+fn the_templates_are_opened_with_their_pictures_stopped() {
+    let mut stopped = 0;
+    for (_, folder, name) in TEMPLATES {
+        let dir = TemplateDir::new(manifest_dir().join(folder));
+        let as_it_is = load(&dir.read(name).unwrap());
+        let opened = read(folder, name);
+        let still = load(&opened.package);
+        assert_eq!(opened.package.yaml, dir.read(name).unwrap().yaml, "{name}");
+        let pictures = |template: &Template| -> Vec<(String, u32, u32)> {
+            let images = template.images().iter();
+            images
+                .map(|image| (image.origin.to_string(), image.width, image.height))
+                .collect()
+        };
+        assert_eq!(pictures(&still), pictures(&as_it_is), "{name}");
+        for (now, before) in still.images().iter().zip(as_it_is.images()) {
+            let moves = before.animated && before.kind == ImageKind::Webp;
+            if moves {
+                assert!(!now.animated, "{name}: {} moves", now.origin);
+                stopped += 1;
+            } else {
+                assert_eq!(now.bytes, before.bytes, "{name}: {}", now.origin);
+            }
+        }
+    }
+    assert!(stopped > 0, "no template has a moving picture");
 }
 
 #[test]

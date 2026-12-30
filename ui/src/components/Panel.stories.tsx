@@ -10,6 +10,7 @@ import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
 import { desktopPanel } from "../testing/desktop";
+import { playDesktopMoves, playDesktopStandsStill } from "../testing/desktopPlay";
 import { playDesktop } from "../testing/docsPlay";
 import { playNiebla, playNieblaFullScreen, playNieblaStandsStill, playNieblaStandsStillInTheWindow } from "../testing/nieblaPlay";
 import { appComponent, component, viewWith } from "../testing/views";
@@ -75,10 +76,26 @@ export const Default: Story = {
 /** The built-in `desktop/`, the template Plinth opens with the first time, on its page `home`. */
 export const Desktop: Story = {
   name: "Desktop",
-  beforeEach: () => {
-    usePanelStore.setState(desktopPanel());
+  beforeEach: async () => {
+    usePanelStore.setState(await desktopPanel());
   },
-  play: playDesktop,
+  play: async (context) => {
+    await playDesktop(context);
+    await playDesktopMoves(context);
+  },
+};
+
+/** With Reduce motion the cabin and the machines of its folders stand still, each on its first frame. */
+export const DesktopStandsStill: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: async () => {
+    const { view, images } = await desktopPanel();
+    usePanelStore.setState({ view: { ...view, motion: "reduced" }, images });
+  },
+  play: async (context) => {
+    await playDesktop(context);
+    await playDesktopStandsStill(context);
+  },
 };
 
 export const SidebarLeft: Story = {
