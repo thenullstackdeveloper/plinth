@@ -5,8 +5,10 @@
 //! those crates aren't imported.
 
 pub mod app_templates;
+pub mod devices;
 pub mod dto;
 pub mod editing;
+pub mod key_hub;
 pub mod plan;
 pub mod ports;
 pub mod template_error;
@@ -22,6 +24,7 @@ mod press_golden;
 pub use app_templates::{
     AppFollow, AppName, Association, Front, FrontApp, OpenApp, Question, Run, STEADY,
 };
+pub use devices::{DeviceId, PanelId};
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
     ThemeVar,
@@ -30,6 +33,7 @@ pub use editing::{
     changes, Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditGesture,
     EditPage, EditStep, EditTemplate, OnPanel, Place,
 };
+pub use key_hub::{HubSender, KeyHub};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher,

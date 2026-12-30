@@ -155,6 +155,9 @@ where
     C: Clock,
     B: Background + ?Sized,
 {
+    // A key an earlier send could not let go: if it does not go up now either,
+    // it is tried again, and this press goes on.
+    let _ = input.retry();
     if *seen != state.nav().current() {
         return Err(Refusal::StaleView.into());
     }
@@ -256,7 +259,8 @@ where
 /// button in the order of their ids: every held chord goes up, its key
 /// first and its modifiers [`limits::MODIFIER_SETTLE`] later, and every
 /// loop is told to stop. What ran is forgotten even if a key does not go
-/// up; the first such error is returned once all were tried. The lock, a
+/// up; the first such error is returned once all were tried. A key that did
+/// not go up, now or before, is tried once more at the end. The lock, a
 /// new template and the end of Plinth call it.
 pub fn release_all<I, C, B>(
     state: &mut RuntimeState,
@@ -277,7 +281,8 @@ where
             first = stopped;
         }
     }
-    first
+    let retried = input.retry().map_err(AppError::from);
+    first.and(retried)
 }
 
 /// LoopFailed — forgets the loop or the repeat of `id`, which stopped by
@@ -345,9 +350,9 @@ const UP_READINGS_TO_FORGET: u8 = 2;
 /// ([`Component::stops_on_key`]). A hold is forgotten once
 /// `UP_READINGS_TO_FORGET` readings in a row see its key up; a reading that
 /// sees it down starts the count over. Its key is never sent: it is
-/// already up. The modifiers Plinth put down around it go up, in reverse
-/// order, so none stays down once nothing holds them; a single key sends
-/// nothing. Returns whether it forgot a hold, which changes the view. A
+/// already up, and the sender is told ([`InputSender::forget`]). The
+/// modifiers Plinth put down around it go up, in reverse order, so none
+/// stays down once nothing holds them; a single key sends nothing. Returns whether it forgot a hold, which changes the view. A
 /// hold is forgotten even if its modifiers do not go up; the first such
 /// error is returned once every hold was read, and it means a hold was
 /// forgotten.
@@ -374,6 +379,7 @@ where
         } else if missed + 1 >= UP_READINGS_TO_FORGET {
             state.clear_active(&id);
             changed = true;
+            input.forget(&[chord.key()]);
             let released = release_modifiers(&chord, input);
             if first.is_ok() {
                 first = released;
@@ -510,6 +516,9 @@ fn release_chord<I: InputSender, C: Clock>(
         Ok(())
     } else {
         clock.sleep(limits::MODIFIER_SETTLE);
+        if key.is_err() {
+            let _ = input.retry();
+        }
         input.emit(
             &modifiers
                 .iter()
@@ -786,7 +795,7 @@ mod tests {
     use crate::ports::{KeyEvent, NoBackground};
     use crate::testing::{
         Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeyState, FakeKeybindProvider,
-        RecordingBackground, Timeline,
+        FakeKeyboard, RecordingBackground, Timeline,
     };
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
@@ -1351,6 +1360,55 @@ mod tests {
         // of it.
         assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
         assert_eq!(input.recorded(), vec![up(SHIFT)]);
+    }
+
+    #[test]
+    fn a_key_let_go_by_hand_is_told_to_the_sender() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeKeyboard::new();
+
+        // A key that is down tells nothing, nor does one reading alone.
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        reader.release(ScanCode(W));
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(input.forgotten(), []);
+        // The one that forgets the hold tells its key, and not its shift, which
+        // is sent up.
+        assert!(check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(input.forgotten(), [ScanCode(W)]);
+        assert_eq!(input.batches(), [vec![up(SHIFT)]]);
+        // Once.
+        check_held(&mut state, &template, &reader, &input).unwrap();
+        assert_eq!(input.forgotten(), [ScanCode(W)]);
+    }
+
+    #[test]
+    fn a_key_let_go_by_hand_is_told_even_if_its_modifiers_do_not_go_up() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeKeyboard::new();
+        reader.release(ScanCode(W));
+
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        input.refuse_next(0);
+        assert!(check_held(&mut state, &template, &reader, &input).is_err());
+        assert_eq!(input.forgotten(), [ScanCode(W)]);
+    }
+
+    #[test]
+    fn a_key_that_stays_on_is_not_told_to_the_sender() {
+        // `stay` holds A with `stop_on_key: false`.
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeKeyboard::new();
+        reader.release(ScanCode(A));
+
+        for _ in 0..4 {
+            assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        }
+        assert_eq!(input.forgotten(), []);
+        assert!(input.batches().is_empty());
     }
 
     #[test]

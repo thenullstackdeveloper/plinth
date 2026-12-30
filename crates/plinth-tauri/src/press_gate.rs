@@ -30,7 +30,7 @@ impl PressGate {
         blocks: impl FnOnce(&P) -> bool,
         press: impl FnOnce(&mut P) -> R,
     ) -> Result<Option<R>, String> {
-        if self.shut.load(Ordering::SeqCst) {
+        if self.is_shut() {
             return Ok(None);
         }
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
@@ -38,6 +38,11 @@ impl PressGate {
         // press already waiting for the lock cannot shut the gate and see it opened under it.
         let _opens = blocks(&panel).then(|| self.shut_until_dropped());
         Ok(Some(press(&mut panel)))
+    }
+
+    /// Whether a press that blocks the others is running. Asked without the panel.
+    pub fn is_shut(&self) -> bool {
+        self.shut.load(Ordering::SeqCst)
     }
 
     /// Shuts the gate until what it returns is dropped, which also happens when a press panics.
@@ -169,6 +174,20 @@ mod tests {
         assert_eq!(first, Ok(Some("first")));
         assert_eq!(second.recv_timeout(AT_ONCE), Ok(Ok(Some("second"))));
         assert_eq!(pressed(&panel), ["first", "second"]);
+    }
+
+    /// Asked while the press holds the panel, which it does not wait for.
+    #[test]
+    fn it_is_shut_only_while_a_blocking_press_runs() {
+        for blocks in [true, false] {
+            let (gate, panel) = (Arc::new(PressGate::new()), TestPanel::default());
+            assert!(!gate.is_shut(), "{blocks}");
+            let first = hold(&gate, &panel, blocks);
+            let shut = gate.is_shut();
+            assert_eq!(first.finish(), Ok(Some("first")));
+            assert_eq!(shut, blocks);
+            assert!(!gate.is_shut(), "{blocks}");
+        }
     }
 
     #[test]

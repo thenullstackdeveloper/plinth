@@ -2998,8 +2998,8 @@ async function expectAllInView(page: Page): Promise<void> {
   const switches = page.locator(".settings-window__setting", { has: page.locator(".settings-window__switch") });
   await expect(switches).toHaveCount(3);
   for (const each of await switches.all()) await expect(each).toBeInViewport({ ratio: 1 });
-  // The last two, each with its line.
-  for (const id of ["mouse-hint", "windows-hint"]) await expect(page.locator(`#${id}`)).not.toBeEmpty();
+  // Each with its line.
+  for (const id of ["on-screen-hint", "mouse-hint", "windows-hint"]) await expect(page.locator(`#${id}`)).not.toBeEmpty();
   expect(await brokenRows(page), "rows of choices in more than a line").toEqual([]);
   await expect(language(page)).toBeInViewport({ ratio: 1 });
   await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });

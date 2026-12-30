@@ -3,15 +3,18 @@
 //! it shows changed.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
-use plinth_domain::ComponentId;
-use tauri::{Emitter, Manager};
+use plinth_application::{
+    Clock, ConfigStore, GameKeybindProvider, InputSender, ReadError, SystemReadings,
+};
+use plinth_domain::{ComponentId, LocalTime, MemoryUse};
+use tauri::Manager;
 
-use crate::commands;
+use crate::commands::AppPanel;
 use crate::panel::Panel;
+use crate::panels::{tell_screen, Changed, Panels};
 
 /// Event telling the UI the value or the face of a button on screen
 /// changed, so it asks for the view again, without its images. Same name in
@@ -57,6 +60,58 @@ impl Schedule {
     }
 }
 
+/// What the panels read the system through, so that they all read the same:
+/// within a round each thing is asked once, and the answer, or why there is
+/// none, is for them all. The CPU load is measured since the time before, so a
+/// second panel that asked would measure nothing.
+pub struct RoundReadings {
+    readings: Arc<dyn SystemReadings>,
+    round: Mutex<Round>,
+}
+
+/// What was read in a round.
+#[derive(Default)]
+struct Round {
+    local_time: Option<Result<LocalTime, ReadError>>,
+    cpu_load: Option<Result<Option<u8>, ReadError>>,
+    memory: Option<Result<MemoryUse, ReadError>>,
+}
+
+impl RoundReadings {
+    pub fn new(readings: Arc<dyn SystemReadings>) -> Self {
+        Self {
+            readings,
+            round: Mutex::new(Round::default()),
+        }
+    }
+
+    fn round(&self) -> MutexGuard<'_, Round> {
+        self.round.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Forgets what was read: the next to ask reads it again.
+    pub fn new_round(&self) {
+        *self.round() = Round::default();
+    }
+}
+
+impl SystemReadings for RoundReadings {
+    fn local_time(&self) -> Result<LocalTime, ReadError> {
+        let read = || self.readings.local_time();
+        self.round().local_time.get_or_insert_with(read).clone()
+    }
+
+    fn cpu_load(&self) -> Result<Option<u8>, ReadError> {
+        let read = || self.readings.cpu_load();
+        self.round().cpu_load.get_or_insert_with(read).clone()
+    }
+
+    fn memory(&self) -> Result<MemoryUse, ReadError> {
+        let read = || self.readings.memory();
+        self.round().memory.get_or_insert_with(read).clone()
+    }
+}
+
 /// One look of the reading thread: takes the panel, reads what is due at
 /// `now` ([`Panel::read_due`]) and, once the panel is let go, calls `emit`
 /// if what a button shows changed. It takes a panel a panicked thread left
@@ -77,24 +132,39 @@ where
     }
 }
 
-/// Starts the thread that reads what the buttons of the managed panel show:
-/// every [`READ_EVERY`] it reads the ones due and tells the UI with
-/// [`READINGS_CHANGED_EVENT`] when what they show changed. It always looks,
+/// One round of the reading thread: a look at each panel at `now`
+/// ([`read_once`]), and what they read is the same for them all. One that a
+/// press has is read in the next round, if there are others
+/// ([`Panels::is_for_later`]).
+pub fn read_all(
+    readings: &RoundReadings,
+    screen: (&Mutex<AppPanel>, &dyn Fn(Changed)),
+    panels: &Panels,
+    now: Instant,
+) {
+    readings.new_round();
+    panels.each(screen, |panel, changed| {
+        if !panels.is_for_later(panel) {
+            read_once(panel, now, || changed(Changed::Readings));
+        }
+    });
+}
+
+/// Starts the thread that reads what the buttons of every panel show, through
+/// `readings`, which the panels have too: every [`READ_EVERY`] it reads the
+/// ones due and tells each panel when what it shows changed. It always looks,
 /// with or without a button to read: a look with none due takes the panel
 /// for a moment and reads nothing. It never sends a key.
-pub fn start_reading(app: &tauri::AppHandle) -> std::io::Result<()> {
+pub fn start_reading(app: &tauri::AppHandle, readings: Arc<RoundReadings>) -> std::io::Result<()> {
     let handle = app.clone();
     std::thread::Builder::new()
         .name("plinth-readings".into())
         .spawn(move || {
-            let panel = handle.state::<Mutex<commands::AppPanel>>();
-            let emit = || {
-                if let Err(e) = handle.emit(READINGS_CHANGED_EVENT, ()) {
-                    eprintln!("plinth: could not tell the panel a value changed: {e}");
-                }
-            };
+            let panel = handle.state::<Mutex<AppPanel>>();
+            let panels = handle.state::<Panels>();
+            let tell = |what| tell_screen(&handle, what);
             loop {
-                read_once(&panel, Instant::now(), emit);
+                read_all(&readings, (&panel, &tell), &panels, Instant::now());
                 std::thread::sleep(READ_EVERY);
             }
         })?;
@@ -165,14 +235,58 @@ mod tests {
         );
     }
 
+    /// Each thing once a round, also when it has no answer or cannot be read.
+    #[test]
+    fn each_thing_is_read_once_a_round() {
+        use plinth_application::testing::FakeReadings;
+
+        let time = LocalTime {
+            year: 2026,
+            month: 12,
+            day: 30,
+            hour: 9,
+            minute: 41,
+            second: 0,
+        };
+        let system = Arc::new(FakeReadings::at(time));
+        let round = RoundReadings::new(Arc::clone(&system) as Arc<dyn SystemReadings>);
+        let asked = || {
+            (
+                system.local_time_calls(),
+                system.cpu_load_calls(),
+                system.memory_calls(),
+            )
+        };
+
+        // Nothing is read before somebody asks.
+        round.new_round();
+        assert_eq!(asked(), (0, 0, 0));
+
+        system.set_cpu_load(Ok(None));
+        for _ in 0..3 {
+            assert_eq!(round.local_time(), Ok(time));
+            assert_eq!(round.cpu_load(), Ok(None));
+            assert!(round.memory().is_err());
+        }
+        assert_eq!(asked(), (1, 1, 1));
+
+        // What changed is seen in the next one, and not before.
+        system.set_cpu_load(Ok(Some(40)));
+        system.set_time(None);
+        assert_eq!(round.cpu_load(), Ok(None));
+        round.new_round();
+        for _ in 0..2 {
+            assert_eq!(round.cpu_load(), Ok(Some(40)));
+            assert!(round.local_time().is_err());
+        }
+        assert_eq!(asked(), (2, 2, 1));
+    }
+
     #[test]
     fn read_once_tells_only_a_change() {
-        use std::sync::Arc;
-
         use plinth_application::testing::{
             FakeClock, FakeInputSender, FakeReadings, InMemoryConfigStore,
         };
-        use plinth_application::SystemReadings;
         use plinth_infra::keybinds_static::StaticKeybindProvider;
         use plinth_infra::template_dir::TemplatePackage;
 

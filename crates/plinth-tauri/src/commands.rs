@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, InputError,
-    InputSender, KeyEvent,
+    AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, HubSender,
+    InputError, InputSender, KeyEvent,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
@@ -18,7 +18,6 @@ use plinth_domain::{
     PanelSize, SidebarSide,
 };
 use plinth_infra::clock::SystemClock;
-use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::design_tokens::embedded_catalog;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::TableLaunchers;
@@ -118,7 +117,8 @@ impl Outputs {
         }
     }
 
-    /// Where the keys go. The panel has one, and every loop its own.
+    /// Where the keys go. Only the `KeyHub` has one: the panels and their loops
+    /// send through it.
     pub fn sender(&self) -> Sender {
         #[cfg(feature = "test-mode")]
         if let Some(record) = &self.record {
@@ -181,7 +181,8 @@ pub struct TemplateErrorPayload {
 
 /// The panel as the app manages it. The same type is used in `manage` and in
 /// every `State`.
-pub type AppPanel = Panel<Sender, StaticKeybindProvider, SystemClock, FsConfigStore>;
+pub type AppPanel =
+    Panel<HubSender<Sender>, StaticKeybindProvider, SystemClock, Box<dyn ConfigStore + Send>>;
 
 #[tauri::command]
 pub fn render_state(

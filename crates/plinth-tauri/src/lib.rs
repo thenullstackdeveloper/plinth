@@ -1,6 +1,7 @@
 //! `plinth-tauri` — composition root. Wires the concrete adapters into the
 //! panel, manages it as Tauri state and opens the panel window.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicIsize;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -8,8 +9,8 @@ use std::time::Duration;
 
 use plinth_application::ports::DisplayPrefs;
 use plinth_application::{
-    AppFollow, ApplicationsStore, Clock, ConfigStore, CursorKeeper, GameKeybindProvider,
-    InputSender, SystemReadings,
+    AppFollow, ApplicationsStore, Clock, ConfigStore, CursorKeeper, GameKeybindProvider, HubSender,
+    InputSender, KeyHub, PanelId, SystemReadings,
 };
 use plinth_domain::{ComponentId, LanguageTag};
 use plinth_infra::applications_fs::FsApplicationsStore;
@@ -19,7 +20,7 @@ use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
 use plinth_infra::window_guard::{Display, Note, Pause};
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
 pub mod applications;
 pub mod background;
@@ -32,6 +33,7 @@ mod instance;
 #[cfg(test)]
 mod packaging;
 pub mod panel;
+pub mod panels;
 pub mod press_gate;
 pub mod readings;
 pub mod say;
@@ -43,9 +45,11 @@ pub mod visibility;
 pub mod window;
 
 use background::ThreadBackground;
-use commands::Outputs;
+use commands::{AppPanel, Outputs, Sender};
 use panel::{Panel, StartupError};
+use panels::{tell_screen, Changed, Panels};
 use press_gate::PressGate;
+use readings::RoundReadings;
 use say::{Language, UiLanguage};
 use templates::{startup_display, TemplateFolders};
 
@@ -83,6 +87,29 @@ where
     background.stop_all();
 }
 
+/// [`release_on_exit`] of the panel `id`, and then what the system did not let
+/// go goes up, or is tried once more: nobody comes after this.
+pub fn leave<I, P, C, S>(hub: &KeyHub<I>, id: &PanelId, panel: &Mutex<Panel<HubSender<I>, P, C, S>>)
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    release_on_exit(panel);
+    if let Err(e) = hub.gone(id) {
+        eprintln!("plinth: a key could not be let go at the end: {e}");
+    }
+}
+
+/// [`leave`] of the panel of this computer, and then of those of the devices.
+fn leave_all(hub: &KeyHub<Sender>, screen: &Mutex<AppPanel>, panels: &Panels) {
+    leave(hub, &PanelId::Screen, screen);
+    for device in panels.all() {
+        leave(hub, &PanelId::Device(device.id.clone()), &device.panel);
+    }
+}
+
 /// Forgets on the panel every loop `failed` says stopped by itself after a
 /// send that failed, and once the panel is let go calls `emit` if one was
 /// still shown as running, so the view is asked for again. It never waits
@@ -98,7 +125,17 @@ pub fn forget_failed_loops<I, P, C, S>(
     C: Clock,
     S: ConfigStore,
 {
-    let ids: Vec<ComponentId> = failed.try_iter().collect();
+    forget_loops(panel, &failed.try_iter().collect::<Vec<_>>(), emit);
+}
+
+/// [`forget_failed_loops`], with the ids of those that failed.
+fn forget_loops<I, P, C, S>(panel: &Mutex<Panel<I, P, C, S>>, ids: &[ComponentId], emit: impl Fn())
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
     if ids.is_empty() {
         return;
     }
@@ -106,7 +143,7 @@ pub fn forget_failed_loops<I, P, C, S>(
     {
         let mut panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
         // Every one is forgotten, not only up to the first shown.
-        for id in &ids {
+        for id in ids {
             changed |= panel.loop_failed(id);
         }
     }
@@ -142,15 +179,88 @@ where
     watching
 }
 
-/// Starts the thread that watches the held keys and the loops of the
-/// managed panel, and gives the panel its [`ThreadBackground`], whose loops
-/// send through their own sender of `outputs`. The thread sleeps
+/// What the thread that watches the held keys is told by the loops of every
+/// panel, and what wakes it. Two panels may loop the same button, so what
+/// failed is kept by panel.
+struct Watching {
+    failures: Mutex<BTreeMap<PanelId, Receiver<ComponentId>>>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Watching {
+    fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        Self {
+            failures: Mutex::default(),
+            wake,
+        }
+    }
+
+    /// What runs the loops of the panel `id`, in place of what it had: they
+    /// send as that panel, each through a sender of its own of `hub`.
+    fn background<I>(&self, hub: &Arc<KeyHub<I>>, id: PanelId) -> ThreadBackground
+    where
+        I: InputSender + Send + 'static,
+    {
+        let failed = self.listen(id.clone());
+        let sender = hub.sender(id);
+        ThreadBackground::new(move || sender.clone(), failed, Arc::clone(&self.wake))
+    }
+
+    /// Where the loops of the panel `id` say that they failed.
+    fn listen(&self, id: PanelId) -> mpsc::Sender<ComponentId> {
+        let (failed, failures) = mpsc::channel();
+        self.failures().insert(id, failures);
+        failed
+    }
+
+    fn failures(&self) -> std::sync::MutexGuard<'_, BTreeMap<PanelId, Receiver<ComponentId>>> {
+        self.failures.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The loops of the panel `id` that failed since it was last asked.
+    fn failed(&self, id: &PanelId) -> Vec<ComponentId> {
+        let failures = self.failures();
+        let failed = failures
+            .get(id)
+            .map(|failures| failures.try_iter().collect());
+        failed.unwrap_or_default()
+    }
+}
+
+/// One look of that thread at every panel, one after the other: it forgets the
+/// loops that failed and then looks at the held keys ([`watch_once`]). Returns
+/// whether to look again in [`WATCH_EVERY`]: one has a key to watch, or was
+/// left for later because a press has it ([`Panels::is_for_later`]).
+fn look_at_all(
+    watching: &Watching,
+    screen: (&Mutex<AppPanel>, &dyn Fn(Changed)),
+    panels: &Panels,
+) -> bool {
+    let look = |id: PanelId, panel: &Mutex<AppPanel>, changed: &dyn Fn(Changed)| {
+        if panels.is_for_later(panel) {
+            return true;
+        }
+        let stopped = || changed(Changed::Stopped);
+        forget_loops(panel, &watching.failed(&id), stopped);
+        watch_once(panel, stopped)
+    };
+    let mut again = look(PanelId::Screen, screen.0, screen.1);
+    for device in panels.all() {
+        let id = PanelId::Device(device.id.clone());
+        again |= look(id, &device.panel, device.changed.as_ref());
+    }
+    again
+}
+
+/// Starts the thread that watches the held keys and the loops of every panel,
+/// and gives the one of this computer its [`ThreadBackground`]
+/// ([`Watching::background`]). The thread sleeps
 /// until a press leaves a key held to watch or a loop fails, then forgets
 /// the loops that failed and looks at the held keys every [`WATCH_EVERY`]
 /// while one is held, and tells the UI when something stopped by itself.
 /// The panel wakes it through its held waker, and a failed loop through
 /// the background's.
-fn start_watching(app: &tauri::AppHandle, outputs: Outputs) -> std::io::Result<()> {
+fn start_watching(app: &tauri::AppHandle, hub: &Arc<KeyHub<Sender>>) -> std::io::Result<()> {
     let watcher: Arc<OnceLock<std::thread::Thread>> = Arc::new(OnceLock::new());
     let wake: Arc<dyn Fn() + Send + Sync> = {
         let watcher = Arc::clone(&watcher);
@@ -160,21 +270,19 @@ fn start_watching(app: &tauri::AppHandle, outputs: Outputs) -> std::io::Result<(
             }
         })
     };
-    let (failed, failures) = mpsc::channel();
-    let background = ThreadBackground::new(move || outputs.sender(), failed, Arc::clone(&wake));
+    let watching = Watching::new(Arc::clone(&wake));
+    let background = watching.background(hub, PanelId::Screen);
+    app.manage(watching);
     let handle = app.clone();
     let thread = std::thread::Builder::new()
         .name("plinth-held-keys".into())
         .spawn(move || {
-            let panel = handle.state::<Mutex<commands::AppPanel>>();
-            let emit = || {
-                if let Err(e) = handle.emit(commands::PANEL_CHANGED_EVENT, ()) {
-                    eprintln!("plinth: could not tell the panel something stopped: {e}");
-                }
-            };
+            let panel = handle.state::<Mutex<AppPanel>>();
+            let panels = handle.state::<Panels>();
+            let watching = handle.state::<Watching>();
+            let tell = |what| tell_screen(&handle, what);
             loop {
-                forget_failed_loops(&panel, &failures, emit);
-                if watch_once(&panel, emit) {
+                if look_at_all(&watching, (&panel, &tell), &panels) {
                     std::thread::sleep(WATCH_EVERY);
                 } else {
                     // A press that holds a key and a loop that fails unpark
@@ -187,7 +295,7 @@ fn start_watching(app: &tauri::AppHandle, outputs: Outputs) -> std::io::Result<(
         .clone();
     let _ = watcher.set(thread);
     let mut panel = app
-        .state::<Mutex<commands::AppPanel>>()
+        .state::<Mutex<AppPanel>>()
         .inner()
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
@@ -320,19 +428,21 @@ pub fn run() {
             let panel_window = Arc::new(AtomicIsize::new(0));
             let keeper: Arc<dyn CursorKeeper> =
                 displays::platform_cursor_keeper(Arc::clone(&panel_window));
-            let mut panel: commands::AppPanel = Panel::new(
+            let hub = KeyHub::new(outputs.sender());
+            let readings = Arc::new(RoundReadings::new(platform_readings()));
+            let mut panel: AppPanel = Panel::new(
                 &startup.package,
                 StaticKeybindProvider::none(),
-                outputs.sender(),
+                hub.sender(PanelId::Screen),
                 SystemClock::new(),
-                config,
+                Box::new(config) as _,
                 size,
             )?
             .named(startup.name);
             panel.follow_monitor(monitors.as_deref().unwrap_or_default());
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(outputs.key_state());
-            panel.set_readings(platform_readings());
+            panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
             // Every template is shown in the language it takes for these.
             panel.set_languages(language.texts(), language.system.first().cloned());
             let ui = language.ui();
@@ -377,13 +487,15 @@ pub fn run() {
             ))));
             app.manage(applications);
             app.manage(data);
+            app.manage(Arc::clone(&hub));
+            app.manage(Panels::default());
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
             app.manage(window_guard);
             app.manage(pause);
-            start_watching(app.handle(), outputs.clone())?;
+            start_watching(app.handle(), &hub)?;
             app.manage(outputs);
-            readings::start_reading(app.handle())?;
+            readings::start_reading(app.handle(), readings)?;
             app.manage(PressGate::new());
             app.manage(keeper);
             app.manage(folders);
@@ -509,8 +621,9 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 // A panel that never got built has nothing held.
-                if let Some(panel) = app.try_state::<Mutex<commands::AppPanel>>() {
-                    release_on_exit(&panel);
+                if let Some(panel) = app.try_state::<Mutex<AppPanel>>() {
+                    let hub = app.state::<Arc<KeyHub<Sender>>>();
+                    leave_all(&hub, &panel, &app.state::<Panels>());
                 }
             }
         });
@@ -519,14 +632,15 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_application::ports::KeyStateReader;
+    use plinth_application::ports::{KeyStateReader, LoopJob};
     use plinth_application::testing::{
-        FakeClock, FakeInputSender, FakeKeyState, InMemoryConfigStore, RecordingBackground,
+        FakeClock, FakeInputSender, FakeKeyState, FakeKeyboard, InMemoryConfigStore,
+        RecordingBackground,
     };
-    use plinth_application::Background;
-    use plinth_application::KeyEvent;
+    use plinth_application::{Background, DeviceId, InputError, KeyEvent, Op, Plan, TimedOp};
     use plinth_domain::{Gesture, ScanCode};
     use plinth_infra::template_dir::TemplatePackage;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// `run` holds W.
     const HOLD_TEMPLATE: &str = r#"schema_version: "1.0"
@@ -707,5 +821,102 @@ sidebar:
         assert_eq!(emitted.get(), 1);
         // Nothing went to the keys: the background let go of them.
         assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
+    }
+
+    /// A keyboard that refuses the next sends, as many as it is told.
+    #[derive(Clone, Default)]
+    struct Refuses {
+        keyboard: FakeKeyboard,
+        times: Arc<AtomicUsize>,
+    }
+
+    impl InputSender for Refuses {
+        fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
+            let left = self.times.load(Ordering::SeqCst);
+            if left > 0 {
+                self.times.store(left - 1, Ordering::SeqCst);
+                self.keyboard.refuse_next(0);
+            }
+            self.keyboard.emit(events)
+        }
+    }
+
+    /// The panel forgets a key that does not go up, so the end asks who sends.
+    #[test]
+    fn the_exit_lets_go_of_a_key_that_was_refused() {
+        let input = Refuses::default();
+        let hub = KeyHub::new(input.clone());
+        let id = PanelId::Screen;
+        let panel = Panel::new(
+            &TemplatePackage::single_file(HOLD_TEMPLATE),
+            StaticKeybindProvider::demo(),
+            hub.sender(id.clone()),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            panel::PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let panel = Mutex::new(panel);
+        {
+            let mut panel = panel.lock().unwrap();
+            let seen = panel.render().view.key;
+            panel.press("run", &seen, false, Gesture::Tap).unwrap();
+        }
+        assert_eq!(input.keyboard.down(), [17]);
+
+        // As it lets go of everything, twice.
+        input.times.store(2, Ordering::SeqCst);
+        leave(&hub, &id, &panel);
+        assert_eq!(input.times.load(Ordering::SeqCst), 0);
+        assert!(input.keyboard.down().is_empty());
+    }
+
+    /// The loops of a panel send as that panel, and say to it that they failed.
+    #[test]
+    fn the_loops_of_a_panel_are_its_own() {
+        let keyboard = FakeKeyboard::new();
+        let hub = KeyHub::new(keyboard.clone());
+        let device = PanelId::Device(DeviceId::new(&"0a".repeat(16)).unwrap());
+        let (woken, wakes) = mpsc::channel();
+        let woken = Mutex::new(woken);
+        let watching = Watching::new(Arc::new(move || {
+            let _ = woken.lock().unwrap().send(());
+        }));
+        let of_screen = watching.background(&hub, PanelId::Screen);
+        let of_device = watching.background(&hub, device.clone());
+        let w = ScanCode(17);
+        let job = || LoopJob {
+            plan: Plan {
+                ops: vec![TimedOp {
+                    at: Duration::ZERO,
+                    op: Op::Emit(vec![KeyEvent::down(w), KeyEvent::up(w)]),
+                }],
+                on_success: vec![],
+            },
+            every: Duration::from_secs(3600),
+        };
+
+        // W is of the device: a loop of its own lifts it, and one of the
+        // screen does not.
+        hub.sender(device.clone())
+            .emit(&[KeyEvent::down(w)])
+            .unwrap();
+        of_screen.start(ComponentId::new("spin"), job());
+        keyboard.until("the round of the screen", |sent| sent.len() == 2);
+        assert_eq!(keyboard.down(), [17]);
+        of_device.start(ComponentId::new("spin"), job());
+        keyboard.until("the round of the device", |sent| sent.len() == 3);
+        assert!(keyboard.down().is_empty());
+
+        keyboard.refuse_next(0);
+        of_device.start(ComponentId::new("farm"), job());
+        wakes
+            .recv_timeout(FakeKeyboard::PATIENCE)
+            .expect("it wakes the thread");
+        assert_eq!(watching.failed(&PanelId::Screen), []);
+        assert_eq!(watching.failed(&device), [ComponentId::new("farm")]);
+        assert_eq!(watching.failed(&device), []);
+        of_screen.stop_all();
+        of_device.stop_all();
     }
 }

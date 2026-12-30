@@ -2,12 +2,12 @@
 //! feature so they are not compiled into production builds.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use plinth_domain::{
     ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, MemoryUse,
@@ -18,7 +18,7 @@ use crate::app_templates::{Association, Front, OpenApp, Run};
 use crate::ports::{
     ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayPrefs,
     DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, KeyEvent,
-    KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, OpenApps,
+    KeySize, KeyStateReader, KeyValue, LaunchError, Launchers, Layout, LoopJob, Motion, OpenApps,
     PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
     StoreError, SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
@@ -188,6 +188,127 @@ impl InputSender for FailingInputSender {
         }
         self.batches.borrow_mut().push(events.to_vec());
         Ok(())
+    }
+}
+
+/// What a [`FakeKeyboard`] has seen, and how it is now.
+#[derive(Debug, Default)]
+struct Keys {
+    batches: Vec<Vec<KeyEvent>>,
+    down: BTreeSet<u16>,
+    forgotten: Vec<ScanCode>,
+    refuses: Option<usize>,
+}
+
+/// The keyboard of the system: which keys are down, by what was sent and by
+/// the hand of the user, and every batch it took, in order. Clones are the
+/// same keyboard, and any thread may use it.
+#[derive(Debug, Clone, Default)]
+pub struct FakeKeyboard {
+    keys: Arc<Mutex<Keys>>,
+    sent: Arc<Condvar>,
+}
+
+impl FakeKeyboard {
+    /// The longest [`FakeKeyboard::until`] waits: only a test that fails does.
+    pub const PATIENCE: Duration = Duration::from_secs(20);
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn keys(&self) -> MutexGuard<'_, Keys> {
+        self.keys.lock().unwrap()
+    }
+
+    /// What it took, one entry per `emit`: of a batch it refused, the events
+    /// before the refusal. An `emit` of nothing is an entry too.
+    pub fn batches(&self) -> Vec<Vec<KeyEvent>> {
+        self.keys().batches.clone()
+    }
+
+    /// The batches since the last time it was asked.
+    pub fn take(&self) -> Vec<Vec<KeyEvent>> {
+        std::mem::take(&mut self.keys().batches)
+    }
+
+    /// The keys that are down, in the order of their codes.
+    pub fn down(&self) -> Vec<u16> {
+        self.keys().down.iter().copied().collect()
+    }
+
+    /// The keys it was told are up already, oldest first.
+    pub fn forgotten(&self) -> Vec<ScanCode> {
+        self.keys().forgotten.clone()
+    }
+
+    /// The next `emit` takes only its first `sent` events and is refused.
+    pub fn refuse_next(&self, sent: usize) {
+        self.keys().refuses = Some(sent);
+    }
+
+    /// The user lets `key` go by hand.
+    pub fn lift(&self, key: ScanCode) {
+        self.keys().down.remove(&key.0);
+    }
+
+    /// Whether the batches become as `seen` says before `time` goes by.
+    pub fn within(&self, time: Duration, seen: impl Fn(&[Vec<KeyEvent>]) -> bool) -> bool {
+        let end = Instant::now() + time;
+        let mut keys = self.keys();
+        while !seen(&keys.batches) {
+            let Some(left) = end.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            keys = self.sent.wait_timeout(keys, left).unwrap().0;
+        }
+        true
+    }
+
+    /// Waits for the batches to be as `seen` says, and panics with `what` if
+    /// they are not in time.
+    pub fn until(&self, what: &str, seen: impl Fn(&[Vec<KeyEvent>]) -> bool) {
+        assert!(
+            self.within(Self::PATIENCE, seen),
+            "never happened: {what}; it took {:?}",
+            self.batches()
+        );
+    }
+}
+
+impl InputSender for FakeKeyboard {
+    fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
+        let mut keys = self.keys();
+        let refused = keys.refuses.take().filter(|sent| *sent < events.len());
+        let taken = &events[..refused.unwrap_or(events.len())];
+        for event in taken {
+            match event.value {
+                KeyValue::Down => keys.down.insert(event.code.0),
+                KeyValue::Up => keys.down.remove(&event.code.0),
+            };
+        }
+        if refused != Some(0) {
+            keys.batches.push(taken.to_vec());
+        }
+        drop(keys);
+        self.sent.notify_all();
+        match refused {
+            Some(sent) => Err(InputError::Refused {
+                sent,
+                total: events.len(),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    fn forget(&self, keys: &[ScanCode]) {
+        self.keys().forgotten.extend_from_slice(keys);
+    }
+}
+
+impl KeyStateReader for FakeKeyboard {
+    fn is_down(&self, key: ScanCode) -> bool {
+        self.keys().down.contains(&key.0)
     }
 }
 

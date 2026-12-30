@@ -221,8 +221,30 @@ core.
   what is still down if a send fails. `send_plan_until` does the same with each wait handed to a
   function that answers whether to go on: on a stop, what is down goes up and nothing else is
   sent (`Sent::Stopped`). The application knows nothing of how the wait is cut.
+- **One keyboard for every panel** (`key_hub`). `KeyHub` has the only sender of the system, and
+  each panel (`PanelId`: that of this computer, or that of a device by its `DeviceId`) and each of
+  its loops sends through a `HubSender` of its own.
+  - It notes who has each key down, of what the system took. A down always goes out; an up only if no
+    other panel has the key, so the last one lets it go. `check_held` tells it with `forget` the key
+    the user let go by hand, or it would stay in that panel's name and never go up.
+  - **A chord is not mixed.** From the moment a panel puts a modifier down until it lifts it, the
+    sends of the others wait, `CHORD_WAIT` (200 ms) at most; over that it is a key somebody holds, and
+    it counts for the others as on a keyboard. Those that wait go in the order they came. A panel
+    alone never waits.
+  - **An up the system refuses** leaves the key in its panel's name, as owed: the panel has forgotten
+    it by then. It is tried again (`retry`) at the start of the panel's next press, at each round of
+    its loops, before the modifiers of a held chord go up and at the end of `release_all`. What went
+    in of a batch that was cut short is owed too.
+  - `gone` is for a panel that is no longer there: it lifts at once what only that one had, and what
+    it had waiting is not sent and fails. What it sends later goes out as ever, so its loops are
+    stopped first.
+  - The system is sent to with the hub's lock taken, so what is noted is in the order it was sent;
+    waiting lets the lock go. It is the last lock of all: a panel may take it, and nothing is taken
+    with it. If a send panics, what it may have put down is owed by its panel.
 - **Outbound ports (traits)** — the consumer owns the interface:
-  - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)*
+  - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)* Two more
+    methods do nothing by default: `forget` (a key is up already, let go on the keyboard) and `retry`
+    (send again the keys that were to go up and the system did not take). A panel's is a `HubSender`.
   - `GameKeybindProvider` — resolves `GameAction` → binding by reading the game's config.
     *(heavyweight port: everything game-specific lives here; game #2 = a new impl, the core
     doesn't change)*
@@ -564,12 +586,20 @@ boundary and **only sends intent, never keys**.
   waits for the lock, so the end of a repeat is never dropped by a long press and the repeat
   never goes on sending. Both commands go through `answer_button`, which says which way each
   takes.
+- `panels` — the panels of the devices (`Panels`, a map of `DevicePanel`), each with its own panel,
+  gate, `Background` and `changed`, which is told what changed in it (`Changed`). None is made yet.
+  The panel of this computer is apart, the `Mutex<AppPanel>` that Tauri manages, and `tell_screen`
+  turns its `Changed` into its events. **Two panels are never taken at once**: `Panels::all` answers a
+  copy, with the map let go, and `Panels::each` goes over that of this computer and then the others.
+  The order of the locks is the turn of the displays (`displays::in_turn`), `AppFollow`, one panel,
+  and the `KeyHub`.
 - The panel lets go of what it holds: `Panel::release_all` before another template goes on
   screen (`put_template`, from a switch or a change of display), and, on Tauri's
-  `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. A Plinth killed
-  without its exit leaves a held key down.
+  `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. The exit does it with
+  every panel, and after each one calls `KeyHub::gone` (`leave`), for a key the system refused to let
+  go. A Plinth killed without its exit leaves a held key down.
 - `background` — `ThreadBackground`, the app's `Background`: one thread per loop or repeat
-  (`plinth-loop-<id>`), each with its own sender from `commands::platform_sender`. A round sends
+  (`plinth-loop-<id>`), each with its own `HubSender` of its panel. A round sends
   the job's plan with `send_plan_until`, whose every wait, inside the round, is a `recv_timeout`
   on the thread's stop channel; between rounds the thread waits on it too, until the next start,
   `every` after the planned start of the round before, so a late wake-up does not add up, or at
@@ -581,7 +611,8 @@ boundary and **only sends intent, never keys**.
   id down a failure channel and wakes the watcher. `stop_all` signals every loop and waits for
   their threads, at most `STOP_ALL_WAIT` (1 s); `release_on_exit` calls it after
   `Panel::release_all`, with the panel let go.
-- The thread `plinth-held-keys` watches the held keys and the failed loops: it sleeps (`park`) until a press leaves a
+- The thread `plinth-held-keys` watches the held keys and the failed loops of every panel, one after
+  the other (`look_at_all`): it sleeps (`park`) until a press leaves a
   key held on a button that stops on its key (`Panel::press` calls the waker the composition
   root set with `Panel::set_held_waker`, which unparks it), then every `WATCH_EVERY` (50 ms)
   calls `watch_once`: it takes the panel's lock, calls `Panel::check_held` and, with the lock let
@@ -590,7 +621,9 @@ boundary and **only sends intent, never keys**.
   platform's; a press that holds the lock for up to 3 seconds delays the next look. Before each
   look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
   thread: `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
-  shown as running.
+  shown as running. `Watching` keeps one failure channel per panel, since two may loop the same
+  button. With devices, a panel that a press has is left for the next look
+  (`Panels::is_for_later`), so it does not keep the others waiting; the reading thread does the same.
 - `readings` — the thread `plinth-readings`, started with `plinth-held-keys`, reads what the
   buttons show: every `READ_EVERY` (100 ms), always, `read_once` takes the panel's lock, calls
   `Panel::read_due` and, with the lock let go, emits `panel-readings` if what a button shows
@@ -599,7 +632,9 @@ boundary and **only sends intent, never keys**.
   its `Show::every` (a button that comes on screen is due at once), and hands them to
   `read_sources` with the reader `Panel::set_readings` set, the platform's. A new template
   clears the `Schedule`; new launchers or languages keep the readings of the buttons that stay.
-  It never calls the `InputSender`.
+  It never calls the `InputSender`. It goes over every panel (`read_all`), and they read through one
+  `RoundReadings`, which asks the system for each thing once a round: the CPU load is measured since
+  the time before, so a second panel that asked would measure nothing.
 - The panel keeps the template as it was loaded (`full_template`) and the one it shows
   (`template`, `Template::shown` with its `Launchers`). It prunes when a template goes on screen
   and when the launchers change (`Panel::set_launchers`, at startup and with `Reload
@@ -734,7 +769,8 @@ second game = a new implementation of the port, without touching the core.
 - **Domain**: pure unit tests, no ports.
 - **Application**: use cases with **fakes** (`FakeInputSender` records the batches of keys
   sent, `FakeKeybindProvider` a canned table, `FakeClock` deterministic timing, `Timeline` one log
-  of batches, waits and restores of the pointer in the order they happen, `FakeCursorKeeper` a
+  of batches, waits and restores of the pointer in the order they happen, `FakeKeyboard` the keyboard
+  several panels share, with the keys that are down, `FakeCursorKeeper` a
   count of restores, `InMemoryTemplateSource`) → the whole dispatch
   logic, from the compiled `Plan` to what it sends, is tested **without uinput, without SC,
   without root** (CI-safe). `Timeline` also records what every button of the built-in and the
