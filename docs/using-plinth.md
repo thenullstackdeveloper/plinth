@@ -253,6 +253,9 @@ or moves the panel.
 - **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
   page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
   fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.
+- **Copy** and **Paste** take what a gesture does to another one, of the same button, of another or of another
+  template. Each copy is on its own. What cannot go there says why: a page this template does not have, for
+  instance. What you copied lasts until you close the window, and has no name or icon.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 

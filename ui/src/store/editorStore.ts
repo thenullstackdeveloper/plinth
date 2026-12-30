@@ -144,6 +144,8 @@ type EditorState = {
   dirty: boolean;
   /** What is wrong with the draft, as Rust said last. */
   problem: EditProblem | null;
+  /** What a gesture did, copied to be put in another place, also in another template; null for nothing yet. */
+  copied: EditAction | null;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
   refused: Reason | { why: WhyNotThere } | null;
   canUndo: boolean;
@@ -176,6 +178,7 @@ type EditorState = {
   add(place: EditPlace, row: number, col: number): void;
   /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
   remove(id: string): Promise<void>;
+  copy(action: EditAction): void;
   /** Takes a button to another spot, in the place of the one there if there is one, and chooses it. */
   move(id: string, to: Spot): Promise<void>;
   /** Takes it one cell further, which past the edge of its page does nothing. */
@@ -333,6 +336,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     asking: false,
     justSaved: null,
     saving: false,
+    copied: null,
     ...UNTOUCHED,
 
     async open() {
@@ -435,6 +439,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const left = inOrder(without).filter((button) => placeKey(button.place) === place);
       const next = left.find(({ row, col }) => row > gone.row || (row === gone.row && col > gone.col)) ?? left.at(-1);
       changeTo(without, next?.id ?? inOrder(without)[0]?.id ?? null);
+    },
+
+    copy(action) {
+      set({ copied: action });
     },
 
     async move(id, to) {

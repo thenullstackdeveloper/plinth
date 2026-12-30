@@ -3784,6 +3784,29 @@ test.describe("with a finger", () => {
     await expectSteps(page, "Map", [{ key: "K" }, { key: "L" }, { key: "I" }]);
   });
 
+  test("a button is dragged to a gap of another page", async ({ page }) => {
+    await openButtons(page);
+    await tab(page, "Raid › Marks").click();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: Point[]) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const [from, over] = [await cellAt(page, 0, 0, [1, 2]), await middleOf(tab(page, "Menus"))];
+    await touch("touchStart", from);
+    await touch("touchMove", { x: from.x, y: from.y - 20 });
+    await touch("touchMove", over);
+    // The button that is touched is not on the page any more.
+    await expect(tab(page, "Menus")).toHaveAttribute("aria-selected", "true");
+    const gap = await cellAt(page, 1, 1);
+    await touch("touchMove", { x: gap.x, y: gap.y - 10 });
+    await touch("touchMove", gap);
+    await expectDrop(page, gap, "yes");
+    await touch("touchEnd");
+    await expectCells(page, [
+      ["Map", "Build", FREE],
+      ["Heal", "Wolf", "Raid"],
+    ]);
+  });
+
   test("a button is dragged to a gap", async ({ page }) => {
     await openButtons(page);
     await fingerFrom(page, await cellAt(page, 0, 0), await cellAt(page, 1, 1));
@@ -3792,4 +3815,474 @@ test.describe("with a finger", () => {
       ["Heal", "Map", "Raid"],
     ]);
   });
+});
+
+const inGesture = (page: Page, label: string): Locator => card(page, label).getByRole("tabpanel");
+const copyOf = (page: Page, label: string): Locator =>
+  inGesture(page, label).getByRole("button", { name: "Copy", exact: true });
+const pasteOf = (page: Page, label: string): Locator =>
+  inGesture(page, label).getByRole("button", { name: "Paste", exact: true });
+/** Why it cannot be pasted, in its line. */
+const pasteWhy = (page: Page, label: string): Locator => inGesture(page, label).locator(".editor__paste-why");
+/** What says that something was copied; the panel may have other things to say. */
+const copiedNote = (page: Page): Locator =>
+  page.getByRole("tabpanel").getByRole("status").filter({ hasText: "Copied:" });
+
+const NOT_COPIED = "Nothing has been copied yet.";
+const notIn = (id: string): string => `This template does not have \`${id}\`.`;
+
+/** Copies what the gesture shown of `label` does, which is said as `says`. */
+async function copy(page: Page, label: string, says: string): Promise<void> {
+  await copyOf(page, label).click();
+  await expect(copiedNote(page)).toHaveText(`Copied: ${says}`);
+}
+
+/** Checks that nothing can be pasted there, that `why` is said, and that pressing on it changes nothing. */
+async function expectNoPaste(page: Page, label: string, why: string): Promise<void> {
+  await expect(pasteOf(page, label)).toHaveAttribute("aria-disabled", "true");
+  await expect(pasteWhy(page, label)).toHaveText(why);
+  const does = await gestureTabs(page, label).allTextContents();
+  const couldUndo = await undoButton(page).isEnabled();
+  await pasteOf(page, label).click({ force: true });
+  await expect(gestureTabs(page, label)).toHaveText(does);
+  expect(await undoButton(page).isEnabled(), "there is no new step to undo").toBe(couldUndo);
+}
+
+/** Checks that what was copied can be pasted there, and that no reason is said. */
+async function expectPaste(page: Page, label: string): Promise<void> {
+  await expect(pasteOf(page, label)).toBeEnabled();
+  await expect(pasteWhy(page, label)).toHaveCount(0);
+}
+
+/** The macro of these tests, how it is said, and its rows. */
+const COMBO: EditAction = { kind: "steps", steps: [holdOne("i", 500), waitFor(200), tapOne("k")] };
+const COMBO_SAYS = "3 steps: I for 500 ms → wait 200 ms → K";
+const COMBO_ROWS: Shown[] = [{ key: "I", held: 500 }, { wait: 200 }, { key: "K" }];
+
+test("a_macro_goes_from_one_template_to_another", async ({ page }) => {
+  await openButtons(page, { ...TWO, ...withButton("map", { tap: COMBO }) });
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", COMBO_SAYS);
+
+  await emitTemplatePicked(page, "other.yaml");
+  await onPanel(page, "Chart").click();
+  await expect(gestureTab(page, "Chart", "Tap")).toHaveText(/^Tap\s*M$/);
+  await expectPaste(page, "Chart");
+  await pasteOf(page, "Chart").click();
+  await expectPressed(whatItDoes(page, "Chart"), "Macro");
+  await expectSteps(page, "Chart", COMBO_ROWS);
+  expect((await savedButton(page, "Chart")).tap).toEqual(COMBO);
+  expect(await argsOf(page, "save_edit")).toMatchObject([{ key: "other.yaml" }]);
+
+  // It is loose: changed there, the first one stays, and so does what was copied.
+  await doing(macroRow(page, "Chart", 2), "Remove").click();
+  await expectSteps(page, "Chart", [{ key: "I", held: 500 }, { key: "K" }]);
+  expect((await savedButton(page, "Chart")).tap).toEqual({ kind: "steps", steps: [holdOne("i", 500), tapOne("k")] });
+  await emitTemplatePicked(page, "editor.yaml");
+  await onPanel(page, "Map").click();
+  await expectSteps(page, "Map", COMBO_ROWS);
+  await onPanel(page, "Build").click();
+  await pasteOf(page, "Build").click();
+  await expectSteps(page, "Build", COMBO_ROWS);
+});
+
+test("a copy is pasted in another button, without the name or the icon", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  await onPanel(page, "Build").click();
+  await pasteOf(page, "Build").click();
+  await expect(keyOf(page, "Build")).toHaveText("M");
+  await expect(row(page, "Build")).toHaveText(/^Build\s*M$/);
+
+  const build = DEFAULT_EDITOR.template.buttons.find(({ id }) => id === "build");
+  expect(await savedButton(page, "Build")).toEqual({ ...build, tap: { kind: "keys", keys: ["m"] } });
+});
+
+test("a copy goes from one gesture to another, and leaves the rest of the button", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Heal").click();
+  await goToGesture(page, "Heal", "Long press");
+  await copy(page, "Heal", "Shift + 8");
+  await goToGesture(page, "Heal", "Double tap");
+  await pasteOf(page, "Heal").click();
+  await expect(gestureTab(page, "Heal", "Double tap")).toHaveAttribute("aria-selected", "true");
+  await expect(gestureTabs(page, "Heal")).toHaveText([
+    /^Tap\s*Shift \+ 7$/,
+    /^Long press\s*Shift \+ 8$/,
+    /^Double tap\s*Shift \+ 8$/,
+  ]);
+  expect(await savedButton(page, "Heal")).toMatchObject({
+    tap: { kind: "keys", keys: ["shift+7"] },
+    longPress: { kind: "keys", keys: ["shift+8"] },
+    doubleTap: { kind: "keys", keys: ["shift+8"] },
+  });
+});
+
+test("how a key is pressed is copied with it", async ({ page }) => {
+  const tap: EditAction = { kind: "loop", steps: [tapOne("m")], asKeys: true, everyMs: 700 };
+  await openButtons(page, withButton("map", { tap }));
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M · on a loop every 700 ms");
+  await onPanel(page, "Build").click();
+  await pasteOf(page, "Build").click();
+  await expectPressed(howPressed(page, "Build"), "On a loop");
+  await expect(everyMs(page, "Build")).toHaveValue("700");
+  expect((await savedButton(page, "Build")).tap).toEqual(tap);
+});
+
+test("a change of the original does not change the copy, nor one of the copy the original", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  await changeMap(page);
+  await onPanel(page, "Build").click();
+  await pasteOf(page, "Build").click();
+  await expect(keyOf(page, "Build")).toHaveText("M");
+
+  await keyOf(page, "Build").click();
+  await page.keyboard.press("j");
+  await expect(keyOf(page, "Build")).toHaveText("J");
+  await expect(row(page, "Map")).toHaveText(/^Map\s*H$/);
+  await onPanel(page, "Heal").click();
+  await pasteOf(page, "Heal").click();
+  await expect(keyOf(page, "Heal")).toHaveText("M");
+});
+
+test("each paste is undone alone, at once", async ({ page }) => {
+  await openButtons(page, withButton("map", { tap: COMBO }));
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", COMBO_SAYS);
+  await expect(undoButton(page), "copying is nothing to undo").toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+  for (const label of ["Build", "Heal"]) {
+    await onPanel(page, label).click();
+    await pasteOf(page, label).click();
+    await expectSteps(page, label, COMBO_ROWS);
+  }
+
+  await undoButton(page).click();
+  await expect(gestureTab(page, "Heal", "Tap")).toHaveText(/^Tap\s*Shift \+ 7$/);
+  await expect(keyOf(page, "Heal")).toHaveText("Shift + 7");
+  await expect(row(page, "Build")).toContainText(COMBO_SAYS);
+  await undoButton(page).click();
+  await expect(keyOf(page, "Build")).toHaveText("B");
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+
+  await redoButton(page).click();
+  await expectSteps(page, "Build", COMBO_ROWS);
+});
+
+test("what is pasted takes the place of a kind that was asked for and has nothing yet", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  await onPanel(page, "Build").click();
+  for (const [gesture, kind] of [
+    ["Long press", "Key"],
+    ["Double tap", "Macro"],
+  ] as const) {
+    await goToGesture(page, "Build", gesture);
+    await kindOf(page, "Build", kind).click();
+    await expectPressed(whatItDoes(page, "Build"), kind);
+    await pasteOf(page, "Build").click();
+    await expect(gestureTab(page, "Build", gesture)).toHaveText(new RegExp(`^${gesture}\\s*M$`));
+    await expectPressed(whatItDoes(page, "Build"), "Key");
+    await expect(keyOf(page, "Build")).toHaveText("M");
+  }
+});
+
+test("while nothing has been copied it cannot be pasted, and only its title says why", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Build").click();
+  const nothingYet = async () => {
+    await expect(pasteOf(page, "Build")).toHaveAttribute("aria-disabled", "true");
+    await expect(pasteOf(page, "Build")).toHaveAttribute("title", NOT_COPIED);
+    await expect(pasteWhy(page, "Build")).toHaveCount(0);
+    await expect(line(page, "Build", NOT_COPIED)).toHaveCount(0);
+  };
+  await nothingYet();
+  await pasteOf(page, "Build").click({ force: true });
+  await expect(keyOf(page, "Build")).toHaveText("B");
+  await expect(undoButton(page)).toBeDisabled();
+
+  // Nor is there anything to copy in a gesture that does nothing.
+  await goToGesture(page, "Build", "Long press");
+  await expect(copyOf(page, "Build")).toBeDisabled();
+  await copyOf(page, "Build").click({ force: true });
+  await expect(copiedNote(page)).toHaveCount(0);
+  await nothingYet();
+
+  await goToGesture(page, "Build", "Tap");
+  await expect(copyOf(page, "Build")).toBeEnabled();
+  await copy(page, "Build", "B");
+  await expectPaste(page, "Build");
+  await expect(pasteOf(page, "Build")).not.toHaveAttribute("title", NOT_COPIED);
+});
+
+/** `other` with only the first page: neither `combat` nor the folder `raid`. */
+const ONE_PAGE = {
+  ...OTHER_TEMPLATE,
+  pages: OTHER_TEMPLATE.pages.filter(({ place }) => place.kind === "page" && place.page === "menus"),
+  folders: [],
+  buttons: OTHER_TEMPLATE.buttons.filter(
+    ({ id, place }) => id !== "open_raid" && (place.kind === "sidebar" || place.page === "menus"),
+  ),
+};
+
+for (const { name, tap, says, missing } of [
+  {
+    name: "a page",
+    tap: { kind: "app", action: "app.go_to_page:combat" },
+    says: "Go to: page Combat",
+    missing: "combat",
+  },
+  {
+    name: "a folder",
+    tap: { kind: "app", action: "app.open_folder:raid" },
+    says: "Go to: folder Raid",
+    missing: "raid",
+  },
+  {
+    name: "a macro that ends in a folder",
+    tap: { kind: "steps", steps: [tapOne("i"), { kind: "app", action: "app.open_folder:raid" }] },
+    says: "2 steps: I → Go to: folder Raid",
+    missing: "raid",
+  },
+] satisfies { name: string; tap: EditAction; says: string; missing: string }[]) {
+  test(`a_page_that_is_not_here_is_not_pasted: ${name}`, async ({ page }) => {
+    await openButtons(page, {
+      ...withButton("map", { tap }),
+      templates: {
+        ...TWO.templates,
+        user: [
+          { key: "editor.yaml", label: "editor" },
+          { key: "other.yaml", label: "other", editor: { template: ONE_PAGE } },
+        ],
+      },
+    });
+    await onPanel(page, "Map").click();
+    await copy(page, "Map", says);
+
+    await emitTemplatePicked(page, "other.yaml");
+    await onPanel(page, "Chart").click();
+    await expectNoPaste(page, "Chart", notIn(missing));
+    await expect(save(page)).toBeDisabled();
+
+    // Where there is one, it is.
+    await emitTemplatePicked(page, "editor.yaml");
+    await onPanel(page, "Build").click();
+    await expectPaste(page, "Build");
+    await pasteOf(page, "Build").click();
+    expect((await savedButton(page, "Build")).tap).toEqual(tap);
+  });
+}
+
+test("what_the_gesture_cannot_do_is_not_pasted", async ({ page }) => {
+  await openButtons(page, withButton("map", { tap: { kind: "repeat", keys: ["m"], everyMs: 120 } }));
+  await onPanel(page, "Lock").click();
+  await copy(page, "Lock", "Lock the panel");
+  await onPanel(page, "Heal").click();
+  await expectNoPaste(page, "Heal", REASONS.noGestures);
+  await goToGesture(page, "Heal", "Long press");
+  await expectNoPaste(page, "Heal", REASONS.inTheTap);
+  await expect(save(page), "nothing was changed").toBeDisabled();
+
+  // Another copy, another reason.
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M · while you touch");
+  await onPanel(page, "Heal").click();
+  await expectNoPaste(page, "Heal", REASONS.repeatAlone);
+
+  // Once the button takes it, it is pasted.
+  await goToGesture(page, "Heal", "Long press");
+  await kindOf(page, "Heal", "Nothing").click();
+  await goToGesture(page, "Heal", "Tap");
+  await expectPaste(page, "Heal");
+  await pasteOf(page, "Heal").click();
+  expect(await savedButton(page, "Heal")).toMatchObject({
+    tap: { kind: "repeat", keys: ["m"], everyMs: 120 },
+    longPress: null,
+  });
+});
+
+for (const { name, tap, says, build, why } of [
+  {
+    name: "a second key held",
+    tap: { kind: "hold", key: "w" },
+    says: "W · until another tap",
+    build: { longPress: { kind: "hold", key: "e" } },
+    why: REASONS.oneRuns,
+  },
+  {
+    name: "a folder in the tap of one that shows something",
+    tap: { kind: "app", action: "app.open_folder:raid" },
+    says: "Go to: folder Raid",
+    build: { shows: true },
+    why: REASONS.showsPanel,
+  },
+  {
+    name: "a key held in the tap of one that shows something",
+    tap: { kind: "hold", key: "w" },
+    says: "W · until another tap",
+    build: { shows: true },
+    why: REASONS.showsRuns,
+  },
+] satisfies {
+  name: string;
+  tap: EditAction;
+  says: string;
+  build: Partial<EditButton>;
+  why: string;
+}[]) {
+  test(`${name} is not pasted, and says why`, async ({ page }) => {
+    const { template } = DEFAULT_EDITOR;
+    const its: Record<string, Partial<EditButton>> = { map: { tap }, build };
+    const buttons = template.buttons.map((button) => ({ ...button, ...its[button.id] }));
+    await openButtons(page, { editor: { template: { ...template, buttons } } });
+    await onPanel(page, "Map").click();
+    await copy(page, "Map", says);
+    await onPanel(page, "Build").click();
+    await expectNoPaste(page, "Build", why);
+    await expect(save(page)).toBeDisabled();
+  });
+}
+
+test("quitting is not pasted in a button with a look of its own", async ({ page }) => {
+  await openButtons(page, withButton("open_raid", { tap: { kind: "app", action: "app.quit" } }));
+  await onPanel(page, "Raid").click();
+  await copy(page, "Raid", "Quit Plinth");
+  await onPanel(page, "Map").click();
+  await expectNoPaste(page, "Map", REASONS.quitLook);
+});
+
+test("a gesture that cannot be used has nothing to copy or paste", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  await onPanel(page, "Lock").click();
+  await expect(copyOf(page, "Lock")).toBeVisible();
+  await expect(pasteOf(page, "Lock")).toBeVisible();
+  for (const gesture of ["Long press", "Double tap"] as const) {
+    await goToGesture(page, "Lock", gesture);
+    await expect(line(page, "Lock", REASONS.onlyTap)).toBeVisible();
+    await expect(copyOf(page, "Lock")).toHaveCount(0);
+    await expect(pasteOf(page, "Lock")).toHaveCount(0);
+  }
+});
+
+test("an action Plinth does not know is copied, here and to another template", async ({ page }) => {
+  const tap: EditAction = { kind: "other", action: "demo.open_map" };
+  await openButtons(page, { ...TWO, ...withButton("map", { tap }) });
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "demo.open_map");
+  await onPanel(page, "Build").click();
+  await expectPaste(page, "Build");
+  await pasteOf(page, "Build").click();
+  await expect(inGesture(page, "Build")).toContainText("demo.open_map");
+  expect((await savedButton(page, "Build")).tap).toEqual(tap);
+
+  await emitTemplatePicked(page, "other.yaml");
+  await onPanel(page, "Chart").click();
+  await expectPaste(page, "Chart");
+  await pasteOf(page, "Chart").click();
+  expect((await savedButton(page, "Chart")).tap).toEqual(tap);
+});
+
+test("what was copied is said until something else is chosen or changed", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Heal").click();
+  await expect(copiedNote(page)).toHaveCount(0);
+
+  await test.step("another gesture, and back", async () => {
+    await copy(page, "Heal", "Shift + 7");
+    await goToGesture(page, "Heal", "Long press");
+    await expect(copiedNote(page)).toHaveCount(0);
+    await goToGesture(page, "Heal", "Tap");
+    await expect(copiedNote(page)).toHaveCount(0);
+  });
+
+  await test.step("another button, and back", async () => {
+    await copy(page, "Heal", "Shift + 7");
+    await onPanel(page, "Map").click();
+    await expect(card(page, "Map")).toBeVisible();
+    await expect(copiedNote(page)).toHaveCount(0);
+    await onPanel(page, "Heal").click();
+    await expect(card(page, "Heal")).toBeVisible();
+    await expect(copiedNote(page)).toHaveCount(0);
+  });
+
+  await test.step("a change, and one undone", async () => {
+    await copy(page, "Heal", "Shift + 7");
+    await keyOf(page, "Heal").click();
+    await page.keyboard.press("h");
+    await expect(keyOf(page, "Heal")).toHaveText("H");
+    await expect(copiedNote(page)).toHaveCount(0);
+
+    await copy(page, "Heal", "H");
+    await undoButton(page).click();
+    await expect(keyOf(page, "Heal")).toHaveText("Shift + 7");
+    await expect(copiedNote(page)).toHaveCount(0);
+  });
+});
+
+test("what was copied is not said in the button of another template", async ({ page }) => {
+  await openButtons(page, TWO);
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  // Its first button has the same id.
+  await emitTemplatePicked(page, "other.yaml");
+  await expect(card(page, "Chart")).toBeVisible();
+  await expect(copiedNote(page)).toHaveCount(0);
+  await expectPaste(page, "Chart");
+});
+
+test("a template that is only to be read lets copy, and not paste", async ({ page }) => {
+  await openButtons(page, { editor: { readOnly: true } });
+  await onPanel(page, "Map").click();
+  await expect(copyOf(page, "Map")).toBeEnabled();
+  await copy(page, "Map", "M");
+  await onPanel(page, "Build").click();
+  await expect(pasteOf(page, "Build")).toBeDisabled();
+  await pasteOf(page, "Build").click({ force: true });
+  await expect(keyOf(page, "Build")).toHaveText("B");
+  await expect(row(page, "Build")).toHaveText(/^Build\s*B$/);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("what was copied lasts while the window is open, out of the clipboard", async ({ page }) => {
+  await page.addInitScript(() => {
+    const uses: string[] = [];
+    Object.assign(window, { clipboardUses: uses });
+    for (const name of ["read", "readText", "write", "writeText"]) {
+      Object.defineProperty(Clipboard.prototype, name, {
+        configurable: true,
+        value: async () => void uses.push(name),
+      });
+    }
+    for (const name of ["copy", "cut", "paste"]) document.addEventListener(name, () => uses.push(name), true);
+  });
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  const before = (await calls(page)).length;
+  await copy(page, "Map", "M");
+  expect((await calls(page)).slice(before), "nobody else is told").toEqual([]);
+
+  // Another section and back.
+  await goTo(page, "Panel");
+  await expect(search(page)).toHaveCount(0);
+  await goTo(page, "Buttons");
+  await onPanel(page, "Build").click();
+  await pasteOf(page, "Build").click();
+  await expect(keyOf(page, "Build")).toHaveText("M");
+  const uses = await page.evaluate(() => (window as unknown as { clipboardUses: string[] }).clipboardUses);
+  expect(uses).toEqual([]);
+
+  // Another window begins with nothing.
+  await page.reload();
+  await goTo(page, "Buttons");
+  await onPanel(page, "Build").click();
+  await expect(pasteOf(page, "Build")).toHaveAttribute("title", NOT_COPIED);
+  await expect(pasteOf(page, "Build")).toHaveAttribute("aria-disabled", "true");
 });

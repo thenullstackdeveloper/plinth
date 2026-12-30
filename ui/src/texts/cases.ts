@@ -42,6 +42,8 @@ export const cases: Record<string, unknown[][]> = {
   "editor.stepsOf": [[1, 16], [3, 16], [16, 16]],
   "editor.msOf": [[1080, 3000]],
   "editor.notInYours": [["‹yours›", "‹other›"]],
+  "editor.copied": [["‹what›"]],
+  "editor.notInTemplate": [["‹id›"]],
   "editor.useInstead": [["‹keys›"]],
   "editor.numpad": [["‹sign›"]],
   "editor.goesToCopy": [["‹name›"]],

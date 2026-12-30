@@ -134,6 +134,11 @@ export const editor: Texts["editor"] = {
   columnLess: "减少一列",
   columnMore: "增加一列",
   notInWindow: "此页面放不进 900 × 300 的窗口。",
+  copy: "复制",
+  paste: "粘贴",
+  copied: (what) => `已复制：${what}`,
+  nothingCopied: "还没有复制任何内容。",
+  notInTemplate: (id) => `此模板没有 \`${id}\`。`,
   numpad: (sign) => `Num ${sign}`,
   keys: {
     esc: "Esc",

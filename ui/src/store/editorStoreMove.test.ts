@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
 import type { Spot } from "../buttonPlaces";
 import editorFixture from "../testing/fixtures/editor.json";
-import { changeButton, useEditorStore } from "./editorStore";
+import { changeButton, placeKey, useEditorStore } from "./editorStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -206,6 +206,14 @@ for (const reason of ["no-way-in", "no-way-out", "empty-page"]) {
     expect(spotOf("open_raid", draft)).toEqual(GAP);
   });
 }
+
+test("one that goes back from another page is shown in its own", async () => {
+  check = () => Promise.resolve(problemOf("no-way-in"));
+  store().showPage("raid/marks");
+  await store().move("open_raid", { place: { kind: "page", folder: "raid", page: "marks" }, row: 0, col: 1 });
+  expect(store()).toMatchObject({ page: placeKey(MENUS), chosen: "open_raid", refused: problemOf("no-way-in") });
+  expect(store().template).toEqual(EDITOR.template);
+});
 
 test("something else wrong with the draft does not stop it", async () => {
   check = () => Promise.resolve(problemOf("bad-keys"));

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
+import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import type { WhyNotThere } from "../../buttonPlaces";
 import type { Gesture } from "../../editorRules";
@@ -10,6 +10,7 @@ import { ReasonText } from "../ReasonText";
 import { useLanguage, useLanguageNames } from "../../texts";
 import { ActionPicker } from "./ActionPicker";
 import { ButtonIcon } from "./ButtonIcon";
+import { CopyPaste } from "./CopyPaste";
 import { calledAs } from "./EditorPanel";
 import { GestureTabs } from "./GestureTabs";
 
@@ -27,6 +28,9 @@ export interface ButtonCardProps {
   problem?: (Reason & Partial<Pick<EditProblem, "gesture" | "step">>) | null;
   /** The button as it is after a change; `join` says that it goes on with the change before. */
   onChange: (button: EditButton, join?: string) => void;
+  /** What was copied last, null for nothing yet. */
+  copied?: EditAction | null;
+  onCopy: (action: EditAction) => void;
   /** Why it was not taken away or moved. */
   refused?: Reason | { why: WhyNotThere } | null;
   onRemove: () => void;
@@ -45,6 +49,8 @@ export function ButtonCard({
   readOnly,
   problem = null,
   onChange,
+  copied = null,
+  onCopy,
   refused = null,
   onRemove,
 }: ButtonCardProps) {
@@ -61,6 +67,8 @@ export function ButtonCard({
     if (isNameless) field.current?.focus();
     // Only as it is drawn: the card of another button is another one.
   }, []);
+  /** How many times something was pasted: what was being chosen gives way to it. */
+  const [pasted, setPasted] = useState(0);
   const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section className="editor-card" aria-label={name}>
@@ -90,7 +98,7 @@ export function ButtonCard({
       {absent !== null && <p className="editor__hint">{absent}</p>}
       <GestureTabs template={template} button={button} gesture={gesture} onGesture={setGesture}>
         <ActionPicker
-          key={gesture}
+          key={`${gesture}/${pasted}`}
           template={template}
           button={button}
           gesture={gesture}
@@ -105,6 +113,19 @@ export function ButtonCard({
         {gesture === "doubleTap" && button.doubleTap !== null && (
           <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
         )}
+        <CopyPaste
+          key={gesture}
+          template={template}
+          button={button}
+          gesture={gesture}
+          copied={copied}
+          disabled={readOnly}
+          onCopy={onCopy}
+          onPaste={(action) => {
+            setPasted(pasted + 1);
+            onChange({ ...button, [gesture]: action });
+          }}
+        />
       </GestureTabs>
       {button.faces.length > 0 && (
         <div className="editor-card__faces">

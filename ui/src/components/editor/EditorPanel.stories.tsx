@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
-import { EditorPanel } from "./EditorPanel";
+import { EditorPanel, spotKey } from "./EditorPanel";
 
 const { template, images, launchers } = DEFAULT_EDITOR;
 
@@ -57,6 +57,25 @@ export const AnAbsentButton: Story = {
         button.id === "build" ? { ...button, onPanel: { kind: "noLauncher", name: "discord" } } : button,
       ),
     },
+  },
+};
+
+const gap = spotKey({ ...template.buttons[0], row: 1, col: 1 });
+const lock = spotKey({ place: { kind: "sidebar" }, row: 0, col: 0 });
+
+/** A button over a gap, where it fits. */
+export const OverAGap: Story = {
+  args: { onAdd: fn(), dragged: "map", over: { spot: gap, fits: true } },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll('[data-drop="yes"]')).toHaveLength(1);
+  },
+};
+
+/** A button of the page over the sidebar, where it cannot go. */
+export const OverNowhere: Story = {
+  args: { onAdd: fn(), dragged: "map", over: { spot: lock, fits: false } },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll('[data-drop="no"]')).toHaveLength(1);
   },
 };
 

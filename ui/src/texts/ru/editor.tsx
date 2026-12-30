@@ -135,6 +135,11 @@ export const editor: Texts["editor"] = {
   columnLess: "На столбец меньше",
   columnMore: "На столбец больше",
   notInWindow: "Эта страница не помещается в окно 900 × 300.",
+  copy: "Копировать",
+  paste: "Вставить",
+  copied: (what) => `Скопировано: ${what}`,
+  nothingCopied: "Пока ничего не скопировано.",
+  notInTemplate: (id) => `В этом шаблоне нет \`${id}\`.`,
   numpad: (sign) => `Num ${sign}`,
   keys: {
     esc: "Esc",

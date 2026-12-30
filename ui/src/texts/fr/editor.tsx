@@ -135,6 +135,11 @@ export const editor: Texts["editor"] = {
   columnLess: "Une colonne de moins",
   columnMore: "Une colonne de plus",
   notInWindow: "Cette page ne tient pas dans la fenêtre de 900 × 300.",
+  copy: "Copier",
+  paste: "Coller",
+  copied: (what) => `Copié : ${what}`,
+  nothingCopied: "Rien n’a encore été copié.",
+  notInTemplate: (id) => `Ce modèle n’a pas \`${id}\`.`,
   numpad: (sign) => `Num ${sign}`,
   keys: {
     esc: "Échap",

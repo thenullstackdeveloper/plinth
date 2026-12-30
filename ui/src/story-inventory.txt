@@ -263,6 +263,8 @@ components/editor/EditorPanel.stories.tsx#APage
 components/editor/EditorPanel.stories.tsx#InAFolder
 components/editor/EditorPanel.stories.tsx#ManyButtons
 components/editor/EditorPanel.stories.tsx#AnAbsentButton
+components/editor/EditorPanel.stories.tsx#OverAGap
+components/editor/EditorPanel.stories.tsx#OverNowhere
 components/editor/EditorPanel.stories.tsx#ChoosingOneCallsOnChoose
 components/editor/KeyField.stories.tsx#WithModifiers
 components/editor/KeyField.stories.tsx#Empty
@@ -325,4 +327,7 @@ components/editor/Fields.stories.tsx#ANumber
 components/editor/Signs.stories.tsx#Every
 components/editor/PageSize.stories.tsx#RowToSpare
 components/editor/PageSize.stories.tsx#TooLarge
+components/editor/CopyPaste.stories.tsx#NothingCopied
+components/editor/CopyPaste.stories.tsx#NotInTemplate
+components/editor/CopyPaste.stories.tsx#ReadyToPaste
 components/editor/StepList.stories.tsx#WithAProblem

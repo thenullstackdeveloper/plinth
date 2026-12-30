@@ -1,4 +1,4 @@
-import type { EditAction, EditButton } from "./adapters/panelApi";
+import type { EditAction, EditButton, EditTemplate } from "./adapters/panelApi";
 
 /**
  * What the gestures of a button take, as the template format has it (`docs/templates.md`): for the window to
@@ -63,5 +63,20 @@ export function whyNot(button: EditButton, gesture: Gesture, action: EditAction 
   if (action.kind === "repeat" ? !isTap || hasOthers : !isTap && button.tap?.kind === "repeat") return "repeatAlone";
   if (runs(action) && others.some(runs)) return "oneRuns";
   if (action.kind === "loop" && action.steps.some((step) => step.kind === "app")) return "loopGoes";
+  return null;
+}
+
+/** The page or the folder `action` goes to and `template` does not have, by its id; null when it has them all. */
+export function missingTarget(action: EditAction, template: EditTemplate): string | null {
+  const steps = action.kind === "steps" || action.kind === "loop" ? action.steps : [action];
+  for (const step of steps) {
+    if (step.kind !== "app") continue;
+    const [name, id = ""] = step.action.split(":");
+    const isHere =
+      name === "app.go_to_page"
+        ? template.pages.some(({ place }) => place.kind === "page" && place.folder === null && place.page === id)
+        : name !== "app.open_folder" || template.folders.some((folder) => folder.id === id);
+    if (!isHere) return id;
+  }
   return null;
 }

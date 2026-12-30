@@ -134,6 +134,11 @@ export const editor: Texts["editor"] = {
   columnLess: "한 열 줄이기",
   columnMore: "한 열 늘리기",
   notInWindow: "이 페이지는 900 × 300 창에 맞지 않아요.",
+  copy: "복사",
+  paste: "붙여넣기",
+  copied: (what) => `복사했어요: ${what}`,
+  nothingCopied: "아직 복사한 것이 없어요.",
+  notInTemplate: (id) => `이 템플릿에는 \`${id}\`이(가) 없어요.`,
   numpad: (sign) => `Num ${sign}`,
   keys: {
     esc: "Esc",

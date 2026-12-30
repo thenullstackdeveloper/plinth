@@ -147,6 +147,12 @@ export const editor = {
   columnLess: "One column less",
   columnMore: "One column more",
   notInWindow: "This page does not fit in the window of 900 × 300.",
+  /** What a gesture does, copied to another place. */
+  copy: "Copy",
+  paste: "Paste",
+  copied: (what: string): string => `Copied: ${what}`,
+  nothingCopied: "Nothing has been copied yet.",
+  notInTemplate: (id: string): string => `This template does not have \`${id}\`.`,
   /** A key of the numeric pad, and the keys that have a name and not a sign, by how a template writes them. */
   numpad: (sign: string): string => `Num ${sign}`,
   keys: {

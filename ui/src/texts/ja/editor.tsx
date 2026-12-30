@@ -134,6 +134,11 @@ export const editor: Texts["editor"] = {
   columnLess: "1 列減らす",
   columnMore: "1 列増やす",
   notInWindow: "このページは 900 × 300 のウィンドウに収まりません。",
+  copy: "コピー",
+  paste: "貼り付け",
+  copied: (what) => `コピーしました: ${what}`,
+  nothingCopied: "まだ何もコピーしていません。",
+  notInTemplate: (id) => `このテンプレートに \`${id}\` はありません。`,
   numpad: (sign) => `Num ${sign}`,
   keys: {
     esc: "Esc",

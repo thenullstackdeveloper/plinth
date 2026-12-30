@@ -210,6 +210,8 @@ export function ButtonsView() {
               saved={editor.template}
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
+              copied={state.copied}
+              onCopy={state.copy}
               refused={state.refused}
               onRemove={() => void remove(chosen.id)}
               onChange={(button, join) =>
