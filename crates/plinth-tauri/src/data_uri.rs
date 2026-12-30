@@ -27,14 +27,19 @@ pub fn base64(bytes: &[u8]) -> String {
 
 /// The image as `data:image/<png|webp|jpeg|gif|svg+xml>;base64,…`.
 pub fn of(asset: &ImageAsset) -> String {
-    let mime = match asset.kind {
+    of_bytes(asset.kind, &asset.bytes)
+}
+
+/// The same for `bytes` that are of no template yet.
+pub fn of_bytes(kind: ImageKind, bytes: &[u8]) -> String {
+    let mime = match kind {
         ImageKind::Png => "image/png",
         ImageKind::Webp => "image/webp",
         ImageKind::Jpeg => "image/jpeg",
         ImageKind::Gif => "image/gif",
         ImageKind::Svg => "image/svg+xml",
     };
-    format!("data:{mime};base64,{}", base64(&asset.bytes))
+    format!("data:{mime};base64,{}", base64(bytes))
 }
 
 /// An SVG of Plinth as `data:image/svg+xml;base64,…`.

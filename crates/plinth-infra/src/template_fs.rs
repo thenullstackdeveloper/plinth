@@ -1222,15 +1222,19 @@ impl<'a> ImageLoader<'a> {
         Ok(ImageRef(index))
     }
 
-    /// The canonical path of an image the safe read has just accepted.
+    /// The canonical path of an image the safe read has just accepted. One that is
+    /// not written yet has none, and its name is no other's.
     fn canonical(&self, path: &ImagePath) -> Result<PathBuf, TemplateError> {
-        let TemplateAssets::Folder(root) = self.assets else {
+        if self.assets.unwritten(path).is_some() {
+            return Ok(PathBuf::from(path.as_str()));
+        }
+        let Some(root) = self.assets.folder() else {
             return Err(TemplateError::Unexpected(format!(
                 "`{}` has no template folder",
                 path.as_str()
             )));
         };
-        let mut full = root.clone();
+        let mut full = root.to_path_buf();
         full.extend(path.parts());
         full.canonicalize().map_err(|e| {
             TemplateError::Image(ImageProblem::Unreadable {

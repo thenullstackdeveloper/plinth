@@ -109,7 +109,9 @@ Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templat
 **Your edits are safe.** Plinth writes to that folder only when you import a Stream Deck profile there,
 never over a folder that exists, and when you change a template in
 [Plinth settings](using-plinth.md#buttons-1) and save it: it then writes only what you changed, and
-your comments and the rest of the file stay as they are.
+your comments and the rest of the file stay as they are. The pictures you put on its buttons are copied to its
+`images` folder, never over a file that is there, and stay when you no longer use them. The first one makes a folder
+of a template that was a single file: it asks before.
 
 **Updating Plinth keeps them, and so does uninstalling it,** unless you tick **Delete the application data**
 in the uninstaller: that deletes them with your preferences, and of a link only the link. An installer that

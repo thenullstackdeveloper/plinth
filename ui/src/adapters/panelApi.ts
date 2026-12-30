@@ -699,10 +699,25 @@ export type Saved = {
   revision: number;
   notShown: Reason | null;
   still: { applications: string[]; reason: Reason } | null;
+  /** The file each new picture is now, by its number. */
+  pictures: Record<string, string>;
+  /** Why the file of a template that is a folder now is still there. */
+  left: Reason | null;
 };
 
-/** Why a draft was not saved; `changed` when its file is not as it was opened. */
-export type NotSaved = Reason & { changed: boolean };
+/**
+ * Why a draft was not saved; `changed` when its file is not as it was opened, and `becomesFolder` when the template
+ * has to be a folder, which would be called so, and the user has not said yes to that name.
+ */
+export type NotSaved = Reason & { changed: boolean; becomesFolder: string | null };
+
+/** A picture the user chose, which is not saved yet; `was` is the size it had, if it was made smaller. */
+export type Picked = { id: number; name: string; uri: string; width: number; height: number; was: [number, number] | null };
+
+/** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
+export function pickPicture(use: "icon" | "image"): Promise<Picked | null> {
+  return invoke<Picked | null>("pick_picture", { use });
+}
 
 /** The template on the panel, to edit it. */
 export function openEditor(): Promise<Editor> {
@@ -754,7 +769,8 @@ export function checkEdit(
 
 /**
  * Writes `draft`, made of the text `base`, in the file of the template, or in a copy if it is one of Plinth or
- * with `asCopy`, and the panel shows it; or rejects with a `NotSaved`, and nothing changes.
+ * with `asCopy`, and the panel shows it; or rejects with a `NotSaved`, and nothing changes. `folder` is the name the
+ * user accepted for the folder that a template of a single file becomes, once a `NotSaved` asked for it.
  */
 export function saveEdit(
   key: string | null,
@@ -762,8 +778,9 @@ export function saveEdit(
   base: number,
   draft: EditTemplate,
   asCopy: boolean,
+  folder: string | null,
 ): Promise<Saved> {
-  return invoke<Saved>("save_edit", { key, revision, base, draft, asCopy });
+  return invoke<Saved>("save_edit", { key, revision, base, draft, asCopy, folder });
 }
 
 /** Tells Rust whether there are changes that are not saved: with them, closing, quitting and another template ask first. */

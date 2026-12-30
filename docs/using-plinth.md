@@ -240,8 +240,15 @@ or moves the panel.
   saved. It goes once or on a loop, and on a loop it only presses keys.
 - **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
   brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
-  page, and on the panel once you save. The button beside it takes the icon away.
-  Without **Show it on the button** the name is not seen on the key; it is still its name in the list and for a
+  page, and on the panel once you save. The button beside it takes the icon away. **Choose a file…**, in that
+  list, puts a picture of yours in its place.
+- The **Image** fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
+  to the template when you save, and yours is only read. A button of the sidebar takes none.
+- A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
+  1 MB, or 256 × 256 and 256 KB for an icon. An animated one or an SVG over that is not put.
+- Nor is a photo of more than 32 MB or 50 megapixels, or a file in another format, such as the HEIC of some phones: it
+  says why. A template takes 64 pictures and 16 MB of them.
+- Without **Show it on the button** the name is not seen on the key; it is still its name in the list and for a
   screen reader. If there is no icon or image either, it says that the key will be blank.
 - There too, the **Tone**, one of twelve or the template's, and the eight **Colours**: the background, that of the
   button while it is touched, the text, the icon, the border, the halo, the shadow and the disc behind the icon.
@@ -296,6 +303,14 @@ foot of the window says its name before you save. The copy takes its place: it i
 next time you open Plinth, and every application that used the other uses the copy. If the one you had chosen
 is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
 If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
+
+**The first picture makes a folder of a template that is a single file,** which has no place for one. It asks when you
+save, and says how the folder will be called: as the file, unless that name does not do for a folder or there is one
+called so. **Cancel** saves nothing, and your changes are still there.
+
+It is the same template, with its applications, and the file goes at the end. If the list of applications cannot be
+written, the file stays for them, and it says so. Undoing takes the picture off the button, and the template is still
+a folder. A picture you no longer use stays in it: Plinth deletes none of yours.
 
 If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it
 again, without my changes**, or **Save mine in a copy**, which becomes the one you chose and leaves the

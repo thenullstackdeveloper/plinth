@@ -557,3 +557,55 @@ fn what_is_changed_of_a_look_is_a_change_for_each_thing() {
     assert!(copied.contains(&tone("one", None, None)), "{copied:?}");
     assert!(copied.contains(&hide("one", true)), "{copied:?}");
 }
+
+// --- An image of the user ---
+
+fn image(id: &str, face: Option<usize>, image: Option<Picture>) -> Change {
+    Change::Image {
+        id: id.into(),
+        face,
+        image,
+    }
+}
+
+#[test]
+fn an_image_is_one_change() {
+    let mut from = with_states();
+    from.buttons[0].look.image = Some(Picture::File("images/old.png".into()));
+    for new in [
+        None,
+        Some(Picture::File("images/a.png".into())),
+        Some(Picture::New(7)),
+    ] {
+        let mut to = from.clone();
+        to.buttons[0].look.image.clone_from(&new);
+        assert_eq!(changes(&from, &to), [image("map", None, new)]);
+    }
+    // Of the second state, and only of it.
+    let mut to = from.clone();
+    to.buttons[1].faces[1].look.image = Some(Picture::New(7));
+    let new = Some(Picture::New(7));
+    assert_eq!(changes(&from, &to), [image("bag", Some(1), new)]);
+    // With an icon as well, each is a change of its own.
+    let mut to = from.clone();
+    to.buttons[0].look.icon = Some(Picture::New(8));
+    to.buttons[0].look.image = Some(Picture::New(7));
+    let all = changes(&from, &to);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(all.contains(&icon("map", None, Some(Picture::New(8)))));
+    assert!(all.contains(&image("map", None, Some(Picture::New(7)))));
+    assert_eq!(changes(&from, &from.clone()), []);
+    // One of its own in a copy is a change of the copy.
+    let mut to = from.clone();
+    let mut one = copied(&to, 0, "one", page("main"), cell(0, 2));
+    one.look.image = Some(Picture::New(7));
+    to.buttons.push(one);
+    to.pages[0].cols = 3;
+    assert_eq!(
+        changes(&from, &to),
+        [
+            copy("map", "one", page("main"), cell(0, 2)),
+            image("one", None, Some(Picture::New(7))),
+        ]
+    );
+}

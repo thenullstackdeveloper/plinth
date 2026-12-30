@@ -42,7 +42,10 @@ export const WithoutAnIcon: Story = {
 export const ReadOnly: Story = {
   args: { readOnly: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Choose…" })).toBeDisabled();
+    // There was one, and now the image has its own.
+    const choose = canvas.getAllByRole("button", { name: "Choose…" });
+    await expect(choose).toHaveLength(2);
+    for (const button of choose) await expect(button).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "Remove the icon" })).toBeDisabled();
   },
 };

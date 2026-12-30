@@ -1,8 +1,9 @@
 //! Brazilian Portuguese.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -39,6 +40,8 @@ impl Catalogue for BrazilianPortuguese {
             Label::SaveReport => "Salvar o relatório da importação".into(),
             Label::ChooseProgram => "Escolha um programa".into(),
             Label::ProgramFiles => "Programa".into(),
+            Label::ChoosePicture => "Escolha uma imagem".into(),
+            Label::PictureFiles => "Imagens".into(),
             Label::Invalid { name } => format!("{name} (inválido)"),
             Label::Display { number } => format!("Monitor {number}"),
         }
@@ -94,6 +97,7 @@ impl Catalogue for BrazilianPortuguese {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
@@ -337,6 +341,83 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
     }
 }
 
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => format!(
+            "`{file}` não está em um formato que o Plinth possa usar: PNG, JPG, WebP, GIF ou SVG."
+        ),
+        PictureProblem::Broken { file, reason } => {
+            format!("Não é possível ler `{file}`: {}.", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "um ícone",
+                ImageUse::ButtonImage | ImageUse::Background => "a imagem de um botão",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("`{file}` mede {measured}, e o máximo para {what} é {limit}."),
+                false => format!("`{file}` ocupa {measured}, e o máximo para {what} é {limit}."),
+            };
+            format!("{why} As animadas e os SVG não são reduzidos.")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!(
+                "`{file}` é grande demais para abrir: o máximo é {}.",
+                weight(*max)
+            )
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!(
+            "`{file}` mede {width} × {height}: o máximo são {} megapixels.",
+            max / 1_000_000
+        ),
+        PictureProblem::Unreadable { file, detail } => {
+            format!("Não foi possível ler `{file}`: {detail}")
+        }
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, ',', ["KB", "MB"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "o arquivo está incompleto",
+        UnsupportedImage::ZeroSize => "o tamanho é zero",
+        UnsupportedImage::PngFirstChunk => "o primeiro bloco não é IHDR",
+        UnsupportedImage::WebpFirstChunk => "o primeiro bloco não é VP8, VP8L nem VP8X",
+        UnsupportedImage::RiffSize => "o tamanho indicado no RIFF não é o do arquivo",
+        UnsupportedImage::NotAKeyFrame => "o quadro VP8 não é um quadro-chave",
+        UnsupportedImage::NoVp8lSignature => "falta a assinatura VP8L",
+        UnsupportedImage::NoFrameHeader => "falta o cabeçalho com o tamanho",
+        UnsupportedImage::UnsupportedJpeg => "é um tipo de JPEG sem suporte",
+        UnsupportedImage::UnknownBlock => "tem um bloco desconhecido",
+        UnsupportedImage::NoSvgNamespace => "falta o namespace do SVG",
+    }
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
@@ -353,6 +434,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("A página `{which}` ficaria sem botões."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("Para ter imagens, o modelo precisa ser uma pasta, `{folder}`. Nada foi salvo."),
         EditError::System(why) => format!("Nada foi salvo: {why}"),
     }
 }
@@ -812,25 +894,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::ImageNotSupported { path, reason } => format!(
             "o Plinth não aceita `{path}`: {}",
-            match reason {
-                UnsupportedImage::Truncated => "o arquivo está incompleto",
-                UnsupportedImage::ZeroSize => "o tamanho é zero",
-                UnsupportedImage::PngFirstChunk => "o primeiro bloco não é IHDR",
-                UnsupportedImage::WebpFirstChunk => "o primeiro bloco não é VP8, VP8L nem VP8X",
-                UnsupportedImage::RiffSize => {
-                    "o tamanho indicado no RIFF não é o do arquivo"
-                }
-                UnsupportedImage::NotAKeyFrame => {
-                    "o quadro VP8 não é um quadro-chave"
-                }
-                UnsupportedImage::NoVp8lSignature => "falta a assinatura VP8L",
-                UnsupportedImage::NoFrameHeader => "falta o cabeçalho com o tamanho",
-                UnsupportedImage::UnsupportedJpeg => "é um tipo de JPEG sem suporte",
-                UnsupportedImage::UnknownBlock => "tem um bloco desconhecido",
-                UnsupportedImage::NoSvgNamespace => {
-                    "falta o namespace do SVG"
-                }
-            }
+            not_supported(*reason)
         ),
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` não é um arquivo {}", kind.name())

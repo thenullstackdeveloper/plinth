@@ -45,7 +45,7 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
     case "save_edit": {
       const { revision, draft } = structuredClone(args) as { revision: number; draft: EditTemplate };
       onPanel = { ...onPanel, revision: revision + 1, bases: [...onPanel.bases, revision + 1], template: draft };
-      return { key: onPanel.key, label: onPanel.label, revision: revision + 1, notShown: null, still: null };
+      return { key: onPanel.key, label: onPanel.label, revision: revision + 1, notShown: null, still: null, pictures: {}, left: null };
     }
     case "check_edit":
     case "editor_unsaved":

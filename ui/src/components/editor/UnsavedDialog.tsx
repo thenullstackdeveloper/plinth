@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 
 import { nameOfTemplate, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
@@ -14,9 +14,16 @@ export interface UnsavedDialogProps {
   onStay: () => void;
 }
 
-/** What to do with the changes that are not saved, before what would lose them. Nothing else can be used meanwhile. */
-export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: UnsavedDialogProps) {
-  const { editor: say } = useTexts();
+export interface QuestionProps {
+  className: string;
+  title: ReactNode;
+  /** Escape. */
+  onCancel: () => void;
+  children: ReactNode;
+}
+
+/** A question over the settings, with the buttons that answer it. Nothing else can be used meanwhile. */
+export function Question({ className, title: text, onCancel, children }: QuestionProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   // Closed while it is still in the page, it gives the focus back to what had it.
@@ -28,7 +35,7 @@ export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: Unsa
   return (
     <dialog
       ref={dialog}
-      className="unsaved-dialog"
+      className={className}
       aria-labelledby={title}
       onKeyDown={(event) => {
         if (event.key !== "Tab") return;
@@ -41,12 +48,22 @@ export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: Unsa
       }}
       onCancel={(event) => {
         event.preventDefault();
-        onStay();
+        onCancel();
       }}
     >
       <p id={title} className="unsaved-dialog__title">
-        {say.unsavedIn(name)}
+        {text}
       </p>
+      {children}
+    </dialog>
+  );
+}
+
+/** What to do with the changes that are not saved, before what would lose them. */
+export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: UnsavedDialogProps) {
+  const { editor: say } = useTexts();
+  return (
+    <Question className="unsaved-dialog" title={say.unsavedIn(name)} onCancel={onStay}>
       <div className="settings-window__buttons">
         <button type="button" className="settings-window__button editor__save" disabled={!canSave} onClick={onSave}>
           {say.save}
@@ -58,14 +75,15 @@ export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: Unsa
           {say.stay}
         </button>
       </div>
-    </dialog>
+    </Question>
   );
 }
 
 /** The dialog over the settings, while something waits for what the user does with their changes. */
 export function UnsavedQuestion() {
-  const { asking, editor, problem, saving, answer } = useEditorStore();
-  if (!asking || editor === null) return null;
+  const { asking, askingFolder, editor, problem, saving, answer } = useEditorStore();
+  // One question at a time: whether it can be a folder is part of saving it.
+  if (!asking || askingFolder !== null || editor === null) return null;
   return (
     <UnsavedDialog
       name={nameOfTemplate(editor.label)}

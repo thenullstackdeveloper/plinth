@@ -225,6 +225,10 @@ In either folder, each template is either:
 
 So a file `game.yaml` and a folder `game` are two different templates, `game.yaml` and `game/`.
 
+When you put a picture of yours on a button in Plinth settings, it is copied to the
+`images` folder of the template, never over a file that is there. For a template of a single file, Plinth asks first
+and makes it a folder of the same name, with the same applications; the file goes once the folder is whole.
+
 A folder counts as a template only if:
 
 - its name starts with a letter or a digit, holds only letters, digits, `.`, `_`, `-` and

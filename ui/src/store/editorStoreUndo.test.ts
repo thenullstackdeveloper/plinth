@@ -30,6 +30,21 @@ function dressed(template: EditTemplate): Pick<Editor, "template" | "images"> {
   return { images, template: { ...template, buttons: template.buttons.map((button) => ({ ...button, copyOf: null })) } };
 }
 
+/** `template` as Rust writes it: each new picture is a file of its folder. */
+function withFiles(template: EditTemplate): { draft: EditTemplate; pictures: Record<string, string> } {
+  const pictures: Record<string, string> = {};
+  const one = (picture: Picture | null): Picture | null => {
+    if (picture?.kind !== "new") return picture;
+    pictures[picture.id] = `images/fire-${picture.id}.png`;
+    return { kind: "file", path: pictures[picture.id] };
+  };
+  const buttons = template.buttons.map((button) => ({
+    ...button,
+    look: { ...button.look, icon: one(button.look.icon), image: one(button.look.image) },
+  }));
+  return { draft: { ...template, buttons }, pictures };
+}
+
 async function backend(cmd: string, args: unknown): Promise<unknown> {
   switch (cmd) {
     case "open_editor":
@@ -39,10 +54,11 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
     case "check_edit":
       return check(structuredClone(args) as Sent);
     case "save_edit": {
-      const { key, revision, draft } = structuredClone(args) as Sent;
+      const { key, revision, draft: sent } = structuredClone(args) as Sent;
+      const { draft, pictures } = withFiles(sent);
       const now = revision + 1;
       onPanel = { ...onPanel, revision: now, bases: [...onPanel.bases, now], ...dressed(draft) };
-      return { key, label: onPanel.label, revision: now, notShown: null, still: null };
+      return { key, label: onPanel.label, revision: now, notShown: null, still: null, pictures, left: null };
     }
     case "editor_unsaved":
       return null;
@@ -320,4 +336,80 @@ test("without the text that had it, it says so and nothing is saved", async () =
   expect(sent("save_edit")).toHaveLength(1);
   store().discard();
   expect(store()).toMatchObject({ dirty: false, problem: null });
+});
+
+const FIRE = { uri: "data:image/png;base64,RklSRQ==", mask: false };
+
+/** Puts the new picture `id` as the image of `button`, as the window does once it is chosen. */
+const putImage = (button: string, id: number, uri = FIRE.uri) => {
+  store().keepPicture(`new:${id}`, { uri, mask: false });
+  store().change((template) =>
+    changeButton(template, button, (one) => ({ ...one, look: { ...one.look, image: { kind: "new", id } } })),
+  );
+};
+const imagePut = (id: string) => store().template?.buttons.find((button) => button.id === id)?.look.image;
+
+/** What `picture` is drawn with, from wherever it is. */
+const drawnAs = (picture: Picture | null | undefined) => {
+  const { pictures, editor } = store();
+  return picture ? { ...editor?.images, ...pictures }[pictureKey(picture)]?.uri : undefined;
+};
+
+// Rust knows it by its number until it is saved, and by its file from then on: wherever the number is, it changes.
+test("a_picture_saved_undone_and_redone_has_nothing_to_save", async () => {
+  const file: Picture = { kind: "file", path: "images/fire-7.png" };
+  putImage("map", 7);
+  expect(imagePut("map")).toEqual({ kind: "new", id: 7 });
+  await store().save();
+  expect(sent("save_edit")[0].draft.buttons.find(({ id }) => id === "map")?.look.image).toEqual({ kind: "new", id: 7 });
+  expect(imagePut("map")).toEqual(file);
+  expect(drawnAs(file), "it goes on being drawn").toBe(FIRE.uri);
+  expect(store()).toMatchObject({ dirty: false, canUndo: true });
+
+  store().undo();
+  expect(imagePut("map")).toBeNull();
+  expect(store()).toMatchObject({ dirty: true, canRedo: true });
+  store().redo();
+  expect(imagePut("map"), "it is the file, and not its number").toEqual(file);
+  expect(store(), "it is as it was saved").toMatchObject({ dirty: false, canUndo: true, canRedo: false });
+  expect(drawnAs(file)).toBe(FIRE.uri);
+  // Undone and saved, and done again, it is still the file.
+  store().undo();
+  await store().save();
+  store().redo();
+  await store().save();
+  expect(sent("save_edit").at(-1)?.draft.buttons.find(({ id }) => id === "map")?.look.image).toEqual(file);
+});
+
+test("a picture that was put before another change is its file in every step", async () => {
+  const file: Picture = { kind: "file", path: "images/fire-7.png" };
+  putImage("map", 7);
+  setKey("build", "h");
+  await store().save();
+  store().undo();
+  expect(imagePut("map")).toEqual(file);
+  store().redo();
+  expect(store().dirty).toBe(false);
+  store().undo();
+  store().undo();
+  expect(imagePut("map")).toBeNull();
+  store().redo();
+  expect(imagePut("map")).toEqual(file);
+  store().discard();
+  expect(imagePut("map")).toEqual(file);
+  expect(store().dirty).toBe(false);
+});
+
+test("one chosen while it is being saved is still to be saved", async () => {
+  putImage("map", 7);
+  const saving = store().save();
+  putImage("build", 8, "data:image/png;base64,V0FURVI=");
+  await saving;
+  expect(imagePut("map")).toEqual({ kind: "file", path: "images/fire-7.png" });
+  expect(imagePut("build"), "it is not a file yet").toEqual({ kind: "new", id: 8 });
+  expect(drawnAs(imagePut("build"))).toBe("data:image/png;base64,V0FURVI=");
+  expect(store().dirty).toBe(true);
+  await store().save();
+  expect(imagePut("build")).toEqual({ kind: "file", path: "images/fire-8.png" });
+  expect(store().dirty).toBe(false);
 });

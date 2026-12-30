@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
-import type { EditorImage, Look } from "./adapters/panelApi";
-import { drawingOf, hasLook, isBlank, NO_LOOK, pictureKey, withColour } from "./look";
+import type { EditorImage, EditTemplate, Look } from "./adapters/panelApi";
+import { drawingOf, hasLook, isBlank, NO_LOOK, pictureKey, settled, withColour } from "./look";
+import editTemplate from "./testing/fixtures/edit-template.json";
 
 const OWN: [what: string, its: Partial<Look>][] = [
   ["an icon", { icon: { kind: "named", name: "lucide:map" } }],
@@ -78,4 +79,21 @@ test("a button is blank with its name hidden and nothing in its place", () => {
   expect(isBlank(NO_LOOK), "its name is seen").toBe(false);
   expect(isBlank({ ...hidden, icon: { kind: "named", name: "lucide:map" } })).toBe(false);
   expect(isBlank({ ...hidden, image: { kind: "new", id: 7 } })).toBe(false);
+});
+
+test("each new picture is its file once it is saved, in the buttons and in their states", () => {
+  const template = structuredClone(editTemplate) as EditTemplate;
+  const [all, light] = template.buttons;
+  all.look.image = { kind: "new", id: 8 };
+  light.faces[1].look.image = { kind: "new", id: 9 };
+  const before = structuredClone(template);
+  const after = settled(template, { "7": "images/fire.png", "8": "images/water.svg" });
+  expect(after.buttons[0].look.image).toEqual({ kind: "file", path: "images/water.svg" });
+  expect(after.buttons[1].faces[0].look.icon).toEqual({ kind: "file", path: "images/fire.png" });
+  expect(after.buttons[1].faces[1].look.image, "one that was not saved").toEqual({ kind: "new", id: 9 });
+  // The rest is as it was, and so is what it was made of.
+  expect(after.buttons[0].look.icon).toEqual(before.buttons[0].look.icon);
+  expect(after.buttons.slice(2)).toEqual(before.buttons.slice(2));
+  expect(template).toEqual(before);
+  expect(settled(template, {})).toEqual(template);
 });

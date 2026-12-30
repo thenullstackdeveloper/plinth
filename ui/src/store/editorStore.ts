@@ -18,7 +18,7 @@ import {
   type TemplateChoice,
 } from "../adapters/panelApi";
 import { duplicated, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
-import { NO_LOOK } from "../look";
+import { NO_LOOK, settled } from "../look";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -158,8 +158,12 @@ const idsOf = ({ buttons }: EditTemplate): ReadonlySet<string> => new Set(button
 /** A change: what there was before it and after it, each with the button it was made on. */
 type Step = { before: Moment; after: Moment };
 
-/** What was saved a moment ago: `away`, when the panel shows another template, and `copy`, in one of its own. */
-type JustSaved = Pick<Saved, "notShown" | "still"> & { name: string; copy: boolean; away: boolean };
+/**
+ * What was saved a moment ago: `away`, when the panel shows another template; `copy`, in one of its own; and
+ * `folder`, when it was a file alone and is a folder now.
+ */
+type JustSaved = Pick<Saved, "notShown" | "still"> &
+  Partial<Pick<Saved, "left">> & { name: string; copy: boolean; folder?: boolean; away: boolean };
 
 type EditorState = {
   /** What was opened: everything but the draft. */
@@ -194,6 +198,8 @@ type EditorState = {
   onPanel: TemplateChoice | null;
   /** Whether what to do with the changes is being asked. */
   asking: boolean;
+  /** The name of the folder the template would be, while it is asked whether to go on and it is saved in it; or null. */
+  askingFolder: string | null;
   /** What was saved a moment ago, while nothing else has been done. */
   justSaved: JustSaved | null;
   /** Whether it was not saved because its file is another one now: it is read again or saved in a copy. */
@@ -244,6 +250,8 @@ type EditorState = {
   leave(then: () => void): void;
   /** The answer to what `leave` asked. */
   answer(what: "save" | "discard" | "stay"): Promise<void>;
+  /** The answer to whether the template can be the folder `askingFolder`. */
+  answerFolder(yes: boolean): void;
 };
 
 /** What the draft is without a template, and right after opening one. */
@@ -261,6 +269,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** What waits for the answer of the user. */
   let after: (() => void) | null = null;
+  /** What waits for whether the template can be a folder. */
+  let accepting: ((yes: boolean) => void) | null = null;
   /** Whether what is opened next is what was just saved here, whose changes can still be undone. */
   let isMine = false;
 
@@ -363,6 +373,34 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     joining = undefined;
     show(after);
   };
+  /**
+   * Saves the draft. A template of a single file that has to be a folder is one only once the user has said yes to
+   * its name, and Rust says it: if it has another one by then, it is asked again. Null if they said no.
+   */
+  const send = async (editor: Editor, base: number, template: EditTemplate, asCopy: boolean): Promise<Saved | null> => {
+    let folder: string | null = null;
+    for (;;) {
+      try {
+        return await panelApi.saveEdit(editor.key, editor.revision, base, template, asCopy, folder);
+      } catch (e) {
+        folder = (e as Partial<NotSaved>)?.becomesFolder ?? null;
+        if (folder === null) throw e;
+      }
+      set({ askingFolder: folder });
+      const isAccepted = await new Promise<boolean>((resolve) => {
+        accepting = resolve;
+      });
+      if (!isAccepted) return null;
+    }
+  };
+  /** Each new picture is its file from now on, wherever it is: in the draft, in what is saved and in what can be undone. */
+  const settle = (pictures: Saved["pictures"]) => {
+    if (Object.keys(pictures).length === 0) return;
+    const one = (moment: Moment): Moment => ({ ...moment, template: settled(moment.template, pictures) });
+    const all = (steps: Step[]) => steps.map(({ before, after }) => ({ before: one(before), after: one(after) }));
+    past = all(past);
+    next = all(next);
+  };
   const readPanel = async () => {
     try {
       const { active } = await panelApi.listTemplates();
@@ -382,6 +420,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     page: "",
     onPanel: null,
     asking: false,
+    askingFolder: null,
     justSaved: null,
     saving: false,
     copied: null,
@@ -594,31 +633,49 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       opening += 1;
       set({ saving: true, error: null, changedOutside: false });
       try {
-        const { key, label, revision, notShown, still } = await panelApi.saveEdit(
-          editor.key,
-          editor.revision,
-          base,
-          template,
-          asCopy,
-        );
-        const { onPanel, template: draft } = get();
-        const copy = key !== editor.key;
+        const done = await send(editor, base, template, asCopy);
+        // They said no: it is all as it was.
+        if (done === null) return;
+        const { key, label, revision, notShown, still, left, pictures } = done;
+        settle(pictures);
+        const { onPanel, template: now, pictures: drawings } = get();
+        const saved = settled(template, pictures);
+        const draft = now && settled(now, pictures);
+        const files = Object.entries(pictures).flatMap(([id, path]) => {
+          const drawing = drawings[`new:${id}`];
+          return drawing === undefined ? [] : [[path, drawing] as const];
+        });
+        const isAnother = key !== editor.key;
+        const folder = isAnother && editor.own && !asCopy;
         set({
-          editor: { ...editor, key, label, revision, own: true, copyName: null },
-          saved: template,
-          dirty: draft !== null && !sameTemplate(draft, template),
+          editor: {
+            ...editor,
+            key,
+            label,
+            revision,
+            own: true,
+            copyName: null,
+            images: { ...editor.images, ...Object.fromEntries(files) },
+          },
+          saved,
+          template: draft,
+          dirty: draft !== null && !sameTemplate(draft, saved),
           justSaved: {
             name: nameOfTemplate(label),
-            copy,
+            copy: isAnother && !folder,
+            folder,
             notShown,
             still,
-            away: isElsewhere({ editor, onPanel }),
+            left,
+            // The panel may have been asked already what it shows: what was just saved, by its new name.
+            away: isElsewhere({ editor, onPanel }) && onPanel?.key !== key,
           },
         });
       } catch (e) {
         set({ error: reasonOf(e), changedOutside: (e as Partial<NotSaved>)?.changed === true });
       } finally {
-        set({ saving: false });
+        accepting = null;
+        set({ saving: false, askingFolder: null });
       }
       if (get().error !== null) return;
       // Without changes, what is shown is the template on the panel.
@@ -648,6 +705,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       after = null;
       set({ asking: false });
       if (what !== "stay") then?.();
+    },
+
+    answerFolder(yes) {
+      // The question stays until it is saved, and is answered once.
+      const answer = accepting;
+      accepting = null;
+      answer?.(yes);
     },
   };
 });

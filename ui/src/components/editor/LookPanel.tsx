@@ -3,12 +3,13 @@ import { useId, useRef, useState } from "react";
 import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/panelApi";
 import type { Size } from "../../buttonPlaces";
 import { useSay } from "../../keyNames";
-import { lookOf, pictureKey, PRESSED, withColour } from "../../look";
+import { lookOf, newPicture, pictureKey, pictureName, PRESSED, withColour } from "../../look";
 import { ButtonIcon } from "./ButtonIcon";
 import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
 import { LookWarnings } from "./LookWarnings";
+import { MadeSmaller, PictureField, usePicked } from "./PictureField";
 import { Sign } from "./Signs";
 import { TonePicker } from "./TonePicker";
 
@@ -40,53 +41,63 @@ function IconRow({ look, vars, images, readOnly, onLook, onPicture }: RowProps &
   const choose = useRef<HTMLButtonElement>(null);
   const [isChoosing, setIsChoosing] = useState(false);
   const { icon } = look;
-  const name = icon === null ? say.noIcon : pictureKey(icon);
+  const [picked, setPicked] = usePicked(icon);
+  const name = icon === null ? say.noIcon : pictureName(icon);
   return (
-    <div className="look-panel__row look-panel__icon" role="group" aria-labelledby={id}>
-      <span id={id} className="look-panel__label">
-        {say.icon}
-      </span>
-      <span className="look-panel__tile" style={vars}>
-        <ButtonIcon image={icon === null ? undefined : images[pictureKey(icon)]} />
-      </span>
-      <span className="look-panel__what" title={name}>
-        {name}
-      </span>
-      <button
-        ref={choose}
-        type="button"
-        className="settings-window__button"
-        disabled={readOnly}
-        onClick={() => setIsChoosing(true)}
-      >
-        {say.chooseIt}
-      </button>
-      <button
-        type="button"
-        className="settings-window__button look-panel__remove"
-        aria-label={say.removeIcon}
-        title={say.removeIcon}
-        disabled={readOnly || icon === null}
-        onClick={() => {
-          // With nothing left to take away it is off, and the focus would be nowhere.
-          choose.current?.focus();
-          onLook({ ...look, icon: null });
-        }}
-      >
-        <Sign name="remove" />
-      </button>
-      {isChoosing && (
-        <IconPicker
-          chosen={icon?.kind === "named" ? icon.name : null}
-          onPick={(name, image) => {
-            const picked = { kind: "named", name } as const;
-            onPicture(pictureKey(picked), image);
-            onLook({ ...look, icon: picked });
+    <>
+      <div className="look-panel__row look-panel__icon" role="group" aria-labelledby={id}>
+        <span id={id} className="look-panel__label">
+          {say.icon}
+        </span>
+        <span className="look-panel__tile" style={vars}>
+          <ButtonIcon image={icon === null ? undefined : images[pictureKey(icon)]} />
+        </span>
+        <span className="look-panel__what" title={name}>
+          {name}
+        </span>
+        <button
+          ref={choose}
+          type="button"
+          className="settings-window__button"
+          disabled={readOnly}
+          onClick={() => setIsChoosing(true)}
+        >
+          {say.chooseIt}
+        </button>
+        <button
+          type="button"
+          className="settings-window__button look-panel__remove"
+          aria-label={say.removeIcon}
+          title={say.removeIcon}
+          disabled={readOnly || icon === null}
+          onClick={() => {
+            // With nothing left to take away it is off, and the focus would be nowhere.
+            choose.current?.focus();
+            onLook({ ...look, icon: null });
           }}
-          onClose={() => setIsChoosing(false)}
-        />
-      )}
-    </div>
+        >
+          <Sign name="remove" />
+        </button>
+        {isChoosing && (
+          <IconPicker
+            chosen={icon?.kind === "named" ? icon.name : null}
+            onPick={(name, image) => {
+              const picked = { kind: "named", name } as const;
+              onPicture(pictureKey(picked), image);
+              onLook({ ...look, icon: picked });
+            }}
+            onFile={(picked) => {
+              const picture = newPicture(picked);
+              setPicked(picked);
+              onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+              onLook({ ...look, icon: picture });
+            }}
+            onClose={() => setIsChoosing(false)}
+          />
+        )}
+      </div>
+      <MadeSmaller picked={picked} />
+    </>
   );
 }
 
@@ -145,7 +156,7 @@ function ColourRows({ button, looks = null, readOnly, onChange, onTouched }: Loo
 
 /**
  * How a button looks, to change it: a row for each thing. What it cannot have is not there, and a line says why:
- * one of the sidebar has no size, tone or colours of its own, and the one that quits has nothing but its size.
+ * one of the sidebar has no image, size, tone or colours of its own, and the one that quits has nothing but its size.
  */
 export function LookPanel(props: LookPanelProps) {
   const { button, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
@@ -159,6 +170,15 @@ export function LookPanel(props: LookPanelProps) {
       {!quits && (
         <>
           <IconRow {...row} vars={lookOf(looks, button.id)?.vars} images={images} onPicture={onPicture} />
+          {!isInSidebar && (
+            <PictureField
+              image={button.look.image}
+              images={images}
+              readOnly={readOnly}
+              onImage={(image) => onChange({ ...button, look: { ...button.look, image } })}
+              onPicture={onPicture}
+            />
+          )}
           <NameRow {...row} />
         </>
       )}

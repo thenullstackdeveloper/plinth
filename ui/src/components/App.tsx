@@ -25,6 +25,7 @@ import { isUiLanguage, type UiLanguage } from "../texts/languages";
 import { themeStyle } from "../theme";
 import { ApplicationsView } from "./ApplicationsView";
 import { ButtonsView } from "./editor/ButtonsView";
+import { FolderQuestion } from "./editor/FolderDialog";
 import { UnsavedQuestion } from "./editor/UnsavedDialog";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
@@ -151,6 +152,7 @@ export function SettingsApp() {
         </div>
       </div>
       <UnsavedQuestion />
+      <FolderQuestion />
       {error !== null && (
         <p className="settings-window__foot" role="alert">
           <ReasonText reason={error} />

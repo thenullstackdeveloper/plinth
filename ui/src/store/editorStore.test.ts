@@ -74,7 +74,7 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
       };
       const bases = [...onPanel.bases, saved.revision];
       if (key === onPanel.key) onPanel = { ...onPanel, ...saved, bases, own: true, copyName: null, template: draft };
-      return { ...saved, notShown: null, still: null };
+      return { ...saved, notShown: null, still: null, pictures: {}, left: null };
     }
     case "editor_unsaved":
     case "close_settings":
@@ -556,4 +556,96 @@ test("a file that cannot be read again leaves the changes, to save them in a cop
   await useEditorStore.getState().readAgain();
 
   expect(useEditorStore.getState()).toMatchObject({ template, dirty: true, changedOutside: true, error: broken });
+});
+
+/** Rust asks for `names`, one each time, before a template of a single file is a folder; then it saves it. */
+function needsFolder(...names: string[]) {
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    const { folder } = (args ?? {}) as { folder?: string | null };
+    if (cmd !== "save_edit" || names.length === 0) return backend(cmd, args);
+    if (folder === names[0] && names.length === 1) return backend(cmd, args);
+    if (folder === names[0]) names.shift();
+    throw { message: "It has to be a folder.", original: null, changed: false, becomesFolder: names[0] };
+  });
+}
+const folders = () => sent<{ folder?: string | null }>("save_edit").map(({ folder }) => folder ?? null);
+
+test("saving waits until the folder is accepted, and then goes on", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  expect(store()).toMatchObject({ askingFolder: "mine", error: null, dirty: true, changedOutside: false });
+  expect(folders()).toEqual([null]);
+  store().answerFolder(true);
+  await saving;
+  expect(folders()).toEqual([null, "mine"]);
+  expect(store()).toMatchObject({ askingFolder: null, error: null, dirty: false, saving: false });
+});
+
+test("without the folder nothing is saved and the changes stay", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  store().answerFolder(false);
+  await saving;
+  expect(folders()).toEqual([null]);
+  expect(store()).toMatchObject({ askingFolder: null, error: null, dirty: true, saving: false, canUndo: true, justSaved: null });
+  expect(keysOf("map")).toEqual(["h"]);
+  // It is asked again the next time.
+  void store().save();
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+});
+
+test("a folder that has another name by then is asked again", async () => {
+  needsFolder("mine", "mine 2");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  store().answerFolder(true);
+  await pass(0);
+  expect(store().askingFolder).toBe("mine 2");
+  store().answerFolder(true);
+  await saving;
+  expect(folders()).toEqual([null, "mine", "mine 2"]);
+  expect(store().dirty).toBe(false);
+});
+
+test.each([
+  ["leaves once the folder is accepted", true],
+  ["does not leave without the folder", false],
+])("saving to leave %s", async (_, yes) => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  store().leave(then);
+  const answering = store().answer("save");
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+  expect(then).not.toHaveBeenCalled();
+  store().answerFolder(yes);
+  await answering;
+  expect(then).toHaveBeenCalledTimes(yes ? 1 : 0);
+  expect(store()).toMatchObject({ asking: false, askingFolder: null, dirty: !yes });
+});
+
+// Rust says that the panel changed before it answers that it was saved: the panel shows what was saved.
+test("the panel telling of the copy first does not make it another template", async () => {
+  onPanel = { ...EDITOR, key: "builtin:editor/", own: false, copyName: "editor 2" };
+  useEditorStore.setState(useEditorStore.getInitialState(), true);
+  await store().open();
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    const answer = await backend(cmd, args);
+    if (cmd === "save_edit") {
+      void store().open();
+      await pass(0);
+      expect(store().onPanel?.key).toBe("editor 2/");
+    }
+    return answer;
+  });
+  setKey("map", "h");
+  await store().save();
+  expect(store().justSaved).toMatchObject({ copy: true, away: false, name: "editor 2" });
 });

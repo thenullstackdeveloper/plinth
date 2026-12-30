@@ -279,16 +279,8 @@ pub(crate) fn plan(
         Change::Add(button) => button_value(button)
             .and_then(|value| added(doc, &button.place, value))
             .map(|edit| vec![edit]),
-        Change::Icon { id, face, icon } => button_of(doc, id).and_then(|(_, path)| {
-            let holder = face_path(&path, *face);
-            at(doc, &holder)?;
-            let field = join(&holder, &["icon"]);
-            Some(match icon {
-                Some(icon) => set_value(doc, field, json!(written(icon)?)),
-                None if at(doc, &field).is_some() => vec![Edit::Remove(field)],
-                None => Vec::new(),
-            })
-        }),
+        Change::Icon { id, face, icon } => picture_edits(doc, id, *face, "icon", icon.as_ref()),
+        Change::Image { id, face, image } => picture_edits(doc, id, *face, "image", image.as_ref()),
         Change::HideLabel { id, hidden } => button_of(doc, id)
             .map(|(_, path)| field_edits(doc, path, "hide_label", hidden.then(|| json!(true)))),
         Change::Tone { id, face, tone } => button_of(doc, id).and_then(|(_, path)| {
@@ -340,6 +332,26 @@ fn field_edits(doc: &Value, holder: Path, key: &str, value: Option<Value>) -> Ve
         None if at(doc, &field).is_some() => vec![Edit::Remove(field)],
         None => Vec::new(),
     }
+}
+
+/// The edits that leave `picture` in the field `key` of the button `id`, or of its
+/// state `face`. `None` if there is no such button or state, or if it is not a
+/// file yet.
+fn picture_edits(
+    doc: &Value,
+    id: &str,
+    face: Option<usize>,
+    key: &str,
+    picture: Option<&Picture>,
+) -> Option<Vec<Edit>> {
+    let (_, path) = button_of(doc, id)?;
+    let holder = face_path(&path, face);
+    at(doc, &holder)?;
+    let value = match picture {
+        Some(picture) => Some(json!(written(picture)?)),
+        None => None,
+    };
+    Some(field_edits(doc, holder, key, value))
 }
 
 /// The edits that give `token` this `colour` in the `style` of `holder`, or take

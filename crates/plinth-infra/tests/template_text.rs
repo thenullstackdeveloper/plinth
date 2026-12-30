@@ -575,18 +575,31 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
             let target = pointer_of(root, &new.place);
             components(root, &target).push(Value::Object(added));
         }
-        Change::Icon { id, face, icon } => {
+        Change::Icon {
+            id,
+            face,
+            icon: picture,
+        }
+        | Change::Image {
+            id,
+            face,
+            image: picture,
+        } => {
+            let field = match change {
+                Change::Image { .. } => "image",
+                _ => "icon",
+            };
             let button = button(root, id);
             let holder = match face {
                 None => button,
                 Some(n) => button["show"]["states"][*n].as_object_mut().unwrap(),
             };
-            match icon {
+            match picture {
                 None => {
-                    holder.remove("icon");
+                    holder.remove(field);
                 }
                 Some(Picture::Named(raw) | Picture::File(raw)) => {
-                    holder.insert("icon".into(), json!(raw));
+                    holder.insert(field.into(), json!(raw));
                 }
                 Some(Picture::New(id)) => panic!("{id} is not written here"),
             }
@@ -904,7 +917,10 @@ fn rank(change: &Change) -> usize {
     match change {
         Change::Copy { .. } => 0,
         Change::Remove { .. } => 1,
-        Change::Action { .. } | Change::Label { .. } | Change::Icon { .. } => 2,
+        Change::Action { .. }
+        | Change::Label { .. }
+        | Change::Icon { .. }
+        | Change::Image { .. } => 2,
         Change::HideLabel { .. } | Change::Tone { .. } | Change::Colour { .. } => 2,
         Change::Cell { .. } => 3,
         Change::Add(_) => 4,
@@ -921,6 +937,7 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::HideLabel { id, .. }
         | Change::Tone { id, .. }
         | Change::Colour { id, .. }
+        | Change::Image { id, .. }
         | Change::Remove { id } => Some(id),
         // What is copied stays as it is, with its comments.
         Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
@@ -968,8 +985,10 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
         let lines = button_lines(yaml, id).ok_or_else(|| format!("where is `{id}`?"))?;
         match change {
             Change::Remove { .. } => must_go.extend(lines),
-            // The one beside an icon goes with it.
-            Change::Action { .. } | Change::Icon { icon: None, .. } => may_go.extend(lines),
+            // The one beside a picture goes with it.
+            Change::Action { .. }
+            | Change::Icon { icon: None, .. }
+            | Change::Image { image: None, .. } => may_go.extend(lines),
             Change::HideLabel { hidden: false, .. }
             | Change::Tone { tone: None, .. }
             | Change::Colour { colour: None, .. } => may_go.extend(lines),
@@ -2932,5 +2951,82 @@ fn the_colours_of_a_draft_are_read_as_those_of_a_file() {
         ("color.button.nothing", "#112233"),
     ] {
         assert!(style(&[(token, hex)]).is_err(), "{token}: {hex}");
+    }
+}
+
+// --- An image of the user ---
+
+fn image(id: &str, face: Option<usize>, image: Option<Picture>) -> Change {
+    Change::Image {
+        id: id.into(),
+        face,
+        image,
+    }
+}
+
+fn file(path: &str) -> Option<Picture> {
+    Some(Picture::File(path.into()))
+}
+
+#[test]
+fn every_image_change_on_every_template_reads_back() {
+    let news = [file("images/fire.png"), file("images/fire-2.webp"), None];
+    let asked = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            for round in 0..news.len() {
+                let mut all = Vec::new();
+                for (n, button) in buttons.iter().enumerate() {
+                    let new = |more: usize| news[(n + more + round) % news.len()].clone();
+                    all.push(image(&button.id, None, new(0)));
+                    all.extend(
+                        (0..states_of(button)).map(|at| image(&button.id, Some(at), new(at + 1))),
+                    );
+                }
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked > 1_500, "only {asked} changes were asked");
+}
+
+#[test]
+fn only_the_image_changes_in_the_file() {
+    let with_image = ICONS.replace("icon:   'lucide:map'", "image:   'img/map.png'");
+    assert_ne!(with_image, ICONS);
+    for (_, yaml) in both_ends(&with_image) {
+        let new = image("map", None, file("images/fire.png"));
+        let wanted = yaml.replace("'img/map.png'", r#""images/fire.png""#);
+        assert_ne!(wanted, yaml);
+        assert_eq!(changed(&yaml, &[new], None), wanted);
+        // With it the line goes, and nothing else.
+        let text = changed(&yaml, &[image("map", None, None)], None);
+        let gone = line_with(&yaml, "of paper");
+        let left: Vec<&str> = yaml.lines().filter(|line| *line != gone).collect();
+        assert_eq!(text.lines().collect::<Vec<_>>(), left);
+        // The icon there is stays beside it.
+        let text = changed(&yaml, &[image("bag", None, file("images/a.png"))], None);
+        let bag = button(&mut read(&text), "bag").clone();
+        assert_eq!(bag["icon"], json!("lucide:backpack"));
+        assert_eq!(bag["image"], json!("images/a.png"));
+    }
+}
+
+#[test]
+fn an_image_that_cannot_be_written_is_told() {
+    let languages = EditLanguages::default();
+    for change in [
+        // One that is not a file yet.
+        image("map", None, Some(Picture::New(7))),
+        image("gone", None, None),
+        image("mute", Some(2), file("images/a.png")),
+    ] {
+        let why = edited(&Revision::new(ICONS), &[change], &languages).err();
+        assert_eq!(why, Some(EditError::NotWhatWasAsked));
     }
 }

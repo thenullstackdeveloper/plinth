@@ -327,9 +327,17 @@ components/editor/RecordButton.stories.tsx#Recording
 components/editor/RecordButton.stories.tsx#NoRoom
 components/editor/Fields.stories.tsx#Several
 components/editor/Fields.stories.tsx#ANumber
+components/editor/FolderDialog.stories.tsx#Asked
+components/editor/FolderDialog.stories.tsx#EachAnswerCallsItsOwn
 components/editor/Signs.stories.tsx#Every
 components/editor/PageSize.stories.tsx#RowToSpare
 components/editor/PageSize.stories.tsx#TooLarge
+components/editor/PictureField.stories.tsx#WithoutAnImage
+components/editor/PictureField.stories.tsx#WithAnImage
+components/editor/PictureField.stories.tsx#ReadOnly
+components/editor/PictureField.stories.tsx#MadeSmaller
+components/editor/PictureField.stories.tsx#NotPut
+components/editor/PictureField.stories.tsx#ChoosingOneGivesItsDrawing
 components/editor/CopyPaste.stories.tsx#NothingCopied
 components/editor/CopyPaste.stories.tsx#NotInTemplate
 components/editor/CopyPaste.stories.tsx#ReadyToPaste

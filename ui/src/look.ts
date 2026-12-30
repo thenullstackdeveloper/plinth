@@ -1,4 +1,4 @@
-import type { ButtonLookDto, EditorImage, Look, LooksDto, Picture } from "./adapters/panelApi";
+import type { ButtonLookDto, EditorImage, EditTemplate, Look, LooksDto, Picked, Picture } from "./adapters/panelApi";
 
 /** The look of a button that has none of its own. */
 export const NO_LOOK: Look = { icon: null, image: null, hideLabel: false, tone: null, style: {}, sublabel: null };
@@ -12,6 +12,21 @@ export function hasLook({ icon, image, hideLabel, tone, style, sublabel }: Look)
 export function pictureKey(picture: Picture): string {
   if (picture.kind === "named") return picture.name;
   return picture.kind === "file" ? picture.path : `new:${picture.id}`;
+}
+
+/** What the files of the new pictures are called, by their number: Rust never gives a number to two of them. */
+const chosenNames = new Map<number, string>();
+
+/** The picture that was just chosen, whose name is kept for `pictureName`. */
+export function newPicture({ id, name }: Picked): Picture {
+  chosenNames.set(id, name);
+  return { kind: "new", id };
+}
+
+/** What a picture is called for people: the name of its file, or that of an icon of Plinth. */
+export function pictureName(picture: Picture): string {
+  if (picture.kind === "new") return chosenNames.get(picture.id) ?? "";
+  return picture.kind === "file" ? picture.path.slice(picture.path.lastIndexOf("/") + 1) : picture.name;
 }
 
 /** What a button is drawn with where there is room for one thing: its icon or, without one, its image. */
@@ -56,4 +71,23 @@ export function withColour(look: Look, token: string, colour: string | null): Lo
 /** Whether nothing is seen on the button: its name is hidden, and it has no icon or image. */
 export function isBlank({ hideLabel, icon, image }: Look): boolean {
   return hideLabel && icon === null && image === null;
+}
+
+/** `template` with the file each new picture is now, by its number, in the place of the picture. */
+export function settled(template: EditTemplate, pictures: Record<string, string>): EditTemplate {
+  // The same one if nothing changes: another one would be a change of the draft.
+  if (Object.keys(pictures).length === 0) return template;
+  const one = (picture: Picture | null): Picture | null => {
+    const path = picture?.kind === "new" ? pictures[picture.id] : undefined;
+    return path === undefined ? picture : { kind: "file", path };
+  };
+  const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
+  return {
+    ...template,
+    buttons: template.buttons.map((button) => ({
+      ...button,
+      look: look(button.look),
+      faces: button.faces.map((face) => ({ ...face, look: look(face.look) })),
+    })),
+  };
 }

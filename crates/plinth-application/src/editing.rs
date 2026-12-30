@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use plinth_domain::{ContrastFailure, LanguageTag, TemplateInvalid};
+use plinth_domain::{
+    ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid, UnsupportedImage,
+};
 
 use crate::template_error::TemplateError;
 
@@ -239,6 +241,12 @@ pub enum Change {
         token: String,
         colour: Option<String>,
     },
+    /// The image of a button, or of the state `face` of it; `None` takes it away.
+    Image {
+        id: String,
+        face: Option<usize>,
+        image: Option<Picture>,
+    },
     /// A button more, `id`, with all that `from` has.
     Copy {
         from: String,
@@ -341,6 +349,13 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 icon: new.look.icon.clone(),
             });
         }
+        if old.look.image != new.look.image {
+            all.push(Change::Image {
+                id: new.id.clone(),
+                face: None,
+                image: new.look.image.clone(),
+            });
+        }
         // In a state it is always as in the button.
         if old.look.hide_label != new.look.hide_label {
             all.push(Change::HideLabel {
@@ -356,6 +371,13 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                     id: new.id.clone(),
                     face: Some(face),
                     icon: now.look.icon.clone(),
+                });
+            }
+            if was.look.image != now.look.image {
+                all.push(Change::Image {
+                    id: new.id.clone(),
+                    face: Some(face),
+                    image: now.look.image.clone(),
                 });
             }
         }
@@ -446,6 +468,36 @@ fn natural_size(page: &EditPage, from: &EditTemplate, to: &EditTemplate) -> (u16
         })
 }
 
+/// Why a picture the user chose is not put on a button. `file` is its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PictureProblem {
+    /// It is in no format Plinth reads, or is no picture.
+    NotAPicture { file: String },
+    /// It starts like one and breaks the rules of its format.
+    Broken {
+        file: String,
+        reason: UnsupportedImage,
+    },
+    /// It is animated or an SVG, which are not made smaller, and is over what `use_` allows.
+    TooLarge {
+        file: String,
+        use_: ImageUse,
+        measured: ImageMeasure,
+        limit: ImageMeasure,
+    },
+    /// Its file has more than `max` bytes.
+    TooHeavy { file: String, max: u64 },
+    /// It has more than `max` pixels.
+    TooManyPixels {
+        file: String,
+        width: u32,
+        height: u32,
+        max: u64,
+    },
+    /// Its file cannot be read: what the system says.
+    Unreadable { file: String, detail: String },
+}
+
 /// Why a template was not opened, or what was done to it not saved.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EditError {
@@ -491,6 +543,9 @@ pub enum EditError {
     /// It is larger than the panel.
     #[error("{0}")]
     DoesNotFit(Box<TemplateInvalid>),
+    /// It is a file alone and has a picture now: it has to be a folder, which would be called so.
+    #[error("the template has to be the folder `{0}` to have pictures")]
+    NeedsFolder(String),
     /// Its file was not written: what the system says.
     #[error("nothing was saved: {0}")]
     System(String),

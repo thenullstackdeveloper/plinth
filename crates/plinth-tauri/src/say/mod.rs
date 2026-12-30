@@ -272,6 +272,22 @@ impl Language {
     }
 }
 
+/// `bytes` as people say it, in one of `units`, kilobytes and megabytes. It goes
+/// up to the next tenth: what is a little over a limit does not say it is that.
+fn weight(bytes: u64, decimal: char, [kilobytes, megabytes]: [&str; 2]) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = 1024 * KIB;
+    let (unit, name) = match bytes {
+        bytes if bytes < MIB => (KIB, kilobytes),
+        _ => (MIB, megabytes),
+    };
+    let tenths = bytes.saturating_mul(10).div_ceil(unit);
+    match tenths % 10 {
+        0 => format!("{} {name}", tenths / 10),
+        tenth => format!("{}{decimal}{tenth} {name}", tenths / 10),
+    }
+}
+
 /// The language Plinth speaks now, or English before it is known.
 pub(crate) fn language_now<R: Runtime, M: Manager<R>>(manager: &M) -> UiLanguage {
     manager
@@ -393,6 +409,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_a_little_over_a_limit_does_not_say_it_is_the_limit() {
+        let weight = |bytes| weight(bytes, ',', ["KB", "MB"]);
+        for (bytes, said) in [
+            (256 * 1024, "256 KB"),
+            (256 * 1024 + 1, "256,1 KB"),
+            (1 << 20, "1 MB"),
+            ((1 << 20) + 1, "1,1 MB"),
+            (32 << 20, "32 MB"),
+            (0, "0 KB"),
+        ] {
+            assert_eq!(weight(bytes), said, "{bytes}");
+        }
+    }
+
+    #[test]
     fn the_menu_the_dialogs_and_the_displays_are_said_in_each_language() {
         let mut wrong = Vec::new();
         for (label, english, spanish) in [
@@ -431,6 +462,8 @@ mod tests {
                 "Elige un programa",
             ),
             (Label::ProgramFiles, "Program", "Programa"),
+            (Label::ChoosePicture, "Choose a picture", "Elige una imagen"),
+            (Label::PictureFiles, "Pictures", "Imágenes"),
             (
                 Label::ProfileFiles,
                 "Stream Deck profile",

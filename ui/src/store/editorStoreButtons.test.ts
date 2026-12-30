@@ -58,7 +58,7 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
       // Read again from its file, a copy is a button like the others.
       const template = { ...draft, buttons: draft.buttons.map((button) => ({ ...button, copyOf: null })) };
       onPanel = { ...onPanel, revision: revision + 1, bases: [...onPanel.bases, revision + 1], template };
-      return { key, label: onPanel.label, revision: revision + 1, notShown: null, still: null };
+      return { key, label: onPanel.label, revision: revision + 1, notShown: null, still: null, pictures: {}, left: null };
     }
     case "editor_unsaved":
       return null;

@@ -19,6 +19,7 @@ import {
   FAKE_ICONS,
   type FakeEditor,
   type FakeOptions,
+  type FakePick,
   heldAnswers,
   holdAnswers,
   ICON_BATCH,
@@ -4921,6 +4922,13 @@ async function reachColours(page: Page): Promise<void> {
   await expect(page.locator(".colour-list__one")).toHaveCount(8);
 }
 
+/** Pictures of the user: one that fits, another one, and one that did not until it was made smaller. */
+const svgOf = (colour: string): string =>
+  `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${colour}"/></svg>`)}`;
+const OWN_FIRE: FakePick = { name: "fire.svg", uri: svgOf("#c03010"), width: 8, height: 8 };
+const WATER: FakePick = { name: "water.svg", uri: svgOf("#1030c0"), width: 8, height: 8 };
+const LARGE: FakePick = { name: "photo.jpg", uri: svgOf("#10c030"), width: 1024, height: 683, was: [3000, 2000] };
+
 /** What there is to look at in the section of the buttons. */
 const LOOKS: Look[] = [
   {
@@ -5226,6 +5234,8 @@ const LOOKS: Look[] = [
       }),
     reach: async (page) => {
       await reachColours(page);
+      // The row of the image goes with all that, and it did not when the room was measured.
+      await expect(page.locator(".look-panel__image")).toBeVisible();
       await expect(page.locator(".look-warnings__one")).toHaveCount(4);
       // The one of the name, which leaves less room.
       await expect(page.locator(".editor-card > .editor__hint")).toHaveCount(1);
@@ -5236,6 +5246,8 @@ const LOOKS: Look[] = [
     options: () => badlyDressed({}, [BAD.name, BAD.second, BAD.icon, BAD.border]),
     reach: async (page) => {
       await reachColours(page);
+      // The row of the image goes with all that, and it did not when the room was measured.
+      await expect(page.locator(".look-panel__image")).toBeVisible();
       await expect(page.locator(".look-warnings__one")).toHaveCount(4);
     },
   },
@@ -5294,6 +5306,35 @@ const LOOKS: Look[] = [
       await reachIcons(page);
       await page.locator(".icon-picker [type=search]").fill("espada");
       await expect(page.locator(".icon-picker__none")).toBeVisible();
+    },
+  },
+  {
+    name: "a picture of the user that was made smaller",
+    options: () => ({ editor: { picks: [LARGE] } }),
+    reach: async (page) => {
+      await reachLook(page);
+      await page.locator(".look-panel__image button").first().click();
+      await expect(page.locator(".editor-card")).toContainText("3000 × 2000");
+    },
+  },
+  {
+    name: "a picture of the user that is not put",
+    options: (tag) => ({ editor: { picks: [{ refuse: { message: rustSays[tag].notWritten, original: null } }] } }),
+    reach: async (page) => {
+      await reachLook(page);
+      await page.locator(".look-panel__image button").first().click();
+      await expect(page.locator(".editor-card [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "the question of the folder",
+    options: () => ({ editor: { picks: [OWN_FIRE], folders: ["A name as long as the ones people write"] } }),
+    reach: async (page) => {
+      await reachLook(page);
+      await page.locator(".look-panel__image button").first().click();
+      await expect(page.locator(".editor__save")).toBeEnabled();
+      await page.locator(".editor__save").click();
+      await expect(page.locator(".folder-dialog[open]")).toBeVisible();
     },
   },
 ];
@@ -5355,6 +5396,8 @@ const iconCalled = (page: Page, name: string): Locator => iconGrid(page).getByRo
 
 /** The icon a button is drawn with in the small panel. */
 const smallIcon = (page: Page, label: string): Locator => onPanel(page, label).locator(".editor-icon");
+/** The image behind it there. */
+const smallImage = (page: Page, label: string): Locator => onPanel(page, label).locator(".editor-panel__image");
 const maskOf = (one: Locator): Promise<string> => one.evaluate((icon) => getComputedStyle(icon).maskImage);
 
 /** Opens the look of the button `label`. */
@@ -6305,6 +6348,365 @@ for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
     }
   });
 }
+
+// --- Pictures of the user ---
+
+/** The row of the image of a button, as the one of its icon. */
+const imageRow = (page: Page, label: string): Locator =>
+  card(page, label).getByRole("tabpanel").getByRole("group", { name: "Image", exact: true });
+const chooseImage = (page: Page, label: string): Locator =>
+  imageRow(page, label).getByRole("button", { name: "Choose…", exact: true });
+const removeImage = (page: Page, label: string): Locator =>
+  imageRow(page, label).getByRole("button", { name: "Remove the image", exact: true });
+
+/** In the list of icons, what asks for a file of the user. */
+const ownIcon = (page: Page): Locator => icons(page).getByRole("button", { name: "Choose a file…", exact: true });
+
+/** The question of whether the template can be a folder, and its two answers. */
+const folderQuestion = (page: Page): Locator => page.locator(".folder-dialog[open]");
+const folderAnswer = (page: Page, name: "Save" | "Cancel"): Locator =>
+  folderQuestion(page).getByRole("button", { name, exact: true });
+
+/** A template that is a folder, where nothing is asked, with what is chosen each time a picture is asked for. */
+function inFolder(...picks: NonNullable<FakeEditor["picks"]>): FakeOptions {
+  const active = { key: "editor/", label: "editor/" };
+  return { templates: { active, user: [active] }, editor: { picks } };
+}
+
+/** The name of the folder that each save took with it. */
+const foldersSent = async (page: Page): Promise<(string | null)[]> =>
+  (await argsOf(page, "save_edit")).map((args) => (args as { folder?: string | null }).folder ?? null);
+
+/** Puts the next picture as the image of the button `label`. */
+async function putImage(page: Page, label: string): Promise<void> {
+  await openLook(page, label);
+  await chooseImage(page, label).click();
+  await expect(removeImage(page, label)).toBeEnabled();
+}
+
+test("a_picture_goes_on_the_button", async ({ page }) => {
+  await openButtons(page, inFolder(OWN_FIRE));
+  await openLook(page, "Raid");
+  await expect(smallImage(page, "Raid")).toHaveCount(0);
+  await expect(removeImage(page, "Raid"), "there is none to take away").toBeDisabled();
+  await chooseImage(page, "Raid").click();
+  await expect.poll(() => argsOf(page, "pick_picture")).toEqual([{ use: "image" }]);
+  // At once, as it is and not in the colour of the text, and nothing is written.
+  await expect(imageRow(page, "Raid")).toContainText("fire.svg");
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+  await expect(chooseImage(page, "Raid"), "what asked for it has the focus").toBeFocused();
+  expect(await saved(page)).toEqual([]);
+  await expect(iconRow(page, "Raid"), "the icon is another thing").toContainText("No icon");
+
+  const look = find(await savedTemplate(page), "open_raid")?.look;
+  expect(look).toMatchObject({ icon: null, image: { kind: "new", id: 1 } });
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+  await undoButton(page).click();
+  await expect(smallImage(page, "Raid")).toHaveCount(0);
+  await redoButton(page).click();
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+  await expect(save(page), "it is as it was saved").toBeDisabled();
+
+  await removeImage(page, "Raid").click();
+  await expect(chooseImage(page, "Raid"), "and the focus is still in the row").toBeFocused();
+  expect(find(await savedTemplate(page), "open_raid")?.look.image).toBeNull();
+});
+
+test("without a picture chosen nothing changes", async ({ page }) => {
+  await openButtons(page, inFolder(null, null));
+  await openLook(page, "Raid");
+  await chooseImage(page, "Raid").click();
+  await expect.poll(async () => (await argsOf(page, "pick_picture")).length).toBe(1);
+  await isPainted(page);
+  await expect(removeImage(page, "Raid")).toBeDisabled();
+  await expect(card(page, "Raid").getByRole("alert")).toHaveCount(0);
+  await openIcons(page, "Raid");
+  await ownIcon(page).click();
+  await expect.poll(async () => (await argsOf(page, "pick_picture")).length).toBe(2);
+  await isPainted(page);
+  await expect(iconsIn(page), "the list is still there").toHaveCount(ICON_BATCH);
+  await icons(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(iconRow(page, "Raid")).toContainText("No icon");
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("a_picture_goes_in_place_of_the_icon", async ({ page }) => {
+  await openButtons(page, inFolder(WATER));
+  await openIcons(page, "Map");
+  await ownIcon(page).click();
+  await expect.poll(() => argsOf(page, "pick_picture")).toEqual([{ use: "icon" }]);
+  await expect(icons(page), "it closes, as with one of the list").toHaveCount(0);
+  await expect(iconRow(page, "Map")).toContainText("water.svg");
+  await expect(smallIcon(page, "Map")).toHaveAttribute("src", WATER.uri);
+  const look = find(await savedTemplate(page), "map")?.look;
+  expect(look).toMatchObject({ icon: { kind: "new", id: 1 }, image: null });
+  // Saved, it is a file, and none of the list is marked.
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(iconRow(page, "Map")).toContainText("water.svg");
+  await openIcons(page, "Map");
+  await expect(iconGrid(page).locator('[aria-pressed="true"]')).toHaveCount(0);
+});
+
+test("the same picture goes on several buttons", async ({ page }) => {
+  await openButtons(page, inFolder(OWN_FIRE, OWN_FIRE, WATER));
+  await putImage(page, "Raid");
+  await putImage(page, "Map");
+  await putImage(page, "Build");
+  const sent = await savedTemplate(page);
+  expect(["open_raid", "map", "build"].map((id) => find(sent, id)?.look.image)).toEqual([
+    { kind: "new", id: 1 },
+    { kind: "new", id: 1 },
+    { kind: "new", id: 2 },
+  ]);
+});
+
+test("it_says_it_was_made_smaller", async ({ page }) => {
+  await openButtons(page, inFolder(LARGE, OWN_FIRE, LARGE));
+  await putImage(page, "Raid");
+  const told = card(page, "Raid").getByRole("status").filter({ hasText: "3000 × 2000" });
+  await expect(told, "from what it had to what it has").toContainText("1024 × 683");
+  // One that fits says nothing, nor does what was said before stay.
+  await chooseImage(page, "Raid").click();
+  await expect(imageRow(page, "Raid")).toContainText("fire.svg");
+  await expect(card(page, "Raid")).not.toContainText("3000 × 2000");
+  await expect(card(page, "Raid")).not.toContainText("8 × 8");
+  // As an icon it is said too, once the list has closed.
+  await openIcons(page, "Map");
+  await ownIcon(page).click();
+  await expect(icons(page)).toHaveCount(0);
+  await expect(card(page, "Map").getByRole("status").filter({ hasText: "3000 × 2000" })).toBeVisible();
+});
+
+test("that it was made smaller goes with the picture", async ({ page }) => {
+  await openButtons(page, inFolder(LARGE, LARGE));
+  const told = card(page, "Raid").getByRole("status").filter({ hasText: "3000 × 2000" });
+  await putImage(page, "Raid");
+  await expect(told).toBeVisible();
+  await undoButton(page).click();
+  await expect(told).toHaveCount(0);
+  await chooseImage(page, "Raid").click();
+  await expect(told).toBeVisible();
+  await removeImage(page, "Raid").click();
+  await expect(told).toHaveCount(0);
+});
+
+// Making a large one smaller takes a moment, and the rest can be changed meanwhile.
+test("what is changed while a picture is read stays, and it is put on no other button", async ({ page }) => {
+  await openButtons(page, inFolder(OWN_FIRE, WATER));
+  await openLook(page, "Raid");
+  await holdAnswers(page, "pick_picture");
+  await chooseImage(page, "Raid").click();
+  await expect.poll(() => heldAnswers(page, "pick_picture")).toBe(1);
+  await card(page, "Raid").getByRole("checkbox").first().uncheck();
+  await letAnswerGo(page, "pick_picture", 0);
+  await expect(imageRow(page, "Raid")).toContainText("fire.svg");
+  await expect(card(page, "Raid").getByRole("checkbox").first()).not.toBeChecked();
+
+  await chooseImage(page, "Raid").click();
+  await expect.poll(() => heldAnswers(page, "pick_picture")).toBe(2);
+  await openLook(page, "Map");
+  await letAnswerGo(page, "pick_picture", 1);
+  await isPainted(page);
+  await expect(imageRow(page, "Map")).toContainText("No image");
+});
+
+test("why_a_picture_is_not_put_is_said", async ({ page }) => {
+  const refuse = { message: "`photo.heic` is not in a format Plinth can use: PNG, JPG, WebP, GIF or SVG.", original: null };
+  const heavy = { message: "`film.gif` is animated and has 3 MB. The most is 1 MB.", original: null };
+  await openButtons(page, inFolder({ refuse }, { refuse: heavy }, OWN_FIRE));
+  await openLook(page, "Raid");
+  await chooseImage(page, "Raid").click();
+  // Between marks, the names are drawn as code.
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(asRead(refuse.message));
+  await expect(removeImage(page, "Raid"), "nothing was put").toBeDisabled();
+  await expect(undoButton(page)).toBeDisabled();
+
+  await openIcons(page, "Raid");
+  await ownIcon(page).click();
+  await expect(alert.filter({ hasText: "3 MB" })).toHaveText(asRead(heavy.message));
+  if (await icons(page).isVisible()) await icons(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(iconRow(page, "Raid")).toContainText("No icon");
+  await expect(undoButton(page)).toBeDisabled();
+  // It goes once one is put.
+  await chooseImage(page, "Raid").click();
+  await expect(imageRow(page, "Raid")).toContainText("fire.svg");
+  await expect(alert.filter({ hasText: "photo.heic" })).toHaveCount(0);
+});
+
+test("the image of a template that is only to be read is not changed", async ({ page }) => {
+  await openButtons(page, { ...withButton("map", { look: { ...NO_LOOK, image: { kind: "file", path: "img/a.png" } } }) });
+  await openLook(page, "Map");
+  await expect(imageRow(page, "Map")).toContainText("a.png");
+  await expect(removeImage(page, "Map")).toBeEnabled();
+  const readOnly = await page.context().newPage();
+  const { editor } = withButton("map", { look: { ...NO_LOOK, image: { kind: "file", path: "img/a.png" } } });
+  await openButtons(readOnly, { editor: { ...editor, readOnly: true } });
+  await openLook(readOnly, "Map");
+  await expect(chooseImage(readOnly, "Map")).toBeDisabled();
+  await expect(removeImage(readOnly, "Map")).toBeDisabled();
+});
+
+// The format takes none in either: a template with one does not load.
+test("neither the button that quits nor one of the sidebar takes an image", async ({ page }) => {
+  await openButtons(page, withButton("map", { tap: { kind: "app", action: "app.quit" } }));
+  await openLook(page, "Raid");
+  await expect(imageRow(page, "Raid")).toHaveCount(1);
+  for (const [label, says] of [
+    ["Lock", "it takes no image"],
+    ["Map", "The quit button always looks the same"],
+  ]) {
+    await openLook(page, label);
+    await expect(card(page, label).getByRole("tabpanel")).toContainText(says);
+    await expect(imageRow(page, label)).toHaveCount(0);
+  }
+});
+
+/** A template of a single file, `editor.yaml`, with pictures to put on it. */
+const alone = (editor: Partial<FakeEditor> = {}): FakeOptions => ({ ...TWO, editor: { picks: [OWN_FIRE, WATER], ...editor } });
+
+test("it_says_it_becomes_a_folder", async ({ page }) => {
+  await openButtons(page, alone({ folders: ["Nebla"] }));
+  // Without a picture nothing is asked.
+  await changeMap(page);
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await putImage(page, "Raid");
+  await save(page).click();
+  await expect(folderQuestion(page)).toBeVisible();
+  await expect(folderQuestion(page), "how it will be called").toContainText("Nebla");
+  await expect(folderQuestion(page).getByRole("button")).toHaveText(["Save", "Cancel"]);
+  await expect(folderAnswer(page, "Save"), "the keyboard is in it").toBeFocused();
+  expect(await foldersSent(page)).toEqual([null, null]);
+
+  await folderAnswer(page, "Save").click();
+
+  await expect(folderQuestion(page)).toHaveCount(0);
+  await expect(foot(page)).toContainText("Saved");
+  expect(await foldersSent(page)).toEqual([null, null, "Nebla"]);
+  await expect(templatePicker(page).locator("option:checked")).toHaveText(/^Nebla/);
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+  await expect(save(page)).toBeDisabled();
+  // It is one already: the next picture asks nothing, and undoing the first one neither.
+  await putImage(page, "Build");
+  await save(page).click();
+  await expect.poll(async () => (await foldersSent(page)).length).toBe(4);
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await undoButton(page).click();
+  await undoButton(page).click();
+  await expect(smallImage(page, "Raid")).toHaveCount(0);
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(folderQuestion(page)).toHaveCount(0);
+});
+
+test("a folder whose name was taken meanwhile is asked with the new one", async ({ page }) => {
+  await openButtons(page, alone({ folders: ["editor", "editor 2"] }));
+  await putImage(page, "Raid");
+  await save(page).click();
+  await expect(folderQuestion(page)).toBeVisible();
+  await expect(folderQuestion(page)).not.toContainText("editor 2");
+  await folderAnswer(page, "Save").click();
+  await expect(folderQuestion(page)).toContainText("editor 2");
+  await folderAnswer(page, "Save").click();
+  await expect(folderQuestion(page)).toHaveCount(0);
+  expect(await foldersSent(page)).toEqual([null, "editor", "editor 2"]);
+});
+
+test("cancelling_the_folder_keeps_the_changes", async ({ page }) => {
+  await openButtons(page, alone());
+  await putImage(page, "Raid");
+  for (const cancel of [() => folderAnswer(page, "Cancel").click(), () => page.keyboard.press("Escape")]) {
+    await save(page).click();
+    await expect(folderQuestion(page)).toBeVisible();
+    await cancel();
+    await expect(folderQuestion(page)).toHaveCount(0);
+    await expect(foot(page), "it is no failure").toHaveText("There are unsaved changes.");
+    await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+    await expect(save(page)).toBeEnabled();
+    await expect(undoButton(page)).toBeEnabled();
+  }
+  expect(await foldersSent(page), "it was never accepted").toEqual([null, null]);
+  await expect(templatePicker(page).locator("option:checked")).toHaveText(/^editor/);
+});
+
+test("closing_waits_for_the_folder_too", async ({ page }) => {
+  await openButtons(page, alone());
+  await putImage(page, "Raid");
+  const askAndSave = async () => {
+    await emitCloseAsked(page, { kind: "close" });
+    await answer(page, "Save").click();
+    await expect(folderQuestion(page)).toBeVisible();
+    await expect(question(page), "one question at a time").toHaveCount(0);
+    expect(await argsOf(page, "close_settings")).toEqual([]);
+  };
+  await askAndSave();
+  await folderAnswer(page, "Cancel").click();
+  await expect(folderQuestion(page)).toHaveCount(0);
+  await expect(question(page)).toHaveCount(0);
+  await isPainted(page);
+  expect(await argsOf(page, "close_settings"), "the window stays").toEqual([]);
+  await expect(foot(page)).toHaveText("There are unsaved changes.");
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+
+  await askAndSave();
+  await folderAnswer(page, "Save").click();
+  await expect.poll(() => argsOf(page, "close_settings")).toEqual([{ then: { kind: "close" } }]);
+  expect(await orderOf(page, ["save_edit", "close_settings"])).toEqual(["save_edit", "save_edit", "save_edit", "close_settings"]);
+});
+
+test("once it is a folder it says so, and nothing went wrong", async ({ page }) => {
+  await openButtons(page, alone({ folders: ["Nebla"] }));
+  await putImage(page, "Raid");
+  await save(page).click();
+  await folderAnswer(page, "Save").click();
+  await expect(foot(page)).toHaveText(asRead("Saved. The template is the folder `Nebla` now."));
+  await expect(page.locator(".editor__foot [role=alert]")).toHaveCount(0);
+});
+
+test("the applications that stay with the file, or a file that stays, are said", async ({ page }) => {
+  const reason = { message: "applications.json could not be written: the disk is full.", original: null };
+  const left = { message: "Nothing was deleted: `editor.yaml` is in use.", original: null };
+  for (const [its, says] of [
+    [{ still: { applications: ["Notepad"], reason } }, ["Notepad", "the disk is full"]],
+    [{ left }, ["editor.yaml"]],
+  ] as const) {
+    const page2 = await page.context().newPage();
+    await openButtons(page2, alone(its as Partial<FakeEditor>));
+    await putImage(page2, "Raid");
+    await save(page2).click();
+    await folderAnswer(page2, "Save").click();
+    const alert = page2.locator(".editor__foot [role=alert]");
+    await expect(alert).toContainText("Saved");
+    for (const what of says) await expect(alert).toContainText(what);
+    await page2.close();
+  }
+});
+
+// It asked for the ones after those of the other search, and put them behind.
+test("trying again after writing another search does not mix the icons of both", async ({ page }) => {
+  await openButtons(page, { failIcons: [2] });
+  await openIcons(page, "Map");
+  await iconsIn(page).first().focus();
+  await page.keyboard.press("End");
+  await expect(notRead(page)).toBeVisible();
+  await expect(iconsIn(page)).toHaveCount(ICON_BATCH);
+  await holdAnswers(page, "find_icons");
+  await searchIcon(page).fill("shape");
+  await expect.poll(() => heldAnswers(page, "find_icons")).toBe(1);
+  // It may be gone by then, which is as good.
+  if (await tryAgain(page).isVisible()) await tryAgain(page).click();
+  await isPainted(page);
+  const asked = await heldAnswers(page, "find_icons");
+  for (let turn = 0; turn < asked; turn += 1) {
+    await letAnswerGo(page, "find_icons", turn);
+    await isPainted(page);
+  }
+  const names = () => iconsIn(page).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  await expect.poll(names).toEqual(FAKE_ICONS.filter((name) => name.includes("shape-")).slice(0, ICON_BATCH));
+  await expect(notRead(page)).toHaveCount(0);
+});
 
 const NOTHING = "nothing";
 

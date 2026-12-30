@@ -1,8 +1,9 @@
 //! Japanese.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -38,6 +39,8 @@ impl Catalogue for Japanese {
             Label::SaveReport => "インポートのレポートを保存".into(),
             Label::ChooseProgram => "プログラムを選択".into(),
             Label::ProgramFiles => "プログラム".into(),
+            Label::ChoosePicture => "画像を選択".into(),
+            Label::PictureFiles => "画像".into(),
             Label::Invalid { name } => format!("{name} (エラー)"),
             Label::Display { number } => format!("ディスプレイ {number}"),
         }
@@ -100,6 +103,7 @@ impl Catalogue for Japanese {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
@@ -332,6 +336,73 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
     }
 }
 
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => format!("`{file}` は Plinth で使える形式ではありません。使えるのは PNG、JPG、WebP、GIF、SVG です。"),
+        PictureProblem::Broken { file, reason } => {
+            format!("`{file}` を読み取れません: {}。", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "アイコン",
+                ImageUse::ButtonImage | ImageUse::Background => "ボタンの画像",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("`{file}` のサイズは {measured} で、{what}の上限は {limit} です。"),
+                false => format!("`{file}` は {measured} あり、{what}の上限は {limit} です。"),
+            };
+            format!("{why}アニメーション画像と SVG は縮小されません。")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!("`{file}` は大きすぎて開けません。上限は {} です。", weight(*max))
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!("`{file}` のサイズは {width} × {height} です。上限は {} メガピクセルです。", max / 1_000_000),
+        PictureProblem::Unreadable { file, detail } => format!("`{file}` を読み取れませんでした: {detail}"),
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, '.', ["KB", "MB"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "ファイルが途中で切れています",
+        UnsupportedImage::ZeroSize => "サイズが 0 です",
+        UnsupportedImage::PngFirstChunk => "最初のチャンクが IHDR ではありません",
+        UnsupportedImage::WebpFirstChunk => "最初のチャンクが VP8、VP8L、VP8X のどれでもありません",
+        UnsupportedImage::RiffSize => "RIFF のサイズがファイルのサイズと一致しません",
+        UnsupportedImage::NotAKeyFrame => "VP8 フレームがキーフレームではありません",
+        UnsupportedImage::NoVp8lSignature => "VP8L の署名がありません",
+        UnsupportedImage::NoFrameHeader => "サイズを示すフレームヘッダーがありません",
+        UnsupportedImage::UnsupportedJpeg => "対応していない種類の JPEG です",
+        UnsupportedImage::UnknownBlock => "不明なブロックがあります",
+        UnsupportedImage::NoSvgNamespace => "SVG の名前空間がありません",
+    }
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
@@ -348,6 +419,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("ページ `{which}` のボタンがなくなります。"),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("画像を入れるには、テンプレートをフォルダー `{folder}` にする必要があります。何も保存していません。"),
         EditError::System(why) => format!("何も保存していません: {why}"),
     }
 }
@@ -822,26 +894,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::ImageNotSupported { path, reason } => format!(
             "Plinth では `{path}` を使えません: {}",
-            match reason {
-                UnsupportedImage::Truncated => "ファイルが途中で切れています",
-                UnsupportedImage::ZeroSize => "サイズが 0 です",
-                UnsupportedImage::PngFirstChunk => "最初のチャンクが IHDR ではありません",
-                UnsupportedImage::WebpFirstChunk =>
-                    "最初のチャンクが VP8、VP8L、VP8X のどれでもありません",
-                UnsupportedImage::RiffSize => {
-                    "RIFF のサイズがファイルのサイズと一致しません"
-                }
-                UnsupportedImage::NotAKeyFrame => {
-                    "VP8 フレームがキーフレームではありません"
-                }
-                UnsupportedImage::NoVp8lSignature => "VP8L の署名がありません",
-                UnsupportedImage::NoFrameHeader => "サイズを示すフレームヘッダーがありません",
-                UnsupportedImage::UnsupportedJpeg => "対応していない種類の JPEG です",
-                UnsupportedImage::UnknownBlock => "不明なブロックがあります",
-                UnsupportedImage::NoSvgNamespace => {
-                    "SVG の名前空間がありません"
-                }
-            }
+            not_supported(*reason)
         ),
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` は {} ファイルではありません", kind.name())

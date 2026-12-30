@@ -1,13 +1,17 @@
 import { type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { type EditorImage, findIcons, type FoundIcons } from "../../adapters/panelApi";
+import { type EditorImage, findIcons, type FoundIcons, type Picked } from "../../adapters/panelApi";
 import { useSay } from "../../keyNames";
+import { ReasonText } from "../ReasonText";
 import { ButtonIcon } from "./ButtonIcon";
+import { usePick } from "./PictureField";
 
 export interface IconPickerProps {
   /** The icon there is, by its name; null for none, or one that is not of Plinth. */
   chosen: string | null;
   onPick: (name: string, image: EditorImage) => void;
+  /** A picture of the user instead of one of these. */
+  onFile?: (picked: Picked) => void;
   onClose: () => void;
 }
 
@@ -55,7 +59,7 @@ const OneIcon = memo(function OneIcon({ name, uri, isChosen, isStop, isDrawn, on
  * The icons Plinth brings, with a search, to choose one. They come some at a time, as the end of the list gets
  * near. The list is one stop of Tab, and the arrows, Home and End go through it.
  */
-export function IconPicker({ chosen, onPick, onClose }: IconPickerProps) {
+export function IconPicker({ chosen, onPick, onFile, onClose }: IconPickerProps) {
   const say = useSay();
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -67,6 +71,8 @@ export function IconPicker({ chosen, onPick, onClose }: IconPickerProps) {
   const [reached, setReached] = useState<string | null>(null);
   /** The search there is: the answer to an older one is not shown. */
   const search = useRef(0);
+  /** The search `found` is of. */
+  const foundIn = useRef(0);
   /** Whether the last ones asked for could not be read. */
   const [failed, setFailed] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -91,6 +97,7 @@ export function IconPicker({ chosen, onPick, onClose }: IconPickerProps) {
         list.current?.scrollTo(0, 0);
         setFirst(0);
       }
+      foundIn.current = turn;
       setFound({ total, icons: [...before, ...icons] });
       setFailed(false);
     } catch {
@@ -172,6 +179,11 @@ export function IconPicker({ chosen, onPick, onClose }: IconPickerProps) {
   };
   const [pickOne] = useState((): OneIconProps["onPick"] => (name, image) => pick.current(name, image));
 
+  const { pick: pickFile, refused } = usePick("icon", (picked) => {
+    onFile?.(picked);
+    onClose();
+  });
+
   const icons = found?.icons ?? [];
   const has = (name: string | null) => icons.some((icon) => icon.name === name);
   const stop = has(reached) ? reached : has(chosen) ? chosen : icons[0]?.name;
@@ -195,11 +207,21 @@ export function IconPicker({ chosen, onPick, onClose }: IconPickerProps) {
           value={looked}
           onChange={(event) => setLooked(event.target.value)}
         />
+        {onFile !== undefined && (
+          <button type="button" className="settings-window__button" onClick={() => void pickFile()}>
+            {say.chooseFile}
+          </button>
+        )}
         <button type="button" className="settings-window__button" onClick={onClose}>
           {say.close}
         </button>
       </div>
       <p className="editor__hint icon-picker__help">{say.iconsInEnglish}</p>
+      {refused !== null && (
+        <p className="look-warnings__one" role="alert">
+          <ReasonText reason={refused} />
+        </p>
+      )}
       {failed && (
         <div className="icon-picker__failed" role="alert">
           <span>{say.iconsNotRead}</span>
@@ -209,7 +231,8 @@ export function IconPicker({ chosen, onPick, onClose }: IconPickerProps) {
             onClick={() => {
               // It goes once they come, and the focus would go with it.
               field.current?.focus();
-              void ask(found?.icons ?? []);
+              // After another search was written, those there are not of it: the first ones are asked for.
+              void ask(foundIn.current === search.current ? (found?.icons ?? []) : []);
             }}
           >
             {say.tryAgain}

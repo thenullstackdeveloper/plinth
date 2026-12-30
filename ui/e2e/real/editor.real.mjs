@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,8 +11,10 @@ import {
   altTab,
   chord,
   click,
+  closeDialogs,
   closeStart,
   closeWindow,
+  fileDialog,
   internationalKeyboard,
   isMinimized,
   kill,
@@ -21,6 +23,7 @@ import {
   openCharmap,
   openNotepad,
   openStart,
+  pickFile,
   resolution,
   setResolution,
   settingsWindow,
@@ -346,6 +349,157 @@ test("the colours of a template with large pictures are answered in time", async
   expect(buttons).toBeGreaterThan(0);
   // It is asked while a colour is dragged: the usual one has to come before the eye sees that it waits.
   expect(times.sort((a, b) => a - b)[10]).toBeLessThan(100);
+});
+
+/** A picture of 2080 × 1320, and one that is of 1024 at most already, from the repository. */
+const PHOTO = fileURLToPath(new URL("../../../docs/images/settings.png", import.meta.url));
+const BONFIRE = join(NIEBLA, "images", "bonfire.webp");
+
+/** Chooses the file `path` in the dialog that `open` brings, as a person does. */
+async function choosePicture({ child }, path, open) {
+  try {
+    const opening = open();
+    // It may not end until the dialog has closed, and a failure of the dialog is told first.
+    opening.catch(() => {});
+    await pickFile((await fileDialog(child.pid)).hwnd, path);
+    return await opening;
+  } finally {
+    // Plinth does not end with one open.
+    await closeDialogs(child.pid);
+  }
+}
+
+/** Puts the picture `path` as the image of the button `name`. */
+async function putPicture(plinth, name, path) {
+  const { settingsPage: settings } = plinth;
+  await settings.locator(".editor-panel").getByRole("button", { name, exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  const row = settings.getByRole("group", { name: "Image", exact: true });
+  await choosePicture(plinth, path, () => row.getByRole("button", { name: "Choose…", exact: true }).click());
+  await expect(row.getByRole("button", { name: "Remove the image", exact: true })).toBeEnabled(TAKEN);
+}
+
+/** The size of the image that fills the button `name` of the panel, once it is drawn. */
+const filling = (page, name) =>
+  page.getByRole("button", { name, exact: true }).evaluate((button) => {
+    const image = button.querySelector("img");
+    return image?.complete ? [image.naturalWidth, image.naturalHeight] : null;
+  });
+
+test("a_picture_is_on_the_panel_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings, dir } = plinth;
+  const before = text(plinth);
+  const photo = readFileSync(PHOTO);
+  const images = join(dir, "templates", "panel", "images");
+  await putPicture(plinth, "Key", PHOTO);
+  await expect(settings.locator(".editor-card")).toContainText("2080 × 1320");
+  await shot(settings, "editor-picture");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  expect(existsSync(images), "nor is the picture").toBe(false);
+  expect(await filling(page, "Key")).toBeNull();
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect.poll(() => filling(page, "Key"), TAKEN).toEqual([1024, expect.any(Number)]);
+  // 649.8: which way the last line goes says nothing.
+  expect([649, 650]).toContain((await filling(page, "Key"))[1]);
+  await shot(page, "panel-picture");
+  // It is a JPEG now, and its name says so.
+  expect(readdirSync(images)).toEqual([expect.stringMatching(/^settings\.jpe?g$/)]);
+  expect(readFileSync(PHOTO).equals(photo), "the one of the user is as it was").toBe(true);
+  expect(text(plinth)).toMatch(/id: key,.*image: "?images\/settings\.jpe?g"?/);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect.poll(() => filling(page, "Key"), TAKEN).toBeNull();
+  expect(text(plinth), "the file is as it was").toBe(before);
+  expect(readdirSync(images), "what is not used stays").toHaveLength(1);
+});
+
+test("a_single_file_is_a_folder_after_saving", async () => {
+  const yaml = readFileSync(join(MINE, "template.yaml"), "utf8");
+  const applications = (template) => [{ program: "notepad.exe", name: "Notepad", template }];
+  let plinth;
+  try {
+    plinth = await startPlinth({
+      template: TEMPLATE,
+      files: {
+        "templates/alone.yaml": yaml,
+        "applications.json": JSON.stringify({ applications: applications("alone.yaml") }),
+      },
+      prefs: { last_template: "alone.yaml" },
+      settings: true,
+    });
+    const { settingsPage: settings, dir } = plinth;
+    const templates = () => readdirSync(join(dir, "templates")).sort();
+    const read = (file) => JSON.parse(readFileSync(join(dir, file), "utf8"));
+    await toFront(await settingsWindow(plinth.child.pid));
+    await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+    await settings.waitForSelector(".editor");
+    await putPicture(plinth, "Mine", BONFIRE);
+    const question = settings.locator(".folder-dialog[open]");
+
+    await test.step("cancelled, nothing is written", async () => {
+      await save(settings).click();
+      await expect(question).toContainText("alone");
+      await shot(settings, "editor-folder");
+      await question.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(settings.locator(".editor__status")).toHaveText("There are unsaved changes.");
+      expect(templates()).toEqual(["alone.yaml", "panel"]);
+      expect(readFileSync(join(dir, "templates", "alone.yaml"), "utf8")).toBe(yaml);
+    });
+
+    await test.step("accepted, the file is a folder with the picture", async () => {
+      await save(settings).click();
+      await question.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(settings.locator(".editor__status")).toContainText("Saved", TAKEN);
+      expect(templates()).toEqual(["alone", "panel"]);
+      expect(readdirSync(join(dir, "templates", "alone")).sort()).toEqual(["images", "template.yaml"]);
+      const kept = readFileSync(join(dir, "templates", "alone", "images", "bonfire.webp"));
+      expect(kept.equals(readFileSync(BONFIRE)), "one that fits is kept as it is").toBe(true);
+      await expect.poll(() => filling(plinth.page, "Mine"), TAKEN).not.toBeNull();
+      expect(read("applications.json").applications).toEqual(applications("alone/"));
+      expect(read("prefs.json").last_template).toBe("alone/");
+      const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
+      await expect.poll(inTray, TAKEN).toContain("alone/");
+      expect(await inTray()).not.toContain("alone");
+    });
+
+    await test.step("and it is the one Plinth opens the next time", async () => {
+      plinth = await plinth.restart();
+      await expect(plinth.page.getByRole("button", { name: "Mine", exact: true })).toBeVisible();
+      await expect.poll(() => filling(plinth.page, "Mine"), TAKEN).not.toBeNull();
+    });
+  } finally {
+    await plinth?.stop();
+  }
+});
+
+test("a draft with a new picture is checked in time, in a template with large ones", async ({ editor }) => {
+  const plinth = await editor(NIEBLA);
+  const { settingsPage: settings } = plinth;
+  // Asked as the page does: what is timed is Rust.
+  const { id } = await choosePicture(plinth, PHOTO, () =>
+    settings.evaluate(() => window.__TAURI_INTERNALS__.invoke("pick_picture", { use: "image" })),
+  );
+  const times = await settings.evaluate(async (id) => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const { key, revision, template } = await invoke("open_editor");
+    template.buttons[0].look.image = { kind: "new", id };
+    const all = [];
+    for (let turn = 0; turn < 5; turn += 1) {
+      const from = performance.now();
+      const problem = await invoke("check_edit", { key, revision, base: revision, draft: template });
+      if (problem !== null) throw new Error(problem.message);
+      all.push(Math.round(performance.now() - from));
+    }
+    return all;
+  }, id);
+  console.log(`check_edit with niebla and a new picture: ${times.join(", ")} ms`);
+  expect(Math.min(...times)).toBeLessThan(150);
 });
 
 const MINE = fileURLToPath(new URL("./mine", import.meta.url));
@@ -1168,7 +1322,9 @@ for (const [language, tag, title] of [
         await expect(settings.locator(".icon-picker__none")).toBeVisible();
         await look("no icon found", "no-icon");
         // With something written, Esc only clears the search.
-        await settings.locator(".icon-picker .settings-window__button").click();
+        // The one before it chooses a file.
+        await expect(settings.locator(".icon-picker .settings-window__button")).toHaveCount(2);
+        await settings.locator(".icon-picker .settings-window__button").last().click();
         await expect(settings.locator(".icon-picker")).toHaveCount(0);
       });
 
