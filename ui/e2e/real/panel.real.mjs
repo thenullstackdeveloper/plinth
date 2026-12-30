@@ -113,6 +113,56 @@ test("the lock stops the swipe", async ({ plinth: { page } }) => {
   await settledOn(page, "Page 2 of 2");
 });
 
+/** What drags a button over another one, and lets go of it there. */
+const DRAGS = {
+  "a real finger": async (page, name, over) => {
+    const from = await centerOf(page, name);
+    await swipe(from.x, from.y, (await centerOf(page, over)).x, 500);
+  },
+  "the mouse": async (page, name, over) => {
+    const middle = async (of) => {
+      const box = await button(page, of).boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const [from, to] = [await middle(name), await middle(over)];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 20; step += 1) {
+      await page.mouse.move(from.x + ((to.x - from.x) * step) / 20, from.y);
+      await pause(25);
+    }
+    await page.mouse.up();
+  },
+};
+
+for (const [who, drag] of Object.entries(DRAGS)) {
+  test(`the page follows ${who} from a button with an image`, async ({ plinth: { page } }) => {
+    await settledOn(page, "Page 1 of 2");
+    // Where the page is on every frame until it is let go, with the buttons shrinking as they are pressed.
+    await page.evaluate(() => {
+      document.querySelector(".panel").dataset.press = "sink";
+      const surface = document.querySelector(".page-surface");
+      const start = surface.getBoundingClientRect().x;
+      window.followed = [];
+      let lifted = false;
+      for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => (lifted = true), true);
+      const look = () => {
+        if (lifted) return;
+        window.followed.push(surface.getBoundingClientRect().x - start);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+
+    await drag(page, "Moving", "Chord");
+
+    await settledOn(page, "Page 2 of 2");
+    const followed = await page.evaluate(() => window.followed);
+    // A fifth of what it is dragged, which is more than half the page: well past these pixels.
+    expect(Math.min(...followed)).toBeLessThan(-20);
+  });
+}
+
 test("an application that does not exist says so", async ({ plinth: { page } }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 
