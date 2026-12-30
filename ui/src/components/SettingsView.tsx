@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   type ContrastFailure,
@@ -21,7 +21,9 @@ import {
   setLanguage,
   setLayout,
   setKeepMouseOff,
+  setKeepWindowsOff,
   setMotion,
+  setPanelOnScreen,
   setSidebarSide,
   templateChecks,
   type LanguageCheck,
@@ -273,14 +275,12 @@ function Option(props: {
 function Setting(props: {
   title: string;
   hints?: { id: string; text: ReactNode }[];
-  stacked?: boolean;
   children: ReactNode;
 }) {
   const { hints = [] } = props;
   return (
     <fieldset
       className="settings-window__setting"
-      data-stacked={props.stacked}
       aria-describedby={hints.length === 0 ? undefined : hints.map(({ id }) => id).join(" ")}
     >
       <legend className="settings-window__label">{props.title}</legend>
@@ -298,10 +298,73 @@ function Setting(props: {
   );
 }
 
+/** A setting whose choices are too long for a row: a list, with the line that explains the one chosen, whose id is `id`. */
+function ListSetting<Choice extends string>(props: {
+  id: string;
+  title: string;
+  hint: string;
+  value: Choice;
+  choices: readonly Choice[];
+  nameOf: (choice: Choice) => string;
+  onChange: (choice: Choice) => void;
+}) {
+  const select = useId();
+  return (
+    <div className="settings-window__setting settings-window__listed">
+      <label className="settings-window__label" htmlFor={select}>
+        {props.title}
+      </label>
+      <select
+        id={select}
+        className="settings-window__select"
+        aria-describedby={props.id}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value as Choice)}
+      >
+        {props.choices.map((choice) => (
+          <option key={choice} value={choice}>
+            {props.nameOf(choice)}
+          </option>
+        ))}
+      </select>
+      <span className="settings-window__hints" id={props.id}>
+        {props.hint}
+      </span>
+    </div>
+  );
+}
+
+/** A setting that is on or off, with the line that explains it, whose id is `id`. */
+function Switch(props: {
+  id: string;
+  title: string;
+  hint: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="settings-window__setting">
+      <label className="settings-window__switch-label">
+        <span className="settings-window__label">{props.title}</span>
+        <input
+          className="settings-window__switch"
+          type="checkbox"
+          aria-describedby={props.id}
+          checked={props.checked}
+          onChange={(event) => props.onChange(event.target.checked)}
+        />
+      </label>
+      <span className="settings-window__hints" id={props.id}>
+        {props.hint}
+      </span>
+    </div>
+  );
+}
+
 /**
  * The settings of the panel: on the left where it goes, a map of the
  * displays, a line that says where it is now and the panel itself, small; on
- * the right the rest. Every
+ * the right the rest, with whether it is on this computer at all first. Every
  * change is sent at once, and what Rust answers is what is shown; a change it
  * refuses goes to `onError`, and the saved choice stays. Any choice picked
  * clears it, the checked one included, which sends nothing.
@@ -403,6 +466,13 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
       <div className="settings-window__options">
         {displays !== null && settings !== null && place !== null && (
           <>
+            <Switch
+              id="on-screen-hint"
+              title={texts.onScreen.title}
+              hint={texts.onScreen.hint}
+              checked={settings.onScreen}
+              onChange={(on) => answer(setPanelOnScreen(on))}
+            />
             <Setting title={texts.shownAs.title}>
               {WHOLE_DISPLAY.map((fullScreen) => (
                 <Option
@@ -433,21 +503,20 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
                 />
               ))}
             </Setting>
-            <div className="settings-window__setting">
-              <label className="settings-window__switch-label">
-                <span className="settings-window__label">{texts.mouse.title}</span>
-                <input
-                  className="settings-window__switch"
-                  type="checkbox"
-                  aria-describedby="mouse-hint"
-                  checked={settings.keepMouseOff}
-                  onChange={(event) => answer(setKeepMouseOff(event.target.checked))}
-                />
-              </label>
-              <span className="settings-window__hints" id="mouse-hint">
-                {texts.mouse.hint}
-              </span>
-            </div>
+            <Switch
+              id="mouse-hint"
+              title={texts.mouse.title}
+              hint={texts.mouse.hint}
+              checked={settings.keepMouseOff}
+              onChange={(on) => answer(setKeepMouseOff(on))}
+            />
+            <Switch
+              id="windows-hint"
+              title={texts.windows.title}
+              hint={texts.windows.hint}
+              checked={settings.keepWindowsOff}
+              onChange={(on) => answer(setKeepWindowsOff(on))}
+            />
             <Setting title={texts.layout.title}>
               {LAYOUTS.map((layout) => (
                 <Option
@@ -478,21 +547,15 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
                 />
               ))}
             </Setting>
-            <Setting
+            <ListSetting
+              id="motion-hint"
               title={texts.motion.title}
-              stacked
-              hints={[{ id: "motion-hint", text: motionLine(settings.motion, texts.motion) }]}
-            >
-              {MOTIONS.map((motion) => (
-                <Option
-                  key={motion}
-                  name="motion"
-                  label={texts.motion[motion]}
-                  checked={settings.motion === motion}
-                  onPick={() => answer(setMotion(motion))}
-                />
-              ))}
-            </Setting>
+              hint={motionLine(settings.motion, texts.motion)}
+              value={settings.motion}
+              choices={MOTIONS}
+              nameOf={(motion) => texts.motion[motion]}
+              onChange={(motion) => answer(setMotion(motion))}
+            />
             <LanguageSetting onError={onError} />
           </>
         )}

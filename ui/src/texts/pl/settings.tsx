@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Okno: ${name}`,
     windowOnMain: "Okno na ekranie głównym",
   },
+  onScreen: { title: "Pokazuj panel na tym komputerze", hint: "Bez niego Plinth działa dalej w zasobniku" },
   shownAs: { title: "Pokaż jako", fullScreen: "Pełny ekran", window: "Okno" },
   sidebarSide: { title: "Położenie paska", left: "Z lewej", right: "Z prawej" },
   mouse: {
     title: "Nie wpuszczaj myszy na panel",
     hint: "Tylko na pełnym ekranie i gdy nie jest to ekran główny",
+  },
+  windows: {
+    title: "Nie wpuszczaj okien na panel",
+    hint: "Gdy panel jest na pełnym ekranie, trafiają na ekran główny",
   },
   layout: { title: "Układ", fill: "Wypełnij ekran", fixed: "Stały rozmiar" },
   keySize: {

@@ -34,16 +34,24 @@ struct PrefsDto {
     #[serde(default)]
     motion: String,
     /// Missing in a `prefs.json` from before the mouse guard: on.
-    #[serde(default = "keep_mouse_off_default")]
+    #[serde(default = "on")]
     keep_mouse_off: bool,
+    /// Missing in a `prefs.json` from before the window guard: on.
+    #[serde(default = "on")]
+    keep_windows_off: bool,
+    /// Missing in a `prefs.json` from before the panel could be taken off this
+    /// computer: on.
+    #[serde(default = "on")]
+    panel_on_screen: bool,
     /// `"es"`. Missing in a `prefs.json` from before the language setting,
     /// `null` or anything that is not a language: the system's.
     #[serde(default)]
     language: serde_json::Value,
 }
 
-/// The mouse is kept off the panel unless the user turns it off.
-fn keep_mouse_off_default() -> bool {
+/// The panel is shown, and the mouse and the windows are kept off it, unless the
+/// user says otherwise.
+fn on() -> bool {
     true
 }
 
@@ -160,6 +168,8 @@ impl ConfigStore for FsConfigStore {
             layout: layout_from_str(&dto.layout),
             motion: motion_from_str(&dto.motion),
             keep_mouse_off: dto.keep_mouse_off,
+            keep_windows_off: dto.keep_windows_off,
+            panel_on_screen: dto.panel_on_screen,
             language: dto
                 .language
                 .as_str()
@@ -181,6 +191,8 @@ impl ConfigStore for FsConfigStore {
             layout: layout_to_str(prefs.layout).to_string(),
             motion: motion_to_str(prefs.motion).to_string(),
             keep_mouse_off: prefs.keep_mouse_off,
+            keep_windows_off: prefs.keep_windows_off,
+            panel_on_screen: prefs.panel_on_screen,
             language: prefs.language.as_ref().map(LanguageTag::as_str).into(),
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| failed(e.into()))?;
@@ -209,6 +221,8 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
         store.save(&prefs).unwrap();
@@ -264,6 +278,8 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
         assert_eq!(
@@ -287,6 +303,8 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -316,6 +334,8 @@ mod tests {
                 layout: Layout::default(),
                 motion: Motion::default(),
                 keep_mouse_off: true,
+                keep_windows_off: true,
+                panel_on_screen: true,
                 language: None,
             })
         );
@@ -333,6 +353,8 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -391,6 +413,8 @@ mod tests {
             layout: Layout::FixedKeys,
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -446,6 +470,8 @@ mod tests {
                 layout: Layout::default(),
                 motion,
                 keep_mouse_off: true,
+                keep_windows_off: true,
+                panel_on_screen: true,
                 language: None,
             };
 
@@ -504,6 +530,8 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: false,
+            keep_windows_off: false,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -512,6 +540,64 @@ mod tests {
         assert_eq!(store.load().ok(), Some(prefs));
         let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
         assert!(saved.contains(r#""keep_mouse_off": false"#), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What `text`, read and written back as a `prefs.json`, says of `key`.
+    fn written_back(name: &str, text: &str, key: &str) -> serde_json::Value {
+        let (dir, store) = store_for(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("prefs.json"), text).unwrap();
+
+        store.save(&store.load().unwrap()).unwrap();
+
+        let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap()[key].clone()
+    }
+
+    /// The same of keeping the windows off the panel.
+    fn windows_off_after(name: &str, text: &str) -> serde_json::Value {
+        written_back(name, text, "keep_windows_off")
+    }
+
+    #[test]
+    fn a_prefs_file_without_the_windows_setting_keeps_the_windows_off() {
+        // Also with the mouse let in: they are two choices.
+        let text = r#"{ "sidebar_side": "left", "last_template": null, "keep_mouse_off": false }"#;
+        assert_eq!(windows_off_after("old-windows", text), true);
+    }
+
+    #[test]
+    fn the_windows_setting_round_trips() {
+        for on in [false, true] {
+            let text = format!(
+                r#"{{ "sidebar_side": "left", "last_template": null, "keep_windows_off": {on} }}"#
+            );
+            assert_eq!(windows_off_after(&format!("windows-{on}"), &text), on);
+        }
+    }
+
+    #[test]
+    fn old_prefs_show_the_panel() {
+        let (dir, store) = store_for("old-on-screen");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Also with the mouse and the windows let in: each is its own choice.
+        let others = r#""sidebar_side": "left", "last_template": null, "keep_mouse_off": false, "keep_windows_off": false"#;
+        for (choice, on) in [
+            ("", true),
+            (r#", "panel_on_screen": true"#, true),
+            (r#", "panel_on_screen": false"#, false),
+        ] {
+            let text = format!("{{ {others}{choice} }}");
+            std::fs::write(dir.join("prefs.json"), &text).unwrap();
+            assert_eq!(store.load().unwrap().panel_on_screen, on, "{text}");
+            assert_eq!(
+                written_back("on-screen-written", &text, "panel_on_screen"),
+                on,
+                "{text}"
+            );
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -525,6 +611,8 @@ mod tests {
             layout: Layout::FixedKeys,
             motion: Motion::Reduced,
             keep_mouse_off: false,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: language.map(|tag| LanguageTag::parse(tag).unwrap()),
         }
     }

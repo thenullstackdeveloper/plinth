@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Ventana en ${name}`,
     windowOnMain: "Ventana en la pantalla principal",
   },
+  onScreen: { title: "Mostrar el panel en este PC", hint: "Al quitarlo, Plinth sigue en la bandeja" },
   shownAs: { title: "Mostrar como", fullScreen: "Pantalla completa", window: "Ventana" },
   sidebarSide: { title: "Lado de la barra lateral", left: "Izquierda", right: "Derecha" },
   mouse: {
     title: "Mantener el ratón fuera del panel",
     hint: "Solo con el panel a pantalla completa, en una pantalla que no sea la principal",
+  },
+  windows: {
+    title: "Mantener las ventanas fuera del panel",
+    hint: "Con el panel a pantalla completa, van a la pantalla principal",
   },
   layout: { title: "Distribución", fill: "Llenar pantalla", fixed: "Teclas fijas" },
   keySize: {

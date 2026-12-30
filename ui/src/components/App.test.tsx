@@ -528,12 +528,14 @@ function settingsBackend(refusal: string | Reason = "unexpected") {
         layout: "fill",
         motion: "always",
         keepMouseOff: true,
+        keepWindowsOff: true,
         sidebarSide: "right",
         fitRows: 4,
         fitCols: 10,
         panelWidth: 900,
         panelHeight: 300,
         placed: { monitor: "\\\\.\\DISPLAY1", fullScreen: false },
+        onScreen: true,
       });
     }
     if (command === "list_templates") return Promise.resolve(templates);
@@ -611,7 +613,7 @@ test("a refusal at the foot stays whole as it came out in another language", asy
   window.history.replaceState(null, "", "/?lang=es");
   settingsBackend(IN_SPANISH);
   render(<App />);
-  await userEvent.selectOptions(await screen.findByRole("combobox"), "raid");
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Plantilla" }), "raid");
   expect((await screen.findByRole("alert")).textContent).toBe(WITH_ORIGINAL);
 
   await act(async () => emit("language-changed", "en"));
@@ -695,6 +697,30 @@ test("the applications say why a template is not on the panel, with its original
   expect(await saidOf("One")).toBe("falta id (missing id)");
   expect(await saidOf("Two")).toBe("missing id");
   expect(await saidOf("Three")).toBeNull();
+});
+
+test("a panel taken off that could not be saved says why, and its box says what holds", async () => {
+  const why = "prefs.json could not be written: disk full";
+  let onScreen = true;
+  settingsBackend();
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation(async (command, args, options) => {
+    if (command === "display_settings") return { ...((await answer(command, args, options)) as object), onScreen };
+    if (command !== "set_panel_on_screen") return answer(command, args, options);
+    // As Rust does: it is taken off all the same, which it tells before it answers.
+    onScreen = (args as { on: boolean }).on;
+    emit("settings-changed");
+    throw why;
+  });
+  render(<App />);
+  const box = await screen.findByRole("checkbox", { name: "Show the panel on this PC" });
+  expect(box).toHaveProperty("checked", true);
+
+  await userEvent.click(box);
+
+  expect((await screen.findByRole("alert")).textContent).toBe(why);
+  await waitFor(() => expect(box).toHaveProperty("checked", false));
+  expect(screen.getByRole("alert").textContent).toBe(why);
 });
 
 test("a change of the applications that is refused is said with its original after it", async () => {
@@ -792,8 +818,10 @@ test("the settings window says when the templates could not be listed, and keeps
   render(<App />);
   expect((await screen.findByRole("alert")).textContent).toBe("poisoned lock");
   expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
-  // With no list there is nothing to choose from.
-  expect(screen.queryByRole("combobox")).toBeNull();
+  // With no list there is nothing to choose from. The animations are a list too, and theirs is there.
+  expect(screen.getAllByRole("combobox").map((list) => (list as HTMLSelectElement).labels[0].textContent)).toEqual([
+    "Animations",
+  ]);
 });
 
 test("a template that waits is not said to wait for a display when the displays are not known", async () => {

@@ -366,6 +366,32 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   there (`SetCursorPos`), if there is one. The panel's `HWND` exists only after the panel is
   built, so the composition root hands the keeper an `Arc<AtomicIsize>` it fills once the window
   is up; while it is 0 nothing is remembered. A position may lag the mouse by up to 16 ms.
+- `window_guard` — keeps the windows of other applications off the panel, on Windows only, with the
+  condition of the mouse (`mouse_guard::guard_rect`). Its own thread, `plinth-window-guard`, looks every
+  250 ms: with nothing to guard it lists no window, and it never takes the panel's lock. The decisions are
+  pure: which display a window is on (`display_of`: the one it covers most of), whether it may be moved
+  (`movable`), when (`Looks`: at the second look in a row that finds it there) and where it goes
+  (`landing`). `Looks` also counts: a window that stays is asked three times, until it leaves or the
+  displays change, and one that comes back on its own is moved three times in a minute and then left for
+  another; one that the user drops there always leaves. Dialogs move if they have a title, those of the
+  Explorer too, which `front_app` takes for the shell (`of_an_application`). With a game that has the
+  display for itself (`SHQueryUserNotificationState`) there is no look, and no try is used. Before each
+  move the switch, the panel, the displays and `Pause` are asked again, and a change starts the looks over.
+  `Pause` says when the windows are left alone: for `QUIET`, 4 s, after the displays change or can be seen
+  again, so that Windows puts its own back first, and for as long as they are off or the session is locked.
+  `plinth-tauri` tells it, from the notices of `DisplayWatcher` (before the panel follows them) and of
+  `ScreenWatcher`; a list of displays that is not that of the look before starts the wait too, without a
+  notice. Displays that were on already, as Windows says when Plinth starts, are not waited for. A window
+  that left with another size than it was asked, as one may at another scale, is placed once more at the
+  next look. A maximized or snapped window goes by its normal place (`SetWindowPlacement`), so that
+  restoring it does not bring it back, and is put again behind the window it was behind. That has to be
+  waited for, since without waiting (`WPF_ASYNCWINDOWPLACEMENT`) a maximized window is activated: a thread
+  of its own does it, one for each window at a time, so a program that hangs stops only that one. If by the
+  time it answers the window has to stay, no other order is given; the one Windows already has cannot be
+  taken back, and may leave it on the main display with its normal size. Every
+  other move waits for nobody and takes neither the focus nor a place in front (`SWP_ASYNCWINDOWPOS`,
+  `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
+  the next look. It sends no key, installs no hook and opens no other process but to ask its name.
 - `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
   and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
@@ -480,7 +506,19 @@ boundary and **only sends intent, never keys**.
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
   thread of its own. `show` and `hide` only queue their work and a failure does not come back, so every
-  notice that finds the panel seen shows it again. Without notices the panel is always drawn.
+  notice that finds the panel seen shows it again. Without notices the panel is always drawn. That the
+  displays are off or the session locked is told to the window guard's `Pause` too; that the panel is
+  minimized is not, nor that the user took it off this computer (`TurnedOff`).
+- The panel off this computer (`Panel::set_on_screen`, `panel_on_screen` in `prefs.json`): its window is made
+  and placed as always, and hidden. `set_panel_on_screen` takes its turn (`displays::in_turn`), lets go of what
+  runs with the panel taken, and then, with it let go, `displays::follow_switch` moves the window. Back, the
+  displays and the application in use are followed first, so it is seen in its place and with its template.
+  Everything that shows the window asks the switch before (`displays::show_if_on_screen`). It is hidden and shown
+  by its `HWND`, not with Tauri: its `show` would give it the focus. Meanwhile no press starts anything, no
+  application is followed, a pick is never asked about, and the guards of the mouse and of the windows are off
+  without their choices changing (`Panel::mouse_guard_switch`, `Panel::window_guard_switch`), since a hidden window
+  keeps its rectangle. The pointer's keeper needs no switch: it moves the pointer only after a touch, and still
+  remembers no place inside that rectangle, so the first touch once it is back does not leave it on the panel.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
   was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
@@ -491,7 +529,9 @@ boundary and **only sends intent, never keys**.
   tell it then, and shows one card after another; what the tray tries later is told with
   `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
-  `set_motion`, `set_keep_mouse_off`, `set_sidebar_side`, `list_templates` and `set_template` for
+  `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`, `set_sidebar_side`,
+  `list_templates` and
+  `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
   the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but
   answers why it was refused instead of telling the panel, and never waits for the main thread
@@ -603,7 +643,10 @@ boundary and **only sends intent, never keys**.
   the panel, its loops and `launchers.json` read again, and the keyboard is not read back, since
   a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
   it starts, and a line of its standard input picks an item of the tray's menu (`pick <id>`) or asks
-  which templates it lists (`menu`), since no test can reach the tray. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  which templates it lists (`menu`), since no test can reach the tray. `PLINTH_TEST_DISPLAYS` gives the
+  window guard two displays made up on the only one there is. What the guard hears and does is written in
+  `windows-off.log`, in the folder of the test: a line each, after the milliseconds since Plinth started, with
+  the class and the program of each window moved, from where and to where, and never its title. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable. Its

@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `Janela em ${name}`,
     windowOnMain: "Janela no monitor principal",
   },
+  onScreen: { title: "Mostrar o painel neste PC", hint: "Sem ele, o Plinth continua na bandeja do sistema" },
   shownAs: { title: "Mostrar como", fullScreen: "Tela cheia", window: "Janela" },
   sidebarSide: { title: "Lado da barra lateral", left: "Esquerda", right: "Direita" },
   mouse: {
     title: "Manter o mouse fora do painel",
     hint: "Só com o painel em tela cheia, em um monitor que não seja o principal",
+  },
+  windows: {
+    title: "Manter as janelas fora do painel",
+    hint: "Com o painel em tela cheia, vão para o monitor principal",
   },
   layout: { title: "Disposição", fill: "Preencher tela", fixed: "Teclas fixas" },
   keySize: {

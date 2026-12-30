@@ -82,6 +82,7 @@ describe("the options", () => {
       display: undefined,
       exe: undefined,
       hidden: false,
+      windowsOff: false,
     });
   });
 
@@ -89,7 +90,7 @@ describe("the options", () => {
     expect(
       parse(
         ...["--exe", "../build/plinth.exe", "--seconds", "5", "--hidden", "--display", "\\\\.\\DISPLAY2"],
-        ...["--motion", "reduced", "--template", "panel.yaml"],
+        ...["--windows-off", "on", "--motion", "reduced", "--template", "panel.yaml"],
       ),
     ).toEqual({
       template: join(cwd, "panel.yaml"),
@@ -98,6 +99,7 @@ describe("the options", () => {
       display: "\\\\.\\DISPLAY2",
       exe: resolve(cwd, "..", "build", "plinth.exe"),
       hidden: true,
+      windowsOff: true,
     });
   });
 
@@ -116,7 +118,16 @@ describe("the options", () => {
         display: undefined,
         exe: undefined,
         hidden: true,
+        windowsOff: false,
       });
+    }
+  });
+
+  it("takes `--windows-off` with `on` or `off`", () => {
+    expect(parse("--template", "cristal", "--windows-off", "on").windowsOff).toBe(true);
+    expect(parse("--template", "cristal", "--windows-off", "off").windowsOff).toBe(false);
+    for (const value of ["yes", "true", "On"]) {
+      expect(() => parse("--template", "cristal", "--windows-off", value), value).toThrow(/--windows-off/);
     }
   });
 
@@ -149,7 +160,7 @@ describe("the options", () => {
     expect(() => parse("--template", "cristal", "mosaico")).toThrow(/mosaico/);
   });
 
-  it.each(["--template", "--motion", "--seconds", "--display", "--exe"])("names %s without its value", (option) => {
+  it.each(["--template", "--motion", "--seconds", "--display", "--exe", "--windows-off"])("names %s without its value", (option) => {
     const others = option === "--template" ? [] : ["--template", "cristal"];
     expect(() => parse(...others, option)).toThrow(option);
     // The next option is not its value.
@@ -202,6 +213,8 @@ describe("the settings of the Plinth that is measured", () => {
       motion: "always",
       // The guard moves the mouse, and measuring never does.
       keep_mouse_off: false,
+      // Nor does it move the windows, unless that is what is measured.
+      keep_windows_off: false,
     });
   });
 
@@ -213,7 +226,18 @@ describe("the settings of the Plinth that is measured", () => {
       full_screen: false,
       motion: "reduced",
       keep_mouse_off: false,
+      keep_windows_off: false,
     });
+  });
+
+  it("keeps the windows off only when asked to, whatever the user has", () => {
+    for (const users of [undefined, { keep_windows_off: true }, { keep_windows_off: false }]) {
+      for (const windowsOff of [true, false]) {
+        const saved = preferences(users, { motion: "always", template, windowsOff });
+        expect(saved.keep_windows_off, JSON.stringify({ users, windowsOff })).toBe(windowsOff);
+        expect(saved.keep_mouse_off).toBe(false);
+      }
+    }
   });
 
   it("changes only the display with one asked for", () => {
@@ -240,6 +264,7 @@ describe("the settings of the Plinth that is measured", () => {
         full_screen: false,
         motion: "always",
         keep_mouse_off: false,
+        keep_windows_off: false,
       });
       // Plinth takes them missing, but not `null`: it would drop the whole file.
       for (const name of ["key_size", "layout"]) {

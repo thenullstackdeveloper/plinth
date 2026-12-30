@@ -18,6 +18,7 @@ use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
+use plinth_infra::window_guard::{Display, Note, Pause};
 use tauri::{Emitter, Manager, Runtime};
 
 pub mod applications;
@@ -232,6 +233,31 @@ fn languages() -> Vec<LanguageTag> {
     test_mode::system_languages(value.as_deref()).unwrap_or_else(system_languages)
 }
 
+/// The displays the window guard takes for those of the computer: none, so it
+/// asks for the real ones.
+#[cfg(not(feature = "test-mode"))]
+fn made_up_displays() -> Option<Vec<Display>> {
+    None
+}
+
+/// Those of a test build: what the test says, if it does.
+#[cfg(feature = "test-mode")]
+fn made_up_displays() -> Option<Vec<Display>> {
+    test_mode::displays_or_exit()
+}
+
+/// Where the window guard notes what it hears and does: nowhere.
+#[cfg(not(feature = "test-mode"))]
+fn guard_note(_data: &DataDir) -> Note {
+    None
+}
+
+/// That of a test build: a file in its folder.
+#[cfg(feature = "test-mode")]
+fn guard_note(data: &DataDir) -> Note {
+    test_mode::guard_note(data)
+}
+
 /// The folder this Plinth keeps its data in, the user's if the system has a
 /// place for it, and where what it does goes.
 #[cfg(not(feature = "test-mode"))]
@@ -326,6 +352,7 @@ pub fn run() {
             let template = startup.refused.into_iter().map(StartupError::Template);
             let launchers = loaded.error.into_iter().map(StartupError::Launchers);
             panel.set_startup_errors(template.chain(launchers).collect());
+            let on_screen = panel.is_on_screen();
             let menu =
                 tray::templates_menu_for(&folders, panel.template_name(), panel.size(), false, ui);
             // Starts with the saved switch; it reads nothing of the panel
@@ -333,6 +360,15 @@ pub fn run() {
             let mouse_guard = displays::platform_mouse_guard(
                 Arc::clone(&panel_window),
                 panel.mouse_guard_switch(),
+            );
+            // Told when the displays change and when nobody can see them.
+            let pause = Arc::new(Pause::default());
+            let window_guard = displays::platform_window_guard(
+                Arc::clone(&panel_window),
+                panel.window_guard_switch(),
+                made_up_displays(),
+                Arc::clone(&pause),
+                guard_note(&data),
             );
             let applications: Arc<dyn ApplicationsStore> =
                 Arc::new(FsApplicationsStore::in_dir(&data));
@@ -343,6 +379,8 @@ pub fn run() {
             app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
+            app.manage(window_guard);
+            app.manage(pause);
             start_watching(app.handle(), outputs.clone())?;
             app.manage(outputs);
             readings::start_reading(app.handle())?;
@@ -355,13 +393,16 @@ pub fn run() {
             app.manage(editor::Unsaved::default());
             app.manage(visibility::PanelVisibility::default());
             app.manage(window::SettingsWindowSize::default());
-            let main = window::build_panel_window(app)?;
+            let main = window::build_panel_window(app, on_screen)?;
             #[cfg(target_os = "windows")]
             if let Some(hwnd) = displays::panel_hwnd(&main) {
                 panel_window.store(hwnd, std::sync::atomic::Ordering::Release);
             }
             if let Some(monitors) = &monitors {
                 place_panel(&main, &display, monitors);
+            }
+            if !on_screen {
+                visibility::on_change(app.handle(), visibility::Unseen::TurnedOff, true);
             }
             tray::build_tray(app, menu)?;
             // Placed and with its tray, the panel follows the displays.
@@ -435,6 +476,8 @@ pub fn run() {
             commands::set_layout,
             commands::set_motion,
             commands::set_keep_mouse_off,
+            commands::set_keep_windows_off,
+            commands::set_panel_on_screen,
             commands::set_sidebar_side,
             commands::language_settings,
             commands::set_language,

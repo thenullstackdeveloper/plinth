@@ -65,6 +65,9 @@ function choice(page: Page, name: string): Locator {
 /** What the settings say under `Key size` with `Fill screen`. */
 const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys: Fill screen sizes keys itself";
 
+/** How the panel moves: a list, since its choices are too long for a row. */
+const animations = (page: Page): Locator => page.getByRole("combobox", { name: "Animations", exact: true });
+
 /** The templates to choose from, over the settings. */
 const picker = (page: Page): Locator => page.getByRole("combobox", { name: "Template", exact: true });
 
@@ -88,9 +91,10 @@ async function openSettings(page: Page, options: FakeOptions = {}): Promise<void
   await installFakeBackend(page, options);
   await page.goto("/#settings");
   await expect(picker(page)).toBeVisible();
-  for (const name of ["Where the panel goes", "Show as", "Sidebar side", "Layout", "Key size", "Animations"]) {
+  for (const name of ["Where the panel goes", "Show as", "Sidebar side", "Layout", "Key size"]) {
     await expect(page.getByRole("group", { name })).toBeVisible();
   }
+  await expect(animations(page)).toBeVisible();
   await expect(page.getByRole("region", { name: "Template check" })).toBeVisible();
   // It comes with its own answer, and moves what is beside it.
   if (options.applications?.supported !== false) await expect(section(page, "Applications")).toBeVisible();
@@ -250,7 +254,6 @@ test("the choices of each setting are in one row", async ({ page }) => {
     ["Sidebar side", 2],
     ["Layout", 2],
     ["Key size", 3],
-    ["Animations", 3],
   ] as const) {
     const labels = page.getByRole("group", { name }).locator("label");
     await expect(labels).toHaveCount(count);
@@ -264,6 +267,13 @@ test("the choices of each setting are in one row", async ({ page }) => {
       expect(box.top, `${name}, choice ${index + 1}`).toBeCloseTo(boxes[0].top, 0);
       if (index > 0) expect(box.left, `${name}, choice ${index + 1}`).toBeGreaterThanOrEqual(boxes[index - 1].right - 1);
     }
+  }
+  // The animations, which were three buttons, are a list: its choices, beside its name and what it does.
+  await expect(animations(page).locator("option")).toHaveText(["Always animate", "Follow Windows", "Reduce motion"]);
+  const list = (await animations(page).boundingBox())!;
+  for (const text of ["Animations", "Slides and zooms even when Windows asks for less motion"]) {
+    const box = (await page.locator(".settings-window__listed").getByText(text, { exact: true }).boundingBox())!;
+    expect(box.x + box.width, text).toBeLessThanOrEqual(list.x);
   }
 });
 
@@ -331,12 +341,15 @@ test("in a small window the columns become one, and everything is reached", asyn
   await expect(picker(page)).toBeInViewport({ ratio: 1 });
   const labels = page.locator(".settings-window__body label");
   const count = await labels.count();
-  // Three displays, twelve choices and the mouse.
+  // Three displays, nine choices, the mouse, the windows and the panel itself, which came later, and the name of
+  // the animations, whose three choices are a list.
   expect(count).toBe(16);
   for (let index = 0; index < count; index += 1) {
     await labels.nth(index).scrollIntoViewIfNeeded();
     await expect(labels.nth(index)).toBeInViewport({ ratio: 1 });
   }
+  await animations(page).scrollIntoViewIfNeeded();
+  await expect(animations(page)).toBeInViewport({ ratio: 1 });
 });
 
 test("the columns become one under 760 pixels of width", async ({ page }) => {
@@ -408,6 +421,12 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
       args: { monitor: "\\\\.\\DISPLAY2", fullScreen: false },
     },
     {
+      stop: page.locator("label", { has: page.getByRole("checkbox", { name: "Show the panel on this PC" }) }),
+      key: "Space",
+      cmd: "set_panel_on_screen",
+      args: { on: false },
+    },
+    {
       stop: group("Show as"),
       key: "ArrowLeft",
       cmd: "set_display_settings",
@@ -420,9 +439,14 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
       cmd: "set_keep_mouse_off",
       args: { on: false },
     },
+    {
+      stop: page.locator("label", { has: page.getByRole("checkbox", { name: "Keep windows off the panel" }) }),
+      key: "Space",
+      cmd: "set_keep_windows_off",
+      args: { on: false },
+    },
     { stop: group("Layout"), key: "ArrowRight", cmd: "set_layout", args: { layout: "fixed" } },
     { stop: group("Key size"), key: "ArrowRight", cmd: "set_key_size", args: { keySize: "large" } },
-    { stop: group("Animations"), key: "ArrowRight", cmd: "set_motion", args: { motion: "system" } },
   ];
   // The template is over the settings, so it comes first.
   await page.keyboard.press("Tab");
@@ -441,6 +465,13 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
     // The change is shown, with the focus still there to go on.
     await expect(stop.locator("input:focus")).toBeChecked({ checked: key !== "Space" });
   }
+  // The last one is a list. Its letters pick in it on every system; the arrows open it on some.
+  await page.keyboard.press("Tab");
+  await expect(animations(page)).toBeFocused();
+  await page.keyboard.press("f");
+  await expect.poll(() => lastArgs(page, "set_motion")).toEqual({ motion: "system" });
+  await expect(animations(page)).toHaveValue("system");
+  await expect(animations(page)).toBeFocused();
 });
 
 test("the settings view changes the key size", async ({ page }) => {
@@ -505,35 +536,93 @@ test("the settings view changes the layout", async ({ page }) => {
 
 test("settings saves the animations choice", async ({ page }) => {
   await page.goto("/#settings");
-  const always = page.getByRole("radio", { name: "Always animate" });
-  const reduce = page.getByRole("radio", { name: "Reduce motion" });
-  await expect(page.getByRole("group", { name: "Animations" })).toBeVisible();
-  await expect(always).toBeChecked();
-  await expect(reduce).not.toBeChecked();
+  const list = animations(page);
+  await expect(list).toBeVisible();
+  await expect(list.locator("option:checked")).toHaveText(["Always animate"]);
   await expect(page.getByText("Slides and zooms even when Windows asks for less motion")).toBeVisible();
 
-  await reduce.click();
+  await list.selectOption({ label: "Reduce motion" });
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_motion").at(-1)?.args)
     .toEqual({ motion: "reduced" });
-  await expect(reduce).toBeChecked();
-  await expect(always).not.toBeChecked();
+  await expect(list.locator("option:checked")).toHaveText(["Reduce motion"]);
   await expect(page.getByText("Fades instead of sliding or zooming")).toBeVisible();
   await expect(page.getByText("Slides and zooms even when Windows asks for less motion")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the_switch_is_on_and_is_kept", async ({ page }) => {
+  await openSettings(page);
+  const box = page.getByRole("checkbox", { name: "Show the panel on this PC" });
+  await expect(box).toBeChecked();
+  await expect(box).toBeInViewport({ ratio: 1 });
+
+  await box.click();
+  await expect.poll(() => lastArgs(page, "set_panel_on_screen")).toEqual({ on: false });
+  await expect(box).not.toBeChecked();
+
+  // The rest of the panel is still there, and changes with it off.
+  await choice(page, "Left").click();
+  await expect.poll(() => lastArgs(page, "set_sidebar_side")).toEqual({ side: "left" });
+  await choice(page, SECOND).click();
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: false });
+  await expect(page.getByRole("checkbox", { name: "Keep the mouse off the panel" })).toBeChecked();
+  await expect(box).not.toBeChecked();
+  // Nor does it come back when the settings are read again.
+  const reads = async () => (await calls(page)).filter(({ cmd }) => cmd === "display_settings").length;
+  const before = await reads();
+  await emitSettingsChanged(page, { keepMouseOff: false });
+  await expect.poll(reads).toBeGreaterThan(before);
+  await expect(page.getByRole("checkbox", { name: "Keep the mouse off the panel" })).not.toBeChecked();
+  await expect(box).not.toBeChecked();
+
+  await box.click();
+  await expect.poll(() => lastArgs(page, "set_panel_on_screen")).toEqual({ on: true });
+  await expect(box).toBeChecked();
+});
+
+test("a panel saved off opens with its switch off", async ({ page }) => {
+  await openSettings(page, { saved: { onScreen: false } });
+  await expect(page.getByRole("checkbox", { name: "Show the panel on this PC" })).not.toBeChecked();
+  expect(await lastArgs(page, "set_panel_on_screen")).toBeUndefined();
 });
 
 test("settings keeps the mouse off the panel until it is unchecked", async ({ page }) => {
   await page.goto("/#settings");
   const box = page.getByRole("checkbox", { name: "Keep the mouse off the panel" });
   await expect(box).toBeChecked();
-  await expect(page.getByText("Only while the panel is full screen, on a display that is not the main one")).toBeVisible();
+  // By its box: that of the windows, which came later, may say the same.
+  const hint = page.locator(".settings-window__setting", { has: box }).locator(".settings-window__hints");
+  await expect(hint).toHaveText("Only while the panel is full screen, on a display that is not the main one");
+  await expect(hint).toBeVisible();
 
   await box.uncheck();
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_keep_mouse_off").at(-1)?.args)
     .toEqual({ on: false });
   await expect(box).not.toBeChecked();
+});
+
+test("settings keeps the windows off the panel until it is unchecked", async ({ page }) => {
+  await page.goto("/#settings");
+  const box = page.getByRole("checkbox", { name: "Keep windows off the panel" });
+  await expect(box).toBeChecked();
+  await expect(box).toHaveAccessibleDescription(/full screen/);
+  // Right under that of the mouse.
+  // That of the panel itself, which came later, is over both.
+  const [shown, mouse, windows] = await page.locator(".settings-window__switch-label").all();
+  await expect(shown).toHaveText("Show the panel on this PC");
+  await expect(mouse).toHaveText("Keep the mouse off the panel");
+  await expect(windows).toHaveText("Keep windows off the panel");
+  expect((await windows.boundingBox())!.y).toBeGreaterThan((await mouse.boundingBox())!.y);
+
+  await box.uncheck();
+  await expect.poll(() => lastArgs(page, "set_keep_windows_off")).toEqual({ on: false });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect.poll(() => lastArgs(page, "set_keep_windows_off")).toEqual({ on: true });
+  await expect(box).toBeChecked();
+  expect(await lastArgs(page, "set_keep_mouse_off")).toBeUndefined();
 });
 
 /** The setting of the language: its name ends with `Language` whatever the one Plinth speaks. */
@@ -1327,7 +1416,7 @@ for (const [how, pickAgain] of [
     // Once more, there is nothing to change.
     await pickAgain(page);
     // Whatever that sent would be before this one.
-    await choice(page, "Reduce motion").click();
+    await animations(page).selectOption({ label: "Reduce motion" });
     await expect.poll(() => lastArgs(page, "set_motion")).toEqual({ motion: "reduced" });
     expect(await sizesSent(page)).toEqual([{ keySize: "small" }]);
 
@@ -1812,6 +1901,24 @@ test("a template chosen with an application in use waits for the answer on the p
   await expect(smallLabels(page)).toHaveText(["Mute"]);
   await expect(waitingLine(page)).toHaveText(IN_USE);
   expect(await picked(page)).toEqual([{ key: "work.yaml" }, { key: "builtin:features.yaml" }, { key: "work.yaml" }]);
+});
+
+test("with the panel off a template chosen asks nothing, and on again the application has its own", async ({ page }) => {
+  await openListening(page, IN_ENSHROUDED);
+  await expect(waitingLine(page)).toHaveText(IN_USE);
+  const box = page.getByRole("checkbox", { name: "Show the panel on this PC" });
+  await box.click();
+  await expect(box).not.toBeChecked();
+
+  await picker(page).selectOption({ label: "work" });
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  await expect(smallLabels(page)).toHaveText(["Mute"]);
+  await expect(waitingLine(page)).toHaveCount(0);
+
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(waitingLine(page)).toHaveText("Enshrouded is in use. work comes back when you leave it.");
 });
 
 test("one picked in the tray is told to wait too, and leaving the application takes it away", async ({ page }) => {
@@ -2882,7 +2989,17 @@ async function expectAllInView(page: Page): Promise<void> {
   for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
   expect(await cutTexts(page), "texts that are cut").toEqual([]);
   expect(await cutChoices(page), "choices that are cut").toEqual([]);
-  await expect(page.locator(".settings-window__options-row")).toHaveCount(5);
+  // Without the animations, a list now, which is in view as the others.
+  await expect(page.locator(".settings-window__options-row")).toHaveCount(4);
+  await expect(page.locator(".settings-window__listed")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".settings-window__listed option")).toHaveCount(3);
+  await expect(page.locator("#motion-hint")).not.toBeEmpty();
+  // That of the panel itself, which came later, that of the mouse and that of the windows.
+  const switches = page.locator(".settings-window__setting", { has: page.locator(".settings-window__switch") });
+  await expect(switches).toHaveCount(3);
+  for (const each of await switches.all()) await expect(each).toBeInViewport({ ratio: 1 });
+  // The last two, each with its line.
+  for (const id of ["mouse-hint", "windows-hint"]) await expect(page.locator(`#${id}`)).not.toBeEmpty();
   expect(await brokenRows(page), "rows of choices in more than a line").toEqual([]);
   await expect(language(page)).toBeInViewport({ ratio: 1 });
   await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
@@ -3121,6 +3238,13 @@ for (const tag of SPOKEN) {
     });
   }
 
+  test(`in ${tag} every setting is in view with the panel off`, async ({ page }) => {
+    const full = fullColumns(KEY_SIZE_LINES[2]);
+    await openSpeaking(page, tag, { ...full, saved: { ...full.saved, onScreen: false } });
+    await expect(page.locator(".settings-window__switch").first()).not.toBeChecked();
+    await expectAllInView(page);
+  });
+
   test(`in ${tag} every setting is in view under a template that waits`, async ({ page }) => {
     await openSpeaking(page, tag, { displays: THREE_DISPLAYS, templates: { waiting: RAID_NAMED, user: [RAID] } });
     await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
@@ -3147,8 +3271,12 @@ for (const tag of SPOKEN) {
     expect(await brokenRows(page)).toEqual([]);
     for (const entry of await menuEntries(page).all()) await expect(entry).toBeInViewport({ ratio: 1 });
     const labels = page.locator(".settings-window__body label");
-    // Three displays, twelve choices, the mouse and the language.
+    // Three displays, nine choices, the panel itself, the mouse, the windows, which came later, the name of the
+    // animations, whose three choices are a list, and the language.
     await expect(labels).toHaveCount(17);
+    const listed = page.locator(".settings-window__listed > select");
+    await listed.scrollIntoViewIfNeeded();
+    await expect(listed).toBeInViewport({ ratio: 1 });
     for (const label of await labels.all()) {
       await label.scrollIntoViewIfNeeded();
       await expect(label).toBeInViewport({ ratio: 1 });

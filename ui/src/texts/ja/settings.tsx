@@ -26,11 +26,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `${name} でウィンドウ表示`,
     windowOnMain: "メインディスプレイでウィンドウ表示",
   },
+  onScreen: { title: "この PC にパネルを表示", hint: "オフにしても、Plinth は通知領域で動き続けます" },
   shownAs: { title: "表示方法", fullScreen: "全画面", window: "ウィンドウ" },
   sidebarSide: { title: "サイドバーの位置", left: "左", right: "右" },
   mouse: {
     title: "マウスをパネルに入れない",
     hint: "メイン以外のディスプレイで全画面表示のときのみ",
+  },
+  windows: {
+    title: "ウィンドウをパネルに入れない",
+    hint: "パネルが全画面のとき、メインディスプレイに移動します",
   },
   layout: { title: "レイアウト", fill: "画面いっぱい", fixed: "固定サイズ" },
   keySize: {

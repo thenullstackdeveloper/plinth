@@ -46,4 +46,5 @@ pub mod template_fs;
 pub mod template_text;
 pub mod theme_scalars;
 pub mod win_keys;
+pub mod window_guard;
 pub mod window_placement;

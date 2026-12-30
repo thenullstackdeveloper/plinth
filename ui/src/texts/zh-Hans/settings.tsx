@@ -26,11 +26,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `“${name}”上的窗口`,
     windowOnMain: "主显示器上的窗口",
   },
+  onScreen: { title: "在这台电脑上显示面板", hint: "关闭后，Plinth 仍在托盘中运行" },
   shownAs: { title: "显示方式", fullScreen: "全屏", window: "窗口" },
   sidebarSide: { title: "侧边栏位置", left: "左侧", right: "右侧" },
   mouse: {
     title: "不让鼠标进入面板",
     hint: "仅当面板在非主显示器上全屏显示时有效",
+  },
+  windows: {
+    title: "不让窗口进入面板",
+    hint: "面板全屏显示时，窗口会移到主显示器",
   },
   layout: { title: "布局", fill: "填满屏幕", fixed: "固定大小" },
   keySize: {

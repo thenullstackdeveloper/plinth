@@ -34,7 +34,7 @@ pub use win::WindowsWindowPlacement;
 mod win {
     use plinth_application::{PlacementError, WindowPlacement};
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
 
     /// Shows the panel window, by its `HWND`, without activating it.
     pub struct WindowsWindowPlacement {
@@ -46,6 +46,13 @@ mod win {
         /// caller needs no Win32 types.
         pub fn new(hwnd: isize) -> Self {
             Self { hwnd }
+        }
+
+        /// Takes the window out of view, where it is and with its size, until
+        /// [`WindowPlacement::show_without_focus`].
+        pub fn hide(&self) {
+            // SAFETY: as in `show_without_focus`.
+            let _ = unsafe { ShowWindow(HWND(self.hwnd as *mut _), SW_HIDE) };
         }
     }
 
@@ -67,12 +74,12 @@ mod win {
         use super::*;
         use std::sync::atomic::{AtomicBool, Ordering};
         use windows::core::{w, PCWSTR};
-        use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+        use windows::Win32::Foundation::{LPARAM, LRESULT, RECT, WPARAM};
         use windows::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow, IsIconic,
-            RegisterClassW, SW_MINIMIZE, WA_ACTIVE, WA_CLICKACTIVE, WM_ACTIVATE, WNDCLASSW,
-            WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow, GetWindowRect,
+            IsIconic, IsWindowVisible, RegisterClassW, SW_MINIMIZE, WA_ACTIVE, WA_CLICKACTIVE,
+            WM_ACTIVATE, WNDCLASSW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
         };
 
         /// Raised when the test window is activated.
@@ -94,11 +101,10 @@ mod win {
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
 
-        #[test]
-        fn shows_a_minimized_window_without_activating_it() {
+        /// A window in view, as the panel's, of a class of its own, `class_name`.
+        fn window_in_view(class_name: PCWSTR) -> HWND {
             // SAFETY: a null name asks for the module of the running executable.
             let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }.expect("the module");
-            let class_name = w!("PlinthPlacementTest");
             let class = WNDCLASSW {
                 lpfnWndProc: Some(window_proc),
                 hInstance: instance.into(),
@@ -108,7 +114,7 @@ mod win {
             // SAFETY: `class` is fully initialised and its strings are static.
             assert_ne!(unsafe { RegisterClassW(&class) }, 0, "the class registers");
             // SAFETY: the class was just registered; the window is top-level.
-            let hwnd = unsafe {
+            unsafe {
                 CreateWindowExW(
                     WS_EX_NOACTIVATE,
                     class_name,
@@ -124,7 +130,47 @@ mod win {
                     None,
                 )
             }
-            .expect("the test window is created");
+            .expect("the test window is created")
+        }
+
+        #[test]
+        fn hides_a_window_and_shows_it_where_it_was_without_activating_it() {
+            let _alone = crate::front_app::alone();
+            let hwnd = window_in_view(w!("PlinthHiddenTest"));
+            let placement = WindowsWindowPlacement::new(hwnd.0 as isize);
+            // SAFETY: `hwnd` is the window just created, on this thread.
+            let is_visible = || unsafe { IsWindowVisible(hwnd) }.as_bool();
+            let place = || {
+                let mut rect = RECT::default();
+                // SAFETY: as above; `rect` is a valid RECT for the call to fill.
+                unsafe { GetWindowRect(hwnd, &mut rect) }.expect("the place of the window");
+                rect
+            };
+            let before = place();
+            assert!(is_visible());
+
+            // More than once: it is hidden every time, not only the first.
+            let mut seen = Vec::new();
+            for _ in 0..2 {
+                placement.hide();
+                seen.push((is_visible(), place()));
+                ACTIVATED.store(false, Ordering::SeqCst);
+                placement.show_without_focus().expect("showing never fails");
+                seen.push((is_visible(), place()));
+            }
+            let activated = ACTIVATED.load(Ordering::SeqCst);
+            // SAFETY: as above; the window is no longer needed.
+            let _ = unsafe { DestroyWindow(hwnd) };
+
+            let [off, on] = [(false, before), (true, before)];
+            assert_eq!(seen, [off, on, off, on]);
+            assert!(!activated, "the window was not activated");
+        }
+
+        #[test]
+        fn shows_a_minimized_window_without_activating_it() {
+            let _alone = crate::front_app::alone();
+            let hwnd = window_in_view(w!("PlinthPlacementTest"));
 
             // SAFETY: `hwnd` is the window just created, on this thread.
             let _ = unsafe { ShowWindow(hwnd, SW_MINIMIZE) };

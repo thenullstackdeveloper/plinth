@@ -201,6 +201,8 @@ mod tests {
             layout: Default::default(),
             motion: Default::default(),
             keep_mouse_off: false,
+            keep_windows_off: false,
+            panel_on_screen: true,
             language: None,
         };
         // Read first: settings found here would be someone else's, and saving

@@ -60,12 +60,14 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     layout: "fill",
     motion: "always",
     keepMouseOff: true,
+    keepWindowsOff: true,
     sidebarSide: "right",
     fitRows: 4,
     fitCols: 10,
     panelWidth: 900,
     panelHeight: 300,
     placed: { monitor: DISPLAY1, fullScreen: false },
+    onScreen: true,
   };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "default_theme") return defaultTheme.vars;

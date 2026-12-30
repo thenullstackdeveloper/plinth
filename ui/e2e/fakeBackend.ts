@@ -165,8 +165,8 @@ export type FakeFolder = {
 /** A saved choice of display: `set_display_settings`'s arguments. */
 export type SavedPlace = Pick<DisplaySettings, "monitor" | "fullScreen">;
 
-/** The saved settings the fake can start from: where the panel goes, the key size chosen and the layout. */
-export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout">;
+/** The saved settings the fake can start from: where the panel goes, the key size chosen, the layout and whether it is on this computer. */
+export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout" | "onScreen">;
 
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
@@ -200,7 +200,8 @@ export type FakeOptions = {
   displays?: Display[];
   /**
    * What was saved before Plinth settings opens: where the panel goes, the window on the primary
-   * display when absent; the key size, `medium` when absent, and the layout, `fill` when absent.
+   * display when absent; the key size, `medium` when absent; the layout, `fill` when absent; and
+   * whether the panel is on this computer, which it is when absent.
    */
   saved?: Partial<SavedSettings>;
   /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
@@ -700,7 +701,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * is the saved display while it is among them, and otherwise the window on the primary one, as
  * Rust's `placement` does. With `options.refuse`, a display is refused with that
  * text and nothing changes; without it, `set_display_settings`, `set_key_size`,
- * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
+ * `set_layout`, `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen` and `set_sidebar_side`
  * keep what they get, fire `panel-changed`, as Rust does before it answers,
  * and answer with all the settings, `Medium` keys and `fill`, unless `options.saved` says
  * others, and `options.motion` at first, as `display_settings` does after, with the
@@ -713,7 +714,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * grid of that size too, unless `options.grid` gives one, and the
  * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
- * `set_keep_mouse_off` change, as the side is the view's and the settings'.
+ * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
+ * kept off it, on at first too, is only of the settings. With the panel off this computer
+ * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
+ * at once, as the user's own. On again, the template of the application in use comes back.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -794,7 +798,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     data: templateData(options),
     defaultTheme: defaultTheme.vars,
     displays: options.displays ?? DEFAULT_DISPLAYS,
-    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", ...options.saved },
+    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", onScreen: true, ...options.saved },
     refuse: options.refuse,
     locked: options.locked,
     asked: options.asked,
@@ -884,7 +888,7 @@ export function fakeWindow(
    * The settings the view does not hold too: whether the mouse is kept off and the side are
    * `state`'s. Where the panel is comes from these and the displays.
    */
-  let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion"> = {
+  let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion" | "onScreen"> = {
     ...setup.saved,
     motion: state.motion,
   };
@@ -969,6 +973,8 @@ export function fakeWindow(
   const refuseIfTold = () => {
     if (setup.refuse !== undefined) throw reason(setup.refuse);
   };
+  /** Whether the windows of other applications are kept off the panel. */
+  let keepWindowsOff = true;
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => {
     const fit = capacity(setup.defaultTheme, keyInUse());
@@ -979,6 +985,7 @@ export function fakeWindow(
       keysThatFit: (["small", "medium", "large"] as const).filter(fitsKey),
       templateSetsKeys: templateSetsKeys(),
       keepMouseOff: state.mouseGuard,
+      keepWindowsOff,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,
       fitCols: fit.cols,
@@ -1290,11 +1297,13 @@ export function fakeWindow(
       const refused = original === null ? "did not load" : "no se cargó";
       throw { message: `\`${label}\` ${refused}: ${message}`, original };
     }
-    if ((templates.app ?? null) !== null) {
+    if (displaySettings.onScreen && (templates.app ?? null) !== null) {
       if (key === templates.active?.key) return dropQuestion();
       ask(key);
       return tellQuestion();
     }
+    // Whatever was asked was about another one.
+    dropQuestion();
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
     emit("panel-changed", null);
@@ -1322,7 +1331,7 @@ export function fakeWindow(
    */
   const settle = () => {
     behind = state.locked;
-    if (behind) return;
+    if (behind || !displaySettings.onScreen) return;
     const own = templates.waiting ?? templates.active;
     const inUse = applications.saved.find(({ program }) => program === applications.inUse);
     const wanted = inUse && (applications.kept?.[inUse.program] ?? inUse.template);
@@ -1556,6 +1565,13 @@ export function fakeWindow(
           return changed();
         case "set_keep_mouse_off":
           state.mouseGuard = (args as { on: boolean }).on;
+          return changed();
+        case "set_keep_windows_off":
+          keepWindowsOff = (args as { on: boolean }).on;
+          return changed();
+        case "set_panel_on_screen":
+          displaySettings = { ...displaySettings, onScreen: (args as { on: boolean }).on };
+          if (displaySettings.onScreen) settle();
           return changed();
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
