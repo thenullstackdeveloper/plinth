@@ -41,7 +41,7 @@ export function SaveBar() {
     }
     if (dirty) return <WithNames text={own ? say.unsaved : say.goesToCopy(copyName ?? "")} />;
     if (justSaved === null) return own ? say.allSaved : say.fromPlinth;
-    const { name, copy, away, notShown, still } = justSaved;
+    const { name, copy, folder, away, notShown, still, left = null } = justSaved;
     const kept = () => {
       if (notShown !== null) {
         return (
@@ -50,6 +50,7 @@ export function SaveBar() {
           </>
         );
       }
+      if (folder != null) return <WithNames text={say.savedFolder(folder)} />;
       if (away) return <WithNames text={say.savedAway(name)} />;
       return <WithNames text={copy ? say.savedCopy(name) : say.saved} />;
     };
@@ -63,10 +64,16 @@ export function SaveBar() {
             <ReasonText reason={still.reason} />
           </>
         )}
+        {left !== null && (
+          <>
+            {" "}
+            {say.fileStays} <ReasonText reason={left} />
+          </>
+        )}
       </>
     );
   };
-  const isAlert = error !== null || problem !== null || (justSaved?.still ?? null) !== null || (justSaved?.notShown ?? null) !== null;
+  const isAlert = error !== null || problem !== null || [justSaved?.still, justSaved?.notShown, justSaved?.left].some((one) => (one ?? null) !== null);
   const isAway = dirty && isElsewhere(state);
   return (
     <div

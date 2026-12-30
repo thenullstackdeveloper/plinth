@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use plinth_domain::{LanguageTag, TemplateInvalid};
+use plinth_domain::{
+    ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid, UnsupportedImage,
+};
 
 use crate::template_error::TemplateError;
 
@@ -77,6 +79,31 @@ pub enum EditAction {
     Other(String),
 }
 
+/// A picture of a button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Picture {
+    /// One Plinth brings, by its name: `lucide:swords`.
+    Named(String),
+    /// A file of the template: `images/a.png`.
+    File(String),
+    /// One that was chosen and is not saved yet, by its number.
+    New(u64),
+}
+
+/// How a button looks, or one of its states, as the template writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Look {
+    pub icon: Option<Picture>,
+    pub image: Option<Picture>,
+    /// Always `false` in a state.
+    pub hide_label: bool,
+    pub tone: Option<String>,
+    /// Each token with its colour.
+    pub style: BTreeMap<String, String>,
+    /// The second text, only to read it.
+    pub sublabel: Option<String>,
+}
+
 /// One of the faces of a button that shows something, to read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditFace {
@@ -84,6 +111,7 @@ pub struct EditFace {
     pub value: String,
     pub label: Option<String>,
     pub tap: Option<EditAction>,
+    pub look: Look,
 }
 
 /// Whether the panel shows a button of its template.
@@ -114,16 +142,15 @@ pub struct EditButton {
     pub faces: Vec<EditFace>,
     /// Whether it shows something Plinth reads, or has two states.
     pub shows: bool,
-    /// Whether it has colours, an icon, an image or a second text of its own.
-    pub has_look: bool,
+    pub look: Look,
+    /// The button of the text the draft is made of that this one is a copy of.
+    pub copy_of: Option<String>,
     /// The language its keys are those of, when they change with the one of
     /// Windows.
     pub keys_language: Option<LanguageTag>,
     /// Whether another kind of action takes the keys of every language away.
     pub changes_every_language: bool,
     pub on_panel: OnPanel,
-    /// Its icon, among the images that go with the template.
-    pub icon: Option<usize>,
 }
 
 impl EditButton {
@@ -189,6 +216,44 @@ pub enum Change {
         cell: Cell,
     },
     Add(EditButton),
+    /// The icon of a button, or of the state `face` of it; `None` takes it away.
+    Icon {
+        id: String,
+        face: Option<usize>,
+        icon: Option<Picture>,
+    },
+    /// Whether the name of a button is not seen on it.
+    HideLabel {
+        id: String,
+        hidden: bool,
+    },
+    /// The tone of a button, or of the state `face` of it; `None` takes it away.
+    Tone {
+        id: String,
+        face: Option<usize>,
+        tone: Option<String>,
+    },
+    /// One of the colours of a button, or of the state `face` of it, by its
+    /// token; `None` leaves the one of its tone.
+    Colour {
+        id: String,
+        face: Option<usize>,
+        token: String,
+        colour: Option<String>,
+    },
+    /// The image of a button, or of the state `face` of it; `None` takes it away.
+    Image {
+        id: String,
+        face: Option<usize>,
+        image: Option<Picture>,
+    },
+    /// A button more, `id`, with all that `from` has.
+    Copy {
+        from: String,
+        id: String,
+        place: Place,
+        cell: Cell,
+    },
     Remove {
         id: String,
     },
@@ -208,9 +273,29 @@ pub enum Change {
     Game(String),
 }
 
-/// What makes `to` of `from`: first what goes, then what changes, what moves,
-/// what is new and the size of the pages. A button is the same one while it
-/// keeps its id.
+/// Whether the card of a button that looks like `look` has to tell `failure`.
+/// It leaves out what the button does not show: its texts, if they are hidden,
+/// and an icon that is not of Plinth, whose colours are its own. Over an image
+/// nothing can be measured but the border, which is outside of it.
+pub fn tells(look: &Look, failure: &ContrastFailure) -> bool {
+    let foreground = failure.foreground.as_str();
+    if foreground == "color.button.border" {
+        return true;
+    }
+    if look.image.is_some() {
+        return false;
+    }
+    if foreground.starts_with("color.button.icon.") {
+        return matches!(look.icon, Some(Picture::Named(_)));
+    }
+    let is_second = foreground.starts_with("color.button.secondary.");
+    !look.hide_label && (!is_second || look.sublabel.is_some())
+}
+
+/// What makes `to` of `from`: first what is copied, while all of it is there,
+/// and what goes; then what changes, what moves, what is new and the size of the
+/// pages. A button is the same one while it keeps its id. A copy is made of what
+/// `from` has, and what it has of its own is a change of it.
 pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     let before = by_id(from);
     let after = by_id(to);
@@ -219,15 +304,36 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             .iter()
             .filter_map(|button| Some((*before.get(button.id.as_str())?, button)))
     };
-    let mut all: Vec<Change> = from
-        .buttons
-        .iter()
-        .filter(|button| !after.contains_key(button.id.as_str()))
-        .map(|button| Change::Remove {
+    // One whose original is not in `from` is a new button like any other.
+    let copied = |button: &EditButton| {
+        let first = button.copy_of.as_deref()?;
+        match before.contains_key(button.id.as_str()) {
+            true => None,
+            false => before.get(first).copied(),
+        }
+    };
+    let copies = || {
+        to.buttons
+            .iter()
+            .filter_map(|button| Some((copied(button)?, button)))
+    };
+    let mut all: Vec<Change> = copies()
+        .map(|(first, button)| Change::Copy {
+            from: first.id.clone(),
             id: button.id.clone(),
+            place: button.place.clone(),
+            cell: button.cell,
         })
         .collect();
-    for (old, new) in kept() {
+    all.extend(
+        from.buttons
+            .iter()
+            .filter(|button| !after.contains_key(button.id.as_str()))
+            .map(|button| Change::Remove {
+                id: button.id.clone(),
+            }),
+    );
+    for (old, new) in kept().chain(copies()) {
         for gesture in EditGesture::ALL {
             if old.action(gesture) != new.action(gesture) {
                 all.push(Change::Action {
@@ -244,6 +350,45 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 language: new.label_language.clone(),
             });
         }
+        if old.look.icon != new.look.icon {
+            all.push(Change::Icon {
+                id: new.id.clone(),
+                face: None,
+                icon: new.look.icon.clone(),
+            });
+        }
+        if old.look.image != new.look.image {
+            all.push(Change::Image {
+                id: new.id.clone(),
+                face: None,
+                image: new.look.image.clone(),
+            });
+        }
+        // In a state it is always as in the button.
+        if old.look.hide_label != new.look.hide_label {
+            all.push(Change::HideLabel {
+                id: new.id.clone(),
+                hidden: new.look.hide_label,
+            });
+        }
+        all.extend(colour_changes(&new.id, None, &old.look, &new.look));
+        for (face, (was, now)) in old.faces.iter().zip(&new.faces).enumerate() {
+            all.extend(colour_changes(&new.id, Some(face), &was.look, &now.look));
+            if was.look.icon != now.look.icon {
+                all.push(Change::Icon {
+                    id: new.id.clone(),
+                    face: Some(face),
+                    icon: now.look.icon.clone(),
+                });
+            }
+            if was.look.image != now.look.image {
+                all.push(Change::Image {
+                    id: new.id.clone(),
+                    face: Some(face),
+                    image: now.look.image.clone(),
+                });
+            }
+        }
     }
     for (old, new) in kept() {
         if (&old.place, old.cell) != (&new.place, new.cell) {
@@ -257,7 +402,7 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     all.extend(
         to.buttons
             .iter()
-            .filter(|button| !before.contains_key(button.id.as_str()))
+            .filter(|button| !before.contains_key(button.id.as_str()) && copied(button).is_none())
             .cloned()
             .map(Change::Add),
     );
@@ -270,6 +415,38 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 rows: page.rows,
                 cols: page.cols,
             }),
+    );
+    all
+}
+
+/// What changes of the tone and the colours of the button `id`, or of its state
+/// `face`, between `was` and `now`.
+fn colour_changes(id: &str, face: Option<usize>, was: &Look, now: &Look) -> Vec<Change> {
+    let mut all = Vec::new();
+    if was.tone != now.tone {
+        all.push(Change::Tone {
+            id: id.to_string(),
+            face,
+            tone: now.tone.clone(),
+        });
+    }
+    let colour = |token: &String, colour: Option<&String>| Change::Colour {
+        id: id.to_string(),
+        face,
+        token: token.clone(),
+        colour: colour.cloned(),
+    };
+    // First what is put, so a style that changes whole is not taken away and
+    // written again.
+    let put = now.style.iter();
+    all.extend(
+        put.filter(|(token, hex)| was.style.get(*token) != Some(hex))
+            .map(|(token, hex)| colour(token, Some(hex))),
+    );
+    let gone = was.style.keys();
+    all.extend(
+        gone.filter(|token| !now.style.contains_key(*token))
+            .map(|token| colour(token, None)),
     );
     all
 }
@@ -297,6 +474,36 @@ fn natural_size(page: &EditPage, from: &EditTemplate, to: &EditTemplate) -> (u16
                 cols.max(cell.col.saturating_add(cell.col_span)),
             )
         })
+}
+
+/// Why a picture the user chose is not put on a button. `file` is its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PictureProblem {
+    /// It is in no format Plinth reads, or is no picture.
+    NotAPicture { file: String },
+    /// It starts like one and breaks the rules of its format.
+    Broken {
+        file: String,
+        reason: UnsupportedImage,
+    },
+    /// It is animated or an SVG, which are not made smaller, and is over what `use_` allows.
+    TooLarge {
+        file: String,
+        use_: ImageUse,
+        measured: ImageMeasure,
+        limit: ImageMeasure,
+    },
+    /// Its file has more than `max` bytes.
+    TooHeavy { file: String, max: u64 },
+    /// It has more than `max` pixels.
+    TooManyPixels {
+        file: String,
+        width: u32,
+        height: u32,
+        max: u64,
+    },
+    /// Its file cannot be read: what the system says.
+    Unreadable { file: String, detail: String },
 }
 
 /// Why a template was not opened, or what was done to it not saved.
@@ -344,6 +551,9 @@ pub enum EditError {
     /// It is larger than the panel.
     #[error("{0}")]
     DoesNotFit(Box<TemplateInvalid>),
+    /// It is a file alone and has a picture now: it has to be a folder, which would be called so.
+    #[error("the template has to be the folder `{0}` to have pictures")]
+    NeedsFolder(String),
     /// Its file was not written: what the system says.
     #[error("nothing was saved: {0}")]
     System(String),
@@ -357,6 +567,8 @@ impl From<TemplateError> for EditError {
 
 #[cfg(test)]
 mod tests {
+    use plinth_domain::TokenPath;
+
     use super::*;
 
     fn menus() -> Place {
@@ -383,11 +595,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::Shown,
-            icon: None,
         }
     }
 
@@ -450,5 +662,120 @@ mod tests {
             changes(&two_by_three(), &draft),
             [Change::Add(button("button_1", 1, 1))]
         );
+    }
+
+    // --- What the card tells of the colours ---
+
+    /// A pair that falls short; how much is of no matter here.
+    fn failure(foreground: &str, background: &str) -> ContrastFailure {
+        ContrastFailure {
+            component: None,
+            tone: None,
+            foreground: TokenPath::new(foreground).unwrap(),
+            background: TokenPath::new(background).unwrap(),
+            ratio: 1.5,
+            required: 3.0,
+        }
+    }
+
+    /// What of a button can fall short, at rest and touched: its name, its second
+    /// text, its icon, on the key and on its disc, and its border.
+    fn told(look: &Look) -> Vec<&'static str> {
+        const REST: &str = "color.button.background.rest";
+        const PRESSED: &str = "color.button.background.pressed";
+        const CHIP: &str = "color.button.chip.background.rest";
+        const PANEL: &str = "color.panel.background";
+        let name = "color.button.text.rest";
+        let second = "color.button.secondary.text.rest";
+        let icon = "color.button.icon.rest";
+        [
+            ("name", name, REST),
+            ("name touched", name, PRESSED),
+            ("second", second, REST),
+            ("second touched", second, PRESSED),
+            ("icon", icon, REST),
+            ("icon touched", icon, PRESSED),
+            ("icon on its disc", icon, CHIP),
+            ("border", "color.button.border", PANEL),
+        ]
+        .into_iter()
+        .filter(|(_, foreground, background)| tells(look, &failure(foreground, background)))
+        .map(|(what, ..)| what)
+        .collect()
+    }
+
+    const NAME: [&str; 2] = ["name", "name touched"];
+    const SECOND: [&str; 2] = ["second", "second touched"];
+    const ICON: [&str; 3] = ["icon", "icon touched", "icon on its disc"];
+
+    /// A button with an icon of Plinth and a second text.
+    fn full() -> Look {
+        Look {
+            icon: Some(Picture::Named("lucide:map".into())),
+            sublabel: Some("Of the world".into()),
+            ..Look::default()
+        }
+    }
+
+    #[test]
+    fn all_a_button_shows_is_told() {
+        let all = [&NAME[..], &SECOND, &ICON, &["border"]].concat();
+        assert_eq!(told(&full()), all);
+        // Its colours and its tone change what falls short, not what is told.
+        let toned = Look {
+            tone: Some("danger".into()),
+            style: BTreeMap::from([("color.button.border".into(), "#80808080".into())]),
+            ..full()
+        };
+        assert_eq!(told(&toned), all);
+    }
+
+    #[test]
+    fn over_an_image_only_the_border_is_told() {
+        for image in [Picture::File("images/a.png".into()), Picture::New(7)] {
+            let look = Look {
+                image: Some(image),
+                ..full()
+            };
+            assert_eq!(told(&look), ["border"]);
+        }
+    }
+
+    #[test]
+    fn an_icon_from_a_file_is_not_measured() {
+        let rest = [&NAME[..], &SECOND, &["border"]].concat();
+        for icon in [
+            Some(Picture::File("images/a.png".into())),
+            Some(Picture::New(7)),
+            None,
+        ] {
+            let look = Look { icon, ..full() };
+            assert_eq!(told(&look), rest, "{look:?}");
+        }
+    }
+
+    #[test]
+    fn a_hidden_name_is_not_measured() {
+        let look = Look {
+            hide_label: true,
+            ..full()
+        };
+        // Its second text goes with it.
+        assert_eq!(told(&look), [&ICON[..], &["border"]].concat());
+    }
+
+    #[test]
+    fn a_second_text_is_measured_if_there_is_one_in_any_language() {
+        // Empty is that only other languages than the one of the window have it.
+        let empty = Look {
+            sublabel: Some(String::new()),
+            ..full()
+        };
+        assert_eq!(told(&empty), told(&full()));
+        let none = Look {
+            sublabel: None,
+            ..full()
+        };
+        assert_eq!(told(&none), [&NAME[..], &ICON, &["border"]].concat());
     }
 }

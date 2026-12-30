@@ -86,3 +86,36 @@ export const ChoosingOneCallsOnChoose: Story = {
     await expect(mocked(args.onChoose).mock.calls).toEqual([["lock"]]);
   },
 };
+
+/** Only the one that is chosen, on a page, has a corner to pull. */
+export const WithACorner: Story = {
+  args: { onSize: fn() },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvasElement.querySelectorAll("[data-corner]")).toHaveLength(1);
+    await expect(canvas.getByRole("button", { name: "Map" }).querySelector("[data-corner]")).toBeVisible();
+  },
+};
+
+export const InTheSidebarThereIsNoCorner: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { onSize: fn(), chosen: "lock" },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("button", { name: "Lock" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvasElement.querySelectorAll("[data-corner]")).toHaveLength(0);
+  },
+};
+
+export const ShiftChangesTheSizeAndNotThePlace: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { onSize: fn(), onNudge: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Map" }).focus();
+    await userEvent.keyboard("{Control>}{Shift>}{ArrowRight}{ArrowDown}{/Shift}{ArrowRight}{/Control}");
+    const [map] = template.buttons;
+    await expect(mocked(args.onSize!).mock.calls).toEqual([
+      [map, { rowSpan: 1, colSpan: 2 }],
+      [map, { rowSpan: 2, colSpan: 1 }],
+    ]);
+    await expect(mocked(args.onNudge!).mock.calls, "without Shift it moves").toEqual([[map, 0, 1]]);
+  },
+};

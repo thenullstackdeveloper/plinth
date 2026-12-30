@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { EditButton, Editor, EditPage, EditPlace, EditTemplate } from "./adapters/panelApi";
-import { moved, nudged, type Spot, type WhyNotThere } from "./buttonPlaces";
+import { duplicated, moved, nudged, resized, type Spot, type WhyNotThere } from "./buttonPlaces";
 import editorFixture from "./testing/fixtures/editor.json";
 
 const FIXTURE = editorFixture as Editor;
@@ -237,4 +237,155 @@ test("past the edge, and out of the only column of the sidebar, a button does no
     expect(nudged(template, map, by, MAX_SIDEBAR)).toBeNull();
   }
   for (const cols of [-1, 1]) expect(nudged(template, lock, { rows: 0, cols }, MAX_SIDEBAR)).toBeNull();
+});
+
+// --- The size of a button ---
+
+type Size = [rowSpan: number, colSpan: number];
+
+/** Checks that `id` can be of that size: only its size changes. */
+function expectResized(before: EditTemplate, id: string, [rowSpan, colSpan]: Size): void {
+  const asItWas = structuredClone(before);
+  const buttons = asItWas.buttons.map((one) => (one.id === id ? { ...one, rowSpan, colSpan } : one));
+  const result = resized(before, id, { rowSpan, colSpan });
+  if ("why" in result) throw new Error(`${id} cannot be ${rowSpan} × ${colSpan}: ${result.why}`);
+  expect(sorted(result.template)).toEqual(sorted({ ...asItWas, buttons }));
+  expect(before, "the one it was given is not touched").toEqual(asItWas);
+}
+
+function expectNotResized(before: EditTemplate, id: string, [rowSpan, colSpan]: Size, why: ReturnType<typeof resized>): void {
+  const asItWas = structuredClone(before);
+  expect(resized(before, id, { rowSpan, colSpan }), `${rowSpan} × ${colSpan}`).toEqual(why);
+  expect(before, "the one it was given is not touched").toEqual(asItWas);
+}
+
+test("it_does_not_grow_over_another", () => {
+  const template = templateOf(
+    button("a", at(MAIN, 0, 0)),
+    button("beside", at(MAIN, 0, 2)),
+    button("below", at(MAIN, 1, 1)),
+    // In the same cells of other pages, one of them of the same name.
+    button("second", at(SECOND, 0, 1)),
+    button("inside", at(INSIDE, 0, 1)),
+    button("s", at(SIDEBAR, 1, 0)),
+  );
+  // Up to each of them, and not one cell more.
+  expectResized(template, "a", [1, 2]);
+  expectNotResized(template, "a", [1, 3], { why: "inTheWay", by: "beside" });
+  expectResized(template, "a", [2, 1]);
+  expectNotResized(template, "a", [2, 2], { why: "inTheWay", by: "below" });
+});
+
+test("one that reaches its cells from elsewhere is in the way too", () => {
+  const template = templateOf(button("tall", at(MAIN, 0, 1), [2, 1]), button("a", at(MAIN, 1, 0)), button("b", at(MAIN, 1, 2)));
+  expectNotResized(template, "a", [1, 2], { why: "inTheWay", by: "tall" });
+  expectResized(template, "b", [1, 2]);
+});
+
+test("it_does_not_leave_the_page", () => {
+  const template = templateOf(button("a", at(MAIN, 0, 2)), button("low", at(MAIN, 1, 0)));
+  expectResized(template, "a", [2, 2]);
+  expectNotResized(template, "a", [1, 3], { why: "pageEnds" });
+  expectNotResized(template, "a", [3, 1], { why: "pageEnds" });
+  expectResized(template, "low", [1, 4]);
+  expectNotResized(template, "low", [2, 1], { why: "pageEnds" });
+  // The page that counts is its own.
+  expectNotResized(templateOf(button("in", at(INSIDE, 0, 0))), "in", [2, 1], { why: "pageEnds" });
+});
+
+test("out of the page and over another one, what is said is that the page ends", () => {
+  const template = templateOf(button("a", at(MAIN, 0, 2)), button("b", at(MAIN, 0, 3)), button("c", at(MAIN, 1, 2)));
+  expectNotResized(template, "a", [1, 2], { why: "inTheWay", by: "b" });
+  expectNotResized(template, "a", [1, 3], { why: "pageEnds" });
+  expectNotResized(template, "a", [3, 1], { why: "pageEnds" });
+});
+
+test("it_does_not_shrink_under_one_cell", () => {
+  const template = templateOf(button("big", at(MAIN, 0, 0), [2, 2]));
+  expectResized(template, "big", [1, 2]);
+  expectResized(template, "big", [2, 1]);
+  expectResized(template, "big", [1, 1]);
+  expectNotResized(template, "big", [0, 2], { why: "oneCell" });
+  expectNotResized(template, "big", [2, 0], { why: "oneCell" });
+});
+
+test("the_sidebar_has_no_size", () => {
+  const template = templateOf(button("s", at(SIDEBAR, 0, 0)), button("a", at(MAIN, 0, 0)));
+  expectNotResized(template, "s", [2, 1], { why: "sidebarSize" });
+  expectNotResized(template, "s", [1, 2], { why: "sidebarSize" });
+});
+
+// --- A copy of a button ---
+
+/** Checks that the copy of `id` is all it is, but for `its`, and that the rest stays. */
+function expectCopied(before: EditTemplate, id: string, its: Partial<EditButton>): void {
+  const asItWas = structuredClone(before);
+  const first = asItWas.buttons.find((one) => one.id === id)!;
+  const result = duplicated(before, id, "new", MAX_SIDEBAR);
+  if ("why" in result) throw new Error(`${id} was not copied: ${result.why}`);
+  expect(result.id).toBe("new");
+  const copy = { ...first, id: "new", copyOf: id, ...its };
+  expect(sorted(result.template)).toEqual(sorted({ ...asItWas, buttons: [...asItWas.buttons, copy] }));
+  expect(before, "the one it was given is not touched").toEqual(asItWas);
+}
+
+test("a_copy_takes_the_first_gap_of_its_size", () => {
+  const dressed: Partial<EditButton> = {
+    label: "Atlas",
+    longPress: { kind: "keys", keys: ["n"] },
+    look: { ...ANY.look, tone: "info", style: { "color.button.border": "#ffffff" }, sublabel: "Of the world" },
+  };
+  const template = templateOf(
+    { ...button("wide", at(MAIN, 0, 0), [1, 2]), ...dressed },
+    // It leaves one cell before the gap of two.
+    button("one", at(MAIN, 0, 3)),
+    button("two", at(MAIN, 1, 0)),
+  );
+  expectCopied(template, "wide", { row: 1, col: 1 });
+  expectCopied(template, "one", { row: 0, col: 2 });
+  // A tall one needs both rows.
+  const tall = templateOf(button("tall", at(MAIN, 0, 0), [2, 1]), button("one", at(MAIN, 1, 1)));
+  expectCopied(tall, "tall", { row: 0, col: 2 });
+});
+
+test("a copy goes to its own page, and to no other of the same name", () => {
+  const template = templateOf(button("a", at(MAIN, 0, 0)), button("in", at(INSIDE, 0, 0)));
+  expectCopied(template, "in", { row: 0, col: 1 });
+});
+
+test("a_copy_that_only_fits_small_is_one_cell", () => {
+  // Three cells free, and no two of them together in a row.
+  const template = templateOf(button("wide", at(MAIN, 0, 0), [1, 2]), button("a", at(MAIN, 0, 3)), button("b", at(MAIN, 1, 1)), button("c", at(MAIN, 1, 3)));
+  expectCopied(template, "wide", { row: 0, col: 2, rowSpan: 1, colSpan: 1 });
+  // With two together, it is as it was.
+  const roomier = { ...template, buttons: template.buttons.filter(({ id }) => id !== "c") };
+  expectCopied(roomier, "wide", { row: 1, col: 2, rowSpan: 1, colSpan: 2 });
+});
+
+test("without_a_gap_it_says_so", () => {
+  const full = templateOf(button("a", at(SECOND, 0, 0)), button("b", at(SECOND, 0, 1)));
+  expect(duplicated(full, "a", "new", MAX_SIDEBAR), "there are gaps in other pages").toEqual({ why: "noGap" });
+  const covered = templateOf(button("wide", at(SECOND, 0, 0), [1, 2]));
+  expect(duplicated(covered, "wide", "new", MAX_SIDEBAR)).toEqual({ why: "noGap" });
+  expectCopied(templateOf(button("a", at(SECOND, 0, 0))), "a", { row: 0, col: 1 });
+});
+
+test("a_full_sidebar_says_so", () => {
+  const upTo = (...rows: number[]) => templateOf(...rows.map((row) => button(`s${row}`, at(SIDEBAR, row, 0))));
+  expect(duplicated(upTo(0, 1, 2, 3, 4), "s0", "new", MAX_SIDEBAR)).toEqual({ why: "sidebarFull" });
+  // To the last slot, and to one between two of them.
+  expectCopied(upTo(0, 1, 2, 3), "s0", { row: 4 });
+  expectCopied(upTo(0, 1, 3), "s3", { row: 2 });
+  expect(duplicated(upTo(0, 1), "s0", "new", 2), "as many as there can be").toEqual({ why: "sidebarFull" });
+});
+
+test("a sidebar with a button far down is full all the same", () => {
+  const template = templateOf(button("s", at(SIDEBAR, 0, 0)), button("far", at(SIDEBAR, 4, 0)));
+  expect(duplicated(template, "s", "new", 2)).toEqual({ why: "sidebarFull" });
+  expectCopied(template, "s", { row: 1 });
+});
+
+test("a_copy_of_a_copy_comes_from_the_first", () => {
+  const template = templateOf(button("a", at(MAIN, 0, 0)), { ...button("b", at(MAIN, 0, 1)), copyOf: "a" });
+  expectCopied(template, "b", { row: 0, col: 2, copyOf: "a" });
 });

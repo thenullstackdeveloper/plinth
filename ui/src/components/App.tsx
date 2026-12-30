@@ -26,6 +26,7 @@ import { isUiLanguage, type UiLanguage } from "../texts/languages";
 import { themeStyle } from "../theme";
 import { ApplicationsView } from "./ApplicationsView";
 import { ButtonsView } from "./editor/ButtonsView";
+import { FolderQuestion } from "./editor/FolderDialog";
 import { UnsavedQuestion } from "./editor/UnsavedDialog";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
@@ -139,7 +140,10 @@ export function SettingsApp() {
     () =>
       subscription(
         onSettingsCloseAsked((then) => {
-          useEditorStore.getState().leave(() => void closeSettings(then).catch((e) => tell(reasonOf(e))));
+          useEditorStore.getState().leave((now) => {
+            const next = then.kind === "template" ? { ...then, key: now(then.key) } : then;
+            void closeSettings(next).catch((e) => tell(reasonOf(e)));
+          });
         }),
       ),
     [tell],
@@ -167,6 +171,7 @@ export function SettingsApp() {
         </div>
       </div>
       <UnsavedQuestion />
+      <FolderQuestion />
       {/* Always there: a screen reader says what comes to it, and not one that comes with it. */}
       <p className="settings-window__made" role="status">
         {made !== null && <CreatedNote {...made} />}

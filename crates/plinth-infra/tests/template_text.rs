@@ -11,13 +11,13 @@ use std::sync::Mutex;
 
 use plinth_application::editing::{
     changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, EditTemplate,
-    OnPanel, Place,
+    Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateAssets, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
-use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_fs::{style_of, FsTemplateSource};
 use plinth_infra::template_text::{EditLanguages, TemplateText};
 use serde_json::{json, Map, Value};
 
@@ -526,6 +526,15 @@ fn cell_value(cell: Cell) -> Value {
     })
 }
 
+/// What holds the look of the button `id`, or of its state `face`.
+fn shown_by<'a>(root: &'a mut Value, id: &str, face: Option<usize>) -> &'a mut Map<String, Value> {
+    let button = button(root, id);
+    match face {
+        None => button,
+        Some(n) => button["show"]["states"][n].as_object_mut().unwrap(),
+    }
+}
+
 fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
     match change {
         Change::Action {
@@ -565,6 +574,83 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
             expect_action(&mut added, EditGesture::Tap, new.tap.as_ref(), None);
             let target = pointer_of(root, &new.place);
             components(root, &target).push(Value::Object(added));
+        }
+        Change::Icon {
+            id,
+            face,
+            icon: picture,
+        }
+        | Change::Image {
+            id,
+            face,
+            image: picture,
+        } => {
+            let field = match change {
+                Change::Image { .. } => "image",
+                _ => "icon",
+            };
+            let button = button(root, id);
+            let holder = match face {
+                None => button,
+                Some(n) => button["show"]["states"][*n].as_object_mut().unwrap(),
+            };
+            match picture {
+                None => {
+                    holder.remove(field);
+                }
+                Some(Picture::Named(raw) | Picture::File(raw)) => {
+                    holder.insert(field.into(), json!(raw));
+                }
+                Some(Picture::New(id)) => panic!("{id} is not written here"),
+            }
+        }
+        Change::HideLabel { id, hidden } => {
+            let button = button(root, id);
+            match hidden {
+                true => button.insert("hide_label".into(), json!(true)),
+                false => button.remove("hide_label"),
+            };
+        }
+        Change::Tone { id, face, tone } => {
+            let holder = shown_by(root, id, *face);
+            match tone {
+                Some(tone) => holder.insert("tone".into(), json!(tone)),
+                None => holder.remove("tone"),
+            };
+        }
+        Change::Colour {
+            id,
+            face,
+            token,
+            colour,
+        } => {
+            let holder = shown_by(root, id, *face);
+            match colour {
+                Some(colour) => {
+                    let style = holder.entry("style").or_insert_with(|| json!({}));
+                    style[token.as_str()] = json!(colour);
+                }
+                None => {
+                    let style = holder.get_mut("style").and_then(Value::as_object_mut);
+                    let is_last = style
+                        .is_some_and(|style| style.remove(token).is_some() && style.is_empty());
+                    if is_last {
+                        holder.remove("style");
+                    }
+                }
+            }
+        }
+        Change::Copy {
+            from,
+            id,
+            place,
+            cell,
+        } => {
+            let mut copy = button(root, from).clone();
+            copy.insert("id".into(), json!(id));
+            copy.insert("position".into(), cell_value(*cell));
+            let target = pointer_of(root, place);
+            components(root, &target).push(Value::Object(copy));
         }
         Change::Remove { id } => {
             let (_, pointer, n) = find(root, id);
@@ -834,13 +920,18 @@ fn change_of(
 /// The order `changes` gives them in.
 fn rank(change: &Change) -> usize {
     match change {
-        Change::Remove { .. } => 0,
-        Change::Action { .. } | Change::Label { .. } => 1,
-        Change::Cell { .. } => 2,
-        Change::Add(_) => 3,
-        Change::Grid { .. } => 4,
+        Change::Copy { .. } => 0,
+        Change::Remove { .. } => 1,
+        Change::Action { .. }
+        | Change::Label { .. }
+        | Change::Icon { .. }
+        | Change::Image { .. } => 2,
+        Change::HideLabel { .. } | Change::Tone { .. } | Change::Colour { .. } => 2,
+        Change::Cell { .. } => 3,
+        Change::Add(_) => 4,
+        Change::Grid { .. } => 5,
         // Of the whole template: never in the changes of a draft.
-        Change::Title { .. } | Change::Game(_) => 5,
+        Change::Title { .. } | Change::Game(_) => 6,
     }
 }
 
@@ -849,8 +940,15 @@ fn id_of(change: &Change) -> Option<&str> {
         Change::Action { id, .. }
         | Change::Label { id, .. }
         | Change::Cell { id, .. }
+        | Change::Icon { id, .. }
+        | Change::HideLabel { id, .. }
+        | Change::Tone { id, .. }
+        | Change::Colour { id, .. }
+        | Change::Image { id, .. }
         | Change::Remove { id } => Some(id),
-        Change::Add(_) | Change::Grid { .. } | Change::Title { .. } | Change::Game(_) => None,
+        // What is copied stays as it is, with its comments.
+        Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
+        Change::Title { .. } | Change::Game(_) => None,
     }
 }
 
@@ -895,7 +993,13 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
         let lines = button_lines(yaml, id).ok_or_else(|| format!("where is `{id}`?"))?;
         match change {
             Change::Remove { .. } => must_go.extend(lines),
-            Change::Action { .. } => may_go.extend(lines),
+            // The one beside a picture goes with it.
+            Change::Action { .. }
+            | Change::Icon { icon: None, .. }
+            | Change::Image { image: None, .. } => may_go.extend(lines),
+            Change::HideLabel { hidden: false, .. }
+            | Change::Tone { tone: None, .. }
+            | Change::Colour { colour: None, .. } => may_go.extend(lines),
             _ => {}
         }
     }
@@ -977,11 +1081,11 @@ fn new_button(id: &str, place: Place) -> EditButton {
         double_tap: None,
         faces: Vec::new(),
         shows: false,
-        has_look: false,
+        look: Look::default(),
+        copy_of: None,
         keys_language: None,
         changes_every_language: false,
         on_panel: OnPanel::Shown,
-        icon: None,
     }
 }
 
@@ -2364,5 +2468,725 @@ fn one_with_aliases_is_not_titled() {
     assert_eq!(retitled(yaml, "Mist"), Err(EditError::Shortcuts));
     for yaml in ["pages: [", "just words", "metadata: Demo\n"] {
         assert!(retitled(yaml, "Mist").is_err(), "{yaml}");
+    }
+}
+
+// --- The icon, and a button copied whole ---
+
+fn icon(id: &str, face: Option<usize>, icon: Option<Picture>) -> Change {
+    Change::Icon {
+        id: id.into(),
+        face,
+        icon,
+    }
+}
+
+fn named(name: &str) -> Option<Picture> {
+    Some(Picture::Named(name.into()))
+}
+
+fn copy(from: &str, id: &str, place: Place, cell: Cell) -> Change {
+    Change::Copy {
+        from: from.into(),
+        id: id.into(),
+        place,
+        cell,
+    }
+}
+
+/// How many states `button` has that can be changed.
+fn states_of(button: &Known) -> usize {
+    let states = button
+        .fields
+        .get("show")
+        .and_then(|show| show.get("states"));
+    let states = states.and_then(Value::as_array).map(Vec::as_slice);
+    let states = states.unwrap_or_default();
+    match states.iter().all(Value::is_object) {
+        true => states.len(),
+        false => 0,
+    }
+}
+
+#[test]
+fn every_icon_change_on_every_template_reads_back() {
+    let news = [
+        named("lucide:swords"),
+        named("game:lorc/crossed-swords"),
+        Some(Picture::File("img/a fire #1.png".into())),
+        None,
+    ];
+    let asked = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            for round in 0..news.len() {
+                let mut all = Vec::new();
+                for (n, button) in buttons.iter().enumerate() {
+                    let new = |more: usize| news[(n + more + round) % news.len()].clone();
+                    all.push(icon(&button.id, None, new(0)));
+                    all.extend(
+                        (0..states_of(button)).map(|at| icon(&button.id, Some(at), new(at + 1))),
+                    );
+                }
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked > 2_000, "only {asked} changes were asked");
+}
+
+#[test]
+fn a_copy_has_everything_the_first_one_has() {
+    let asked = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let places = places(root);
+        // With comments of its own, that are not copied.
+        for yaml in [found.yaml.clone(), commented(&found.yaml)] {
+            for (end, yaml) in both_ends(&yaml) {
+                let name = format!("{} ({end})", found.name());
+                // At once, each to its own page and to the next one.
+                let all: Vec<Change> = known(root)
+                    .iter()
+                    .enumerate()
+                    .map(|(n, button)| {
+                        let own = places.iter().position(|(place, _)| *place == button.place);
+                        let to = &places[(own.unwrap() + n % 2) % places.len()].0;
+                        let wide = Cell {
+                            row_span: 2,
+                            ..cell(21, 22)
+                        };
+                        let cell = if n % 3 == 0 { wide } else { cell(21, 22) };
+                        copy(&button.id, &format!("copy_{n}"), to.clone(), cell)
+                    })
+                    .collect();
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked > 1_000, "only {asked} copies were asked");
+}
+
+/// Icons written in each way there is, some with a comment beside.
+const ICONS: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # The map.
+      - id: map
+        position: { row: 0, col: 0 }
+        icon:   'lucide:map'  # of paper
+        label: "Map"
+        sublabel: "Of the world"
+        style: { color.button.background.rest: "#202020" }
+        keys: "m"
+      - { id: bag, position: { row: 0, col: 1 }, keys: "b", icon: "lucide:backpack", label: "Bag" }  # the bag
+      - id: mute
+        position: { row: 0, col: 2 }
+        label: "Mute"
+        keys: "f13"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, icon: "lucide:mic-off", tone: danger }  # quiet
+            - { value: off }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+#[test]
+fn only_the_icon_changes_in_the_file() {
+    for (_, yaml) in both_ends(ICONS) {
+        for (change, from, to) in [
+            (
+                icon("map", None, named("lucide:swords")),
+                "'lucide:map'",
+                r#""lucide:swords""#,
+            ),
+            (
+                icon("map", None, Some(Picture::File("img/a.png".into()))),
+                "'lucide:map'",
+                r#""img/a.png""#,
+            ),
+            (
+                icon("bag", None, named("game:lorc/crossed-swords")),
+                "lucide:backpack",
+                "game:lorc/crossed-swords",
+            ),
+            (icon("bag", None, None), r#", icon: "lucide:backpack""#, ""),
+            (
+                icon("mute", Some(0), named("lucide:mic")),
+                "lucide:mic-off",
+                "lucide:mic",
+            ),
+        ] {
+            let wanted = yaml.replace(from, to);
+            assert_ne!(wanted, yaml);
+            assert_eq!(changed(&yaml, &[change], None), wanted);
+        }
+        // Where there was none it is one more field, and every line of before is there as it was.
+        for change in [
+            icon("mute", None, named("lucide:mic")),
+            icon("lock", None, named("lucide:lock")),
+            icon("mute", Some(1), named("lucide:mic")),
+        ] {
+            let text = changed(&yaml, std::slice::from_ref(&change), None);
+            let own = |line: &str| line.contains("id: lock") || line.contains("value: off");
+            let now: BTreeSet<&str> = text.lines().collect();
+            for line in yaml.lines().filter(|line| !own(line)) {
+                assert!(
+                    now.contains(line),
+                    "{change:?}: `{line}` is lost
+{text}"
+                );
+            }
+        }
+        // With its icon the line goes, and nothing else.
+        let text = changed(&yaml, &[icon("map", None, None)], None);
+        let icons = line_with(&yaml, "of paper");
+        let left: Vec<&str> = yaml.lines().filter(|line| *line != icons).collect();
+        assert_eq!(text.lines().collect::<Vec<_>>(), left);
+    }
+}
+
+#[test]
+fn the_first_can_be_taken_away_after_copying_it() {
+    for (_, yaml) in both_ends(ICONS) {
+        for id in ["map", "bag", "mute"] {
+            let all = [
+                copy(id, "button_1", page(None, "main"), cell(1, 0)),
+                Change::Remove { id: id.into() },
+            ];
+            let text = changed(&yaml, &all, None);
+            let (mut first, mut second) = (read(&yaml), read(&text));
+            let mut was = button(&mut first, id).clone();
+            was.insert("id".into(), json!("button_1"));
+            was.insert("position".into(), json!({ "row": 1, "col": 0 }));
+            assert_eq!(*button(&mut second, "button_1"), was, "{text}");
+            assert_eq!(button_lines(&text, id), None, "{text}");
+            // In one line, without the comments of inside.
+            let line = line_with(&text, "button_1");
+            assert!(!line.contains('#') || line.contains("#202020"), "{line}");
+            assert!(line.ends_with('}'), "{line}");
+            for part in ["position", "label", "keys"] {
+                assert!(line.contains(part), "`{part}` is in another line: {text}");
+            }
+        }
+    }
+}
+
+/// In the sidebar a span is refused, even of one cell.
+#[test]
+fn a_copy_in_the_sidebar_writes_no_span() {
+    for (id, place, cells) in [
+        ("lock", Place::Sidebar, cell(1, 0)),
+        ("bag", page(None, "main"), cell(1, 0)),
+    ] {
+        let text = changed(ICONS, &[copy(id, "button_1", place, cells)], None);
+        assert!(!text.contains("_span"), "{text}");
+        assert_eq!(text.lines().count(), ICONS.lines().count() + 1, "{text}");
+        assert_eq!(loads(&text), Ok(()), "{text}");
+    }
+    // One that covers more than a cell says so.
+    let wide = Cell {
+        col_span: 2,
+        ..cell(1, 0)
+    };
+    let copied = copy("bag", "button_1", page(None, "main"), wide);
+    let text = changed(ICONS, &[copied], None);
+    let position = json!({ "row": 1, "col": 0, "col_span": 2 });
+    assert_eq!(button(&mut read(&text), "button_1")["position"], position);
+}
+
+#[test]
+fn what_is_changed_in_a_copy_leaves_the_first_one() {
+    let all = [
+        copy("mute", "button_1", page(None, "main"), cell(1, 0)),
+        icon("button_1", Some(0), None),
+        icon("button_1", None, named("lucide:mic")),
+        tap("button_1", keys("h")),
+    ];
+    let text = changed(ICONS, &all, None);
+    let mut doc = read(&text);
+    let copied = button(&mut doc, "button_1").clone();
+    assert_eq!(copied["icon"], json!("lucide:mic"));
+    assert_eq!(copied["keys"], json!("h"));
+    assert_eq!(
+        copied["show"]["states"][0],
+        json!({ "value": "on", "tone": "danger" })
+    );
+    let first = button(&mut read(ICONS), "mute").clone();
+    assert_eq!(*button(&mut doc, "mute"), first);
+}
+
+#[test]
+fn what_cannot_be_written_of_a_picture_or_a_copy_is_told() {
+    let languages = EditLanguages::default();
+    let why = |change: Change| edited(&Revision::new(ICONS), &[change], &languages).err();
+    // One that is not a file yet.
+    assert_eq!(
+        why(icon("map", None, Some(Picture::New(7)))),
+        Some(EditError::NotWhatWasAsked)
+    );
+    assert_eq!(
+        why(copy("gone", "button_1", page(None, "main"), cell(1, 0))),
+        Some(EditError::OriginalGone)
+    );
+    for change in [
+        icon("gone", None, None),
+        icon("mute", Some(2), named("lucide:mic")),
+        icon("bag", Some(0), named("lucide:mic")),
+    ] {
+        assert_eq!(why(change), Some(EditError::NotWhatWasAsked));
+    }
+}
+
+/// A new button can have a look before it is saved, but not a second text or a picture that is no file yet.
+#[test]
+fn a_new_button_is_written_with_its_look() {
+    let mut new = new_button("button_1", page(None, "main"));
+    new.look = Look {
+        icon: named("lucide:swords"),
+        image: Some(Picture::File("img/a.png".into())),
+        hide_label: true,
+        tone: Some("danger".into()),
+        style: BTreeMap::from([("color.button.border".into(), "#80808080".into())]),
+        sublabel: None,
+    };
+    let text = changed(ICONS, &[Change::Add(new.clone())], None);
+    let written = button(&mut read(&text), "button_1").clone();
+    for (field, value) in [
+        ("icon", json!("lucide:swords")),
+        ("image", json!("img/a.png")),
+        ("hide_label", json!(true)),
+        ("tone", json!("danger")),
+        ("style", json!({ "color.button.border": "#80808080" })),
+    ] {
+        assert_eq!(written[field], value, "{field}: {text}");
+    }
+    let why = |look: Look| {
+        let add = Change::Add(EditButton {
+            look,
+            ..new.clone()
+        });
+        edited(&Revision::new(ICONS), &[add], &EditLanguages::default()).err()
+    };
+    let sublabel = Some("Of the world".into());
+    assert_eq!(
+        why(Look {
+            sublabel,
+            ..Look::default()
+        }),
+        Some(EditError::OriginalGone)
+    );
+    for unsaved in [
+        Look {
+            icon: Some(Picture::New(7)),
+            ..Look::default()
+        },
+        Look {
+            image: Some(Picture::New(7)),
+            ..Look::default()
+        },
+    ] {
+        assert_eq!(why(unsaved), Some(EditError::NotWhatWasAsked));
+    }
+}
+
+// --- The tone, the colours and the name that is not seen ---
+
+fn hide(id: &str, hidden: bool) -> Change {
+    Change::HideLabel {
+        id: id.into(),
+        hidden,
+    }
+}
+
+fn tone(id: &str, face: Option<usize>, tone: Option<&str>) -> Change {
+    Change::Tone {
+        id: id.into(),
+        face,
+        tone: tone.map(str::to_string),
+    }
+}
+
+fn colour(id: &str, face: Option<usize>, token: &str, colour: Option<&str>) -> Change {
+    Change::Colour {
+        id: id.into(),
+        face,
+        token: token.into(),
+        colour: colour.map(str::to_string),
+    }
+}
+
+const REST: &str = "color.button.background.rest";
+const BORDER: &str = "color.button.border";
+
+/// The tokens the look of `holder`, a button or a state, gives a colour to.
+fn colours_of(holder: &Value) -> Vec<String> {
+    let style = holder.get("style").and_then(Value::as_object);
+    style
+        .into_iter()
+        .flat_map(|style| style.keys().cloned())
+        .collect()
+}
+
+#[test]
+fn every_look_change_on_every_template_reads_back() {
+    let asked = AtomicUsize::new(0);
+    let emptied = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            // Everything put, everything taken away, and what there is changed for another.
+            for round in 0..3 {
+                let mut all = Vec::new();
+                for button in &buttons {
+                    let id = button.id.as_str();
+                    all.push(hide(id, round != 1));
+                    let whole = Value::Object(button.fields.clone());
+                    let faces = (0..states_of(button)).map(Some);
+                    for face in [None].into_iter().chain(faces) {
+                        let holder = match face {
+                            None => &whole,
+                            Some(n) => &whole["show"]["states"][n],
+                        };
+                        let there = colours_of(holder);
+                        let put = |token: &str, hex: &str| colour(id, face, token, Some(hex));
+                        match round {
+                            0 => {
+                                all.push(tone(id, face, Some("group-4")));
+                                all.push(put(REST, "#102030"));
+                                all.push(put(BORDER, "#10203040"));
+                            }
+                            1 => {
+                                emptied.fetch_add(there.len().min(1), Ordering::SeqCst);
+                                all.push(tone(id, face, None));
+                                all.extend(there.iter().map(|one| colour(id, face, one, None)));
+                                // One that is not there is not taken away from anywhere.
+                                all.push(colour(id, face, "color.button.shadow", None));
+                            }
+                            _ => {
+                                all.push(tone(id, face, Some("danger")));
+                                all.extend(there.iter().map(|one| put(one, "#aabbcc")));
+                            }
+                        }
+                    }
+                }
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let (asked, emptied) = (asked.into_inner(), emptied.into_inner());
+    assert!(asked > 5_000, "only {asked} changes were asked");
+    assert!(emptied > 20, "only {emptied} styles were emptied");
+}
+
+/// Colours in each way they are written: in a line, one below the other with a
+/// comment, and in a state.
+const COLOURED: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # The map.
+      - id: map
+        position: { row: 0, col: 0 }
+        label: "Map"
+        hide_label: true
+        tone: info   # as the sea
+        style:
+          color.button.background.rest: "#202020"
+          color.button.border: '#80808080'
+        icon: "lucide:map"
+        keys: "m"
+      - { id: bag, position: { row: 0, col: 1 }, keys: "b", label: "Bag", style: { color.button.border: "#ffffff" } }  # the bag
+      - id: mute
+        position: { row: 0, col: 2 }
+        label: "Mute"
+        keys: "f13"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, tone: danger, style: { color.button.border: "#ff0000", color.button.background.rest: "#300000" } }  # quiet
+            - { value: off }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+/// `yaml` with `to` in place of `from`, which is there once.
+fn once(yaml: &str, from: &str, to: &str) -> String {
+    assert_eq!(yaml.matches(from).count(), 1, "`{from}`");
+    yaml.replace(from, to)
+}
+
+/// `yaml` without the lines that have any of `gone`.
+fn without_lines(yaml: &str, gone: &[&str]) -> String {
+    yaml.split_inclusive('\n')
+        .filter(|line| !gone.iter().any(|what| line.contains(what)))
+        .collect()
+}
+
+#[test]
+fn only_what_is_changed_of_a_look_changes_in_the_file() {
+    for (_, yaml) in both_ends(COLOURED) {
+        for (change, from, to) in [
+            (tone("map", None, Some("group-2")), "info", r#""group-2""#),
+            (
+                tone("mute", Some(0), Some("warning")),
+                "danger",
+                r#""warning""#,
+            ),
+            (
+                colour("map", None, REST, Some("#123456")),
+                "#202020",
+                "#123456",
+            ),
+            (
+                colour("mute", Some(0), REST, Some("#123456")),
+                "#300000",
+                "#123456",
+            ),
+        ] {
+            let wanted = once(&yaml, from, to);
+            assert_eq!(changed(&yaml, &[change], None), wanted);
+        }
+        // Each in its line, which goes with it.
+        assert_eq!(
+            changed(&yaml, &[hide("map", false)], None),
+            without_lines(&yaml, &["hide_label"])
+        );
+        assert_eq!(
+            changed(&yaml, &[tone("map", None, None)], None),
+            without_lines(&yaml, &["tone: info"])
+        );
+        // What says so already is not written again, nor what is not there taken away.
+        for nothing in [
+            hide("map", true),
+            hide("bag", false),
+            tone("bag", None, None),
+            tone("map", None, Some("info")),
+            colour("map", None, REST, Some("#202020")),
+            colour("map", None, "color.button.shadow", None),
+            colour("lock", None, REST, None),
+        ] {
+            assert_eq!(
+                changed(&yaml, std::slice::from_ref(&nothing), None),
+                yaml,
+                "{nothing:?}"
+            );
+        }
+        // Where there is no such button or state, it is told.
+        for nowhere in [
+            hide("gone", true),
+            tone("gone", None, None),
+            tone("mute", Some(2), Some("info")),
+            colour("bag", Some(0), REST, Some("#123456")),
+        ] {
+            let languages = EditLanguages::default();
+            assert_eq!(
+                edited(&Revision::new(&yaml), &[nowhere], &languages).err(),
+                Some(EditError::NotWhatWasAsked)
+            );
+        }
+    }
+}
+
+#[test]
+fn the_last_colour_takes_the_style_away() {
+    for (_, yaml) in both_ends(COLOURED) {
+        // One of two leaves the other, and what holds them.
+        let one = changed(&yaml, &[colour("map", None, BORDER, None)], None);
+        assert_eq!(one, without_lines(&yaml, &["#80808080"]));
+        let none = changed(&one, &[colour("map", None, REST, None)], None);
+        assert_eq!(
+            none,
+            without_lines(&yaml, &["#80808080", "#202020", "        style:"])
+        );
+        // Both at once, in either order.
+        for tokens in [[REST, BORDER], [BORDER, REST]] {
+            let all = tokens.map(|token| colour("map", None, token, None));
+            assert_eq!(changed(&yaml, &all, None), none);
+            let all = tokens.map(|token| colour("mute", Some(0), token, None));
+            let text = changed(&yaml, &all, None);
+            assert_eq!(
+                button(&mut read(&text), "mute")["show"]["states"][0],
+                json!({ "value": "on", "tone": "danger" }),
+                "{text}"
+            );
+        }
+        // In a line, with the comma.
+        assert_eq!(
+            changed(&yaml, &[colour("bag", None, BORDER, None)], None),
+            once(
+                &yaml,
+                r##", style: { color.button.border: "#ffffff" }"##,
+                ""
+            )
+        );
+        assert_eq!(loads(&none), Ok(()));
+    }
+}
+
+#[test]
+fn a_colour_keeps_its_opacity() {
+    for (hex, there) in [
+        ("#11223380", "#80808080"),
+        ("#11223300", "#80808080"),
+        ("#112233fe", "#80808080"),
+        // Opaque, it is written with six figures.
+        ("#112233", "#80808080"),
+    ] {
+        let text = changed(COLOURED, &[colour("map", None, BORDER, Some(hex))], None);
+        let style = button(&mut read(&text), "map")["style"].clone();
+        assert_eq!(style[BORDER], json!(hex), "{text}");
+        assert_eq!(style[REST], json!("#202020"), "{text}");
+        assert!(!text.contains(there), "{text}");
+        let opened = opened_in(&text, "en");
+        let map = opened.buttons.iter().find(|one| one.id == "map").unwrap();
+        assert_eq!(map.look.style[BORDER], hex);
+        assert_eq!(loads(&text), Ok(()), "{text}");
+    }
+    // Read and not touched, it is not lost either.
+    let text = changed(
+        COLOURED,
+        &[colour("map", None, REST, Some("#112233"))],
+        None,
+    );
+    assert!(text.contains("'#80808080'"), "{text}");
+}
+
+#[test]
+fn the_colours_of_a_draft_are_read_as_those_of_a_file() {
+    let style = |all: &[(&str, &str)]| {
+        let all = all
+            .iter()
+            .map(|(token, hex)| (token.to_string(), hex.to_string()));
+        style_of(&all.collect()).map(|style| {
+            let all = style.iter();
+            all.map(|(path, value)| (path.to_string(), value.to_string()))
+                .collect::<BTreeMap<_, _>>()
+        })
+    };
+    let read = |all: &[(&str, &str)]| style(all).unwrap();
+    let text = "color.button.text.rest";
+    assert_eq!(read(&[]), BTreeMap::new());
+    assert_eq!(
+        read(&[(BORDER, "#80808080")]),
+        BTreeMap::from([(BORDER.to_string(), "#80808080".to_string())])
+    );
+    // The icon and the second text take the one of the text.
+    let followed = read(&[(text, "#112233")]);
+    for token in [
+        text,
+        "color.button.icon.rest",
+        "color.button.secondary.text.rest",
+    ] {
+        assert_eq!(followed[token], "#112233", "{token}");
+    }
+    let own = read(&[(text, "#112233"), ("color.button.icon.rest", "#445566")]);
+    assert_eq!(own["color.button.icon.rest"], "#445566");
+    // What the loader refuses is refused.
+    for (token, hex) in [
+        (text, "#11223380"),
+        ("color.button.icon.rest", "#112233fe"),
+        (BORDER, "#12345"),
+        (BORDER, "red"),
+        ("color.panel.background", "#112233"),
+        ("color.button.nothing", "#112233"),
+    ] {
+        assert!(style(&[(token, hex)]).is_err(), "{token}: {hex}");
+    }
+}
+
+// --- An image of the user ---
+
+fn image(id: &str, face: Option<usize>, image: Option<Picture>) -> Change {
+    Change::Image {
+        id: id.into(),
+        face,
+        image,
+    }
+}
+
+fn file(path: &str) -> Option<Picture> {
+    Some(Picture::File(path.into()))
+}
+
+#[test]
+fn every_image_change_on_every_template_reads_back() {
+    let news = [file("images/fire.png"), file("images/fire-2.webp"), None];
+    let asked = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let name = format!("{} ({end})", found.name());
+            for round in 0..news.len() {
+                let mut all = Vec::new();
+                for (n, button) in buttons.iter().enumerate() {
+                    let new = |more: usize| news[(n + more + round) % news.len()].clone();
+                    all.push(image(&button.id, None, new(0)));
+                    all.extend(
+                        (0..states_of(button)).map(|at| image(&button.id, Some(at), new(at + 1))),
+                    );
+                }
+                asked.fetch_add(all.len(), Ordering::SeqCst);
+                check_and_blame(&name, &yaml, root, &all, None)?;
+            }
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked > 1_500, "only {asked} changes were asked");
+}
+
+#[test]
+fn only_the_image_changes_in_the_file() {
+    let with_image = ICONS.replace("icon:   'lucide:map'", "image:   'img/map.png'");
+    assert_ne!(with_image, ICONS);
+    for (_, yaml) in both_ends(&with_image) {
+        let new = image("map", None, file("images/fire.png"));
+        let wanted = yaml.replace("'img/map.png'", r#""images/fire.png""#);
+        assert_ne!(wanted, yaml);
+        assert_eq!(changed(&yaml, &[new], None), wanted);
+        // With it the line goes, and nothing else.
+        let text = changed(&yaml, &[image("map", None, None)], None);
+        let gone = line_with(&yaml, "of paper");
+        let left: Vec<&str> = yaml.lines().filter(|line| *line != gone).collect();
+        assert_eq!(text.lines().collect::<Vec<_>>(), left);
+        // The icon there is stays beside it.
+        let text = changed(&yaml, &[image("bag", None, file("images/a.png"))], None);
+        let bag = button(&mut read(&text), "bag").clone();
+        assert_eq!(bag["icon"], json!("lucide:backpack"));
+        assert_eq!(bag["image"], json!("images/a.png"));
+    }
+}
+
+#[test]
+fn an_image_that_cannot_be_written_is_told() {
+    let languages = EditLanguages::default();
+    for change in [
+        // One that is not a file yet.
+        image("map", None, Some(Picture::New(7))),
+        image("gone", None, None),
+        image("mute", Some(2), file("images/a.png")),
+    ] {
+        let why = edited(&Revision::new(ICONS), &[change], &languages).err();
+        assert_eq!(why, Some(EditError::NotWhatWasAsked));
     }
 }

@@ -1,14 +1,23 @@
+import { useRef } from "react";
+
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { type Say, useSay } from "../../keyNames";
-import { freeCells, type Spot } from "../../buttonPlaces";
+import { freeCells, resized, type Size, type Spot } from "../../buttonPlaces";
+import { safeImageSrc } from "../../image";
+import { lookOf, pictureKey } from "../../look";
+import { usePointerDrag } from "../../pointerDrag";
 import { placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
 
 export interface EditorPanelProps {
   template: EditTemplate;
-  images: EditorImage[];
+  images: Record<string, EditorImage>;
+  /** How its buttons look; until it is known, as the window. */
+  looks?: LooksDto | null;
+  /** The button whose colour when it is touched is being chosen, by its id. */
+  pressed?: string | null;
   /** What a button can open. */
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
@@ -26,6 +35,8 @@ export interface EditorPanelProps {
   dragged?: string | null;
   /** Ctrl and an arrow were pressed on a button: how many rows and columns further it goes. */
   onNudge?: (button: EditButton, rows: number, cols: number) => void;
+  /** The button is to be of another size, by its corner or with Ctrl, Shift and an arrow. */
+  onSize?: (button: EditButton, size: Size) => void;
   /** A free cell was pressed, to put a button there. Without it, they are only gaps. */
   onAdd?: (place: EditPlace, row: number, col: number) => void;
 }
@@ -43,6 +54,9 @@ const ARROWS: Record<string, [rows: number, cols: number]> = {
   ArrowRight: [0, 1],
 };
 
+/** How far into a cell the corner goes to take it, as a part of the cell: it starts beside the next one. */
+const INTO = 0.25;
+
 /** A cell as a text, to find it under the pointer. */
 export const spotKey = ({ place, row, col }: Spot): string => JSON.stringify([place, row, col]);
 
@@ -58,7 +72,8 @@ export function spotOf(key: string): Spot {
  * double tap.
  */
 export function EditorPanel(props: EditorPanelProps) {
-  const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onAdd } = props;
+  const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
+  const { looks = null, pressed = null } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
@@ -69,6 +84,34 @@ export function EditorPanel(props: EditorPanelProps) {
   const freeSlot = Array.from({ length: slots }, (_, row) => row).find((row) => !sidebar.some((one) => one.row === row));
   const rows = shown?.rows ?? 1;
   const cols = shown?.cols ?? 1;
+  const isDense = rows > 4 || cols > 10;
+
+  const grid = useRef<HTMLDivElement>(null);
+  const corner = usePointerDrag<{ button: EditButton; size: Size; fits: boolean }>({
+    from: () => (onSize === undefined ? null : chosen),
+    over: (x, y, id) => {
+      const button = template.buttons.find((one) => one.id === id);
+      const box = grid.current?.getBoundingClientRect();
+      if (button === undefined || box === undefined) return null;
+      const upTo = (at: number, length: number, cells: number) => Math.ceil((at / length) * cells - INTO);
+      const size = {
+        rowSpan: Math.max(1, upTo(y - box.top, box.height, rows) - button.row),
+        colSpan: Math.max(1, upTo(x - box.left, box.width, cols) - button.col),
+      };
+      return { button, size, fits: "template" in resized(template, id, size) };
+    },
+    drop: (_, { button, size }) => onSize?.(button, size),
+  });
+  /** Up to where the button would reach, inside the page. */
+  const reach = ({ button: { row, col }, size, fits }: NonNullable<typeof corner.at>) => (
+    <span
+      className="editor-panel__reach"
+      data-drop={fits ? "yes" : "no"}
+      style={{
+        gridArea: `${row + 1} / ${col + 1} / span ${Math.min(size.rowSpan, rows - row)} / span ${Math.min(size.colSpan, cols - col)}`,
+      }}
+    />
+  );
 
   /** What says of a cell that a button may be dropped on it. */
   const target = (place: EditPlace, row: number, col: number) => {
@@ -81,7 +124,12 @@ export function EditorPanel(props: EditorPanelProps) {
       button.longPress && say.longPress(actionSummary(button.longPress, template, say)),
       button.doubleTap && say.doubleTap(actionSummary(button.doubleTap, template, say)),
     ].filter(Boolean);
-    const image = button.icon === null ? undefined : images[button.icon];
+    const { icon, image, hideLabel } = button.look;
+    const picture = safeImageSrc(image === null ? null : images[pictureKey(image)]?.uri);
+    const drawing = icon === null ? undefined : images[pictureKey(icon)];
+    const isInSidebar = button.place.kind === "sidebar";
+    // Beside its icon there is only room for the name in a page of few buttons.
+    const isNamed = !hideLabel && (drawing === undefined || (!isDense && !isInSidebar));
     return (
       <button
         key={button.id}
@@ -89,6 +137,7 @@ export function EditorPanel(props: EditorPanelProps) {
         className="editor-panel__button"
         style={{
           gridArea: `${button.row + 1} / ${button.col + 1} / span ${button.rowSpan} / span ${button.colSpan}`,
+          ...lookOf(looks, button.id)?.vars,
         }}
         aria-label={calledAs(button, say)}
         title={does.join("\n")}
@@ -96,17 +145,43 @@ export function EditorPanel(props: EditorPanelProps) {
         {...target(button.place, button.row, button.col)}
         data-button={button.id}
         data-dragged={button.id === dragged || undefined}
+        data-touched={button.id === pressed || undefined}
+        data-quits={(button.tap?.kind === "app" && button.tap.action === "app.quit") || undefined}
         onKeyDown={(event) => {
           const [rows, cols] = ARROWS[event.key] ?? [0, 0];
-          if (onNudge === undefined || !event.ctrlKey || (rows === 0 && cols === 0)) return;
+          if (!event.ctrlKey || (rows === 0 && cols === 0)) return;
+          if ((event.shiftKey ? onSize : onNudge) === undefined) return;
           event.preventDefault();
-          onNudge(button, rows, cols);
+          if (event.shiftKey) onSize?.(button, { rowSpan: button.rowSpan + rows, colSpan: button.colSpan + cols });
+          else onNudge?.(button, rows, cols);
         }}
         data-more={button.longPress !== null || button.doubleTap !== null || undefined}
         data-absent={whyAbsent(button, launchers, say, saved) !== null || undefined}
         onClick={() => onChoose(button.id)}
       >
-        {image === undefined ? <span className="editor-panel__name">{calledAs(button, say)}</span> : <ButtonIcon image={image} />}
+        {picture !== null && <img className="editor-panel__image" src={picture} alt="" draggable={false} />}
+        {drawing !== undefined && (
+          <span className="editor-panel__icon">
+            <span className="editor-panel__disc" />
+            <ButtonIcon image={drawing} />
+          </span>
+        )}
+        {isNamed && <span className="editor-panel__name">{calledAs(button, say)}</span>}
+        {onSize !== undefined && button.id === chosen && button.place.kind === "page" && (
+          <span
+            data-corner
+            className="editor-panel__corner"
+            title={say.pullCorner}
+            {...corner.props}
+            onPointerDown={(event) => {
+              corner.props.onPointerDown(event);
+              // It is so small that the mouse is out of it before it drags.
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            // The click that ends a pull is not a press on the button.
+            onClick={(event) => event.stopPropagation()}
+          />
+        )}
       </button>
     );
   };
@@ -126,8 +201,9 @@ export function EditorPanel(props: EditorPanelProps) {
     </button>
   );
   return (
-    <div className="editor-panel" role="group" aria-label={say.panel} data-dense={rows > 4 || cols > 10 || undefined}>
+    <div className="editor-panel" role="group" aria-label={say.panel} data-dense={isDense || undefined} style={looks?.panel}>
       <div
+        ref={grid}
         className="editor-panel__page"
         style={{
           gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
@@ -136,6 +212,7 @@ export function EditorPanel(props: EditorPanelProps) {
       >
         {on(page).map(drawn)}
         {onAdd !== undefined && shown !== undefined && freeCells(template, shown).map(([row, col]) => gap(shown.place, row, col))}
+        {corner.at !== null && reach(corner.at)}
       </div>
       <div className="editor-panel__sidebar" style={{ gridTemplateRows: `repeat(${slots}, minmax(0, 1fr))` }}>
         {sidebar.map((button) => drawn({ ...button, col: 0 }))}

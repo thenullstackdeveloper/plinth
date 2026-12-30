@@ -2,7 +2,7 @@
 //! the system says of it goes after, as it says it.
 
 use plinth_application::ports::{InputError, LaunchError, StoreError};
-use plinth_application::EditError;
+use plinth_application::{EditError, PictureProblem};
 use plinth_infra::launchers::LaunchersFileError;
 
 use super::UiLanguage;
@@ -47,6 +47,8 @@ pub enum Failure<'a> {
     NoImport,
     /// The profile of the file `file` has nothing Plinth can import.
     NothingToImport { file: &'a str },
+    /// A picture was not put on a button.
+    Picture(&'a PictureProblem),
     /// Only of use to who looks for a fault: it is said as it is.
     Technical(&'a str),
 }
@@ -76,8 +78,8 @@ mod tests {
         BinError, GameKeybindProvider, KeyProblem, ReadProblem, TemplateError,
     };
     use plinth_domain::{
-        FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid,
-        TitleProblem, ViewKey,
+        FitArea, ImageMeasure, ImageUse, InvalidCode, LauncherName, Location, PageId, ScanCode,
+        TemplateInvalid, TitleProblem, UnsupportedImage, ViewKey,
     };
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_fs::FsTemplateSource;
@@ -841,5 +843,113 @@ mod tests {
             ),
         ];
         check(&table);
+    }
+
+    /// Each says which file it is and, if it is over one, the limit it is over.
+    #[test]
+    fn why_a_picture_is_not_put_says_its_limit_in_each_language() {
+        let file = || "my photo.gif".to_string();
+        let too_large = |use_, measured, limit| PictureProblem::TooLarge {
+            file: file(),
+            use_,
+            measured,
+            limit,
+        };
+        let pixels = |side| ImageMeasure::Pixels {
+            width: side,
+            height: side,
+        };
+        let problems: [(PictureProblem, &[&str]); 9] = [
+            (
+                PictureProblem::NotAPicture { file: file() },
+                &["PNG", "WebP", "GIF", "SVG"],
+            ),
+            (
+                PictureProblem::Broken {
+                    file: file(),
+                    reason: UnsupportedImage::Truncated,
+                },
+                &[],
+            ),
+            (
+                too_large(ImageUse::ButtonImage, pixels(1300), pixels(1024)),
+                &["1300", "1024"],
+            ),
+            (
+                too_large(ImageUse::Icon, pixels(300), pixels(256)),
+                &["300", "256"],
+            ),
+            (
+                too_large(
+                    ImageUse::ButtonImage,
+                    ImageMeasure::Bytes(3 << 20),
+                    ImageMeasure::Bytes(1 << 20),
+                ),
+                &["3", "1"],
+            ),
+            (
+                too_large(
+                    ImageUse::Icon,
+                    ImageMeasure::Bytes(300 << 10),
+                    ImageMeasure::Bytes(256 << 10),
+                ),
+                &["300", "256"],
+            ),
+            (
+                PictureProblem::TooHeavy {
+                    file: file(),
+                    max: 32 << 20,
+                },
+                &["32"],
+            ),
+            (
+                PictureProblem::TooManyPixels {
+                    file: file(),
+                    width: 12_000,
+                    height: 9_000,
+                    max: 50_000_000,
+                },
+                &["50"],
+            ),
+            (
+                PictureProblem::Unreadable {
+                    file: file(),
+                    detail: "Access is denied. (os error 5)".into(),
+                },
+                &["Access is denied. (os error 5)"],
+            ),
+        ];
+        for language in UiLanguage::ALL {
+            let mut all = std::collections::BTreeSet::new();
+            for (problem, parts) in &problems {
+                let failure = Failure::Picture(problem);
+                let said = say(language, &failure);
+                assert!(said.contains("`my photo.gif`"), "{language:?}: {said}");
+                for part in *parts {
+                    assert!(said.contains(part), "{language:?}, `{part}`: {said}");
+                }
+                if language != UiLanguage::English {
+                    let english = say(UiLanguage::English, &failure);
+                    assert_ne!(said, english, "{language:?}");
+                }
+                all.insert(said);
+            }
+            assert_eq!(all.len(), problems.len(), "{language:?}: two say the same");
+        }
+    }
+
+    #[test]
+    fn the_folder_a_template_would_be_is_said_in_each_language() {
+        let error = EditError::NeedsFolder("Nebla".into());
+        let failure = Failure::Edit {
+            name: "Níebla",
+            error: &error,
+        };
+        let english = say(UiLanguage::English, &failure);
+        for language in UiLanguage::ALL {
+            let said = say(language, &failure);
+            assert!(said.contains("`Nebla`"), "{language:?}: {said}");
+            assert_eq!(said == english, language == UiLanguage::English, "{said}");
+        }
     }
 }

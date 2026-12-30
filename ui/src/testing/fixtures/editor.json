@@ -73,13 +73,23 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": true,
+        "look": {
+          "icon": {
+            "kind": "named",
+            "name": "lucide:map"
+          },
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": 0
+        }
       },
       {
         "id": "build",
@@ -104,13 +114,23 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": true,
+        "look": {
+          "icon": {
+            "kind": "named",
+            "name": "lucide:hammer"
+          },
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": 1
+        }
       },
       {
         "id": "heal",
@@ -140,13 +160,23 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": true,
+        "look": {
+          "icon": {
+            "kind": "named",
+            "name": "lucide:heart-pulse"
+          },
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": 2
+        }
       },
       {
         "id": "open_raid",
@@ -169,13 +199,20 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": false,
+        "look": {
+          "icon": null,
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": null
+        }
       },
       {
         "id": "attack",
@@ -200,13 +237,23 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": true,
+        "look": {
+          "icon": {
+            "kind": "named",
+            "name": "lucide:sword"
+          },
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": 3
+        }
       },
       {
         "id": "wolf",
@@ -231,13 +278,20 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": false,
+        "look": {
+          "icon": null,
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": null
+        }
       },
       {
         "id": "back",
@@ -260,13 +314,20 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": false,
+        "look": {
+          "icon": null,
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": null
+        }
       },
       {
         "id": "lock",
@@ -287,13 +348,23 @@
         "doubleTap": null,
         "faces": [],
         "shows": false,
-        "hasLook": true,
+        "look": {
+          "icon": {
+            "kind": "named",
+            "name": "lucide:lock"
+          },
+          "image": null,
+          "hideLabel": false,
+          "tone": null,
+          "style": {},
+          "sublabel": null
+        },
+        "copyOf": null,
         "keysLanguage": null,
         "changesEveryLanguage": false,
         "onPanel": {
           "kind": "shown"
-        },
-        "icon": 4
+        }
       }
     ],
     "longPressMs": 400,
@@ -308,28 +379,28 @@
   "bases": [
     1
   ],
-  "images": [
-    {
-      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTQuMTA2IDUuNTUzYTIgMiAwIDAgMCAxLjc4OCAwbDMuNjU5LTEuODNBMSAxIDAgMCAxIDIxIDQuNjE5djEyLjc2NGExIDEgMCAwIDEtLjU1My44OTRsLTQuNTUzIDIuMjc3YTIgMiAwIDAgMS0xLjc4OCAwbC00LjIxMi0yLjEwNmEyIDIgMCAwIDAtMS43ODggMGwtMy42NTkgMS44M0ExIDEgMCAwIDEgMyAxOS4zODFWNi42MThhMSAxIDAgMCAxIC41NTMtLjg5NGw0LjU1My0yLjI3N2EyIDIgMCAwIDEgMS43ODggMHoiIC8+CiAgPHBhdGggZD0iTTE1IDUuNzY0djE1IiAvPgogIDxwYXRoIGQ9Ik05IDMuMjM2djE1IiAvPgo8L3N2Zz4K",
-      "mask": true
-    },
-    {
+  "images": {
+    "lucide:hammer": {
       "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJtMTUgMTItOS4zNzMgOS4zNzNhMSAxIDAgMCAxLTMuMDAxLTNMMTIgOSIgLz4KICA8cGF0aCBkPSJtMTggMTUgNC00IiAvPgogIDxwYXRoIGQ9Im0yMS41IDExLjUtMS45MTQtMS45MTRBMiAyIDAgMCAxIDE5IDguMTcydi0uMzQ0YTIgMiAwIDAgMC0uNTg2LTEuNDE0bC0xLjY1Ny0xLjY1N0E2IDYgMCAwIDAgMTIuNTE2IDNIOWwxLjI0MyAxLjI0M0E2IDYgMCAwIDEgMTIgOC40ODVWMTBsMiAyaDEuMTcyYTIgMiAwIDAgMSAxLjQxNC41ODZMMTguNSAxNC41IiAvPgo8L3N2Zz4K",
       "mask": true
     },
-    {
+    "lucide:heart-pulse": {
       "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMiA5LjVhNS41IDUuNSAwIDAgMSA5LjU5MS0zLjY3Ni41Ni41NiAwIDAgMCAuODE4IDBBNS40OSA1LjQ5IDAgMCAxIDIyIDkuNWMwIDIuMjktMS41IDQtMyA1LjVsLTUuNDkyIDUuMzEzYTIgMiAwIDAgMS0zIC4wMTlMNSAxNWMtMS41LTEuNS0zLTMuMi0zLTUuNSIgLz4KICA8cGF0aCBkPSJNMy4yMiAxM0g5LjVsLjUtMSAyIDQuNSAyLTcgMS41IDMuNWg1LjI3IiAvPgo8L3N2Zz4K",
       "mask": true
     },
-    {
-      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJtMTEgMTktNi02IiAvPgogIDxwYXRoIGQ9Im01IDIxLTItMiIgLz4KICA8cGF0aCBkPSJtOCAxNi00IDQiIC8+CiAgPHBhdGggZD0iTTkuNSAxNy41IDIwLjQxNCA2LjU4NkEyIDIgMCAwMDIxIDUuMTcyVjNoLTIuMTcyYTIgMiAwIDAwLTEuNDE0LjU4Nkw2LjUgMTQuNSIgLz4KPC9zdmc+Cg==",
-      "mask": true
-    },
-    {
+    "lucide:lock": {
       "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iMTgiIGhlaWdodD0iMTEiIHg9IjMiIHk9IjExIiByeD0iMiIgcnk9IjIiIC8+CiAgPHBhdGggZD0iTTcgMTFWN2E1IDUgMCAwIDEgMTAgMHY0IiAvPgo8L3N2Zz4K",
       "mask": true
+    },
+    "lucide:map": {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTQuMTA2IDUuNTUzYTIgMiAwIDAgMCAxLjc4OCAwbDMuNjU5LTEuODNBMSAxIDAgMCAxIDIxIDQuNjE5djEyLjc2NGExIDEgMCAwIDEtLjU1My44OTRsLTQuNTUzIDIuMjc3YTIgMiAwIDAgMS0xLjc4OCAwbC00LjIxMi0yLjEwNmEyIDIgMCAwIDAtMS43ODggMGwtMy42NTkgMS44M0ExIDEgMCAwIDEgMyAxOS4zODFWNi42MThhMSAxIDAgMCAxIC41NTMtLjg5NGw0LjU1My0yLjI3N2EyIDIgMCAwIDEgMS43ODggMHoiIC8+CiAgPHBhdGggZD0iTTE1IDUuNzY0djE1IiAvPgogIDxwYXRoIGQ9Ik05IDMuMjM2djE1IiAvPgo8L3N2Zz4K",
+      "mask": true
+    },
+    "lucide:sword": {
+      "uri": "data:image/svg+xml;base64,PHN2ZwogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9ImN1cnJlbnRDb2xvciIKICBzdHJva2Utd2lkdGg9IjIiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJtMTEgMTktNi02IiAvPgogIDxwYXRoIGQ9Im01IDIxLTItMiIgLz4KICA8cGF0aCBkPSJtOCAxNi00IDQiIC8+CiAgPHBhdGggZD0iTTkuNSAxNy41IDIwLjQxNCA2LjU4NkEyIDIgMCAwMDIxIDUuMTcyVjNoLTIuMTcyYTIgMiAwIDAwLTEuNDE0LjU4Nkw2LjUgMTQuNSIgLz4KPC9zdmc+Cg==",
+      "mask": true
     }
-  ],
+  },
   "launchers": [
     {
       "name": "browser",

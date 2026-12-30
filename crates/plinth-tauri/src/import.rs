@@ -115,15 +115,35 @@ impl<R: Runtime> RfdPicker<R> {
 pub(crate) async fn pick_program<R: Runtime>(
     app: &AppHandle<R>,
 ) -> Result<Option<PathBuf>, String> {
+    pick_over_settings(app, Label::ChooseProgram, Label::ProgramFiles, &["exe"])
+        .await
+        .map_err(|why| language_now(app).explain(&Failure::DialogBroke(&why)))
+}
+
+/// Asks for the file of a picture, the same way. What breaks is said as the
+/// system says it.
+pub(crate) async fn pick_picture_file<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<PathBuf>, String> {
+    let files = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
+    pick_over_settings(app, Label::ChoosePicture, Label::PictureFiles, files).await
+}
+
+/// Asks for a file that ends in one of `extensions`, over Plinth settings.
+async fn pick_over_settings<R: Runtime>(
+    app: &AppHandle<R>,
+    title: Label<'_>,
+    kind: Label<'_>,
+    extensions: &'static [&'static str],
+) -> Result<Option<PathBuf>, String> {
     let settings = app.get_webview_window(SETTINGS_WINDOW_LABEL);
     let picker = RfdPicker::new(app.clone());
-    let title = picker.say(Label::ChooseProgram);
-    let kind = picker.say(Label::ProgramFiles);
+    let (title, kind) = (picker.say(title), picker.say(kind));
     picked_apart(move || {
         picker.wait_for(move || {
             let mut dialog = rfd::AsyncFileDialog::new()
                 .set_title(title)
-                .add_filter(kind, &["exe"]);
+                .add_filter(kind, extensions);
             if let Some(settings) = &settings {
                 dialog = dialog.set_parent(settings);
             }
@@ -131,7 +151,6 @@ pub(crate) async fn pick_program<R: Runtime>(
         })
     })
     .await
-    .map_err(|why| language_now(app).explain(&Failure::DialogBroke(&why)))
 }
 
 /// Does `pick`, which waits for the user, where waiting is allowed: a command

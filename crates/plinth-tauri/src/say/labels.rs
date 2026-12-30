@@ -41,6 +41,10 @@ pub enum Label<'a> {
     ChooseProgram,
     /// The kind of file that dialog lists.
     ProgramFiles,
+    /// The title of the dialog that asks for a picture for a button.
+    ChoosePicture,
+    /// The kinds of file that dialog lists.
+    PictureFiles,
     /// A display with no name, by its place in the list, from 1.
     Display { number: usize },
     /// The name of the page of a blank template.

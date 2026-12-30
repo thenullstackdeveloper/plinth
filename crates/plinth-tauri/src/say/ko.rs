@@ -1,8 +1,9 @@
 //! Korean.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -39,6 +40,8 @@ impl Catalogue for Korean {
             Label::SaveReport => "가져오기 보고서 저장".into(),
             Label::ChooseProgram => "프로그램 선택".into(),
             Label::ProgramFiles => "프로그램".into(),
+            Label::ChoosePicture => "이미지 고르기".into(),
+            Label::PictureFiles => "이미지".into(),
             Label::Invalid { name } => format!("{name} (잘못됨)"),
             Label::Display { number } => format!("모니터 {number}"),
             Label::BlankHome => "홈".into(),
@@ -102,6 +105,7 @@ impl Catalogue for Korean {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal.shown(UiLanguage::Korean), &refusal.why),
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -323,6 +327,73 @@ fn did_not_load(name: &str, why: &str) -> String {
     format!("`{name}` 템플릿을 불러오지 못했어요: {why}")
 }
 
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => format!("`{file}` 파일은 Plinth가 쓸 수 있는 형식이 아니에요. PNG, JPG, WebP, GIF, SVG만 쓸 수 있어요."),
+        PictureProblem::Broken { file, reason } => {
+            format!("`{file}` 파일을 읽을 수 없어요: {}.", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "아이콘",
+                ImageUse::ButtonImage | ImageUse::Background => "버튼 이미지",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("`{file}` 파일의 크기는 {measured}이고, {what}의 최대 크기는 {limit}예요."),
+                false => format!("`{file}` 파일의 용량은 {measured}이고, {what}의 최대 용량은 {limit}예요."),
+            };
+            format!("{why} 움직이는 이미지와 SVG는 줄이지 않아요.")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!("`{file}` 파일은 너무 커서 열 수 없어요. 최대 {}예요.", weight(*max))
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!("`{file}` 파일의 크기는 {width} × {height}예요. 최대 {}메가픽셀이에요.", max / 1_000_000),
+        PictureProblem::Unreadable { file, detail } => format!("`{file}` 파일을 읽지 못했어요: {detail}"),
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, '.', ["KB", "MB"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "파일이 중간에 잘려 있어요",
+        UnsupportedImage::ZeroSize => "이미지 크기가 0이에요",
+        UnsupportedImage::PngFirstChunk => "첫 번째 블록이 IHDR이 아니에요",
+        UnsupportedImage::WebpFirstChunk => "첫 번째 블록이 VP8, VP8L, VP8X 중 어느 것도 아니에요",
+        UnsupportedImage::RiffSize => "RIFF에 적힌 크기가 파일 크기와 달라요",
+        UnsupportedImage::NotAKeyFrame => "VP8 프레임이 키 프레임이 아니에요",
+        UnsupportedImage::NoVp8lSignature => "VP8L 서명이 없어요",
+        UnsupportedImage::NoFrameHeader => "크기가 적힌 프레임 헤더가 없어요",
+        UnsupportedImage::UnsupportedJpeg => "지원하지 않는 종류의 JPEG예요",
+        UnsupportedImage::UnknownBlock => "알 수 없는 블록이 있어요",
+        UnsupportedImage::NoSvgNamespace => "SVG 네임스페이스가 없어요",
+    }
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
@@ -339,6 +410,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("`{which}` 페이지에 버튼이 하나도 없게 돼요."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("이미지를 넣으려면 템플릿이 `{folder}` 폴더여야 해요. 아무것도 저장하지 않았어요."),
         EditError::System(why) => format!("아무것도 저장하지 않았어요: {why}"),
     }
 }
@@ -826,21 +898,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::ImageNotSupported { path, reason } => format!(
             "Plinth가 `{path}` 파일을 지원하지 않아요: {}",
-            match reason {
-                UnsupportedImage::Truncated => "파일이 중간에 잘려 있어요",
-                UnsupportedImage::ZeroSize => "이미지 크기가 0이에요",
-                UnsupportedImage::PngFirstChunk => "첫 번째 블록이 IHDR이 아니에요",
-                UnsupportedImage::WebpFirstChunk => {
-                    "첫 번째 블록이 VP8, VP8L, VP8X 중 어느 것도 아니에요"
-                }
-                UnsupportedImage::RiffSize => "RIFF에 적힌 크기가 파일 크기와 달라요",
-                UnsupportedImage::NotAKeyFrame => "VP8 프레임이 키 프레임이 아니에요",
-                UnsupportedImage::NoVp8lSignature => "VP8L 서명이 없어요",
-                UnsupportedImage::NoFrameHeader => "크기가 적힌 프레임 헤더가 없어요",
-                UnsupportedImage::UnsupportedJpeg => "지원하지 않는 종류의 JPEG예요",
-                UnsupportedImage::UnknownBlock => "알 수 없는 블록이 있어요",
-                UnsupportedImage::NoSvgNamespace => "SVG 네임스페이스가 없어요",
-            }
+            not_supported(*reason)
         ),
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` 파일은 {} 형식이 아니에요", kind.name())

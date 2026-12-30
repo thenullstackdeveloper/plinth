@@ -1,8 +1,9 @@
 //! Simplified Chinese.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -39,6 +40,8 @@ impl Catalogue for SimplifiedChinese {
             Label::SaveReport => "保存导入报告".into(),
             Label::ChooseProgram => "选择程序".into(),
             Label::ProgramFiles => "程序".into(),
+            Label::ChoosePicture => "选择图片".into(),
+            Label::PictureFiles => "图片".into(),
             Label::Invalid { name } => format!("{name}（无效）"),
             Label::Display { number } => format!("显示器 {number}"),
             Label::BlankHome => "主页".into(),
@@ -98,6 +101,7 @@ impl Catalogue for SimplifiedChinese {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::SimplifiedChinese), &refusal.why)
             }
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -296,6 +300,78 @@ fn template(name: &str, why: &Refusal) -> String {
     }
 }
 
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => {
+            format!("`{file}` 不是 Plinth 能使用的格式：PNG、JPG、WebP、GIF 或 SVG。")
+        }
+        PictureProblem::Broken { file, reason } => {
+            format!("无法读取 `{file}`：{}。", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "图标",
+                ImageUse::ButtonImage | ImageUse::Background => "按钮图片",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("`{file}` 的尺寸为 {measured}，{what}的上限为 {limit}。"),
+                false => format!("`{file}` 的大小为 {measured}，{what}的上限为 {limit}。"),
+            };
+            format!("{why}动图和 SVG 不会缩小。")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!("`{file}` 太大，无法打开：上限为 {}。", weight(*max))
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!(
+            "`{file}` 的尺寸为 {width} × {height}：上限为 {} 百万像素。",
+            max / 1_000_000
+        ),
+        PictureProblem::Unreadable { file, detail } => format!("无法读取 `{file}`：{detail}"),
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, '.', ["KB", "MB"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "文件不完整",
+        UnsupportedImage::ZeroSize => "图片尺寸为零",
+        UnsupportedImage::PngFirstChunk => "第一个数据块不是 IHDR",
+        UnsupportedImage::WebpFirstChunk => "第一个数据块不是 VP8、VP8L 或 VP8X",
+        UnsupportedImage::RiffSize => "RIFF 标明的大小与文件大小不符",
+        UnsupportedImage::NotAKeyFrame => "其中的 VP8 帧不是关键帧",
+        UnsupportedImage::NoVp8lSignature => "缺少 VP8L 签名",
+        UnsupportedImage::NoFrameHeader => "缺少标明尺寸的帧头",
+        UnsupportedImage::UnsupportedJpeg => "不支持这种 JPEG",
+        UnsupportedImage::UnknownBlock => "含有未知的数据块",
+        UnsupportedImage::NoSvgNamespace => "缺少 SVG 命名空间",
+    }
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
@@ -319,6 +395,9 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("页面 `{which}` 将没有按钮。"),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => {
+            format!("要包含图片，模板必须是文件夹 `{folder}`。没有保存任何内容。")
+        }
         EditError::System(why) => format!("没有保存任何内容：{why}"),
     }
 }
@@ -767,22 +846,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             };
             format!("`{path}` 过大，不能用作{what}：{size}")
         }
-        InvalidCode::ImageNotSupported { path, reason } => format!(
-            "Plinth 不支持 `{path}`：{}",
-            match reason {
-                UnsupportedImage::Truncated => "文件不完整",
-                UnsupportedImage::ZeroSize => "图片尺寸为零",
-                UnsupportedImage::PngFirstChunk => "第一个数据块不是 IHDR",
-                UnsupportedImage::WebpFirstChunk => "第一个数据块不是 VP8、VP8L 或 VP8X",
-                UnsupportedImage::RiffSize => "RIFF 标明的大小与文件大小不符",
-                UnsupportedImage::NotAKeyFrame => "其中的 VP8 帧不是关键帧",
-                UnsupportedImage::NoVp8lSignature => "缺少 VP8L 签名",
-                UnsupportedImage::NoFrameHeader => "缺少标明尺寸的帧头",
-                UnsupportedImage::UnsupportedJpeg => "不支持这种 JPEG",
-                UnsupportedImage::UnknownBlock => "含有未知的数据块",
-                UnsupportedImage::NoSvgNamespace => "缺少 SVG 命名空间",
-            }
-        ),
+        InvalidCode::ImageNotSupported { path, reason } => {
+            format!("Plinth 不支持 `{path}`：{}", not_supported(*reason))
+        }
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` 不是 {} 文件", kind.name())
         }

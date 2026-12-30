@@ -350,8 +350,10 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `template_change` says what each `Change` is in the file, as edits of one field or one item, and does
   them on its value; `template_text` does the same edits on the text, cutting where `saphyr-parser` says
   each piece starts and ends, so the comments, the order and the way the rest is written stay. The text
-  that comes out is read again, and has to give the same value: if it does not, nothing is written. A
-  template with anchors or aliases is only read. `TemplateDir::write` writes it apart and renames it.
+  that comes out is read again, and has to give the same value: if it does not, nothing is written. A copy of
+  a button (`Change::Copy`) is made of what the text has, before anything else changes, so it has all of it,
+  what the window does not show too. A template with anchors or aliases is only read. `TemplateDir::write`
+  writes it apart and renames it.
 - `template_head` — `head_of`, what a template says of itself, the game, read from its text alone: one that
   does not load has it too.
 - `image_check` — `describe` reads an image's `ImageFacts` from its header without decoding it,
@@ -467,8 +469,13 @@ boundary and **only sends intent, never keys**.
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
-  A draft says too which text it is made of, its `base`: what the page does not know of a button (its colours,
-  its states, its other languages) is only there. Undoing what was saved goes back to a draft of an earlier
+  How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
+  its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
+  be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
+  badly, over the theme that was opened: the page works out neither. The page has the pictures by
+  their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over `icon_library::search`).
+  A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
+  languages, its comments) is only there. Undoing what was saved goes back to a draft of an earlier
   text, and it is that one that is changed and written over the one there is, so what was taken away comes back
   as it was written. Those texts are kept while only Plinth writes the file, up to 16 MiB of them and without
   their pictures, which stay in the folder; a draft of one that is not there is not saved
@@ -478,6 +485,9 @@ boundary and **only sends intent, never keys**.
   One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives
   it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
   (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.
+  A picture put in one of the user's that is a file alone makes a folder of it in the same way (`become_folder`),
+  once they say yes to its name. Its title stays, but its key is another one: what waited for the save goes on
+  with the key it has by then (`KeyNow`).
 - `library` — what the section `Templates` of the settings does with whole templates: files, and at once,
   apart from the draft of `editor`. `duplicate_on` copies one of those listed with `TemplateDir::copy_from`, in
   turn with the changes of the displays, and touches neither the panel nor the applications. `create_on` does it

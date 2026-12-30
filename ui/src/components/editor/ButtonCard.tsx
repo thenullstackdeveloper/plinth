@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, Reason } from "../../adapters/panelApi";
+import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason } from "../../adapters/panelApi";
 import { stateName, whyAbsent } from "../../buttonAction";
-import type { WhyNotThere } from "../../buttonPlaces";
-import type { Gesture } from "../../editorRules";
-import { useSay } from "../../keyNames";
+import type { NotDone, Size } from "../../buttonPlaces";
+import { type Say, useSay } from "../../keyNames";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
@@ -13,12 +12,16 @@ import { ActionPicker } from "./ActionPicker";
 import { ButtonIcon } from "./ButtonIcon";
 import { CopyPaste } from "./CopyPaste";
 import { calledAs } from "./EditorPanel";
-import { GestureTabs } from "./GestureTabs";
+import { type CardTab, GestureTabs } from "./GestureTabs";
+import { LookPanel } from "./LookPanel";
+import { Sign } from "./Signs";
 
 export interface ButtonCardProps {
   template: EditTemplate;
   button: EditButton;
   image: EditorImage | undefined;
+  /** The images there are, by their `pictureKey`. */
+  images?: Record<string, EditorImage>;
   /** What a button can open. */
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
@@ -32,19 +35,36 @@ export interface ButtonCardProps {
   /** What was copied last, null for nothing yet. */
   copied?: EditAction | null;
   onCopy: (action: EditAction) => void;
-  /** Why it was not taken away or moved. */
-  refused?: Reason | { why: WhyNotThere } | null;
+  /** Why it was not taken away, moved, made of another size or duplicated. */
+  refused?: Reason | NotDone | null;
   onRemove: () => void;
+  onDuplicate?: () => void;
+  onSize?: (size: Size) => void;
+  /** The drawing of a picture that was just chosen, by its `pictureKey`. */
+  onPicture?: (key: string, image: EditorImage) => void;
+  /** How the buttons look, as Rust said last. */
+  looks?: LooksDto | null;
+  /** Whether the colour it has while it is touched is being chosen. */
+  onTouched?: (isTouched: boolean) => void;
 }
 
 /** A language without its region: `en` for `en-GB`. */
 const baseOf = (tag: string) => tag.split("-")[0];
 
-/** A button, with what each of its gestures does and how, to change it. */
+/** Why something was not done, naming the button that is in the way. */
+function whyNotDone({ why, by }: NotDone, { buttons }: EditTemplate, say: Say): string {
+  const text = say[why];
+  if (typeof text === "string") return text;
+  const other = buttons.find(({ id }) => id === by);
+  return text(other === undefined ? "" : calledAs(other, say));
+}
+
+/** A button, with what each of its gestures does and how, and how it looks, to change it. */
 export function ButtonCard({
   template,
   button,
   image,
+  images = {},
   launchers,
   saved,
   readOnly,
@@ -54,10 +74,15 @@ export function ButtonCard({
   onCopy,
   refused = null,
   onRemove,
+  onDuplicate = () => {},
+  onSize = () => {},
+  onPicture = () => {},
+  looks = null,
+  onTouched,
 }: ButtonCardProps) {
   const say = useSay();
   const name = calledAs(button, say);
-  const [gesture, setGesture] = useState<Gesture>("tap");
+  const [tab, setTab] = useState<CardTab>("tap");
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const language = useLanguage();
@@ -87,9 +112,28 @@ export function ButtonCard({
           aria-describedby={hasValue ? `${id}-value` : undefined}
           onChange={(event) => onChange({ ...button, label: event.target.value }, `name:${button.id}`)}
         />
-        <button type="button" className="settings-window__button" disabled={readOnly} onClick={onRemove}>
-          {say.removeButton}
-        </button>
+        <span className="editor-card__tools">
+          <button
+            type="button"
+            className="settings-window__button editor-card__tool"
+            aria-label={say.duplicate}
+            title={say.duplicate}
+            disabled={readOnly}
+            onClick={onDuplicate}
+          >
+            <Sign name="copy" />
+          </button>
+          <button
+            type="button"
+            className="settings-window__button editor-card__tool"
+            aria-label={say.removeButton}
+            title={say.removeButton}
+            disabled={readOnly}
+            onClick={onRemove}
+          >
+            <Sign name="remove" />
+          </button>
+        </span>
       </div>
       {hasValue && (
         <p id={`${id}-value`} className="editor__hint">
@@ -99,42 +143,57 @@ export function ButtonCard({
       {button.labelLanguage !== null && baseOf(button.labelLanguage) !== baseOf(language) && (
         <p className="editor__hint">{say.notInYours(languageName(language), languageName(button.labelLanguage))}</p>
       )}
-      {button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
+      {tab !== "look" && button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
       {absent !== null && (
         <p className="editor__hint">
           <WithNames text={absent} />
         </p>
       )}
-      <GestureTabs template={template} button={button} gesture={gesture} onGesture={setGesture}>
-        <ActionPicker
-          key={`${gesture}/${pasted}`}
-          template={template}
-          button={button}
-          gesture={gesture}
-          launchers={launchers}
-          disabled={readOnly}
-          faultyStep={(problem?.gesture ?? gesture) === gesture ? problem?.step : null}
-          onChange={(action, join) => onChange({ ...button, [gesture]: action }, join)}
-        />
-        {gesture === "longPress" && button.longPress !== null && (
-          <p className="editor__hint">{say.longPressAt(template.longPressMs)}</p>
+      <GestureTabs template={template} button={button} gesture={tab} onGesture={setTab}>
+        {tab === "look" ? (
+          <LookPanel
+            button={button}
+            images={images}
+            readOnly={readOnly}
+            onChange={onChange}
+            onPicture={onPicture}
+            onSize={onSize}
+            looks={looks}
+            onTouched={onTouched}
+          />
+        ) : (
+          <>
+            <ActionPicker
+              key={`${tab}/${pasted}`}
+              template={template}
+              button={button}
+              gesture={tab}
+              launchers={launchers}
+              disabled={readOnly}
+              faultyStep={(problem?.gesture ?? tab) === tab ? problem?.step : null}
+              onChange={(action, join) => onChange({ ...button, [tab]: action }, join)}
+            />
+            {tab === "longPress" && button.longPress !== null && (
+              <p className="editor__hint">{say.longPressAt(template.longPressMs)}</p>
+            )}
+            {tab === "doubleTap" && button.doubleTap !== null && (
+              <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
+            )}
+            <CopyPaste
+              key={tab}
+              template={template}
+              button={button}
+              gesture={tab}
+              copied={copied}
+              disabled={readOnly}
+              onCopy={onCopy}
+              onPaste={(action) => {
+                setPasted(pasted + 1);
+                onChange({ ...button, [tab]: action });
+              }}
+            />
+          </>
         )}
-        {gesture === "doubleTap" && button.doubleTap !== null && (
-          <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
-        )}
-        <CopyPaste
-          key={gesture}
-          template={template}
-          button={button}
-          gesture={gesture}
-          copied={copied}
-          disabled={readOnly}
-          onCopy={onCopy}
-          onPaste={(action) => {
-            setPasted(pasted + 1);
-            onChange({ ...button, [gesture]: action });
-          }}
-        />
       </GestureTabs>
       {button.faces.length > 0 && (
         <div className="editor-card__faces">
@@ -156,7 +215,7 @@ export function ButtonCard({
       )}
       {refused !== null && (
         <p className="editor__problem" role="alert">
-          {"why" in refused ? say[refused.why] : <ReasonText reason={refused} />}
+          {"why" in refused ? whyNotDone(refused, template, say) : <ReasonText reason={refused} />}
         </p>
       )}
     </section>

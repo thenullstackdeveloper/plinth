@@ -217,38 +217,9 @@ pub fn contrast_failures(template: &Template) -> Vec<ContrastFailure> {
         let shown = std::iter::once(component.clone())
             .chain((0..faces).map(|index| component.with_face(index)));
         for button in shown {
-            let style = tone_style(theme, button.tone).merged(&button.style);
-            for &pair in CONTRAST_PAIRS {
-                let (_, foreground, background) = pair;
-                let its_own = style.get(foreground).is_some() || style.get(background).is_some();
-                if !its_own || background == SIDEBAR_BACKGROUND {
-                    continue;
-                }
-                let Some(failure) = failure(pair, theme, &style) else {
-                    continue;
-                };
+            for failure in button_failures(theme, button.tone, &button.style) {
                 let failure = ContrastFailure {
                     component: Some(button.id.clone()),
-                    tone: button.tone,
-                    ..failure
-                };
-                if !failures.contains(&failure) {
-                    failures.push(failure);
-                }
-            }
-            for failure in chip_failures(theme, &style) {
-                let its_own = CHIP_PAIRS.iter().any(|&(_, icon, chip, key)| {
-                    failure.background.as_str() == chip
-                        && [icon, chip, key]
-                            .iter()
-                            .any(|token| style.get(token).is_some())
-                });
-                if !its_own {
-                    continue;
-                }
-                let failure = ContrastFailure {
-                    component: Some(button.id.clone()),
-                    tone: button.tone,
                     ..failure
                 };
                 if !failures.contains(&failure) {
@@ -258,6 +229,33 @@ pub fn contrast_failures(template: &Template) -> Vec<ContrastFailure> {
         }
     }
     failures
+}
+
+/// Where a button of a page with `tone` and `style` falls short in `theme`, as a
+/// failure of no component: what [`contrast_failures`] says of it. Only the pairs
+/// its own colours take part in; the rest is the theme's.
+pub fn button_failures(
+    theme: &Theme,
+    tone: Option<Tone>,
+    style: &ThemeOverrides,
+) -> Vec<ContrastFailure> {
+    let style = tone_style(theme, tone).merged(style);
+    let is_own = |token: &str| style.get(token).is_some();
+    let on_the_key = CONTRAST_PAIRS
+        .iter()
+        .filter(|(_, foreground, background)| {
+            *background != SIDEBAR_BACKGROUND && (is_own(foreground) || is_own(background))
+        })
+        .filter_map(|&pair| failure(pair, theme, &style));
+    let on_the_chip = chip_failures(theme, &style).into_iter().filter(|failure| {
+        CHIP_PAIRS.iter().any(|&(_, icon, chip, key)| {
+            failure.background.as_str() == chip && [icon, chip, key].into_iter().any(is_own)
+        })
+    });
+    on_the_key
+        .chain(on_the_chip)
+        .map(|failure| ContrastFailure { tone, ..failure })
+        .collect()
 }
 
 /// The colours of `tone` in `theme` as a button's style; none for `None`.
@@ -791,5 +789,146 @@ mod tests {
             pairs(&contrast_failures(&template(theme(&[]), vec![darker]))),
             ["darker -: color.button.border on color.panel.background needs 3"]
         );
+    }
+
+    // --- One button by itself, as its card measures it ---
+
+    /// What the template says of a button with these colours, and what is said of
+    /// it by itself, with the ratios.
+    fn both_ways(
+        theme: &Theme,
+        tone: Option<Tone>,
+        style: &ThemeOverrides,
+    ) -> [Vec<ContrastFailure>; 2] {
+        let mut one = button("one", 0);
+        (one.tone, one.style) = (tone, style.clone());
+        let of_the_template = contrast_failures(&template(theme.clone(), vec![one]))
+            .into_iter()
+            .filter(|failure| failure.component.is_some())
+            .map(|failure| ContrastFailure {
+                component: None,
+                ..failure
+            })
+            .collect();
+        [of_the_template, button_failures(theme, tone, style)]
+    }
+
+    #[test]
+    fn a_button_by_itself_falls_short_as_in_its_template() {
+        let bad = theme(&[
+            ("color.tone.danger.text", "#5a2a2e"),
+            (BORDER, "#1a1b24"),
+            (CHIP, "#e6e8f0"),
+        ]);
+        let mut told = 0;
+        for theme in [theme(&[]), bad] {
+            for tone in [None, Some(Tone::Danger)] {
+                for colours in [
+                    style(&[]),
+                    style(&[(TEXT, "#3a3d4f")]),
+                    style(&[(BACKGROUND, "#c0c4d0"), (ICON, "#c0c4d0")]),
+                    style(&[(BORDER, "#16171f"), (SECONDARY, "#262a3b")]),
+                    style(&[(CHIP, "#e6e8f0")]),
+                    style(&[(BACKGROUND, "#e6e8f080"), (PRESSED, "#e6e8f0")]),
+                ] {
+                    let [wanted, alone] = both_ways(&theme, tone, &colours);
+                    assert_eq!(alone, wanted, "{tone:?} {colours:?}");
+                    told += alone.len();
+                }
+            }
+        }
+        assert!(told > 20, "only {told}");
+    }
+
+    /// A theme that falls short is told of the theme, not of a button that only
+    /// has its colours.
+    #[test]
+    fn a_button_without_colours_of_its_own_says_nothing() {
+        let bad = theme(&[(TEXT, "#262a3b"), (BORDER, "#11121a")]);
+        assert_ne!(theme_failures(&bad, None), vec![]);
+        assert_eq!(
+            button_failures(&bad, None, &ThemeOverrides::default()),
+            vec![]
+        );
+    }
+
+    /// On both sides of each limit, with the greys next to one another there.
+    #[test]
+    fn a_button_is_told_just_below_each_limit() {
+        for (token, enough, short, pair) in [
+            // On the key as it is touched, the lighter one.
+            (TEXT, "#a5a5a5", "#a4a4a4", (TEXT, PRESSED)),
+            (SECONDARY, "#a5a5a5", "#a4a4a4", (SECONDARY, PRESSED)),
+            (ICON, "#858585", "#848484", (ICON, PRESSED)),
+            // On the panel, and never on the sidebar, which is lighter.
+            (BORDER, "#616161", "#606060", (BORDER, PANEL)),
+        ] {
+            let told = |hex: &str| button_failures(&theme(&[]), None, &style(&[(token, hex)]));
+            assert_eq!(told(enough), vec![], "{token}");
+            let failures = told(short);
+            assert_eq!(failures.len(), 1, "{token}: {failures:?}");
+            let failure = &failures[0];
+            assert_eq!(
+                (failure.foreground.as_str(), failure.background.as_str()),
+                pair
+            );
+            assert!(failure.ratio < failure.required, "{failure:?}");
+            assert!(failure.required - failure.ratio < 0.05, "{failure:?}");
+        }
+    }
+
+    #[test]
+    fn the_icon_follows_the_text_in_the_card_too() {
+        // As the style of a file is read: only the text is written, and the icon and
+        // the second text take it.
+        let specs = DEFAULTS.map(|(token, hex)| TokenSpec {
+            path: path(token),
+            default: TokenValue::Color(rgba(hex)),
+            themeable: true,
+            fixed: false,
+            rule: TokenRule::Any,
+            alias: None,
+        });
+        let catalog = ThemeCatalog::new(specs.to_vec()).unwrap();
+        let read = |tokens: &[(&str, &str)]| {
+            let tokens = tokens
+                .iter()
+                .map(|(token, hex)| (token.to_string(), TokenValue::Color(rgba(hex))));
+            catalog.resolve_partial(tokens.collect()).unwrap()
+        };
+        let dark = |style: &ThemeOverrides| -> Vec<String> {
+            let mut icons = pairs(&button_failures(&catalog.defaults(), None, style));
+            icons.retain(|pair| pair.contains(": color.button.icon.rest "));
+            icons
+        };
+        assert_eq!(
+            dark(&read(&[(TEXT, "#30323c")])),
+            [
+                "- -: color.button.icon.rest on color.button.background.rest needs 3",
+                "- -: color.button.icon.rest on color.button.background.pressed needs 3",
+            ]
+        );
+        // With a colour of its own it does not.
+        assert_eq!(
+            dark(&read(&[(TEXT, "#30323c"), (ICON, "#e6e8f0")])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_translucent_key_is_measured_over_the_panel() {
+        let white = theme(&[(PANEL, "#ffffff"), (TEXT, "#ffffff")]);
+        let told = |hex: &str| {
+            let failures = button_failures(&white, None, &style(&[(BACKGROUND, hex)]));
+            failure_of(&failures, TEXT, BACKGROUND).map(|failure| failure.ratio)
+        };
+        // Black it holds; at 20 % it is `#cccccc` over the panel.
+        assert_eq!(told("#000000"), None);
+        let ratio = told("#00000033").expect("the faint key falls short");
+        let wanted = contrast(rgb("#ffffff"), rgb("#cccccc"));
+        assert!((ratio - wanted).abs() < 1e-9, "{ratio}");
+        // `#767676` is the lightest grey white is read on, and `#777777` is not.
+        assert_eq!(told("#00000089"), None);
+        assert!(told("#00000088").is_some_and(|ratio| ratio > 4.4));
     }
 }

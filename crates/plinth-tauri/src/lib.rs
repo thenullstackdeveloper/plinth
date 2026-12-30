@@ -355,6 +355,7 @@ pub fn run() {
             app.manage(import::ImportState::default());
             app.manage(editor::OpenedTemplates::default());
             app.manage(editor::Unsaved::default());
+            app.manage(editor::NewPictures::default());
             app.manage(visibility::PanelVisibility::default());
             app.manage(window::SettingsWindowSize::default());
             let main = window::build_panel_window(app)?;
@@ -412,7 +413,10 @@ pub fn run() {
                         }
                     }
                     // They went with it, however it was closed.
-                    tauri::WindowEvent::Destroyed => app.state::<editor::Unsaved>().set(false),
+                    tauri::WindowEvent::Destroyed => {
+                        app.state::<editor::Unsaved>().set(false);
+                        app.state::<editor::NewPictures>().forget();
+                    }
                     _ => {}
                 }
             }
@@ -453,6 +457,9 @@ pub fn run() {
             library::open_library_folder,
             editor::open_editor,
             editor::copy_name,
+            editor::find_icons,
+            editor::look_edit,
+            editor::pick_picture,
             editor::key_labels,
             editor::check_edit,
             editor::save_edit,

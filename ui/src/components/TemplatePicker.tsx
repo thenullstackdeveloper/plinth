@@ -149,7 +149,7 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
           onChange={(event) => {
             const key = event.target.value;
             // The changes of the buttons would be lost with the template.
-            useEditorStore.getState().leave(() => void pick(key));
+            useEditorStore.getState().leave((now) => void pick(now(key)));
           }}
         >
           {/* A select whose value is not in it would show another one as chosen. */}

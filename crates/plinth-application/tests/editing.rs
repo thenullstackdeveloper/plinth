@@ -1,8 +1,8 @@
 //! What was done to a template, as the list of changes to write in its file.
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditButton, EditFolder, EditGesture, EditPage, EditTemplate,
-    OnPanel, Place,
+    changes, Cell, Change, EditAction, EditButton, EditFace, EditFolder, EditGesture, EditPage,
+    EditTemplate, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::LanguageTag;
 
@@ -38,11 +38,11 @@ fn button(id: &str, place: Place, cell: Cell, key: &str) -> EditButton {
         double_tap: None,
         faces: Vec::new(),
         shows: false,
-        has_look: false,
+        look: Look::default(),
+        copy_of: None,
         keys_language: None,
         changes_every_language: false,
         on_panel: OnPanel::Shown,
-        icon: None,
     }
 }
 
@@ -103,11 +103,12 @@ fn action(id: &str, gesture: EditGesture, action: Option<EditAction>) -> Change 
 #[test]
 fn changes_of_nothing_is_nothing() {
     assert_eq!(made_by(|_| {}), []);
-    // Nor is another order of the buttons, or what the file does not say.
+    // Nor is another order of the buttons, or what the file does not say. The icon was one of those while
+    // it was a place among the images; now it is what the file writes, and a change of its own.
     let shown = made_by(|to| {
         to.buttons.reverse();
         to.buttons[0].on_panel = OnPanel::LeadsNowhere;
-        to.buttons[0].icon = Some(3);
+        to.buttons[0].copy_of = Some("bag".into());
     });
     assert_eq!(shown, []);
 }
@@ -273,5 +274,338 @@ fn a_button_with_another_id_is_another_button() {
     assert_eq!(
         all,
         [Change::Remove { id: "run".into() }, Change::Add(sprint)]
+    );
+}
+
+fn named(name: &str) -> Option<Picture> {
+    Some(Picture::Named(name.into()))
+}
+
+/// A copy of the button `n` of `to`, as the window makes it.
+fn copied(to: &EditTemplate, n: usize, id: &str, place: Place, cell: Cell) -> EditButton {
+    let first = &to.buttons[n];
+    EditButton {
+        id: id.into(),
+        place,
+        cell,
+        copy_of: first.copy_of.clone().or_else(|| Some(first.id.clone())),
+        ..first.clone()
+    }
+}
+
+fn copy(from: &str, id: &str, place: Place, cell: Cell) -> Change {
+    Change::Copy {
+        from: from.into(),
+        id: id.into(),
+        place,
+        cell,
+    }
+}
+
+fn icon(id: &str, face: Option<usize>, icon: Option<Picture>) -> Change {
+    Change::Icon {
+        id: id.into(),
+        face,
+        icon,
+    }
+}
+
+/// A button of two states, each with its icon.
+fn with_states() -> EditTemplate {
+    let mut from = template();
+    let bag = &mut from.buttons[1];
+    bag.shows = true;
+    bag.faces = ["on", "off"]
+        .map(|value| EditFace {
+            value: value.into(),
+            label: None,
+            tap: None,
+            look: Look {
+                icon: named(&format!("lucide:{value}")),
+                ..Look::default()
+            },
+        })
+        .to_vec();
+    from
+}
+
+#[test]
+fn an_icon_is_one_change() {
+    let mut from = with_states();
+    from.buttons[0].look.icon = named("lucide:map");
+    for new in [
+        None,
+        named("lucide:swords"),
+        Some(Picture::File("img/a.png".into())),
+        Some(Picture::New(7)),
+    ] {
+        let mut to = from.clone();
+        to.buttons[0].look.icon.clone_from(&new);
+        assert_eq!(changes(&from, &to), [icon("map", None, new.clone())]);
+        // Of the second state, and only of it.
+        let mut to = from.clone();
+        to.buttons[1].faces[1].look.icon.clone_from(&new);
+        assert_eq!(changes(&from, &to), [icon("bag", Some(1), new)]);
+    }
+}
+
+#[test]
+fn a_copy_goes_before_what_is_taken_away() {
+    let mut from = template();
+    from.pages[0].cols = 4;
+    from.pages[0].min_cols = 4;
+    let mut to = from.clone();
+    let one = copied(&to, 0, "one", page("main"), cell(0, 2));
+    to.buttons.push(one);
+    // The copy of a copy is one more of the first.
+    let last = to.buttons.len() - 1;
+    let two = copied(&to, last, "two", Place::Sidebar, cell(1, 0));
+    to.buttons.push(two);
+    let new = button("new", page("main"), cell(0, 3), "n");
+    to.buttons.insert(0, new.clone());
+    // The first one goes, and another takes its cell.
+    to.buttons.retain(|button| button.id != "map");
+    to.buttons[1].cell = cell(0, 0);
+    to.pages[1].rows = 3;
+    let all = changes(&from, &to);
+    assert_eq!(
+        all.iter()
+            .filter(|change| !matches!(change, Change::Grid { .. }))
+            .collect::<Vec<_>>(),
+        [
+            &copy("map", "one", page("main"), cell(0, 2)),
+            &copy("map", "two", Place::Sidebar, cell(1, 0)),
+            &Change::Remove { id: "map".into() },
+            &Change::Cell {
+                id: "bag".into(),
+                place: page("main"),
+                cell: cell(0, 0),
+            },
+            &Change::Add(new),
+        ]
+    );
+    let size = Change::Grid {
+        place: page("more"),
+        rows: 3,
+        cols: 1,
+    };
+    assert!(all[5..].contains(&size), "{all:?}");
+}
+
+#[test]
+fn what_a_copy_changes_is_a_change_of_the_copy() {
+    let from = with_states();
+    let made = |edit: &dyn Fn(&mut EditTemplate)| {
+        let mut to = from.clone();
+        let one = copied(&to, 1, "one", page("main"), cell(0, 2));
+        to.buttons.push(one);
+        to.pages[0].cols = 3;
+        edit(&mut to);
+        let all = changes(&from, &to);
+        assert_eq!(
+            all.first(),
+            Some(&copy("bag", "one", page("main"), cell(0, 2)))
+        );
+        all[1..].to_vec()
+    };
+    // Alone it is all there is to say: its cell goes with it.
+    assert_eq!(made(&|_| {}), []);
+    assert_eq!(
+        made(&|to| to.buttons[4].tap = Some(keys("h"))),
+        [action("one", EditGesture::Tap, Some(keys("h")))]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[4].long_press = None),
+        [action("one", EditGesture::LongPress, None)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[4].label = "Sack".into()),
+        [Change::Label {
+            id: "one".into(),
+            text: "Sack".into(),
+            language: None,
+        }]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[4].look.icon = named("lucide:swords")),
+        [icon("one", None, named("lucide:swords"))]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[4].faces[0].look.icon = None),
+        [icon("one", Some(0), None)]
+    );
+    // What the first one changes after it was copied is not of the copy, which is made of what the text
+    // has: the copy says that it keeps the key of before by not saying anything.
+    assert_eq!(
+        made(&|to| to.buttons[1].tap = Some(keys("j"))),
+        [action("bag", EditGesture::Tap, Some(keys("j")))]
+    );
+}
+
+/// It is only read: what changes is never it, and it goes along with a button that has it.
+#[test]
+fn the_second_text_is_kept() {
+    let mut from = template();
+    from.buttons[0].look.sublabel = Some("Of the world".into());
+    let mut to = from.clone();
+    to.buttons[0].look.icon = named("lucide:map");
+    assert_eq!(
+        changes(&from, &to),
+        [icon("map", None, named("lucide:map"))]
+    );
+
+    let mut to = from.clone();
+    let one = copied(&to, 0, "one", page("main"), cell(0, 2));
+    to.buttons.push(one);
+    to.pages[0].cols = 3;
+    assert_eq!(
+        changes(&from, &to),
+        [copy("map", "one", page("main"), cell(0, 2))]
+    );
+
+    // One that is no copy of a button there has it to be written.
+    let mut new = button("new", page("main"), cell(0, 2), "n");
+    new.look.sublabel = Some("Of the world".into());
+    let mut to = from.clone();
+    to.buttons.push(new.clone());
+    to.pages[0].cols = 3;
+    assert_eq!(changes(&from, &to), [Change::Add(new)]);
+}
+
+// --- The tone, the colours and the name that is not seen ---
+
+#[test]
+fn what_is_changed_of_a_look_is_a_change_for_each_thing() {
+    let mut from = with_states();
+    let token = |token: &str| format!("color.button.{token}");
+    from.buttons[0].look.tone = Some("info".into());
+    from.buttons[0].look.style = [
+        (token("border"), "#ffffff".to_string()),
+        (token("shadow"), "#00000080".to_string()),
+    ]
+    .into();
+    let made = |edit: &dyn Fn(&mut EditTemplate)| {
+        let mut to = from.clone();
+        edit(&mut to);
+        changes(&from, &to)
+    };
+    let colour = |id: &str, face, name: &str, colour: Option<&str>| Change::Colour {
+        id: id.into(),
+        face,
+        token: token(name),
+        colour: colour.map(str::to_string),
+    };
+    let tone = |id: &str, face, tone: Option<&str>| Change::Tone {
+        id: id.into(),
+        face,
+        tone: tone.map(str::to_string),
+    };
+    let hide = |id: &str, hidden| Change::HideLabel {
+        id: id.into(),
+        hidden,
+    };
+
+    assert_eq!(
+        made(&|to| to.buttons[0].look.hide_label = true),
+        [hide("map", true)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[0].look.tone = None),
+        [tone("map", None, None)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[1].faces[0].look.tone = Some("danger".into())),
+        [tone("bag", Some(0), Some("danger"))]
+    );
+    // Only the colours that change: one more, another one and one less.
+    let more = made(&|to| {
+        let style = &mut to.buttons[0].look.style;
+        style.insert(token("text.rest"), "#112233".into());
+        style.insert(token("border"), "#ffffff80".into());
+        style.remove(&token("shadow"));
+    });
+    assert_eq!(more.len(), 3, "{more:?}");
+    for one in [
+        colour("map", None, "text.rest", Some("#112233")),
+        colour("map", None, "border", Some("#ffffff80")),
+        colour("map", None, "shadow", None),
+    ] {
+        assert!(more.contains(&one), "{one:?} is not in {more:?}");
+    }
+    assert_eq!(
+        made(&|to| {
+            let style = &mut to.buttons[1].faces[1].look.style;
+            style.insert(token("border"), "#112233".into());
+        }),
+        [colour("bag", Some(1), "border", Some("#112233"))]
+    );
+    // And back, each is the other way round.
+    let mut to = from.clone();
+    to.buttons[0].look.hide_label = true;
+    assert_eq!(changes(&to, &from), [hide("map", false)]);
+
+    // In a copy they are changes of the copy.
+    let copied = made(&|to| {
+        let mut one = copied(to, 0, "one", page("main"), cell(0, 2));
+        one.look.tone = None;
+        one.look.hide_label = true;
+        to.buttons.push(one);
+        to.pages[0].cols = 3;
+    });
+    assert_eq!(copied[0], copy("map", "one", page("main"), cell(0, 2)));
+    assert_eq!(copied.len(), 3, "{copied:?}");
+    assert!(copied.contains(&tone("one", None, None)), "{copied:?}");
+    assert!(copied.contains(&hide("one", true)), "{copied:?}");
+}
+
+// --- An image of the user ---
+
+fn image(id: &str, face: Option<usize>, image: Option<Picture>) -> Change {
+    Change::Image {
+        id: id.into(),
+        face,
+        image,
+    }
+}
+
+#[test]
+fn an_image_is_one_change() {
+    let mut from = with_states();
+    from.buttons[0].look.image = Some(Picture::File("images/old.png".into()));
+    for new in [
+        None,
+        Some(Picture::File("images/a.png".into())),
+        Some(Picture::New(7)),
+    ] {
+        let mut to = from.clone();
+        to.buttons[0].look.image.clone_from(&new);
+        assert_eq!(changes(&from, &to), [image("map", None, new)]);
+    }
+    // Of the second state, and only of it.
+    let mut to = from.clone();
+    to.buttons[1].faces[1].look.image = Some(Picture::New(7));
+    let new = Some(Picture::New(7));
+    assert_eq!(changes(&from, &to), [image("bag", Some(1), new)]);
+    // With an icon as well, each is a change of its own.
+    let mut to = from.clone();
+    to.buttons[0].look.icon = Some(Picture::New(8));
+    to.buttons[0].look.image = Some(Picture::New(7));
+    let all = changes(&from, &to);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(all.contains(&icon("map", None, Some(Picture::New(8)))));
+    assert!(all.contains(&image("map", None, Some(Picture::New(7)))));
+    assert_eq!(changes(&from, &from.clone()), []);
+    // One of its own in a copy is a change of the copy.
+    let mut to = from.clone();
+    let mut one = copied(&to, 0, "one", page("main"), cell(0, 2));
+    one.look.image = Some(Picture::New(7));
+    to.buttons.push(one);
+    to.pages[0].cols = 3;
+    assert_eq!(
+        changes(&from, &to),
+        [
+            copy("map", "one", page("main"), cell(0, 2)),
+            image("one", None, Some(Picture::New(7))),
+        ]
     );
 }

@@ -6,28 +6,33 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use plinth_application::theme_css::{button_vars, theme_vars};
 use plinth_application::{
-    changes, AppFollow, ApplicationsStore, Association, Cell, Change, Clock, ConfigStore,
+    changes, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock, ConfigStore,
     EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep, EditTemplate,
-    GameKeybindProvider, InputSender, KeyLabels, Launchers, OnPanel, Place, ReadProblem,
-    StoreError, TemplateError,
+    GameKeybindProvider, InputSender, KeyLabels, Launchers, Look, OnPanel, Picture, PictureProblem,
+    Place, ReadProblem, StoreError, TemplateError, ThemeVar,
 };
+use plinth_domain::theme::Tone;
 use plinth_domain::{
-    Action, AppAction, ComponentId, DeckId, ImageOrigin, InvalidCode, LanguageTag, Location,
-    PanelSize, Template,
+    button_failures, Action, AppAction, ComponentId, DeckId, ImageOrigin, ImagePath, ImageUse,
+    InvalidCode, LanguageTag, Location, NamedIcon, PanelSize, Template, Theme, ThemeOverrides,
 };
+use plinth_infra::icon_library;
+use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
 use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateAssets, TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
-use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_fs::{style_of, FsTemplateSource};
 use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-use crate::commands::{AppPanel, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
+use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
 use crate::data_uri;
 use crate::displays::in_turn;
+use crate::import::pick_picture_file;
 use crate::panel::{Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{parse_template_key, Refusal, TemplateFolders, TemplateSource};
@@ -49,6 +54,9 @@ const KEPT: usize = 4;
 /// saved: hundreds of saves of the largest templates there are. Their pictures
 /// are files, and are not in it.
 const KEPT_BEFORE: usize = 16 * 1024 * 1024;
+
+/// How many icons the page is given at a time.
+const ICONS_AT_A_TIME: usize = 96;
 
 /// Where a button is, as the page has it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,12 +126,34 @@ pub enum EditActionDto {
     },
 }
 
+/// A picture of a button, as the page has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PictureDto {
+    Named { name: String },
+    File { path: String },
+    New { id: u64 },
+}
+
+/// How a button looks, or one of its states, as the page has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LookDto {
+    pub icon: Option<PictureDto>,
+    pub image: Option<PictureDto>,
+    pub hide_label: bool,
+    pub tone: Option<String>,
+    pub style: BTreeMap<String, String>,
+    pub sublabel: Option<String>,
+}
+
 /// What a button shows and sends in one of its states.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EditFaceDto {
     pub value: String,
     pub label: Option<String>,
     pub tap: Option<EditActionDto>,
+    pub look: LookDto,
 }
 
 /// Whether the panel shows a button.
@@ -151,11 +181,11 @@ pub struct EditButtonDto {
     pub double_tap: Option<EditActionDto>,
     pub faces: Vec<EditFaceDto>,
     pub shows: bool,
-    pub has_look: bool,
+    pub look: LookDto,
+    pub copy_of: Option<String>,
     pub keys_language: Option<String>,
     pub changes_every_language: bool,
     pub on_panel: OnPanelDto,
-    pub icon: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -223,6 +253,52 @@ impl From<EditStepDto> for EditStep {
             EditStepDto::Wait { ms } => Self::Wait(ms),
             EditStepDto::App { action } => Self::App(action),
             EditStepDto::Other { action } => Self::Other(action),
+        }
+    }
+}
+
+impl From<Picture> for PictureDto {
+    fn from(picture: Picture) -> Self {
+        match picture {
+            Picture::Named(name) => Self::Named { name },
+            Picture::File(path) => Self::File { path },
+            Picture::New(id) => Self::New { id },
+        }
+    }
+}
+
+impl From<PictureDto> for Picture {
+    fn from(picture: PictureDto) -> Self {
+        match picture {
+            PictureDto::Named { name } => Self::Named(name),
+            PictureDto::File { path } => Self::File(path),
+            PictureDto::New { id } => Self::New(id),
+        }
+    }
+}
+
+impl From<Look> for LookDto {
+    fn from(look: Look) -> Self {
+        Self {
+            icon: look.icon.map(Into::into),
+            image: look.image.map(Into::into),
+            hide_label: look.hide_label,
+            tone: look.tone,
+            style: look.style,
+            sublabel: look.sublabel,
+        }
+    }
+}
+
+impl From<LookDto> for Look {
+    fn from(look: LookDto) -> Self {
+        Self {
+            icon: look.icon.map(Into::into),
+            image: look.image.map(Into::into),
+            hide_label: look.hide_label,
+            tone: look.tone,
+            style: look.style,
+            sublabel: look.sublabel,
         }
     }
 }
@@ -298,10 +374,12 @@ impl From<EditButton> for EditButtonDto {
                     value: face.value,
                     label: face.label,
                     tap: face.tap.map(Into::into),
+                    look: face.look.into(),
                 })
                 .collect(),
             shows: button.shows,
-            has_look: button.has_look,
+            look: button.look.into(),
+            copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
             changes_every_language: button.changes_every_language,
             on_panel: match button.on_panel {
@@ -309,7 +387,6 @@ impl From<EditButton> for EditButtonDto {
                 OnPanel::NoLauncher(name) => OnPanelDto::NoLauncher { name },
                 OnPanel::LeadsNowhere => OnPanelDto::LeadsNowhere,
             },
-            icon: button.icon,
         }
     }
 }
@@ -338,10 +415,12 @@ impl From<EditButtonDto> for EditButton {
                     value: face.value,
                     label: face.label,
                     tap: face.tap.map(Into::into),
+                    look: face.look.into(),
                 })
                 .collect(),
             shows: button.shows,
-            has_look: button.has_look,
+            look: button.look.into(),
+            copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
             changes_every_language: button.changes_every_language,
             on_panel: match button.on_panel {
@@ -349,7 +428,6 @@ impl From<EditButtonDto> for EditButton {
                 OnPanelDto::NoLauncher { name } => OnPanel::NoLauncher(name),
                 OnPanelDto::LeadsNowhere => OnPanel::LeadsNowhere,
             },
-            icon: button.icon,
         }
     }
 }
@@ -448,7 +526,8 @@ pub struct EditorDto {
     /// The texts a draft can be made of: that one, and those it comes from by
     /// saving here, with nobody else in between.
     pub bases: Vec<u64>,
-    pub images: Vec<EditorImageDto>,
+    /// Those of its buttons, by what the template writes.
+    pub images: BTreeMap<String, EditorImageDto>,
     /// What a button can open, in the order of the list.
     pub launchers: Vec<LauncherDto>,
     /// Why it can only be looked at, if so.
@@ -486,6 +565,39 @@ pub struct SavedDto {
     pub not_shown: Option<ReasonDto>,
     /// The applications that go on with the one it is a copy of.
     pub still: Option<StillDto>,
+    /// The file each new picture is now, by its number.
+    pub pictures: BTreeMap<u64, String>,
+    /// Why the file of a template that is a folder now is still there.
+    pub left: Option<ReasonDto>,
+}
+
+impl SavedDto {
+    /// `saved`, told by the title it has now: the key it had may be of nothing.
+    fn of(saved: NowOpen, folders: &TemplateFolders, language: UiLanguage) -> Self {
+        let label = folders.title_of(Some(&saved.key), language);
+        let say = |error: &EditError| {
+            language.reason(&Failure::Edit {
+                name: &label,
+                error,
+            })
+        };
+        Self {
+            not_shown: saved.not_shown.as_ref().map(say),
+            still: saved.still.map(|(applications, error)| StillDto {
+                applications,
+                reason: language.reason(&Failure::Store(&error)),
+            }),
+            revision: saved.number,
+            key: saved.key,
+            pictures: saved.pictures,
+            // Everything else was saved: it is only told what the system says.
+            left: saved.left.as_ref().map(|error| match error {
+                EditError::System(why) => language.reason(&Failure::Technical(why)),
+                error => say(error),
+            }),
+            label,
+        }
+    }
 }
 
 /// Applications that go on with a template they should not have any more, one of
@@ -500,10 +612,13 @@ pub struct StillDto {
 /// Why a draft was not saved; `changed` when its file is not as it was opened,
 /// which the user can answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NotSavedDto {
     #[serde(flatten)]
     pub reason: ReasonDto,
     pub changed: bool,
+    /// The name of the folder the template would be, which the user has to accept.
+    pub becomes_folder: Option<String>,
 }
 
 impl NotSavedDto {
@@ -511,6 +626,10 @@ impl NotSavedDto {
         Self {
             reason,
             changed: *error == EditError::Changed,
+            becomes_folder: match error {
+                EditError::NeedsFolder(folder) => Some(folder.clone()),
+                _ => None,
+            },
         }
     }
 }
@@ -528,6 +647,8 @@ pub struct Opened {
     pub languages: EditLanguages,
     /// What the changes of a draft are counted from.
     pub template: EditTemplate,
+    /// The one its colours are of: no change here is of it.
+    pub theme: Theme,
 }
 
 /// A text a template had, with the languages it was shown in.
@@ -827,9 +948,19 @@ pub struct Checked {
     pub template: EditTemplate,
     /// Why the panel could not show it, which only counts if it is not on it.
     pub not_shown: Option<EditError>,
+    /// The file each of its new pictures is, by its number.
+    pub pictures: BTreeMap<u64, String>,
 }
 
 impl Checked {
+    /// It is written as the template `name` of `user`: its pictures are read from
+    /// there from now on. If it is gone already they are still as they were.
+    fn is_in(&mut self, user: &TemplateDir, name: &str) {
+        if let Ok(package) = user.read(name) {
+            self.package.assets = package.assets;
+        }
+    }
+
     /// How it went to put it on the panel. It is written by then, so what the
     /// panel says against it is told along with it, not as a failure to save.
     fn put(&mut self, put: Result<(), Refusal>) {
@@ -840,21 +971,29 @@ impl Checked {
 }
 
 /// What `opened` would be with `draft`, once it says what the draft does,
-/// loads and fits the panel.
+/// loads and fits the panel. Each of `pictures`, the new ones, has by then the
+/// file it would be, and none is written.
 pub fn check(
     opened: &Opened,
     draft: &EditTemplate,
     situation: &Situation,
+    pictures: &BTreeMap<u64, Arc<NewPicture>>,
 ) -> Result<Checked, EditError> {
     if let Some(name) = emptied_page(draft) {
         return Err(EditError::EmptyPage(name));
     }
     named_and_with_an_action(&opened.template, draft)?;
+    let Resolved {
+        template: draft,
+        files,
+        names,
+    } = resolve(draft, &opened.assets, pictures)?;
+    let draft = &draft;
     let asked = changes(&opened.template, draft);
     let yaml = edited(&opened.base, &asked, &opened.languages)?;
     let package = TemplatePackage {
         yaml,
-        assets: opened.assets.clone(),
+        assets: opened.assets.clone().with_new(files),
     };
     let loaded = load(&package).map_err(|error| cut_off(error, draft))?;
     let template = open(&package, &opened.languages)?.template;
@@ -873,16 +1012,29 @@ pub fn check(
             package,
             template,
             not_shown,
+            pictures: names
+                .into_iter()
+                .map(|(id, path)| (id, path.as_str().to_string()))
+                .collect(),
         }),
     }
 }
 
-/// Whether each button of `template` has a look and states if the one of `draft`
-/// has: they are not changed here, so if not it was written over another one.
+/// Whether each button of `template`, and each of its states, looks as the one
+/// of `draft`. What of a look has no change of its own to be written with, or was
+/// written over another button, would be lost in silence.
 fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
+    let faces = |button: &EditButton| -> Vec<Look> {
+        button.faces.iter().map(|face| face.look.clone()).collect()
+    };
     draft.buttons.iter().all(|one| {
         let there = template.buttons.iter().find(|button| button.id == one.id);
-        there.is_some_and(|there| (there.has_look, there.shows) == (one.has_look, one.shows))
+        there.is_some_and(|there| {
+            there.look == one.look
+                && there.shows == one.shows
+                && there.label_language == one.label_language
+                && faces(there) == faces(one)
+        })
     })
 }
 
@@ -923,10 +1075,12 @@ fn cut_off(error: TemplateError, draft: &EditTemplate) -> EditError {
 }
 
 /// What the format lets through and a button of the editor does not: a new one
-/// without a name or an action, and a name left empty.
+/// without a name or an action, and a name left empty. A copy is judged by what
+/// it is a copy of.
 fn named_and_with_an_action(from: &EditTemplate, draft: &EditTemplate) -> Result<(), EditError> {
+    let old = |id: &str| from.buttons.iter().find(|old| old.id == id);
     for button in &draft.buttons {
-        let was = from.buttons.iter().find(|old| old.id == button.id);
+        let was = old(&button.id).or_else(|| old(button.copy_of.as_deref()?));
         let is_empty = button.label.trim().is_empty();
         if is_empty && was.is_none_or(|was| was.label != button.label) {
             return Err(EditError::NoName(button.id.clone()));
@@ -947,15 +1101,16 @@ fn has_a_lock(template: &Template) -> bool {
         .any(|button| matches!(button.action, Some(Action::App(AppAction::ToggleLock))))
 }
 
-/// Marks each button of `template` the panel does not show, and gives each
-/// its icon: the images of all of them.
+/// Marks each button of `template` the panel does not show, and gives the icon
+/// and the image of each one and of each of its states, by what the template
+/// writes.
 fn dress(
     template: &mut EditTemplate,
     loaded: &Template,
     launchers: &dyn Launchers,
-) -> Vec<EditorImageDto> {
+) -> BTreeMap<String, EditorImageDto> {
     let shown = loaded.shown(|name| launchers.shows(name));
-    let mut used = Vec::new();
+    let mut images = BTreeMap::new();
     for button in &mut template.buttons {
         let id = ComponentId::new(button.id.as_str());
         let Some(component) = loaded.find_component(&id) else {
@@ -970,22 +1125,182 @@ fn dress(
             });
             button.on_panel = gone.unwrap_or(OnPanel::LeadsNowhere);
         }
-        let image = component.visual.icon.or(component.visual.image);
-        button.icon = image.map(|image| {
-            let known = used.iter().position(|other| *other == image);
-            known.unwrap_or_else(|| {
-                used.push(image);
-                used.len() - 1
-            })
+        // By the path it writes: one file can be read under another, where
+        // `a.png` and `A.png` are the same.
+        let visual = &component.visual;
+        let own = [
+            (&button.look.icon, visual.icon),
+            (&button.look.image, visual.image),
+        ];
+        let faces = component.show.iter().flat_map(|show| &show.faces);
+        let faces = button.faces.iter().zip(faces).flat_map(|(face, loaded)| {
+            [
+                (&face.look.icon, loaded.icon),
+                (&face.look.image, loaded.image),
+            ]
         });
+        for (picture, image) in own.into_iter().chain(faces) {
+            let (Some(Picture::Named(name) | Picture::File(name)), Some(image)) = (picture, image)
+            else {
+                continue;
+            };
+            let Some(asset) = loaded.images().get(image.0) else {
+                continue;
+            };
+            images
+                .entry(name.clone())
+                .or_insert_with(|| EditorImageDto {
+                    uri: data_uri::of(asset),
+                    mask: !matches!(asset.origin, ImageOrigin::File(_)),
+                });
+        }
     }
-    used.into_iter()
-        .filter_map(|image| loaded.images().get(image.0))
-        .map(|asset| EditorImageDto {
-            uri: data_uri::of(asset),
-            mask: !matches!(asset.origin, ImageOrigin::File(_)),
-        })
-        .collect()
+    images
+}
+
+/// How the buttons of a draft look, by the custom properties of the panel: the
+/// colours of the template, those of each tone, and those of each button.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LooksDto {
+    pub panel: BTreeMap<String, String>,
+    pub tones: BTreeMap<String, BTreeMap<String, String>>,
+    pub buttons: Vec<ButtonLookDto>,
+}
+
+/// The colours of a button, or of its state `face`, and what of it reads badly.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ButtonLookDto {
+    pub button: String,
+    pub face: Option<usize>,
+    pub vars: BTreeMap<String, String>,
+    pub failures: Vec<ContrastFailureDto>,
+}
+
+/// How the buttons of `draft` look with the colours of `theme`; an error if one
+/// of them is written as no template can.
+pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String> {
+    let vars = |tone, style: &ThemeOverrides| by_name(button_vars(theme, tone, style));
+    let plain = ThemeOverrides::default();
+    let mut buttons = Vec::new();
+    for button in &draft.buttons {
+        for face in std::iter::once(None).chain((0..button.faces.len()).map(Some)) {
+            // The sidebar takes no tone and no colours.
+            let (vars, failures) = if button.place == Place::Sidebar {
+                (vars(None, &plain), Vec::new())
+            } else {
+                let look = shown(button, face);
+                let tone = look.tone.as_deref().map(tone_of).transpose()?;
+                let style = shown_style(button, face)?;
+                let failures = button_failures(theme, tone, &style);
+                let told = failures.iter().filter(|failure| tells(&look, failure));
+                (
+                    vars(tone, &style),
+                    told.map(ContrastFailureDto::from).collect(),
+                )
+            };
+            buttons.push(ButtonLookDto {
+                button: button.id.clone(),
+                face,
+                vars,
+                failures,
+            });
+        }
+    }
+    let mut panel = theme_vars(theme);
+    // Those of the tones go apart, by the names a button has them with.
+    panel.retain(|var| {
+        var.name.starts_with("--plinth-color-") && !var.name.starts_with("--plinth-color-tone-")
+    });
+    let tones = Tone::ALL.map(|tone| (tone.as_str().to_string(), vars(Some(tone), &plain)));
+    Ok(LooksDto {
+        panel: by_name(panel),
+        tones: tones.into(),
+        buttons,
+    })
+}
+
+fn by_name(vars: Vec<ThemeVar>) -> BTreeMap<String, String> {
+    vars.into_iter().map(|var| (var.name, var.value)).collect()
+}
+
+/// The tone called `name`, or that name if there is none.
+fn tone_of(name: &str) -> Result<Tone, String> {
+    name.parse().map_err(|()| name.to_string())
+}
+
+/// What `button` shows in its state `face`, or by itself: what the state does not
+/// have is the button's, as [`Component::with_face`](plinth_domain::Component)
+/// has it. Its colours are apart, in [`shown_style`].
+fn shown(button: &EditButton, face: Option<usize>) -> Look {
+    let own = button.look.clone();
+    let Some(face) = face.and_then(|face| button.faces.get(face)) else {
+        return own;
+    };
+    let over = face.look.clone();
+    Look {
+        icon: over.icon.or(own.icon),
+        image: over.image.or(own.image),
+        tone: over.tone.or(own.tone),
+        sublabel: over.sublabel.or(own.sublabel),
+        ..own
+    }
+}
+
+/// The colours of `button`, with those of its state `face` over them. Each is read
+/// by itself, as in a file: a text takes the icon of its own layer along.
+fn shown_style(button: &EditButton, face: Option<usize>) -> Result<ThemeOverrides, String> {
+    let read = |look: &Look| style_of(&look.style).map_err(|error| error.to_string());
+    let own = read(&button.look)?;
+    match face.and_then(|face| button.faces.get(face)) {
+        Some(face) => Ok(own.merged(&read(&face.look)?)),
+        None => Ok(own),
+    }
+}
+
+/// How the buttons of `draft` look, made of the template of number `revision`.
+#[tauri::command]
+pub async fn look_edit(
+    key: Option<String>,
+    revision: u64,
+    draft: EditTemplateDto,
+    app: AppHandle,
+) -> Result<LooksDto, String> {
+    // Every text it had before has the same theme.
+    let opened = app
+        .state::<OpenedTemplates>()
+        .get(key.as_deref(), revision, revision)
+        .map_err(|error| error.to_string())?;
+    looks_of(&opened.theme, &draft.into())
+}
+
+/// Some of the icons Plinth brings that were looked for, and how many there are
+/// in all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundIconsDto {
+    pub total: usize,
+    pub icons: Vec<IconDto>,
+}
+
+/// An icon Plinth brings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IconDto {
+    pub name: String,
+    pub uri: String,
+}
+
+/// The icons whose name has `query`, from the number `from`.
+#[tauri::command]
+pub async fn find_icons(query: String, from: usize) -> FoundIconsDto {
+    let found = icon_library::search(&query, from, ICONS_AT_A_TIME);
+    let icons = found.names.into_iter().filter_map(|name| {
+        let icon = NamedIcon::parse(&name)?.ok()?;
+        let uri = data_uri::svg(icon_library::svg(&icon)?);
+        Some(IconDto { name, uri })
+    });
+    FoundIconsDto {
+        total: found.total,
+        icons: icons.collect(),
+    }
 }
 
 /// `error` as the page gets it, with the button it is of.
@@ -1003,6 +1318,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::NoWayIn(_)
         | EditError::NoWayOut(_)
         | EditError::EmptyPage(_)
+        | EditError::NeedsFolder(_)
         | EditError::System(_) => (None, None),
     };
     let ReasonDto { message, original } = language.reason(&Failure::Edit { name, error });
@@ -1019,6 +1335,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::NoWayIn(_) => "no-way-in",
             EditError::NoWayOut(_) => "no-way-out",
             EditError::EmptyPage(_) => "empty-page",
+            EditError::NeedsFolder(_) => "needs-folder",
             EditError::Template(_) => "template",
             EditError::DoesNotFit(_) => "does-not-fit",
             EditError::System(_) => "system",
@@ -1094,6 +1411,7 @@ where
         assets: package.assets,
         languages,
         template,
+        theme: loaded.theme().clone(),
     });
     Ok(EditorDto {
         label,
@@ -1178,7 +1496,10 @@ pub async fn check_edit(
     let checked = app
         .state::<OpenedTemplates>()
         .get(key.as_deref(), revision, base)
-        .and_then(|opened| check(&opened, &draft.into(), &situation_now(&app)));
+        .and_then(|opened| {
+            let pictures = app.state::<NewPictures>().all();
+            check(&opened, &draft.into(), &situation_now(&app), &pictures)
+        });
     Ok(checked.err().map(|error| {
         let language = language_now(&app);
         let folders = app.state::<TemplateFolders>();
@@ -1196,12 +1517,6 @@ fn situation_now(app: &AppHandle) -> Situation {
     Situation::of(&*panel)
 }
 
-/// Writes `yaml` as the template `name`; what the system says of it, if it
-/// cannot be, is of writing and not of reading.
-fn write(folder: &TemplateDir, name: &str, yaml: &str) -> Result<(), EditError> {
-    folder.write(name, yaml).map_err(not_written)
-}
-
 /// Whether the file of the template `name` still is `revision`.
 fn as_it_was(folder: &TemplateDir, name: &str, revision: &Revision) -> Result<(), EditError> {
     match folder.read(name) {
@@ -1212,20 +1527,22 @@ fn as_it_was(folder: &TemplateDir, name: &str, revision: &Revision) -> Result<()
     }
 }
 
-/// Writes `yaml`, made of `revision`, as the template `name`, if its file still
-/// is that one: what somebody else wrote meanwhile stays.
+/// Writes `yaml`, made of `revision`, as the template `name`, with the images
+/// `new`, if its file still is that one: what somebody else wrote meanwhile
+/// stays.
 pub(crate) fn write_over(
     folder: &TemplateDir,
     name: &str,
     revision: &Revision,
     yaml: &str,
+    new: &BTreeMap<ImagePath, Arc<[u8]>>,
 ) -> Result<(), EditError> {
     as_it_was(folder, name, revision)?;
-    write(folder, name, yaml)
+    folder.write_with(name, yaml, new).map_err(not_written)
 }
 
 /// Why nothing was saved, for what a folder says of a template it did not
-/// write.
+/// write: what the system says is of writing, and not of reading.
 pub(crate) fn not_written(error: TemplateError) -> EditError {
     match error {
         TemplateError::Read(ReadProblem::System { path, detail }) => {
@@ -1260,6 +1577,119 @@ pub struct SavedAs {
     /// The applications that go on with the one it is a copy of, as people
     /// call them, and why.
     pub still: Option<(Vec<String>, StoreError)>,
+    /// The file each new picture is now, by its number.
+    pub pictures: BTreeMap<u64, String>,
+    /// Why the file of a template that is a folder now is still there.
+    pub left: Option<EditError>,
+}
+
+/// The pictures that were chosen and are not saved yet, by their number, and the
+/// last one given.
+#[derive(Debug, Default)]
+pub struct NewPictures(Mutex<(u64, BTreeMap<u64, Arc<NewPicture>>)>);
+
+impl NewPictures {
+    /// Keeps `picture` and gives its number: the same bytes have the same one.
+    pub fn keep(&self, picture: NewPicture) -> u64 {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (last, all) = &mut *state;
+        let same = all.iter().find(|(_, one)| one.bytes == picture.bytes);
+        if let Some((id, _)) = same {
+            return *id;
+        }
+        *last += 1;
+        all.insert(*last, Arc::new(picture));
+        *last
+    }
+
+    /// Those there are.
+    pub fn all(&self) -> BTreeMap<u64, Arc<NewPicture>> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .1
+            .clone()
+    }
+
+    /// The window closed: none is wanted. No number is given again: what still
+    /// has one of these would get another picture.
+    pub fn forget(&self) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.1.clear();
+    }
+}
+
+/// A picture the user chose, as the page gets it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PickedDto {
+    pub id: u64,
+    pub name: String,
+    pub uri: String,
+    pub width: u32,
+    pub height: u32,
+    /// The size it had, if it was made smaller.
+    pub was: Option<(u32, u32)>,
+}
+
+impl PickedDto {
+    /// `picture`, kept with the number `id`.
+    pub fn of(id: u64, picture: &NewPicture) -> Self {
+        Self {
+            id,
+            name: picture.name.clone(),
+            uri: data_uri::of_bytes(picture.kind, &picture.bytes),
+            width: picture.width,
+            height: picture.height,
+            was: picture.was,
+        }
+    }
+}
+
+/// What a picture is chosen for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PictureUseDto {
+    Icon,
+    Image,
+}
+
+impl From<PictureUseDto> for ImageUse {
+    fn from(use_: PictureUseDto) -> Self {
+        match use_ {
+            PictureUseDto::Icon => Self::Icon,
+            PictureUseDto::Image => Self::ButtonImage,
+        }
+    }
+}
+
+/// Asks for a picture of the user, and keeps it until the settings close:
+/// nothing is written. `None` if they choose none.
+#[tauri::command]
+pub async fn pick_picture(
+    use_: PictureUseDto,
+    app: AppHandle,
+) -> Result<Option<PickedDto>, ReasonDto> {
+    let broke = |why: &str| language_now(&app).reason(&Failure::DialogBroke(why));
+    let Some(path) = pick_picture_file(&app).await.map_err(|why| broke(&why))? else {
+        return Ok(None);
+    };
+    // Making a large one smaller takes a while, and a file that breaks its reader
+    // breaks only this.
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    let file = name.to_string_lossy().into_owned();
+    let picture = tauri::async_runtime::spawn_blocking(move || picked(&path, use_.into()))
+        .await
+        .unwrap_or_else(|e| {
+            let detail = e.to_string();
+            Err(PictureProblem::Unreadable { file, detail })
+        })
+        .map_err(|problem| language_now(&app).reason(&Failure::Picture(&problem)))?;
+    // The settings may have closed meanwhile, and took with them all there was.
+    if app.get_webview_window(SETTINGS_WINDOW_LABEL).is_none() {
+        return Ok(None);
+    }
+    let id = app.state::<NewPictures>().keep(picture.clone());
+    Ok(Some(PickedDto::of(id, &picture)))
 }
 
 /// Saves `draft`, made of the template `opened`. One of the user's is written
@@ -1270,11 +1700,17 @@ pub struct SavedAs {
 ///
 /// The copy is made first: if the applications cannot be kept it stays, the
 /// panel has it, and it says which ones go on with the other.
+///
+/// The new ones among `pictures` are written with it. One of the user's that is
+/// a file alone has no place for them: it becomes a folder ([`become_folder`]),
+/// only if `folder` is the name that one would have, which the user accepted.
 pub fn save_on<I, P, C, S>(
     places: &Places<'_, I, P, C, S>,
     opened: &Opened,
     draft: &EditTemplate,
     as_copy: bool,
+    folder: Option<&str>,
+    pictures: &BTreeMap<u64, Arc<NewPicture>>,
 ) -> Result<SavedAs, EditError>
 where
     I: InputSender,
@@ -1289,9 +1725,23 @@ where
     let situation = Situation::of(&*lock());
     if let Some(name) = own.filter(|_| !as_copy) {
         as_it_was(user, name, &opened.revision)?;
-        let mut checked = check(opened, draft, &situation)?;
+        let mut checked = check(opened, draft, &situation, pictures)?;
+        let new = match &checked.package.assets {
+            TemplateAssets::WithNew { new, .. } => Arc::clone(new),
+            TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
+        };
+        let is_alone = opened.assets == TemplateAssets::None;
+        let becomes = (is_alone && !new.is_empty()).then(|| user.folder_for(name));
+        if becomes.as_deref().is_some_and(|name| folder != Some(name)) {
+            return Err(EditError::NeedsFolder(becomes.unwrap_or_default()));
+        }
         // Loading it takes a while, if it has large pictures.
-        write_over(user, name, &opened.revision, &checked.package.yaml)?;
+        if becomes.is_some() {
+            as_it_was(user, name, &opened.revision)?;
+            return become_folder(places, opened, name, checked);
+        }
+        write_over(user, name, &opened.revision, &checked.package.yaml, &new)?;
+        checked.is_in(user, name);
         let mut panel = lock();
         if panel.template_name() == key {
             checked.put(panel.put_edited(&checked.package));
@@ -1299,20 +1749,20 @@ where
         return Ok(SavedAs {
             key: name.to_string(),
             title: None,
+            pictures: std::mem::take(&mut checked.pictures),
             checked,
             still: None,
+            left: None,
         });
     }
-    let mut checked = check(opened, draft, &situation)?;
+    let mut checked = check(opened, draft, &situation, pictures)?;
     let free = places.folders.free_title_of_copy(key, places.language);
     checked.package.yaml = retitled(&checked.package.yaml, &free.title)?;
     let copy = user
         .copy_from(&checked.package, &checked.package.yaml, &free.folder)
         .map_err(not_written)?;
     // From now on its pictures are its own.
-    if let Ok(package) = user.read(&copy) {
-        checked.package = package;
-    }
+    checked.is_in(user, &copy);
     let still = match (own, key) {
         (None, Some(from)) => move_applications(places, from, &copy).err(),
         _ => None,
@@ -1329,8 +1779,57 @@ where
     Ok(SavedAs {
         key: copy,
         title: Some(free.title),
+        pictures: std::mem::take(&mut checked.pictures),
         checked,
         still,
+        left: None,
+    })
+}
+
+/// Makes the user's template `name`, a file alone, a folder with `checked` in
+/// it, which is the same template from then on: on the panel, as the user's
+/// choice and in its applications. The file goes last, and only if it is still
+/// as `opened` has it, so whatever fails before there is a whole template under
+/// the name everything has. If its applications cannot be kept they go on with
+/// the file, which stays.
+fn become_folder<I, P, C, S>(
+    places: &Places<'_, I, P, C, S>,
+    opened: &Opened,
+    name: &str,
+    mut checked: Checked,
+) -> Result<SavedAs, EditError>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let user = &places.folders.user;
+    let new = match &checked.package.assets {
+        TemplateAssets::WithNew { new, .. } => Arc::clone(new),
+        TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
+    };
+    let key = user
+        .into_folder(name, &checked.package.yaml, &new)
+        .map_err(not_written)?;
+    checked.is_in(user, &key);
+    let still = move_applications(places, name, &key).err();
+    let put = {
+        let mut panel = places.panel.lock().unwrap_or_else(PoisonError::into_inner);
+        panel.take_copy(Some(name), &key, &checked.package, false)
+    };
+    checked.put(put);
+    let left = match &still {
+        Some(_) => None,
+        None => user.remove_file(name, opened.revision.text()).err(),
+    };
+    Ok(SavedAs {
+        key,
+        title: None,
+        pictures: std::mem::take(&mut checked.pictures),
+        checked,
+        still,
+        left: left.map(not_written),
     })
 }
 
@@ -1387,7 +1886,8 @@ where
 }
 
 /// Saves `draft`, made of the text `base`, in a copy with `as_copy`, and
-/// answers with what the template is now.
+/// answers with what the template is now. `folder` is the name of the folder the
+/// user accepted that it becomes, if it was asked.
 #[tauri::command]
 pub async fn save_edit(
     key: Option<String>,
@@ -1395,6 +1895,7 @@ pub async fn save_edit(
     base: u64,
     draft: EditTemplateDto,
     as_copy: bool,
+    folder: Option<String>,
     app: AppHandle,
 ) -> Result<SavedDto, NotSavedDto> {
     let all = app.state::<OpenedTemplates>();
@@ -1407,17 +1908,19 @@ pub async fn save_edit(
         panel: &app.state::<Mutex<AppPanel>>(),
         language: language_now(&app),
     };
-    let draft = (&draft.into(), as_copy);
-    let saved = save_in_turn(&places, &all, key.as_deref(), (revision, base), draft);
-    let language = places.language;
-    let label = folders.title_of(key.as_deref(), language);
-    let say = |error: &EditError| {
-        language.reason(&Failure::Edit {
-            name: &label,
-            error,
-        })
+    let asked = Asked {
+        draft: &draft.into(),
+        as_copy,
+        folder: folder.as_deref(),
+        pictures: &app.state::<NewPictures>().all(),
     };
-    let saved = saved.map_err(|error| NotSavedDto::new(&error, say(&error)))?;
+    let saved = save_in_turn(&places, &all, key.as_deref(), (revision, base), asked);
+    let language = places.language;
+    let saved = saved.map_err(|error| {
+        let name = &folders.title_of(key.as_deref(), language);
+        let error = &error;
+        NotSavedDto::new(error, language.reason(&Failure::Edit { name, error }))
+    })?;
     if key.as_deref() != Some(&saved.key) {
         // A template more, on the panel and maybe in some applications.
         let panel = app.state::<Mutex<AppPanel>>();
@@ -1425,16 +1928,7 @@ pub async fn save_edit(
         tell(&app, SETTINGS_CHANGED_EVENT);
     }
     tell(&app, PANEL_CHANGED_EVENT);
-    Ok(SavedDto {
-        not_shown: saved.not_shown.as_ref().map(say),
-        still: saved.still.map(|(applications, error)| StillDto {
-            applications,
-            reason: language.reason(&Failure::Store(&error)),
-        }),
-        label: folders.title_of(Some(&saved.key), language),
-        revision: saved.number,
-        key: saved.key,
-    })
+    Ok(SavedDto::of(saved, &folders, language))
 }
 
 /// What was saved, as the page has it open from then on.
@@ -1443,6 +1937,17 @@ struct NowOpen {
     number: u64,
     not_shown: Option<EditError>,
     still: Option<(Vec<String>, StoreError)>,
+    pictures: BTreeMap<u64, String>,
+    left: Option<EditError>,
+}
+
+/// What the page asks to save: what [`save_on`] takes besides the places.
+#[derive(Clone, Copy)]
+struct Asked<'a> {
+    draft: &'a EditTemplate,
+    as_copy: bool,
+    folder: Option<&'a str>,
+    pictures: &'a BTreeMap<u64, Arc<NewPicture>>,
 }
 
 /// [`save_on`], for the draft of the template `key` the page has open in `all`
@@ -1454,7 +1959,7 @@ fn save_in_turn<I, P, C, S>(
     all: &OpenedTemplates,
     key: Option<&str>,
     (revision, base): (u64, u64),
-    (draft, as_copy): (&EditTemplate, bool),
+    asked: Asked<'_>,
 ) -> Result<NowOpen, EditError>
 where
     I: InputSender,
@@ -1469,7 +1974,16 @@ where
             title,
             mut checked,
             still,
-        } = save_on(places, &opened, draft, as_copy)?;
+            pictures,
+            left,
+        } = save_on(
+            places,
+            &opened,
+            asked.draft,
+            asked.as_copy,
+            asked.folder,
+            asked.pictures,
+        )?;
         let not_shown = checked.not_shown.take();
         let title = title.as_deref();
         Ok(NowOpen {
@@ -1477,6 +1991,8 @@ where
             key,
             not_shown,
             still,
+            pictures,
+            left,
         })
     })
 }
@@ -1499,6 +2015,7 @@ fn keep_saved(
         assets: checked.package.assets,
         languages: opened.languages.clone(),
         template: checked.template,
+        theme: opened.theme.clone(),
     };
     all.saved(from, saved, title)
 }
@@ -1520,8 +2037,34 @@ mod tests {
     use plinth_application::{AppName, Front, FrontApp, Run, StoreProblem, STEADY};
 
     use super::*;
+    use super::{check as check_with, save_on as save_with};
+
+    /// [`super::check`] of a draft without pictures that are new.
+    fn check(
+        opened: &Opened,
+        draft: &EditTemplate,
+        situation: &Situation,
+    ) -> Result<Checked, EditError> {
+        super::check(opened, draft, situation, &BTreeMap::new())
+    }
+
+    /// [`super::save_on`] of one.
+    fn save_on<I, P, C, S>(
+        places: &Places<'_, I, P, C, S>,
+        opened: &Opened,
+        draft: &EditTemplate,
+        as_copy: bool,
+    ) -> Result<SavedAs, EditError>
+    where
+        I: InputSender,
+        P: GameKeybindProvider,
+        C: Clock,
+        S: ConfigStore,
+    {
+        super::save_on(places, opened, draft, as_copy, None, &BTreeMap::new())
+    }
     use crate::applications::settle_panel;
-    use crate::library::rename_on;
+    use crate::library::{create_on, duplicate_on, forget_on, rename_on, to_delete, LibraryError};
     use crate::templates::{check_template, pick_startup_template, titled};
     use crate::tray::{templates_menu_for, MenuLine};
 
@@ -1637,11 +2180,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::Shown,
-            icon: None,
         };
         let mut all = plain("all", 0, key("m"));
         all.cell.row_span = 2;
@@ -1654,8 +2197,19 @@ mod tests {
             as_keys: false,
             every_ms: 2000,
         });
-        all.has_look = true;
-        all.icon = Some(3);
+        let token = |token: &str, colour: &str| (token.to_string(), colour.to_string());
+        all.look = Look {
+            icon: Some(Picture::Named("game:lorc/crossed-swords".into())),
+            image: Some(Picture::File("img/fire.png".into())),
+            hide_label: true,
+            tone: Some("group-3".into()),
+            style: BTreeMap::from([
+                token("color.button.border", "#80808080"),
+                token("color.button.background.rest", "#202020"),
+            ]),
+            sublabel: Some("Of the world".into()),
+        };
+        all.copy_of = Some("first".into());
         let mut light = plain("light", 1, Some(EditAction::Other("demo.open_bags".into())));
         light.shows = true;
         light.on_panel = OnPanel::NoLauncher("discord".into());
@@ -1664,11 +2218,17 @@ mod tests {
                 value: "on".into(),
                 label: Some("On".into()),
                 tap: key("l"),
+                look: Look {
+                    icon: Some(Picture::New(7)),
+                    tone: Some("danger".into()),
+                    ..Look::default()
+                },
             },
             EditFace {
                 value: "above 80".into(),
                 label: None,
                 tap: None,
+                look: Look::default(),
             },
         ];
         let mut away = plain("away", 0, Some(EditAction::App("app.home".into())));
@@ -2395,14 +2955,26 @@ mod tests {
             (EditError::Changed, true),
             (EditError::NotWhatWasAsked, false),
             (EditError::System("the disk is full".into()), false),
+            (EditError::NeedsFolder("mine".into()), false),
         ] {
             let reason = ReasonDto {
                 message: "why".into(),
                 original: None,
             };
+            // It was only whether the file changed; now it says too the folder it
+            // would be, for the window to ask about it.
+            let folder = match &error {
+                EditError::NeedsFolder(name) => Some(name.clone()),
+                _ => None,
+            };
             assert_eq!(
                 serde_json::to_value(NotSavedDto::new(&error, reason)).unwrap(),
-                serde_json::json!({ "message": "why", "original": null, "changed": changed }),
+                serde_json::json!({
+                    "message": "why",
+                    "original": null,
+                    "changed": changed,
+                    "becomesFolder": folder,
+                }),
                 "{error:?}"
             );
         }
@@ -2707,11 +3279,13 @@ mod tests {
                 value: "on".into(),
                 label: Some("Stop".into()),
                 tap: key("f13"),
+                look: Look::default(),
             },
             EditFace {
                 value: "off".into(),
                 label: Some("Go".into()),
                 tap: None,
+                look: Look::default(),
             },
         ];
         let mut draft = opened.template.clone();
@@ -2760,11 +3334,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::Shown,
-            icon: None,
         }
     }
 
@@ -3430,7 +4004,12 @@ sidebar:
                         &bench.all,
                         Some("mine.yaml"),
                         numbers,
-                        (&draft, false),
+                        Asked {
+                            draft: &draft,
+                            as_copy: false,
+                            folder: None,
+                            pictures: &BTreeMap::new(),
+                        },
                     )
                     .map(|saved| saved.number)
                 });
@@ -3513,7 +4092,7 @@ sidebar:
         let (read, yaml) = (Revision::new(TEMPLATE), titled(TEMPLATE, "Mist"));
         let outside = with(TEMPLATE, r#"keys: "b""#, r#"keys: "n""#);
         std::fs::write(bench.root.join("user/mine.yaml"), &outside).unwrap();
-        let over = |name| write_over(user, name, &read, &yaml);
+        let over = |name| write_over(user, name, &read, &yaml, &BTreeMap::new());
         assert_eq!(over("mine.yaml"), Err(EditError::Changed));
         assert_eq!(over("gone.yaml"), Err(EditError::Changed));
         assert_eq!(bench.file(), outside);
@@ -3662,6 +4241,297 @@ sidebar:
         }
     }
 
+    // --- The look, and a button copied whole ---
+
+    /// A copy of the button `id` of `draft` in another cell of its page.
+    fn copy_of(draft: &EditTemplate, id: &str, new: &str, row: u16, col: u16) -> EditButton {
+        let first = draft.buttons.iter().find(|button| button.id == id);
+        let mut copy = first.expect("the button is there").clone();
+        (copy.id, copy.copy_of) = (new.into(), Some(id.into()));
+        (copy.cell.row, copy.cell.col) = (row, col);
+        copy
+    }
+
+    /// It is judged by the one it is of, which can be without a name.
+    #[test]
+    fn a_copy_without_a_name_is_saved() {
+        let yaml = with(TEMPLATE, r#"label: "Build""#, "label: ''");
+        let bench = Bench::new("copy-nameless", &yaml);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        let build = copy_of(&draft, "build", "button_1", 1, 1);
+        draft.buttons.push(build);
+        // Nor does it matter that the first one is no longer there.
+        draft.buttons.retain(|button| button.id != "build");
+        bench.save(&opened, &draft).unwrap();
+
+        let mut wanted = said(&yaml);
+        let all = wanted["pages"][0]["components"].as_array_mut().unwrap();
+        let mut copy = all.remove(1);
+        copy["id"] = "button_1".into();
+        copy["position"] = serde_json::json!({ "row": 1, "col": 1 });
+        all.push(copy);
+        assert_eq!(said(&bench.file()), wanted);
+
+        // One whose name is taken away is another matter, and so is a new one.
+        let (_, opened) = bench.open();
+        let mut nameless = opened.template.clone();
+        let mut map = copy_of(&nameless, "map", "button_3", 0, 1);
+        map.label = " ".into();
+        nameless.buttons.push(map);
+        assert_eq!(
+            judge(&bench, &opened, &nameless, false),
+            Err(EditError::NoName("button_3".into()))
+        );
+        let mut alone = opened.template.clone();
+        let mut new = new_button("button_3", root_page("menus"), 0, 1);
+        new.label = String::new();
+        alone.buttons.push(new);
+        assert_eq!(
+            judge(&bench, &opened, &alone, false),
+            Err(EditError::NoName("button_3".into()))
+        );
+    }
+
+    /// Saved, undone, saved, done again and saved, in its file: the copy has
+    /// each time what the draft does not know of its original, and the original
+    /// is as it was.
+    #[test]
+    fn a_copy_is_saved_undone_and_done_again_with_all_it_had() {
+        let source = with(
+            DRESSED,
+            "        stop_on_key: false\n",
+            "        stop_on_key: false\n        disabled_when_locked: true\n",
+        );
+        let bench = dressed("copy-undone", "user");
+        let path = bench.root.join("user/dressed/template.yaml");
+        std::fs::write(&path, &source).unwrap();
+        let file = || std::fs::read_to_string(&path).unwrap();
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let copy = of(&first, |draft| {
+            let mut run = copy_of(draft, "run", "button_1", 1, 0);
+            run.label = "Walk".into();
+            draft.buttons.push(run);
+        });
+
+        let mut wanted = said(&source);
+        let all = wanted["pages"][0]["components"].as_array_mut().unwrap();
+        let mut run = all[1].clone();
+        assert_eq!(run["disabled_when_locked"], true);
+        run["id"] = "button_1".into();
+        run["label"] = "Walk".into();
+        run["position"] = serde_json::json!({ "row": 1, "col": 0 });
+        all.push(run);
+
+        desk.save(&copy).unwrap();
+        let after = file();
+        assert_eq!(said(&after), wanted);
+        for _ in 0..2 {
+            desk.save(&first).unwrap();
+            assert_eq!(file(), source, "undone");
+            desk.save(&copy).unwrap();
+            assert_eq!(file(), after, "done again");
+        }
+        // And the first one can go: the copy keeps it all.
+        desk.save(&of(&copy, |draft| {
+            draft.buttons.retain(|button| button.id != "run");
+        }))
+        .unwrap();
+        let all = wanted["pages"][0]["components"].as_array_mut().unwrap();
+        all.remove(1);
+        assert_eq!(said(&file()), wanted);
+    }
+
+    /// What of a look has no change of its own to be written with is said, and not left out in silence.
+    /// The tone, the colours and the name that is not seen were of these, and are written now: see
+    /// `the_tone_the_colours_and_the_name_hidden_are_saved_and_undone`.
+    #[test]
+    fn a_look_that_would_be_lost_is_not_written() {
+        type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
+        let yaml = with(
+            DRESSED,
+            r#"icon: "lucide:map""#,
+            r#"sublabel: "Of the world""#,
+        );
+        let bench = dressed("look-lost", "user");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), &yaml).unwrap();
+        let (_, opened) = bench.open_shown();
+        let cases: [Case<'_>; 4] = [
+            ("another second text", &|draft| {
+                button(draft, "map").look.sublabel = Some("Of the sea".into());
+            }),
+            ("no second text", &|draft| {
+                button(draft, "map").look.sublabel = None;
+            }),
+            ("the second text of a state", &|draft| {
+                button(draft, "mute").faces[0].look.sublabel = Some("Quiet".into());
+            }),
+            // It is of the whole button.
+            ("the name hidden in a state", &|draft| {
+                button(draft, "mute").faces[0].look.hide_label = true;
+            }),
+        ];
+        for (what, change) in cases {
+            let mut draft = opened.template.clone();
+            change(&mut draft);
+            // With another change that can be written, too.
+            for other in [false, true] {
+                if other {
+                    button(&mut draft, "chat").tap = key("t");
+                }
+                assert_eq!(
+                    judge(&bench, &opened, &draft, false),
+                    Err(EditError::NotWhatWasAsked),
+                    "{what}"
+                );
+            }
+        }
+        assert_eq!(judge(&bench, &opened, &opened.template, false), Ok(()));
+    }
+
+    /// The page has to know of the second text: the button that quits cannot have it.
+    #[test]
+    fn a_button_with_a_second_text_cannot_quit() {
+        let yaml = with(
+            TEMPLATE,
+            r#"label: "Wolf""#,
+            r#"label: "Wolf", sublabel: "The first""#,
+        );
+        let bench = Bench::new("quit-second-text", &yaml);
+        let (dto, opened) = bench.open();
+        let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
+        let look = serde_json::to_value(&wolf.unwrap().look).unwrap();
+        assert_eq!(look["sublabel"], "The first");
+        let quits = |id: &str| {
+            let mut draft = opened.template.clone();
+            button(&mut draft, id).tap = Some(EditAction::App("app.quit".into()));
+            judge(&bench, &opened, &draft, false)
+        };
+        let refused = quits("wolf");
+        assert!(
+            matches!(refused, Err(EditError::Template(_))),
+            "{refused:?}"
+        );
+        // The second text is why: without it, it can.
+        let plain = Bench::new("quit-plain", TEMPLATE);
+        let (_, opened) = plain.open();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
+        assert_eq!(judge(&plain, &opened, &draft, false), Ok(()));
+    }
+
+    /// The loader looks at the second text in every language, so the page has to
+    /// know of one that is only in another than its own.
+    #[test]
+    fn a_second_text_only_in_another_language_does_not_let_it_quit() {
+        let yaml = with(
+            TEMPLATE,
+            r#"label: "Wolf""#,
+            r#"label: "Wolf", languages: { es: { sublabel: "El primero" } }"#,
+        );
+        let bench = Bench::new("quit-second-language", &yaml);
+        let (dto, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
+        let refused = judge(&bench, &opened, &draft, false);
+        assert!(
+            matches!(refused, Err(EditError::Template(_))),
+            "{refused:?}"
+        );
+        let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
+        assert_eq!(wolf.unwrap().look.sublabel.as_deref(), Some(""));
+    }
+
+    /// Where `A.svg` and `a.svg` are one file it is read once, and each button
+    /// looks for it as it writes it.
+    #[test]
+    fn a_picture_goes_by_the_path_each_button_writes() {
+        let yaml = with(DRESSED, r#"icon: "lucide:map""#, r#"icon: "img/Sword.svg""#);
+        let yaml = with(&yaml, r#"icon: "lucide:mic""#, r#"icon: "img/SWORD.svg""#);
+        let bench = dressed("look-paths", "user");
+        let folder = bench.root.join("user/dressed");
+        for path in ["img/Sword.svg", "img/SWORD.svg"] {
+            std::fs::write(folder.join(path), SWORD).unwrap();
+        }
+        std::fs::write(folder.join("template.yaml"), yaml).unwrap();
+        let images = bench.open_shown().0.images;
+        for path in ["img/Sword.svg", "img/SWORD.svg", "img/sword.svg"] {
+            assert!(images.contains_key(path), "no {path}: {:?}", images.keys());
+        }
+    }
+
+    /// The small panel draws a button in any of its states, with its icon or over its image.
+    #[test]
+    fn the_page_has_the_pictures_of_every_button_and_of_every_state() {
+        let yaml = with(
+            DRESSED,
+            r#"image: "img/sword.svg""#,
+            "image: 'img/sword.svg'\n            icon: 'lucide:skull'",
+        );
+        let bench = dressed("look-pictures", "user");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), yaml).unwrap();
+        let images = bench.open_shown().0.images;
+        let masks: Vec<(&str, bool)> = images
+            .iter()
+            .map(|(name, image)| (name.as_str(), image.mask))
+            .collect();
+        assert_eq!(
+            masks,
+            [
+                ("img/sword.svg", false),
+                ("lucide:lock", true),
+                ("lucide:map", true),
+                ("lucide:message-circle", true),
+                ("lucide:mic", true),
+                ("lucide:mic-off", true),
+                ("lucide:skull", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_icon_is_saved_and_undone() {
+        let bench = dressed("look-icon", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let picture = |name: &str| Some(Picture::Named(name.into()));
+        desk.save(&of(&first, |draft| {
+            button(draft, "chat").look.icon = picture("lucide:mail");
+            button(draft, "mute").faces[1].look.icon = picture("lucide:volume");
+        }))
+        .unwrap();
+        let wanted = with(DRESSED, "lucide:message-circle", "lucide:mail");
+        let wanted = with(
+            &wanted,
+            r#"icon: "lucide:mic" }"#,
+            r#"icon: "lucide:volume" }"#,
+        );
+        assert_eq!(desk.text(), wanted);
+        assert!(desk.now.images.contains_key("lucide:mail"));
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), DRESSED);
+    }
+
+    #[test]
+    fn the_icons_are_found_96_at_a_time() {
+        let find = |query: &str, from| {
+            let found = tauri::async_runtime::block_on(find_icons(query.into(), from));
+            serde_json::to_value(found).unwrap()
+        };
+        let first = find("", 0);
+        assert_eq!(first["total"], 6331);
+        assert_eq!(first["icons"].as_array().unwrap().len(), 96);
+        assert_eq!(find("", 6330)["icons"].as_array().unwrap().len(), 1);
+        let sword = &find("sword", 0)["icons"][0];
+        let svg = plinth_domain::NamedIcon::parse(sword["name"].as_str().unwrap());
+        let svg = plinth_infra::icon_library::svg(&svg.unwrap().unwrap()).unwrap();
+        let uri = format!("data:image/svg+xml;base64,{}", data_uri::base64(svg));
+        assert_eq!(sword["uri"], uri);
+        let nothing = serde_json::json!({ "total": 0, "icons": [] });
+        assert_eq!(find("espada", 0), nothing);
+    }
+
     #[test]
     fn what_there_was_before_does_not_grow_without_end() {
         let large = format!("{TEMPLATE}# {}\n", "x".repeat(KEPT_BEFORE / 4));
@@ -3727,6 +4597,7 @@ sidebar:
                     texts: LanguageTag::parse("es").ok(),
                     keys: LanguageTag::parse("es").ok(),
                 };
+                let theme = load(package).unwrap().theme().clone();
                 let on_disk = |yaml: String| {
                     let package = TemplatePackage {
                         yaml,
@@ -3740,6 +4611,7 @@ sidebar:
                         assets: package.assets,
                         languages: languages.clone(),
                         template: opened.template,
+                        theme: theme.clone(),
                     }
                 };
                 // On another template, so that its size says nothing.
@@ -3779,5 +4651,1318 @@ sidebar:
         });
         let came_back = came_back.into_inner();
         assert!(came_back > 200, "{came_back}");
+    }
+
+    // --- The colours, and what of them reads badly ---
+
+    use plinth_application::editing::tells;
+    use plinth_application::theme_css::{css_variable, override_vars, theme_vars};
+    use plinth_domain::theme::Tone;
+    use plinth_domain::{contrast_failures, ContrastFailure, TokenPath, STYLE_TOKENS};
+
+    const REST: &str = "color.button.background.rest";
+    const TEXT: &str = "color.button.text.rest";
+    const BORDER: &str = "color.button.border";
+
+    /// The custom property of `token`.
+    fn var(token: &str) -> String {
+        css_variable(&TokenPath::new(token).unwrap())
+    }
+
+    /// The eight colours a button may change, out of all of `vars`.
+    fn eight(vars: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        STYLE_TOKENS
+            .iter()
+            .map(|token| (var(token), vars[&var(token)].clone()))
+            .collect()
+    }
+
+    fn by_name(vars: Vec<plinth_application::ThemeVar>) -> BTreeMap<String, String> {
+        vars.into_iter().map(|var| (var.name, var.value)).collect()
+    }
+
+    /// The look of the button `id`, or of its state `face`.
+    fn look<'a>(looks: &'a LooksDto, id: &str, face: Option<usize>) -> &'a ButtonLookDto {
+        let mut all = looks.buttons.iter();
+        let found = all.find(|one| one.button == id && one.face == face);
+        found.unwrap_or_else(|| panic!("no look of `{id}`, {face:?}"))
+    }
+
+    /// What is told of the button `id`: the two tokens of each pair.
+    fn told_of(looks: &LooksDto, id: &str) -> Vec<(String, String)> {
+        let failures = look(looks, id, None).failures.iter();
+        failures
+            .map(|one| (one.foreground.clone(), one.background.clone()))
+            .collect()
+    }
+
+    fn set(draft: &mut EditTemplate, id: &str, token: &str, colour: &str) {
+        let style = &mut button(draft, id).look.style;
+        style.insert(token.into(), colour.into());
+    }
+
+    #[test]
+    fn the_look_of_a_state_goes_over_the_one_of_the_button() {
+        let bench = dressed("looks-state", "user");
+        let (_, opened) = bench.open_shown();
+        let mut draft = opened.template.clone();
+        {
+            let mute = button(&mut draft, "mute");
+            mute.look.tone = Some("info".into());
+            mute.look.style = BTreeMap::from([
+                (TEXT.into(), "#112233".into()),
+                (BORDER.into(), "#445566".into()),
+            ]);
+            // Its tone is `danger`, and the border one of its own.
+            let on = &mut mute.faces[0].look;
+            on.style = BTreeMap::from([(BORDER.into(), "#77889980".into())]);
+        }
+        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let tone = |name: &str| &looks.tones[name];
+        let is = |face, token: &str| look(&looks, "mute", face).vars[&var(token)].clone();
+
+        assert_eq!(is(None, REST), tone("info")[&var(REST)]);
+        assert_eq!(is(None, TEXT), "#112233");
+        assert_eq!(is(None, BORDER), "#445566");
+
+        assert_eq!(is(Some(0), REST), tone("danger")[&var(REST)]);
+        assert_ne!(is(Some(0), REST), is(None, REST));
+        assert_eq!(is(Some(0), TEXT), "#112233", "the button's, over its tone");
+        assert_eq!(is(Some(0), BORDER), "#77889980");
+
+        // The other one has nothing of its own.
+        assert_eq!(
+            look(&looks, "mute", Some(1)).vars,
+            look(&looks, "mute", None).vars
+        );
+        let of_mute = looks.buttons.iter().filter(|one| one.button == "mute");
+        let faces: Vec<_> = of_mute.map(|one| one.face).collect();
+        assert_eq!(faces, [None, Some(0), Some(1)]);
+    }
+
+    #[test]
+    fn the_looks_are_those_of_the_panel() {
+        let mut seen = 0;
+        let mut coloured = 0;
+        for (path, package) in every_template() {
+            let name = path.display();
+            let loaded = load(&package).unwrap();
+            let opened = open(&package, &EditLanguages::default()).unwrap();
+            let looks = looks_of(loaded.theme(), &opened.template)
+                .unwrap_or_else(|why| panic!("{name}: {why}"));
+            let theme = by_name(theme_vars(loaded.theme()));
+
+            // The colours behind them, and the ones of each tone.
+            for token in ["color.panel.background", "color.sidebar.background"] {
+                assert_eq!(looks.panel[&var(token)], theme[&var(token)], "{name}");
+            }
+            for (var, value) in &looks.panel {
+                assert_eq!(theme.get(var), Some(value), "{name}: {var}");
+            }
+            assert_eq!(looks.tones.len(), Tone::ALL.len(), "{name}");
+            for tone in Tone::ALL {
+                let mut wanted = theme.clone();
+                wanted.extend(by_name(override_vars(&loaded.theme().tone_style(tone))));
+                assert_eq!(
+                    looks.tones[tone.as_str()],
+                    eight(&wanted),
+                    "{name}: {tone:?}"
+                );
+            }
+
+            // Each button and each of its states, as the domain puts them together.
+            for one in &looks.buttons {
+                let id = ComponentId::new(one.button.as_str());
+                let mut shown = loaded.find_component(&id).unwrap().clone();
+                if let Some(face) = one.face {
+                    shown = shown.with_face(face);
+                }
+                let tone = shown.tone.map(|tone| loaded.theme().tone_style(tone));
+                let own = tone.unwrap_or_default().merged(&shown.style);
+                let mut wanted = theme.clone();
+                wanted.extend(by_name(override_vars(&own)));
+                assert_eq!(
+                    one.vars,
+                    eight(&wanted),
+                    "{name}: {}, {:?}",
+                    one.button,
+                    one.face
+                );
+                coloured += usize::from(!own.is_empty());
+            }
+
+            // And as the panel is sent them, those in sight at first.
+            let panel = Panel::new(
+                &package,
+                StaticKeybindProvider::none(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::default(),
+                PANEL_SIZE,
+            );
+            // Some are larger than this panel.
+            let Ok(panel) = panel else { continue };
+            let sent = serde_json::to_value(panel.render()).unwrap();
+            let view = &sent["view"]["page"]["components"];
+            let sidebar = &sent["sidebar"];
+            let in_sight = [view, sidebar].map(|all| all.as_array().expect("a list"));
+            for one in in_sight.into_iter().flatten() {
+                let id = one["id"].as_str().unwrap();
+                // What it reads now may be showing one of its states.
+                let shows = opened
+                    .template
+                    .buttons
+                    .iter()
+                    .any(|b| b.id == id && b.shows);
+                if shows {
+                    continue;
+                }
+                let mut wanted: BTreeMap<String, String> =
+                    serde_json::from_value(sent["theme"].clone()).unwrap();
+                let own: BTreeMap<String, String> =
+                    serde_json::from_value(one["style"].clone()).unwrap_or_default();
+                wanted.extend(own);
+                assert_eq!(look(&looks, id, None).vars, eight(&wanted), "{name}: {id}");
+                seen += 1;
+            }
+        }
+        assert!(seen > 100, "only {seen} were on a panel");
+        assert!(coloured > 20, "only {coloured} have colours of their own");
+    }
+
+    #[test]
+    fn a_button_of_the_sidebar_has_the_colours_of_the_template() {
+        // A border as dark as what is under it: the template's own fault.
+        let yaml = format!("{TEMPLATE}\ntheme: {{ color.button.border: \"#191b26\" }}\n");
+        let bench = Bench::new("looks-sidebar", &yaml);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        // No template says so, but a button that is moved there keeps it in the draft.
+        button(&mut draft, "lock").look.tone = Some("danger".into());
+        set(&mut draft, "lock", TEXT, "#262a3b");
+        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let lock = look(&looks, "lock", None);
+        assert_eq!(lock.vars, eight(&by_name(theme_vars(&opened.theme))));
+        assert_eq!(lock.failures, []);
+        // Nor is what is wrong with the template told of a button without colours.
+        assert_eq!(told_of(&looks, "map"), []);
+    }
+
+    #[test]
+    fn a_colour_that_is_none_is_an_error() {
+        let bench = Bench::new("looks-wrong", TEMPLATE);
+        let (_, opened) = bench.open();
+        for wrong in ["#12345", "red", "", "#11223380"] {
+            let mut draft = opened.template.clone();
+            set(&mut draft, "map", TEXT, wrong);
+            assert!(looks_of(&opened.theme, &draft).is_err(), "{wrong}");
+        }
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").look.tone = Some("pink".into());
+        assert!(looks_of(&opened.theme, &draft).is_err());
+    }
+
+    /// The loader looks at the second text in every language, and so does the
+    /// card: one that is only in another than the window's comes empty.
+    #[test]
+    fn a_second_text_only_in_another_language_is_measured() {
+        let second = "color.button.secondary.text.rest";
+        for (what, second_text, is_told) in [
+            ("none", "", false),
+            ("its own", r#", sublabel: "The first""#, true),
+            (
+                "another",
+                r#", languages: { es: { sublabel: "El primero" } }"#,
+                true,
+            ),
+        ] {
+            let to = format!(r#"label: "Wolf"{second_text}"#);
+            let yaml = with(TEMPLATE, r#"label: "Wolf""#, &to);
+            let bench = Bench::new("looks-second", &yaml);
+            let (_, opened) = bench.open();
+            let mut draft = opened.template.clone();
+            // Dark on dark; the second text follows the name.
+            set(&mut draft, "wolf", TEXT, "#30323c");
+            let looks = looks_of(&opened.theme, &draft).unwrap();
+            let told = told_of(&looks, "wolf");
+            assert!(
+                told.iter().any(|(text, _)| text == TEXT),
+                "{what}: {told:?}"
+            );
+            let has = told.iter().any(|(text, _)| text == second);
+            assert_eq!(has, is_told, "{what}: {told:?}");
+        }
+    }
+
+    #[test]
+    fn the_icon_that_follows_the_text_is_told_too() {
+        let bench = Bench::new("looks-icon", TEMPLATE);
+        let (_, opened) = bench.open();
+        let icon = "color.button.icon.rest";
+        let mut draft = opened.template.clone();
+        set(&mut draft, "map", TEXT, "#30323c");
+        set(&mut draft, "wolf", TEXT, "#30323c");
+        let looks = looks_of(&opened.theme, &draft).unwrap();
+        assert_eq!(look(&looks, "map", None).vars[&var(icon)], "#30323c");
+        let icons = |id: &str| {
+            let told = told_of(&looks, id);
+            told.iter().filter(|(token, _)| token == icon).count()
+        };
+        assert_eq!(icons("map"), 2, "on the key, at rest and touched");
+        assert_eq!(icons("wolf"), 0, "it has none");
+    }
+
+    /// Each template of the themes as it is, and with every button of its pages in
+    /// colours that fall short. The domain cannot read them, so it is here.
+    #[test]
+    fn the_card_says_nothing_the_settings_do_not() {
+        let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
+        let reference = reference.canonicalize().unwrap();
+        let languages = EditLanguages::default();
+        let situation = Situation {
+            on_panel: None,
+            size: PANEL_SIZE,
+            locked: false,
+        };
+        let (mut templates, mut told, mut kept_quiet) = (0, 0, 0);
+        for (path, package) in every_template() {
+            if !path.canonicalize().unwrap().starts_with(&reference) {
+                continue;
+            }
+            let name = path.display();
+            let read = open(&package, &languages).unwrap();
+            if read.read_only.is_some() {
+                continue;
+            }
+            templates += 1;
+            let opened = Opened {
+                key: Some("mine.yaml".into()),
+                base: read.revision.clone(),
+                revision: read.revision,
+                assets: package.assets.clone(),
+                languages: languages.clone(),
+                template: read.template,
+                theme: load(&package).unwrap().theme().clone(),
+            };
+            let quits = Some(EditAction::App("app.quit".into()));
+            let mut dim = opened.template.clone();
+            for one in &mut dim.buttons {
+                if one.place == Place::Sidebar || one.tap == quits {
+                    continue;
+                }
+                // The icon and the second text go with the name.
+                let grey = [(REST, "#808080"), (TEXT, "#8a8a8a"), (BORDER, "#80808020")];
+                let grey = grey.map(|(token, hex)| (token.to_string(), hex.to_string()));
+                one.look.style = BTreeMap::from(grey);
+            }
+            for draft in [&opened.template, &dim] {
+                let checked =
+                    check(&opened, draft, &situation).unwrap_or_else(|why| panic!("{name}: {why}"));
+                let in_settings = contrast_failures(&load(&checked.package).unwrap());
+                let looks = looks_of(&opened.theme, draft).unwrap();
+                let same = |card: &ContrastFailureDto, other: &ContrastFailure| {
+                    let other = ContrastFailureDto::from(other);
+                    let component = card.component.clone();
+                    *card == ContrastFailureDto { component, ..other }
+                };
+                for one in &looks.buttons {
+                    let of_it = |failure: &&ContrastFailure| {
+                        let id = failure.component.as_ref();
+                        id.is_some_and(|id| id.as_str() == one.button)
+                    };
+                    for failure in &one.failures {
+                        assert!(
+                            in_settings.iter().filter(of_it).any(|f| same(failure, f)),
+                            "{name}: only the card says {failure:?} of `{}`",
+                            one.button
+                        );
+                        told += 1;
+                    }
+                    // And it leaves out only what the button does not show.
+                    let written = draft.buttons.iter().find(|b| b.id == one.button).unwrap();
+                    if !written.faces.is_empty() {
+                        continue;
+                    }
+                    for failure in in_settings.iter().filter(of_it) {
+                        let is_said = one.failures.iter().any(|card| same(card, failure));
+                        assert_eq!(
+                            is_said,
+                            tells(&written.look, failure),
+                            "{name}: `{}`, {failure:?}",
+                            one.button
+                        );
+                        kept_quiet += usize::from(!is_said);
+                    }
+                }
+            }
+        }
+        assert!(templates >= 8, "only {templates}");
+        assert!(told > 100, "only {told} were told");
+        assert!(kept_quiet > 0, "every button showed everything");
+    }
+
+    #[test]
+    fn the_tone_the_colours_and_the_name_hidden_are_saved_and_undone() {
+        let bench = dressed("look-colours", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&of(&first, |draft| {
+            set(draft, "map", REST, "#30405080");
+            button(draft, "mute").faces[0].look.tone = Some("warning".into());
+        }))
+        .unwrap();
+        let wanted = with(DRESSED, "#202020", "#30405080");
+        let wanted = with(&wanted, "tone: danger", r#"tone: "warning""#);
+        assert_eq!(desk.text(), wanted);
+
+        // What was not there, and what is no longer: the last colour takes `style` away.
+        let second = desk.moment();
+        desk.save(&of(&second, |draft| {
+            let map = &mut button(draft, "map").look;
+            map.style.clear();
+            map.tone = Some("group-1".into());
+            map.hide_label = true;
+            let skull = &mut button(draft, "skull").look;
+            skull.style.insert(BORDER.into(), "#112233".into());
+        }))
+        .unwrap();
+        let now = said(&desk.text());
+        let map = &now["pages"][0]["components"][0];
+        assert_eq!(map["tone"], "group-1");
+        assert_eq!(map["hide_label"], true);
+        assert_eq!(map.get("style"), None);
+        let skull = &now["folders"][0]["pages"][0]["components"][1];
+        assert_eq!(skull["style"], serde_json::json!({ BORDER: "#112233" }));
+
+        desk.save(&second).unwrap();
+        assert_eq!(desk.text(), wanted);
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), DRESSED);
+
+        // The colours are still those of its theme once it is saved.
+        let opened = bench
+            .all
+            .get(
+                desk.now.key.as_deref(),
+                desk.now.revision,
+                desk.now.revision,
+            )
+            .unwrap();
+        let loaded = load(&read(&bench.folders, desk.now.key.as_deref()).unwrap()).unwrap();
+        assert_eq!(&opened.theme, loaded.theme());
+    }
+
+    #[test]
+    fn the_looks_go_to_the_page_as_it_reads_them() {
+        let bench = Bench::new("looks-page", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        set(&mut draft, "map", BORDER, "#11121a");
+        let sent = serde_json::to_value(looks_of(&opened.theme, &draft).unwrap()).unwrap();
+        assert_eq!(sent["panel"][var("color.panel.background")], "#11121a");
+        assert!(sent["tones"]["group-6"][var(REST)].is_string());
+        let map = &sent["buttons"][0];
+        assert_eq!((&map["button"], &map["face"]), (&"map".into(), &().into()));
+        assert_eq!(map["vars"][var(BORDER)], "#11121a");
+        let failure = &map["failures"][0];
+        assert_eq!(failure["foreground"], BORDER);
+        assert_eq!(failure["background"], "color.panel.background");
+        assert_eq!(failure["required"], 3.0);
+        assert_eq!(failure["ratio"], 1.0);
+        assert_eq!(map["failures"].as_array().unwrap().len(), 1);
+    }
+
+    // --- Pictures of the user ---
+
+    /// The picture `name`, told apart from others by `what`.
+    fn picture(name: &str, what: &str) -> NewPicture {
+        NewPicture {
+            name: name.into(),
+            kind: plinth_domain::ImageKind::Svg,
+            width: 8,
+            height: 8,
+            was: None,
+            bytes: SWORD
+                .replace("<rect", &format!("<!--{what}--><rect"))
+                .into_bytes()
+                .into(),
+        }
+    }
+
+    /// `picture`, chosen and not saved yet, by its number.
+    fn chosen(id: u64, picture: NewPicture) -> BTreeMap<u64, Arc<NewPicture>> {
+        BTreeMap::from([(id, Arc::new(picture))])
+    }
+
+    /// The draft of `opened` with the new picture 7 as the image of the button `id`.
+    fn with_image(opened: &Opened, id: &str) -> EditTemplate {
+        let mut draft = opened.template.clone();
+        button(&mut draft, id).look.image = Some(Picture::New(7));
+        draft
+    }
+
+    const FIRE: &str = "images/fire.svg";
+
+    fn fire() -> NewPicture {
+        picture("fire.svg", "fire")
+    }
+
+    impl Bench {
+        fn check_pictured(
+            &self,
+            opened: &Opened,
+            draft: &EditTemplate,
+            pictures: &BTreeMap<u64, Arc<NewPicture>>,
+        ) -> Result<Checked, EditError> {
+            let situation = Situation::of(&*self.panel.lock().unwrap());
+            check_with(opened, draft, &situation, pictures)
+        }
+
+        fn save_pictured(
+            &self,
+            opened: &Opened,
+            draft: &EditTemplate,
+            pictures: &BTreeMap<u64, Arc<NewPicture>>,
+            folder: Option<&str>,
+        ) -> Result<SavedAs, EditError> {
+            save_with(&places_of(self), opened, draft, false, folder, pictures)
+        }
+
+        /// What there is on the disk, on the panel and in the applications.
+        fn everything(&self) -> impl PartialEq + std::fmt::Debug {
+            let generation = self.panel.lock().unwrap().render().generation;
+            let applications = self.store.load().ok();
+            let files = files_in(&self.root);
+            (files, applications, self.shown(), generation, self.chosen())
+        }
+    }
+
+    /// The template folder `key` of the user, with `yaml` and `files`, on the panel.
+    fn folder_on_panel(test: &str, yaml: &str, files: &[(String, Vec<u8>)]) -> Bench {
+        let mut bench = Bench::showing(test, None, None, &[]);
+        let folder = bench.root.join("user/full");
+        std::fs::create_dir_all(folder.join("images")).unwrap();
+        std::fs::write(folder.join("template.yaml"), yaml).unwrap();
+        for (path, bytes) in files {
+            std::fs::write(folder.join(path), bytes).unwrap();
+        }
+        let panel = Panel::new(
+            &read(&bench.folders, Some("full/")).unwrap(),
+            StaticKeybindProvider::none(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads")
+        .named(Some("full/".into()));
+        bench.panel = Mutex::new(panel);
+        bench
+    }
+
+    #[test]
+    fn nothing_is_written_before_saving() {
+        let bench = dressed("picture-before", "user");
+        let (_, opened) = bench.open_shown();
+        let before = bench.everything();
+        let pictures = NewPictures::default();
+        let id = pictures.keep(fire());
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").look.image = Some(Picture::New(id));
+        for _ in 0..2 {
+            let checked = bench.check_pictured(&opened, &draft, &pictures.all());
+            assert!(checked.is_ok(), "{checked:?}");
+        }
+        assert_eq!(bench.everything(), before);
+        // Let go with the window, there is nothing of it either.
+        pictures.forget();
+        assert_eq!(pictures.all(), BTreeMap::new());
+        let gone = bench.save_pictured(&opened, &draft, &pictures.all(), None);
+        assert_eq!(gone.err(), Some(EditError::OriginalGone));
+        assert_eq!(bench.everything(), before);
+    }
+
+    #[test]
+    fn the_same_picture_chosen_twice_is_one() {
+        let pictures = NewPictures::default();
+        let first = pictures.keep(fire());
+        assert_eq!(pictures.keep(fire()), first);
+        let other = pictures.keep(picture("fire.svg", "other"));
+        assert_ne!(other, first);
+        assert_eq!(pictures.keep(fire()), first);
+        let all = pictures.all();
+        assert_eq!(all.len(), 2);
+        assert_eq!(
+            (&*all[&first], &*all[&other]),
+            (&fire(), &picture("fire.svg", "other"))
+        );
+        // One of a window that closed is never another picture.
+        pictures.forget();
+        let next = pictures.keep(picture("water.svg", "water"));
+        assert!(next != first && next != other, "{next}");
+    }
+
+    /// As the page asks for it: `{ use: "icon" }`.
+    #[test]
+    fn what_a_picture_is_for_is_said_by_the_page() {
+        for (said, use_) in [("icon", ImageUse::Icon), ("image", ImageUse::ButtonImage)] {
+            let dto: PictureUseDto = serde_json::from_value(said.into()).unwrap();
+            assert_eq!(ImageUse::from(dto), use_);
+        }
+        assert!(serde_json::from_value::<PictureUseDto>("background".into()).is_err());
+    }
+
+    #[test]
+    fn the_page_gets_the_picture_it_chose() {
+        let mut small = fire();
+        small.was = Some((3000, 2000));
+        let uri = format!(
+            "data:image/svg+xml;base64,{}",
+            data_uri::base64(&small.bytes)
+        );
+        let sent = |picture: &NewPicture| serde_json::to_value(PickedDto::of(7, picture)).unwrap();
+        let mut wanted = serde_json::json!({
+            "id": 7, "name": "fire.svg", "uri": uri, "width": 8, "height": 8, "was": [3000, 2000],
+        });
+        assert_eq!(sent(&small), wanted);
+        wanted["was"] = serde_json::Value::Null;
+        assert_eq!(sent(&fire()), wanted);
+    }
+
+    #[test]
+    fn a_new_picture_is_checked_and_saved() {
+        let bench = dressed("picture-saved", "user");
+        let (_, opened) = bench.open_shown();
+        let mut draft = with_image(&opened, "skull");
+        button(&mut draft, "mute").faces[0].look.icon = Some(Picture::New(7));
+        let mut wanted = files_in(&bench.root);
+
+        let checked = bench.check_pictured(&opened, &draft, &chosen(7, fire()));
+        assert_eq!(checked.unwrap().not_shown, None);
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "dressed/");
+        assert_eq!(saved.pictures, BTreeMap::from([(7, FIRE.to_string())]));
+        assert_eq!((saved.left, saved.still), (None, None));
+        // The template and its picture, once, and nothing else.
+        let folder = bench.root.join("user/dressed");
+        let yaml = with(DRESSED, "img/sword.svg", FIRE);
+        let yaml = with(&yaml, "lucide:mic-off", FIRE);
+        wanted.insert(folder.join("template.yaml"), yaml.into_bytes());
+        wanted.insert(
+            folder.join("images").join("fire.svg"),
+            fire().bytes.to_vec(),
+        );
+        assert_eq!(files_in(&bench.root), wanted);
+        // From now on it is one more file of the folder, for the panel too.
+        assert_eq!(saved.checked.package.assets, TemplateAssets::Folder(folder));
+        let file = Some(Picture::File(FIRE.into()));
+        let mut template = saved.checked.template;
+        assert_eq!(button(&mut template, "skull").look.image, file);
+        assert!(bench.open_shown().0.images.contains_key(FIRE));
+        let panel = bench.panel.lock().unwrap();
+        let mut shown = panel.loaded_template().images().iter();
+        assert!(shown.any(|asset| *asset.bytes == *fire().bytes));
+    }
+
+    #[test]
+    fn a_picture_no_longer_used_stays() {
+        let bench = dressed("picture-stays", "user");
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "skull");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+        assert!(saved.is_ok(), "{saved:?}");
+        let folder = bench.root.join("user/dressed");
+        let sword = || std::fs::read_to_string(folder.join("img/sword.svg")).unwrap();
+        assert_eq!(sword(), SWORD);
+
+        let (_, opened) = bench.open_shown();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "skull").look.image = None;
+        let saved = bench.save_pictured(&opened, &draft, &BTreeMap::new(), None);
+        assert_eq!(saved.unwrap().pictures, BTreeMap::new());
+        assert_eq!(std::fs::read(folder.join(FIRE)).unwrap(), *fire().bytes);
+        assert_eq!(sword(), SWORD);
+        assert!(!bench.folders.read("dressed/").unwrap().yaml.contains("svg"));
+    }
+
+    #[test]
+    fn another_file_with_its_name_is_not_written_over() {
+        let bench = dressed("picture-name", "user");
+        let folder = bench.root.join("user/dressed");
+        std::fs::create_dir_all(folder.join("images")).unwrap();
+        std::fs::write(folder.join(FIRE), "of the user").unwrap();
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "skull");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+        assert_eq!(saved.unwrap().pictures[&7], "images/fire-2.svg");
+        assert_eq!(std::fs::read(folder.join(FIRE)).unwrap(), b"of the user");
+        let new = std::fs::read(folder.join("images/fire-2.svg")).unwrap();
+        assert_eq!(new, *fire().bytes);
+    }
+
+    #[test]
+    fn a_save_that_fails_leaves_no_picture() {
+        let bench = dressed("picture-fails", "user");
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "skull");
+        let file = bench.root.join("user/dressed/template.yaml");
+        let writable = std::fs::metadata(&file).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&file, locked).unwrap();
+        let before = bench.everything();
+
+        let why = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+
+        assert!(matches!(why, Err(EditError::System(_))), "{why:?}");
+        assert_eq!(bench.everything(), before);
+        std::fs::set_permissions(&file, writable).unwrap();
+
+        // Nor does one whose file is another one now.
+        std::fs::write(&file, format!("{DRESSED}# mine\n")).unwrap();
+        let before = bench.everything();
+        let why = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+        assert_eq!(why.err(), Some(EditError::Changed));
+        assert_eq!(bench.everything(), before);
+    }
+
+    /// A template with `n` images of `bytes` each, and a button without any.
+    fn full_of(test: &str, n: usize, bytes: usize) -> Bench {
+        let mut yaml = String::from(
+            "schema_version: \"1\"\nmetadata: { game: \"Demo\", version: \"full\", author: \"me\" }\npages:\n",
+        );
+        for at in 0..=n {
+            if at % 24 == 0 {
+                yaml += &format!("  - id: page_{}\n    components:\n", at / 24);
+            }
+            let (row, col) = (at % 24 / 8, at % 8);
+            let image = match at {
+                0 => String::new(),
+                _ => format!(", image: \"images/p{at}.svg\""),
+            };
+            yaml += &format!(
+                "      - {{ id: b{at}, position: {{ row: {row}, col: {col} }}, keys: \"a\", label: \"B{at}\"{image} }}\n"
+            );
+        }
+        yaml += "sidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", label: \"Lock\" }\n";
+        let files: Vec<_> = (1..=n)
+            .map(|at| {
+                (
+                    format!("images/p{at}.svg"),
+                    weighing(&at.to_string(), bytes),
+                )
+            })
+            .collect();
+        folder_on_panel(test, &yaml, &files)
+    }
+
+    /// An SVG of `bytes`, or of what it takes with 0, told apart by `what`.
+    fn weighing(what: &str, bytes: usize) -> Vec<u8> {
+        let bare = picture("a.svg", what).bytes.len();
+        let filling = "a".repeat(bytes.saturating_sub(bare));
+        picture("a.svg", &format!("{what}{filling}")).bytes.to_vec()
+    }
+
+    #[test]
+    fn a_template_full_of_pictures_says_so() {
+        const MIB: usize = 1024 * 1024;
+        for (test, there, bytes, new, fits) in [
+            ("full-63", 63, 0, 0, true),
+            ("full-64", 64, 0, 0, false),
+            ("full-15-mib", 15, MIB, MIB, true),
+            ("full-16-mib", 16, MIB, 0, false),
+        ] {
+            let bench = full_of(test, there, bytes);
+            let (_, opened) = bench.open_shown();
+            let mut one = fire();
+            one.bytes = weighing("new", new).into();
+            let size = one.bytes.len();
+            let pictures = chosen(7, one);
+            let before = bench.everything();
+
+            let draft = with_image(&opened, "b0");
+            let checked = bench.check_pictured(&opened, &draft, &pictures);
+            if fits {
+                assert!(checked.is_ok(), "{test}: {checked:?}");
+                let saved = bench.save_pictured(&opened, &draft, &pictures, None);
+                assert!(saved.is_ok(), "{test}: {saved:?}");
+                continue;
+            }
+            let why = checked.unwrap_err();
+            let EditError::Template(TemplateError::Invalid(invalid)) = &why else {
+                panic!("{test}: {why:?}");
+            };
+            let InvalidCode::TemplateAssetsTooLarge { files, bytes: all } = &invalid.code else {
+                panic!("{test}: {why:?}");
+            };
+            assert_eq!(*files, there + 1, "{test}");
+            if bytes > 0 {
+                assert_eq!(*all, u64::try_from(there * bytes + size).unwrap(), "{test}");
+            }
+            let refused = bench.save_pictured(&opened, &draft, &pictures, None);
+            assert_eq!(refused.err(), Some(why), "{test}");
+            assert_eq!(bench.everything(), before, "{test}");
+            // In the place of another one there is room.
+            let draft = with_image(&opened, "b5");
+            let saved = bench.save_pictured(&opened, &draft, &pictures, None);
+            assert!(saved.is_ok(), "{test}: {saved:?}");
+        }
+    }
+
+    /// The user's `mine.yaml` on the panel, which is what they chose.
+    fn alone(test: &str, associations: &[Association]) -> Bench {
+        Bench::showing(test, Some("mine.yaml"), Some("mine.yaml"), associations)
+    }
+
+    /// [`TEMPLATE`] with the picture on the button `attack`, whatever is between its fields.
+    fn is_pictured(yaml: &str) {
+        is_pictured_over(yaml, TEMPLATE);
+    }
+
+    /// The same, of one that was `before`.
+    fn is_pictured_over(yaml: &str, before: &str) {
+        let line = |text: &str| {
+            let mut lines = text.lines().filter(|line| line.contains("id: attack"));
+            lines.next().unwrap().to_string()
+        };
+        let (was, is) = (line(before), line(yaml));
+        assert!(is.contains(&format!("image: \"{FIRE}\"")), "{is}");
+        assert_eq!(yaml.replace(&is, &was), before, "the rest is as it was");
+    }
+
+    #[test]
+    fn a_single_file_asks_before_it_becomes_a_folder() {
+        let bench = alone("asks", &[association("game.exe", "The game", "mine.yaml")]);
+        let (_, opened) = bench.open_shown();
+        let (draft, pictures) = (with_image(&opened, "attack"), chosen(7, fire()));
+        let before = bench.everything();
+        // While it is changed nothing is wrong with it: it can be saved.
+        let checked = bench.check_pictured(&opened, &draft, &pictures);
+        assert!(checked.is_ok(), "{checked:?}");
+
+        let why = bench.save_pictured(&opened, &draft, &pictures, None);
+
+        assert_eq!(why.err(), Some(EditError::NeedsFolder("mine".into())));
+        assert_eq!(bench.everything(), before);
+        // With something wrong that goes first: it could not be saved whatever they answered.
+        let mut wrong = draft.clone();
+        button(&mut wrong, "build").label = " ".into();
+        for folder in [None, Some("mine")] {
+            let why = bench.save_pictured(&opened, &wrong, &pictures, folder);
+            assert_eq!(why.err(), Some(EditError::NoName("build".into())));
+        }
+        assert_eq!(bench.everything(), before);
+        // Without a picture it is written where it is, and nothing is asked.
+        let saved = bench.save_pictured(&opened, &with_h(&opened), &pictures, None);
+        assert_eq!(saved.unwrap().key, "mine.yaml");
+        assert_eq!(bench.file(), h_on_map(TEMPLATE));
+        assert_eq!(bench.mine(), ["mine.yaml"]);
+    }
+
+    #[test]
+    fn another_name_in_the_meantime_asks_again() {
+        let bench = alone("asks-again", &[]);
+        let (_, opened) = bench.open_shown();
+        let (draft, pictures) = (with_image(&opened, "attack"), chosen(7, fire()));
+        let save = |folder| bench.save_pictured(&opened, &draft, &pictures, folder);
+        // Somebody made it while it was being asked.
+        std::fs::create_dir_all(bench.root.join("user/mine")).unwrap();
+        std::fs::write(bench.root.join("user/mine/notes.txt"), "of the user").unwrap();
+        let before = bench.everything();
+
+        let again = EditError::NeedsFolder("mine 2".into());
+        assert_eq!(save(Some("mine")).err(), Some(again));
+        assert_eq!(bench.everything(), before);
+
+        assert_eq!(save(Some("mine 2")).unwrap().key, "mine 2/");
+        assert_eq!(bench.mine(), ["mine 2/"]);
+        let notes = bench.root.join("user/mine/notes.txt");
+        assert_eq!(std::fs::read_to_string(notes).unwrap(), "of the user");
+    }
+
+    #[test]
+    fn a_name_that_is_free_again_asks_again() {
+        let bench = alone("asks-free", &[]);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let before = bench.everything();
+        let why = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine 2"));
+        assert_eq!(why.err(), Some(EditError::NeedsFolder("mine".into())));
+        assert_eq!(bench.everything(), before);
+    }
+
+    #[test]
+    fn a_single_file_becomes_a_folder() {
+        let bench = alone("becomes", &[]);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        assert_eq!(saved.pictures, BTreeMap::from([(7, FIRE.to_string())]));
+        assert_eq!((saved.left, saved.still), (None, None));
+        assert_eq!(bench.mine(), ["mine/"], "the file is gone");
+        let folder = bench.root.join("user/mine");
+        let made = files_in(&folder);
+        assert_eq!(made.len(), 2, "{:?}", made.keys());
+        assert_eq!(made[&folder.join("images").join("fire.svg")], *fire().bytes);
+        is_pictured(&bench.folders.read("mine/").unwrap().yaml);
+        assert_eq!(saved.checked.package.assets, TemplateAssets::Folder(folder));
+        // It is the same template: on the panel, and the one they chose.
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+        assert_eq!(bench.chosen().as_deref(), Some("mine/"));
+        let last = bench.chosen();
+        let startup = pick_startup_template(&bench.folders, last.as_deref(), |package| {
+            check_template(package, PANEL_SIZE)
+        });
+        assert_eq!(
+            (startup.name.as_deref(), startup.refused),
+            (Some("mine/"), None)
+        );
+        // And one more save goes in it, without asking.
+        let (dto, opened) = bench.open_shown();
+        assert!(dto.own);
+        let mut draft = opened.template.clone();
+        button(&mut draft, "wolf").look.icon = Some(Picture::New(8));
+        let water = chosen(8, picture("water.svg", "water"));
+        let saved = bench.save_pictured(&opened, &draft, &water, None);
+        assert_eq!(saved.unwrap().key, "mine/");
+        assert_eq!(files_in(&bench.root.join("user/mine")).len(), 3);
+    }
+
+    /// Being on the panel for a game does not make it what the user chose.
+    #[test]
+    fn a_folder_does_not_change_what_was_chosen() {
+        let game = [association("game.exe", "The game", "mine.yaml")];
+        let bench = Bench::showing("becomes-game", Some(PLINTHS), Some(PLINTHS), &game);
+        assert!(bench.go_to(Some("game.exe")));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        assert!(saved.is_ok(), "{saved:?}");
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+        assert_eq!(bench.chosen().as_deref(), Some(PLINTHS));
+    }
+
+    #[test]
+    fn its_applications_go_on_with_it() {
+        let bench = alone(
+            "becomes-apps",
+            &[
+                association("game.exe", "The game", "mine.yaml"),
+                association("chat.exe", "The chat", PLINTHS),
+                association("notes.exe", "The notes", "mine.yaml"),
+            ],
+        );
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+
+        assert_eq!(saved.unwrap().still, None);
+        let moved = [
+            association("game.exe", "The game", "mine/"),
+            association("chat.exe", "The chat", PLINTHS),
+            association("notes.exe", "The notes", "mine/"),
+        ];
+        assert_eq!(bench.store.load().unwrap(), moved);
+        assert_eq!(bench.follow.lock().unwrap().associations(), moved);
+        assert!(bench.go_to(Some("chat.exe")));
+        assert_eq!(bench.shown().as_deref(), Some(PLINTHS));
+        assert!(bench.go_to(Some("game.exe")));
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+    }
+
+    #[test]
+    fn without_the_applications_the_file_stays() {
+        let all = [
+            association("game.exe", "The game", "mine.yaml"),
+            association("chat.exe", "The chat", PLINTHS),
+        ];
+        let mut bench = alone("becomes-unwritable", &all);
+        bench.store = Box::new(Unwritable(all.to_vec()));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        let still = vec!["The game".to_string()];
+        assert_eq!(saved.still, Some((still, Unwritable::why())));
+        assert_eq!(bench.mine(), ["mine.yaml", "mine/"]);
+        assert_eq!(bench.file(), TEMPLATE, "they go on with what it was");
+        is_pictured(&bench.folders.read("mine/").unwrap().yaml);
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+
+        // Nor when nobody knows which ones they are.
+        let mut bench = alone("becomes-unreadable", &[]);
+        bench.store = Box::new(Unreadable);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        assert!(saved.unwrap().still.is_some());
+        assert_eq!(bench.file(), TEMPLATE);
+
+        // With none that has it there is nothing to keep the file for.
+        let chat = [association("chat.exe", "The chat", PLINTHS)];
+        let mut bench = alone("becomes-none", &chat);
+        bench.store = Box::new(Unwritable(chat.to_vec()));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        assert_eq!(saved.unwrap().still, None);
+        assert_eq!(bench.mine(), ["mine/"]);
+    }
+
+    /// The user's folder takes nothing new.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_made_loses_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let bench = alone(
+            "becomes-fails",
+            &[association("game.exe", "The game", "mine.yaml")],
+        );
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let before = bench.everything();
+        let user = bench.root.join("user");
+        let allow = |mode| {
+            std::fs::set_permissions(&user, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(0o555);
+        let why = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        allow(0o755);
+        assert!(matches!(why, Err(EditError::System(_))), "{why:?}");
+        assert_eq!(bench.everything(), before);
+    }
+
+    #[test]
+    fn a_file_that_changed_does_not_become_a_folder() {
+        let bench = alone("becomes-changed", &[]);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        std::fs::write(
+            bench.root.join("user/mine.yaml"),
+            format!("{TEMPLATE}# mine\n"),
+        )
+        .unwrap();
+        let before = bench.everything();
+        for folder in [None, Some("mine")] {
+            let why = bench.save_pictured(&opened, &draft, &chosen(7, fire()), folder);
+            assert_eq!(why.err(), Some(EditError::Changed), "{folder:?}");
+        }
+        assert_eq!(bench.everything(), before);
+    }
+
+    /// Another program has the file open, and does not let it be deleted.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_cannot_be_taken_away_is_told() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ: u32 = 1;
+        let bench = alone("becomes-held", &[]);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ)
+            .open(bench.root.join("user/mine.yaml"))
+            .unwrap();
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        drop(held);
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        assert!(
+            matches!(saved.left, Some(EditError::System(_))),
+            "{:?}",
+            saved.left
+        );
+        assert_eq!(bench.file(), TEMPLATE);
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+    }
+
+    /// The places of `bench`, with Plinth in English.
+    fn places_of(
+        bench: &Bench,
+    ) -> Places<'_, FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore> {
+        Places {
+            folders: &bench.folders,
+            store: bench.store.as_ref(),
+            follow: &bench.follow,
+            panel: &bench.panel,
+            language: UiLanguage::English,
+        }
+    }
+
+    /// Saves `draft` as the page does, by the numbers of `dto`, and tells it so.
+    fn save_as_the_page(
+        bench: &Bench,
+        dto: &EditorDto,
+        draft: &EditTemplate,
+        pictures: &BTreeMap<u64, Arc<NewPicture>>,
+        folder: Option<&str>,
+    ) -> Result<SavedDto, EditError> {
+        let numbers = (dto.revision, dto.revision);
+        let asked = Asked {
+            draft,
+            as_copy: false,
+            folder,
+            pictures,
+        };
+        let places = places_of(bench);
+        let saved = save_in_turn(&places, &bench.all, dto.key.as_deref(), numbers, asked)?;
+        Ok(SavedDto::of(saved, &bench.folders, places.language))
+    }
+
+    /// `mine.yaml`, called `Mist`, with the picture on the button `attack`, as
+    /// the folder it is then.
+    fn mist_in_a_folder(test: &str, associations: &[Association]) -> (Bench, SavedDto) {
+        let bench = alone(test, associations);
+        let yaml = titled(TEMPLATE, r#""Mist""#);
+        std::fs::write(bench.root.join("user/mine.yaml"), yaml).unwrap();
+        let (dto, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = save_as_the_page(&bench, &dto, &draft, &chosen(7, fire()), Some("mine"));
+        (bench, saved.expect("it is a folder now"))
+    }
+
+    /// What is done to whole templates finds it by its new key, and its title is
+    /// the one it had, which is not that of its folder.
+    #[test]
+    fn a_folder_keeps_its_title_and_is_renamed_and_deleted_by_its_new_key() {
+        let game = [association("game.exe", "The game", "mine.yaml")];
+        let (bench, saved) = mist_in_a_folder("folder-title", &game);
+        assert_eq!(
+            (saved.key.as_str(), saved.label.as_str()),
+            ("mine/", "Mist")
+        );
+        assert_eq!(bench.open_shown().0.label, "Mist");
+        // The number of before is still what the page saves with.
+        let dto = bench.open_shown().0;
+        assert_eq!(dto.revision, saved.revision);
+        assert_eq!(dto.bases.len(), 2, "what it was can be gone back to");
+
+        rename(&bench, "mine/", "Fog", "Palworld");
+        assert_eq!(bench.mine(), ["mine/"], "its folder is called the same");
+        let package = bench.folders.read("mine/").unwrap();
+        assert_eq!(said(&package.yaml)["metadata"]["name"], "Fog");
+        assert!(package.yaml.contains(FIRE), "{}", package.yaml);
+        // Undone to when it was a file, it has the new title and no picture.
+        let key = Some("mine/");
+        let first = bench.all.get(key, dto.revision, dto.bases[0]).unwrap();
+        let undone = bench.save(&first, &first.template.clone()).unwrap();
+        assert_eq!(said(&undone.package.yaml)["metadata"]["name"], "Fog");
+        assert!(!undone.package.yaml.contains(FIRE));
+
+        let panel = bench.panel.lock().unwrap();
+        let old = to_delete(&bench.folders, &panel, "mine.yaml");
+        assert_eq!(old, Err(LibraryError::NotListed));
+        let there = to_delete(&bench.folders, &panel, "mine/");
+        assert_eq!(there, Ok(bench.root.join("user/mine")));
+        drop(panel);
+        bench.folders.user.remove("mine/").unwrap();
+        let still = forget_on(bench.store.as_ref(), &bench.follow, &bench.panel, "mine/");
+        assert_eq!(still, None);
+        assert_eq!(bench.store.load().unwrap(), []);
+        assert_eq!(bench.chosen(), None);
+        assert_eq!(bench.mine(), Vec::<String>::new());
+        assert_eq!(names_in_user(&bench), Vec::<String>::new());
+    }
+
+    /// What is in the folder of the user's templates, hidden or not.
+    fn names_in_user(bench: &Bench) -> Vec<String> {
+        let all = std::fs::read_dir(bench.root.join("user")).unwrap();
+        let mut names: Vec<String> = all
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// What stops it once it is a folder is told by the title it has: the key it
+    /// had is of nothing by then.
+    #[test]
+    fn what_is_told_of_a_new_folder_has_its_title() {
+        let (bench, _) = mist_in_a_folder("folder-told", &[]);
+        let now = |not_shown| NowOpen {
+            key: "mine/".into(),
+            number: 1,
+            not_shown,
+            still: None,
+            pictures: BTreeMap::new(),
+            left: Some(EditError::Shortcuts),
+        };
+        let told = SavedDto::of(
+            now(Some(EditError::Changed)),
+            &bench.folders,
+            UiLanguage::English,
+        );
+        for reason in [told.not_shown, told.left] {
+            let message = reason.unwrap().message;
+            assert!(message.contains("`Mist`"), "{message}");
+        }
+    }
+
+    /// The title and a picture, with the question of the folder in between: each
+    /// is written over the other, once, and none is lost.
+    #[test]
+    fn a_title_given_while_the_folder_is_asked_is_kept() {
+        let bench = alone("title-asked", &[]);
+        let (dto, opened) = bench.open_shown();
+        let mut draft = with_image(&opened, "attack");
+        button(&mut draft, "attack").look.tone = Some("danger".into());
+        let pictures = chosen(7, fire());
+        let save = |folder| save_as_the_page(&bench, &dto, &draft, &pictures, folder);
+        assert_eq!(
+            save(None).err(),
+            Some(EditError::NeedsFolder("mine".into()))
+        );
+        rename(&bench, "mine.yaml", "Mist", "Palworld");
+
+        let saved = save(Some("mine")).unwrap();
+
+        assert_eq!(
+            (saved.key.as_str(), saved.label.as_str()),
+            ("mine/", "Mist")
+        );
+        assert_eq!(saved.left, None, "the file says what was read");
+        assert_eq!(bench.mine(), ["mine/"]);
+        let made = said(&bench.folders.read("mine/").unwrap().yaml);
+        assert_eq!(made["metadata"]["name"], "Mist");
+        assert_eq!(made["metadata"]["game"], "Palworld");
+        let attack = made["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|page| page["components"].as_array().unwrap())
+            .find(|one| one["id"] == "attack")
+            .unwrap();
+        assert_eq!(
+            (&attack["image"], &attack["tone"]),
+            (&FIRE.into(), &"danger".into())
+        );
+    }
+
+    /// A draft with a picture whose template is deleted has nowhere to go: it
+    /// makes neither the file nor its folder again.
+    #[test]
+    fn a_picture_for_a_template_that_was_deleted_writes_nothing() {
+        let bench = alone("deleted-draft", &[]);
+        let (dto, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let pictures = chosen(7, fire());
+        bench.folders.user.remove("mine.yaml").unwrap();
+        for folder in [None, Some("mine")] {
+            let why = save_as_the_page(&bench, &dto, &draft, &pictures, folder);
+            assert_eq!(why.err(), Some(EditError::Changed), "{folder:?}");
+        }
+        assert_eq!(names_in_user(&bench), Vec::<String>::new());
+
+        // The same for one that was a folder.
+        let (bench, _) = mist_in_a_folder("deleted-folder", &[]);
+        let (dto, opened) = bench.open_shown();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "wolf").look.icon = Some(Picture::New(8));
+        let water = chosen(8, picture("water.svg", "water"));
+        bench.folders.user.remove("mine/").unwrap();
+        let why = save_as_the_page(&bench, &dto, &draft, &water, None);
+        assert_eq!(why.err(), Some(EditError::Changed));
+        assert_eq!(names_in_user(&bench), Vec::<String>::new());
+    }
+
+    /// The pictures put here go with the template to a new one and to a copy,
+    /// and each has its own from then on.
+    #[test]
+    fn a_new_one_and_a_copy_have_the_pictures_that_were_put() {
+        let (bench, _) = mist_in_a_folder("copied-pictures", &[]);
+        let language = UiLanguage::English;
+        let copy = duplicate_on(&bench.folders, "mine/", language).unwrap();
+        let (new, _) = create_on(&bench.folders, "Fog", "", Some("mine/"), language).unwrap();
+        assert_eq!((copy.as_str(), new.as_str()), ("Mist 2/", "Fog/"));
+        bench.folders.user.remove("mine/").unwrap();
+        for key in [copy, new] {
+            let package = bench.folders.read(&key).unwrap();
+            assert!(package.yaml.contains(FIRE), "{key}");
+            assert_eq!(check_template(&package, PANEL_SIZE), Ok(()), "{key}");
+            let image = bench.root.join("user").join(&key).join(FIRE);
+            assert_eq!(std::fs::read(image).unwrap(), *fire().bytes, "{key}");
+        }
+    }
+
+    #[test]
+    fn undone_it_is_still_a_folder() {
+        let bench = alone("becomes-undone", &[]);
+        let (dto, opened) = bench.open_shown();
+        let first = dto.revision;
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        let saved = saved.unwrap();
+        let number = keep_saved(&bench.all, first, &opened, saved.checked, &saved.key, None);
+        let (dto, _) = bench.open_shown();
+        assert_eq!(dto.revision, number, "it goes on from what was saved");
+        assert!(dto.bases.contains(&first));
+
+        let undone = bench.all.get(Some("mine/"), number, first).unwrap();
+        let saved = bench.save_pictured(&undone, &opened.template, &BTreeMap::new(), None);
+
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        assert_eq!(bench.mine(), ["mine/"]);
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, TEMPLATE);
+        let picture = bench.root.join("user/mine").join(FIRE);
+        assert_eq!(std::fs::read(picture).unwrap(), *fire().bytes);
+        // Done again, with the file it is by now.
+        let number = keep_saved(&bench.all, number, &undone, saved.checked, &saved.key, None);
+        let again = bench.all.get(Some("mine/"), number, first).unwrap();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "attack").look.image = Some(Picture::File(FIRE.into()));
+        let saved = bench.save_pictured(&again, &draft, &BTreeMap::new(), None);
+        assert_eq!(saved.unwrap().key, "mine/");
+        is_pictured(&bench.folders.read("mine/").unwrap().yaml);
+    }
+
+    #[test]
+    fn a_copy_with_a_picture_asks_nothing() {
+        // One of Plinth.
+        let bench = Bench::showing("picture-copy", Some(PLINTHS), Some(PLINTHS), &[]);
+        let plinths = files_in(&bench.root.join("builtin"));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "map");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "Editor 2/");
+        assert_eq!(saved.pictures, BTreeMap::from([(7, FIRE.to_string())]));
+        assert_eq!(files_in(&bench.root.join("builtin")), plinths);
+        let copy = bench.root.join("user/Editor 2");
+        assert_eq!(std::fs::read(copy.join(FIRE)).unwrap(), *fire().bytes);
+        assert_eq!(
+            std::fs::read_to_string(copy.join("img/sword.svg")).unwrap(),
+            SWORD
+        );
+        assert_eq!(saved.checked.package.assets, TemplateAssets::Folder(copy));
+
+        // One of the user's that is a file alone, saved apart.
+        let bench = alone("picture-apart", &[]);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = save_with(
+            &places_of(&bench),
+            &opened,
+            &draft,
+            true,
+            None,
+            &chosen(7, fire()),
+        );
+        assert_eq!(saved.unwrap().key, "mine 2/");
+        assert_eq!(bench.mine(), ["mine 2/", "mine.yaml"]);
+        assert_eq!(bench.file(), TEMPLATE);
+        let copy = bench.folders.read("mine 2/").unwrap().yaml;
+        is_pictured_over(&copy, &retitled(TEMPLATE, "mine 2").unwrap());
     }
 }

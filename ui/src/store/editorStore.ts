@@ -10,13 +10,15 @@ import {
   type EditorImage,
   type EditProblem,
   type EditTemplate,
+  type LooksDto,
   type NotSaved,
   type Reason,
   reasonOf,
   type Saved,
   type TemplateChoice,
 } from "../adapters/panelApi";
-import { moved, nudged, type Spot, type WhyNotThere } from "../buttonPlaces";
+import { duplicated, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
+import { NO_LOOK, settled } from "../look";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -111,6 +113,15 @@ function finished(template: EditTemplate, saved: EditTemplate | null): EditTempl
 
 const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+/** Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others. */
+function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
+  const bare = (template: EditTemplate) => ({
+    ...template,
+    buttons: template.buttons.map((button) => ({ ...button, copyOf: null })),
+  });
+  return a === b || same(bare(a), bare(b));
+}
+
 /** Whether what is in both is called the same: opened again in another language, it is not. */
 function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
   const said = new Map(a.buttons.map(({ id, label }) => [id, label]));
@@ -121,21 +132,9 @@ function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
   );
 }
 
-/**
- * `editor` with its images after those of `before`, each once: a button that goes takes its icon with it, and
- * what can be undone still says it by its place.
- */
-function withImagesOf(before: EditorImage[], editor: Editor): Editor {
-  const images = [...before];
-  const places = editor.images.map((image) => {
-    const known = images.findIndex(({ uri, mask }) => uri === image.uri && mask === image.mask);
-    return known === -1 ? images.push(image) - 1 : known;
-  });
-  const buttons = editor.template.buttons.map((button) => ({
-    ...button,
-    icon: button.icon === null ? null : (places[button.icon] ?? null),
-  }));
-  return { ...editor, images, template: { ...editor.template, buttons } };
+/** `editor` with the images of `before` too: a button that goes takes its icon with it, and it can come back. */
+function withImagesOf(before: Editor["images"], editor: Editor): Editor {
+  return { ...editor, images: { ...before, ...editor.images } };
 }
 
 /** How long after the last change the draft is checked. */
@@ -143,15 +142,31 @@ const CHECK_MS = 150;
 
 /**
  * A draft, with the text it is made of, and what was shown of it. What a draft does not know of a button is only
- * in that text: undone once it is saved, it is made again of the one there was.
+ * in that text: undone once it is saved, it is made again of the one there was. `written` is the buttons that
+ * text has, by their ids: only of those there can be a copy.
  */
-type Moment = { template: EditTemplate; base: number; chosen: string | null; page: string };
+type Moment = {
+  template: EditTemplate;
+  base: number;
+  written: ReadonlySet<string>;
+  chosen: string | null;
+  page: string;
+};
+
+const idsOf = ({ buttons }: EditTemplate): ReadonlySet<string> => new Set(buttons.map(({ id }) => id));
 
 /** A change: what there was before it and after it, each with the button it was made on. */
 type Step = { before: Moment; after: Moment };
 
-/** What was saved a moment ago: `away`, when the panel shows another template, and `copy`, in one of its own. */
-type JustSaved = Pick<Saved, "notShown" | "still"> & { name: string; copy: boolean; away: boolean };
+/**
+ * What was saved a moment ago: `away`, when the panel shows another template; `copy`, in one of its own; and
+ * `folder`, the name of the folder it is now, when it was a file alone: its title says nothing of it.
+ */
+type JustSaved = Pick<Saved, "notShown" | "still"> &
+  Partial<Pick<Saved, "left">> & { name: string; copy: boolean; folder?: string | null; away: boolean };
+
+/** The key a template has now, by the one it had before the changes were saved: a file alone may be a folder since then. */
+export type KeyNow = (key: string) => string;
 
 type EditorState = {
   /** What was opened: everything but the draft. */
@@ -162,6 +177,8 @@ type EditorState = {
   template: EditTemplate | null;
   /** The number of the text the draft is made of, one of `Editor.bases`. */
   base: number;
+  /** The buttons that text has, by their ids. */
+  written: ReadonlySet<string>;
   /** The button chosen, by its id. */
   chosen: string | null;
   /** The page shown, by its `placeKey`. */
@@ -173,13 +190,19 @@ type EditorState = {
   /** What a gesture did, copied to be put in another place, also in another template; null for nothing yet. */
   copied: EditAction | null;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
-  refused: Reason | { why: WhyNotThere } | null;
+  refused: Reason | NotDone | null;
+  /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
+  pictures: Record<string, EditorImage>;
+  /** How the buttons of the draft look, as Rust said last. */
+  looks: LooksDto | null;
   canUndo: boolean;
   canRedo: boolean;
   /** The template on the panel now. */
   onPanel: TemplateChoice | null;
   /** Whether what to do with the changes is being asked. */
   asking: boolean;
+  /** The name of the folder the template would be, while it is asked whether to go on and it is saved in it; or null. */
+  askingFolder: string | null;
   /** What was saved a moment ago, while nothing else has been done. */
   justSaved: JustSaved | null;
   /** Whether it was not saved because its file is another one now: it is read again or saved in a copy. */
@@ -207,12 +230,18 @@ type EditorState = {
   /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
   remove(id: string): Promise<void>;
   copy(action: EditAction): void;
+  /** Keeps the drawing of a picture that was just chosen. */
+  keepPicture(key: string, image: EditorImage): void;
   /** Takes a button to another spot, in the place of the one there if there is one, and chooses it. */
   move(id: string, to: Spot): Promise<void>;
   /** Takes it one cell further, which past the edge of its page does nothing. */
   nudge(id: string, by: { rows: number; cols: number }): Promise<void>;
   /** Gives a page that many rows and columns. */
   resize(place: EditPlace, rows: number, cols: number): void;
+  /** Gives a button that size, from its first cell, and chooses it. */
+  resizeButton(id: string, size: Size): void;
+  /** Puts a copy of a button in the first gap for it, and chooses the copy. */
+  duplicate(id: string): void;
   /** Goes back to before the last change, with what was chosen then. */
   undo(): void;
   redo(): void;
@@ -224,10 +253,15 @@ type EditorState = {
   readAgain(): Promise<void>;
   /** Lets the draft of the template `key`, which has been deleted, go with all that can be undone, and opens the one there is. */
   forgetTemplate(key: string): void;
-  /** Does `then`, which would lose the changes: with any, what to do with them is asked first. */
-  leave(then: () => void): void;
+  /**
+   * Does `then`, which would lose the changes: with any, what to do with them is asked first. It is given the
+   * keys as they are by then, since saving may have changed one.
+   */
+  leave(then: (now: KeyNow) => void): void;
   /** The answer to what `leave` asked. */
   answer(what: "save" | "discard" | "stay"): Promise<void>;
+  /** The answer to whether the template can be the folder `askingFolder`. */
+  answerFolder(yes: boolean): void;
 };
 
 /** What the draft is without a template, and right after opening one. */
@@ -244,7 +278,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   let checking = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** What waits for the answer of the user. */
-  let after: (() => void) | null = null;
+  let after: ((now: KeyNow) => void) | null = null;
+  /** The template that the last save made a folder of, by the keys it had and has. */
+  let became: { from: string | null; to: string } | null = null;
+  /** What waits for whether the template can be a folder. */
+  let accepting: ((yes: boolean) => void) | null = null;
   /** Whether what is opened next is what was just saved here, whose changes can still be undone. */
   let isMine = false;
 
@@ -278,7 +316,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   /** Shows `moment` as the draft. */
   const show = (moment: Moment) => {
     const { saved, changedOutside, error } = get();
-    const dirty = saved !== null && !same(moment.template, saved);
+    const dirty = saved !== null && !sameTemplate(moment.template, saved);
     set({
       ...moment,
       dirty,
@@ -296,8 +334,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     if (isElsewhere(get())) void get().open();
   };
   const now = (): Moment | null => {
-    const { template, base, chosen, page } = get();
-    return template === null ? null : { template, base, chosen, page };
+    const { template, base, written, chosen, page } = get();
+    return template === null ? null : { template, base, written, chosen, page };
   };
   /**
    * Whether `next`, made of the draft, leaves no page empty and no folder cut off, asking Rust. If it does,
@@ -322,14 +360,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     }
     return false;
   };
+  const pageOf = ({ place }: EditButton) => (place.kind === "page" ? { page: placeKey(place) } : {});
   /** Makes the draft what `moved` gave for the button `id`; or says why not, in its card, with its page in sight. */
   const take = async (id: string, result: ReturnType<typeof moved>) => {
     const { template } = get();
     const button = template?.buttons.find((one) => one.id === id);
     if (template === null || button === undefined) return;
-    const pageOf = ({ place }: EditButton) => (place.kind === "page" ? { page: placeKey(place) } : {});
     if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
-    if (same(result.template, template)) return;
+    if (sameTemplate(result.template, template)) return;
     if (await holdsTogether(result.template)) {
       const now = result.template.buttons.find((one) => one.id === id) ?? button;
       changeTo(result.template, id, pageOf(now));
@@ -338,7 +376,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     }
   };
   /** Makes `template` the draft, with `chosen` as its button, and `more` if they change: a step to undo. */
-  const changeTo = (template: EditTemplate, chosen: string | null, more: Partial<Pick<Moment, "page" | "base">> = {}) => {
+  const changeTo = (template: EditTemplate, chosen: string | null, more: Partial<Pick<Moment, "page" | "base" | "written">> = {}) => {
     const before = now();
     if (before === null) return;
     const after = { ...before, ...more, template, chosen };
@@ -346,6 +384,34 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     next = [];
     joining = undefined;
     show(after);
+  };
+  /**
+   * Saves the draft. A template of a single file that has to be a folder is one only once the user has said yes to
+   * its name, and Rust says it: if it has another one by then, it is asked again. Null if they said no.
+   */
+  const send = async (editor: Editor, base: number, template: EditTemplate, asCopy: boolean): Promise<Saved | null> => {
+    let folder: string | null = null;
+    for (;;) {
+      try {
+        return await panelApi.saveEdit(editor.key, editor.revision, base, template, asCopy, folder);
+      } catch (e) {
+        folder = (e as Partial<NotSaved>)?.becomesFolder ?? null;
+        if (folder === null) throw e;
+      }
+      set({ askingFolder: folder });
+      const isAccepted = await new Promise<boolean>((resolve) => {
+        accepting = resolve;
+      });
+      if (!isAccepted) return null;
+    }
+  };
+  /** Each new picture is its file from now on, wherever it is: in the draft, in what is saved and in what can be undone. */
+  const settle = (pictures: Saved["pictures"]) => {
+    if (Object.keys(pictures).length === 0) return;
+    const one = (moment: Moment): Moment => ({ ...moment, template: settled(moment.template, pictures) });
+    const all = (steps: Step[]) => steps.map(({ before, after }) => ({ before: one(before), after: one(after) }));
+    past = all(past);
+    next = all(next);
   };
   const readPanel = async () => {
     try {
@@ -378,13 +444,17 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     saved: null,
     template: null,
     base: 0,
+    written: new Set(),
     chosen: null,
     page: "",
     onPanel: null,
     asking: false,
+    askingFolder: null,
     justSaved: null,
     saving: false,
     copied: null,
+    pictures: {},
+    looks: null,
     ...UNTOUCHED,
     readPanel,
 
@@ -406,9 +476,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const isSame = before !== null && before.key === opened.key;
         // Nobody else has written it: what it was before can still be gone back to.
         const goesOn = isSame && opened.bases.includes(before.revision);
-        const editor = withImagesOf(goesOn ? before.images : [], opened);
+        const editor = withImagesOf(goesOn ? before.images : {}, opened);
         const { template } = editor;
-        const isAsItWas = isSame && saved !== null && same(saved, template);
+        const isAsItWas = isSame && saved !== null && sameTemplate(saved, template);
         // What was done can still be undone, if it is what it was done to.
         const isWhatIDid = isSame && isMine && draft !== null && saysTheSame(draft, template);
         if (!goesOn || (!isAsItWas && !isWhatIDid)) forget();
@@ -423,11 +493,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           saved: template,
           template,
           base: editor.revision,
+          written: idsOf(template),
           page: kept,
           chosen: stays ? chosen : (first?.id ?? null),
           canUndo: past.length > 0,
           canRedo: next.length > 0,
           justSaved: isSame || justSaved?.away === true ? justSaved : null,
+          // Those of another template say nothing of this one.
+          ...(!isSame && { looks: null }),
         });
       } catch (e) {
         if (turn === opening) set({ error: reasonOf(e) });
@@ -449,7 +522,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const before = now();
       if (before === null) return;
       const template = fn(before.template);
-      if (same(template, before.template)) return;
+      if (sameTemplate(template, before.template)) return;
       const after = { ...before, template };
       const last = past.at(-1);
       if (join !== undefined && join === joining && last !== undefined) last.after = after;
@@ -476,11 +549,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         doubleTap: null,
         faces: [],
         shows: false,
-        hasLook: false,
+        look: NO_LOOK,
+        copyOf: null,
         keysLanguage: null,
         changesEveryLanguage: false,
         onPanel: { kind: "shown" },
-        icon: null,
       };
       changeTo({ ...template, buttons: [...template.buttons, button] }, button.id);
     },
@@ -499,6 +572,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
     copy(action) {
       set({ copied: action });
+    },
+
+    keepPicture(key, image) {
+      set(({ pictures }) => ({ pictures: { ...pictures, [key]: image } }));
     },
 
     async move(id, to) {
@@ -522,6 +599,28 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }));
     },
 
+    resizeButton(id, size) {
+      const { template } = get();
+      const button = template?.buttons.find((one) => one.id === id);
+      if (template === null || button === undefined) return;
+      const result = resized(template, id, size);
+      if ("why" in result) set({ refused: result, chosen: id, ...pageOf(button) });
+      else if (sameTemplate(result.template, template)) get().choose(id);
+      else changeTo(result.template, id, pageOf(button));
+    },
+
+    duplicate(id) {
+      const { editor, template, saved, written } = get();
+      const button = template?.buttons.find((one) => one.id === id);
+      if (editor === null || template === null || button === undefined) return;
+      const newId = freshId(template, saved, ...past.map(({ before }) => before.template));
+      const result = duplicated(template, id, newId, editor.maxSidebar);
+      if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
+      // It is written from the text the draft is made of: with neither of the two there, it is a new one.
+      const copyOf = [id, button.copyOf].find((one) => one !== null && written.has(one)) ?? null;
+      changeTo(changeButton(result.template, newId, (copy) => ({ ...copy, copyOf })), newId, pageOf(button));
+    },
+
     undo() {
       const step = past.pop();
       if (step === undefined) return;
@@ -540,10 +639,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
     discard() {
       const { saved, editor, template, chosen, page } = get();
-      if (saved === null || editor === null || template === null || same(saved, template)) return;
+      if (saved === null || editor === null || template === null || sameTemplate(saved, template)) return;
       const stays = saved.buttons.some(({ id }) => id === chosen);
       const first = inOrder(saved).find(({ place }) => placeKey(place) === page);
-      changeTo(saved, stays ? chosen : (first?.id ?? null), { base: editor.revision });
+      changeTo(saved, stays ? chosen : (first?.id ?? null), { base: editor.revision, written: idsOf(saved) });
     },
 
     async readAgain() {
@@ -563,35 +662,59 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const { editor, template, base, saving, problem } = get();
       if (editor === null || template === null || saving || problem !== null) return;
       joining = undefined;
+      became = null;
       // What was being read is what there was before.
       opening += 1;
       set({ saving: true, error: null, changedOutside: false });
+      // It may be deleted meanwhile: what comes of saving it is of no template there is.
+      const isGone = () => get().editor?.key !== editor.key;
       try {
-        const { key, label, revision, notShown, still } = await panelApi.saveEdit(
-          editor.key,
-          editor.revision,
-          base,
-          template,
-          asCopy,
-        );
-        const { onPanel, template: draft } = get();
-        const copy = key !== editor.key;
+        const done = await send(editor, base, template, asCopy);
+        // They said no: it is all as it was.
+        if (done === null || isGone()) return;
+        const { key, label, revision, notShown, still, left, pictures } = done;
+        settle(pictures);
+        const { onPanel, template: now, pictures: drawings } = get();
+        const saved = settled(template, pictures);
+        const draft = now && settled(now, pictures);
+        const files = Object.entries(pictures).flatMap(([id, path]) => {
+          const drawing = drawings[`new:${id}`];
+          return drawing === undefined ? [] : [[path, drawing] as const];
+        });
+        const isAnother = key !== editor.key;
+        const isFolder = isAnother && editor.own && !asCopy;
+        if (isFolder) became = { from: editor.key, to: key };
         set({
-          editor: { ...editor, key, label, revision, own: true, copyName: null },
-          saved: template,
-          dirty: draft !== null && !same(draft, template),
+          editor: {
+            ...editor,
+            key,
+            label,
+            revision,
+            own: true,
+            copyName: null,
+            images: { ...editor.images, ...Object.fromEntries(files) },
+          },
+          saved,
+          template: draft,
+          dirty: draft !== null && !sameTemplate(draft, saved),
           justSaved: {
             name: nameOfTemplate(label),
-            copy,
+            copy: isAnother && !isFolder,
+            folder: isFolder ? nameOfTemplate(key) : null,
             notShown,
             still,
-            away: isElsewhere({ editor, onPanel }),
+            left,
+            // The panel may have been asked already what it shows: what was just saved, by its new name.
+            away: isElsewhere({ editor, onPanel }) && onPanel?.key !== key,
           },
         });
       } catch (e) {
-        set({ error: reasonOf(e), changedOutside: (e as Partial<NotSaved>)?.changed === true });
+        if (!isGone()) set({ error: reasonOf(e), changedOutside: (e as Partial<NotSaved>)?.changed === true });
       } finally {
-        set({ saving: false });
+        accepting = null;
+        set({ saving: false, askingFolder: null });
+        // Nothing was opened in its place while it was being saved.
+        if (get().editor === null) void get().open();
       }
       if (get().error !== null) return;
       // Without changes, what is shown is the template on the panel.
@@ -603,18 +726,22 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (get().editor?.key !== key) return;
       forget();
       isMine = false;
-      set({ ...UNTOUCHED, editor: null, saved: null, template: null, base: 0, chosen: null, page: "", justSaved: null });
+      set({ ...UNTOUCHED, editor: null, saved: null, template: null, base: 0, written: new Set(), chosen: null, page: "", justSaved: null });
+      // Whether it can be a folder is not asked any more, and nobody has to say what to do with its changes.
+      get().answerFolder(false);
+      if (get().asking && !get().saving) void get().answer("discard");
       void get().open();
     },
 
     leave(then) {
-      if (!get().dirty) return then();
+      if (!get().dirty) return then((key) => key);
       after = then;
       set({ asking: true });
     },
 
     async answer(what) {
       const then = after;
+      became = null;
       if (what === "save") {
         await get().save();
         // It says why at the foot, and the question goes: there is something to mend.
@@ -628,9 +755,40 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }
       after = null;
       set({ asking: false });
-      if (what !== "stay") then?.();
+      if (what === "stay") return;
+      // Saving, above, may have set it.
+      const renamed = became as { from: string | null; to: string } | null;
+      then?.((key) => (key === renamed?.from ? renamed.to : key));
+    },
+
+    answerFolder(yes) {
+      // The question stays until it is saved, and is answered once.
+      const answer = accepting;
+      accepting = null;
+      answer?.(yes);
     },
   };
+});
+
+/** The last time it was asked how the buttons look, and the last one whose answer is shown. */
+let asked = 0;
+let answered = 0;
+// They are asked of each draft. One that comes after the answer to a newer one is not shown, and one that
+// fails leaves what there was.
+useEditorStore.subscribe(({ template, editor }, before) => {
+  if (template === before.template) return;
+  const turn = ++asked;
+  // What was asked of another template is not waited for any more.
+  if (editor?.key !== before.editor?.key) answered = turn - 1;
+  if (template === null || editor === null) return;
+  panelApi
+    .lookEdit(editor.key, editor.revision, template)
+    .then((looks) => {
+      if (turn <= answered) return;
+      answered = turn;
+      useEditorStore.setState({ looks });
+    })
+    .catch(() => {});
 });
 
 // Closing, quitting and another template ask first while there is something to save.

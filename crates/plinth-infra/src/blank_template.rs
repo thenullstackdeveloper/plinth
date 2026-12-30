@@ -66,7 +66,7 @@ sidebar:
 mod tests {
     use super::*;
 
-    use plinth_application::editing::{Cell, Change, EditAction, EditButton, OnPanel, Place};
+    use plinth_application::editing::{Cell, Change, EditAction, EditButton, Look, OnPanel, Place};
     use plinth_application::ports::KeySize;
     use plinth_application::GameKeybindProvider;
     use plinth_domain::{LanguageTag, PanelSize, Template};
@@ -283,11 +283,11 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
-            has_look: false,
+            look: Look::default(),
+            copy_of: None,
             keys_language: None,
             changes_every_language: false,
             on_panel: OnPanel::default(),
-            icon: None,
         };
         let changes = [
             Change::Remove { id: "clock".into() },

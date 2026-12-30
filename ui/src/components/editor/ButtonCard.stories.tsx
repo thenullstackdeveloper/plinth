@@ -3,6 +3,7 @@ import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import type { EditAction, EditButton } from "../../adapters/panelApi";
+import { NO_LOOK } from "../../look";
 import { ButtonCard } from "./ButtonCard";
 import { saying } from "../../testing/saying";
 
@@ -14,7 +15,7 @@ const meta = {
   title: "Components/ButtonCard",
   component: ButtonCard,
   parameters: { window: "settings" },
-  args: { template, button: MAP, image: images[0], launchers, readOnly: false, onChange: fn(), onRemove: fn(), onCopy: fn() },
+  args: { template, button: MAP, image: images["lucide:map"], launchers, readOnly: false, onChange: fn(), onRemove: fn(), onCopy: fn() },
   // Alone in its window, whose colours and letters it takes.
   render: (args) => (
     <main className="settings-window">
@@ -58,10 +59,18 @@ export const AMacro: Story = {
   },
 };
 
+export const HowItLooks: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("tab", { name: /^Look/ }));
+    await expect(canvas.getByRole("tabpanel")).toHaveTextContent("lucide:map");
+    await expect(canvas.queryByRole("group", { name: "What it does" })).toBeNull();
+  },
+};
+
 export const ReadOnly: Story = { args: { readOnly: true } };
 
 export const AnApplication: Story = {
-  args: { button: { ...doing({ kind: "app", action: "app.launch:razer" }), hasLook: false } },
+  args: { button: { ...doing({ kind: "app", action: "app.launch:razer" }), look: NO_LOOK } },
   play: async ({ canvas }) => {
     await expect(canvas.getByText(saying("The panel does not show it: razer is not on this computer, or is hidden."))).toBeVisible();
     await expect(canvas.getByRole("combobox", { name: "Application" })).toHaveValue("razer");
@@ -99,7 +108,7 @@ export const TwoStates: Story = {
     button: {
       ...MAP,
       shows: true,
-      faces: [{ value: "on", label: "Unmute", tap: { kind: "keys", keys: ["f14"] } }],
+      faces: [{ value: "on", label: "Unmute", tap: { kind: "keys", keys: ["f14"] }, look: NO_LOOK }],
     },
   },
   play: async ({ canvas }) => {

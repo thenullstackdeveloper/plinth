@@ -11,6 +11,7 @@ import type {
   DisplaySettings,
   EditProblem,
   Editor,
+  FoundIcons,
   EditTemplate,
   Effects,
   Gestures,
@@ -20,12 +21,16 @@ import type {
   KeySize,
   LanguageSettings,
   LayoutMode,
+  Look,
+  LooksDto,
   MotionMode,
   NavIntent,
   NavTransition,
   NotSaved,
   OpenApplication,
   PageDto,
+  Picked,
+  Picture,
   SidebarSide,
   TemplateChoice,
   Reason,
@@ -36,6 +41,7 @@ import type {
   TemplateQuestion,
   ThemeVars,
 } from "../src/adapters/panelApi";
+import { NO_LOOK } from "../src/look";
 import editorFixture from "../src/testing/fixtures/editor.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 
@@ -201,6 +207,8 @@ export type FakeOptions = {
    * display when absent; the key size, `medium` when absent, and the layout, `fill` when absent.
    */
   saved?: Partial<SavedSettings>;
+  /** Which of the times icons are asked for fail, the first one being 1. */
+  failIcons?: number[];
   /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
   refuse?: string;
   /**
@@ -316,6 +324,9 @@ export type HeldCommand =
   | "remove_application"
   | "copy_name"
   | "open_editor"
+  | "find_icons"
+  | "look_edit"
+  | "pick_picture"
   | "save_edit";
 
 /**
@@ -674,7 +685,28 @@ export type FakeEditor = {
   notShown?: Reason;
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
+  /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
+  images?: Editor["images"];
+  /** The theme of the template, one of `src/testing/fixtures/themes`; Plinth's default one when absent. */
+  theme?: FakeTheme;
+  /**
+   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style`. The
+   * fake measures nothing: it is Rust that does, and leaves out what the button does not show.
+   */
+  badly?: { id: string; style?: Record<string, string>; failures: ContrastFailure[] }[];
+  /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
+  picks?: (FakePick | { refuse: Reason } | null)[];
+  /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
+  folders?: string[];
+  /** Why the file of a template that is a folder now is still there. */
+  left?: Reason;
 };
+
+/** A theme as its fixture has it: every colour, and those of each tone. */
+export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
+
+/** A picture of the user: `uri` tells it apart from others. */
+export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -693,13 +725,30 @@ export const BLANK_EDITOR: EditTemplate = {
   pages: [{ place: BLANK_PAGE, name: "Home", rows: 2, cols: 5, minRows: 2, minCols: 5 }],
   folders: [],
   buttons: [
-    blankButton({ id: "clock", place: BLANK_PAGE, label: "{value}", tap: null, shows: true, hasLook: false, icon: null }),
+    blankButton({ id: "clock", place: BLANK_PAGE, label: "{value}", tap: null, shows: true, look: NO_LOOK }),
     blankButton({ id: "back", label: "Back", tap: { kind: "app", action: "app.back" }, row: 0 }),
     blankButton({ id: "lock", row: 1 }),
     blankButton({ id: "mouse", label: "Mouse", tap: { kind: "app", action: "app.toggle_mouse_guard" }, row: 2 }),
-    blankButton({ id: "quit", label: "Quit", tap: { kind: "app", action: "app.quit" }, row: 3, hasLook: false, icon: null }),
+    blankButton({ id: "quit", label: "Quit", tap: { kind: "app", action: "app.quit" }, row: 3, look: NO_LOOK }),
   ],
 };
+
+/** The icons of the fake, in the order of Rust: a few of each collection by their real names, and as many more as make three batches. */
+export const FAKE_ICONS: string[] = [
+  "lucide:map",
+  "lucide:hammer",
+  "lucide:heart-pulse",
+  "lucide:lock",
+  "lucide:sword",
+  "lucide:swords",
+  ...Array.from({ length: 200 }, (_, at) => `lucide:shape-${at + 1}`),
+  "game:lorc/broadsword",
+  "game:lorc/crossed-swords",
+  ...Array.from({ length: 40 }, (_, at) => `game:delapouite/thing-${at + 1}`),
+];
+
+/** What Rust answers to `find_icons` at a time. */
+export const ICON_BATCH = 96;
 
 /** Why a template with anchors or aliases is only to be looked at, as Rust says it. */
 const SHORTCUTS: Reason = {
@@ -712,6 +761,7 @@ const CHANGED = {
   message: "The file of `editor` changed since you opened it, so nothing was saved.",
   original: null,
   changed: true,
+  becomesFolder: null,
 } satisfies NotSaved;
 
 /** What the fake recorded, read back with `calls(page)`. */
@@ -799,8 +849,12 @@ export type FakeCall = { cmd: string; args: unknown };
  * rules then for the program in use, with `panel-changed` fired only if it is another, fire
  * `settings-changed` and answer with the list, as Rust does; a refused one changes and fires
  * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
+ * `pick_picture` gives what `options.editor.picks` has, with a number for each picture, the same one for the same
+ * picture; saved, each one is a file of `images`, and a template of a single file is a folder from then on, once the
+ * name `options.editor.folders` says is accepted.
  * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
+ * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -830,8 +884,13 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   editor: Editor;
   /** What the section of the buttons opens for a blank template. */
   blank: EditTemplate;
-  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
+  /** What the colours of a draft come from: the theme, its tones, and what is said that reads badly. */
+  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]> };
+  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left"> &
+    Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
+  /** The icons there are, how many are given at a time, and the drawings of those the template has. */
+  icons: { names: string[]; batch: number; known: Editor["images"]; fail: number[] };
   /** What is said of a draft made of a text that is not there. */
   originalGone: EditProblem & NotSaved;
   keyLabels: Record<string, string>;
@@ -869,10 +928,12 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       template: options.editor?.template ?? DEFAULT_EDITOR.template,
       ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
       ...options.editor?.limits,
+      images: { ...DEFAULT_EDITOR.images, ...options.editor?.images },
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
     blank: BLANK_EDITOR,
+    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [] },
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -880,12 +941,16 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       changed: options.editor?.changed,
       still: options.editor?.still,
       notShown: options.editor?.notShown,
+      left: options.editor?.left,
+      picks: options.editor?.picks ?? [],
+      folders: options.editor?.folders ?? ["editor"],
     },
     originalGone: {
       message:
         "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.",
       original: null,
       changed: false,
+      becomesFolder: null,
       reason: "original-gone",
       button: null,
       gesture: null,
@@ -894,6 +959,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
     bin: options.bin ?? "works",
+    icons: { names: FAKE_ICONS, batch: ICON_BATCH, known: DEFAULT_EDITOR.images, fail: options.failIcons ?? [] },
     hold: options.hold ?? [],
   };
 }
@@ -975,6 +1041,35 @@ export function fakeWindow(
     };
     editors.set(key, opened);
     return opened;
+  };
+  /** How many times icons were asked for. */
+  let iconsAsked = 0;
+  /** What is chosen the next times, and the pictures there are, each with its number less one. */
+  const picks = [...setup.editorSays.picks];
+  const picked: FakePick[] = [];
+  /** What the folder is called the next times it is said. */
+  const folderNames = [...setup.editorSays.folders];
+  /** `template` with each new picture as `file` says, by its number. */
+  const withFiles = (template: EditTemplate, file: (id: number) => string): EditTemplate => {
+    const one = (picture: Picture | null): Picture | null =>
+      picture?.kind === "new" ? { kind: "file", path: file(picture.id) } : picture;
+    const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
+    return {
+      ...template,
+      buttons: template.buttons.map((button) => ({
+        ...button,
+        look: look(button.look),
+        faces: button.faces.map((face) => ({ ...face, look: look(face.look) })),
+      })),
+    };
+  };
+  /** The drawing of an icon: a square of its own size for each, so that no two are the same. */
+  const drawingOf = (name: string): string => {
+    const known = setup.icons.known[name];
+    if (known !== undefined) return known.uri;
+    const size = 200 + setup.icons.names.indexOf(name);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M0 0h${size}v${size}H0z"/></svg>`;
+    return `data:image/svg+xml;base64,${btoa(svg)}`;
   };
   /** Whether its file is not as it was opened: once it has been said, opening it again reads it as it is. */
   let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed ? "yes" : "no";
@@ -1859,12 +1954,85 @@ export function fakeWindow(
           return structuredClone(editorNow());
         case "key_labels":
           return setup.keyLabels;
+        case "find_icons": {
+          const { query, from } = args as { query: string; from: number };
+          iconsAsked += 1;
+          const fails = setup.icons.fail.includes(iconsAsked);
+          await whileHeld(cmd);
+          if (fails) throw new Error("the icons cannot be read");
+          const wanted = query.trim().toLowerCase().replace(/\s+/g, "-");
+          const bare = (name: string) => name.split(/[:/]/).at(-1) ?? "";
+          const starts = setup.icons.names.filter((name) => bare(name).startsWith(wanted));
+          const has = setup.icons.names.filter((name) => bare(name).includes(wanted) && !starts.includes(name));
+          const all = [...starts, ...has];
+          const icons = all.slice(from, from + setup.icons.batch).map((name) => ({ name, uri: drawingOf(name) }));
+          return { total: all.length, icons } satisfies FoundIcons;
+        }
+        case "look_edit": {
+          const { draft } = structuredClone(args) as { draft: EditTemplate };
+          await whileHeld(cmd);
+          const { theme, badly } = setup.looks;
+          const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
+          const tokens = [
+            "color.button.background.rest",
+            "color.button.text.rest",
+            "color.button.border",
+            "color.button.background.pressed",
+            "color.button.icon.rest",
+            "color.button.halo.rest",
+            "color.button.shadow",
+            "color.button.chip.background.rest",
+          ].map(property);
+          /** The eight colours of a button with `tone` and `style`, whose icon follows its text. */
+          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+            const text = style["color.button.text.rest"];
+            const own = Object.entries({ ...(text !== undefined && { "color.button.icon.rest": text }), ...style });
+            const all: Record<string, string> = {
+              ...theme.vars,
+              ...(tone !== null && theme.tones[tone]),
+              ...Object.fromEntries(own.map(([token, colour]) => [property(token), colour])),
+            };
+            return Object.fromEntries(tokens.map((token) => [token, all[token]]));
+          };
+          const buttons = draft.buttons.flatMap((button) => {
+            const isInSidebar = button.place.kind === "sidebar";
+            return [null, ...button.faces.keys()].map((face) => {
+              const over = face === null ? null : button.faces[face].look;
+              const style = { ...button.look.style, ...over?.style };
+              const bad = badly.filter(
+                (one) => one.id === button.id && Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
+              );
+              return {
+                button: button.id,
+                face,
+                vars: isInSidebar ? varsOf(null, {}) : varsOf(over?.tone ?? button.look.tone, style),
+                failures: isInSidebar ? [] : bad.flatMap(({ failures }) => failures),
+              };
+            });
+          });
+          const colours = Object.entries(theme.vars).filter(([name]) => name.startsWith("--plinth-color-"));
+          return {
+            panel: Object.fromEntries(colours),
+            tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
+            buttons,
+          } satisfies LooksDto;
+        }
+        case "pick_picture": {
+          await whileHeld(cmd);
+          const pick = picks.shift() ?? null;
+          if (pick === null) return null;
+          if ("refuse" in pick) throw pick.refuse;
+          const known = picked.findIndex(({ uri }) => uri === pick.uri);
+          const id = known === -1 ? picked.push(pick) : known + 1;
+          const { name, uri, width, height, was } = pick;
+          return { id, name, uri, width, height, was: was ?? null } satisfies Picked;
+        }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
           const { key, base, draft } = args as { key: string | null; base: number; draft: EditTemplate };
-          // The one that is changed, whatever the panel has now, as Rust does.
+          // The template the draft is of, as Rust: the panel may show another by the time it is asked.
           const opened = editors.get(key);
-          if (opened === undefined || !opened.bases.includes(base)) return setup.originalGone;
+          if (!opened?.bases.includes(base)) return setup.originalGone;
           const of = (reason: string, message: string, { id }: { id: string }): EditProblem => ({
             reason,
             message,
@@ -1886,11 +2054,12 @@ export function fakeWindow(
         case "save_edit": {
           await whileHeld(cmd);
           if (setup.editorSays.refuse !== undefined) throw setup.editorSays.refuse;
-          const { key: from, base, draft, asCopy } = structuredClone(args) as {
+          const { key: from, base, draft: sent, asCopy, folder } = structuredClone(args) as {
             key: string | null;
             base: number;
             draft: EditTemplate;
             asCopy: boolean;
+            folder?: string | null;
           };
           if (editorChanged !== "no" && !asCopy) {
             editorChanged = "said";
@@ -1901,14 +2070,44 @@ export function fakeWindow(
           if (before === undefined) throw reason("nothing was opened");
           if (!before.bases.includes(base)) throw setup.originalGone;
           const isCopy = asCopy || !before.own;
+          const pictures: Record<string, string> = {};
+          const draft = withFiles(sent, (id) => {
+            const picture = picked[id - 1];
+            if (picture === undefined) throw setup.originalGone;
+            return (pictures[id] = `images/${picture.name}`);
+          });
+          const isNewFolder = !isCopy && from?.endsWith(".yaml") === true && Object.keys(pictures).length > 0;
+          const folderName = folderNames[0];
+          if (isNewFolder && folder !== folderName) {
+            // Somebody takes the name while it is being asked, if there is another one.
+            if (folderNames.length > 1) folderNames.shift();
+            throw {
+              message: `The template has to be the folder \`${folderName}\` to have pictures.`,
+              original: null,
+              changed: false,
+              becomesFolder: folderName,
+            } satisfies NotSaved;
+          }
+          const files = Object.entries(pictures).map(([id, path]) => [path, { uri: picked[Number(id) - 1].uri, mask: false }]);
           const isShown = (templates.active?.key ?? null) === from;
           revisions += 1;
+          // Those of the icons that were put, as Rust reads them again.
+          const looks = draft.buttons.flatMap(({ look, faces }) => [look, ...faces.map((face) => face.look)]);
+          const put = looks.flatMap(({ icon }) => (icon?.kind === "named" ? [icon.name] : []));
           const after: Editor = {
             ...before,
-            template: draft,
+            images: {
+              ...before.images,
+              ...Object.fromEntries(put.map((name) => [name, { uri: drawingOf(name), mask: true }])),
+              ...Object.fromEntries(files),
+            },
+            // A copy is a button like any other once it is written.
+            template: { ...draft, buttons: draft.buttons.map((button) => ({ ...button, copyOf: null })) },
             revision: revisions,
             bases: [...before.bases, revisions],
             ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2" }),
+            // Without a title it is called as its folder; one that has it keeps it.
+            ...(isNewFolder && { key: `${folderName}/`, label: `${before.label}.yaml` === from ? `${folderName}/` : before.label }),
           };
           editors.set(after.key, after);
           const { key, label, revision } = after;
@@ -1917,10 +2116,18 @@ export function fakeWindow(
             templates = { ...templates, user: [...templates.user, copy], ...(isShown && { active: copy }) };
             emit("settings-changed", null);
           }
+          if (isNewFolder) {
+            const made = { ...templates.user.find((one) => one.key === from), key: key ?? "", label };
+            // The file is gone, unless it could not be.
+            const others = templates.user.filter((one) => one.key !== from || setup.editorSays.left !== undefined);
+            templates = { ...templates, user: [...others, made], ...(isShown && { active: made }) };
+            emit("settings-changed", null);
+          }
           emit("panel-changed", null);
-          const still = isCopy ? (setup.editorSays.still ?? null) : null;
+          const still = isCopy || isNewFolder ? (setup.editorSays.still ?? null) : null;
           const notShown = isShown ? null : (setup.editorSays.notShown ?? null);
-          return { key: key ?? "", label, revision, notShown, still } satisfies Saved;
+          const left = isNewFolder ? (setup.editorSays.left ?? null) : null;
+          return { key: key ?? "", label, revision, notShown, still, pictures, left } satisfies Saved;
         }
         case "editor_unsaved":
           return null;

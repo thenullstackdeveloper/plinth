@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { EditAction, EditButton } from "./adapters/panelApi";
 import { type Gesture, type Why, whyNot } from "./editorRules";
+import { NO_LOOK } from "./look";
 import shared from "./testing/fixtures/editor-rules.json" with { type: "json" };
 
 const GESTURES: Gesture[] = ["tap", "longPress", "doubleTap"];
@@ -46,11 +47,11 @@ const button = (its: Partial<EditButton> = {}): EditButton => ({
   doubleTap: null,
   faces: [],
   shows: false,
-  hasLook: false,
+  look: NO_LOOK,
+  copyOf: null,
   keysLanguage: null,
   changesEveryLanguage: false,
   onPanel: { kind: "shown" },
-  icon: null,
   ...its,
 });
 
@@ -228,7 +229,7 @@ describe("`show`", () => {
 });
 
 describe("the quit button", () => {
-  const dressed = button({ hasLook: true });
+  const dressed = button({ look: { ...NO_LOOK, tone: "info" } });
   check([
     ["it has no look of its own", dressed, "tap", quit, "quitLook"],
     // The others can have it.
@@ -245,9 +246,9 @@ describe("with several reasons, the first one is said", () => {
     ["onlyTap before inTheTap", button({ tap: lock }), "longPress", mouse, "onlyTap"],
     ["onlyTap before repeatAlone", button({ tap: quit }), "doubleTap", repeat, "onlyTap"],
     ["inTheTap before repeatAlone", button({ tap: repeat }), "longPress", lock, "inTheTap"],
-    ["noGestures before quitLook", button({ hasLook: true, longPress: keys }), "tap", quit, "noGestures"],
+    ["noGestures before quitLook", button({ look: { ...NO_LOOK, tone: "info" }, longPress: keys }), "tap", quit, "noGestures"],
     ["noGestures before showsPanel", button({ shows: true, doubleTap: keys }), "tap", lock, "noGestures"],
-    ["quitLook before showsPanel", button({ shows: true, hasLook: true }), "tap", quit, "quitLook"],
+    ["quitLook before showsPanel", button({ shows: true, look: { ...NO_LOOK, tone: "info" } }), "tap", quit, "quitLook"],
     ["showsRuns before repeatAlone", button({ shows: true, longPress: keys }), "tap", repeat, "showsRuns"],
     ["showsRuns before oneRuns", button({ shows: true, longPress: hold }), "tap", loop, "showsRuns"],
     ["repeatAlone before oneRuns, in the tap", button({ longPress: hold }), "tap", repeat, "repeatAlone"],

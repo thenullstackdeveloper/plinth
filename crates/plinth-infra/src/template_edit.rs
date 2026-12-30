@@ -4,9 +4,9 @@
 
 use plinth_application::{
     Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep,
-    EditTemplate, OnPanel, Place,
+    EditTemplate, Look, OnPanel, Picture, Place,
 };
-use plinth_domain::{GestureTimes, LanguageTag};
+use plinth_domain::{GestureTimes, LanguageTag, NamedIcon};
 use serde_json::Value;
 
 use crate::strict_yaml;
@@ -228,17 +228,45 @@ fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<E
         double_tap: gesture("double_tap"),
         faces: faces_of(node, languages),
         shows: has("show"),
-        has_look: ["icon", "image", "sublabel", "style", "tone", "hide_label"]
-            .into_iter()
-            .any(has),
+        look: look_of(node),
+        copy_of: None,
         keys_language: match beside {
             Some(map) => entry_of(map, keys).and_then(|tag| LanguageTag::parse(&tag).ok()),
             None => keys.filter(|_| apart).cloned(),
         },
         changes_every_language: apart || beside.is_some(),
         on_panel: OnPanel::Shown,
-        icon: None,
     })
+}
+
+/// How `node`, a button or one of its states, looks.
+fn look_of(node: &Value) -> Look {
+    let picture = |field: &str| {
+        text(node, field).map(|raw| match NamedIcon::parse(&raw) {
+            Some(_) => Picture::Named(raw),
+            None => Picture::File(raw),
+        })
+    };
+    let style = node.get("style").and_then(Value::as_object);
+    let entries = node.get("languages").and_then(Value::as_object);
+    let has_apart =
+        entries.is_some_and(|all| all.values().any(|entry| entry.get("sublabel").is_some()));
+    Look {
+        icon: picture("icon"),
+        image: picture("image"),
+        hide_label: node.get("hide_label") == Some(&Value::Bool(true)),
+        tone: text(node, "tone"),
+        style: style
+            .into_iter()
+            .flatten()
+            .filter_map(|(token, colour)| Some((token.clone(), colour.as_str()?.to_string())))
+            .collect(),
+        // Its own, whatever the language: another one is no change of the
+        // button. One only in other languages is there all the same.
+        sublabel: text_in(node, "sublabel", None)
+            .map(|(text, _)| text)
+            .or_else(|| (has_apart || node.get("sublabel").is_some()).then(String::new)),
+    }
 }
 
 /// The keys of the gesture `node` by language, if it has them so.
@@ -265,6 +293,7 @@ fn faces_of(node: &Value, languages: &EditLanguages) -> Vec<EditFace> {
                     .unwrap_or_default(),
                 label: text_in(state, "label", languages.texts.as_ref()).map(|(label, _)| label),
                 tap: read_action(state, languages.keys.as_ref()),
+                look: look_of(state),
             }
         })
         .collect()
@@ -362,6 +391,45 @@ mod tests {
         for id in ["map", "bag"] {
             let text = edited(&revision, &remove(id), &languages).unwrap();
             assert_eq!(comments_of(&text), ["# as in the game"], "{id}: {text}");
+        }
+    }
+
+    /// What was done can be undone while what is opened is the same: a second
+    /// text that is translated does not make another one of it. One that is only
+    /// in other languages is there too, and what it says is not told.
+    #[test]
+    fn a_second_text_is_the_same_in_every_language() {
+        let opened = |second: &str, tag: &str| {
+            let revision = with(&format!(
+                "      - id: map\n        position: {{ row: 0, col: 0 }}\n        keys: \"m\"\n        label: \"Map\"\n{second}"
+            ));
+            let languages = EditLanguages {
+                texts: LanguageTag::parse(tag).ok(),
+                ..EditLanguages::default()
+            };
+            let package = TemplatePackage::single_file(revision.text());
+            open(&package, &languages).unwrap().template
+        };
+        for (second, own) in [
+            (
+                "        sublabel: { en: \"World\", es: \"Mundo\" }\n",
+                Some("World"),
+            ),
+            (
+                "        sublabel: \"World\"\n        languages: { es: { sublabel: \"Mundo\" } }\n",
+                Some("World"),
+            ),
+            ("        sublabel: \"\"\n", Some("")),
+            (
+                "        languages: { es: { sublabel: \"Mundo\" } }\n",
+                Some(""),
+            ),
+        ] {
+            let english = opened(second, "en");
+            assert_eq!(english.buttons[0].look.sublabel.as_deref(), own, "{second}");
+            for tag in ["es", "fr"] {
+                assert_eq!(opened(second, tag), english, "{tag}: {second}");
+            }
         }
     }
 

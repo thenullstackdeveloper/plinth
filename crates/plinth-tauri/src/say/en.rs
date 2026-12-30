@@ -1,7 +1,7 @@
 //! English.
 
-use plinth_application::{EditError, TemplateError};
-use plinth_domain::{FitArea, InvalidCode, TemplateInvalid, TitleProblem};
+use plinth_application::{EditError, PictureProblem, TemplateError};
+use plinth_domain::{FitArea, ImageMeasure, ImageUse, InvalidCode, TemplateInvalid, TitleProblem};
 use plinth_infra::launchers::LAUNCHERS_FILE;
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
 
@@ -32,6 +32,8 @@ impl Catalogue for English {
             Label::SaveReport => "Save the import report".into(),
             Label::ChooseProgram => "Choose a program".into(),
             Label::ProgramFiles => "Program".into(),
+            Label::ChoosePicture => "Choose a picture".into(),
+            Label::PictureFiles => "Pictures".into(),
             Label::Invalid { name } => format!("{name} (invalid)"),
             Label::Display { number } => format!("Display {number}"),
             Label::BlankHome => "Home".into(),
@@ -73,6 +75,7 @@ impl Catalogue for English {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::English), &refusal.why)
             }
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -129,6 +132,68 @@ fn template(name: &str, why: &Refusal) -> String {
     }
 }
 
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => {
+            format!("`{file}` is in no format Plinth can use: PNG, JPG, WebP, GIF or SVG.")
+        }
+        PictureProblem::Broken { file, reason } => {
+            format!("`{file}` cannot be read: {}.", reason)
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "an icon",
+                ImageUse::ButtonImage | ImageUse::Background => "an image of a button",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => {
+                    format!("`{file}` measures {measured}, and the most for {what} is {limit}.")
+                }
+                false => format!("`{file}` takes {measured}, and the most for {what} is {limit}."),
+            };
+            format!("{why} What moves and SVGs are not made smaller.")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!(
+                "`{file}` is too large to be opened: the most is {}.",
+                weight(*max)
+            )
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!(
+            "`{file}` measures {width} × {height}: the most is {} megapixels.",
+            max / 1_000_000
+        ),
+        PictureProblem::Unreadable { file, detail } => {
+            format!("`{file}` could not be read: {detail}")
+        }
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, '.', ["KB", "MB"])
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
@@ -145,6 +210,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("The page `{which}` would have no buttons."),
         EditError::Template(error) => error.to_string(),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("To have pictures the template has to be a folder, `{folder}`. Nothing was saved."),
         EditError::System(why) => format!("Nothing was saved: {why}"),
     }
 }

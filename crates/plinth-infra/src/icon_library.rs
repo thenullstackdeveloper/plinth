@@ -31,6 +31,51 @@ pub fn svg(icon: &NamedIcon) -> Option<&'static [u8]> {
     }
 }
 
+/// Some of the icons that were looked for, and how many there are in all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub total: usize,
+    pub names: Vec<String>,
+}
+
+/// The icons whose name has `query`, at most `most` of them from the number
+/// `from`: first those that start with it, and those of Lucide before the
+/// others. Neither the collection nor the author is the name, and spaces,
+/// hyphens and capital letters make no difference.
+pub fn search(query: &str, from: usize, most: usize) -> Found {
+    let query = query.to_lowercase();
+    let words: Vec<&str> = query
+        .split(|c: char| c == '-' || c.is_whitespace())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let query = words.join("-");
+    let names = [
+        (IconSet::Lucide, table::LUCIDE),
+        (IconSet::Game, table::GAME),
+    ]
+    .into_iter()
+    .flat_map(|(set, icons)| icons.iter().map(move |(name, _)| (set, *name)));
+    let (mut found, mut inside) = (Vec::new(), Vec::new());
+    for (set, name) in names {
+        let bare = name.rsplit('/').next().unwrap_or(name);
+        if bare.starts_with(&query) {
+            found.push((set, name));
+        } else if bare.contains(&query) {
+            inside.push((set, name));
+        }
+    }
+    found.append(&mut inside);
+    Found {
+        total: found.len(),
+        names: found
+            .into_iter()
+            .skip(from)
+            .take(most)
+            .map(|(set, name)| format!("{}:{name}", set.prefix()))
+            .collect(),
+    }
+}
+
 /// How many icons Plinth brings of `set`.
 pub fn count(set: IconSet) -> usize {
     match set {
@@ -89,6 +134,102 @@ mod tests {
     const GAME_SQUARE: &str = r#"<path d="M0 0h512v512H0z"/>"#;
     const GAME_SHAPE: &str = r##"<path fill="#fff" d=""##;
     const GAME_TAIL: &str = r##""/></svg>"##;
+
+    /// Every icon that is found, however it is asked for.
+    fn all_of(query: &str) -> Vec<String> {
+        let found = search(query, 0, usize::MAX);
+        assert_eq!(found.total, found.names.len(), "{query}");
+        found.names
+    }
+
+    /// The name of an icon without its collection or its author.
+    fn bare(name: &str) -> &str {
+        name.rsplit(['/', ':']).next().unwrap()
+    }
+
+    #[test]
+    fn search_finds_by_any_part_of_the_name() {
+        let swords = all_of("sword");
+        for name in ["lucide:sword", "lucide:swords", "game:lorc/crossed-swords"] {
+            assert!(swords.iter().any(|one| one == name), "no {name}");
+        }
+        assert!(swords.iter().all(|name| bare(name).contains("sword")));
+        // Written in another way, it is the same.
+        let up = all_of("arrow-up");
+        assert!(up.len() > 10, "{up:?}");
+        for query in ["arrow up", "Arrow Up", "ARROW-UP", "  arrow-up "] {
+            assert_eq!(all_of(query), up, "`{query}`");
+        }
+        // Neither the collection nor the author is the name.
+        for query in ["lorc", "delapouite", "lucide:", "game:"] {
+            let found = all_of(query);
+            assert!(
+                found.iter().all(|name| bare(name).contains(query)),
+                "`{query}`: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_ones_that_start_so_go_first() {
+        for query in ["sword", "arrow up", "fire"] {
+            let start = query.replace(' ', "-");
+            let found = all_of(query);
+            let first = found
+                .iter()
+                .take_while(|name| bare(name).starts_with(&start))
+                .count();
+            assert!(first > 0 && first < found.len(), "`{query}`: {found:?}");
+            assert!(
+                !found[first..]
+                    .iter()
+                    .any(|name| bare(name).starts_with(&start)),
+                "`{query}`: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn nothing_found_is_empty() {
+        let nothing = Found {
+            total: 0,
+            names: Vec::new(),
+        };
+        for query in ["espada", "sword sword", "%", "é"] {
+            assert_eq!(search(query, 0, 96), nothing, "`{query}`");
+        }
+        // Past the last one there are none, and how many there are is said all the same.
+        let past = search("sword", 100_000, 96);
+        assert_eq!(past.names, Vec::<String>::new());
+        assert_eq!(past.total, all_of("sword").len());
+    }
+
+    #[test]
+    fn the_batches_have_every_icon_once() {
+        let total = count(IconSet::Lucide) + count(IconSet::Game);
+        let mut names = Vec::new();
+        while names.len() < total {
+            let batch = search("", names.len(), 96);
+            assert_eq!(batch.total, total);
+            assert_eq!(batch.names.len(), (total - names.len()).min(96));
+            names.extend(batch.names);
+        }
+        // Those of Lucide, and then the others.
+        let (lucide, game) = names.split_at(count(IconSet::Lucide));
+        assert!(lucide.iter().all(|name| name.starts_with("lucide:")));
+        assert!(game.iter().all(|name| name.starts_with("game:")));
+        assert!(names.iter().all(|name| svg(&icon(name)).is_some()));
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), total);
+        // A search in batches is the search.
+        let whole = all_of("arrow");
+        let batches: Vec<String> = (0..whole.len())
+            .step_by(10)
+            .flat_map(|from| search("arrow", from, 10).names)
+            .collect();
+        assert_eq!(batches, whole);
+    }
 
     #[test]
     fn lucide_is_whole() {

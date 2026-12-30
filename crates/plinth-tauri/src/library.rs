@@ -1,6 +1,7 @@
 //! What Plinth settings does with whole templates: files, and at once. What
 //! is inside one is changed in [`crate::editor`].
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -155,7 +156,7 @@ pub fn rename_on(
     }
     let from = Revision::new(&package.yaml);
     let yaml = edited(&from, &changes, &EditLanguages::default()).map_err(LibraryError::Edit)?;
-    write_over(&folders.user, name, &from, &yaml).map_err(LibraryError::Edit)?;
+    write_over(&folders.user, name, &from, &yaml, &BTreeMap::new()).map_err(LibraryError::Edit)?;
     all.rewritten(key, &from, &Revision::new(&yaml), &changes);
     Ok(())
 }

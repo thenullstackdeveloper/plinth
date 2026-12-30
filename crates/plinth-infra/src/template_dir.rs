@@ -15,10 +15,17 @@
 //! with the next one. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
+//!
+//! The images they put on a button go in the `images` of its folder, and never
+//! over a file that is there. For the first one of a template that is a file
+//! alone, with their yes, a folder is made with all of it, and the file goes
+//! last. An image no button has any more stays.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use plinth_application::{ImageProblem, ReadProblem, TemplateError};
 use plinth_domain::ImagePath;
@@ -134,20 +141,65 @@ pub enum TemplateAssets {
     None,
     /// A template folder: its images are files below it.
     Folder(PathBuf),
+    /// Those of `folder`, if there is one, with `new` over them: images that are not written yet.
+    WithNew {
+        folder: Option<PathBuf>,
+        new: Arc<BTreeMap<ImagePath, Arc<[u8]>>>,
+    },
 }
 
 impl TemplateAssets {
+    /// These with `new` over them; without any, the same.
+    pub fn with_new(self, new: BTreeMap<ImagePath, Arc<[u8]>>) -> Self {
+        if new.is_empty() {
+            return self;
+        }
+        Self::WithNew {
+            folder: self.folder().map(Path::to_path_buf),
+            new: Arc::new(new),
+        }
+    }
+
+    /// The folder of the template, if it has one.
+    pub fn folder(&self) -> Option<&Path> {
+        match self {
+            Self::None => None,
+            Self::Folder(folder) => Some(folder),
+            Self::WithNew { folder, .. } => folder.as_deref(),
+        }
+    }
+
+    /// The bytes of the image at `path`, if it is one that is not written yet.
+    pub(crate) fn unwritten(&self, path: &ImagePath) -> Option<&Arc<[u8]>> {
+        match self {
+            Self::WithNew { new, .. } => new.get(path),
+            Self::None | Self::Folder(_) => None,
+        }
+    }
+
     /// Reads the image at `path`, at most `max_bytes` long. Before opening
     /// it: no part of the path below the template's folder is a symbolic
     /// link (or a junction, on Windows), the canonical path stays inside the
     /// canonical folder, and it is a regular file no longer than
     /// `max_bytes`. The read itself stops past `max_bytes`, so a file that
-    /// grows after the check is still refused.
+    /// grows after the check is still refused. One that is not written yet has
+    /// the same limit.
     pub fn read(&self, path: &ImagePath, max_bytes: u64) -> Result<Vec<u8>, TemplateError> {
-        let TemplateAssets::Folder(root) = self else {
+        let shown = || path.as_str().to_string();
+        if let Some(bytes) = self.unwritten(path) {
+            let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+            if size > max_bytes {
+                return Err(TemplateError::Image(ImageProblem::TooLarge {
+                    path: shown(),
+                    bytes: size,
+                    max: max_bytes,
+                }));
+            }
+            return Ok(bytes.to_vec());
+        }
+        let Some(root) = self.folder() else {
             return Err(TemplateError::Image(ImageProblem::SingleFile));
         };
-        let shown = || path.as_str().to_string();
         let leaves = || TemplateError::Image(ImageProblem::LeavesTheFolder { path: shown() });
         let unreadable = |e: std::io::Error| {
             TemplateError::Image(ImageProblem::Unreadable {
@@ -156,7 +208,7 @@ impl TemplateAssets {
             })
         };
 
-        let mut full = root.clone();
+        let mut full = root.to_path_buf();
         for part in path.parts() {
             full.push(part);
             let meta = std::fs::symlink_metadata(&full).map_err(unreadable)?;
@@ -307,17 +359,7 @@ impl TemplateDir {
             Some(folder) => self.root.join(folder).join(FOLDER_TEMPLATE_FILE),
             None => self.root.join(name),
         };
-        let meta = std::fs::symlink_metadata(&file).map_err(|e| io_err(&file, e))?;
-        // A link would give its place to a file, and what it leads to would stay.
-        if !meta.is_file() {
-            return Err(not_a_template(name));
-        }
-        // Whoever marked it so does not want it changed, and a file that takes
-        // its place would not ask.
-        if meta.permissions().readonly() {
-            let why = std::io::Error::other("it is read-only");
-            return Err(io_err(&file, why));
-        }
+        may_change(&file, name)?;
         let apart = file.with_extension("yaml.new");
         std::fs::write(&apart, yaml)
             .and_then(|()| std::fs::rename(&apart, &file))
@@ -325,6 +367,70 @@ impl TemplateDir {
                 let _ = std::fs::remove_file(&apart);
                 io_err(&file, e)
             })
+    }
+
+    /// [`TemplateDir::write`] with the images `new`, which go first: if the YAML
+    /// cannot be written they are taken away, and only they. None goes over a
+    /// file that is there.
+    pub fn write_with(
+        &self,
+        name: &str,
+        yaml: &str,
+        new: &BTreeMap<ImagePath, Arc<[u8]>>,
+    ) -> Result<(), TemplateError> {
+        if new.is_empty() {
+            return self.write(name, yaml);
+        }
+        let package = self.read(name)?;
+        let Some(folder) = package.assets.folder() else {
+            return Err(TemplateError::Image(ImageProblem::SingleFile));
+        };
+        let mut made = Made::default();
+        let written = made
+            .write_all(folder, new)
+            .and_then(|()| self.write(name, yaml));
+        if written.is_err() {
+            made.take_away();
+        }
+        written
+    }
+
+    /// The name of the folder the template `file` would be: `x` for `x.yaml`, as
+    /// [`given_name`] leaves it, or the first of `x 2`, `x 3`… that is free. Its
+    /// own file does not count: it goes once the folder is there.
+    pub fn folder_for(&self, file: &str) -> String {
+        let base = given_name(file.strip_suffix(".yaml").unwrap_or(file));
+        first_free(
+            &base,
+            |n| numbered(&base, n),
+            |name| self.is_free_but_for(name, file),
+        )
+    }
+
+    /// Makes the template `file` a folder ([`TemplateDir::folder_for`]), with
+    /// `yaml` and the images `new`, and gives the name `list` gives it. It is
+    /// made apart and then takes its name. `file` stays.
+    pub fn into_folder(
+        &self,
+        file: &str,
+        yaml: &str,
+        new: &BTreeMap<ImagePath, Arc<[u8]>>,
+    ) -> Result<String, TemplateError> {
+        // One that would not be taken away later is no reason to begin.
+        may_change(&self.file_path_of(file)?, file)?;
+        self.make_folder(&self.folder_for(file), yaml, new, |_| Ok(()))
+    }
+
+    /// Takes the template `file` away, only if it still says `as_read`.
+    pub fn remove_file(&self, file: &str, as_read: &str) -> Result<(), TemplateError> {
+        let path = self.file_path_of(file)?;
+        may_change(&path, file)?;
+        let there = std::fs::read_to_string(&path).map_err(|e| io_err(&path, e))?;
+        if there != as_read {
+            let why = std::io::Error::other("it changed in the meantime");
+            return Err(io_err(&path, why));
+        }
+        std::fs::remove_file(&path).map_err(|e| io_err(&path, e))
     }
 
     /// Where the template `name` is, by the name `list` gives it: its file or
@@ -391,9 +497,15 @@ impl TemplateDir {
     /// Whether a new template folder can be called `name`: no folder nor file
     /// has it, and Windows does not keep it for itself.
     pub fn is_free(&self, name: &str) -> bool {
+        self.is_free_but_for(name, "")
+    }
+
+    /// [`TemplateDir::is_free`], when the file `own` is in the way of nobody.
+    fn is_free_but_for(&self, name: &str, own: &str) -> bool {
+        let file = format!("{name}.yaml");
         !is_reserved(name)
             && !is_there(&self.root.join(name))
-            && !is_there(&self.root.join(format!("{name}.yaml")))
+            && (file == own || !is_there(&self.root.join(file)))
     }
 
     /// The name a new template folder called `base` would have here: `base`
@@ -415,25 +527,46 @@ impl TemplateDir {
         base: &str,
     ) -> Result<String, TemplateError> {
         self.ensure_exists()?;
-        let name = self.free_name(base);
-        let target = self.root.join(&name);
+        let new = match &package.assets {
+            TemplateAssets::WithNew { new, .. } => Arc::clone(new),
+            TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
+        };
+        self.make_folder(&self.free_name(base), yaml, &new, |apart| {
+            let from = package.assets.folder();
+            from.map_or(Ok(()), |from| copy_files(from, apart))
+        })
+    }
+
+    /// Makes the template folder `name`, which is free, with what `fill` puts in
+    /// it, the images `new` and `yaml`: apart, and then it takes its name, so
+    /// one that stops half way is no template and leaves nothing.
+    fn make_folder(
+        &self,
+        name: &str,
+        yaml: &str,
+        new: &BTreeMap<ImagePath, Arc<[u8]>>,
+        fill: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<String, TemplateError> {
+        let target = self.root.join(name);
         let apart = self.root.join(format!(".{name}.copying"));
         // One a Plinth that ended half way left.
         let _ = std::fs::remove_dir_all(&apart);
-        let made = std::fs::create_dir_all(&apart)
-            .and_then(|()| match &package.assets {
-                TemplateAssets::Folder(from) => copy_files(from, &apart),
-                TemplateAssets::None => Ok(()),
-            })
-            .and_then(|()| std::fs::write(apart.join(FOLDER_TEMPLATE_FILE), yaml))
-            .and_then(|()| std::fs::rename(&apart, &target));
-        match made {
-            Ok(()) => Ok(format!("{name}/")),
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&apart);
-                Err(io_err(&target, e))
-            }
+        let made = std::fs::create_dir(&apart)
+            .and_then(|()| fill(&apart))
+            .map_err(|e| io_err(&target, e))
+            .and_then(|()| Made::default().write_all(&apart, new))
+            .and_then(|()| {
+                let file = apart.join(FOLDER_TEMPLATE_FILE);
+                // The one of what is copied.
+                let _ = std::fs::remove_file(&file);
+                write_new(&file, yaml.as_bytes())
+                    .and_then(|()| std::fs::rename(&apart, &target))
+                    .map_err(|e| io_err(&target, e))
+            });
+        if made.is_err() {
+            let _ = std::fs::remove_dir_all(&apart);
         }
+        made.map(|()| format!("{name}/"))
     }
 
     fn file_path_of(&self, name: &str) -> Result<PathBuf, TemplateError> {
@@ -441,6 +574,104 @@ impl TemplateDir {
             return Err(not_a_template(name));
         }
         Ok(self.root.join(name))
+    }
+}
+
+/// Whether the file of the template `name` can be written or taken away.
+fn may_change(file: &Path, name: &str) -> Result<(), TemplateError> {
+    let meta = std::fs::symlink_metadata(file).map_err(|e| io_err(file, e))?;
+    // A link would give its place to a file, and what it leads to would stay.
+    if !meta.is_file() {
+        return Err(not_a_template(name));
+    }
+    // Whoever marked it so does not want it changed, and a file that takes
+    // its place would not ask.
+    if meta.permissions().readonly() {
+        let why = std::io::Error::other("it is read-only");
+        return Err(io_err(file, why));
+    }
+    Ok(())
+}
+
+/// Writes `bytes` in a file that is not there, and waits until the disk has
+/// them: what comes next may take away the only other copy.
+fn write_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut new = std::fs::File::create_new(file)?;
+    new.write_all(bytes)
+        .and_then(|()| new.sync_all())
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(file);
+        })
+}
+
+/// The images that were written, and the folders made for them, to take them
+/// away if what comes after fails: they, and nothing that was there.
+#[derive(Default)]
+struct Made {
+    files: Vec<PathBuf>,
+    folders: Vec<PathBuf>,
+}
+
+impl Made {
+    /// Writes the images `new` below `root`. No link is followed: a template
+    /// cannot use what is behind one.
+    fn write_all(
+        &mut self,
+        root: &Path,
+        new: &BTreeMap<ImagePath, Arc<[u8]>>,
+    ) -> Result<(), TemplateError> {
+        for (path, bytes) in new {
+            let mut file = root.to_path_buf();
+            for part in path.parts() {
+                self.is_folder(&file)?;
+                file.push(part);
+            }
+            self.write(&file, bytes).map_err(|e| io_err(&file, e))?;
+        }
+        Ok(())
+    }
+
+    /// `folder` as a real one, made if it is not there.
+    fn is_folder(&mut self, folder: &Path) -> Result<(), TemplateError> {
+        match std::fs::symlink_metadata(folder) {
+            Ok(meta) if meta.file_type().is_dir() => Ok(()),
+            Ok(_) => {
+                let why = std::io::Error::other("it is not a folder");
+                Err(io_err(folder, why))
+            }
+            Err(_) => {
+                std::fs::create_dir(folder).map_err(|e| io_err(folder, e))?;
+                self.folders.push(folder.to_path_buf());
+                Ok(())
+            }
+        }
+    }
+
+    /// Writes an image apart, and it takes its place whole. The place is taken
+    /// first with an empty file, which fails if there is one: to take the name of
+    /// another file would be to write over it.
+    fn write(&mut self, file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        std::fs::File::create_new(file)?;
+        self.files.push(file.to_path_buf());
+        // No image of a template is called so.
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let apart = file.with_file_name(format!(".{name}.new"));
+        // One a Plinth that ended half way left.
+        let _ = std::fs::remove_file(&apart);
+        write_new(&apart, bytes)?;
+        std::fs::rename(&apart, file).inspect_err(|_| {
+            let _ = std::fs::remove_file(&apart);
+        })
+    }
+
+    fn take_away(self) {
+        for file in self.files {
+            let _ = std::fs::remove_file(file);
+        }
+        // The inner ones were made last. One with something else in it stays.
+        for folder in self.folders.iter().rev() {
+            let _ = std::fs::remove_dir(folder);
+        }
     }
 }
 
@@ -1440,6 +1671,422 @@ mod tests {
             ]
         );
         assert_eq!(names_in(&outside), vec!["wolf.svg"]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    // --- With images that are new ---
+
+    type Pictures = BTreeMap<ImagePath, Arc<[u8]>>;
+
+    fn pictures(all: &[(&str, &[u8])]) -> Pictures {
+        all.iter()
+            .map(|(path, bytes)| (image(path), Arc::from(*bytes)))
+            .collect()
+    }
+
+    /// Every file and every folder below `folder`, by its path, with what it has.
+    fn whole(folder: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+        let mut all = BTreeMap::new();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let kind = std::fs::symlink_metadata(&path).unwrap().file_type();
+            if kind.is_dir() {
+                all.extend(whole(&path));
+                all.insert(path, None);
+            } else if kind.is_file() {
+                all.insert(path.clone(), Some(std::fs::read(&path).unwrap()));
+            }
+        }
+        all
+    }
+
+    /// Its files, without the folders: one that is left empty is no loss.
+    fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let all = whole(folder).into_iter();
+        all.filter_map(|(path, bytes)| Some((path, bytes?)))
+            .collect()
+    }
+
+    /// Two that are new, one after the other.
+    const NEW: [(&str, &[u8]); 2] = [("images/a.png", b"new a"), ("images/b.svg", SVG)];
+
+    #[test]
+    fn the_new_ones_are_read_over_those_of_the_folder() {
+        let (root, folder) = template_folder("over", &[("x.png", b"old x"), ("y.png", b"old y")]);
+        let folder = TemplateAssets::Folder(folder);
+        let both = folder
+            .clone()
+            .with_new(pictures(&[("x.png", b"new x"), ("images/a.png", b"new a")]));
+        for (path, bytes) in [
+            ("x.png", &b"new x"[..]),
+            ("images/a.png", b"new a"),
+            ("y.png", b"old y"),
+        ] {
+            assert_eq!(both.read(&image(path), 5).unwrap(), bytes, "{path}");
+            // The most that is read is the same for all of them.
+            let why = both.read(&image(path), 4).unwrap_err();
+            let too_large = ImageProblem::TooLarge {
+                path: path.into(),
+                bytes: 5,
+                max: 4,
+            };
+            assert_eq!(why, TemplateError::Image(too_large), "{path}");
+        }
+        assert!(both.read(&image("z.png"), 5).is_err());
+        // None of it is written.
+        assert_eq!(names_in(&root.join("t")).len(), 3);
+        // Without any they are the same as they were.
+        assert_eq!(folder.clone().with_new(Pictures::new()), folder);
+        let none = TemplateAssets::None;
+        assert_eq!(none.clone().with_new(Pictures::new()), none);
+        // A template of a single file can be judged with them before it is a folder.
+        let alone = none.with_new(pictures(&NEW));
+        assert_eq!(alone.read(&image("images/a.png"), 5).unwrap(), b"new a");
+        assert!(alone.read(&image("x.png"), 5).is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_new_ones_are_written_with_the_yaml() {
+        let (root, folder) = template_folder("write-new", &[("images/old.png", b"old")]);
+        let dir = TemplateDir::new(root.clone());
+        let mut wanted = files(&folder);
+        dir.write_with("t/", "x: 2\n", &pictures(&NEW)).unwrap();
+        wanted.insert(folder.join(FOLDER_TEMPLATE_FILE), b"x: 2\n".to_vec());
+        for (path, bytes) in NEW {
+            wanted.insert(folder.join(path), bytes.to_vec());
+        }
+        // Nothing of what they were made with is left.
+        assert_eq!(files(&folder), wanted);
+        // Without any it is a write like the others, of a file alone too.
+        dir.write_with("t/", "x: 3\n", &Pictures::new()).unwrap();
+        assert_eq!(dir.read("t/").unwrap().yaml, "x: 3\n");
+        std::fs::write(root.join("a.yaml"), "a: 1\n").unwrap();
+        dir.write_with("a.yaml", "a: 2\n", &Pictures::new())
+            .unwrap();
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 2\n");
+        // But that one has no place for images.
+        let before = whole(&root);
+        assert!(dir.write_with("a.yaml", "a: 3\n", &pictures(&NEW)).is_err());
+        assert_eq!(whole(&root), before);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_yaml_that_cannot_be_written_takes_its_pictures_away() {
+        let (root, folder) = template_folder("yaml-fails", &[("images/old.png", b"old")]);
+        let dir = TemplateDir::new(root.clone());
+        let before = files(&root);
+        let file = folder.join(FOLDER_TEMPLATE_FILE);
+        let writable = std::fs::metadata(&file).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&file, locked).unwrap();
+
+        let why = dir.write_with("t/", "x: 2\n", &pictures(&NEW));
+
+        std::fs::set_permissions(&file, writable).unwrap();
+        assert!(why.is_err());
+        // Only they: the one that was there stays, with the text there was.
+        assert_eq!(files(&root), before);
+        // And nothing is in the way of the next one.
+        dir.write_with("t/", "x: 2\n", &pictures(&NEW)).unwrap();
+        assert_eq!(files(&root).len(), 4);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Between looking for a name and writing it, somebody else may take it.
+    #[test]
+    fn a_new_one_never_goes_over_a_file_that_is_there() {
+        for taken in ["images/a.png", "images/b.svg"] {
+            let (root, _) = template_folder("taken", &[(taken, b"of the user")]);
+            let dir = TemplateDir::new(root.clone());
+            let before = files(&root);
+            let why = dir.write_with("t/", "x: 2\n", &pictures(&NEW));
+            assert!(why.is_err(), "{taken}");
+            assert_eq!(files(&root), before, "{taken}");
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+
+    /// Two images of which only the first one can be written, in any system: it
+    /// would have to be a folder for the second.
+    const HALF: [(&str, &[u8]); 2] = [("images/a.png", b"new a"), ("images/a.png/b.png", b"b")];
+
+    #[test]
+    fn pictures_that_fail_half_way_leave_nothing() {
+        let (root, _) = template_folder("half-pictures", &[("images/old.png", b"old")]);
+        let dir = TemplateDir::new(root.clone());
+        let before = files(&root);
+        assert!(dir.write_with("t/", "x: 2\n", &pictures(&HALF)).is_err());
+        assert_eq!(files(&root), before);
+        let _ = std::fs::remove_dir_all(root);
+
+        // What is called `images` is no folder.
+        let (root, _) = template_folder("half-no-folder", &[]);
+        std::fs::write(root.join("t/images"), "of the user").unwrap();
+        let dir = TemplateDir::new(root.clone());
+        let before = files(&root);
+        assert!(dir.write_with("t/", "x: 2\n", &pictures(&NEW)).is_err());
+        assert_eq!(files(&root), before);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_folder_of_pictures_that_is_a_link_is_refused() {
+        let (root, folder) = template_folder("linked-images", &[]);
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("kept.png"), b"kept").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, folder.join("images")).unwrap();
+        #[cfg(windows)]
+        {
+            // `mklink /J` makes a junction without any privilege.
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(folder.join("images"))
+                .arg(&outside)
+                .status()
+                .unwrap();
+            assert!(status.success(), "mklink /J failed");
+        }
+        let dir = TemplateDir::new(root.clone());
+
+        assert!(dir.write_with("t/", "x: 2\n", &pictures(&NEW)).is_err());
+
+        assert_eq!(names_in(&outside), vec!["kept.png"]);
+        assert_eq!(dir.read("t/").unwrap().yaml, "x: 1\n");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_copy_brings_the_new_ones_too() {
+        let (root, dir, package) = to_copy("copy-new", &[("img/b.svg", SVG)]);
+        for (base, assets) in [
+            ("folder", package.assets.clone()),
+            ("alone", TemplateAssets::None),
+        ] {
+            let has_b = assets != TemplateAssets::None;
+            let package = TemplatePackage {
+                yaml: package.yaml.clone(),
+                assets: assets.with_new(pictures(&NEW)),
+            };
+            let name = dir.copy_from(&package, "x: 2\n", base).unwrap();
+            let copy = dir.read(&name).unwrap().assets;
+            for (path, bytes) in NEW {
+                assert_eq!(copy.read(&image(path), 1 << 20).unwrap(), bytes, "{base}");
+            }
+            let old = copy.read(&image("img/b.svg"), 1 << 20);
+            assert_eq!(old.is_ok(), has_b, "{base}");
+        }
+        assert!(
+            !root.join("t/images").exists(),
+            "the first one is as it was"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // --- From a file alone to a folder ---
+
+    #[test]
+    fn the_folder_has_the_name_of_the_file() {
+        let (root, dir) = two_templates("into-folder");
+        assert_eq!(dir.folder_for("a.yaml"), "a");
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"], "nothing is made");
+
+        let name = dir
+            .into_folder("a.yaml", "a: 2\n", &pictures(&NEW))
+            .unwrap();
+
+        assert_eq!(name, "a/");
+        let made = dir.read("a/").unwrap();
+        assert_eq!(made.yaml, "a: 2\n");
+        for (path, bytes) in NEW {
+            assert_eq!(made.assets.read(&image(path), 1 << 20).unwrap(), bytes);
+        }
+        assert_eq!(
+            names_in(&root.join("a")),
+            vec!["images", FOLDER_TEMPLATE_FILE]
+        );
+        assert_eq!(names_in(&root.join("a/images")), vec!["a.png", "b.svg"]);
+        // The file goes last, and not here.
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 1\n");
+        assert_eq!(names_in(&root), vec!["a", "a.yaml", "b.yaml"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_name_with_accents_is_told_as_it_ends_up() {
+        let root = temp_root("folder-accents");
+        std::fs::create_dir_all(&root).unwrap();
+        let dir = TemplateDir::new(root.clone());
+        for (file, folder) in [
+            ("Níebla ñ.yaml", "Nebla"),
+            ("v-rising 2.yaml", "v-rising 2"),
+            ("日本.yaml", "template"),
+            ("boss .yaml", "boss"),
+        ] {
+            std::fs::write(root.join(file), "x: 1\n").unwrap();
+            assert_eq!(dir.folder_for(file), folder, "{file}");
+            let name = dir.into_folder(file, "x: 2\n", &pictures(&NEW)).unwrap();
+            assert_eq!(name, format!("{folder}/"), "{file}");
+            assert!(dir.list().unwrap().contains(&name), "{file}");
+        }
+        // One that ends up with the name of another file is not that one.
+        std::fs::write(root.join("raid.yaml"), "x: 1\n").unwrap();
+        std::fs::write(root.join("ñraid.yaml"), "x: 1\n").unwrap();
+        assert_eq!(dir.folder_for("ñraid.yaml"), "raid 2");
+        assert_eq!(dir.folder_for("raid.yaml"), "raid");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Windows cannot make a folder with a name it keeps, and `NUL.x 2` is still
+    /// one of them.
+    #[test]
+    fn a_file_with_a_reserved_name_gets_a_folder_windows_can_make() {
+        let root = temp_root("folder-reserved");
+        let dir = TemplateDir::new(root.clone());
+        for (file, folder) in [
+            ("ñcon.yaml", "con 2"),
+            ("ñNUL.x.yaml", "NUL 2.x"),
+            ("raid.x.yaml", "raid.x"),
+        ] {
+            assert_eq!(dir.folder_for(file), folder, "{file}");
+        }
+        std::fs::create_dir_all(root.join("raid.x")).unwrap();
+        assert_eq!(dir.folder_for("raid.x.yaml"), "raid 2.x");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_folder_with_that_name_is_not_touched() {
+        let (root, dir) = two_templates("folder-taken");
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        std::fs::write(root.join("a/notes.txt"), "of the user").unwrap();
+        assert_eq!(dir.folder_for("a.yaml"), "a 2");
+        // Nor is another template of that name, whatever it is.
+        std::fs::write(root.join("a 2.yaml"), "x: 1\n").unwrap();
+        assert_eq!(dir.folder_for("a.yaml"), "a 3");
+        let before = files(&root);
+
+        let name = dir
+            .into_folder("a.yaml", "a: 2\n", &pictures(&NEW))
+            .unwrap();
+
+        assert_eq!(name, "a 3/");
+        let mut after = files(&root);
+        after.retain(|path, _| !path.starts_with(root.join("a 3")));
+        assert_eq!(after, before);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_folder_made_half_way_leaves_nothing() {
+        let (root, dir) = two_templates("half-folder");
+        // One a Plinth that ended half way left.
+        std::fs::create_dir_all(root.join(".a.copying/images")).unwrap();
+        std::fs::write(root.join(".a.copying/images/left.png"), b"left").unwrap();
+
+        assert!(dir
+            .into_folder("a.yaml", "a: 2\n", &pictures(&HALF))
+            .is_err());
+
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"]);
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 1\n");
+        // The next one is whole, and has nothing of those.
+        std::fs::create_dir_all(root.join(".a.copying/images")).unwrap();
+        std::fs::write(root.join(".a.copying/images/left.png"), b"left").unwrap();
+        assert_eq!(
+            dir.into_folder("a.yaml", "a: 2\n", &pictures(&NEW)),
+            Ok("a/".to_string())
+        );
+        assert_eq!(names_in(&root), vec!["a", "a.yaml", "b.yaml"]);
+        assert_eq!(names_in(&root.join("a/images")), vec!["a.png", "b.svg"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// It would not be taken away at the end, so nothing is begun.
+    #[test]
+    fn a_file_only_to_be_read_does_not_become_a_folder() {
+        let (root, dir) = two_templates("folder-locked");
+        let file = root.join("a.yaml");
+        let writable = std::fs::metadata(&file).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&file, locked).unwrap();
+        let made = dir.into_folder("a.yaml", "a: 2\n", &pictures(&NEW));
+        let gone = dir.remove_file("a.yaml", "a: 1\n");
+        std::fs::set_permissions(&file, writable).unwrap();
+        assert!(made.is_err());
+        assert!(gone.is_err());
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What is written apart does not go through a link somebody left there.
+    #[cfg(unix)]
+    #[test]
+    fn no_link_is_followed_to_write_an_image() {
+        let (root, folder) = template_folder("linked-apart", &[("images/old.png", b"old")]);
+        let outside = root.join("outside.txt");
+        std::fs::write(&outside, "of the user").unwrap();
+        std::os::unix::fs::symlink(&outside, folder.join("images/.a.png.new")).unwrap();
+        // One that leads nowhere is there too.
+        let nowhere = folder.join("images/b.svg");
+        std::os::unix::fs::symlink(root.join("nowhere"), &nowhere).unwrap();
+        let dir = TemplateDir::new(root.clone());
+
+        assert!(dir.write_with("t/", "x: 2\n", &pictures(&NEW)).is_err());
+        assert!(!folder.join("images/a.png").exists());
+        assert!(!root.join("nowhere").exists());
+        std::fs::remove_file(&nowhere).unwrap();
+        dir.write_with("t/", "x: 2\n", &pictures(&NEW)).unwrap();
+
+        assert_eq!(std::fs::read(&outside).unwrap(), b"of the user");
+        assert_eq!(
+            names_in(&folder.join("images")),
+            vec!["a.png", "b.svg", "old.png"]
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn one_changed_outside_is_not_taken_away() {
+        let (root, dir) = two_templates("remove-changed");
+        assert!(dir.remove_file("a.yaml", "a: 0\n").is_err());
+        assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 1\n");
+        // Not even by the end of a line.
+        assert!(dir.remove_file("a.yaml", "a: 1\r\n").is_err());
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"]);
+
+        dir.remove_file("a.yaml", "a: 1\n").unwrap();
+        assert_eq!(names_in(&root), vec!["b.yaml"], "only that one");
+        assert!(dir.remove_file("a.yaml", "a: 1\n").is_err(), "it is gone");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn only_a_template_of_a_file_is_taken_away() {
+        let base = temp_root("remove-paths");
+        let root = base.join("templates");
+        std::fs::create_dir_all(root.join("t")).unwrap();
+        for file in ["out.yaml", "templates/x.txt", "templates/t/template.yaml"] {
+            std::fs::write(base.join(file), "x: 1\n").unwrap();
+        }
+        let dir = TemplateDir::new(root.clone());
+        let before = whole(&base);
+        for name in ["../out.yaml", "x.txt", "t/", "t/template.yaml", "t", ""] {
+            assert!(dir.remove_file(name, "x: 1\n").is_err(), "`{name}`");
+        }
+        assert_eq!(whole(&base), before);
+        // A link would go, and what it leads to is what says so.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(base.join("out.yaml"), root.join("link.yaml")).unwrap();
+            assert!(dir.remove_file("link.yaml", "x: 1\n").is_err());
+            assert!(std::fs::symlink_metadata(root.join("link.yaml")).is_ok());
+        }
         let _ = std::fs::remove_dir_all(base);
     }
 }

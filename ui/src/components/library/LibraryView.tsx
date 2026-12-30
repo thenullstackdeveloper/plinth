@@ -19,7 +19,7 @@ import {
   type TemplateChoice,
   type TemplateList,
 } from "../../adapters/panelApi";
-import { useEditorStore } from "../../store/editorStore";
+import { type KeyNow, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { Sign } from "../editor/Signs";
@@ -147,12 +147,13 @@ export function LibraryView(props: {
   };
   /** The new one goes on the panel, where the changes of the buttons would be lost; unless it does not go there now. */
   const askToCreate = (...asked: Parameters<typeof create>) => {
-    const make = () => {
+    const [newTitle, game, from] = asked;
+    const make = (now: KeyNow) => {
       setIsAsking(false);
-      void create(...asked);
+      void create(newTitle, game, from === null ? null : now(from));
     };
     if (list?.locked === false && list.app === null) useEditorStore.getState().leave(make);
-    else make();
+    else make((key) => key);
   };
   const rename = async (key: string, newTitle: string | null, game: string | null) => {
     // What is being changed in the buttons has its name in several places.
@@ -197,7 +198,7 @@ export function LibraryView(props: {
               onPanel={template.key === list?.active?.key}
               locked={list?.locked === true}
               // The changes of the buttons would be lost with the template.
-              onPut={() => useEditorStore.getState().leave(() => void put(template.key))}
+              onPut={() => useEditorStore.getState().leave((now) => void put(now(template.key)))}
               onEdit={onEdit}
               onDuplicate={() => void duplicate(template)}
               onDelete={() => setDeleting({ key: template.key, noBin: false, isSent: false })}

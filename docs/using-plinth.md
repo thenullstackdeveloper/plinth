@@ -285,14 +285,41 @@ or moves the panel.
   each key you press, in a row and with no waits, until you press it again. Under the list you see how much of the
   most it takes: 16 steps and 3 seconds. One that is too long, or that ends in a wait, says so and cannot be
   saved. It goes once or on a loop, and on a loop it only presses keys.
+- **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
+  brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
+  page, and on the panel once you save. The button beside it takes the icon away. **Choose a file…**, in that
+  list, puts a picture of yours in its place.
+- The **Image** fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
+  to the template when you save, and yours is only read. A button of the sidebar takes none.
+- A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
+  1 MB, or 256 × 256 and 256 KB for an icon. An animated one or an SVG over that is not put.
+- Nor is a photo of more than 32 MB or 50 megapixels, or a file in another format, such as the HEIC of some phones: it
+  says why. A template takes 64 pictures and 16 MB of them.
+- Without **Show it on the button** the name is not seen on the key; it is still its name in the list and for a
+  screen reader. If there is no icon or image either, it says that the key will be blank.
+- There too, the **Tone**, one of twelve or the template's, and the eight **Colours**: the background, that of the
+  button while it is touched, the text, the icon, the border, the halo, the shadow and the disc behind the icon.
+  Press one to change it with the picker of the system or by its code, `#rrggbb`, and all but the text and the icon
+  with its opacity. A dot marks those you changed. They go back to the tone's one by one or all at once. The small
+  page has the colours of the template, and shows the one of the touch while you choose it.
+- If the name, the second text, the icon or the border is hard to see in those colours, it says so, with the
+  contrast there is and the one it takes. It warns, and lets you save. Over an image it cannot be measured, and it
+  says that. A button of the sidebar only has its icon and its name, in the colours of the template.
+- **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
+  corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
+  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that
+  quits Plinth always looks the same, so only its size changes.
+- **Duplicate**, the first sign beside the name, puts a copy of the button in the first gap of the page where it
+  fits, or of one cell if there is only room for that, and chooses it. The copy has all the first one has and is on
+  its own: change either, or take the first one away. With no gap, it says so.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
 - A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in
   the file, and so is an action this window does not know: it stays as it is.
 - **Add a button** puts a new one in the first gap, and so does pressing a gap, which has a `+`; the sidebar has
   one while another button fits. It has only a text: give it a **Name** and something to do, and until then it is
-  not saved. **Remove the button** takes one away, unless it is the last of its page or the only way into a
-  folder or out of it, and then it says so.
+  not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its
+  page or the only way into a folder or out of it, and then it says so.
 - The **Name** changes in the language you see it in, and the others stay. If the button has none in yours, you
   see and change the English one, and it says so. Keys that change with the language of Windows change only in
   yours; another kind of action changes them in every language, and it says so first.
@@ -323,6 +350,14 @@ foot of the window says its title before you save, `Desktop 2`. The copy takes i
 next time you open Plinth, and every application that used the other uses the copy. If the one you had chosen
 is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
 If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
+
+**The first picture makes a folder of a template that is a single file,** which has no place for one. It asks when you
+save, and says how the folder will be called: as the file, unless that name does not do for a folder or there is one
+called so. **Cancel** saves nothing, and your changes are still there.
+
+It is the same template, with its applications, and the file goes at the end. If the list of applications cannot be
+written, the file stays for them, and it says so. Undoing takes the picture off the button, and the template is still
+a folder. A picture you no longer use stays in it: Plinth deletes none of yours.
 
 If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it
 again, without my changes**, or **Save mine in a copy**, which becomes the one you chose and leaves the
