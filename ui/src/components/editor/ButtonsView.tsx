@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 
 import { onPanelChanged } from "../../adapters/panelApi";
-import { changeButton, isDirty, pageTabs, useEditorStore } from "../../store/editorStore";
+import { changeButton, pageTabs, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
 import { ButtonCard } from "./ButtonCard";
 import { ButtonList } from "./ButtonList";
 import { EditorPanel } from "./EditorPanel";
+import { SaveBar } from "./SaveBar";
 
 /**
  * The section of the settings window that changes what the buttons of the template on the panel do. What
@@ -17,7 +18,7 @@ import { EditorPanel } from "./EditorPanel";
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, change, save, saving, error, justSaved } = state;
+  const { editor, template, open, choose, showPage, change, error } = state;
 
   useEffect(() => {
     void open();
@@ -38,15 +39,7 @@ export function ButtonsView() {
     );
   }
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
-  const dirty = isDirty(state);
   const readOnly = editor.readOnly !== null;
-  const foot = () => {
-    if (error !== null) return <ReasonText reason={error} />;
-    if (editor.readOnly !== null) return <ReasonText reason={editor.readOnly} />;
-    if (!editor.own) return say.fromPlinth;
-    if (dirty) return say.unsaved;
-    return justSaved ? say.saved : say.allSaved;
-  };
   return (
     <div className="editor">
       <div className="editor__columns">
@@ -92,19 +85,7 @@ export function ButtonsView() {
           )}
         </div>
       </div>
-      <div className="editor__foot">
-        <p className="editor__status" role={error === null ? "status" : "alert"}>
-          {foot()}
-        </p>
-        <button
-          type="button"
-          className="settings-window__button editor__save"
-          disabled={!dirty || saving || readOnly || !editor.own}
-          onClick={() => void save()}
-        >
-          {say.save}
-        </button>
-      </div>
+      <SaveBar />
     </div>
   );
 }

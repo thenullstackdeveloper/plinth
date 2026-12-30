@@ -15,17 +15,20 @@ const SEEN = "seen.real.mjs";
 /** The panel that follows the application in front, which waits for it to settle at every step. */
 const APPLICATIONS = "applications.real.mjs";
 
+/** The buttons of a template changed in the settings, and the keys they send then. */
+const EDITOR = "editor.real.mjs";
+
 /**
- * GitHub runs the tests in three parts, each on a computer of its own, and `PLINTH_PART` says which:
- * `seen`, `applications`, or `rest`, which is every other file. Without it, all of them.
+ * GitHub runs the tests in four parts, each on a computer of its own, and `PLINTH_PART` says which:
+ * `seen`, `applications`, `editor`, or `rest`, which is every other file. Without it, all of them.
  */
 const part = process.env.PLINTH_PART;
-const files = { seen: SEEN, applications: APPLICATIONS, rest: "*.real.mjs" };
+const files = { seen: SEEN, applications: APPLICATIONS, editor: EDITOR, rest: "*.real.mjs" };
 if (part && !(part in files)) throw new Error(`PLINTH_PART: there is no part «${part}».`);
 const real = {
   name: "real",
   testMatch: part ? files[part] : files.rest,
-  testIgnore: part === "rest" ? [SEEN, APPLICATIONS] : [],
+  testIgnore: part === "rest" ? [SEEN, APPLICATIONS, EDITOR] : [],
 };
 
 /**

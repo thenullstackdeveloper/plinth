@@ -36,7 +36,7 @@ use plinth_infra::streamdeck::{
     read_profile, translate, ImportOptions, LaunchKind, Note, NoteKind, ProfileError,
     ProposedLauncher, ReportOnly, Translation, MAX_PROFILE_BYTES,
 };
-use plinth_infra::template_dir::{TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
+use plinth_infra::template_dir::{free_name, TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -587,18 +587,6 @@ fn add_launchers(
         return Err(failed(e));
     }
     Ok(())
-}
-
-/// `base`, or the first of `base 2`, `base 3`… that is not in `dest`.
-fn free_name(dest: &Path, base: &str) -> String {
-    let taken = |name: &str| std::fs::symlink_metadata(dest.join(name)).is_ok();
-    if !taken(base) {
-        return base.to_string();
-    }
-    (2u32..)
-        .map(|n| format!("{base} {n}"))
-        .find(|name| !taken(name))
-        .expect("a free name")
 }
 
 /// Whether `a` and `b` are the same folder.

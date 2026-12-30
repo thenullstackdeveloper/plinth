@@ -271,3 +271,11 @@ components/editor/KeyField.stories.tsx#Waiting
 components/editor/KeyField.stories.tsx#PressingAKeyGivesIt
 components/editor/KeyField.stories.tsx#AKeyWithoutAName
 components/SettingsMenu.stories.tsx#WithoutApplications
+components/editor/SaveBar.stories.tsx#NothingToSave
+components/editor/SaveBar.stories.tsx#WithChanges
+components/editor/SaveBar.stories.tsx#OfPlinth
+components/editor/SaveBar.stories.tsx#GoesToACopy
+components/editor/SaveBar.stories.tsx#SavedInACopy
+components/editor/SaveBar.stories.tsx#StillWithTheOriginal
+components/editor/SaveBar.stories.tsx#ChangedOutside
+components/editor/SaveBar.stories.tsx#WithoutTheirNames

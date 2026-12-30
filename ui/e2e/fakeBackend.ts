@@ -22,6 +22,7 @@ import type {
   MotionMode,
   NavIntent,
   NavTransition,
+  NotSaved,
   OpenApplication,
   PageDto,
   SidebarSide,
@@ -624,6 +625,10 @@ export type FakeEditor = {
   problem?: EditProblem;
   /** Why `save_edit` refuses every draft. */
   refuse?: Reason;
+  /** The file changed outside: `save_edit` says so until it is opened again, or saved in a copy. */
+  changed?: boolean;
+  /** The applications that go on with the original once a copy is saved, and why. */
+  still?: Saved["still"];
 };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
@@ -634,6 +639,13 @@ const SHORTCUTS: Reason = {
   message: "`editor` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file.",
   original: null,
 };
+
+/** What Rust says of a file that is not as it was opened. */
+const CHANGED = {
+  message: "The file of `editor` changed since you opened it, so nothing was saved.",
+  original: null,
+  changed: true,
+} satisfies NotSaved;
 
 /** What the fake recorded, read back with `calls(page)`. */
 export type FakeCall = { cmd: string; args: unknown };
@@ -747,7 +759,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
-  editorSays: Pick<FakeEditor, "problem" | "refuse">;
+  editorSays: Pick<FakeEditor, "problem" | "refuse" | "changed" | "still">;
+  editorChangedSays: NotSaved;
   hold: HeldCommand[];
 };
 
@@ -779,10 +792,16 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     editor: {
       ...DEFAULT_EDITOR,
       template: options.editor?.template ?? DEFAULT_EDITOR.template,
-      ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml" }),
+      ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
-    editorSays: { problem: options.editor?.problem, refuse: options.editor?.refuse },
+    editorSays: {
+      problem: options.editor?.problem,
+      refuse: options.editor?.refuse,
+      changed: options.editor?.changed,
+      still: options.editor?.still,
+    },
+    editorChangedSays: CHANGED,
     hold: options.hold ?? [],
   };
 }
@@ -839,6 +858,8 @@ export function fakeWindow(
   let templates = setup.templates;
   /** The template the section of the buttons opens, as it is saved. */
   let editor = setup.editor;
+  /** Whether its file is not as it was opened: once it has been said, opening it again reads it as it is. */
+  let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed === true ? "yes" : "no";
   /** The applications with a template now, and what is open. */
   let applications = setup.applications;
   /** Where the last change of the displays left the panel, when it said so, until another display is chosen. */
@@ -1549,17 +1570,31 @@ export function fakeWindow(
           return saveApplications((saved) => saved.filter(({ program }) => program !== args.program));
         case "open_editor":
           await whileHeld(cmd);
+          if (editorChanged === "said") editorChanged = "no";
           return structuredClone(editor);
         case "check_edit":
           return setup.editorSays.problem ?? null;
         case "save_edit": {
           await whileHeld(cmd);
           if (setup.editorSays.refuse !== undefined) throw setup.editorSays.refuse;
-          const { draft } = structuredClone(args) as { draft: EditTemplate };
-          editor = { ...editor, template: draft, revision: editor.revision + 1 };
+          const { draft, asCopy } = structuredClone(args) as { draft: EditTemplate; asCopy: boolean };
+          if (editorChanged !== "no" && !asCopy) {
+            editorChanged = "said";
+            throw setup.editorChangedSays;
+          }
+          editorChanged = "no";
+          const copy = asCopy || !editor.own;
+          editor = {
+            ...editor,
+            template: draft,
+            revision: editor.revision + 1,
+            ...(copy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),
+          };
+          if (copy) emit("settings-changed", null);
           emit("panel-changed", null);
           const { key, label, revision } = editor;
-          return { key: key ?? "", label, revision, notShown: null } satisfies Saved;
+          const still = copy ? (setup.editorSays.still ?? null) : null;
+          return { key: key ?? "", label, revision, notShown: null, still } satisfies Saved;
         }
         case "import_summary":
           return setup.importSummary;

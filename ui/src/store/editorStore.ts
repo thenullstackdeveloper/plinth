@@ -7,8 +7,10 @@ import {
   type EditPlace,
   type Editor,
   type EditTemplate,
+  type NotSaved,
   type Reason,
   reasonOf,
+  type Saved,
 } from "../adapters/panelApi";
 
 /** A place as a text, to compare it. */
@@ -73,8 +75,10 @@ type EditorState = {
   chosen: string | null;
   /** The page shown, by its `placeKey`. */
   page: string;
-  /** Whether what is shown was saved a moment ago. */
-  justSaved: boolean;
+  /** What was saved a moment ago, while nothing else has been done: `copy`, in a template of its own. */
+  justSaved: (Pick<Saved, "notShown" | "still"> & { copy: boolean }) | null;
+  /** Whether it was not saved because its file is another one now: it is read again or saved in a copy. */
+  changedOutside: boolean;
   saving: boolean;
   /** Why it was not opened or not saved. */
   error: Reason | null;
@@ -88,8 +92,10 @@ type EditorState = {
   showPage(key: string): void;
   /** Changes the draft: `fn` gives the new one. */
   change(fn: (template: EditTemplate) => EditTemplate): void;
-  /** Saves the draft. */
-  save(): Promise<void>;
+  /** Saves the draft; with `asCopy`, in a template of its own. */
+  save(asCopy?: boolean): Promise<void>;
+  /** Drops the draft and opens the template as its file is now. */
+  readAgain(): Promise<void>;
 };
 
 /** Whether the draft has something to save. */
@@ -105,7 +111,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     template: null,
     chosen: null,
     page: "",
-    justSaved: false,
+    justSaved: null,
+    changedOutside: false,
     saving: false,
     error: null,
 
@@ -130,7 +137,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
             template,
             page: kept,
             chosen: stays ? chosen : (first?.id ?? null),
-            justSaved: justSaved && isSame,
+            justSaved: isSame ? justSaved : null,
+            changedOutside: false,
             error: null,
           };
         });
@@ -152,20 +160,35 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     change(fn) {
       const { template } = get();
       if (template === null) return;
-      set({ template: fn(template), justSaved: false, error: null });
+      // A file that is another one now is still so: it is answered, whatever is changed.
+      set(({ error, changedOutside }) => ({
+        template: fn(template),
+        justSaved: null,
+        error: changedOutside ? error : null,
+      }));
     },
 
-    async save() {
+    async readAgain() {
+      const { saved } = get();
+      set({ template: saved });
+      await get().open();
+    },
+
+    async save(asCopy = false) {
       const { editor, template, saving } = get();
       if (editor === null || template === null || saving) return;
       // What was being read is what there was before.
       opening += 1;
-      set({ saving: true, error: null });
+      set({ saving: true, error: null, changedOutside: false });
       try {
-        const { key, label, revision } = await panelApi.saveEdit(editor.key, editor.revision, template);
-        set({ editor: { ...editor, key, label, revision }, saved: template, justSaved: true });
+        const { key, label, revision, ...rest } = await panelApi.saveEdit(editor.key, editor.revision, template, asCopy);
+        set({
+          editor: { ...editor, key, label, revision, own: true, copyName: null },
+          saved: template,
+          justSaved: { ...rest, copy: key !== editor.key },
+        });
       } catch (e) {
-        set({ error: reasonOf(e) });
+        set({ error: reasonOf(e), changedOutside: (e as Partial<NotSaved>)?.changed === true });
       } finally {
         set({ saving: false });
       }

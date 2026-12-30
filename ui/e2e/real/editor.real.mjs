@@ -1,11 +1,21 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
-import { centerOf, shot, startPlinth } from "./plinth.mjs";
-import { chord, click, closeWindow, kill, notepadText, openNotepad, settingsWindow, toFront } from "./windows.mjs";
+import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
+import {
+  chord,
+  click,
+  closeWindow,
+  kill,
+  notepadText,
+  openCharmap,
+  openNotepad,
+  settingsWindow,
+  toFront,
+} from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
 const NIEBLA = fileURLToPath(new URL("../../../crates/plinth-tauri/tests/reference/niebla", import.meta.url));
@@ -132,4 +142,85 @@ test("a draft of a template with large pictures is checked in time", async ({ ed
   console.log(`check_edit with niebla: ${times.join(", ")} ms`);
   // Over this, the pictures would have to be kept while the template is open.
   expect(Math.min(...times)).toBeLessThan(150);
+});
+
+const MINE = fileURLToPath(new URL("./mine", import.meta.url));
+
+test("the_copy_comes_back_with_its_application", async () => {
+  // The templates of Plinth, next to the program.
+  const bundled = join(dirname(EXE), "templates", "v-rising", "template.yaml");
+  const original = readFileSync(bundled, "utf8");
+  const applications = (template) => [{ program: "notepad.exe", name: "Notepad", template }];
+  const programs = [];
+  let plinth;
+  try {
+    plinth = await startPlinth({
+      template: MINE,
+      files: { "applications.json": JSON.stringify({ applications: applications("builtin:v-rising/") }) },
+      settings: true,
+    });
+    const { settingsPage: settings, dir } = plinth;
+    const button = (name) => plinth.page.getByRole("button", { name, exact: true });
+    const press = async (name) => {
+      await expect(plinth.page.locator(".page-slide")).toHaveCount(1);
+      const { x, y } = await centerOf(plinth.page, name);
+      await click(x, y);
+    };
+    const saved = () => JSON.parse(readFileSync(join(dir, "applications.json"), "utf8")).applications;
+    const chosen = () => JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template;
+
+    // Only `v-rising` has a Map, and only the user's has a Mine.
+    await expect(button("Mine")).toBeVisible();
+    const notepad = await openNotepad();
+    programs.push(notepad.pid);
+    await expect(button("Map")).toBeVisible(TAKEN);
+
+    await test.step("saved, it goes to a copy, and the application has it", async () => {
+      // The settings in front leave Notepad as the application in use.
+      await toFront(await settingsWindow(plinth.child.pid));
+      await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+      await settings.waitForSelector(".editor");
+      await change(settings, "Map", H);
+      await expect(key(settings)).toHaveText("H", TAKEN);
+      await expect(settings.locator(".editor").getByRole("status")).toContainText("Saving makes `v-rising");
+      await shot(settings, "editor-copy");
+      await save(settings).click();
+      await expect(settings.locator(".editor").getByRole("status")).toHaveText(
+        /^Saved in `v-rising\/?`\. The panel has it now\.$/,
+        TAKEN,
+      );
+      expect(readdirSync(join(dir, "templates")).sort()).toEqual(["mine", "v-rising"]);
+      const copy = readFileSync(join(dir, "templates", "v-rising", "template.yaml"), "utf8");
+      expect(copy).toBe(original.replace('keys: "m"', 'keys: "h"'));
+      expect(readFileSync(bundled, "utf8"), "the one of Plinth").toBe(original);
+      expect(saved()).toEqual(applications("v-rising/"));
+      expect(chosen(), "what the user chose").toBe("mine/");
+      await expect(button("Map")).toBeVisible();
+    });
+
+    await test.step("leaving the application and coming back brings the copy", async () => {
+      // The settings go over the panel: it could not be pressed.
+      await closeWindow(await settingsWindow(plinth.child.pid));
+      const charmap = await openCharmap();
+      programs.push(charmap.pid);
+      await expect(button("Mine")).toBeVisible(TAKEN);
+      await toFront(notepad.hwnd);
+      await expect(button("Map")).toBeVisible(TAKEN);
+      await press("Map");
+      await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("h");
+    });
+
+    await test.step("and so does opening Plinth again", async () => {
+      plinth = await plinth.restart();
+      await closeWindow(await settingsWindow(plinth.child.pid));
+      await toFront(notepad.hwnd);
+      await expect(button("Map")).toBeVisible(TAKEN);
+      await press("Map");
+      await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("hh");
+      expect(saved()).toEqual(applications("v-rising/"));
+    });
+  } finally {
+    await plinth?.stop();
+    for (const pid of programs) await kill(pid);
+  }
 });

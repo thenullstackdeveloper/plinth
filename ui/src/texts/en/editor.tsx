@@ -17,9 +17,14 @@ export const editor = {
   /** The line at the foot. */
   save: "Save",
   saved: "Saved. The panel has it now.",
+  savedCopy: (name: string): string => `Saved in \`${name}\`. The panel has it now.`,
+  still: (applications: string): string => `These applications still have the original: ${applications}.`,
+  readAgain: "Read it again",
+  saveInCopy: "Save mine in a copy",
   unsaved: "There are unsaved changes.",
   allSaved: "Everything is saved.",
-  fromPlinth: "It comes with Plinth: it cannot be saved here.",
+  fromPlinth: "It comes with Plinth: your changes go to a copy in My templates.",
+  goesToCopy: (name: string): string => `Saving makes \`${name}\` in My templates, and the panel changes to it.`,
   /** What a button does with each gesture and how, in a line: `what` is said by the rest of these. */
   longPress: (what: string): string => `Long press: ${what}`,
   doubleTap: (what: string): string => `Double tap: ${what}`,

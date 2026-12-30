@@ -24,6 +24,49 @@ pub const FOLDER_TEMPLATE_FILE: &str = "template.yaml";
 /// The longest name a template folder may have.
 const MAX_FOLDER_NAME: usize = 64;
 
+/// The longest name Plinth gives a folder: with room for the number of
+/// [`free_name`] and more.
+const MAX_GIVEN_NAME: usize = 56;
+
+/// `name` as the name of a template folder: only `A-Z a-z 0-9 . _ -` and
+/// spaces, from its first letter or digit, at most [`MAX_GIVEN_NAME`]
+/// characters, and with no dot or space at its end, which Windows takes away.
+/// Empty when nothing is left.
+pub fn folder_name(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' '))
+        .skip_while(|c| !c.is_ascii_alphanumeric())
+        .take(MAX_GIVEN_NAME)
+        .collect();
+    let end = |c: char| matches!(c, '.' | ' ');
+    let mut kept = kept.trim_end_matches(end);
+    // Such a folder would share its name with a file.
+    while let Some(rest) = kept.strip_suffix(".yaml") {
+        kept = rest.trim_end_matches(end);
+    }
+    kept.to_string()
+}
+
+/// `base`, or the first of `base 2`, `base 3`… that is not in `folder`.
+pub fn free_name(folder: &Path, base: &str) -> String {
+    first_free(base, |name| is_there(&folder.join(name)))
+}
+
+fn first_free(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(base) {
+        return base.to_string();
+    }
+    (2u32..)
+        .map(|n| format!("{base} {n}"))
+        .find(|name| !taken(name))
+        .expect("a free name")
+}
+
+fn is_there(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
+}
+
 /// A template as read from the folder: its YAML and where its images are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplatePackage {
@@ -241,12 +284,75 @@ impl TemplateDir {
             })
     }
 
+    /// The name a new template folder called `base` would have here: `base`
+    /// as [`folder_name`] leaves it, or the first of `base 2`, `base 3`… that
+    /// no template has, a folder or a file.
+    pub fn free_name(&self, base: &str) -> String {
+        let base = match folder_name(base) {
+            name if name.is_empty() => "template".to_string(),
+            name => name,
+        };
+        first_free(&base, |name| {
+            is_there(&self.root.join(name)) || is_there(&self.root.join(format!("{name}.yaml")))
+        })
+    }
+
+    /// Puts here a new template folder named after `base`
+    /// ([`TemplateDir::free_name`]), with `yaml` as its template and the files
+    /// of `package`, and gives the name `list` gives it. It is made apart and
+    /// then takes its name, so one that stops half way is no template.
+    pub fn copy_from(
+        &self,
+        package: &TemplatePackage,
+        yaml: &str,
+        base: &str,
+    ) -> Result<String, TemplateError> {
+        self.ensure_exists()?;
+        let name = self.free_name(base);
+        let target = self.root.join(&name);
+        let apart = self.root.join(format!(".{name}.copying"));
+        // One a Plinth that ended half way left.
+        let _ = std::fs::remove_dir_all(&apart);
+        let made = std::fs::create_dir_all(&apart)
+            .and_then(|()| match &package.assets {
+                TemplateAssets::Folder(from) => copy_files(from, &apart),
+                TemplateAssets::None => Ok(()),
+            })
+            .and_then(|()| std::fs::write(apart.join(FOLDER_TEMPLATE_FILE), yaml))
+            .and_then(|()| std::fs::rename(&apart, &target));
+        match made {
+            Ok(()) => Ok(format!("{name}/")),
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&apart);
+                Err(io_err(&target, e))
+            }
+        }
+    }
+
     fn file_path_of(&self, name: &str) -> Result<PathBuf, TemplateError> {
         if !is_template_name(name) {
             return Err(not_a_template(name));
         }
         Ok(self.root.join(name))
     }
+}
+
+/// Copies the files of the folder `from`, and of those in it, to `to`. No link
+/// is followed: a template cannot use one.
+fn copy_files(from: &Path, to: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            copy_files(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            // Its bytes and not its permissions: those of Plinth are only read.
+            std::fs::write(&target, std::fs::read(entry.path())?)?;
+        }
+    }
+    Ok(())
 }
 
 fn not_a_template(name: &str) -> TemplateError {
@@ -649,6 +755,220 @@ mod tests {
         assert_eq!(names_in(&base), vec!["templates"]);
         assert!(names_in(&root).is_empty());
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    // --- A template copied to the folder ---
+
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#;
+
+    /// The user's folder of the test, and the template folder `t/` of another one
+    /// with `files`.
+    fn to_copy(test: &str, files: &[(&str, &[u8])]) -> (PathBuf, TemplateDir, TemplatePackage) {
+        let (root, _) = template_folder(test, files);
+        let package = TemplateDir::new(root.clone()).read("t/").unwrap();
+        let user = root.join("user");
+        std::fs::create_dir_all(&user).unwrap();
+        (root, TemplateDir::new(user), package)
+    }
+
+    #[test]
+    fn the_copy_brings_its_images() {
+        let icon = png(2, 3);
+        let files: [(&str, &[u8]); 3] = [
+            ("a.png", &icon),
+            ("img/b.svg", SVG),
+            ("img/deep/c.png", &icon),
+        ];
+        let (root, dir, package) = to_copy("copy-images", &files);
+
+        let name = dir.copy_from(&package, "x: 2\r\n", "v-rising").unwrap();
+
+        assert_eq!(name, "v-rising/");
+        assert_eq!(dir.list().unwrap(), vec!["v-rising/"]);
+        let copy = dir.read(&name).unwrap();
+        assert_eq!(copy.yaml, "x: 2\r\n");
+        assert_eq!(
+            copy.assets,
+            TemplateAssets::Folder(dir.root().join("v-rising"))
+        );
+        for (path, bytes) in files {
+            assert_eq!(
+                copy.assets.read(&image(path), 1 << 20).unwrap(),
+                bytes,
+                "{path}"
+            );
+        }
+        let folder = dir.root().join("v-rising");
+        assert_eq!(
+            names_in(&folder),
+            vec!["a.png", "img", FOLDER_TEMPLATE_FILE]
+        );
+        // Nothing it was made with is left beside it.
+        assert_eq!(names_in(dir.root()), vec!["v-rising"]);
+
+        // The one it comes from is as it was.
+        let original = TemplateDir::new(root.clone()).read("t/").unwrap();
+        assert_eq!(original, package);
+        assert_eq!(
+            names_in(&root.join("t")),
+            vec!["a.png", "img", FOLDER_TEMPLATE_FILE]
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_template_of_a_single_file_is_copied_to_a_folder() {
+        let root = temp_root("copy-file");
+        // The folder of the templates is made if it is not there.
+        let dir = TemplateDir::new(root.join("templates"));
+
+        let package = TemplatePackage::single_file("x: 1\n");
+        let name = dir.copy_from(&package, "x: 2\n", "desktop").unwrap();
+
+        assert_eq!(name, "desktop/");
+        assert_eq!(dir.list().unwrap(), vec!["desktop/"]);
+        assert_eq!(dir.read("desktop/").unwrap().yaml, "x: 2\n");
+        assert_eq!(
+            names_in(&dir.root().join("desktop")),
+            vec![FOLDER_TEMPLATE_FILE]
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_copy_takes_the_first_free_name() {
+        let (root, dir, package) = to_copy("copy-names", &[]);
+        assert_eq!(dir.free_name("v-rising"), "v-rising");
+        let copy = |yaml: &str| dir.copy_from(&package, yaml, "v-rising").unwrap();
+        assert_eq!(copy("x: 1\n"), "v-rising/");
+
+        // A file takes the name too, and so does a folder that is no template.
+        std::fs::write(dir.root().join("v-rising 2.yaml"), "file: 1\n").unwrap();
+        std::fs::create_dir_all(dir.root().join("v-rising 3/kept")).unwrap();
+        assert_eq!(dir.free_name("v-rising"), "v-rising 4");
+        assert_eq!(copy("x: 4\n"), "v-rising 4/");
+        assert_eq!(copy("x: 5\n"), "v-rising 5/");
+
+        // None of those that were there was written over.
+        for (name, yaml) in [
+            ("v-rising/", "x: 1\n"),
+            ("v-rising 2.yaml", "file: 1\n"),
+            ("v-rising 4/", "x: 4\n"),
+            ("v-rising 5/", "x: 5\n"),
+        ] {
+            assert_eq!(dir.read(name).unwrap().yaml, yaml, "{name}");
+        }
+        assert_eq!(names_in(&dir.root().join("v-rising 3")), vec!["kept"]);
+        assert_eq!(names_in(dir.root()).len(), 5);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_half_made_copy_is_not_listed() {
+        let icon = png(1, 1);
+        let (root, dir, package) = to_copy("half-copy", &[("a.png", &icon), ("z.png", &icon)]);
+        let held = root.join("t").join("z.png");
+        let copy = || dir.copy_from(&package, "x: 2\n", "v-rising");
+
+        // One of its images cannot be read.
+        #[cfg(unix)]
+        let failed = {
+            use std::os::unix::fs::PermissionsExt;
+            let allow = |mode| {
+                std::fs::set_permissions(&held, std::fs::Permissions::from_mode(mode)).unwrap();
+            };
+            allow(0o000);
+            let failed = copy();
+            allow(0o644);
+            failed
+        };
+        #[cfg(windows)]
+        let failed = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&held)
+                .unwrap();
+            copy()
+        };
+
+        assert!(failed.is_err(), "{failed:?}");
+        assert!(dir.list().unwrap().is_empty());
+        assert!(names_in(dir.root()).is_empty(), "nothing is left of it");
+
+        // Its name is still free, and the next one is whole.
+        assert_eq!(copy().unwrap(), "v-rising/");
+        assert_eq!(
+            names_in(&dir.root().join("v-rising")),
+            vec!["a.png", FOLDER_TEMPLATE_FILE, "z.png"]
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_long_or_odd_name_is_listed() {
+        let (root, dir, package) = to_copy("odd-names", &[]);
+        let copy = |base: &str| {
+            let name = dir.copy_from(&package, "x: 2\n", base).unwrap();
+            assert!(
+                dir.list().unwrap().contains(&name),
+                "`{base}` gave `{name}`, which is not in the list"
+            );
+            assert_eq!(dir.read(&name).unwrap().yaml, "x: 2\n", "`{base}`");
+            name
+        };
+
+        // Cut so that there is room for the number.
+        let long = "a".repeat(80);
+        assert_eq!(copy(&long), format!("{}/", "a".repeat(56)));
+        assert_eq!(copy(&long), format!("{} 2/", "a".repeat(56)));
+
+        assert_eq!(copy("  ~My: Deck/2!"), "My Deck2/");
+        assert_eq!(copy("--_x.y"), "x.y/");
+        assert_eq!(dir.free_name("  ~My: Deck/2!"), "My Deck2 2");
+        // Nothing left of it, the ending of a file, a dot at the end, and a cut
+        // that ends in a space, which Windows would drop.
+        let spaced = format!("{} b", "c".repeat(55));
+        for base in ["¡¿?", "", "old.yaml", "deck.", spaced.as_str()] {
+            copy(base);
+        }
+        assert_eq!(names_in(dir.root()).len(), 9);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_given_name_is_one_windows_keeps() {
+        // Windows takes the dots and the spaces at the end of a name away.
+        let long = format!("{} tail", "a".repeat(55));
+        for (name, given) in [
+            ("v-rising", "v-rising"),
+            ("Raid. ", "Raid"),
+            (long.as_str(), &long[..55]),
+            ("ñ «Níebla» 2", "Nebla 2"),
+            ("mine.yaml", "mine"),
+            ("mine. .yaml", "mine"),
+            ("¿?", ""),
+        ] {
+            assert_eq!(folder_name(name), given, "{name}");
+        }
+    }
+
+    #[test]
+    fn what_a_copy_left_half_way_is_taken_away() {
+        let (root, dir) = two_templates("copy-left");
+        let left = root.join(".c.copying");
+        std::fs::create_dir(&left).unwrap();
+        std::fs::write(left.join(FOLDER_TEMPLATE_FILE), "old: 1\n").unwrap();
+        std::fs::write(left.join("old.png"), [1]).unwrap();
+        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]);
+
+        let package = TemplatePackage::single_file("c: 1\n");
+        assert_eq!(dir.copy_from(&package, "c: 2\n", "c").unwrap(), "c/");
+
+        assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml", "c"]);
+        assert_eq!(names_in(&root.join("c")), vec![FOLDER_TEMPLATE_FILE]);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[cfg(unix)]

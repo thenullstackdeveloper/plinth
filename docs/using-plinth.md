@@ -223,6 +223,15 @@ or moves the panel.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 
+**A template that comes with Plinth is not written.** What you change goes to a copy in **My templates**: the
+foot of the window says its name before you save. The copy takes its place: it is the one you chose, also the
+next time you open Plinth, and every application that used the other uses the copy. If the list of
+applications cannot be written, the copy is saved all the same, and it says which ones go on with the other.
+
+If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it again**,
+which loses what you had not saved, or **Save mine in a copy**, which becomes the one you chose and leaves
+the applications as they are.
+
 In the file only what you changed is another: the comments, the order and the rest stay as they are. A
 comment in the same line as something that goes, goes with it. If the change cannot be written so, nothing
 is, and it says so. A template that uses the YAML signs `&` and `*` is shown, and is changed by hand.

@@ -640,13 +640,14 @@ export type EditorImage = { uri: string; mask: boolean };
 
 /**
  * The template on the panel, to edit it: its key, null for the one compiled into Plinth; whether it
- * is one of the user's (`own`); how many rows and columns fit the panel and its window, and buttons
+ * is one of the user's (`own`), and if not how the copy it is saved in would be called (`copyName`); how many rows and columns fit the panel and its window, and buttons
  * its sidebar; the number of the text it was read from; and why it can only be looked at, if so.
  */
 export type Editor = {
   key: string | null;
   label: string;
   own: boolean;
+  copyName: string | null;
   template: EditTemplate;
   maxRows: number;
   maxCols: number;
@@ -666,8 +667,20 @@ export type EditProblem = Reason & {
   step: number | null;
 };
 
-/** What was saved, and why the panel, which shows another template, could not show it. */
-export type Saved = { key: string; label: string; revision: number; notShown: Reason | null };
+/**
+ * What was saved: a copy, for a template of Plinth. `notShown` is why the panel, which shows another
+ * template, could not show it, and `still` the applications that go on with the one it is a copy of, and why.
+ */
+export type Saved = {
+  key: string;
+  label: string;
+  revision: number;
+  notShown: Reason | null;
+  still: { applications: string[]; reason: Reason } | null;
+};
+
+/** Why a draft was not saved; `changed` when its file is not as it was opened. */
+export type NotSaved = Reason & { changed: boolean };
 
 /** The template on the panel, to edit it. */
 export function openEditor(): Promise<Editor> {
@@ -679,9 +692,12 @@ export function checkEdit(key: string | null, revision: number, draft: EditTempl
   return invoke<EditProblem | null>("check_edit", { key, revision, draft });
 }
 
-/** Writes `draft` in the file of the template, and the panel shows it; or rejects with why, and nothing changes. */
-export function saveEdit(key: string | null, revision: number, draft: EditTemplate): Promise<Saved> {
-  return invoke<Saved>("save_edit", { key, revision, draft });
+/**
+ * Writes `draft` in the file of the template, or in a copy if it is one of Plinth or with `asCopy`, and the
+ * panel shows it; or rejects with a `NotSaved`, and nothing changes.
+ */
+export function saveEdit(key: string | null, revision: number, draft: EditTemplate, asCopy: boolean): Promise<Saved> {
+  return invoke<Saved>("save_edit", { key, revision, draft, asCopy });
 }
 
 /** The variables of Plinth's `default` theme, which the settings and import windows are drawn with whatever the template. */

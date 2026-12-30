@@ -399,12 +399,112 @@ test("a template that is only to be read is seen and not changed, and it says wh
   await expect(save(page)).toBeDisabled();
 });
 
-test("a template of Plinth is seen, and cannot be saved yet", async ({ page }) => {
-  await openButtons(page, { editor: { own: false } });
-  await expect(tabs(page)).toHaveText(["Menus", "Combat", "Raid › Marks"]);
+/** What `save_edit` is sent, with where it goes. */
+type SentCopy = SentEdit & { asCopy: boolean };
+const sentCopies = async (page: Page): Promise<SentCopy[]> => (await saved(page)) as SentCopy[];
+const tapOf = ({ draft }: SentEdit, name: string): unknown => draft.buttons.find(({ label }) => label === name)?.tap;
+
+const status = (page: Page): Locator => page.locator(".editor").getByRole("status");
+const alert = (page: Page): Locator => page.locator(".editor").getByRole("alert");
+const readAgain = (page: Page): Locator => page.getByRole("button", { name: "Read it again", exact: true });
+const mineInACopy = (page: Page): Locator => page.getByRole("button", { name: "Save mine in a copy", exact: true });
+
+/** Changes the key of Map to H. */
+async function changeMap(page: Page): Promise<void> {
   const key = await startCapture(page, "Map");
   await page.keyboard.press("h");
   await expect(key).toHaveText("H");
+}
+
+/** The user's template, with a change that could not be saved: its file is another one now. */
+async function refusedForItsFile(page: Page): Promise<void> {
+  await openButtons(page, { editor: { changed: true } });
+  await changeMap(page);
+  await save(page).click();
+  await expect(alert(page)).toContainText("changed since you opened it");
+  await expect(readAgain(page)).toBeVisible();
+  await expect(mineInACopy(page)).toBeVisible();
+  // What was changed is still there.
+  await expect(keyOf(page, "Map")).toHaveText("H");
+  expect((await sentCopies(page)).map(({ asCopy }) => asCopy)).toEqual([false]);
+}
+
+test("saving_a_builtin_says_where_it_goes", async ({ page }) => {
+  await openButtons(page, { editor: { own: false } });
+  await expect(status(page)).toHaveText("It comes with Plinth: your changes go to a copy in My templates.");
   await expect(save(page)).toBeDisabled();
-  expect(await saved(page)).toEqual([]);
+
+  await changeMap(page);
+  await expect(status(page)).toHaveText("Saving makes `editor 2` in My templates, and the panel changes to it.");
+  await expect(save(page)).toBeEnabled();
+  expect(await saved(page), "nothing is saved before it is asked for").toEqual([]);
+
+  await save(page).click();
+  await expect(status(page)).toHaveText("Saved in `editor 2`. The panel has it now.");
+  await expect(save(page)).toBeDisabled();
+  await expect(keyOf(page, "Map")).toHaveText("H");
+  await expect(alert(page)).toHaveCount(0);
+  const sent = await sentCopies(page);
+  expect(sent).toHaveLength(1);
+  expect(tapOf(sent[0], "Map")).toEqual({ kind: "keys", keys: ["h"] });
+});
+
+test("one of the user's says nothing of a copy", async ({ page }) => {
+  await openButtons(page);
+  await expect(status(page)).toHaveText("Everything is saved.");
+  await changeMap(page);
+  await expect(status(page)).toHaveText("There are unsaved changes.");
+  await expect(readAgain(page)).toHaveCount(0);
+  await expect(mineInACopy(page)).toHaveCount(0);
+  await save(page).click();
+  await expect(status(page)).toHaveText("Saved. The panel has it now.");
+  expect((await sentCopies(page)).map(({ asCopy }) => asCopy)).toEqual([false]);
+});
+
+test("reading_again_drops_the_draft", async ({ page }) => {
+  await refusedForItsFile(page);
+  const opened = async () => (await calls(page)).filter(({ cmd }) => cmd === "open_editor").length;
+  const before = await opened();
+
+  await readAgain(page).click();
+  await expect(row(page, "Map")).toHaveText(/^Map\s*M$/);
+  await expect(alert(page)).toHaveCount(0);
+  await expect(readAgain(page)).toHaveCount(0);
+  await expect(mineInACopy(page)).toHaveCount(0);
+  await expect(save(page)).toBeDisabled();
+  expect(await opened(), "the file is read again").toBeGreaterThan(before);
+  expect(await saved(page), "nothing more is saved").toHaveLength(1);
+
+  // From the file as it is now, it is saved where it is.
+  await changeMap(page);
+  await save(page).click();
+  await expect(status(page)).toHaveText("Saved. The panel has it now.");
+  expect((await sentCopies(page)).map(({ asCopy }) => asCopy)).toEqual([false, false]);
+});
+
+test("what could not be saved goes to a copy when it is asked for", async ({ page }) => {
+  await refusedForItsFile(page);
+
+  await mineInACopy(page).click();
+  await expect(status(page)).toHaveText(/^Saved in `.+`\. The panel has it now\.$/);
+  await expect(alert(page)).toHaveCount(0);
+  await expect(readAgain(page)).toHaveCount(0);
+  await expect(keyOf(page, "Map")).toHaveText("H");
+  await expect(save(page)).toBeDisabled();
+  const sent = await sentCopies(page);
+  expect(sent.map(({ asCopy }) => asCopy)).toEqual([false, true]);
+  expect(tapOf(sent[1], "Map")).toEqual({ kind: "keys", keys: ["h"] });
+});
+
+test("the applications that still have the original are named, with why", async ({ page }) => {
+  const reason = { message: "applications.json could not be written: the disk is full", original: null };
+  await openButtons(page, { editor: { own: false, still: { applications: ["Notes"], reason } } });
+  await changeMap(page);
+  await save(page).click();
+  await expect(page.locator(".editor")).toContainText(
+    `These applications still have the original: Notes. ${reason.message}`,
+  );
+  // The copy is saved all the same.
+  await expect(save(page)).toBeDisabled();
+  await expect(keyOf(page, "Map")).toHaveText("H");
 });

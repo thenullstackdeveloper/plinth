@@ -823,6 +823,44 @@ where
     /// it would go back to, is gone, it starts over. One that does not load or
     /// does not fit gives `Err` and changes nothing.
     pub fn put_edited(&mut self, package: &TemplatePackage) -> Result<(), NotShown> {
+        self.put_again(self.template_name.clone(), package)
+    }
+
+    /// `package`, the template `to`, is a copy of `from` that takes its place:
+    /// on screen, if `from` is there ([`Panel::put_edited`]); as the one the
+    /// user chose, if it was `from`, or none and the one on screen is not there
+    /// for an application, or always with `is_choice`; and in what is remembered of `from` for when it
+    /// comes back. One that cannot be on screen changes nothing there, and the
+    /// rest does.
+    pub fn take_copy(
+        &mut self,
+        from: Option<&str>,
+        to: &str,
+        package: &TemplatePackage,
+        is_choice: bool,
+    ) -> Result<(), NotShown> {
+        let is_shown = self.template_name() == from;
+        let first = self.last_template.is_none() && is_shown && !self.for_app;
+        if is_choice || first || (from.is_some() && self.last_template() == from) {
+            self.last_template = Some(to.to_string());
+            self.save_prefs();
+        }
+        if let Some(left) = from.and_then(|from| self.left.remove(from)) {
+            self.left.insert(to.to_string(), left);
+        }
+        match is_shown {
+            true => self.put_again(Some(to.to_string()), package),
+            false => Ok(()),
+        }
+    }
+
+    /// Puts `package` on screen, named `name`, in the place of the template
+    /// there, of which it is another version.
+    fn put_again(
+        &mut self,
+        name: Option<String>,
+        package: &TemplatePackage,
+    ) -> Result<(), NotShown> {
         let source =
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
         let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
@@ -832,7 +870,6 @@ where
         let (for_app, held_back, starts_over) = (self.for_app, self.held_back, self.starts_over);
         let mut back = self.state.at_rest();
         let locked = self.state.is_locked();
-        let name = self.template_name.clone();
         self.put_template(template, name.as_deref());
         // It is the same one: why it is there does not change.
         (self.for_app, self.held_back, self.starts_over) = (for_app, held_back, starts_over);
@@ -6942,5 +6979,165 @@ sidebar:
         assert_eq!(json(panel.render()), before);
         assert_eq!(panel.input().recorded(), sent);
         assert!(panel.watches_held_keys());
+    }
+
+    // --- The copy of the template on screen ---
+
+    /// What the user chose, as it is saved.
+    fn saved_choice<S: ConfigStore>(panel: &TestPanel<S>) -> Option<String> {
+        panel.config().load().unwrap().last_template
+    }
+
+    /// [`LEFT_TEMPLATE`] on screen as `left.yaml`, with `last` as what the user
+    /// chose.
+    fn left_panel_after(last: Option<&str>) -> TestPanel<InMemoryConfigStore> {
+        let config = InMemoryConfigStore::new(prefs(SidebarSide::Right, last));
+        panel_with_config(LEFT_TEMPLATE, config).named(Some("left.yaml".into()))
+    }
+
+    #[test]
+    fn the_copy_is_shown_where_the_original_was() {
+        let mut panel = left_panel_after(Some("left.yaml"));
+        in_tools(&mut panel);
+        press_here(&mut panel, "mute").unwrap();
+        press_here(&mut panel, "lock").unwrap();
+        let generation = panel.render().generation;
+
+        panel
+            .take_copy(Some("left.yaml"), "left 2/", &left_edited(), false)
+            .unwrap();
+
+        assert_eq!(panel.template_name(), Some("left 2/"));
+        assert_eq!(view_key(&panel), "tools/two");
+        assert!(panel.is_locked());
+        assert_eq!(button_of(&panel, "mute")["label"], "Sound on");
+        assert_eq!(panel.render().generation, generation + 1);
+        // Its keys are those of the copy, and under the folder is the same page.
+        press_here(&mut panel, "lock").unwrap();
+        assert_eq!(sent_by(&mut panel, "mute", Gesture::Tap), tap_of(X));
+        back(&mut panel);
+        assert_eq!(dots(&panel), ("root/third".into(), 2, 3));
+    }
+
+    #[test]
+    fn the_choice_of_the_user_moves_to_the_copy() {
+        let mut panel = left_panel_after(Some("left.yaml"));
+        panel
+            .take_copy(Some("left.yaml"), "left 2/", &left_edited(), false)
+            .unwrap();
+        assert_eq!(panel.last_template(), Some("left 2/"));
+        assert_eq!(saved_choice(&panel).as_deref(), Some("left 2/"));
+
+        // Another one chosen, which could not come up, is still the choice.
+        let mut panel = left_panel_after(Some("mine.yaml"));
+        panel
+            .take_copy(Some("left.yaml"), "left 2/", &left_edited(), false)
+            .unwrap();
+        assert_eq!(panel.template_name(), Some("left 2/"));
+        assert_eq!(panel.last_template(), Some("mine.yaml"));
+        assert_eq!(saved_choice(&panel).as_deref(), Some("mine.yaml"));
+    }
+
+    #[test]
+    fn a_first_edit_is_the_choice_of_the_user() {
+        // Nothing was ever chosen: the template is the one Plinth opens with, from
+        // its folder or compiled into it.
+        for from in [Some("builtin:desktop/"), None] {
+            let mut panel = panel_with(LEFT_TEMPLATE).named(from.map(str::to_string));
+            go_to(&mut panel, 1);
+            assert_eq!(saved_choice(&panel), None, "{from:?}");
+
+            panel
+                .take_copy(from, "desktop/", &left_edited(), false)
+                .unwrap();
+
+            assert_eq!(panel.template_name(), Some("desktop/"), "{from:?}");
+            assert_eq!(view_key(&panel), "root/second", "{from:?}");
+            assert_eq!(panel.last_template(), Some("desktop/"), "{from:?}");
+            assert_eq!(
+                saved_choice(&panel).as_deref(),
+                Some("desktop/"),
+                "{from:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_copy_of_the_template_of_a_game_is_not_the_choice() {
+        let mut panel = panel_with(ONE_BUTTON_TEMPLATE).named(Some("other.yaml".into()));
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        panel.set_for_app(true);
+        in_tools(&mut panel);
+
+        panel
+            .take_copy(Some("left.yaml"), "left 2/", &left_edited(), false)
+            .unwrap();
+
+        assert_eq!(panel.template_name(), Some("left 2/"));
+        assert_eq!(view_key(&panel), "tools/two");
+        // It is there for the game still, and the user has chosen none.
+        assert!(panel.is_for_app());
+        assert_eq!(panel.last_template(), None);
+        assert_eq!(saved_choice(&panel), None);
+
+        // The game is left and used again: the copy comes back as it was left.
+        leave(&mut panel);
+        panel.show_for_app(Some("left 2/"), &left_edited()).unwrap();
+        assert_eq!(view_key(&panel), "tools/two");
+    }
+
+    #[test]
+    fn the_copy_does_not_show_over_a_game() {
+        // The game came to the front while the copy was being made.
+        let mut panel = left_panel_after(Some("left.yaml"));
+        in_tools(&mut panel);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
+        panel.set_for_app(true);
+        go_to(&mut panel, 1);
+        let before = json(panel.render());
+
+        panel
+            .take_copy(Some("left.yaml"), "left 2/", &left_edited(), false)
+            .unwrap();
+
+        assert_eq!(panel.template_name(), Some("keys.yaml"));
+        assert_eq!(json(panel.render()), before);
+        assert!(panel.is_for_app());
+        // The one that will come back is the copy…
+        assert_eq!(panel.last_template(), Some("left 2/"));
+        assert_eq!(saved_choice(&panel).as_deref(), Some("left 2/"));
+        // …as the original was left, which starts over.
+        panel.show_for_app(Some("left 2/"), &left_edited()).unwrap();
+        assert_eq!(view_key(&panel), "tools/two");
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/first");
+    }
+
+    #[test]
+    fn a_copy_that_does_not_load_or_fit_leaves_the_screen_as_it_was() {
+        let mut panel = left_panel_after(Some("left.yaml"));
+        in_tools(&mut panel);
+        let before = json(panel.render());
+
+        let broken = panel.take_copy(Some("left.yaml"), "left 2/", &single("pages: nope"), false);
+        assert!(matches!(broken, Err(NotShown::DidNotLoad(_))), "{broken:?}");
+        let large = single(&columns_template(20));
+        let refused = panel.take_copy(Some("left.yaml"), "left 2/", &large, false);
+        assert!(
+            matches!(refused, Err(NotShown::DoesNotFit(_))),
+            "{refused:?}"
+        );
+
+        assert_eq!(panel.template_name(), Some("left.yaml"));
+        assert_eq!(json(panel.render()), before);
+
+        // One that is not to be shown now does not have to fit now.
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
+        panel
+            .take_copy(Some("left.yaml"), "left 2/", &large, false)
+            .unwrap();
+        assert_eq!(panel.template_name(), Some("keys.yaml"));
+        assert_eq!(panel.last_template(), Some("left 2/"));
     }
 }

@@ -104,6 +104,12 @@ pub struct AppFollow {
     candidate: Option<(Option<FrontApp>, Instant)>,
 }
 
+fn rename(template: &mut String, from: &str, to: &str) {
+    if template == from {
+        *template = to.to_string();
+    }
+}
+
 impl AppFollow {
     /// With no application in use.
     pub fn new(associations: Vec<Association>) -> Self {
@@ -137,6 +143,32 @@ impl AppFollow {
             self.question = None;
         }
         self.associations = associations;
+    }
+
+    /// Everything that has the template `from` has `to` now, which took its
+    /// place: the applications, what was kept by hand in them and what is
+    /// being asked.
+    pub fn rename_template(&mut self, from: &str, to: &str) {
+        for association in &mut self.associations {
+            rename(&mut association.template, from, to);
+        }
+        self.rename_kept(from, to);
+    }
+
+    /// The same, but the applications go on with `from`.
+    pub fn rename_kept(&mut self, from: &str, to: &str) {
+        for (_, template) in self.kept.values_mut() {
+            rename(template, from, to);
+        }
+        if let Some(question) = &mut self.question {
+            for template in [
+                &mut question.uses,
+                &mut question.on_panel,
+                &mut question.asked,
+            ] {
+                rename(template, from, to);
+            }
+        }
     }
 
     /// The run of the application in use, with a template or not.
@@ -867,5 +899,109 @@ mod tests {
         assert_eq!(looks.follow.question(), Some(&question));
         assert!(looks.follow.answer(question.id, true));
         assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+    }
+
+    // --- A template that has another name now ---
+
+    #[test]
+    fn every_association_with_the_template_takes_its_new_name() {
+        let mut follow = AppFollow::new(vec![
+            association("game.exe", "The game", "builtin:mist/"),
+            association("chat.exe", "The chat", "mist/"),
+            association("other.exe", "The other", "builtin:mist/"),
+            association("last.exe", "The last", "builtin:mist.yaml"),
+        ]);
+
+        follow.rename_template("builtin:mist/", "mist 2/");
+
+        // In their order, with their labels, and only those that had that one.
+        assert_eq!(
+            follow.associations(),
+            [
+                association("game.exe", "The game", "mist 2/"),
+                association("chat.exe", "The chat", "mist/"),
+                association("other.exe", "The other", "mist 2/"),
+                association("last.exe", "The last", "builtin:mist.yaml"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_application_in_use_wants_the_new_name_at_once() {
+        let mut looks = Looks::in_game();
+        looks.follow.rename_template("mist/", "fog/");
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+        assert_eq!(looks.follow.last_run(), Some(&run(7)));
+        // It is the same application, so nothing else changed.
+        assert!(!looks.at(1000, app("game.exe", 7)));
+        assert!(!looks.at(1500, app("game.exe", 7)));
+
+        // One that nobody has changes nothing.
+        let before = looks.follow.associations().to_vec();
+        looks.follow.rename_template("mist/", "rain/");
+        assert_eq!(looks.follow.associations(), before);
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+    }
+
+    #[test]
+    fn a_kept_choice_takes_the_new_name() {
+        // The game keeps by hand the one the chat has, and the chat another.
+        let mut looks = Looks::in_game();
+        looks.change_to("builtin:desktop/", "mist/");
+        looks.rules(1000, app("chat.exe", 8));
+        looks.change_to("wide.yaml", "builtin:desktop/");
+
+        looks.follow.rename_template("builtin:desktop/", "desktop/");
+
+        // Its own is another one now, and what was kept by hand is still kept.
+        assert_eq!(
+            looks.follow.owner(),
+            Some(&association("chat.exe", "The chat", "desktop/"))
+        );
+        assert_eq!(looks.follow.wanted(), Some("wide.yaml"));
+        // Kept in an application that was not in use.
+        looks.rules(2000, app("game.exe", 7));
+        assert_eq!(looks.follow.wanted(), Some("desktop/"));
+        assert_eq!(
+            looks.follow.owner(),
+            Some(&association("game.exe", "The game", "mist/"))
+        );
+
+        // For as long as that run lasts, as any other.
+        looks.rules(3000, app("game.exe", 9));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+    }
+
+    #[test]
+    fn the_open_question_takes_the_new_name() {
+        // The one the application has, which is the one on the panel.
+        let mut looks = Looks::in_game();
+        let asked = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        looks.follow.rename_template("mist/", "fog/");
+        assert_eq!(
+            looks.follow.question(),
+            Some(&Question {
+                id: asked.id,
+                app: "The game".into(),
+                uses: "fog/".into(),
+                on_panel: "fog/".into(),
+                asked: "raid.yaml".into(),
+            })
+        );
+        assert!(!looks.follow.drop_question_without(Some("fog/")));
+        assert!(looks.follow.answer(asked.id, true));
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+
+        // The one it asks for: the answer puts the new one.
+        let mut looks = Looks::in_game();
+        let asked = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        looks.follow.rename_template("raid.yaml", "raid 2/");
+        let question = looks.follow.question().unwrap();
+        assert_eq!(
+            (question.uses.as_str(), question.asked.as_str()),
+            ("mist/", "raid 2/")
+        );
+        assert!(looks.follow.answer(asked.id, true));
+        assert_eq!(looks.follow.wanted(), Some("raid 2/"));
     }
 }

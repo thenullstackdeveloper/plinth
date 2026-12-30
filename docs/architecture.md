@@ -465,6 +465,9 @@ boundary and **only sends intent, never keys**.
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
+  One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives
+  it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
+  (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
@@ -716,7 +719,7 @@ second game = a new implementation of the port, without touching the core.
   Windows with a data folder of its own and driven through the debugging port of its WebView2,
   which the tests open and Plinth never does. A real click and an injected finger
   (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
-  the `Windows` workflow runs them on every push, in three parts at once
+  the `Windows` workflow runs them on every push, in four parts at once
   (`ui/playwright.real.config.mjs`); anywhere else they refuse to start without
   `PLINTH_TAKES_OVER_THIS_PC=1`. `lock.last.mjs` locks the session for real, which nothing there can
   undo, so it runs once all the others of its part have passed.

@@ -13,7 +13,8 @@ does (see [Format status](#format-status)).
 Plinth reads templates from two folders, listed in two groups of the tray's `Templates` menu:
 
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
-  program. Every new version replaces them; to change one, copy it into your folder.
+  program. Every new version replaces them; to change one, copy it into your folder, or change it in
+  [Plinth settings](using-plinth.md#buttons-1), which saves it in a copy there.
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth writes to it
   only what you ask for: a Stream Deck profile you import and put there (see
   [Importing a Stream Deck profile](#importing-a-stream-deck-profile)), and a template you change in

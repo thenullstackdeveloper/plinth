@@ -5,9 +5,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::{
-    changes, Cell, Clock, ConfigStore, EditAction, EditButton, EditError, EditFace, EditFolder,
-    EditPage, EditStep, EditTemplate, GameKeybindProvider, InputSender, Launchers, OnPanel, Place,
-    ReadProblem, TemplateError,
+    changes, AppFollow, ApplicationsStore, Association, Cell, Clock, ConfigStore, EditAction,
+    EditButton, EditError, EditFace, EditFolder, EditPage, EditStep, EditTemplate,
+    GameKeybindProvider, InputSender, Launchers, OnPanel, Place, ReadProblem, StoreError,
+    TemplateError,
 };
 use plinth_domain::{
     Action, AppAction, ComponentId, ImageOrigin, LanguageTag, Location, PanelSize, Template,
@@ -20,13 +21,13 @@ use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::commands::{AppPanel, PANEL_CHANGED_EVENT};
+use crate::commands::{AppPanel, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
 use crate::data_uri;
 use crate::displays::in_turn;
 use crate::panel::{Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{parse_template_key, Refusal, TemplateFolders, TemplateSource};
-use crate::tray::template_label;
+use crate::tray::{rebuild_templates_menu, template_label};
 
 /// The side of a key where the most of them fit.
 const SMALLEST_KEY: u16 = 64;
@@ -418,6 +419,8 @@ pub struct EditorDto {
     pub label: String,
     /// Whether it is one of the user's, which is written where it is.
     pub own: bool,
+    /// How the copy one of Plinth is saved in would be called now.
+    pub copy_name: Option<String>,
     pub template: EditTemplateDto,
     /// The most rows and columns a page can have on the panel, and in the
     /// window, and the most buttons its sidebar can.
@@ -453,6 +456,34 @@ pub struct SavedDto {
     pub revision: u64,
     /// Why the panel, which shows another one now, could not show it.
     pub not_shown: Option<ReasonDto>,
+    /// The applications that go on with the one it is a copy of.
+    pub still: Option<StillDto>,
+}
+
+/// Applications that go on with the template of Plinth a copy was made of, as
+/// people call them, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StillDto {
+    pub applications: Vec<String>,
+    pub reason: ReasonDto,
+}
+
+/// Why a draft was not saved; `changed` when its file is not as it was opened,
+/// which the user can answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NotSavedDto {
+    #[serde(flatten)]
+    pub reason: ReasonDto,
+    pub changed: bool,
+}
+
+impl NotSavedDto {
+    fn new(error: &EditError, reason: ReasonDto) -> Self {
+        Self {
+            reason,
+            changed: *error == EditError::Changed,
+        }
+    }
 }
 
 /// A template as it was opened.
@@ -541,6 +572,16 @@ pub struct Checked {
     pub template: EditTemplate,
     /// Why the panel could not show it, which only counts if it is not on it.
     pub not_shown: Option<EditError>,
+}
+
+impl Checked {
+    /// How it went to put it on the panel. It is written by then, so what the
+    /// panel says against it is told along with it, not as a failure to save.
+    fn put(&mut self, put: Result<(), Refusal>) {
+        if let Err(why) = put {
+            self.not_shown = Some(not_put(why));
+        }
+    }
 }
 
 /// What `opened` would be with `draft`, once it says what the draft does,
@@ -701,6 +742,12 @@ fn own_name(key: Option<&str>) -> Option<&str> {
     }
 }
 
+/// What a copy of `key` is named after: its name without `/` or `.yaml`.
+fn base_name(key: Option<&str>) -> String {
+    let label = label_of(key);
+    label.strip_suffix('/').unwrap_or(&label).to_string()
+}
+
 fn label_of(key: Option<&str>) -> String {
     key.map_or("desktop", template_label).to_string()
 }
@@ -742,6 +789,9 @@ where
     Ok(EditorDto {
         label,
         own: own_name(key).is_some(),
+        copy_name: own_name(key)
+            .is_none()
+            .then(|| folders.user.free_name(&base_name(key))),
         template: dto,
         max_rows: most.rows,
         max_cols: most.cols,
@@ -807,69 +857,190 @@ fn situation_now(app: &AppHandle) -> Situation {
 /// Writes `yaml` as the template `name`; what the system says of it, if it
 /// cannot be, is of writing and not of reading.
 fn write(folder: &TemplateDir, name: &str, yaml: &str) -> Result<(), EditError> {
-    folder.write(name, yaml).map_err(|error| match error {
+    folder.write(name, yaml).map_err(not_written)
+}
+
+fn not_written(error: TemplateError) -> EditError {
+    match error {
         TemplateError::Read(ReadProblem::System { path, detail }) => {
             EditError::System(format!("`{path}`: {detail}"))
         }
         other => EditError::Template(other),
-    })
+    }
 }
 
-/// Writes `draft` over the template `opened`, one of the user's, if its file is
-/// as it was, and puts it on `panel` if it is the one there.
-pub fn save_on<I, P, C, S>(
-    folders: &TemplateFolders,
-    panel: &Mutex<Panel<I, P, C, S>>,
-    opened: &Opened,
-    draft: &EditTemplate,
-) -> Result<Checked, EditError>
+/// Where what is saved goes.
+pub struct Places<'a, I, P, C, S>
 where
     I: InputSender,
     P: GameKeybindProvider,
     C: Clock,
     S: ConfigStore,
 {
-    let lock = || panel.lock().unwrap_or_else(PoisonError::into_inner);
-    let key = opened.key.as_deref();
-    let name = own_name(key).ok_or(EditError::NotWhatWasAsked)?;
-    let as_it_was = || match folders.user.read(name)?.yaml == opened.revision.text() {
-        true => Ok(()),
-        false => Err(EditError::Changed),
-    };
-    as_it_was()?;
-    // Apart: the panel is let go before the template is loaded.
-    let situation = Situation::of(&*lock());
-    let checked = check(opened, draft, &situation)?;
-    // Loading it takes a while, if it has large pictures.
-    as_it_was()?;
-    write(&folders.user, name, &checked.package.yaml)?;
-    let mut panel = lock();
-    if panel.template_name() == key {
-        // It loads and fits: it has just been checked.
-        panel
-            .put_edited(&checked.package)
-            .map_err(|why| match why {
-                Refusal::DidNotLoad(error) => EditError::Template(error),
-                Refusal::DoesNotFit(error) => EditError::DoesNotFit(error),
-                Refusal::Gone | Refusal::Locked => EditError::System(why.to_string()),
-            })?;
-    }
-    Ok(checked)
+    pub folders: &'a TemplateFolders,
+    pub store: &'a dyn ApplicationsStore,
+    pub follow: &'a Mutex<AppFollow>,
+    pub panel: &'a Mutex<Panel<I, P, C, S>>,
 }
 
-/// Saves `draft`, and answers with what the template is now.
+/// A draft that was saved, as the template `key`.
+#[derive(Debug)]
+pub struct SavedAs {
+    pub key: String,
+    pub checked: Checked,
+    /// The applications that go on with the one it is a copy of, as people
+    /// call them, and why.
+    pub still: Option<(Vec<String>, StoreError)>,
+}
+
+/// Saves `draft`, made of the template `opened`. One of the user's is written
+/// where it is, if its file is as it was. One of Plinth is never written: it
+/// goes to a copy, which takes its place on the panel, as the user's choice and
+/// in the applications that had it. With `as_copy` one of the user's goes to a
+/// copy too, and the applications stay with theirs.
+///
+/// The copy is made first: if the applications cannot be kept it stays, the
+/// panel has it, and it says which ones go on with the other.
+pub fn save_on<I, P, C, S>(
+    places: &Places<'_, I, P, C, S>,
+    opened: &Opened,
+    draft: &EditTemplate,
+    as_copy: bool,
+) -> Result<SavedAs, EditError>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let lock = || places.panel.lock().unwrap_or_else(PoisonError::into_inner);
+    let user = &places.folders.user;
+    let key = opened.key.as_deref();
+    let own = own_name(key);
+    let situation = Situation::of(&*lock());
+    if let Some(name) = own.filter(|_| !as_copy) {
+        let as_it_was = || match user.read(name) {
+            Ok(package) if package.yaml == opened.revision.text() => Ok(()),
+            // Gone, or renamed, is another way to change.
+            Ok(_) | Err(TemplateError::Read(_)) => Err(EditError::Changed),
+            Err(error) => Err(EditError::Template(error)),
+        };
+        as_it_was()?;
+        let mut checked = check(opened, draft, &situation)?;
+        // Loading it takes a while, if it has large pictures.
+        as_it_was()?;
+        write(user, name, &checked.package.yaml)?;
+        let mut panel = lock();
+        if panel.template_name() == key {
+            checked.put(panel.put_edited(&checked.package));
+        }
+        return Ok(SavedAs {
+            key: name.to_string(),
+            checked,
+            still: None,
+        });
+    }
+    let mut checked = check(opened, draft, &situation)?;
+    let yaml = &checked.package.yaml;
+    let copy = user
+        .copy_from(&checked.package, yaml, &base_name(key))
+        .map_err(not_written)?;
+    // From now on its pictures are its own.
+    if let Ok(package) = user.read(&copy) {
+        checked.package = package;
+    }
+    let still = match (own, key) {
+        (None, Some(from)) => move_applications(places, from, &copy).err(),
+        _ => None,
+    };
+    // One the user chose that no longer opens gives way to it, too; one that
+    // only waits for its display does not.
+    let chosen = lock().last_template().map(str::to_string);
+    let is_lost = chosen.is_some_and(|chosen| {
+        let package = read(places.folders, Some(&chosen));
+        package.and_then(|package| load(&package)).is_err()
+    });
+    let is_choice = as_copy || is_lost;
+    checked.put(lock().take_copy(key, &copy, &checked.package, is_choice));
+    Ok(SavedAs {
+        key: copy,
+        checked,
+        still,
+    })
+}
+
+/// It loads and fits, since it has just been checked: this is for what cannot
+/// be.
+fn not_put(why: Refusal) -> EditError {
+    match why {
+        Refusal::DidNotLoad(error) => EditError::Template(error),
+        Refusal::DoesNotFit(error) => EditError::DoesNotFit(error),
+        Refusal::Gone | Refusal::Locked => EditError::System(why.to_string()),
+    }
+}
+
+/// Gives the template `to` to every application that has `from`, and keeps it.
+/// If it cannot be kept, it says which ones go on with `from`.
+fn move_applications<I, P, C, S>(
+    places: &Places<'_, I, P, C, S>,
+    from: &str,
+    to: &str,
+) -> Result<(), (Vec<String>, StoreError)>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let follow = || places.follow.lock().unwrap_or_else(PoisonError::into_inner);
+    let mine = |all: &[Association]| -> Vec<String> {
+        let having = all.iter().filter(|a| a.template == from);
+        having.map(|a| a.label.clone()).collect()
+    };
+    let moved = places.store.load().and_then(|mut all| {
+        if !mine(&all).is_empty() {
+            for association in all.iter_mut().filter(|a| a.template == from) {
+                association.template = to.to_string();
+            }
+            places.store.save(&all)?;
+        }
+        Ok(all)
+    });
+    let mut follow = follow();
+    match moved {
+        Ok(all) => {
+            follow.rename_template(from, to);
+            follow.set_associations(all);
+            Ok(())
+        }
+        Err(error) => {
+            follow.rename_kept(from, to);
+            // None, if the list was not read: nobody knows which ones.
+            Err((mine(follow.associations()), error))
+        }
+    }
+}
+
+/// Saves `draft`, in a copy with `as_copy`, and answers with what the template
+/// is now.
 #[tauri::command]
 pub async fn save_edit(
     key: Option<String>,
     revision: u64,
     draft: EditTemplateDto,
+    as_copy: bool,
     app: AppHandle,
-) -> Result<SavedDto, ReasonDto> {
+) -> Result<SavedDto, NotSavedDto> {
     let all = app.state::<OpenedTemplates>();
     let saved = all.get(key.as_deref(), revision).and_then(|opened| {
-        let folders = app.state::<TemplateFolders>();
-        let panel = app.state::<Mutex<AppPanel>>();
-        let saved = in_turn(|| save_on(&folders, &panel, &opened, &draft.into()))?;
+        let store = app.state::<Arc<dyn ApplicationsStore>>();
+        let places = Places {
+            folders: &app.state::<TemplateFolders>(),
+            store: store.as_ref(),
+            follow: &app.state::<Mutex<AppFollow>>(),
+            panel: &app.state::<Mutex<AppPanel>>(),
+        };
+        let saved = in_turn(|| save_on(&places, &opened, &draft.into(), as_copy))?;
         Ok((opened, saved))
     });
     let (language, label) = (language_now(&app), label_of(key.as_deref()));
@@ -879,29 +1050,53 @@ pub async fn save_edit(
             error,
         })
     };
-    let (opened, saved) = saved.map_err(|error| say(&error))?;
-    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
-        eprintln!("plinth: could not tell the panel its template changed: {e}");
+    let (opened, saved) = saved.map_err(|error| NotSavedDto::new(&error, say(&error)))?;
+    if key.as_deref() != Some(&saved.key) {
+        // A template more, on the panel and maybe in some applications.
+        let panel = app.state::<Mutex<AppPanel>>();
+        rebuild_templates_menu(&app, &panel.lock().unwrap_or_else(PoisonError::into_inner));
+        tell(&app, SETTINGS_CHANGED_EVENT);
     }
-    let key = key.unwrap_or_default();
+    tell(&app, PANEL_CHANGED_EVENT);
     Ok(SavedDto {
-        not_shown: saved.not_shown.as_ref().map(say),
-        label: label.clone(),
-        key,
-        revision: all.keep(Opened {
-            revision: Revision::new(&saved.package.yaml),
-            template: saved.template,
-            ..(*opened).clone()
+        not_shown: saved.checked.not_shown.as_ref().map(say),
+        still: saved.still.map(|(applications, error)| StillDto {
+            applications,
+            reason: language.reason(&Failure::Store(&error)),
         }),
+        label: label_of(Some(&saved.key)),
+        revision: all.keep(Opened {
+            key: Some(saved.key.clone()),
+            revision: Revision::new(&saved.checked.package.yaml),
+            assets: saved.checked.package.assets,
+            languages: opened.languages.clone(),
+            template: saved.checked.template,
+        }),
+        key: saved.key,
     })
+}
+
+fn tell(app: &AppHandle, event: &str) {
+    if let Err(e) = app.emit(event, ()) {
+        eprintln!("plinth: could not tell `{event}`: {e}");
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
-    use plinth_application::Change;
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use std::time::Instant;
+
+    use plinth_application::testing::{
+        FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
+    };
+    use plinth_application::{AppName, Change, Front, FrontApp, Run, StoreProblem, STEADY};
 
     use super::*;
+    use crate::applications::settle_panel;
+    use crate::templates::{check_template, pick_startup_template};
+    use crate::tray::{templates_menu_for, MenuLine};
 
     const TEMPLATE: &str = include_str!("../tests/fixtures/templates/editor.yaml");
 
@@ -914,6 +1109,8 @@ mod tests {
         folders: TemplateFolders,
         panel: Mutex<TestPanel>,
         all: OpenedTemplates,
+        store: Box<dyn ApplicationsStore>,
+        follow: Mutex<AppFollow>,
     }
 
     impl Bench {
@@ -941,6 +1138,8 @@ mod tests {
                 root,
                 panel: Mutex::new(panel),
                 all: OpenedTemplates::default(),
+                store: Box::new(InMemoryApplications::default()),
+                follow: Mutex::new(AppFollow::new(Vec::new())),
             }
         }
 
@@ -955,7 +1154,8 @@ mod tests {
         }
 
         fn save(&self, opened: &Opened, draft: &EditTemplate) -> Result<Checked, EditError> {
-            save_on(&self.folders, &self.panel, opened, draft)
+            self.save_as(opened, draft, false)
+                .map(|saved| saved.checked)
         }
     }
 
@@ -1304,5 +1504,662 @@ mod tests {
             changes(&opened.template, &opened.template),
             Vec::<Change>::new()
         );
+    }
+
+    /// The template of Plinth of these tests, by its key.
+    const PLINTHS: &str = "builtin:editor/";
+
+    const SWORD: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><rect width="8" height="8" fill="#ffffff"/></svg>"##;
+
+    /// [`TEMPLATE`] with a picture of its own.
+    fn pictured() -> String {
+        let yaml = TEMPLATE.replace(r#"icon: "lucide:sword""#, r#"image: "img/sword.svg""#);
+        assert_ne!(yaml, TEMPLATE);
+        yaml
+    }
+
+    /// `yaml` with H on the button `map`, as [`with_h`] leaves it.
+    fn h_on_map(yaml: &str) -> String {
+        let changed = yaml.replace(r#"keys: "m""#, r#"keys: "h""#);
+        assert_ne!(changed, yaml);
+        changed
+    }
+
+    /// The draft of `opened` with H on the button `map`.
+    fn with_h(opened: &Opened) -> EditTemplate {
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").tap = key("h");
+        draft
+    }
+
+    fn association(program: &str, label: &str, template: &str) -> Association {
+        Association {
+            app: AppName::new(program).unwrap(),
+            label: label.into(),
+            template: template.into(),
+        }
+    }
+
+    /// Every file below `dir`, by its path.
+    fn files_in(dir: &Path) -> BTreeMap<std::path::PathBuf, Vec<u8>> {
+        let mut files = BTreeMap::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.extend(files_in(&path));
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                files.insert(path, bytes);
+            }
+        }
+        files
+    }
+
+    /// An `ApplicationsStore` with these that cannot be written.
+    struct Unwritable(Vec<Association>);
+
+    impl Unwritable {
+        fn why() -> StoreError {
+            StoreError {
+                file: "applications.json",
+                problem: StoreProblem::NotWritten("the disk is full".into()),
+            }
+        }
+    }
+
+    impl ApplicationsStore for Unwritable {
+        fn load(&self) -> Result<Vec<Association>, StoreError> {
+            Ok(self.0.clone())
+        }
+
+        fn save(&self, _all: &[Association]) -> Result<(), StoreError> {
+            Err(Self::why())
+        }
+    }
+
+    impl Bench {
+        /// The template `shown` on the panel, or the compiled one, with `last` as
+        /// what the user chose: `builtin:editor/`, which has a picture, and the
+        /// user's `mine.yaml` are there. The applications have `associations`.
+        fn showing(
+            test: &str,
+            shown: Option<&str>,
+            last: Option<&str>,
+            associations: &[Association],
+        ) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("plinth-copy-{test}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(root.join("user")).unwrap();
+            std::fs::create_dir_all(root.join("builtin/editor/img")).unwrap();
+            std::fs::write(root.join("user/mine.yaml"), TEMPLATE).unwrap();
+            std::fs::write(root.join("builtin/editor/template.yaml"), pictured()).unwrap();
+            std::fs::write(root.join("builtin/editor/img/sword.svg"), SWORD).unwrap();
+            let folders = TemplateFolders {
+                builtin: TemplateDir::new(root.join("builtin")),
+                user: TemplateDir::new(root.join("user")),
+            };
+            let mut prefs = InMemoryConfigStore::default().load().unwrap();
+            prefs.last_template = last.map(str::to_string);
+            let panel = Panel::new(
+                &read(&folders, shown).unwrap(),
+                StaticKeybindProvider::none(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::new(prefs),
+                PANEL_SIZE,
+            )
+            .expect("the template loads")
+            .named(shown.map(str::to_string));
+            Self {
+                root,
+                folders,
+                panel: Mutex::new(panel),
+                all: OpenedTemplates::default(),
+                store: Box::new(InMemoryApplications::new(associations.to_vec())),
+                follow: Mutex::new(AppFollow::new(associations.to_vec())),
+            }
+        }
+
+        /// The template on the panel, whichever it is, opened to edit it.
+        fn open_shown(&self) -> (EditorDto, Arc<Opened>) {
+            let dto = open_on(&self.folders, &self.panel, &self.all, UiLanguage::English).unwrap();
+            let opened = self.all.get(dto.key.as_deref(), dto.revision).unwrap();
+            (dto, opened)
+        }
+
+        fn save_as(
+            &self,
+            opened: &Opened,
+            draft: &EditTemplate,
+            as_copy: bool,
+        ) -> Result<SavedAs, EditError> {
+            let places = Places {
+                folders: &self.folders,
+                store: self.store.as_ref(),
+                follow: &self.follow,
+                panel: &self.panel,
+            };
+            save_on(&places, opened, draft, as_copy)
+        }
+
+        /// The name of the template on the panel.
+        fn shown(&self) -> Option<String> {
+            self.panel
+                .lock()
+                .unwrap()
+                .template_name()
+                .map(str::to_string)
+        }
+
+        /// What the user chose, as it is saved.
+        fn chosen(&self) -> Option<String> {
+            let panel = self.panel.lock().unwrap();
+            let saved = panel.config().load().unwrap().last_template;
+            assert_eq!(panel.last_template(), saved.as_deref());
+            saved
+        }
+
+        /// The program `name` rules, or the desktop: whether the panel changed.
+        fn go_to(&self, name: Option<&str>) -> bool {
+            let front = name.map_or(Front::Desktop, |name| {
+                Front::App(FrontApp {
+                    name: AppName::new(name).unwrap(),
+                    run: Run {
+                        // One of its own for each.
+                        pid: name.bytes().map(u32::from).sum(),
+                        started: 7,
+                    },
+                })
+            });
+            let mut follow = self.follow.lock().unwrap();
+            let now = Instant::now();
+            follow.see(front.clone(), true, now);
+            assert!(follow.see(front, true, now + STEADY), "{name:?} rules");
+            settle_panel(&self.folders, &mut follow, &mut *self.panel.lock().unwrap())
+        }
+
+        /// The keys the button `map` of the panel sends.
+        fn keys_of_map(&self) -> Vec<plinth_domain::KeyChord> {
+            let panel = self.panel.lock().unwrap();
+            let map = ComponentId::new("map");
+            let map = panel.loaded_template().find_component(&map).unwrap();
+            match &map.action {
+                Some(Action::Keys(keys)) => keys.steps().to_vec(),
+                other => panic!("it sends keys, not {other:?}"),
+            }
+        }
+
+        /// The user's templates, as they are listed.
+        fn mine(&self) -> Vec<String> {
+            self.folders.user.list().unwrap()
+        }
+    }
+
+    #[test]
+    fn a_builtin_is_never_written() {
+        // Whatever is asked for, it goes to a copy.
+        for as_copy in [false, true] {
+            let bench = Bench::showing("builtin", Some(PLINTHS), Some(PLINTHS), &[]);
+            let plinths = files_in(&bench.root.join("builtin"));
+            let (dto, opened) = bench.open_shown();
+            assert!(!dto.own, "{as_copy}");
+            assert_eq!(dto.copy_name.as_deref(), Some("editor"), "{as_copy}");
+
+            let saved = bench.save_as(&opened, &with_h(&opened), as_copy).unwrap();
+
+            assert_eq!(files_in(&bench.root.join("builtin")), plinths, "{as_copy}");
+            assert_eq!(saved.key, "editor/", "{as_copy}");
+            assert_eq!(saved.still, None, "{as_copy}");
+            assert_eq!(bench.mine(), ["editor/", "mine.yaml"], "{as_copy}");
+            let copy = bench.folders.read("editor/").unwrap();
+            assert_eq!(copy.yaml, h_on_map(&pictured()), "{as_copy}");
+            let picture = bench.root.join("user/editor/img/sword.svg");
+            assert_eq!(std::fs::read_to_string(picture).unwrap(), SWORD);
+
+            // The panel has the copy, which is the user's choice now.
+            assert_eq!(bench.shown().as_deref(), Some("editor/"), "{as_copy}");
+            let wanted = plinth_infra::key_names::parse_chord("h").unwrap();
+            assert_eq!(bench.keys_of_map(), [wanted], "{as_copy}");
+            assert_eq!(bench.chosen().as_deref(), Some("editor/"), "{as_copy}");
+        }
+    }
+
+    #[test]
+    fn the_copy_says_its_name_before_it_is_made() {
+        let bench = Bench::showing("name", Some(PLINTHS), None, &[]);
+        std::fs::create_dir_all(bench.root.join("user/editor")).unwrap();
+        let (dto, opened) = bench.open_shown();
+        assert_eq!(dto.copy_name.as_deref(), Some("editor 2"));
+        // To open it makes nothing.
+        assert_eq!(bench.mine(), ["mine.yaml"]);
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+        assert_eq!(saved.key, "editor 2/");
+
+        // From then on it is one of the user's, written where it is.
+        let (dto, opened) = bench.open_shown();
+        assert_eq!(dto.key.as_deref(), Some("editor 2/"));
+        assert_eq!((dto.own, dto.copy_name), (true, None));
+        let mut draft = opened.template.clone();
+        button(&mut draft, "build").tap = key("n");
+        let saved = bench.save_as(&opened, &draft, false).unwrap();
+        assert_eq!(saved.key, "editor 2/");
+        assert_eq!(bench.mine(), ["editor 2/", "mine.yaml"]);
+        assert_eq!(
+            bench.folders.read("editor 2/").unwrap().yaml,
+            h_on_map(&pictured()).replace(r#"keys: "b""#, r#"keys: "n""#)
+        );
+    }
+
+    #[test]
+    fn every_application_of_the_original_moves_to_the_copy() {
+        let bench = Bench::showing(
+            "applications",
+            Some(PLINTHS),
+            Some(PLINTHS),
+            &[
+                association("game.exe", "The game", PLINTHS),
+                association("chat.exe", "The chat", "mine.yaml"),
+                association("notes.exe", "The notes", PLINTHS),
+            ],
+        );
+        let (_, opened) = bench.open_shown();
+
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        let moved = [
+            association("game.exe", "The game", "editor/"),
+            association("chat.exe", "The chat", "mine.yaml"),
+            association("notes.exe", "The notes", "editor/"),
+        ];
+        assert_eq!(saved.still, None);
+        assert_eq!(bench.store.load().unwrap(), moved);
+        assert_eq!(bench.follow.lock().unwrap().associations(), moved);
+    }
+
+    #[test]
+    fn an_application_brings_the_copy_and_not_the_original() {
+        let game = [association("game.exe", "The game", PLINTHS)];
+        let bench = Bench::showing("game", Some("mine.yaml"), Some("mine.yaml"), &game);
+        assert!(bench.go_to(Some("game.exe")));
+        assert_eq!(bench.shown().as_deref(), Some(PLINTHS));
+        let (_, opened) = bench.open_shown();
+
+        bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        // It is on the panel for the game, and what the user chose is the same.
+        assert_eq!(bench.shown().as_deref(), Some("editor/"));
+        assert_eq!(bench.chosen().as_deref(), Some("mine.yaml"));
+        assert!(bench.go_to(None));
+        assert_eq!(bench.shown().as_deref(), Some("mine.yaml"));
+        assert!(bench.go_to(Some("game.exe")));
+        assert_eq!(bench.shown().as_deref(), Some("editor/"));
+        let wanted = plinth_infra::key_names::parse_chord("h").unwrap();
+        assert_eq!(bench.keys_of_map(), [wanted]);
+    }
+
+    #[test]
+    fn one_kept_by_hand_moves_too() {
+        // The game has the user's, and the one of Plinth was kept in it by hand; in
+        // the chat it is the other way round.
+        let bench = Bench::showing(
+            "kept",
+            Some("mine.yaml"),
+            Some("mine.yaml"),
+            &[
+                association("game.exe", "The game", "mine.yaml"),
+                association("chat.exe", "The chat", PLINTHS),
+            ],
+        );
+        let keep = |asked: &str| {
+            let mut follow = bench.follow.lock().unwrap();
+            let on_panel = follow.wanted().unwrap().to_string();
+            let id = follow.ask(asked, &on_panel).unwrap().id;
+            assert!(follow.answer(id, true));
+        };
+        bench.go_to(Some("chat.exe"));
+        keep("mine.yaml");
+        bench.go_to(Some("game.exe"));
+        keep(PLINTHS);
+        let settle = || {
+            let mut follow = bench.follow.lock().unwrap();
+            settle_panel(
+                &bench.folders,
+                &mut follow,
+                &mut *bench.panel.lock().unwrap(),
+            )
+        };
+        settle();
+        assert_eq!(bench.shown().as_deref(), Some(PLINTHS));
+        let (_, opened) = bench.open_shown();
+
+        bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        // The panel is up to date with it already.
+        assert_eq!(bench.follow.lock().unwrap().wanted(), Some("editor/"));
+        assert_eq!(bench.shown().as_deref(), Some("editor/"));
+        assert!(!settle());
+        // The chat has the copy for its own, and keeps what it kept.
+        bench.go_to(Some("chat.exe"));
+        let follow = bench.follow.lock().unwrap();
+        assert_eq!(follow.owner().unwrap().template, "editor/");
+        assert_eq!(follow.wanted(), Some("mine.yaml"));
+    }
+
+    #[test]
+    fn when_the_applications_cannot_be_kept_the_copy_stays() {
+        let all = [
+            association("game.exe", "The game", PLINTHS),
+            association("chat.exe", "The chat", "mine.yaml"),
+            association("notes.exe", "The notes", PLINTHS),
+        ];
+        let mut bench = Bench::showing("unwritable", Some(PLINTHS), Some(PLINTHS), &all);
+        bench.store = Box::new(Unwritable(all.to_vec()));
+        let (_, opened) = bench.open_shown();
+
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        assert_eq!(saved.key, "editor/");
+        let still = vec!["The game".to_string(), "The notes".to_string()];
+        assert_eq!(saved.still, Some((still, Unwritable::why())));
+        let copy = bench.folders.read("editor/").unwrap();
+        assert_eq!(copy.yaml, h_on_map(&pictured()));
+        assert_eq!(bench.shown().as_deref(), Some("editor/"));
+        assert_eq!(bench.chosen().as_deref(), Some("editor/"));
+        // They have what the file says.
+        assert_eq!(bench.follow.lock().unwrap().associations(), all);
+
+        // With no application to move there is nothing to say.
+        let all = [association("chat.exe", "The chat", "mine.yaml")];
+        let mut bench = Bench::showing("unwritable", Some(PLINTHS), Some(PLINTHS), &all);
+        bench.store = Box::new(Unwritable(all.to_vec()));
+        let (_, opened) = bench.open_shown();
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+        assert_eq!(saved.still, None);
+    }
+
+    #[test]
+    fn a_first_edit_survives_a_restart() {
+        // A new installation: the user has never chosen a template.
+        let bench = Bench::showing("restart", Some(PLINTHS), None, &[]);
+        let (_, opened) = bench.open_shown();
+        bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        // What Plinth does with what is saved when it starts again.
+        let last = bench.chosen();
+        let startup = pick_startup_template(&bench.folders, last.as_deref(), |package| {
+            check_template(package, PANEL_SIZE)
+        });
+        assert_eq!(startup.name.as_deref(), Some("editor/"));
+        assert_eq!(startup.refused, None);
+        assert_eq!(startup.package.yaml, h_on_map(&pictured()));
+    }
+
+    #[test]
+    fn a_choice_that_no_longer_opens_gives_way_to_the_copy() {
+        for (test, last) in [
+            ("choice-gone", "gone.yaml"),
+            ("choice-broken", "broken.yaml"),
+        ] {
+            let bench = Bench::showing(test, Some(PLINTHS), Some(last), &[]);
+            std::fs::write(bench.root.join("user/broken.yaml"), "pages: nope").unwrap();
+            let (_, opened) = bench.open_shown();
+
+            bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+            // It is what Plinth starts with again.
+            assert_eq!(bench.chosen().as_deref(), Some("editor/"), "{last}");
+        }
+
+        // One that opens is only waiting, for its display or for room.
+        let bench = Bench::showing("choice-waits", Some(PLINTHS), Some("mine.yaml"), &[]);
+        let (_, opened) = bench.open_shown();
+        bench.save_as(&opened, &with_h(&opened), false).unwrap();
+        assert_eq!(bench.chosen().as_deref(), Some("mine.yaml"));
+    }
+
+    #[test]
+    fn mine_in_a_copy_is_the_choice_with_a_game_in_front() {
+        let game = [association("game.exe", "The game", "mine.yaml")];
+        let bench = Bench::showing("copy-game", Some(PLINTHS), Some(PLINTHS), &game);
+        assert!(bench.go_to(Some("game.exe")));
+        let (_, opened) = bench.open_shown();
+        std::fs::write(
+            bench.root.join("user/mine.yaml"),
+            format!("{TEMPLATE}# mine\n"),
+        )
+        .unwrap();
+
+        let saved = bench.save_as(&opened, &with_h(&opened), true).unwrap();
+
+        assert_eq!(saved.key, "mine 2/");
+        assert_eq!(bench.chosen().as_deref(), Some("mine 2/"));
+        // The game has the one it had.
+        assert_eq!(bench.store.load().unwrap(), game);
+    }
+
+    /// What makes the window offer to read the file again or to save in a copy.
+    #[test]
+    fn a_file_that_changed_is_told_apart_from_other_failures() {
+        for (error, changed) in [
+            (EditError::Changed, true),
+            (EditError::NotWhatWasAsked, false),
+            (EditError::System("the disk is full".into()), false),
+        ] {
+            let reason = ReasonDto {
+                message: "why".into(),
+                original: None,
+            };
+            assert_eq!(
+                serde_json::to_value(NotSavedDto::new(&error, reason)).unwrap(),
+                serde_json::json!({ "message": "why", "original": null, "changed": changed }),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_gone_changed_outside() {
+        let bench = Bench::showing("gone-file", Some("mine.yaml"), Some("mine.yaml"), &[]);
+        let (_, opened) = bench.open_shown();
+        std::fs::remove_file(bench.root.join("user/mine.yaml")).unwrap();
+
+        let refused = bench.save_as(&opened, &with_h(&opened), false).err();
+        assert_eq!(refused, Some(EditError::Changed));
+
+        // So it can go to a copy, which takes the name that is free now.
+        let saved = bench.save_as(&opened, &with_h(&opened), true).unwrap();
+        assert_eq!(saved.key, "mine/");
+        assert_eq!(bench.chosen().as_deref(), Some("mine/"));
+    }
+
+    /// Applications whose list cannot be read.
+    struct Unreadable;
+
+    impl ApplicationsStore for Unreadable {
+        fn load(&self) -> Result<Vec<Association>, StoreError> {
+            Err(StoreError {
+                file: "applications.json",
+                problem: StoreProblem::Unreadable("no".into()),
+            })
+        }
+
+        fn save(&self, _all: &[Association]) -> Result<(), StoreError> {
+            panic!("a list that was not read is not written over")
+        }
+    }
+
+    #[test]
+    fn applications_that_cannot_be_read_are_told() {
+        let mut bench = Bench::showing("unreadable-apps", Some(PLINTHS), Some(PLINTHS), &[]);
+        bench.store = Box::new(Unreadable);
+        let (_, opened) = bench.open_shown();
+
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        assert_eq!(saved.key, "editor/");
+        assert_eq!(
+            saved.still,
+            Some((Vec::new(), Unreadable.load().unwrap_err()))
+        );
+    }
+
+    #[test]
+    fn a_copy_made_while_a_game_comes_waits_for_its_turn() {
+        let game = [association("game.exe", "The game", "mine.yaml")];
+        let bench = Bench::showing("turn", Some(PLINTHS), Some(PLINTHS), &game);
+        let (_, opened) = bench.open_shown();
+        assert!(bench.go_to(Some("game.exe")));
+        let generation = bench.panel.lock().unwrap().render().generation;
+
+        bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        assert_eq!(bench.shown().as_deref(), Some("mine.yaml"));
+        let now = bench.panel.lock().unwrap().render().generation;
+        assert_eq!(now, generation, "the panel was not touched");
+        assert!(bench.go_to(None));
+        assert_eq!(bench.shown().as_deref(), Some("editor/"));
+    }
+
+    #[test]
+    fn the_tray_lists_the_copy() {
+        let bench = Bench::showing("tray", Some(PLINTHS), None, &[]);
+        let (_, opened) = bench.open_shown();
+        let entries = || {
+            let active = bench.shown();
+            let language = UiLanguage::English;
+            let lines = templates_menu_for(
+                &bench.folders,
+                active.as_deref(),
+                PANEL_SIZE,
+                false,
+                language,
+            );
+            let templates = lines.into_iter().filter_map(|line| match line {
+                MenuLine::Template(entry) => Some((entry.label, entry.checked)),
+                _ => None,
+            });
+            templates.collect::<Vec<_>>()
+        };
+        let entry = |label: &str, checked| (label.to_string(), checked);
+        assert_eq!(entries(), [entry("editor/", true), entry("mine", false)]);
+
+        bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+        // The one of Plinth, and then the user's, none of them marked as invalid.
+        assert_eq!(
+            entries(),
+            [
+                entry("editor/", false),
+                entry("editor/", true),
+                entry("mine", false)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_embedded_template_is_copied() {
+        let bench = Bench::showing("embedded", None, None, &[]);
+        let (dto, opened) = bench.open_shown();
+        assert_eq!((dto.key, dto.own), (None, false));
+        assert_eq!(dto.copy_name.as_deref(), Some("desktop"));
+        let mut draft = opened.template.clone();
+        button(&mut draft, "volume_up").tap = key("h");
+
+        let saved = bench.save_as(&opened, &draft, false).unwrap();
+
+        assert_eq!(saved.key, "desktop/");
+        let wanted = DESKTOP_FALLBACK_TEMPLATE.replace(r#"keys: "volumeup""#, r#"keys: "h""#);
+        assert_ne!(wanted, DESKTOP_FALLBACK_TEMPLATE);
+        assert_eq!(bench.folders.read("desktop/").unwrap().yaml, wanted);
+        assert_eq!(bench.shown().as_deref(), Some("desktop/"));
+        assert_eq!(bench.chosen().as_deref(), Some("desktop/"));
+    }
+
+    #[test]
+    fn a_file_changed_outside_is_not_overwritten() {
+        let all = [association("game.exe", "The game", "mine.yaml")];
+        let bench = Bench::showing("outside", Some("mine.yaml"), Some("mine.yaml"), &all);
+        let (dto, opened) = bench.open_shown();
+        assert_eq!((dto.own, dto.copy_name), (true, None));
+        let outside = format!("{TEMPLATE}# mine\n");
+        std::fs::write(bench.root.join("user/mine.yaml"), &outside).unwrap();
+
+        let refused = bench.save_as(&opened, &with_h(&opened), false).err();
+
+        assert_eq!(refused, Some(EditError::Changed));
+        assert_eq!(bench.file(), outside);
+        // No copy is made without asking, and the panel is as it was.
+        assert_eq!(bench.mine(), ["mine.yaml"]);
+        assert_eq!(bench.panel.lock().unwrap().render().generation, 1);
+
+        // Read again, it is what is in the file, and it can be saved.
+        let (_, opened) = bench.open_shown();
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+        assert_eq!(saved.key, "mine.yaml");
+        assert_eq!(bench.file(), h_on_map(&outside));
+    }
+
+    /// A picture may be deleted just after it is written.
+    #[test]
+    fn what_the_panel_says_after_saving_is_told_as_saved() {
+        let bench = Bench::new("said-after", TEMPLATE);
+        let (_, opened) = bench.open();
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let mut checked = check(&opened, &opened.template, &situation).unwrap();
+
+        checked.put(Ok(()));
+        assert_eq!(checked.not_shown, None);
+
+        let gone = TemplateError::Missing {
+            field: "pages".into(),
+        };
+        checked.put(Err(Refusal::DidNotLoad(gone.clone())));
+        assert_eq!(checked.not_shown, Some(EditError::Template(gone)));
+    }
+
+    #[test]
+    fn mine_go_to_a_copy_when_the_file_changed() {
+        let all = [
+            association("game.exe", "The game", "mine.yaml"),
+            association("chat.exe", "The chat", PLINTHS),
+        ];
+        let bench = Bench::showing("mine-copy", Some("mine.yaml"), Some("mine.yaml"), &all);
+        let (_, opened) = bench.open_shown();
+        let outside = format!("{TEMPLATE}# mine\n");
+        std::fs::write(bench.root.join("user/mine.yaml"), &outside).unwrap();
+
+        let saved = bench.save_as(&opened, &with_h(&opened), true).unwrap();
+
+        // `mine` is the name of the file.
+        assert_eq!(saved.key, "mine 2/");
+        assert_eq!(saved.still, None);
+        assert_eq!(bench.file(), outside);
+        assert_eq!(bench.mine(), ["mine 2/", "mine.yaml"]);
+        let copy = bench.folders.read("mine 2/").unwrap();
+        assert_eq!(copy.yaml, h_on_map(TEMPLATE));
+        // It is the user's now, and the applications have the one they had.
+        assert_eq!(bench.shown().as_deref(), Some("mine 2/"));
+        assert_eq!(bench.chosen().as_deref(), Some("mine 2/"));
+        assert_eq!(bench.store.load().unwrap(), all);
+        assert_eq!(bench.follow.lock().unwrap().associations(), all);
+    }
+
+    #[test]
+    fn a_draft_with_a_problem_makes_no_copy() {
+        let all = [association("game.exe", "The game", PLINTHS)];
+        let bench = Bench::showing("problem-copy", Some(PLINTHS), Some(PLINTHS), &all);
+        let (_, opened) = bench.open_shown();
+        let mut draft = with_h(&opened);
+        button(&mut draft, "build").label = " ".into();
+
+        let refused = bench.save_as(&opened, &draft, false).err();
+
+        assert_eq!(refused, Some(EditError::NoName("build".into())));
+        let user = files_in(&bench.root.join("user"));
+        assert_eq!(user.len(), 1, "{:?}", user.keys());
+        assert_eq!(bench.shown().as_deref(), Some(PLINTHS));
+        assert_eq!(bench.chosen().as_deref(), Some(PLINTHS));
+        assert_eq!(bench.store.load().unwrap(), all);
     }
 }

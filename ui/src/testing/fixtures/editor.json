@@ -2,6 +2,7 @@
   "key": "editor.yaml",
   "label": "editor",
   "own": true,
+  "copyName": null,
   "template": {
     "pages": [
       {

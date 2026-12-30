@@ -79,9 +79,6 @@ const BUILT_IN: &str = "com.elgato.streamdeck.";
 /// The name of a profile that has none, and the template's author.
 const STREAM_DECK: &str = "Stream Deck";
 
-/// The longest template folder name a profile's name gives.
-const MAX_FOLDER_CHARS: usize = 56;
-
 /// The longest name a proposed launcher takes from its target, before any
 /// `-2`, `-3`…, and the name of one whose target gives none.
 const MAX_LAUNCHER_CHARS: usize = 30;
@@ -1333,20 +1330,12 @@ fn profile_grid(profile: &SdProfile) -> (u8, u8) {
     }
 }
 
-/// The template folder's name for a profile named `name`: only
-/// `A-Z a-z 0-9 . _ -` and spaces, from its first letter or digit, at most
-/// 56 characters; `Stream Deck` when nothing is left.
+/// The template folder's name for a profile named `name`, as
+/// `template_dir::folder_name` leaves it; `Stream Deck` when nothing is left.
 pub(crate) fn folder_name(name: &str) -> String {
-    let kept: String = name
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' '))
-        .skip_while(|c| !c.is_ascii_alphanumeric())
-        .take(MAX_FOLDER_CHARS)
-        .collect();
-    if kept.is_empty() {
-        STREAM_DECK.into()
-    } else {
-        kept
+    match crate::template_dir::folder_name(name) {
+        kept if kept.is_empty() => STREAM_DECK.into(),
+        kept => kept,
     }
 }
 
