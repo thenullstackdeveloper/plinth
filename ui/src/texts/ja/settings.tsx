@@ -32,6 +32,10 @@ export const settings: Texts["settings"] = {
     title: "マウスをパネルに入れない",
     hint: "メイン以外のディスプレイで全画面表示のときのみ",
   },
+  windows: {
+    title: "ウィンドウをパネルに入れない",
+    hint: "パネルが全画面のとき、メインディスプレイに移動します",
+  },
   layout: { title: "レイアウト", fill: "画面いっぱい", fixed: "固定サイズ" },
   keySize: {
     title: "ボタンのサイズ",

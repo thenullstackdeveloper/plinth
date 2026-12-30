@@ -397,6 +397,7 @@ export type DisplaySettings = {
   layout: LayoutMode;
   motion: MotionMode;
   keepMouseOff: boolean;
+  keepWindowsOff: boolean;
   sidebarSide: SidebarSide;
   fitRows: number;
   fitCols: number;
@@ -438,6 +439,11 @@ export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
 /** Saves whether the mouse is kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_keep_mouse_off", { on });
+}
+
+/** Saves whether the windows of other applications are kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
+export function setKeepWindowsOff(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_keep_windows_off", { on });
 }
 
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */

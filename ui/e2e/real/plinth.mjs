@@ -56,7 +56,8 @@ let folders = 0;
  * the folders of others it has too. `files` are texts written last in its data folder, by their path there. With `record`, it writes its keys and
  * launchers down instead, and `recorded()` gives them. With `settings`, its settings window opens too:
  * `settingsPage`, with its map drawn. `language` is the list of languages of Windows it is told, `en-US` unless a test
- * says others. `restart(meanwhile)` closes it, waits for
+ * says others. `displays` are the two it takes for those of the computer, that of the panel and the main one, as
+ * `madeUp` writes them, with the panel counted as full screen on the first. `restart(meanwhile)` closes it, waits for
  * `meanwhile()` if there is one, opens it again on the same data, in a Windows in `language` if it is given, and gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
  * its templates, which one is checked and whether each can be picked, `enabled`. `trayItems()` says the items under them,
  * the text of each by its id, and `traySubmenu()` the text of the submenu of the templates and of every line in it but
@@ -71,6 +72,7 @@ export async function startPlinth({
   record = false,
   settings = false,
   language = "en-US",
+  displays,
 }) {
   if (await portIsOpen()) throw new Error(`Something listens on port ${PORT} already.`);
   folders += 1;
@@ -86,6 +88,7 @@ export async function startPlinth({
     full_screen: false,
     key_size: "small",
     keep_mouse_off: false,
+    keep_windows_off: false,
     ...prefs,
   };
   writeFileSync(join(dir, "prefs.json"), JSON.stringify(saved));
@@ -98,7 +101,7 @@ export async function startPlinth({
   const stop = () => (stopped ??= current.close().finally(forget));
   let system = language;
   const start = async () => {
-    current = await open({ dir, record, settings, language: system });
+    current = await open({ dir, record, settings, language: system, displays });
     return { ...current, stop, restart };
   };
   const restart = async (meanwhile, { language: next } = {}) => {
@@ -116,7 +119,7 @@ export async function startPlinth({
 }
 
 /** Opens Plinth on the data folder `dir`, and waits for its panel. `close()` ends it and leaves the folder. */
-async function open({ dir, record, settings, language }) {
+async function open({ dir, record, settings, language, displays }) {
   const recordPath = join(dir, "record.txt");
   const child = spawn(EXE, [], {
     env: {
@@ -124,6 +127,7 @@ async function open({ dir, record, settings, language }) {
       PLINTH_TEST_DIR: dir,
       ...(record && { PLINTH_TEST_RECORD: recordPath }),
       ...(settings && { PLINTH_TEST_SETTINGS: "1" }),
+      ...(displays && { PLINTH_TEST_DISPLAYS: displays }),
       PLINTH_TEST_LANGUAGE: language,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
     },

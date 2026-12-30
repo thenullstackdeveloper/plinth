@@ -167,6 +167,8 @@ pub fn snapshot() -> Option<GuardState> {
 
 #[cfg(target_os = "windows")]
 pub use win::WindowsMouseGuard;
+#[cfg(target_os = "windows")]
+pub(crate) use win::{each_monitor, rect_of};
 
 #[cfg(target_os = "windows")]
 mod win {
@@ -232,7 +234,7 @@ mod win {
         }
     }
 
-    fn rect_of(rect: RECT) -> Rect {
+    pub(crate) fn rect_of(rect: RECT) -> Rect {
         Rect {
             left: rect.left,
             top: rect.top,
@@ -277,13 +279,13 @@ mod win {
         };
         GuardState {
             guard,
-            monitors: monitors(),
+            monitors: each_monitor().into_iter().map(|(_, rect)| rect).collect(),
         }
     }
 
-    /// The rectangles of every display, on the virtual screen.
-    fn monitors() -> Vec<Rect> {
-        let mut found: Vec<Rect> = Vec::new();
+    /// Every display, with its rectangle on the virtual screen.
+    pub(crate) fn each_monitor() -> Vec<(HMONITOR, Rect)> {
+        let mut found: Vec<(HMONITOR, Rect)> = Vec::new();
         // SAFETY: `found` outlives the call, which hands it back to
         // `add_monitor` through the LPARAM and nowhere else.
         let _ = unsafe {
@@ -291,24 +293,25 @@ mod win {
                 None,
                 None,
                 Some(add_monitor),
-                LPARAM(&mut found as *mut Vec<Rect> as isize),
+                LPARAM(&mut found as *mut Vec<(HMONITOR, Rect)> as isize),
             )
         };
         found
     }
 
     unsafe extern "system" fn add_monitor(
-        _monitor: HMONITOR,
+        monitor: HMONITOR,
         _dc: HDC,
         rect: *mut RECT,
         found: LPARAM,
     ) -> BOOL {
-        // SAFETY: `found` is the `Vec<Rect>` `monitors` passed, alive and
+        // SAFETY: `found` is the vector `each_monitor` passed, alive and
         // borrowed by nothing else during the enumeration; `rect` is the
         // display's rectangle or null.
-        let (found, rect) = unsafe { (&mut *(found.0 as *mut Vec<Rect>), rect.as_ref()) };
+        let (found, rect) =
+            unsafe { (&mut *(found.0 as *mut Vec<(HMONITOR, Rect)>), rect.as_ref()) };
         if let Some(rect) = rect {
-            found.push(rect_of(*rect));
+            found.push((monitor, rect_of(*rect)));
         }
         true.into()
     }

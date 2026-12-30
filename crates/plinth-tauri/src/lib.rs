@@ -18,6 +18,7 @@ use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
+use plinth_infra::window_guard::Display;
 use tauri::{Emitter, Manager, Runtime};
 
 pub mod applications;
@@ -232,6 +233,19 @@ fn languages() -> Vec<LanguageTag> {
     test_mode::system_languages(value.as_deref()).unwrap_or_else(system_languages)
 }
 
+/// The displays the window guard takes for those of the computer: none, so it
+/// asks for the real ones.
+#[cfg(not(feature = "test-mode"))]
+fn made_up_displays() -> Option<Vec<Display>> {
+    None
+}
+
+/// Those of a test build: what the test says, if it does.
+#[cfg(feature = "test-mode")]
+fn made_up_displays() -> Option<Vec<Display>> {
+    test_mode::displays_or_exit()
+}
+
 /// The folder this Plinth keeps its data in, the user's if the system has a
 /// place for it, and where what it does goes.
 #[cfg(not(feature = "test-mode"))]
@@ -334,6 +348,11 @@ pub fn run() {
                 Arc::clone(&panel_window),
                 panel.mouse_guard_switch(),
             );
+            let window_guard = displays::platform_window_guard(
+                Arc::clone(&panel_window),
+                panel.window_guard_switch(),
+                made_up_displays(),
+            );
             let applications: Arc<dyn ApplicationsStore> =
                 Arc::new(FsApplicationsStore::in_dir(&data));
             app.manage(Mutex::new(AppFollow::new(applications::associations_of(
@@ -343,6 +362,7 @@ pub fn run() {
             app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
+            app.manage(window_guard);
             start_watching(app.handle(), outputs.clone())?;
             app.manage(outputs);
             readings::start_reading(app.handle())?;
@@ -435,6 +455,7 @@ pub fn run() {
             commands::set_layout,
             commands::set_motion,
             commands::set_keep_mouse_off,
+            commands::set_keep_windows_off,
             commands::set_sidebar_side,
             commands::language_settings,
             commands::set_language,

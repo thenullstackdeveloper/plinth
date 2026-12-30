@@ -698,7 +698,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * is the saved display while it is among them, and otherwise the window on the primary one, as
  * Rust's `placement` does. With `options.refuse`, a display is refused with that
  * text and nothing changes; without it, `set_display_settings`, `set_key_size`,
- * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
+ * `set_layout`, `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off` and `set_sidebar_side`
  * keep what they get, fire `panel-changed`, as Rust does before it answers,
  * and answer with all the settings, `Medium` keys and `fill`, unless `options.saved` says
  * others, and `options.motion` at first, as `display_settings` does after, with the
@@ -711,7 +711,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * grid of that size too, unless `options.grid` gives one, and the
  * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
- * `set_keep_mouse_off` change, as the side is the view's and the settings'.
+ * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
+ * kept off it, on at first too, is only of the settings.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -967,6 +968,8 @@ export function fakeWindow(
   const refuseIfTold = () => {
     if (setup.refuse !== undefined) throw reason(setup.refuse);
   };
+  /** Whether the windows of other applications are kept off the panel. */
+  let keepWindowsOff = true;
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => {
     const fit = capacity(setup.defaultTheme, keyInUse());
@@ -977,6 +980,7 @@ export function fakeWindow(
       keysThatFit: (["small", "medium", "large"] as const).filter(fitsKey),
       templateSetsKeys: templateSetsKeys(),
       keepMouseOff: state.mouseGuard,
+      keepWindowsOff,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,
       fitCols: fit.cols,
@@ -1554,6 +1558,9 @@ export function fakeWindow(
           return changed();
         case "set_keep_mouse_off":
           state.mouseGuard = (args as { on: boolean }).on;
+          return changed();
+        case "set_keep_windows_off":
+          keepWindowsOff = (args as { on: boolean }).on;
           return changed();
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;

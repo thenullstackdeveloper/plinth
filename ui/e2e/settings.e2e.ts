@@ -331,8 +331,8 @@ test("in a small window the columns become one, and everything is reached", asyn
   await expect(picker(page)).toBeInViewport({ ratio: 1 });
   const labels = page.locator(".settings-window__body label");
   const count = await labels.count();
-  // Three displays, twelve choices and the mouse.
-  expect(count).toBe(16);
+  // Three displays, twelve choices, the mouse and the windows, which came later.
+  expect(count).toBe(17);
   for (let index = 0; index < count; index += 1) {
     await labels.nth(index).scrollIntoViewIfNeeded();
     await expect(labels.nth(index)).toBeInViewport({ ratio: 1 });
@@ -418,6 +418,12 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
       stop: page.locator("label", { has: page.getByRole("checkbox", { name: "Keep the mouse off the panel" }) }),
       key: "Space",
       cmd: "set_keep_mouse_off",
+      args: { on: false },
+    },
+    {
+      stop: page.locator("label", { has: page.getByRole("checkbox", { name: "Keep windows off the panel" }) }),
+      key: "Space",
+      cmd: "set_keep_windows_off",
       args: { on: false },
     },
     { stop: group("Layout"), key: "ArrowRight", cmd: "set_layout", args: { layout: "fixed" } },
@@ -527,13 +533,36 @@ test("settings keeps the mouse off the panel until it is unchecked", async ({ pa
   await page.goto("/#settings");
   const box = page.getByRole("checkbox", { name: "Keep the mouse off the panel" });
   await expect(box).toBeChecked();
-  await expect(page.getByText("Only while the panel is full screen, on a display that is not the main one")).toBeVisible();
+  // By its box: that of the windows, which came later, may say the same.
+  const hint = page.locator(".settings-window__setting", { has: box }).locator(".settings-window__hints");
+  await expect(hint).toHaveText("Only while the panel is full screen, on a display that is not the main one");
+  await expect(hint).toBeVisible();
 
   await box.uncheck();
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_keep_mouse_off").at(-1)?.args)
     .toEqual({ on: false });
   await expect(box).not.toBeChecked();
+});
+
+test("settings keeps the windows off the panel until it is unchecked", async ({ page }) => {
+  await page.goto("/#settings");
+  const box = page.getByRole("checkbox", { name: "Keep windows off the panel" });
+  await expect(box).toBeChecked();
+  await expect(box).toHaveAccessibleDescription(/full screen/);
+  // Right under that of the mouse.
+  const [mouse, windows] = await page.locator(".settings-window__switch-label").all();
+  await expect(mouse).toHaveText("Keep the mouse off the panel");
+  await expect(windows).toHaveText("Keep windows off the panel");
+  expect((await windows.boundingBox())!.y).toBeGreaterThan((await mouse.boundingBox())!.y);
+
+  await box.uncheck();
+  await expect.poll(() => lastArgs(page, "set_keep_windows_off")).toEqual({ on: false });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect.poll(() => lastArgs(page, "set_keep_windows_off")).toEqual({ on: true });
+  await expect(box).toBeChecked();
+  expect(await lastArgs(page, "set_keep_mouse_off")).toBeUndefined();
 });
 
 /** The setting of the language: its name ends with `Language` whatever the one Plinth speaks. */
@@ -2883,6 +2912,13 @@ async function expectAllInView(page: Page): Promise<void> {
   expect(await cutTexts(page), "texts that are cut").toEqual([]);
   expect(await cutChoices(page), "choices that are cut").toEqual([]);
   await expect(page.locator(".settings-window__options-row")).toHaveCount(5);
+  // That of the mouse and that of the windows, each with its line.
+  const switches = page.locator(".settings-window__setting", { has: page.locator(".settings-window__switch") });
+  await expect(switches).toHaveCount(2);
+  for (const each of await switches.all()) {
+    await expect(each).toBeInViewport({ ratio: 1 });
+    await expect(each.locator(".settings-window__hints")).not.toBeEmpty();
+  }
   expect(await brokenRows(page), "rows of choices in more than a line").toEqual([]);
   await expect(language(page)).toBeInViewport({ ratio: 1 });
   await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
@@ -3147,8 +3183,8 @@ for (const tag of SPOKEN) {
     expect(await brokenRows(page)).toEqual([]);
     for (const entry of await menuEntries(page).all()) await expect(entry).toBeInViewport({ ratio: 1 });
     const labels = page.locator(".settings-window__body label");
-    // Three displays, twelve choices, the mouse and the language.
-    await expect(labels).toHaveCount(17);
+    // Three displays, twelve choices, the mouse, the windows, which came later, and the language.
+    await expect(labels).toHaveCount(18);
     for (const label of await labels.all()) {
       await label.scrollIntoViewIfNeeded();
       await expect(label).toBeInViewport({ ratio: 1 });

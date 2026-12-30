@@ -69,7 +69,7 @@ function inUse(chosen: KeySize, fit: KeySize[]): KeySize {
  * The backend answers the settings with `fitRows` by `fitCols` and the
  * displays given, none unless told; the panel is where the saved choice puts
  * it, unless `patch` says `placed`. `set_display_settings`, `set_key_size`,
- * `set_keep_mouse_off` and `set_sidebar_side` save what they get and answer with all the settings.
+ * `set_keep_mouse_off`, `set_keep_windows_off` and `set_sidebar_side` save what they get and answer with all the settings.
  * The panel has one key, `Volume up`, and no images.
  */
 function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}, connected: Display[] = []) {
@@ -84,6 +84,7 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     layout: "fill",
     motion: "always",
     keepMouseOff: true,
+    keepWindowsOff: true,
     sidebarSide: "right",
     fitRows,
     fitCols,
@@ -112,6 +113,10 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     }
     if (command === "set_keep_mouse_off") {
       saved = { ...saved, keepMouseOff: (args as { on: boolean }).on };
+      return Promise.resolve(saved);
+    }
+    if (command === "set_keep_windows_off") {
+      saved = { ...saved, keepWindowsOff: (args as { on: boolean }).on };
       return Promise.resolve(saved);
     }
     if (command === "set_sidebar_side") {
@@ -393,13 +398,45 @@ test("the mouse box shows the saved choice with its line, and sends a change", a
   const box = await screen.findByRole("checkbox", { name: "Keep the mouse off the panel" });
   expect(box).toHaveProperty("checked", true);
   expect(box.getAttribute("aria-describedby")).toBe("mouse-hint");
-  const hint = screen.getByText("Only while the panel is full screen, on a display that is not the main one");
-  expect(hint.id).toBe("mouse-hint");
+  // By its id: that of the windows, which came later, may say the same.
+  const hint = document.getElementById("mouse-hint");
+  expect(hint?.textContent).toBe("Only while the panel is full screen, on a display that is not the main one");
 
   await userEvent.click(box);
 
   expect(invokeMock).toHaveBeenCalledWith("set_keep_mouse_off", { on: false });
   await waitFor(() => expect(box).toHaveProperty("checked", false));
+});
+
+test("the windows box is under the mouse one, shows the saved choice with its line, and sends a change", async () => {
+  backend(3, 8);
+  show();
+  const box = await screen.findByRole("checkbox", { name: "Keep windows off the panel" });
+  const names = screen.getAllByRole("checkbox").map((each) => each.closest("label")?.textContent);
+  expect(names).toEqual(["Keep the mouse off the panel", "Keep windows off the panel"]);
+  expect(box).toHaveProperty("checked", true);
+  const hint = document.getElementById(box.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toMatch(/full screen/);
+
+  await userEvent.click(box);
+
+  expect(invokeMock).toHaveBeenCalledWith("set_keep_windows_off", { on: false });
+  await waitFor(() => expect(box).toHaveProperty("checked", false));
+  // The mouse is another choice.
+  expect(invokeMock).not.toHaveBeenCalledWith("set_keep_mouse_off", expect.anything());
+  expect(screen.getByRole("checkbox", { name: "Keep the mouse off the panel" })).toHaveProperty("checked", true);
+});
+
+test("the windows box saved unchecked opens unchecked", async () => {
+  backend(3, 8, { keepWindowsOff: false });
+  show();
+  const box = await screen.findByRole("checkbox", { name: "Keep windows off the panel" });
+  expect(box).toHaveProperty("checked", false);
+
+  await userEvent.click(box);
+
+  expect(invokeMock).toHaveBeenCalledWith("set_keep_windows_off", { on: true });
+  await waitFor(() => expect(box).toHaveProperty("checked", true));
 });
 
 test("the sidebar side shows the saved side, and sends another", async () => {
@@ -893,7 +930,8 @@ test("another language changes what the settings say, and not where the focus is
   const controls = () => [...document.querySelectorAll<HTMLInputElement>("input")];
   const before = controls();
   // Three displays, twelve choices and the mouse.
-  expect(before).toHaveLength(16);
+  // One more than before: the windows kept off the panel.
+  expect(before).toHaveLength(17);
   const chosen = before.map(({ checked }) => checked);
 
   for (const [english, spanish] of [

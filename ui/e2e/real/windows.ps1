@@ -473,6 +473,31 @@ public static class Desk {
     Check(SetWindowPos(new IntPtr(window), IntPtr.Zero, 0, 0, width, height, 0x0002 | 0x0004 | 0x0010));
   }
 
+  // Puts the window there, without the focus and behind what it was behind: SWP_NOZORDER and
+  // SWP_NOACTIVATE. Then looks at it for `ms`, or until somebody moves it, and says where it is and
+  // when it was moved: the time since it was put there, in `after`, and as Date.now(), in `at`.
+  public static string Put(long window, int x, int y, int width, int height, int ms) {
+    IntPtr handle = new IntPtr(window);
+    Check(SetWindowPos(handle, IntPtr.Zero, x, y, width, height, 0x0004 | 0x0010));
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    // A window may not take the size it is given.
+    string put = WindowSize(window), now = put;
+    bool moved = Wait(() => (now = WindowSize(window)) != put, ms);
+    string when = moved ? "\"after\":" + clock.ElapsedMilliseconds + ",\"at\":" + Now() : "\"after\":null,\"at\":null";
+    return "{\"put\":" + put + ",\"now\":" + now + "," + when + "}";
+  }
+
+  // Always on top: HWND_TOPMOST with SWP_NOMOVE, SWP_NOSIZE and SWP_NOACTIVATE.
+  public static void Pin(long window) {
+    Check(SetWindowPos(new IntPtr(window), new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010));
+  }
+
+  public static long Taskbar() {
+    IntPtr bar = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null);
+    if (bar == IntPtr.Zero) throw new Exception("there is no taskbar");
+    return bar.ToInt64();
+  }
+
   // Neither gives the focus to anybody: SW_SHOWMINNOACTIVE and SW_SHOWNOACTIVATE.
   public static void Minimize(long window, bool minimized) {
     ShowWindow(new IntPtr(window), minimized ? 7 : 4);
@@ -584,6 +609,9 @@ switch ($What) {
   }
   'window-size' { [Desk]::WindowSize($A) }
   'resize' { [Desk]::Resize($A, $B, $C) }
+  'put' { [Desk]::Put($A, $B, $C, $D, $E, $F) }
+  'pin' { [Desk]::Pin($A) }
+  'taskbar' { "$([Desk]::Taskbar())" }
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
   'panel' { "$([Desk]::Panel($A))" }

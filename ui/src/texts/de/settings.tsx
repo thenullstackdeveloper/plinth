@@ -31,7 +31,11 @@ export const settings: Texts["settings"] = {
   sidebarSide: { title: "Seitenleiste", left: "Links", right: "Rechts" },
   mouse: {
     title: "Maus vom Panel fernhalten",
-    hint: "Nur bei Vollbild auf einem Bildschirm, der nicht der Hauptbildschirm ist",
+    hint: "Nur bei Vollbild, nicht auf dem Hauptbildschirm",
+  },
+  windows: {
+    title: "Fenster vom Panel fernhalten",
+    hint: "Bei Vollbild kommen sie auf den Hauptbildschirm",
   },
   layout: { title: "Anordnung", fill: "Ausfüllen", fixed: "Feste Größe" },
   keySize: {

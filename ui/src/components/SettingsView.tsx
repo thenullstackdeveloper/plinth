@@ -21,6 +21,7 @@ import {
   setLanguage,
   setLayout,
   setKeepMouseOff,
+  setKeepWindowsOff,
   setMotion,
   setSidebarSide,
   templateChecks,
@@ -298,6 +299,33 @@ function Setting(props: {
   );
 }
 
+/** A setting that is on or off, with the line that explains it, whose id is `id`. */
+function Switch(props: {
+  id: string;
+  title: string;
+  hint: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="settings-window__setting">
+      <label className="settings-window__switch-label">
+        <span className="settings-window__label">{props.title}</span>
+        <input
+          className="settings-window__switch"
+          type="checkbox"
+          aria-describedby={props.id}
+          checked={props.checked}
+          onChange={(event) => props.onChange(event.target.checked)}
+        />
+      </label>
+      <span className="settings-window__hints" id={props.id}>
+        {props.hint}
+      </span>
+    </div>
+  );
+}
+
 /**
  * The settings of the panel: on the left where it goes, a map of the
  * displays, a line that says where it is now and the panel itself, small; on
@@ -433,21 +461,20 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
                 />
               ))}
             </Setting>
-            <div className="settings-window__setting">
-              <label className="settings-window__switch-label">
-                <span className="settings-window__label">{texts.mouse.title}</span>
-                <input
-                  className="settings-window__switch"
-                  type="checkbox"
-                  aria-describedby="mouse-hint"
-                  checked={settings.keepMouseOff}
-                  onChange={(event) => answer(setKeepMouseOff(event.target.checked))}
-                />
-              </label>
-              <span className="settings-window__hints" id="mouse-hint">
-                {texts.mouse.hint}
-              </span>
-            </div>
+            <Switch
+              id="mouse-hint"
+              title={texts.mouse.title}
+              hint={texts.mouse.hint}
+              checked={settings.keepMouseOff}
+              onChange={(on) => answer(setKeepMouseOff(on))}
+            />
+            <Switch
+              id="windows-hint"
+              title={texts.windows.title}
+              hint={texts.windows.hint}
+              checked={settings.keepWindowsOff}
+              onChange={(on) => answer(setKeepWindowsOff(on))}
+            />
             <Setting title={texts.layout.title}>
               {LAYOUTS.map((layout) => (
                 <Option

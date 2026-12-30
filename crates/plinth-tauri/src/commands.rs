@@ -506,6 +506,9 @@ pub struct DisplaySettingsDto {
     /// Whether the mouse is kept off the panel while it is full screen on a
     /// display that is not the primary one.
     pub keep_mouse_off: bool,
+    /// Whether the windows of other applications are kept off it, with the
+    /// same condition.
+    pub keep_windows_off: bool,
     /// `"left"` or `"right"`, as [`sidebar_side_name`] names it.
     pub sidebar_side: &'static str,
     /// The rows, and the keys in a row, that fit the panel with the key size
@@ -548,6 +551,7 @@ impl DisplaySettingsDto {
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
             keep_mouse_off: panel.keep_mouse_off(),
+            keep_windows_off: panel.keep_windows_off(),
             sidebar_side: sidebar_side_name(panel.sidebar_side()),
             fit_rows: narrow(fit.rows),
             fit_cols: narrow(fit.cols),
@@ -892,6 +896,28 @@ pub async fn set_keep_mouse_off(
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         panel.set_keep_mouse_off(on);
+        DisplaySettingsDto::of(&panel, placed)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
+/// Takes whether the user wants the windows of other applications kept off the
+/// panel, saves it and tells the windows of Plinth. It is never refused: it
+/// changes where those windows go, not what the panel holds. Answers with the
+/// settings as saved.
+#[tauri::command]
+pub async fn set_keep_windows_off(
+    on: bool,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let placed = placed_now(&app);
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_keep_windows_off(on);
         DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
@@ -2001,6 +2027,7 @@ sidebar:
             layout: "fixed",
             motion: "reduced",
             keep_mouse_off: false,
+            keep_windows_off: true,
             sidebar_side: "left",
             fit_rows: 2,
             fit_cols: 7,
@@ -2013,7 +2040,7 @@ sidebar:
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","keepMouseOff":false,"keepWindowsOff":true,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
         );
     }
 
@@ -2228,7 +2255,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_key_size(KeySize::Medium);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
@@ -2247,7 +2274,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
@@ -2275,14 +2302,14 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");
     }
 
     #[test]
-    fn display_settings_carry_the_mouse_and_the_side() {
+    fn display_settings_carry_the_mouse_the_windows_and_the_side() {
         let saved = Prefs {
             sidebar_side: SidebarSide::Left,
             ..InMemoryConfigStore::default().load().unwrap()
@@ -2298,13 +2325,13 @@ sidebar:
         .expect("the template loads");
         let json = serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap();
         assert!(
-            json.contains(r#""keepMouseOff":true,"sidebarSide":"left""#),
+            json.contains(r#""keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"left""#),
             "{json}"
         );
     }
 
     #[test]
-    fn the_settings_change_the_mouse_and_the_side_and_save_them() {
+    fn the_settings_change_the_mouse_the_windows_and_the_side_and_save_them() {
         let (panel, _) = repeat_panel();
         let mut panel = panel.into_inner().unwrap();
         assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
@@ -2316,6 +2343,11 @@ sidebar:
         panel.set_keep_mouse_off(false);
         assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
         assert!(!panel.config().load().unwrap().keep_mouse_off);
+
+        assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_windows_off);
+        panel.set_keep_windows_off(false);
+        assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_windows_off);
+        assert!(!panel.config().load().unwrap().keep_windows_off);
 
         panel.set_sidebar_side(SidebarSide::Left);
         assert_eq!(panel.sidebar_side(), SidebarSide::Left);

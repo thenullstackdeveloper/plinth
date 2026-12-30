@@ -180,6 +180,20 @@ export const windowSize = async (hwnd) => JSON.parse(await windows("window-size"
 /** Gives the window `hwnd` another size, frame included, as dragging its corner does. */
 export const resize = (hwnd, width, height) => windows("resize", hwnd, width, height);
 
+/**
+ * Puts the window `hwnd` at `x`,`y` with that size, without the focus and without raising it, and looks at it for `ms`
+ * from the same process, since another takes longer to start than a window to be moved. Gives where it was `put`, where
+ * it is `now`, and, if somebody moved it, how long `after` and `at` which moment, as `Date.now()` does, or null.
+ */
+export const put = async (hwnd, { x, y, width, height }, ms) =>
+  JSON.parse(await windows("put", hwnd, x, y, width, height, ms));
+
+/** Pins the window `hwnd` always on top, without the focus. */
+export const pin = (hwnd) => windows("pin", hwnd);
+
+/** The window of the taskbar. */
+export const taskbar = () => windows("taskbar");
+
 /** Switches the displays off, as Windows does after a while. Anything pressed switches them on. */
 export const screensOff = () => windows("screens-off");
 

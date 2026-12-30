@@ -33,6 +33,10 @@ export const settings: Texts["settings"] = {
     title: "Mantener el ratón fuera del panel",
     hint: "Solo con el panel a pantalla completa, en una pantalla que no sea la principal",
   },
+  windows: {
+    title: "Mantener las ventanas fuera del panel",
+    hint: "Con el panel a pantalla completa, van a la pantalla principal",
+  },
   layout: { title: "Distribución", fill: "Llenar pantalla", fixed: "Teclas fijas" },
   keySize: {
     title: "Tamaño de tecla",

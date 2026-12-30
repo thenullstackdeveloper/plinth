@@ -643,6 +643,9 @@ where
     /// Whether the mouse is kept off the panel, as the user chose it. Shared
     /// with what keeps it off, which reads it on its own thread.
     mouse_guard: Arc<AtomicBool>,
+    /// Whether the windows of other applications are kept off the panel, as
+    /// the user chose it. Shared in the same way.
+    window_guard: Arc<AtomicBool>,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it, with `Small` keys at least.
     size: PanelSize,
@@ -712,6 +715,12 @@ where
                 .map(|prefs| prefs.keep_mouse_off)
                 .unwrap_or(true),
         ));
+        let window_guard = Arc::new(AtomicBool::new(
+            saved
+                .as_ref()
+                .map(|prefs| prefs.keep_windows_off)
+                .unwrap_or(true),
+        ));
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -759,6 +768,7 @@ where
             layout,
             motion,
             mouse_guard,
+            window_guard,
             size,
             state,
             generation,
@@ -1176,6 +1186,20 @@ where
         self.save_prefs();
     }
 
+    /// Whether the windows of other applications are kept off the panel, as
+    /// last chosen.
+    pub fn keep_windows_off(&self) -> bool {
+        self.window_guard.load(Ordering::Relaxed)
+    }
+
+    /// Takes `on` as whether the windows of other applications are kept off
+    /// the panel and saves it with the other preferences. It is never
+    /// refused, as [`Panel::set_keep_mouse_off`].
+    pub fn set_keep_windows_off(&mut self, on: bool) {
+        self.window_guard.store(on, Ordering::Relaxed);
+        self.save_prefs();
+    }
+
     /// The side the sidebar is on now.
     pub fn sidebar_side(&self) -> SidebarSide {
         self.state.sidebar_side()
@@ -1195,6 +1219,12 @@ where
     /// panel, which changes it.
     pub fn mouse_guard_switch(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.mouse_guard)
+    }
+
+    /// The switch what keeps the windows off the panel reads, shared with the
+    /// panel, which changes it.
+    pub fn window_guard_switch(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.window_guard)
     }
 
     /// Takes the user's choice of display and saves it with the other
@@ -1495,6 +1525,7 @@ where
             layout: self.layout,
             motion: self.motion,
             keep_mouse_off: self.keep_mouse_off(),
+            keep_windows_off: self.keep_windows_off(),
             language: self.language.clone(),
         }
     }
@@ -2003,6 +2034,7 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
             language: None,
         });
         let panel = panel_with_config(FOLDERS_TEMPLATE, config);
@@ -3948,6 +3980,7 @@ sidebar:
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
             language: None,
         }
     }
@@ -4033,6 +4066,7 @@ sidebar:
                 layout: Layout::default(),
                 motion: Motion::default(),
                 keep_mouse_off: true,
+                keep_windows_off: true,
                 language: None,
             }
         );
@@ -4648,6 +4682,67 @@ sidebar:
         let panel = panel_with_config(KEYS_TEMPLATE, config);
         assert!(!panel.keep_mouse_off());
         assert!(!panel.mouse_guard_switch().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn set_keep_windows_off_is_saved_and_moves_the_switch() {
+        let before = Prefs {
+            display: DisplayPrefs {
+                monitor: Some(r"\\.\DISPLAY2".into()),
+                full_screen: true,
+            },
+            layout: Layout::FixedKeys,
+            motion: Motion::Reduced,
+            ..medium_keys().load().unwrap()
+        };
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(before.clone()));
+        let switch = panel.window_guard_switch();
+        assert!(switch.load(Ordering::Relaxed));
+
+        panel.set_keep_windows_off(false);
+
+        assert!(!panel.keep_windows_off());
+        assert!(!switch.load(Ordering::Relaxed));
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                keep_windows_off: false,
+                ..before.clone()
+            }
+        );
+        // The mouse is another choice, with a switch of its own.
+        assert!(panel.keep_mouse_off());
+        assert!(panel.mouse_guard_switch().load(Ordering::Relaxed));
+
+        // What is saved after it keeps it.
+        panel.set_motion(Motion::System);
+        assert!(!panel.config().load().unwrap().keep_windows_off);
+        panel.set_motion(Motion::Reduced);
+
+        panel.set_keep_windows_off(true);
+
+        assert!(panel.keep_windows_off());
+        assert!(switch.load(Ordering::Relaxed));
+        assert_eq!(panel.config().load().unwrap(), before);
+    }
+
+    #[test]
+    fn the_first_launch_keeps_the_windows_off() {
+        let panel = panel_with_config(FOLDERS_TEMPLATE, FailingConfigStore);
+        assert!(panel.keep_windows_off());
+        assert!(panel.window_guard_switch().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_saved_false_starts_with_the_windows_let_in() {
+        let config = InMemoryConfigStore::new(Prefs {
+            keep_windows_off: false,
+            ..prefs(SidebarSide::Right, None)
+        });
+        let panel = panel_with_config(KEYS_TEMPLATE, config);
+        assert!(!panel.keep_windows_off());
+        assert!(!panel.window_guard_switch().load(Ordering::Relaxed));
+        assert!(panel.keep_mouse_off());
     }
 
     #[test]

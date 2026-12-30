@@ -32,6 +32,10 @@ export const settings: Texts["settings"] = {
     title: "마우스가 패널로 가지 않게 하기",
     hint: "주 모니터가 아닌 모니터에서 패널이 전체 화면일 때만 적용돼요",
   },
+  windows: {
+    title: "창이 패널로 가지 않게 하기",
+    hint: "패널이 전체 화면이면 주 모니터로 옮겨요",
+  },
   layout: { title: "레이아웃", fill: "화면 채우기", fixed: "버튼 크기 고정" },
   keySize: {
     title: "버튼 크기",

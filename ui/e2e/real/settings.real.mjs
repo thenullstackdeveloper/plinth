@@ -118,6 +118,43 @@ test("the settings open whole where they fit, and as large as the display where 
   await shot(settings, "settings");
 });
 
+// The longest texts, with the letters of Windows: a line that wraps takes the room of the last setting.
+for (const [language, tag] of [
+  ["ru-RU", "ru"],
+  ["de-DE", "de"],
+  ["pl-PL", "pl"],
+]) {
+  test(`the_panel_settings_fit_with_the_letters_of_windows in ${tag}`, async () => {
+    const before = await resolution();
+    let plinth;
+    try {
+      const isRoomy = before.width >= 1280 && before.height >= 800;
+      for (const { width, height } of isRoomy ? [] : TALL) {
+        if (await setResolution(width, height).then(() => true, () => false)) break;
+      }
+      plinth = await startPlinth({ template: TEMPLATE, settings: true, language });
+      const { settingsPage: settings } = plinth;
+      await expect(settings.locator("html")).toHaveAttribute("lang", tag);
+      await expect.poll(() => inner(settings), DONE).toEqual({ width: 1040, height: 660 });
+      await settings.evaluate(() => document.fonts.ready);
+      await shot(settings, `settings-${tag}`);
+      expect.soft(await scrolling(settings)).toEqual([]);
+      for (const id of ["mouse-hint", "windows-hint"]) {
+        const lines = await settings.locator(`#${id}`).evaluate((hint) => hint.getBoundingClientRect().height / 16);
+        expect.soft(lines, `lines of ${id}`).toBe(1);
+      }
+      const spare = await settings.locator(".settings-window__options").evaluate((options) => {
+        const last = options.lastElementChild.getBoundingClientRect().bottom;
+        return options.getBoundingClientRect().bottom - last;
+      });
+      console.log(`${tag}: ${spare}px to spare under the last setting`);
+    } finally {
+      if (plinth) await plinth.stop();
+      await setResolution(before.width, before.height);
+    }
+  });
+}
+
 test("the map calls the displays as Windows does", async ({ plinth: { settingsPage: settings } }) => {
   const names = await monitorNames();
   const drawn = await settings.locator(".display-map__name").allTextContents();

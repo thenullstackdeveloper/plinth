@@ -33,6 +33,10 @@ export const settings: Texts["settings"] = {
     title: "Nie wpuszczaj myszy na panel",
     hint: "Tylko na pełnym ekranie i gdy nie jest to ekran główny",
   },
+  windows: {
+    title: "Nie wpuszczaj okien na panel",
+    hint: "Gdy panel jest na pełnym ekranie, trafiają na ekran główny",
+  },
   layout: { title: "Układ", fill: "Wypełnij ekran", fixed: "Stały rozmiar" },
   keySize: {
     title: "Rozmiar przycisków",

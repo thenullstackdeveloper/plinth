@@ -368,6 +368,7 @@ const SETTINGS = [
   "Show as",
   "Sidebar side",
   "Keep the mouse off the panel",
+  "Keep windows off the panel",
   "Layout",
   "Key size",
   "Animations",

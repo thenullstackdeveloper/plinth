@@ -33,6 +33,10 @@ export const settings: Texts["settings"] = {
     title: "Garder la souris hors du panneau",
     hint: "Seulement si le panneau est en plein écran, sur un écran autre que le principal",
   },
+  windows: {
+    title: "Garder les fenêtres hors du panneau",
+    hint: "Panneau en plein écran : elles vont sur l’écran principal",
+  },
   layout: { title: "Disposition", fill: "Remplir l’écran", fixed: "Touches fixes" },
   keySize: {
     title: "Taille de touche",

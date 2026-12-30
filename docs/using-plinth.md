@@ -144,6 +144,22 @@ at its edge and slides along it instead of going in. A finger still presses the 
 As a window, or full screen on the main display, the mouse goes in as usual. Turn it off to let the
 mouse in everywhere, or touch **Mouse** in the sidebar of Plinth's templates.
 
+### Keep windows off the panel
+
+On by default. While the panel is full screen on a display that is not the main one, the window of another
+application that opens or falls there goes to the main display within a second. Under the panel you could
+neither see it nor drag it.
+
+- It keeps its size and is seen whole; one that does not fit is made smaller. An application that remembers
+  its place opens on the main display from then on.
+- **It takes no focus.** You stay in your game, and a window that was behind it arrives behind it.
+- The windows that were already there leave too: as you turn it on, as Plinth starts and as you put the panel
+  on that display.
+- These stay where they are: the windows of Plinth, the taskbar and the Start menu, one always on top, a
+  maximized, snapped or minimized one, a dialog, and a game or a video that fills the display.
+
+As a window, or full screen on the main display, the panel moves no window.
+
 ### Layout
 
 - **Fill screen**, the default, stretches the buttons until they cover the whole panel. Their icon
@@ -379,10 +395,11 @@ Plinth behaves like a hardware macro keypad, never like a bot:
   card. How to fix it is in [Your own templates](your-templates.md#your-own-templates).
 - **The card shows as Plinth starts.** Your last template does not load, so Plinth opened its default
   one.
-- **Something covers the panel.** It stays above normal windows, also one placed over its display, but
-  another window that stays on top can open over it, such as the search box some app opens when a
-  button sends it `Ctrl+F`. Plinth does not raise itself over that window, since it would hide what the
-  button just opened. Move or close it and the panel is there again.
+- **Something covers the panel.** It stays above normal windows, and
+  [sends them to the main display](#keep-windows-off-the-panel), but another window that stays on top can
+  open over it and is left there, such as the search box some app opens when a button sends it `Ctrl+F`.
+  Plinth neither moves it nor raises itself over it, since it would hide what the button just opened. Move
+  or close it and the panel is there again.
 - **Plinth does not start.** Only one runs at a time: opening it again does nothing, and the new one
   closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
   a Plinth still running in the background, and end it.

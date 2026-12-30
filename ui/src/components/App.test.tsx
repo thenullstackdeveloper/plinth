@@ -528,6 +528,7 @@ function settingsBackend(refusal: string | Reason = "unexpected") {
         layout: "fill",
         motion: "always",
         keepMouseOff: true,
+        keepWindowsOff: true,
         sidebarSide: "right",
         fitRows: 4,
         fitCols: 10,

@@ -11,6 +11,7 @@ use plinth_application::{
     AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher, GameKeybindProvider,
     InputSender, WindowPlacement,
 };
+use plinth_infra::window_guard::Display;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
 use crate::applications::{follow_of, tell_question};
@@ -113,6 +114,46 @@ pub fn platform_mouse_guard(
     _switch: Arc<AtomicBool>,
 ) -> MouseGuardHandle {
     MouseGuardHandle {}
+}
+
+/// What keeps the windows of other applications off the panel, managed by the
+/// app so that it lasts as long as Plinth runs.
+pub struct WindowGuardHandle {
+    #[cfg(target_os = "windows")]
+    _guard: plinth_infra::window_guard::WindowsWindowGuard,
+}
+
+/// Keeps the windows of other applications off the panel on the running
+/// platform. On Windows it starts the window guard on the panel window, whose
+/// handle `panel_hwnd` gets once the window exists, while `switch` is on;
+/// elsewhere it does nothing. With `made_up` displays, which only a test build
+/// has, it takes them for those of the computer, and the panel for full screen
+/// on the first.
+#[cfg(target_os = "windows")]
+pub fn platform_window_guard(
+    panel_hwnd: Arc<AtomicIsize>,
+    switch: Arc<AtomicBool>,
+    made_up: Option<Vec<Display>>,
+) -> WindowGuardHandle {
+    use plinth_infra::window_guard::{displays, WindowsWindowGuard};
+    let guard = match made_up {
+        None => WindowsWindowGuard::start(panel_hwnd, switch, Box::new(displays)),
+        Some(made_up) => WindowsWindowGuard::start_over_the_first(
+            panel_hwnd,
+            switch,
+            Box::new(move || made_up.clone()),
+        ),
+    };
+    WindowGuardHandle { _guard: guard }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn platform_window_guard(
+    _panel_hwnd: Arc<AtomicIsize>,
+    _switch: Arc<AtomicBool>,
+    _made_up: Option<Vec<Display>>,
+) -> WindowGuardHandle {
+    WindowGuardHandle {}
 }
 
 /// The panel window's `HWND` as an integer, so that `plinth-infra` needs

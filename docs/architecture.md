@@ -366,6 +366,16 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   there (`SetCursorPos`), if there is one. The panel's `HWND` exists only after the panel is
   built, so the composition root hands the keeper an `Arc<AtomicIsize>` it fills once the window
   is up; while it is 0 nothing is remembered. A position may lag the mouse by up to 16 ms.
+- `window_guard` — keeps the windows of other applications off the panel, on Windows only, with the
+  condition of the mouse (`mouse_guard::guard_rect`). Its own thread, `plinth-window-guard`, looks every
+  250 ms: with nothing to guard it lists no window, and it never takes the panel's lock. The decisions are
+  pure: which display a window is on (`display_of`: the one it covers most of), whether it may be moved
+  (`movable`), when (`Looks`: at the second look in a row that finds it there) and where it goes
+  (`landing`). Before each move the switch, the panel and the displays are read again, and a change starts
+  the looks over. The move waits for nobody and takes neither the focus nor a place in front
+  (`SWP_ASYNCWINDOWPOS`, `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only
+  where the window is at the next look. It sends no key, installs no hook and opens no other process but
+  to ask its name.
 - `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
   and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
@@ -491,7 +501,8 @@ boundary and **only sends intent, never keys**.
   tell it then, and shows one card after another; what the tray tries later is told with
   `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
-  `set_motion`, `set_keep_mouse_off`, `set_sidebar_side`, `list_templates` and `set_template` for
+  `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_sidebar_side`, `list_templates` and
+  `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
   the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but
   answers why it was refused instead of telling the panel, and never waits for the main thread
@@ -603,7 +614,8 @@ boundary and **only sends intent, never keys**.
   the panel, its loops and `launchers.json` read again, and the keyboard is not read back, since
   a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
   it starts, and a line of its standard input picks an item of the tray's menu (`pick <id>`) or asks
-  which templates it lists (`menu`), since no test can reach the tray. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  which templates it lists (`menu`), since no test can reach the tray. `PLINTH_TEST_DISPLAYS` gives the
+  window guard two displays made up on the only one there is. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable. Its

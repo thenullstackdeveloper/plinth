@@ -60,6 +60,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     layout: "fill",
     motion: "always",
     keepMouseOff: true,
+    keepWindowsOff: true,
     sidebarSide: "right",
     fitRows: 4,
     fitCols: 10,

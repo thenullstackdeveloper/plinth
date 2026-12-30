@@ -8,8 +8,10 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use plinth_domain::LanguageTag;
+use plinth_infra::cursor::Rect;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
+use plinth_infra::window_guard::Display;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::Outputs;
@@ -26,6 +28,60 @@ pub const SETTINGS_VARIABLE: &str = "PLINTH_TEST_SETTINGS";
 /// The languages of the system, in the order of the user (`es-ES,en-US`), in
 /// place of those of the machine that runs the test.
 pub const LANGUAGE_VARIABLE: &str = "PLINTH_TEST_LANGUAGE";
+
+/// The two displays the window guard takes for those of the computer, that of
+/// the panel and the main one, with the panel taken for full screen on the
+/// first: the computer of the tests has only one.
+/// `panel=0,0,1024,300;main=0,300,1024,468`: the corner of each, its width and
+/// its height.
+pub const DISPLAYS_VARIABLE: &str = "PLINTH_TEST_DISPLAYS";
+
+/// The displays `value`, the one of [`DISPLAYS_VARIABLE`], names.
+pub fn made_up_displays(value: &str) -> Option<Vec<Display>> {
+    let display = |text: &str, name: &str, primary: bool| {
+        let numbers = text.strip_prefix(name)?.strip_prefix('=')?;
+        let numbers: Vec<i32> = numbers
+            .split(',')
+            .map(|number| number.parse().ok())
+            .collect::<Option<_>>()?;
+        let [left, top, width, height] = numbers[..] else {
+            return None;
+        };
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let rect = Rect {
+            left,
+            top,
+            right: left.checked_add(width)?,
+            bottom: top.checked_add(height)?,
+        };
+        Some(Display {
+            rect,
+            work: rect,
+            primary,
+            dpi: 96,
+        })
+    };
+    let (panel, main) = value.split_once(';')?;
+    Some(vec![
+        display(panel, "panel", false)?,
+        display(main, "main", true)?,
+    ])
+}
+
+/// [`made_up_displays`] for this process, if the variable is set. If it
+/// cannot be read the process ends here, with code 2: on the real displays a
+/// test would say nothing.
+pub fn displays_or_exit() -> Option<Vec<Display>> {
+    let value = std::env::var_os(DISPLAYS_VARIABLE)?;
+    let displays = value.to_str().and_then(made_up_displays);
+    if displays.is_none() {
+        eprintln!("plinth: {DISPLAYS_VARIABLE}: {value:?} is not two displays");
+        std::process::exit(2);
+    }
+    displays
+}
 
 /// The languages `value`, the one of [`LANGUAGE_VARIABLE`], names, if it is
 /// set.
@@ -236,6 +292,51 @@ mod tests {
             system_languages(Some("en-US,es-ES")),
             Some(tags(&["es-ES", "en-US"]))
         );
+    }
+
+    #[test]
+    fn the_displays_made_up_are_that_of_the_panel_and_the_main_one() {
+        let display = |left, top, right, bottom, primary| {
+            let rect = Rect {
+                left,
+                top,
+                right,
+                bottom,
+            };
+            Display {
+                rect,
+                work: rect,
+                primary,
+                dpi: 96,
+            }
+        };
+        assert_eq!(
+            made_up_displays("panel=0,0,1024,300;main=0,300,1024,468"),
+            Some(vec![
+                display(0, 0, 1024, 300, false),
+                display(0, 300, 1024, 768, true)
+            ])
+        );
+        assert_eq!(
+            made_up_displays("panel=-1920,40,1920,480;main=0,0,5120,1440"),
+            Some(vec![
+                display(-1920, 40, 0, 520, false),
+                display(0, 0, 5120, 1440, true)
+            ])
+        );
+        for wrong in [
+            "",
+            "panel=0,0,1024,300",
+            "main=0,300,1024,468;panel=0,0,1024,300",
+            "panel=0,0,1024;main=0,300,1024,468",
+            "panel=0,0,1024,300,1;main=0,300,1024,468",
+            "panel=0,0,1024,x;main=0,300,1024,468",
+            "panel=0,0,0,300;main=0,300,1024,468",
+            "panel=0,0,1024,300;main=0,300,1024,-468",
+            "panel=2147483647,0,1024,300;main=0,300,1024,468",
+        ] {
+            assert_eq!(made_up_displays(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

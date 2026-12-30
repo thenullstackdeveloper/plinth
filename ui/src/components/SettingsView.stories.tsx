@@ -51,6 +51,7 @@ const byDefault: Omit<
   layout: "fill",
   motion: "always",
   keepMouseOff: true,
+  keepWindowsOff: true,
   sidebarSide: "right",
 };
 
@@ -105,8 +106,8 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
 
 /**
  * The backend as the Tauri commands answer: `set_display_settings`,
- * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off` and
- * `set_sidebar_side` save what they get and answer with all the settings, or
+ * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off`,
+ * `set_keep_windows_off` and `set_sidebar_side` save what they get and answer with all the settings, or
  * throw `failSet` when it is given; `template_checks` answers `checks`,
  * `list_templates` the built-in `desktop/`, on the panel, and
  * `default_theme` the default theme. The panel is where the choice puts it,
@@ -173,6 +174,11 @@ function backend(
     if (cmd === "set_keep_mouse_off") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, keepMouseOff: (args as { on: boolean }).on };
+      return settings;
+    }
+    if (cmd === "set_keep_windows_off") {
+      if (failSet !== undefined) throw failSet;
+      settings = { ...settings, keepWindowsOff: (args as { on: boolean }).on };
       return settings;
     }
     if (cmd === "set_sidebar_side") {
@@ -437,6 +443,22 @@ export const TheMouseIsKeptOffByDefault: Story = {
     await userEvent.click(box);
     await waitFor(() => expect(lastCall("set_keep_mouse_off")).toEqual({ on: false }));
     await waitFor(() => expect(box).not.toBeChecked());
+  },
+};
+
+export const TheWindowsAreKeptOffByDefault: Story = {
+  tags: ["!dev", "!autodocs"],
+  play: async ({ canvas, userEvent }) => {
+    const box = await canvas.findByRole("checkbox", { name: "Keep windows off the panel" });
+    await expect(box).toBeChecked();
+    // As that of the mouse, it can be changed without a full-screen panel.
+    await expect(box).toBeEnabled();
+    await expect(box).toHaveAccessibleDescription(/full screen/);
+
+    await userEvent.click(box);
+    await waitFor(() => expect(lastCall("set_keep_windows_off")).toEqual({ on: false }));
+    await waitFor(() => expect(box).not.toBeChecked());
+    await expect(canvas.getByRole("checkbox", { name: "Keep the mouse off the panel" })).toBeChecked();
   },
 };
 
@@ -924,6 +946,9 @@ export const InSpanish: Story = {
     await expect(mouse).toHaveAccessibleDescription(
       "Solo con el panel a pantalla completa, en una pantalla que no sea la principal",
     );
+    const windows = canvas.getByRole("checkbox", { name: "Mantener las ventanas fuera del panel" });
+    await expect(windows).toBeChecked();
+    await expect(windows).toHaveAccessibleDescription(/pantalla completa/);
     await expect(canvas.getByRole("group", { name: "Tamaño de tecla" })).toHaveAccessibleDescription(
       "El tamaño de todas las teclas Máximo: 3 filas × 8 teclas",
     );

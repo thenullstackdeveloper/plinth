@@ -37,6 +37,8 @@ impl OpenApps for NoOpenApps {
 
 #[cfg(target_os = "windows")]
 pub use win::WindowsOpenApps;
+#[cfg(target_os = "windows")]
+pub(crate) use win::{is_cloaked, windows};
 
 #[cfg(target_os = "windows")]
 mod win {
@@ -99,7 +101,7 @@ mod win {
     }
 
     /// Every window there is, the one in front first.
-    fn windows() -> Vec<HWND> {
+    pub(crate) fn windows() -> Vec<HWND> {
         unsafe extern "system" fn each(hwnd: HWND, all: LPARAM) -> BOOL {
             // SAFETY: `EnumWindows` hands back the pointer given to it below,
             // to a list that lives until it returns, on this thread.
@@ -116,21 +118,29 @@ mod win {
     /// part of another, no tool and not hidden by the system, as a suspended
     /// store application is.
     fn is_for_the_user(hwnd: HWND) -> bool {
-        let mut cloaked = 0u32;
-        // SAFETY: the four only read a window, which may be gone: they say so
-        // and leave `cloaked`, which is ours and as large as told, at 0.
+        // SAFETY: the three only read a window, which may be gone: they say so.
         unsafe {
-            let _ = DwmGetWindowAttribute(
+            IsWindowVisible(hwnd).as_bool()
+                && !is_cloaked(hwnd)
+                && GetWindow(hwnd, GW_OWNER).map_or(true, |owner| owner.is_invalid())
+                && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
+        }
+    }
+
+    /// Whether the system hides the window `hwnd`, visible as it says it is.
+    pub(crate) fn is_cloaked(hwnd: HWND) -> bool {
+        let mut cloaked = 0u32;
+        // SAFETY: it only reads a window, which may be gone: it says so and
+        // leaves `cloaked`, which is ours and as large as told, at 0.
+        let _ = unsafe {
+            DwmGetWindowAttribute(
                 hwnd,
                 DWMWA_CLOAKED,
                 std::ptr::from_mut(&mut cloaked).cast::<c_void>(),
                 size_of::<u32>() as u32,
-            );
-            IsWindowVisible(hwnd).as_bool()
-                && cloaked == 0
-                && GetWindow(hwnd, GW_OWNER).map_or(true, |owner| owner.is_invalid())
-                && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
-        }
+            )
+        };
+        cloaked != 0
     }
 
     /// What is written on the window `hwnd`, if anything is.

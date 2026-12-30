@@ -35,7 +35,7 @@ export function changedPercent(before, after) {
   return Math.round((changed / (before.length / 4)) * 1000) / 10;
 }
 
-const OPTIONS = ["template", "motion", "seconds", "display", "exe"];
+const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off"];
 /** The options without a value: there or not. */
 const SWITCHES = ["hidden"];
 
@@ -62,6 +62,8 @@ export function parseOptions(argv, { cwd }) {
   if (!/^\d+$/.test(seconds) || Number(seconds) < 1 || Number(seconds) > 3600) {
     throw new Error(`--seconds is a whole number from 1 to 3600, not ${seconds}.`);
   }
+  const windowsOff = given["windows-off"] ?? "off";
+  if (!["on", "off"].includes(windowsOff)) throw new Error(`--windows-off is on or off, not ${windowsOff}.`);
   return {
     template: resolve(cwd, given.template),
     motion,
@@ -69,11 +71,12 @@ export function parseOptions(argv, { cwd }) {
     display: given.display,
     exe: given.exe && resolve(cwd, given.exe),
     hidden: given.hidden ?? false,
+    windowsOff: windowsOff === "on",
   };
 }
 
 /** The `prefs.json` of the Plinth measured: the user's panel, from their own `users`, on this template. */
-export function preferences(users, { display, motion, template }) {
+export function preferences(users, { display, motion, template, windowsOff = false }) {
   return {
     sidebar_side: users?.sidebar_side ?? "right",
     last_template: template,
@@ -84,6 +87,8 @@ export function preferences(users, { display, motion, template }) {
     motion,
     // The guard moves the mouse of whoever is using the computer.
     keep_mouse_off: false,
+    // Nor are their windows moved, unless what that costs is what is measured.
+    keep_windows_off: windowsOff,
   };
 }
 
@@ -141,7 +146,7 @@ export function forgetOldData(all) {
 }
 
 async function measure(options) {
-  const { template, motion, seconds, display, hidden } = options;
+  const { template, motion, seconds, display, hidden, windowsOff } = options;
   const exe = options.exe ?? join(target, "release", "plinth-tauri.exe");
   if (!existsSync(exe)) {
     console.error(
@@ -163,7 +168,12 @@ async function measure(options) {
   forgetOldData(join(target, "real-panel"));
   mkdirSync(join(data, "templates"), { recursive: true });
   cpSync(template, join(data, "templates", name), { recursive: true });
-  const saved = preferences(usersPreferences(), { display, motion, template: isFolder ? `${name}/` : name });
+  const saved = preferences(usersPreferences(), {
+    display,
+    motion,
+    template: isFolder ? `${name}/` : name,
+    windowsOff,
+  });
   writeFileSync(join(data, "prefs.json"), JSON.stringify(saved));
   const record = join(out, "record.txt");
   const log = join(out, "plinth.log");
@@ -207,6 +217,7 @@ async function measure(options) {
       seconds,
       display: saved.monitor,
       hidden,
+      windowsOff,
       cpu: corePercent(seen.cpuMs, seen.wallMs),
       gpu: seen.gpu,
       changed: hidden ? null : changedPercent(...raw.map((path) => readFileSync(path))),

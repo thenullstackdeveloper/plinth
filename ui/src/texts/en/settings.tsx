@@ -35,6 +35,10 @@ export const settings = {
     title: "Keep the mouse off the panel",
     hint: "Only while the panel is full screen, on a display that is not the main one",
   },
+  windows: {
+    title: "Keep windows off the panel",
+    hint: "With the panel full screen, they go to the main display",
+  },
   layout: { title: "Layout", fill: "Fill screen", fixed: "Fixed keys" },
   keySize: {
     title: "Key size",

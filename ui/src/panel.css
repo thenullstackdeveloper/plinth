@@ -1312,7 +1312,7 @@ main:has(> .panel) {
   align-items: center;
   gap: 1px 16px;
   margin: 0;
-  padding: 6px 0;
+  padding: 4px 0;
   border: 0;
   border-bottom: 1px solid var(--settings-line);
 }
@@ -1473,7 +1473,7 @@ main:has(> .panel) {
 /* The template check, whose lines the import window draws in a box. */
 .settings-window .import-view__notes {
   gap: 2px;
-  padding: 11px 0;
+  padding: 9px 0;
   border: 0;
 }
 
