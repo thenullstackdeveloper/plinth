@@ -38,18 +38,17 @@ export function PressMode({ button, gesture, action, modes, as, first, disabled,
     loop: say.onALoopIs,
   };
   return (
-    <>
-      <Choices
-        name={say.howPressed}
-        options={modes.map((value) => {
-          const why = whyNot(button, gesture, as(value, every));
-          return { value, name: names[value], why: why && say[why] };
-        })}
-        chosen={mode}
-        meaning={meanings[mode]}
-        disabled={disabled}
-        onChoose={(value) => onChange(as(value, every))}
-      />
+    <Choices
+      name={say.howPressed}
+      options={modes.map((value) => {
+        const why = whyNot(button, gesture, as(value, every));
+        return { value, name: names[value], why: why && say[why] };
+      })}
+      chosen={mode}
+      meaning={meanings[mode]}
+      disabled={disabled}
+      onChoose={(value) => onChange(as(value, every))}
+    >
       {(mode === "repeat" || mode === "loop") && (
         <NumberField
           key={mode}
@@ -61,6 +60,6 @@ export function PressMode({ button, gesture, action, modes, as, first, disabled,
           onNumber={(ms) => onChange(as(mode, ms), `every:${button.id}:${gesture}`)}
         />
       )}
-    </>
+    </Choices>
   );
 }

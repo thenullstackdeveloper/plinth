@@ -71,6 +71,7 @@ export function SaveBar() {
     <div
       ref={foot}
       className="editor__foot"
+      data-asks={changedOutside || undefined}
       onFocus={(event) => {
         used.current = event.target as HTMLElement;
       }}

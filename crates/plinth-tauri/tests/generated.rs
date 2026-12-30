@@ -28,6 +28,8 @@
 //! - `ui/src/testing/fixtures/editor-rules.json`: whether a template loads with each action in each
 //!   gesture of buttons of several shapes, as `[{ button, gesture, action, taken }]`, for the UI to
 //!   offer only what does;
+//! - `ui/src/testing/fixtures/editor-says.json`: some of what Rust says of a draft, in each
+//!   language, to measure that there is room for it;
 //! - `ui/src/testing/fixtures/macro-times.json`: how long macros of every kind of step take, as
 //!   `[{ steps, ms }]`, for the UI to count it as Rust does;
 //! - `ui/src/testing/fixtures/key-names.json`: the name of every key a template can have, for the
@@ -50,18 +52,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, StoreError, StoreProblem};
 use plinth_application::testing::{
     FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
 };
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{
-    changes, EditAction, EditGesture, EditStep, GameKeybindProvider, Prefs, ThemeVar,
+    changes, EditAction, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs, ThemeVar,
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    decimal_mark, Action, ComponentId, ImageKind, ImageOrigin, LanguageTag, SidebarSide, Template,
-    ThemeCatalog, STYLE_TOKENS,
+    decimal_mark, Action, ComponentId, FitArea, ImageKind, ImageOrigin, InvalidCode, LanguageTag,
+    Location, SidebarSide, Template, TemplateInvalid, ThemeCatalog, STYLE_TOKENS,
 };
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
@@ -76,7 +78,7 @@ use plinth_tauri_lib::editor::{
     open_on, EditActionDto, EditStepDto, EditTemplateDto, OpenedTemplates,
 };
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
-use plinth_tauri_lib::say::{Label, UiLanguage};
+use plinth_tauri_lib::say::{Failure, Label, UiLanguage};
 use plinth_tauri_lib::templates::TemplateFolders;
 use serde_json::{json, Map, Value};
 
@@ -122,6 +124,9 @@ const EDITOR: &str = "../../ui/src/testing/fixtures/editor.json";
 
 /// What each gesture of a button takes, relative to this crate.
 const EDITOR_RULES: &str = "../../ui/src/testing/fixtures/editor-rules.json";
+
+/// What Rust says of a draft in each language, relative to this crate.
+const EDITOR_SAYS: &str = "../../ui/src/testing/fixtures/editor-says.json";
 
 /// How long some macros take, relative to this crate.
 const MACRO_TIMES: &str = "../../ui/src/testing/fixtures/macro-times.json";
@@ -563,6 +568,52 @@ const COMPARED: &[&str] = &[
     "th", "hi", "ms", "fil",
 ];
 
+/// Some of what is said of a draft, by a name of its own, in each language: the UI measures that
+/// there is room for it.
+fn editor_says() -> Vec<(String, String)> {
+    let too_slow = TemplateInvalid {
+        at: Location::Component(ComponentId::new("map")),
+        code: InvalidCode::SequenceTooSlow {
+            ms: 3870,
+            max: 3000,
+        },
+    };
+    let does_not_fit = InvalidCode::ThemeDoesNotFit {
+        area: FitArea::SidebarWidth,
+        needed: 44,
+        available: 43,
+    };
+    let edits = [
+        ("tooSlow", EditError::Template(too_slow.into())),
+        ("noName", EditError::NoName("button_1".into())),
+        ("noWayIn", EditError::NoWayIn("Raid".into())),
+        ("changed", EditError::Changed),
+        (
+            "doesNotFit",
+            EditError::DoesNotFit(Box::new(does_not_fit.into())),
+        ),
+    ];
+    let not_written = StoreError {
+        file: "applications.json",
+        problem: StoreProblem::NotWritten("Access is denied. (os error 5)".into()),
+    };
+    let languages: Map<String, Value> = UiLanguage::ALL
+        .into_iter()
+        .map(|language| {
+            let said = |failure: Failure| Value::from(language.reason(&failure).message);
+            let name = "editor";
+            let mut words: Map<String, Value> = edits
+                .iter()
+                .map(|(key, error)| (key.to_string(), said(Failure::Edit { name, error })))
+                .collect();
+            words.insert("notWritten".into(), said(Failure::Store(&not_written)));
+            (language.tag().to_string(), Value::Object(words))
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&Value::Object(languages)).unwrap();
+    vec![(EDITOR_SAYS.to_string(), format!("{text}\n"))]
+}
+
 fn editor() -> Vec<(String, String)> {
     let folder = at("tests/fixtures/templates");
     let folders = TemplateFolders {
@@ -992,13 +1043,14 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 13] = [
+    let groups: [GeneratedFiles; 14] = [
         catalog_files,
         svg_stills,
         host_texts,
         decimal_marks,
         editor,
         editor_rules,
+        editor_says,
         macro_times,
         key_names,
         reference_fixtures,

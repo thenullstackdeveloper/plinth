@@ -2,13 +2,16 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { EditAction, EditButton, Editor } from "../src/adapters/panelApi";
 import type { UiLanguage } from "../src/texts/languages";
+import rustSays from "../src/testing/fixtures/editor-says.json" with { type: "json" };
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
+import { drawnWrong } from "./drawnWrong";
 import {
   calls,
   DEFAULT_EDITOR,
   emitCloseAsked,
   emitLanguageChanged,
   emitTemplatePicked,
+  type FakeEditor,
   type FakeOptions,
   installFakeBackend,
   TEN_LANGUAGES,
@@ -4303,258 +4306,6 @@ test("what was copied lasts while the window is open, out of the clipboard", asy
   await expect(pasteOf(page, "Build")).toHaveAttribute("aria-disabled", "true");
 });
 
-/**
- * What is wrong with how the window is drawn, a line for each thing: what goes out of the window or of what
- * holds it, a text that is cut and is whole nowhere else, two things one over the other, and what scrolls and
- * should not. It runs in the page, so it only uses what is in it.
- */
-function drawnWrong(): string[] {
-  /** What may scroll, and which way. */
-  const SCROLLS: Record<string, "across" | "down"> = {
-    ".editor__tabs": "across",
-    ".editor-list": "down",
-    ".step-list": "down",
-    ".key-picker__groups": "down",
-  };
-  const CONTROLS = 'button, input, select, textarea, [role="tab"]';
-  const wrong: string[] = [];
-  type Box = { left: number; top: number; right: number; bottom: number };
-  type Thing = { box: Box; element: Element; text: string | null; name: string };
-
-  const scrollOf = (element: Element) =>
-    Object.entries(SCROLLS).find(([selector]) => element.matches(selector))?.[1] ?? null;
-  const clips = (element: Element) => {
-    const { overflowX, overflowY } = getComputedStyle(element);
-    return overflowX !== "visible" || overflowY !== "visible";
-  };
-  const isEllipsis = (element: Element) => getComputedStyle(element).textOverflow === "ellipsis" && clips(element);
-  const isSeen = (element: Element) => {
-    const { width, height } = element.getBoundingClientRect();
-    return width > 1 && height > 1 && element.checkVisibility({ visibilityProperty: true });
-  };
-  const said = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
-  const classOf = (element: Element) => {
-    const [first] = element.classList;
-    return first === undefined ? element.tagName.toLowerCase() : `.${first}`;
-  };
-  const nameOf = (element: Element) => {
-    const label = element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent;
-    // What holds many things is called by its class alone.
-    const own = element.matches(CONTROLS) || element.childElementCount === 0 ? element.textContent : "";
-    const text = said(label ?? own).slice(0, 70);
-    return text === "" ? classOf(element) : `${classOf(element)} «${text}»`;
-  };
-  /** What holds `element`, from the nearest: a dialog is over everything, and nothing around it cuts it. */
-  const around = (element: Element) => {
-    const all: Element[] = [];
-    for (let one: Element | null = element; one !== null && one !== document.body; one = one.parentElement) {
-      all.push(one);
-      if (one.tagName === "DIALOG") break;
-    }
-    return all;
-  };
-
-  const elements = [...document.body.querySelectorAll<HTMLElement>("*")].filter(
-    (element) => element instanceof HTMLElement && isSeen(element) && element.closest("option") === null,
-  );
-  const things: Thing[] = elements
-    .filter((element) => element.matches(CONTROLS))
-    .map((element) => ({ element, box: element.getBoundingClientRect(), text: null, name: nameOf(element) }));
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const node = texts.currentNode;
-    const element = node.parentElement;
-    const text = said(node.textContent);
-    if (element === null || text === "" || element.closest("select, script, style") !== null || !isSeen(element)) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const name = `the text «${text.slice(0, 70)}» of ${classOf(element)}`;
-    for (const box of range.getClientRects()) things.push({ element, box, text, name });
-  }
-
-  // --- Out of the window, or of what holds it ---
-  const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-  const px = (many: number) => `${Math.round(many * 10) / 10} px`;
-  for (const { box, element, text, name } of things) {
-    // What scrolls, or ends in an ellipsis, is not out that way.
-    let freeAcross = false;
-    let freeDown = false;
-    const out = (limit: Box, of: string, down: number) => {
-      const over = [
-        ...(freeAcross ? [] : [["left", limit.left - box.left, 0.5], ["right", box.right - limit.right, 0.5]]),
-        ...(freeDown ? [] : [["top", limit.top - box.top, down], ["bottom", box.bottom - limit.bottom, down]]),
-      ] as [string, number, number][];
-      const most = over.filter(([, by, least]) => by > least);
-      if (most.length > 0) wrong.push(`${name} goes out of ${of}: ${most.map(([side, by]) => `${side} ${px(by)}`).join(", ")}`);
-      return most.length > 0;
-    };
-    let isOut = false;
-    for (const holder of around(element)) {
-      if (holder === element && text === null) continue;
-      if (isEllipsis(holder)) freeAcross = true;
-      const way = scrollOf(holder);
-      if (way === "across") freeAcross = true;
-      if (way === "down") freeDown = true;
-      const isControl = holder.matches(CONTROLS);
-      if (!isControl && !clips(holder)) continue;
-      // The box of a text is taller than its letters, which is no matter but in a control, of a height of its own.
-      isOut = out(holder.getBoundingClientRect(), nameOf(holder), isControl || text === null ? 0.5 : 2);
-      // Once is enough: what is around it says the same.
-      if (isOut) break;
-    }
-    if (!isOut) out(page, "the window", text === null ? 0.5 : 2);
-  }
-
-  // --- What is cut, and what scrolls ---
-  const isShort = (element: HTMLElement) => isEllipsis(element) && element.scrollWidth > element.clientWidth;
-  /** Everything that is read whole in the card or in the list, or in the title of something. */
-  const whole = [
-    ...[...document.querySelectorAll("[title]")].map((element) => element.getAttribute("title")),
-    ...elements
-      .filter((element) => element.closest(".editor-card, .editor-list") !== null)
-      .filter((element) => !around(element).some((one) => isShort(one as HTMLElement)))
-      .filter((element) => ![...element.querySelectorAll<HTMLElement>("*")].some(isShort))
-      // The choices of a list that is closed are not read.
-      .map((element) => (element.querySelector("select") !== null || element.matches("select") ? null : element.textContent)),
-  ].map((text) => said(text).toLowerCase());
-  const isWhole = (text: string) => whole.some((one) => one.includes(said(text).toLowerCase()));
-
-  const root = document.documentElement;
-  if (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight) wrong.push("the page scrolls");
-  for (const element of elements) {
-    if (element.matches("input, select") || !clips(element)) continue;
-    const way = scrollOf(element);
-    const { overflowX, overflowY } = getComputedStyle(element);
-    for (const [direction, over, overflow] of [
-      ["across", element.scrollWidth - element.clientWidth, overflowX],
-      ["down", element.scrollHeight - element.clientHeight, overflowY],
-    ] as const) {
-      if (over <= 0 || way === direction || overflow === "visible") continue;
-      if (direction === "across" && isEllipsis(element)) {
-        if (!isWhole(element.textContent ?? "")) wrong.push(`${nameOf(element)} ends in an ellipsis by ${over} px, and is whole nowhere`);
-      } else if (overflow === "auto" || overflow === "scroll") {
-        wrong.push(`${nameOf(element)} scrolls ${direction}, by ${over} px`);
-      } else if (over > 1) {
-        // A pixel may be the rounding of its box.
-        wrong.push(`${nameOf(element)} cuts what is in it ${direction}, by ${over} px`);
-      }
-    }
-  }
-
-  // What is in a field has no box of its own to be measured.
-  const pen = document.createElement("canvas").getContext("2d")!;
-  for (const field of elements) {
-    if (field instanceof HTMLSelectElement) {
-      const text = field.selectedOptions[0]?.text ?? "";
-      // The same one, as wide as what it shows.
-      const alone = field.cloneNode() as HTMLSelectElement;
-      alone.append(new Option(text));
-      alone.removeAttribute("id");
-      alone.style.cssText = "position: absolute; width: auto; max-width: none; flex: none";
-      field.after(alone);
-      const { width } = alone.getBoundingClientRect();
-      alone.remove();
-      const over = width - field.getBoundingClientRect().width;
-      if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts its choice «${text}» by ${px(over)}`);
-    } else if (field instanceof HTMLInputElement) {
-      const text = field.value || field.placeholder;
-      const { font, paddingLeft, paddingRight } = getComputedStyle(field);
-      pen.font = font;
-      const over = pen.measureText(text).width - (field.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
-      if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts «${text}» by ${px(over)}`);
-    }
-  }
-
-  // --- One over the other ---
-  const inSight = things.flatMap((thing) => {
-    let { left, top, right, bottom } = thing.box;
-    // What a list holds is compared with the rest of it as if all of it were in sight.
-    let list: { of: Element; box: Box } | null = null;
-    for (const holder of around(thing.element)) {
-      if (scrollOf(holder) !== null) list ??= { of: holder, box: { left, top, right, bottom } };
-      if ((holder === thing.element && thing.text === null) || !clips(holder)) continue;
-      const box = holder.getBoundingClientRect();
-      left = Math.max(left, box.left);
-      top = Math.max(top, box.top);
-      right = Math.min(right, box.right);
-      bottom = Math.min(bottom, box.bottom);
-    }
-    const sight = right > left && bottom > top ? { left, top, right, bottom } : null;
-    return sight === null && list === null ? [] : [{ ...thing, sight, list }];
-  });
-  inSight.forEach((one, index) => {
-    for (const other of inSight.slice(index + 1)) {
-      if (one.element.contains(other.element) || other.element.contains(one.element)) continue;
-      // What is under a dialog is under all of it.
-      if (one.element.closest("dialog") !== other.element.closest("dialog")) continue;
-      const isInOneList = one.list !== null && one.list.of === other.list?.of;
-      const [a, b] = isInOneList ? [one.list?.box, other.list?.box] : [one.sight, other.sight];
-      if (!a || !b) continue;
-      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-      const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      // The lines of two texts may touch.
-      if (across > 1 && down > (one.text === null && other.text === null ? 1 : 3)) {
-        wrong.push(`${one.name} and ${other.name} are one over the other, ${px(across)} × ${px(down)}`);
-      }
-    }
-  });
-  return [...new Set(wrong)];
-}
-
-/** What Rust says in each language, as in crates/plinth-tauri/src/say: a macro that is too long, a button without a name and a folder nothing opens. */
-const RUST_SAYS: Record<UiLanguage, { tooSlow: string; noName: string; noWayIn: string }> = {
-  en: {
-    tooSlow: "`map` takes 3870 ms, more than the 3000 ms a press may take",
-    noName: "The button needs a name.",
-    noWayIn: "Nothing would open the folder `Raid`.",
-  },
-  es: {
-    tooSlow: "`map` tarda 3870 ms, más de los 3000 ms que puede durar una pulsación",
-    noName: "Falta el nombre del botón.",
-    noWayIn: "Nada abriría la carpeta `Raid`.",
-  },
-  "pt-BR": {
-    tooSlow: "`map` leva 3870 ms, e o máximo por toque é 3000 ms",
-    noName: "Falta o nome do botão.",
-    noWayIn: "Nada abriria a pasta `Raid`.",
-  },
-  fr: {
-    tooSlow: "`map` dure 3870 ms, alors qu’un appui ne peut pas dépasser 3000 ms",
-    noName: "Il manque le nom du bouton.",
-    noWayIn: "Plus rien n’ouvrirait le dossier `Raid`.",
-  },
-  de: {
-    tooSlow: "`map` dauert 3870 ms, pro Tippen sind höchstens 3000 ms erlaubt",
-    noName: "Der Button braucht einen Namen.",
-    noWayIn: "Nichts würde den Ordner `Raid` öffnen.",
-  },
-  pl: {
-    tooSlow: "`map` trwa 3870 ms, a naciśnięcie może trwać najwyżej 3000 ms",
-    noName: "Przycisk potrzebuje nazwy.",
-    noWayIn: "Nic nie otwierałoby folderu `Raid`.",
-  },
-  ru: {
-    tooSlow: "нажатие кнопки `map` длится 3870 мс, а можно не дольше 3000 мс",
-    noName: "Кнопке нужно название.",
-    noWayIn: "Папку `Raid` ничто бы не открывало.",
-  },
-  "zh-Hans": {
-    tooSlow: "`map` 执行需要 3870 毫秒，超过了每次按下最多可执行 3000 毫秒的限制",
-    noName: "按钮需要一个名称。",
-    noWayIn: "将没有任何按钮能打开文件夹 `Raid`。",
-  },
-  ja: {
-    tooSlow: "`map` は 3870 ミリ秒かかり、1 回のタップの上限 3000 ミリ秒を超えています",
-    noName: "ボタンの名前が必要です。",
-    noWayIn: "フォルダー `Raid` を開くものがなくなります。",
-  },
-  ko: {
-    tooSlow: "`map` 버튼의 단계에 3870ms가 걸려서 한 번 누를 때의 최대 시간인 3000ms를 넘어요",
-    noName: "버튼 이름이 필요해요.",
-    noWayIn: "`Raid` 폴더를 열 방법이 없어져요.",
-  },
-};
-
 /** Sixteen steps of every kind: keys, one with every modifier and held, several at once, waits, places to go and one Plinth does not know. */
 const EVERY_KIND: Steps = [
   tapOne("k"),
@@ -4575,6 +4326,9 @@ const EVERY_KIND: Steps = [
   { kind: "app", action: "app.back" },
 ];
 
+/** The same without the places to go, which a loop cannot have. */
+const ON_A_LOOP: Steps = EVERY_KIND.map((step) => (step.kind === "app" ? holdOne("volumeup", 100) : step));
+
 const LONG_NAMES = ["Workshops and furnaces", "Weapons, armour and potions", "Travelling between the camps"];
 
 /** The button `id` in the small panel, and the parts of the card, whatever the language. */
@@ -4594,6 +4348,28 @@ const HELD_KEY = withButton("map", {
   longPress: { kind: "keys", keys: ["ctrl+alt+pageup"] },
   doubleTap: { kind: "app", action: "app.open_folder:raid" },
 });
+
+/** Changes the name of a button, so that there is something to save. */
+async function writeAName(page: Page): Promise<void> {
+  await small(page, "map").click();
+  await page.locator(".editor__name").fill("Chart");
+  await expect(page.locator(".editor__save")).toBeEnabled();
+}
+
+/** Sixteen steps on a loop, with what the card says of a name in another language and of keys that change with it. */
+const longLoop = (tag: UiLanguage): FakeEditor | undefined =>
+  withButton("map", {
+    tap: { kind: "loop", steps: ON_A_LOOP, asKeys: false, everyMs: 1500 },
+    labelLanguage: tag === "en" ? "es" : "en",
+    changesEveryLanguage: true,
+  }).editor;
+
+/** Saves a change, and is told that the file is another one now. */
+async function saveOverAnother(page: Page): Promise<void> {
+  await writeAName(page);
+  await page.locator(".editor__save").click();
+  await expect(page.locator(".editor__foot button")).toHaveCount(5);
+}
 
 /** What there is to look at in the section of the buttons. */
 const LOOKS: Look[] = [
@@ -4622,8 +4398,35 @@ const LOOKS: Look[] = [
         labelLanguage: tag === "en" ? "es" : "en",
         changesEveryLanguage: true,
       });
-      return { editor: { ...editor, problem: { ...BAD_KEY, reason: "template", message: RUST_SAYS[tag].tooSlow } } };
+      return { editor: { ...editor, problem: { ...BAD_KEY, reason: "template", message: rustSays[tag].tooSlow } } };
     },
+    reach: async (page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".step-row")).toHaveCount(16);
+      await page.locator(".step-row input").first().fill("1500");
+      await expect(page.locator(".editor-card .editor__problem")).toBeVisible();
+      await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+    },
+  },
+  ...(["repeat", "loop"] as const).map((kind) => ({
+    name: `a key on ${kind}, whose time is written`,
+    options: () =>
+      withButton("map", {
+        tap:
+          kind === "repeat"
+            ? { kind, keys: ["ctrl+shift+numenter"], everyMs: 1500 }
+            : { kind, steps: [tapOne("ctrl+shift+numenter")], asKeys: true, everyMs: 1500 },
+      }),
+    reach: async (page: Page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".editor-card input.editor__number")).toHaveCount(1);
+    },
+  })),
+  {
+    name: "a macro of sixteen steps on a loop with something wrong, its name in another language and its keys by language",
+    options: (tag) => ({
+      editor: { ...longLoop(tag), problem: { ...BAD_KEY, reason: "template", message: rustSays[tag].tooSlow } },
+    }),
     reach: async (page) => {
       await small(page, "map").click();
       await expect(page.locator(".step-row")).toHaveCount(16);
@@ -4684,7 +4487,7 @@ const LOOKS: Look[] = [
     name: "a new button without a name",
     options: (tag) => ({
       editor: {
-        problem: { ...BAD_KEY, reason: "no-name", message: RUST_SAYS[tag].noName, button: "button_1", gesture: null },
+        problem: { ...BAD_KEY, reason: "no-name", message: rustSays[tag].noName, button: "button_1", gesture: null },
       },
     }),
     reach: async (page) => {
@@ -4714,7 +4517,7 @@ const LOOKS: Look[] = [
   {
     name: "a button that cannot be taken away",
     options: (tag) => ({
-      editor: { without: [{ id: "open_raid", problem: problemOf("no-way-in", RUST_SAYS[tag].noWayIn) }] },
+      editor: { without: [{ id: "open_raid", problem: problemOf("no-way-in", rustSays[tag].noWayIn) }] },
     }),
     reach: async (page) => {
       await small(page, "open_raid").click();
@@ -4729,6 +4532,77 @@ const LOOKS: Look[] = [
       await small(page, "map").click();
       await page.locator(".key-field > .settings-window__button").click();
       await expect(page.locator(".key-picker[open]")).toBeVisible();
+    },
+  },
+  {
+    name: "a change that could not be saved, as the file is another one now",
+    options: (tag) => ({ editor: { changed: rustSays[tag].changed } }),
+    reach: saveOverAnother,
+  },
+  {
+    name: "the same with a macro of sixteen steps on a loop",
+    options: (tag) => ({ editor: { ...longLoop(tag), changed: rustSays[tag].changed } }),
+    reach: saveOverAnother,
+  },
+  {
+    name: "the same with another template on the panel",
+    options: (tag) => ({ ...TWO, editor: { ...longLoop(tag), changed: rustSays[tag].changed } }),
+    reach: async (page) => {
+      await writeAName(page);
+      await emitTemplatePicked(page, "other.yaml");
+      await page.locator(".editor__save").click();
+      await expect(page.locator(".editor__foot button")).toHaveCount(5);
+      await expect(page.locator(".editor__other")).toBeVisible();
+    },
+  },
+  {
+    name: "a macro on a loop that is only to be read",
+    options: (tag) => ({ editor: { ...longLoop(tag), readOnly: true } }),
+    reach: async (page) => {
+      await small(page, "map").click();
+      await expect(page.locator(".editor__name")).toBeDisabled();
+    },
+  },
+  {
+    name: "a macro on a loop that could not be saved for something else",
+    options: (tag) => ({
+      editor: { ...longLoop(tag), refuse: { message: rustSays[tag].notWritten, original: null, changed: false } },
+    }),
+    reach: async (page) => {
+      await writeAName(page);
+      await page.locator(".editor__save").click();
+      await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "a change of a template that is not on the panel",
+    options: () => TWO,
+    reach: async (page) => {
+      await writeAName(page);
+      await emitTemplatePicked(page, "other.yaml");
+      await expect(page.locator(".editor__other")).toBeVisible();
+    },
+  },
+  {
+    name: "a copy saved, with applications that go on with the original",
+    options: (tag) => {
+      const reason = { message: rustSays[tag].notWritten, original: null };
+      return { editor: { own: false, still: { applications: ["Enshrouded", "Notepad"], reason } } };
+    },
+    reach: async (page) => {
+      await writeAName(page);
+      await page.locator(".editor__save").click();
+      await expect(page.locator(".editor__foot [role=alert]")).toContainText("Enshrouded");
+    },
+  },
+  {
+    name: "one saved that the panel cannot show",
+    options: (tag) => ({ ...TWO, editor: { notShown: { message: rustSays[tag].doesNotFit, original: null } } }),
+    reach: async (page) => {
+      await writeAName(page);
+      await emitTemplatePicked(page, "other.yaml");
+      await page.locator(".editor__save").click();
+      await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
     },
   },
   {

@@ -639,8 +639,8 @@ export type FakeEditor = {
   problem?: EditProblem;
   /** Why `save_edit` refuses every draft. */
   refuse?: Reason;
-  /** The file changed outside: `save_edit` says so until it is opened again, or saved in a copy. */
-  changed?: boolean;
+  /** The file changed outside: `save_edit` says so, in these words if given, until it is opened again, or saved in a copy. */
+  changed?: boolean | string;
   /** Why the panel cannot show what is saved while it shows another template. */
   notShown?: Reason;
   /** The applications that go on with the original once a copy is saved, and why. */
@@ -822,7 +822,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       still: options.editor?.still,
       notShown: options.editor?.notShown,
     },
-    editorChangedSays: CHANGED,
+    editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
     hold: options.hold ?? [],
   };
@@ -905,7 +905,7 @@ export function fakeWindow(
     return opened;
   };
   /** Whether its file is not as it was opened: once it has been said, opening it again reads it as it is. */
-  let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed === true ? "yes" : "no";
+  let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed ? "yes" : "no";
   /** The applications with a template now, and what is open. */
   let applications = setup.applications;
   /** Where the last change of the displays left the panel, when it said so, until another display is chosen. */

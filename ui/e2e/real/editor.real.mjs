@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
+import { drawnWrong } from "../drawnWrong.ts";
 import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
 import {
   altTab,
@@ -649,203 +650,7 @@ test("a_new_button_works", async ({ editor }) => {
   }
 });
 
-/**
- * What is wrong with how the window is drawn, a line for each thing: what goes out of the window or of what
- * holds it, a text that is cut and is whole nowhere else, two things one over the other, and what scrolls and
- * should not. It runs in the page, so it only uses what is in it.
- */
-function drawnWrong() {
-  /** What may scroll, and which way. */
-  const SCROLLS = {
-    ".editor__tabs": "across",
-    ".editor-list": "down",
-    ".step-list": "down",
-    ".key-picker__groups": "down",
-  };
-  const CONTROLS = 'button, input, select, textarea, [role="tab"]';
-  const wrong = [];
-
-  const scrollOf = (element) =>
-    Object.entries(SCROLLS).find(([selector]) => element.matches(selector))?.[1] ?? null;
-  const clips = (element) => {
-    const { overflowX, overflowY } = getComputedStyle(element);
-    return overflowX !== "visible" || overflowY !== "visible";
-  };
-  const isEllipsis = (element) => getComputedStyle(element).textOverflow === "ellipsis" && clips(element);
-  const isSeen = (element) => {
-    const { width, height } = element.getBoundingClientRect();
-    return width > 1 && height > 1 && element.checkVisibility({ visibilityProperty: true });
-  };
-  const said = (text) => (text ?? "").replace(/\s+/g, " ").trim();
-  const classOf = (element) => {
-    const [first] = element.classList;
-    return first === undefined ? element.tagName.toLowerCase() : `.${first}`;
-  };
-  const nameOf = (element) => {
-    const label = element.getAttribute("aria-label") ?? element.labels?.[0]?.textContent;
-    // What holds many things is called by its class alone.
-    const own = element.matches(CONTROLS) || element.childElementCount === 0 ? element.textContent : "";
-    const text = said(label ?? own).slice(0, 70);
-    return text === "" ? classOf(element) : `${classOf(element)} «${text}»`;
-  };
-  /** What holds `element`, from the nearest: a dialog is over everything, and nothing around it cuts it. */
-  const around = (element) => {
-    const all = [];
-    for (let one = element; one !== null && one !== document.body; one = one.parentElement) {
-      all.push(one);
-      if (one.tagName === "DIALOG") break;
-    }
-    return all;
-  };
-
-  const elements = [...document.body.querySelectorAll("*")].filter(
-    (element) => element instanceof HTMLElement && isSeen(element) && element.closest("option") === null,
-  );
-  const things = elements
-    .filter((element) => element.matches(CONTROLS))
-    .map((element) => ({ element, box: element.getBoundingClientRect(), text: null, name: nameOf(element) }));
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const node = texts.currentNode;
-    const element = node.parentElement;
-    const text = said(node.textContent);
-    if (element === null || text === "" || element.closest("select, script, style") !== null || !isSeen(element)) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const name = `the text «${text.slice(0, 70)}» of ${classOf(element)}`;
-    for (const box of range.getClientRects()) things.push({ element, box, text, name });
-  }
-
-  // --- Out of the window, or of what holds it ---
-  const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-  const px = (many) => `${Math.round(many * 10) / 10} px`;
-  for (const { box, element, text, name } of things) {
-    // What scrolls, or ends in an ellipsis, is not out that way.
-    let freeAcross = false;
-    let freeDown = false;
-    const out = (limit, of, down) => {
-      const over = [
-        ...(freeAcross ? [] : [["left", limit.left - box.left, 0.5], ["right", box.right - limit.right, 0.5]]),
-        ...(freeDown ? [] : [["top", limit.top - box.top, down], ["bottom", box.bottom - limit.bottom, down]]),
-      ];
-      const most = over.filter(([, by, least]) => by > least);
-      if (most.length > 0) wrong.push(`${name} goes out of ${of}: ${most.map(([side, by]) => `${side} ${px(by)}`).join(", ")}`);
-      return most.length > 0;
-    };
-    let isOut = false;
-    for (const holder of around(element)) {
-      if (holder === element && text === null) continue;
-      if (isEllipsis(holder)) freeAcross = true;
-      const way = scrollOf(holder);
-      if (way === "across") freeAcross = true;
-      if (way === "down") freeDown = true;
-      const isControl = holder.matches(CONTROLS);
-      if (!isControl && !clips(holder)) continue;
-      // The box of a text is taller than its letters, which is no matter but in a control, of a height of its own.
-      isOut = out(holder.getBoundingClientRect(), nameOf(holder), isControl || text === null ? 0.5 : 2);
-      // Once is enough: what is around it says the same.
-      if (isOut) break;
-    }
-    if (!isOut) out(page, "the window", text === null ? 0.5 : 2);
-  }
-
-  // --- What is cut, and what scrolls ---
-  const isShort = (element) => isEllipsis(element) && element.scrollWidth > element.clientWidth;
-  /** Everything that is read whole in the card or in the list, or in the title of something. */
-  const whole = [
-    ...[...document.querySelectorAll("[title]")].map((element) => element.getAttribute("title")),
-    ...elements
-      .filter((element) => element.closest(".editor-card, .editor-list") !== null)
-      .filter((element) => !around(element).some((one) => isShort(one)))
-      .filter((element) => ![...element.querySelectorAll("*")].some(isShort))
-      // The choices of a list that is closed are not read.
-      .map((element) => (element.querySelector("select") !== null || element.matches("select") ? null : element.textContent)),
-  ].map((text) => said(text).toLowerCase());
-  const isWhole = (text) => whole.some((one) => one.includes(said(text).toLowerCase()));
-
-  const root = document.documentElement;
-  if (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight) wrong.push("the page scrolls");
-  for (const element of elements) {
-    if (element.matches("input, select") || !clips(element)) continue;
-    const way = scrollOf(element);
-    const { overflowX, overflowY } = getComputedStyle(element);
-    for (const [direction, over, overflow] of [
-      ["across", element.scrollWidth - element.clientWidth, overflowX],
-      ["down", element.scrollHeight - element.clientHeight, overflowY],
-    ]) {
-      if (over <= 0 || way === direction || overflow === "visible") continue;
-      if (direction === "across" && isEllipsis(element)) {
-        if (!isWhole(element.textContent ?? "")) wrong.push(`${nameOf(element)} ends in an ellipsis by ${over} px, and is whole nowhere`);
-      } else if (overflow === "auto" || overflow === "scroll") {
-        wrong.push(`${nameOf(element)} scrolls ${direction}, by ${over} px`);
-      } else if (over > 1) {
-        // A pixel may be the rounding of its box.
-        wrong.push(`${nameOf(element)} cuts what is in it ${direction}, by ${over} px`);
-      }
-    }
-  }
-
-  // What is in a field has no box of its own to be measured.
-  const pen = document.createElement("canvas").getContext("2d");
-  for (const field of elements) {
-    if (field instanceof HTMLSelectElement) {
-      const text = field.selectedOptions[0]?.text ?? "";
-      // The same one, as wide as what it shows.
-      const alone = field.cloneNode();
-      alone.append(new Option(text));
-      alone.removeAttribute("id");
-      alone.style.cssText = "position: absolute; width: auto; max-width: none; flex: none";
-      field.after(alone);
-      const { width } = alone.getBoundingClientRect();
-      alone.remove();
-      const over = width - field.getBoundingClientRect().width;
-      if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts its choice «${text}» by ${px(over)}`);
-    } else if (field instanceof HTMLInputElement) {
-      const text = field.value || field.placeholder;
-      const { font, paddingLeft, paddingRight } = getComputedStyle(field);
-      pen.font = font;
-      const over = pen.measureText(text).width - (field.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
-      if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts «${text}» by ${px(over)}`);
-    }
-  }
-
-  // --- One over the other ---
-  const inSight = things.flatMap((thing) => {
-    let { left, top, right, bottom } = thing.box;
-    // What a list holds is compared with the rest of it as if all of it were in sight.
-    let list = null;
-    for (const holder of around(thing.element)) {
-      if (scrollOf(holder) !== null) list ??= { of: holder, box: { left, top, right, bottom } };
-      if ((holder === thing.element && thing.text === null) || !clips(holder)) continue;
-      const box = holder.getBoundingClientRect();
-      left = Math.max(left, box.left);
-      top = Math.max(top, box.top);
-      right = Math.min(right, box.right);
-      bottom = Math.min(bottom, box.bottom);
-    }
-    const sight = right > left && bottom > top ? { left, top, right, bottom } : null;
-    return sight === null && list === null ? [] : [{ ...thing, sight, list }];
-  });
-  inSight.forEach((one, index) => {
-    for (const other of inSight.slice(index + 1)) {
-      if (one.element.contains(other.element) || other.element.contains(one.element)) continue;
-      // What is under a dialog is under all of it.
-      if (one.element.closest("dialog") !== other.element.closest("dialog")) continue;
-      const isInOneList = one.list !== null && one.list.of === other.list?.of;
-      const [a, b] = isInOneList ? [one.list?.box, other.list?.box] : [one.sight, other.sight];
-      if (!a || !b) continue;
-      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-      const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      // The lines of two texts may touch.
-      if (across > 1 && down > (one.text === null && other.text === null ? 1 : 3)) {
-        wrong.push(`${one.name} and ${other.name} are one over the other, ${px(across)} × ${px(down)}`);
-      }
-    }
-  });
-  return [...new Set(wrong)];
-}
-
-/** A macro of sixteen steps of every kind, and a button of two states with its name and its keys in two languages. */
+/** A macro of sixteen steps of every kind, one on a loop, and a button of two states with its name and its keys in two languages. */
 const WHOLE = `schema_version: "1.0"
 metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
 pages:
@@ -882,6 +687,28 @@ pages:
               label: { en: "Exit full screen", es: "Salir de pantalla completa" }
               keys: "ctrl+shift+f11"
             - value: off
+      - id: looped
+        position: { row: 1, col: 1 }
+        label: { en: "Looped", es: "En bucle" }
+        loop:
+          every_ms: 1500
+          steps:
+            - { keys: "k" }
+            - { keys: "ctrl+shift+alt+pagedown", hold_ms: 500 }
+            - { wait_ms: 200 }
+            - { keys: "printscreen" }
+            - { keys: "volumedown" }
+            - { keys: "rshift" }
+            - { keys: "ctrl+shift+numenter" }
+            - { keys: "f13" }
+            - { keys: "tab" }
+            - { keys: "a" }
+            - { keys: "b" }
+            - { keys: "c" }
+            - { keys: "d" }
+            - { keys: "e" }
+            - { keys: "f" }
+            - { keys: "g" }
       - { id: open_tools, position: { row: 1, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
   - id: second
     components:
@@ -957,6 +784,16 @@ for (const [language, tag, title] of [
         await expect(settings.locator(".editor-card .editor__problem")).toBeVisible(TAKEN);
         await expect(settings.locator(".editor__foot [role=alert]")).toBeVisible();
         await look("a macro of sixteen steps with something wrong", "macro");
+        await settings.locator(".editor__foot button").first().click();
+        await expect(settings.locator(".editor__foot [role=alert]")).toHaveCount(0);
+      });
+
+      await test.step("a macro of sixteen steps on a loop with something wrong", async () => {
+        await choose("looped");
+        await expect(settings.locator(".step-row")).toHaveCount(16);
+        await settings.locator(".step-row input").first().fill("2900");
+        await expect(settings.locator(".editor-card .editor__problem")).toBeVisible(TAKEN);
+        await look("a macro of sixteen steps on a loop with something wrong", "loop");
         await settings.locator(".editor__foot button").first().click();
         await expect(settings.locator(".editor__foot [role=alert]")).toHaveCount(0);
       });

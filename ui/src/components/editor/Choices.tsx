@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export interface ChoicesProps<T> {
   /** What is chosen, as its group is called. */
   name: string;
@@ -5,6 +7,8 @@ export interface ChoicesProps<T> {
   chosen: T | undefined;
   /** What the one chosen means. */
   meaning?: string;
+  /** What goes with the one chosen, after them in their line if there is room. */
+  children?: ReactNode;
   disabled?: boolean;
   onChoose: (value: T) => void;
 }
@@ -22,24 +26,34 @@ export function Reasons({ of }: { of: (string | null | undefined)[] }) {
 }
 
 /** A row of buttons with one pressed. One that cannot be chosen is dimmed, and its reason is in a line under them. */
-export function Choices<T extends string | null>({ name, options, chosen, meaning, disabled, onChoose }: ChoicesProps<T>) {
+export function Choices<T extends string | null>({ name, options, chosen, meaning, children, disabled, onChoose }: ChoicesProps<T>) {
+  const group = (
+    <div className="editor-choices" role="group" aria-label={name}>
+      {options.map(({ value, name, why }) => (
+        <button
+          key={value ?? ""}
+          type="button"
+          className="editor-choices__one"
+          aria-pressed={value === chosen}
+          aria-disabled={why ? true : undefined}
+          disabled={disabled}
+          onClick={() => !why && value !== chosen && onChoose(value)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
-      <div className="editor-choices" role="group" aria-label={name}>
-        {options.map(({ value, name, why }) => (
-          <button
-            key={value ?? ""}
-            type="button"
-            className="editor-choices__one"
-            aria-pressed={value === chosen}
-            aria-disabled={why ? true : undefined}
-            disabled={disabled}
-            onClick={() => !why && value !== chosen && onChoose(value)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {children ? (
+        <div className="editor-choices__line">
+          {group}
+          {children}
+        </div>
+      ) : (
+        group
+      )}
       {meaning !== undefined && <p className="editor__hint">{meaning}</p>}
       <Reasons of={options.map(({ why }) => why)} />
     </>
