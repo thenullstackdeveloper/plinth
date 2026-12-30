@@ -35,7 +35,7 @@ Mode → Windowed (Fullscreen)*. It is how Plinth is tested.
   that stays down until you touch it again, or keys that repeat. Without that, holding a button does
   the same as a tap. Nothing fires on its own: it all starts with your gesture and stops when you stop
   it. See [The template format](templates.md#pages-and-buttons).
-- The shortcuts of the built-in `desktop/` template are those of Windows in English. An app with
+- The shortcuts of the built-in **Desktop** template are those of Windows in English. An app with
   translated shortcuts, such as Notepad in Spanish, may use others.
 
 ### Pages and folders
@@ -85,11 +85,11 @@ game for a moment. The panel itself never takes the focus.
 
 ## Plinth settings
 
-![Plinth settings: at the top the template, on the left the menu with Panel, Buttons and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
+![Plinth settings: at the top the template, on the left the menu with Panel, Templates, Buttons and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
 
 An ordinary window for the mouse, made for your main display: the template at the top and, on the left,
-a menu with **Panel**, where the panel goes and how it looks, **[Buttons](#buttons-1)**, what each one
-does, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies
+a menu with **Panel**, where the panel goes and how it looks, **[Templates](#templates)**, all there are,
+**[Buttons](#buttons-1)**, what each one does, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies
 at once and is kept for next time, except those of the buttons, which wait for **Save**. If one is refused, the reason is read
 at the foot of the window.
 
@@ -112,7 +112,7 @@ Under the map, a line says where the panel is now, and your panel is drawn small
 with the settings chosen. It is only to look at.
 
 If the display you chose is not connected, the panel is a window on the main display. It is also when
-neither your template nor `desktop/`, which Plinth tries next, fits it. A line under the map says so
+neither your template nor **Desktop**, which Plinth tries next, fits it. A line under the map says so
 and your choice is kept.
 
 **The size of the panel** is 900×300 as a window. In full screen it is the size of the display in
@@ -131,8 +131,9 @@ in the tray and in this window, also after you restart it.
   template of its own is in use, it has that one.
 - While it is off, the mouse and the windows can go where it was, whatever the two settings that keep them off
   say. Your choices are kept for when it is back.
-- Everything else can still be changed. A template you pick is put on it without asking, even with an application
-  in use that has its own.
+- Everything else can still be changed. A template you pick, make or save is ready for when it is back, without
+  asking, even with an application in use that has its own. [Templates](#templates) says **Ready for the panel** of
+  it, instead of **On the panel**.
 
 ### Show as
 
@@ -255,6 +256,54 @@ missing`: those are shown in English. How to write them is in [Languages](templa
 
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
 
+### Templates
+
+Every template there is, yours under **My templates** and those of Plinth under **Built-in**. Each one says
+what game it is for, which applications use it and whether it is on the panel; one that does not load or
+does not fit says why. What is done here is done at once.
+
+- **New template** makes one of yours, puts it on the panel and opens it in [its buttons](#buttons-1). It asks for a
+  title, of up to 40 characters, the game or program if you want, and what to start from. **Blank** has a page
+  with the time and a sidebar with **Back**, **Lock**, **Mouse** and **Quit**, in the language of Plinth. From
+  another, it has everything the other has, with its images, and its game unless you write one. One that does not load or does not
+  fit the panel is not in the list.
+  - If the title is taken, the new one has it with a number, and Plinth says so.
+  - With changes in the buttons that are not saved it asks first, and **Stay here** makes nothing.
+  - While the panel is locked it is made all the same, and Plinth says to unlock the panel to put it there. While
+    an application has its own template on the panel, it is made and the panel asks whether to change. In both
+    your changes stay.
+- **Put on the panel** changes the one on the panel, as choosing it at the top does. With changes in the
+  buttons that are not saved it asks first, and while the panel is locked it cannot be pressed.
+- **Edit**, on the one that is on the panel, goes to [its buttons](#buttons-1).
+- **Rename**, the pencil on each one of yours, changes its title, of up to 40 characters, and its game. `Enter`
+  or **Done** keeps them, and `Esc` leaves them as they were. The new title is seen at once in the tray, in the settings and
+  on the panel; the template stays on the panel and with its applications, and changes in its buttons that are
+  not saved stay too. Its folder keeps its name. Two of yours cannot have the same title. Those of Plinth
+  keep theirs.
+- **Duplicate** makes a copy of one, with its images, among yours, and leaves it ready to be given a title.
+  Meanwhile it has the one of the other with a number: `Desktop 2`. One that does not load or does not fit
+  the panel cannot be copied here. The panel keeps the one it has, and the applications theirs. A template with changes that are not saved is copied as it is saved, and a
+  line says so.
+- **Delete**, the bin on each one of yours, asks first. The question says whether it is on the panel and what comes
+  in its place, which applications use it, and whether changes that are not saved would be lost. It goes to the
+  Recycle Bin of Windows with its images. **To take it back,** restore it there: it is in the list again when you
+  come back to the window. The applications that used it do not get it back.
+  - If it was on the panel, the panel changes to the one of the application in use, for one you put there by hand,
+    or to the one you had chosen; if it was that one, to **Desktop**. With the panel
+    [off](#show-the-panel-on-this-pc) it is always one of these two, and that of the application comes when it is back. If an application has its own on the panel,
+    the panel stays as it is, and **Desktop** comes when you leave the application.
+  - The applications that used it are left without a template and leave [Applications](#applications). If their list
+    cannot be written, Plinth says which ones are still in it.
+  - If Windows cannot take it to the Recycle Bin, as with the bin turned off or on a network drive, nothing is
+    deleted: Plinth asks whether to delete it permanently. If it is too big for the bin, Windows asks before Plinth.
+  - While the panel is locked, the one on it cannot be deleted. If it cannot be deleted, because another program has
+    one of its files open, it stays where it was and Plinth says why.
+  - Those of Plinth cannot be deleted.
+- A template written with YAML shortcuts, the signs `&` and `*`, can only be changed by hand, in its file: it is
+  neither renamed nor copied here, and Plinth says so.
+- **Import Stream Deck profile…**, **Reload templates** and **Open templates folder** do the same as in
+  [the tray](#the-tray-icon).
+
 ### Buttons
 
 What each button of the template on the panel does, to see it and to change it. Nothing here presses a key
@@ -284,14 +333,41 @@ or moves the panel.
   each key you press, in a row and with no waits, until you press it again. Under the list you see how much of the
   most it takes: 16 steps and 3 seconds. One that is too long, or that ends in a wait, says so and cannot be
   saved. It goes once or on a loop, and on a loop it only presses keys.
+- **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
+  brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
+  page, and on the panel once you save. The button beside it takes the icon away. **Choose a file…**, in that
+  list, puts a picture of yours in its place.
+- The **Image** fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
+  to the template when you save, and yours is only read. A button of the sidebar takes none.
+- A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
+  1 MB, or 256 × 256 and 256 KB for an icon. An animated one or an SVG over that is not put.
+- Nor is a photo of more than 32 MB or 50 megapixels, or a file in another format, such as the HEIC of some phones: it
+  says why. A template takes 64 pictures and 16 MB of them.
+- Without **Show it on the button** the name is not seen on the key; it is still its name in the list and for a
+  screen reader. If there is no icon or image either, it says that the key will be blank.
+- There too, the **Tone**, one of twelve or the template's, and the eight **Colours**: the background, that of the
+  button while it is touched, the text, the icon, the border, the halo, the shadow and the disc behind the icon.
+  Press one to change it with the picker of the system or by its code, `#rrggbb`, and all but the text and the icon
+  with its opacity. A dot marks those you changed. They go back to the tone's one by one or all at once. The small
+  page has the colours of the template, and shows the one of the touch while you choose it.
+- If the name, the second text, the icon or the border is hard to see in those colours, it says so, with the
+  contrast there is and the one it takes. It warns, and lets you save. Over an image it cannot be measured, and it
+  says that. A button of the sidebar only has its icon and its name, in the colours of the template.
+- **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
+  corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
+  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that
+  quits Plinth always looks the same, so only its size changes.
+- **Duplicate**, the first sign beside the name, puts a copy of the button in the first gap of the page where it
+  fits, or of one cell if there is only room for that, and chooses it. The copy has all the first one has and is on
+  its own: change either, or take the first one away. With no gap, it says so.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
 - A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in
   the file, and so is an action this window does not know: it stays as it is.
 - **Add a button** puts a new one in the first gap, and so does pressing a gap, which has a `+`; the sidebar has
   one while another button fits. It has only a text: give it a **Name** and something to do, and until then it is
-  not saved. **Remove the button** takes one away, unless it is the last of its page or the only way into a
-  folder or out of it, and then it says so.
+  not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its
+  page or the only way into a folder or out of it, and then it says so.
 - The **Name** changes in the language you see it in, and the others stay. If the button has none in yours, you
   see and change the English one, and it says so. Keys that change with the language of Windows change only in
   yours; another kind of action changes them in every language, and it says so first.
@@ -318,10 +394,18 @@ disconnected, you go on with yours: a line says which one you are changing and w
 Saving writes it, and the panel shows it when its turn comes. Without changes, you see the one on the panel.
 
 **A template that comes with Plinth is not written.** What you change goes to a copy in **My templates**: the
-foot of the window says its name before you save. The copy takes its place: it is the one you chose, also the
+foot of the window says its title before you save, `Desktop 2`. The copy takes its place: it is the one you chose, also the
 next time you open Plinth, and every application that used the other uses the copy. If the one you had chosen
 is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
 If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
+
+**The first picture makes a folder of a template that is a single file,** which has no place for one. It asks when you
+save, and says how the folder will be called: as the file, unless that name does not do for a folder or there is one
+called so. **Cancel** saves nothing, and your changes are still there.
+
+It is the same template, with its applications, and the file goes at the end. If the list of applications cannot be
+written, the file stays for them, and it says so. Undoing takes the picture off the button, and the template is still
+a folder. A picture you no longer use stays in it: Plinth deletes none of yours.
 
 If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it
 again, without my changes**, or **Save mine in a copy**, which becomes the one you chose and leaves the
@@ -436,4 +520,4 @@ Plinth behaves like a hardware macro keypad, never like a bot:
   closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
   a Plinth still running in the background, and end it.
 - **The panel is a window on the main display.** The one you chose is not connected, or neither your
-  template nor `desktop/` fits it. See [Where the panel goes](#where-the-panel-goes).
+  template nor **Desktop** fits it. See [Where the panel goes](#where-the-panel-goes).

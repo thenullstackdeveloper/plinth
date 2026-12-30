@@ -372,8 +372,12 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `template_change` says what each `Change` is in the file, as edits of one field or one item, and does
   them on its value; `template_text` does the same edits on the text, cutting where `saphyr-parser` says
   each piece starts and ends, so the comments, the order and the way the rest is written stay. The text
-  that comes out is read again, and has to give the same value: if it does not, nothing is written. A
-  template with anchors or aliases is only read. `TemplateDir::write` writes it apart and renames it.
+  that comes out is read again, and has to give the same value: if it does not, nothing is written. A copy of
+  a button (`Change::Copy`) is made of what the text has, before anything else changes, so it has all of it,
+  what the window does not show too. A template with anchors or aliases is only read. `TemplateDir::write`
+  writes it apart and renames it.
+- `template_head` — `head_of`, what a template says of itself, the game, read from its text alone: one that
+  does not load has it too.
 - `image_check` — `describe` reads an image's `ImageFacts` from its header without decoding it,
   and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
   rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
@@ -513,8 +517,13 @@ boundary and **only sends intent, never keys**.
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
-  A draft says too which text it is made of, its `base`: what the page does not know of a button (its colours,
-  its states, its other languages) is only there. Undoing what was saved goes back to a draft of an earlier
+  How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
+  its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
+  be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
+  badly, over the theme that was opened: the page works out neither. The page has the pictures by
+  their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over `icon_library::search`).
+  A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
+  languages, its comments) is only there. Undoing what was saved goes back to a draft of an earlier
   text, and it is that one that is changed and written over the one there is, so what was taken away comes back
   as it was written. Those texts are kept while only Plinth writes the file, up to 16 MiB of them and without
   their pictures, which stay in the folder; a draft of one that is not there is not saved
@@ -524,6 +533,25 @@ boundary and **only sends intent, never keys**.
   One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives
   it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
   (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.
+  A picture put in one of the user's that is a file alone makes a folder of it in the same way (`become_folder`),
+  once they say yes to its name. Its title stays, but its key is another one: what waited for the save goes on
+  with the key it has by then (`KeyNow`).
+- `library` — what the section `Templates` of the settings does with whole templates: files, and at once,
+  apart from the draft of `editor`. `duplicate_on` copies one of those listed with `TemplateDir::copy_from`, in
+  turn with the changes of the displays, and touches neither the panel nor the applications. `create_on` does it
+  too, with another title, or with the text `plinth_infra::blank_template` gives; `create_template` then picks
+  the new one as `set_template` does, in a turn of its own, and says what came of it (`CreatedDto`): one that
+  cannot be on the panel stays made. `delete_template` has three steps (`delete_in_turns`): `to_delete` looks at
+  it in a turn; without the turn or any lock, `Bin::put` takes it to the Recycle Bin, since Windows may ask the
+  user there; and once it is gone, in another turn, `forget_on` takes it from the applications, from `AppFollow`
+  and from the panel, and `displays::follow_now` puts the one that comes if it was there. What is not gone is not
+  forgotten. `WindowsBin` (`plinth_infra::recycle_bin`) is an `IFileOperation` on a thread of its own, whose
+  `PreDeleteItem` refuses what Windows would destroy instead of recycling: the answer is `noBin`, and the window
+  asks again before it sends `for_good`, which is `TemplateDir::remove`: a rename to `.x.deleting`, which fails
+  whole if something is open, and then the delete. Elsewhere the bin is the folder `deleted` of the data
+  (`FolderBin`). The rest asks for
+  what the tray does; the dialog of the import belongs to the settings, which are always on top, so it opens
+  over them (`import::start_import_over_settings`).
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
@@ -537,7 +565,8 @@ boundary and **only sends intent, never keys**.
   displays and the application in use are followed first, so it is seen in its place and with its template.
   Everything that shows the window asks the switch before (`displays::show_if_on_screen`). It is hidden and shown
   by its `HWND`, not with Tauri: its `show` would give it the focus. Meanwhile no press starts anything, no
-  application is followed, a pick is never asked about, and the guards of the mouse and of the windows are off
+  application is followed, a pick is never asked about, a template that is made, saved or deleted changes the one
+  it will have and does not show it, the list of the templates says so (`panelOff`), and the guards of the mouse and of the windows are off
   without their choices changing (`Panel::mouse_guard_switch`, `Panel::window_guard_switch`), since a hidden window
   keeps its rectangle. The pointer's keeper needs no switch: it moves the pointer only after a touch, and still
   remembers no place inside that rectangle, so the first touch once it is back does not leave it on the panel.
@@ -555,7 +584,8 @@ boundary and **only sends intent, never keys**.
   `list_templates` and
   `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
-  the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but
+  the tray's menu (`tray::template_menu_entries`), and of each template its game, the applications that use it
+  and why it cannot be on the panel, and `set_template` does what a pick there does, but
   answers why it was refused instead of telling the panel, and never waits for the main thread
   while it holds the panel. `set_display_settings` refuses a display the template on screen does
   not fit; the others are never refused for the template (a name the UI never sends is an

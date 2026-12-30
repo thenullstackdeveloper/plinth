@@ -52,6 +52,9 @@ export const openProperties = (hwnd) => windows("open-properties", hwnd);
 /** Every window in view, a line each, with its class, its program and its place: for what a failure says. */
 export const allWindows = () => windows("all-windows");
 
+/** Takes the folder `path` back from the Recycle Bin, where it was deleted to, and waits until it is there. */
+export const undelete = (path) => windows("undelete", 0, "-Text", path);
+
 /** Asks the window `hwnd` to close, and waits until it has. */
 export const closeWindow = (hwnd) => windows("close-window", hwnd);
 

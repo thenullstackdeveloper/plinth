@@ -87,6 +87,8 @@ pub struct ImportOptions {
 pub struct Translation {
     /// The template folder's name, from the profile's.
     pub folder_name: String,
+    /// The template's title, from the profile's name.
+    pub title: String,
     pub yaml: String,
     /// Each image's path in the folder and its bytes.
     pub images: Vec<(String, Vec<u8>)>,

@@ -34,6 +34,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use jsonschema::error::{TypeKind, ValidationErrorKind};
@@ -54,8 +55,8 @@ use plinth_domain::{
     ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
     LongPressEffect, MemoryUnit, NamedIcon, NamedPart, Page, PageId, PageTransition, PressEffect,
     SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
-    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
-    VisualProps,
+    TemplateInvalid, TemplateMetadata, TemplateTitle, Theme, ThemeCatalog, ThemeOverrides,
+    TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -148,6 +149,48 @@ pub struct FsTemplateSource {
     theme_catalog: ThemeCatalog,
 }
 
+/// `style` as the loader reads the one of a button: each token with its colour,
+/// and the icon following the text.
+pub fn style_of(style: &BTreeMap<String, String>) -> Result<ThemeOverrides, TemplateInvalid> {
+    // It is asked for each button while a colour is dragged.
+    static CATALOG: OnceLock<ThemeCatalog> = OnceLock::new();
+    let catalog = CATALOG.get_or_init(|| embedded_catalog().expect("the tokens of Plinth load"));
+    let entries = style.iter();
+    let entries = entries.map(|(token, colour)| (token.clone(), Value::from(colour.as_str())));
+    read_style(catalog, &entries.collect())
+}
+
+/// The entries of a `style`, checked like those of a `theme` and then against the
+/// eight colours a button may change, with the icon following the text.
+fn read_style(
+    catalog: &ThemeCatalog,
+    entries: &serde_json::Map<String, Value>,
+) -> Result<ThemeOverrides, TemplateInvalid> {
+    parse_overrides(catalog, entries).and_then(|overrides| catalog.resolve_partial(overrides))
+}
+
+/// The entries of a `theme` or a `style` as typed values. Per entry, in
+/// this order: the token exists, a template may change it, the value
+/// parses to its kind; the catalog then checks the range.
+fn parse_overrides(
+    catalog: &ThemeCatalog,
+    entries: &serde_json::Map<String, Value>,
+) -> Result<Vec<(String, TokenValue)>, TemplateInvalid> {
+    let mut overrides = Vec::with_capacity(entries.len());
+    for (name, raw) in entries {
+        let spec = catalog.template_spec(name)?;
+        let expected = spec.default.kind();
+        let value = parse_scalar(expected, raw).ok_or_else(|| {
+            TemplateInvalid::from(InvalidCode::TokenKindMismatch {
+                token: name.clone(),
+                expected,
+            })
+        })?;
+        overrides.push((name.clone(), value));
+    }
+    Ok(overrides)
+}
+
 impl FsTemplateSource {
     pub fn new(catalog: ActionCatalog) -> Result<Self, TemplateError> {
         let schema: Value = serde_json::from_str(SCHEMA_SRC)
@@ -205,6 +248,7 @@ impl FsTemplateSource {
         images: &mut ImageLoader<'_>,
     ) -> Result<Template, TemplateError> {
         let meta_node = doc.get("metadata").ok_or_else(|| missing("metadata"))?;
+        let (title, titles) = map_titles(meta_node)?;
         let metadata = TemplateMetadata {
             game: str_field(meta_node, "game")?,
             version: str_field(meta_node, "version")?,
@@ -213,6 +257,8 @@ impl FsTemplateSource {
                 .get("imported_from")
                 .map(map_imported_from)
                 .transpose()?,
+            title,
+            titles,
         };
 
         // The default background first, then the panel's, then each page's
@@ -318,8 +364,7 @@ impl FsTemplateSource {
         entries: &serde_json::Map<String, Value>,
     ) -> Result<(Option<ThemeName>, Theme), TemplateError> {
         let base = base.map(ThemeName::new).transpose().map_err(theme_err)?;
-        let theme = self
-            .parse_overrides(entries)
+        let theme = parse_overrides(&self.theme_catalog, entries)
             .and_then(|overrides| {
                 let name = base.clone().unwrap_or_else(ThemeName::default_name);
                 self.theme_catalog.resolve_with(&name, overrides)
@@ -336,34 +381,10 @@ impl FsTemplateSource {
         let Some(entries) = node.get("style").and_then(Value::as_object) else {
             return Ok(ThemeOverrides::default());
         };
-        self.parse_overrides(entries)
-            .and_then(|overrides| self.theme_catalog.resolve_partial(overrides))
-            .map_err(|e| TemplateError::InStyle {
-                id: id.as_str().to_string(),
-                error: Box::new(e.into()),
-            })
-    }
-
-    /// The entries of a `theme` or a `style` as typed values. Per entry, in
-    /// this order: the token exists, a template may change it, the value
-    /// parses to its kind; the catalog then checks the range.
-    fn parse_overrides(
-        &self,
-        entries: &serde_json::Map<String, Value>,
-    ) -> Result<Vec<(String, TokenValue)>, TemplateInvalid> {
-        let mut overrides = Vec::with_capacity(entries.len());
-        for (name, raw) in entries {
-            let spec = self.theme_catalog.template_spec(name)?;
-            let expected = spec.default.kind();
-            let value = parse_scalar(expected, raw).ok_or_else(|| {
-                TemplateInvalid::from(InvalidCode::TokenKindMismatch {
-                    token: name.clone(),
-                    expected,
-                })
-            })?;
-            overrides.push((name.clone(), value));
-        }
-        Ok(overrides)
+        read_style(&self.theme_catalog, entries).map_err(|e| TemplateError::InStyle {
+            id: id.as_str().to_string(),
+            error: Box::new(e.into()),
+        })
     }
 
     /// The pages of a deck, the root's or `folder`'s, in order. `grid` is
@@ -1204,15 +1225,19 @@ impl<'a> ImageLoader<'a> {
         Ok(ImageRef(index))
     }
 
-    /// The canonical path of an image the safe read has just accepted.
+    /// The canonical path of an image the safe read has just accepted. One that is
+    /// not written yet has none, and its name is no other's.
     fn canonical(&self, path: &ImagePath) -> Result<PathBuf, TemplateError> {
-        let TemplateAssets::Folder(root) = self.assets else {
+        if self.assets.unwritten(path).is_some() {
+            return Ok(PathBuf::from(path.as_str()));
+        }
+        let Some(root) = self.assets.folder() else {
             return Err(TemplateError::Unexpected(format!(
                 "`{}` has no template folder",
                 path.as_str()
             )));
         };
-        let mut full = root.clone();
+        let mut full = root.to_path_buf();
         full.extend(path.parts());
         full.canonicalize().map_err(|e| {
             TemplateError::Image(ImageProblem::Unreadable {
@@ -1496,6 +1521,33 @@ fn map_folder_id(folder: &Value) -> Result<FolderId, TemplateError> {
     })
 }
 
+/// The optional title of the template, the `name` of its `metadata`, and those
+/// in other languages, each checked by the domain. One that fails in another
+/// language ends with it, as `InLanguage` does.
+fn map_titles(
+    metadata: &Value,
+) -> Result<(Option<TemplateTitle>, BTreeMap<LanguageTag, TemplateTitle>), TemplateError> {
+    let refused = |code: InvalidCode| {
+        domain_err(TemplateInvalid {
+            at: Location::Template,
+            code,
+        })
+    };
+    let title = |raw: &str| {
+        TemplateTitle::new(raw).map_err(|reason| refused(InvalidCode::InvalidTitle { reason }))
+    };
+    let (own, others) = map_text(metadata, "name").map_err(refused)?;
+    let own = own.as_deref().map(title).transpose()?;
+    let others = others
+        .into_iter()
+        .map(|(language, raw)| match title(&raw) {
+            Ok(title) => Ok((language, title)),
+            Err(error) => Err(error.in_language(language)),
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((own, others))
+}
+
 /// `raw` as a display name, or the domain's reason why it is not one, of the
 /// page or the folder `at`.
 fn display_name(raw: &str, at: &Location) -> Result<DisplayName, TemplateError> {
@@ -1662,7 +1714,9 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_domain::{ActionId, AppAction, GameAction, LockRule, ScanCode, ViewKey};
+    use plinth_domain::{
+        ActionId, AppAction, GameAction, LockRule, ScanCode, TitleProblem, ViewKey,
+    };
 
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_eject")])
@@ -6559,5 +6613,120 @@ sidebar:
             }
         }
         assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    // --- The title of the template ---
+
+    /// `VALID` with the title `name`, as YAML.
+    fn titled(name: &str) -> Result<Template, TemplateError> {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        src.load_str(&with_metadata(&format!("  name: {name}\n")))
+    }
+
+    fn title_of(template: &Template) -> Option<&str> {
+        let title = template.metadata().title.as_ref();
+        title.map(|title| title.as_str())
+    }
+
+    /// Its titles in the languages that are not its own.
+    fn titles_of(template: &Template) -> Vec<(&str, &str)> {
+        let titles = &template.metadata().titles;
+        titles
+            .iter()
+            .map(|(language, title)| (language.as_str(), title.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn a_title_in_any_alphabet_loads() {
+        for letter in ["a", "Я", "霧", "🐺"] {
+            for title in [letter.to_string(), letter.repeat(40)] {
+                let template = titled(&format!("\"{title}\""))
+                    .unwrap_or_else(|error| panic!("{title}: {error}"));
+                assert_eq!(title_of(&template), Some(title.as_str()));
+                assert_eq!(titles_of(&template), []);
+            }
+        }
+        // By language it is the one in English, with the others beside it.
+        let template = titled("{ es: \"Niebla\", en: \"Mist\", ja: \"霧\" }")
+            .unwrap_or_else(|error| panic!("by language: {error}"));
+        assert_eq!(title_of(&template), Some("Mist"));
+        assert_eq!(titles_of(&template), [("es", "Niebla"), ("ja", "霧")]);
+        // Any English will do, and it is asked for, as in any text.
+        let template = titled("{ es: \"Niebla\", en-GB: \"Mist\" }").unwrap();
+        assert_eq!(title_of(&template), Some("Mist"));
+        assert!(titled("{ es: \"Niebla\" }").is_err());
+    }
+
+    /// What `refused` breaks, with the language it is of.
+    fn title_problem(refused: Result<Template, TemplateError>) -> (TitleProblem, Option<String>) {
+        let error = refused.expect_err("it is no title");
+        let (error, outer) = match error {
+            TemplateError::InLanguage { language, error } => (*error, Some(language.to_string())),
+            other => (other, None),
+        };
+        let TemplateError::Invalid(invalid) = error else {
+            panic!("it is not refused by its title: {error}");
+        };
+        assert_eq!(invalid.at, Location::Template);
+        match invalid.code {
+            InvalidCode::InvalidTitle { reason } => (reason, outer),
+            InvalidCode::InLanguage { language, code } => match *code {
+                InvalidCode::InvalidTitle { reason } => (reason, Some(language)),
+                other => panic!("it is not refused by its title: {other}"),
+            },
+            other => panic!("it is not refused by its title: {other}"),
+        }
+    }
+
+    #[test]
+    fn an_empty_or_long_title_is_refused() {
+        for (name, problem) in [
+            ("\"\"".to_string(), TitleProblem::Empty),
+            ("\"  \"".into(), TitleProblem::Empty),
+            (format!("\"{}\"", "霧".repeat(41)), TitleProblem::TooLong),
+            ("\"Mist\\nRaid\"".into(), TitleProblem::LineBreak),
+        ] {
+            assert_eq!(title_problem(titled(&name)), (problem, None), "{name}");
+        }
+        assert_eq!(
+            titled("\"\"").unwrap_err().to_string(),
+            "the template has an invalid title: it is empty"
+        );
+        // It is a text, or one for each language.
+        for name in ["3", "[Mist]"] {
+            let error = titled(name).unwrap_err().to_string();
+            let at_the_title = "the template does not satisfy the schema at `/metadata/name";
+            assert!(error.starts_with(at_the_title), "{name}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_template_without_a_title_loads() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_str(VALID).unwrap();
+        assert_eq!(title_of(&template), None);
+        assert_eq!(titles_of(&template), []);
+    }
+
+    #[test]
+    fn a_long_title_in_one_language_is_refused() {
+        let by_language =
+            |count: usize| format!("{{ en: \"Mist\", ja: \"{}\" }}", "霧".repeat(count));
+        let longest = titled(&by_language(40)).unwrap_or_else(|error| panic!("40: {error}"));
+        assert_eq!(titles_of(&longest), [("ja", "霧".repeat(40).as_str())]);
+        // It says in which one, as the name of a page does.
+        assert_eq!(
+            title_problem(titled(&by_language(41))),
+            (TitleProblem::TooLong, Some("ja".into()))
+        );
+        assert_eq!(
+            title_problem(titled("{ en: \"Mist\", ja: \" \" }")),
+            (TitleProblem::Empty, Some("ja".into()))
+        );
+        // The one in English is the title of the template itself.
+        let long = "a".repeat(41);
+        let (problem, _) = title_problem(titled(&format!("{{ en: \"{long}\", ja: \"霧\" }}")));
+        assert_eq!(problem, TitleProblem::TooLong);
     }
 }

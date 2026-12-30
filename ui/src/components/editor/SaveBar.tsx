@@ -14,7 +14,7 @@ import { calledAs } from "./EditorPanel";
 export function SaveBar() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel } = state;
+  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel, isPanelOff } = state;
   const foot = useRef<HTMLDivElement>(null);
   /** The button of the foot that has the focus, or had it until it could not be pressed any more. */
   const used = useRef<HTMLElement | null>(null);
@@ -41,7 +41,7 @@ export function SaveBar() {
     }
     if (dirty) return <WithNames text={own ? say.unsaved : say.goesToCopy(copyName ?? "")} />;
     if (justSaved === null) return own ? say.allSaved : say.fromPlinth;
-    const { name, copy, away, notShown, still } = justSaved;
+    const { name, copy, folder, away, notShown, still, left = null } = justSaved;
     const kept = () => {
       if (notShown !== null) {
         return (
@@ -50,7 +50,9 @@ export function SaveBar() {
           </>
         );
       }
+      if (folder != null) return <WithNames text={say.savedFolder(folder)} />;
       if (away) return <WithNames text={say.savedAway(name)} />;
+      if (isPanelOff) return <WithNames text={copy ? say.savedCopyReady(name) : say.savedReady} />;
       return <WithNames text={copy ? say.savedCopy(name) : say.saved} />;
     };
     return (
@@ -63,11 +65,18 @@ export function SaveBar() {
             <ReasonText reason={still.reason} />
           </>
         )}
+        {left !== null && (
+          <>
+            {" "}
+            {say.fileStays} <ReasonText reason={left} />
+          </>
+        )}
       </>
     );
   };
-  const isAlert = error !== null || problem !== null || (justSaved?.still ?? null) !== null || (justSaved?.notShown ?? null) !== null;
+  const isAlert = error !== null || problem !== null || [justSaved?.still, justSaved?.notShown, justSaved?.left].some((one) => (one ?? null) !== null);
   const isAway = dirty && isElsewhere(state);
+  const elsewhere = isPanelOff ? say.elsewhereReady : say.elsewhere;
   return (
     <div
       ref={foot}
@@ -89,7 +98,7 @@ export function SaveBar() {
       <div className="editor__lines">
         {isAway && onPanel !== null && (
           <p className="editor__other">
-            <WithNames text={say.elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))} />
+            <WithNames text={elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))} />
           </p>
         )}
         <p className="editor__status" role={isAlert ? "alert" : "status"}>

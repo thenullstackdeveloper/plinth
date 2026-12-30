@@ -1,20 +1,22 @@
 //! Korean.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::library::LibraryError;
+use crate::templates::Refusal;
 
 pub struct Korean;
 
@@ -38,8 +40,14 @@ impl Catalogue for Korean {
             Label::SaveReport => "가져오기 보고서 저장".into(),
             Label::ChooseProgram => "프로그램 선택".into(),
             Label::ProgramFiles => "프로그램".into(),
+            Label::ChoosePicture => "이미지 고르기".into(),
+            Label::PictureFiles => "이미지".into(),
             Label::Invalid { name } => format!("{name} (잘못됨)"),
             Label::Display { number } => format!("모니터 {number}"),
+            Label::BlankHome => "홈".into(),
+            Label::BlankBack => "뒤로".into(),
+            Label::BlankLock => "잠금".into(),
+            Label::BlankMouse => "마우스".into(),
         }
     }
 
@@ -96,8 +104,10 @@ impl Catalogue for Korean {
                  표시돼요.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => template(refusal.shown(UiLanguage::Korean), &refusal.why),
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("대화 상자를 열지 못했어요: {why}"),
@@ -304,7 +314,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` 템플릿이 이제 폴더에 없어요"),
         Refusal::Locked => "패널이 잠겨 있어요: 템플릿을 바꾸려면 잠금을 해제하세요".into(),
@@ -315,6 +325,73 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
 
 fn did_not_load(name: &str, why: &str) -> String {
     format!("`{name}` 템플릿을 불러오지 못했어요: {why}")
+}
+
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => format!("`{file}` 파일은 Plinth가 쓸 수 있는 형식이 아니에요. PNG, JPG, WebP, GIF, SVG만 쓸 수 있어요."),
+        PictureProblem::Broken { file, reason } => {
+            format!("`{file}` 파일을 읽을 수 없어요: {}.", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "아이콘",
+                ImageUse::ButtonImage | ImageUse::Background => "버튼 이미지",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("`{file}` 파일의 크기는 {measured}이고, {what}의 최대 크기는 {limit}예요."),
+                false => format!("`{file}` 파일의 용량은 {measured}이고, {what}의 최대 용량은 {limit}예요."),
+            };
+            format!("{why} 움직이는 이미지와 SVG는 줄이지 않아요.")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!("`{file}` 파일은 너무 커서 열 수 없어요. 최대 {}예요.", weight(*max))
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!("`{file}` 파일의 크기는 {width} × {height}예요. 최대 {}메가픽셀이에요.", max / 1_000_000),
+        PictureProblem::Unreadable { file, detail } => format!("`{file}` 파일을 읽지 못했어요: {detail}"),
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, '.', ["KB", "MB"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "파일이 중간에 잘려 있어요",
+        UnsupportedImage::ZeroSize => "이미지 크기가 0이에요",
+        UnsupportedImage::PngFirstChunk => "첫 번째 블록이 IHDR이 아니에요",
+        UnsupportedImage::WebpFirstChunk => "첫 번째 블록이 VP8, VP8L, VP8X 중 어느 것도 아니에요",
+        UnsupportedImage::RiffSize => "RIFF에 적힌 크기가 파일 크기와 달라요",
+        UnsupportedImage::NotAKeyFrame => "VP8 프레임이 키 프레임이 아니에요",
+        UnsupportedImage::NoVp8lSignature => "VP8L 서명이 없어요",
+        UnsupportedImage::NoFrameHeader => "크기가 적힌 프레임 헤더가 없어요",
+        UnsupportedImage::UnsupportedJpeg => "지원하지 않는 종류의 JPEG예요",
+        UnsupportedImage::UnknownBlock => "알 수 없는 블록이 있어요",
+        UnsupportedImage::NoSvgNamespace => "SVG 네임스페이스가 없어요",
+    }
 }
 
 /// Why what was changed of a template is not saved, or it cannot be opened.
@@ -333,7 +410,45 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("`{which}` 페이지에 버튼이 하나도 없게 돼요."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("이미지를 넣으려면 템플릿이 `{folder}` 폴더여야 해요. 아무것도 저장하지 않았어요."),
         EditError::System(why) => format!("아무것도 저장하지 않았어요: {why}"),
+    }
+}
+
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "줄바꿈이 있어요",
+        TitleProblem::Empty => "비어 있어요",
+        TitleProblem::TooLong => "40자를 넘어요",
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!(
+                "`{name}` 템플릿이 잠긴 패널에 표시 중이에요. 삭제하려면 패널 잠금을 해제하세요."
+            )
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("`{name}` 템플릿을 삭제하지 못했어요. 다른 프로그램이 사용 중일 수 있어요. 그 프로그램을 닫고 다시 시도하세요. ({why})")
+        }
+        LibraryError::Bin(why) => format!("`{name}` 템플릿을 삭제하지 못했어요: {why}"),
+        LibraryError::Builtin => {
+            format!("`{name}`: Plinth에 들어 있는 템플릿이라 바꿀 수 없어요. 복제해서 복사본을 바꾸세요.")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => {
+            format!("이 제목은 쓸 수 없어요: {}.", bad_title(*problem))
+        }
+        LibraryError::TitleTaken(title) => {
+            format!("`{title}` 제목을 쓰는 다른 템플릿이 이미 있어요.")
+        }
+        LibraryError::Read(error) => format!(
+            "`{name}` 템플릿을 복사하지 못했어요: {}",
+            template_error(error)
+        ),
     }
 }
 
@@ -625,6 +740,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("폴더 id로 `{id}` 값을 쓸 수 없어요: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("id가 `{id}`인 폴더가 둘 이상 있어요"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("템플릿의 제목이 올바르지 않아요: {}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part),
@@ -780,21 +898,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::ImageNotSupported { path, reason } => format!(
             "Plinth가 `{path}` 파일을 지원하지 않아요: {}",
-            match reason {
-                UnsupportedImage::Truncated => "파일이 중간에 잘려 있어요",
-                UnsupportedImage::ZeroSize => "이미지 크기가 0이에요",
-                UnsupportedImage::PngFirstChunk => "첫 번째 블록이 IHDR이 아니에요",
-                UnsupportedImage::WebpFirstChunk => {
-                    "첫 번째 블록이 VP8, VP8L, VP8X 중 어느 것도 아니에요"
-                }
-                UnsupportedImage::RiffSize => "RIFF에 적힌 크기가 파일 크기와 달라요",
-                UnsupportedImage::NotAKeyFrame => "VP8 프레임이 키 프레임이 아니에요",
-                UnsupportedImage::NoVp8lSignature => "VP8L 서명이 없어요",
-                UnsupportedImage::NoFrameHeader => "크기가 적힌 프레임 헤더가 없어요",
-                UnsupportedImage::UnsupportedJpeg => "지원하지 않는 종류의 JPEG예요",
-                UnsupportedImage::UnknownBlock => "알 수 없는 블록이 있어요",
-                UnsupportedImage::NoSvgNamespace => "SVG 네임스페이스가 없어요",
-            }
+            not_supported(*reason)
         ),
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` 파일은 {} 형식이 아니에요", kind.name())

@@ -1,20 +1,22 @@
 //! Japanese.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
-use super::{Catalogue, Failure, Label};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::library::LibraryError;
+use crate::templates::Refusal;
 
 pub struct Japanese;
 
@@ -38,8 +40,14 @@ impl Catalogue for Japanese {
             Label::SaveReport => "インポートのレポートを保存".into(),
             Label::ChooseProgram => "プログラムを選択".into(),
             Label::ProgramFiles => "プログラム".into(),
+            Label::ChoosePicture => "画像を選択".into(),
+            Label::PictureFiles => "画像".into(),
             Label::Invalid { name } => format!("{name} (エラー)"),
             Label::Display { number } => format!("ディスプレイ {number}"),
+            Label::BlankHome => "ホーム".into(),
+            Label::BlankBack => "戻る".into(),
+            Label::BlankLock => "ロック".into(),
+            Label::BlankMouse => "マウス".into(),
         }
     }
 
@@ -99,8 +107,12 @@ impl Catalogue for Japanese {
                  を選ぶまで、ランチャーは表示されません。",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::Japanese), &refusal.why)
+            }
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("ダイアログを開けませんでした: {why}"),
@@ -319,7 +331,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("`{name}` はもうフォルダーにありません"),
         Refusal::Locked => "パネルはロック中です。テンプレートを変更するには、ロックを\
@@ -329,6 +341,73 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::DidNotLoad(error) => {
             format!("`{name}` を読み込めませんでした: {}", template_error(error))
         }
+    }
+}
+
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => format!("`{file}` は Plinth で使える形式ではありません。使えるのは PNG、JPG、WebP、GIF、SVG です。"),
+        PictureProblem::Broken { file, reason } => {
+            format!("`{file}` を読み取れません: {}。", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "アイコン",
+                ImageUse::ButtonImage | ImageUse::Background => "ボタンの画像",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("`{file}` のサイズは {measured} で、{what}の上限は {limit} です。"),
+                false => format!("`{file}` は {measured} あり、{what}の上限は {limit} です。"),
+            };
+            format!("{why}アニメーション画像と SVG は縮小されません。")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!("`{file}` は大きすぎて開けません。上限は {} です。", weight(*max))
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!("`{file}` のサイズは {width} × {height} です。上限は {} メガピクセルです。", max / 1_000_000),
+        PictureProblem::Unreadable { file, detail } => format!("`{file}` を読み取れませんでした: {detail}"),
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, '.', ["KB", "MB"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "ファイルが途中で切れています",
+        UnsupportedImage::ZeroSize => "サイズが 0 です",
+        UnsupportedImage::PngFirstChunk => "最初のチャンクが IHDR ではありません",
+        UnsupportedImage::WebpFirstChunk => "最初のチャンクが VP8、VP8L、VP8X のどれでもありません",
+        UnsupportedImage::RiffSize => "RIFF のサイズがファイルのサイズと一致しません",
+        UnsupportedImage::NotAKeyFrame => "VP8 フレームがキーフレームではありません",
+        UnsupportedImage::NoVp8lSignature => "VP8L の署名がありません",
+        UnsupportedImage::NoFrameHeader => "サイズを示すフレームヘッダーがありません",
+        UnsupportedImage::UnsupportedJpeg => "対応していない種類の JPEG です",
+        UnsupportedImage::UnknownBlock => "不明なブロックがあります",
+        UnsupportedImage::NoSvgNamespace => "SVG の名前空間がありません",
     }
 }
 
@@ -348,7 +427,43 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("ページ `{which}` のボタンがなくなります。"),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("画像を入れるには、テンプレートをフォルダー `{folder}` にする必要があります。何も保存していません。"),
         EditError::System(why) => format!("何も保存していません: {why}"),
+    }
+}
+
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "改行が含まれています",
+        TitleProblem::Empty => "空です",
+        TitleProblem::TooLong => "40 文字を超えています",
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("`{name}` はロック中のパネルに表示されています。削除するには、ロックを解除してください。")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("`{name}` を削除できませんでした。別のアプリが使用している可能性があります。そのアプリを閉じてから、もう一度お試しください。({why})")
+        }
+        LibraryError::Bin(why) => format!("`{name}` を削除できませんでした: {why}"),
+        LibraryError::Builtin => {
+            format!("`{name}` は Plinth に付属するテンプレートのため、変更できません。複製して、そのコピーを変更してください。")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => {
+            format!("このタイトルは使えません: {}。", bad_title(*problem))
+        }
+        LibraryError::TitleTaken(title) => {
+            format!("`{title}` というタイトルのテンプレートがすでにあります。")
+        }
+        LibraryError::Read(error) => format!(
+            "`{name}` をコピーできませんでした: {}",
+            template_error(error)
+        ),
     }
 }
 
@@ -646,6 +761,12 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             )
         }
         InvalidCode::DuplicateFolderId(id) => format!("ID が `{id}` のフォルダーが複数あります"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!(
+                "テンプレートのタイトルが正しくありません: {}",
+                bad_title(*reason)
+            )
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part),
@@ -822,26 +943,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::ImageNotSupported { path, reason } => format!(
             "Plinth では `{path}` を使えません: {}",
-            match reason {
-                UnsupportedImage::Truncated => "ファイルが途中で切れています",
-                UnsupportedImage::ZeroSize => "サイズが 0 です",
-                UnsupportedImage::PngFirstChunk => "最初のチャンクが IHDR ではありません",
-                UnsupportedImage::WebpFirstChunk =>
-                    "最初のチャンクが VP8、VP8L、VP8X のどれでもありません",
-                UnsupportedImage::RiffSize => {
-                    "RIFF のサイズがファイルのサイズと一致しません"
-                }
-                UnsupportedImage::NotAKeyFrame => {
-                    "VP8 フレームがキーフレームではありません"
-                }
-                UnsupportedImage::NoVp8lSignature => "VP8L の署名がありません",
-                UnsupportedImage::NoFrameHeader => "サイズを示すフレームヘッダーがありません",
-                UnsupportedImage::UnsupportedJpeg => "対応していない種類の JPEG です",
-                UnsupportedImage::UnknownBlock => "不明なブロックがあります",
-                UnsupportedImage::NoSvgNamespace => {
-                    "SVG の名前空間がありません"
-                }
-            }
+            not_supported(*reason)
         ),
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` は {} ファイルではありません", kind.name())

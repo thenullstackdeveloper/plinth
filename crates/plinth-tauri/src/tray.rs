@@ -18,6 +18,7 @@ use plinth_infra::launchers::{
     TableLaunchers,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use plinth_infra::template_head::head_of;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -31,7 +32,8 @@ use crate::import::start_import;
 use crate::panel::{Panel, StartupError};
 use crate::say::{language_now, log_line, Label, UiLanguage};
 use crate::templates::{
-    check_template, template_loads, unread, TemplateFolders, TemplateRefusal, BUILTIN_PREFIX,
+    check_template, template_loads, title_in, told_apart, unread, TemplateFolders, TemplateRefusal,
+    BUILTIN_PREFIX,
 };
 use crate::window::build_settings_window;
 
@@ -66,18 +68,20 @@ pub struct TemplateMenuEntry {
     pub checked: bool,
 }
 
-/// A template's label in the menu: its name in the folder, from its key,
-/// without `.yaml`. The group it is listed in says where it comes from.
+/// How a template is called when it does not say its title, and in the log: its
+/// name in the folder, from its key, without `.yaml`. The group it is listed in says where it comes from.
 pub(crate) fn template_label(key: &str) -> &str {
     let name = key.strip_prefix(BUILTIN_PREFIX).unwrap_or(key);
     name.strip_suffix(".yaml").unwrap_or(name)
 }
 
-/// The submenu entries for the templates `names` (their keys). `name_loads`
+/// The submenu entries for the templates `names` (their keys), none of them
+/// with a title: what the tests of the menu need. `name_loads`
 /// gets a key and says whether that template reads and loads; one that does
 /// not is marked `(invalid)` but stays enabled, so picking it shows why on
 /// the panel. The active one is checked.
-pub fn template_menu_entries(
+#[cfg(test)]
+fn template_menu_entries(
     names: &[String],
     name_loads: impl Fn(&str) -> bool,
     active: Option<&str>,
@@ -87,19 +91,33 @@ pub fn template_menu_entries(
         .iter()
         .map(|name| {
             let loads = name_loads(name);
-            let stem = template_label(name);
-            TemplateMenuEntry {
-                id: format!("{TEMPLATE_ID_PREFIX}{name}"),
-                label: if loads {
-                    stem.to_string()
-                } else {
-                    language.say(&Label::Invalid { name: stem })
-                },
-                enabled: true,
-                checked: active == Some(name.as_str()),
-            }
+            menu_entry(name, template_label(name), loads, active, language)
         })
         .collect()
+}
+
+/// The entry of the template `key`, called `title`.
+fn menu_entry(
+    key: &str,
+    title: &str,
+    loads: bool,
+    active: Option<&str>,
+    language: UiLanguage,
+) -> TemplateMenuEntry {
+    TemplateMenuEntry {
+        id: format!("{TEMPLATE_ID_PREFIX}{key}"),
+        label: marked(title, loads, language),
+        enabled: true,
+        checked: active == Some(key),
+    }
+}
+
+/// `title`, marked as not valid if its template does not load.
+pub(crate) fn marked(title: &str, loads: bool, language: UiLanguage) -> String {
+    match loads {
+        true => title.to_string(),
+        false => language.say(&Label::Invalid { name: title }),
+    }
 }
 
 /// One line of the `Templates` submenu, in the order it is shown.
@@ -214,8 +232,21 @@ pub fn templates_menu_for(
     )
 }
 
-/// The entries for the templates in `dir`, read again on every call. Each
-/// one's key is `key_prefix` plus its name in the folder; `check` says
+/// The keys of the templates in `dir`, read again on every call: `key_prefix`
+/// plus the name of each. A folder that cannot be listed has none.
+pub(crate) fn keys_in(dir: &TemplateDir, key_prefix: &str) -> Vec<String> {
+    let names = dir.list().unwrap_or_else(|e| {
+        eprintln!("plinth: could not list the templates folder: {e}");
+        Vec::new()
+    });
+    names
+        .iter()
+        .map(|name| format!("{key_prefix}{name}"))
+        .collect()
+}
+
+/// The entries for the templates in `dir`, read again on every call, each one
+/// once and by its title. Each one's key is `key_prefix` plus its name in the folder; `check` says
 /// whether a template that reads loads, and the entry whose key is `active`
 /// is checked. A folder that cannot be listed has none.
 pub fn template_entries(
@@ -225,24 +256,22 @@ pub fn template_entries(
     active: Option<&str>,
     language: UiLanguage,
 ) -> Vec<TemplateMenuEntry> {
-    let names = dir.list().unwrap_or_else(|e| {
-        eprintln!("plinth: could not list the templates folder: {e}");
-        Vec::new()
-    });
-    let keys: Vec<String> = names
+    let mut titles = Vec::new();
+    let mut load = Vec::new();
+    for key in keys_in(dir, key_prefix) {
+        let name = key.strip_prefix(key_prefix).unwrap_or(&key);
+        let package = dir.read(name).ok();
+        load.push(package.as_ref().is_some_and(&check));
+        let head = package.map(|package| head_of(&package.yaml));
+        let title = title_in(&head.unwrap_or_default(), Some(&key), language);
+        titles.push((key, title));
+    }
+    titles
         .iter()
-        .map(|name| format!("{key_prefix}{name}"))
-        .collect();
-    template_menu_entries(
-        &keys,
-        |key| {
-            key.strip_prefix(key_prefix)
-                .and_then(|name| dir.read(name).ok())
-                .is_some_and(|package| check(&package))
-        },
-        active,
-        language,
-    )
+        .zip(told_apart(&titles))
+        .zip(load)
+        .map(|(((key, _), title), loads)| menu_entry(key, &title, loads, active, language))
+        .collect()
 }
 
 /// The command that opens `path` in the system's file manager. It is only
@@ -407,7 +436,7 @@ pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 /// with the panel's template still checked, and reads `launchers.json` again.
 /// The panel keeps its template; if what it shows changed with the
 /// launchers, the UI is told, and Plinth settings lists the templates again.
-fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
         Ok(mut panel) => {
             let path = launchers_path(app.state::<DataDir>().inner());
@@ -592,7 +621,7 @@ fn put_templates_menu<R: Runtime>(app: &AppHandle<R>, lines: &[MenuLine]) {
 
 /// Creates the user's templates folder if it is missing and opens it in the
 /// file manager. A failure only goes to the log.
-fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
     let dir = &app.state::<TemplateFolders>().user;
     if let Err(e) = dir.ensure_exists() {
         eprintln!("plinth: could not create the templates folder: {e}");
@@ -624,7 +653,7 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    let refuse = |why| TemplateRefusal::of(Some(key), why);
+    let refuse = |why| TemplateRefusal::of(folders, Some(key), why);
     let package = folders
         .read(key)
         .map_err(|e| refuse(unread(folders, key, e)))?;
@@ -656,7 +685,7 @@ mod tests {
     use super::*;
     use crate::commands::TemplateErrorPayload;
     use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
-    use crate::templates::{columns_template, ten_columns_template};
+    use crate::templates::{columns_template, ten_columns_template, titled};
     use plinth_application::ports::{KeySize, Layout};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::Prefs;
@@ -947,7 +976,7 @@ sidebar:
         let mut panel = demo_panel();
         panel.set_size(SMALL_DISPLAY).unwrap();
         let why = check_template(&TemplatePackage::single_file(ten), SMALL_DISPLAY).unwrap_err();
-        let reason = TemplateRefusal::of(Some("ten.yaml"), why)
+        let reason = TemplateRefusal::of(&folders, Some("ten.yaml"), why)
             .reason(UiLanguage::English)
             .message;
         assert_eq!(
@@ -1010,7 +1039,7 @@ sidebar:
         // second with the catalog check's reason, as the error card shows it.
         let why =
             check_template(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE).unwrap_err();
-        let reason = TemplateRefusal::of(Some("eleven.yaml"), why)
+        let reason = TemplateRefusal::of(&folders, Some("eleven.yaml"), why)
             .reason(UiLanguage::English)
             .message;
         assert!(reason.contains("does not fit this display"), "{reason}");
@@ -1615,5 +1644,59 @@ sidebar:
             ],
             expected
         );
+    }
+
+    #[test]
+    fn the_menu_says_the_titles() {
+        let keys = |name: &str| titled(KEYS_TEMPLATE, name);
+        let (root, folders) = folders(
+            "titles",
+            &[
+                (
+                    "desktop/template.yaml",
+                    &keys("{ en: Desktop, es: Escritorio }"),
+                ),
+                ("v-rising/template.yaml", &keys("V Rising")),
+            ],
+            &[
+                ("a.yaml", &titled(SHARED_CELL, "Broken")),
+                ("b.yaml", &keys("Mist")),
+                ("c/template.yaml", KEYS_TEMPLATE),
+                ("d.yaml", &keys("{ en: Fog, es: Bruma }")),
+                // As one of Plinth's: the group it is in says which is which.
+                ("e.yaml", &keys("V Rising")),
+            ],
+        );
+        let menu = |language| -> Vec<(String, String, bool)> {
+            templates_menu_for(&folders, Some("b.yaml"), PANEL_SIZE, false, language)
+                .into_iter()
+                .filter_map(|line| match line {
+                    MenuLine::Template(entry) => Some((entry.id, entry.label, entry.checked)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // What a click is known by is the key, as ever.
+        let expected = |[desktop, broken, fog]: [&str; 3]| {
+            [
+                ("template:builtin:desktop/", desktop, false),
+                ("template:builtin:v-rising/", "V Rising", false),
+                ("template:a.yaml", broken, false),
+                ("template:b.yaml", "Mist", true),
+                ("template:c/", "c/", false),
+                ("template:d.yaml", fog, false),
+                ("template:e.yaml", "V Rising", false),
+            ]
+            .map(|(id, label, checked)| (id.to_string(), label.to_string(), checked))
+        };
+        assert_eq!(
+            menu(UiLanguage::English),
+            expected(["Desktop", "Broken (invalid)", "Fog"])
+        );
+        assert_eq!(
+            menu(UiLanguage::Spanish),
+            expected(["Escritorio", "Broken (no válida)", "Bruma"])
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 }

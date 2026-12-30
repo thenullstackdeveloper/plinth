@@ -1,17 +1,20 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
 import { drawnWrong } from "../drawnWrong.ts";
+import { lookRoom, putLookRoom } from "../lookRoom.ts";
 import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
 import {
   altTab,
   chord,
   click,
+  closeDialogs,
   closeStart,
   closeWindow,
+  fileDialog,
   internationalKeyboard,
   isMinimized,
   kill,
@@ -20,11 +23,13 @@ import {
   openCharmap,
   openNotepad,
   openStart,
+  pickFile,
   resolution,
   setResolution,
   settingsWindow,
   spanishKeyboard,
   toFront,
+  undelete,
 } from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
@@ -154,7 +159,354 @@ test("a draft of a template with large pictures is checked in time", async ({ ed
   expect(Math.min(...times)).toBeLessThan(150);
 });
 
+test("a template with large pictures is opened in time, with those of its buttons", async ({ editor }) => {
+  const { settingsPage: settings } = await editor(NIEBLA);
+  const { times, bytes } = await settings.evaluate(async () => {
+    const times = [];
+    let bytes = 0;
+    for (let turn = 0; turn < 5; turn += 1) {
+      const from = performance.now();
+      const { images } = await window.__TAURI_INTERNALS__.invoke("open_editor");
+      times.push(Math.round(performance.now() - from));
+      bytes = Object.values(images).reduce((all, { uri }) => all + uri.length, 0);
+    }
+    return { times, bytes };
+  });
+  console.log(`open_editor with niebla: ${times.join(", ")} ms, ${Math.round(bytes / 1024)} KB of pictures`);
+  expect(bytes).toBeGreaterThan(0);
+  expect(Math.min(...times)).toBeLessThan(1_000);
+});
+
+/** The look of the button `name`, and the list of icons for it. */
+async function openIcons(settings, name) {
+  await settings.locator(".editor-panel").getByRole("button", { name, exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  await settings.getByRole("group", { name: "Icon", exact: true }).getByRole("button", { name: "Choose…", exact: true }).click();
+  const icons = settings.getByRole("dialog", { name: "Choose an icon", exact: true });
+  await expect(icons).toBeVisible();
+  await expect(icons.getByRole("searchbox")).toBeFocused();
+  return icons;
+}
+
+test("the_icon_chosen_is_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const onPanel = page.getByRole("button", { name: "Key", exact: true }).locator(".plinth-button__icon--mask");
+  await expect(onPanel).toHaveCount(0);
+
+  const icons = await openIcons(settings, "Key");
+  await icons.getByRole("searchbox").fill("swords");
+  await icons.getByRole("button", { name: "lucide:swords", exact: true }).click();
+  await expect(icons).toHaveCount(0);
+  const small = settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true }).locator(".editor-icon");
+  await expect(small).toHaveCount(1);
+  await shot(settings, "editor-icon");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await expect(onPanel, "nor does the panel change").toHaveCount(0);
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect(onPanel).toHaveCount(1);
+  const mask = (one) => one.evaluate((icon) => getComputedStyle(icon).maskImage);
+  expect(await mask(onPanel), "it is the same drawing").toBe(await mask(small));
+  // Only its line has changed, with everything it had.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([expect.stringMatching(/id: key,.*icon: "?lucide:swords"?/)]);
+  expect(is).toHaveLength(was.length);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect(onPanel).toHaveCount(0);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
+test("the window answers with every icon in the list", async ({ editor }) => {
+  const { settingsPage: settings } = await editor();
+  const icons = await openIcons(settings, "Key");
+  const { many, took, frame } = await settings.evaluate(async () => {
+    const list = document.querySelector(".icon-picker__icons");
+    const { total } = await window.__TAURI_INTERNALS__.invoke("find_icons", { query: "", from: 0 });
+    const next = () => new Promise((done) => requestAnimationFrame(done));
+    const from = performance.now();
+    while (list.querySelectorAll("button").length < total && performance.now() - from < 60_000) {
+      list.scrollTo(0, list.scrollHeight);
+      await next();
+    }
+    const took = Math.round(performance.now() - from);
+    // How long the longest frame takes while it goes back to the top.
+    let frame = 0;
+    let last = performance.now();
+    for (let turn = 0; turn < 30; turn += 1) {
+      list.scrollBy(0, -list.scrollHeight / 30);
+      await next();
+      frame = Math.max(frame, performance.now() - last);
+      last = performance.now();
+    }
+    return { many: list.querySelectorAll("button").length, took, frame: Math.round(frame) };
+  });
+  console.log(`${many} icons in ${took} ms, the longest frame ${frame} ms`);
+  expect(many).toBe(6331);
+  const from = Date.now();
+  await icons.getByRole("searchbox").fill("crossed swords");
+  await expect(icons.getByRole("button", { name: "game:lorc/crossed-swords", exact: true })).toBeVisible();
+  await expect(icons.getByRole("button", { name: "lucide:swords", exact: true })).toHaveCount(0);
+  const answered = Date.now() - from;
+  console.log(`a search with all of them there: ${answered} ms`);
+  expect(answered).toBeLessThan(2_000);
+});
+
+/** Opens the colour `colour` of the button `name`, and gives what changes it. */
+async function openColour(settings, name, colour) {
+  await settings.locator(".editor-panel").getByRole("button", { name, exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  await settings.locator(".colour-list__one", { hasText: new RegExp(`^\\s*${colour}`) }).click();
+  const field = settings.getByRole("dialog", { name: colour, exact: true });
+  await expect(field).toBeVisible();
+  return field;
+}
+const closeColour = async (field) => {
+  await field.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(field).toHaveCount(0);
+};
+const behind = (one) => one.evaluate((button) => getComputedStyle(button).backgroundColor);
+
+test("a_colour_is_on_the_panel_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const onPanel = page.getByRole("button", { name: "Key", exact: true });
+  const small = settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true });
+  const asItWas = await behind(onPanel);
+  await expect.poll(() => behind(small), "both have the colours of the template").toBe(asItWas);
+
+  const field = await openColour(settings, "Key", "Background");
+  const code = field.getByRole("textbox", { name: "Code", exact: true });
+  await code.fill("#1B4D3E");
+  await code.blur();
+  await closeColour(field);
+  await expect.poll(() => behind(small)).toBe("rgb(27, 77, 62)");
+  await shot(settings, "editor-colour");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  expect(await behind(onPanel), "nor does the panel change").toBe(asItWas);
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect.poll(() => behind(onPanel), TAKEN).toBe("rgb(27, 77, 62)");
+  // Only its line has changed, with everything it had.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([
+    expect.stringMatching(/id: key,.*style: \{ ?"?color\.button\.background\.rest"?: "#1b4d3e" ?\}/),
+  ]);
+  expect(is).toHaveLength(was.length);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect.poll(() => behind(onPanel), TAKEN).toBe(asItWas);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
+test("the_colour_is_picked_with_the_keyboard", async ({ editor }) => {
+  const [SPACE, ENTER, LEFT, DOWN] = [0x39, 0x1c, 0x14b, 0x150];
+  const { settingsPage: settings } = await editor();
+  const field = await openColour(settings, "Key", "Background");
+  const picker = field.locator('input[type="color"]');
+  const before = await picker.inputValue();
+  await picker.focus();
+  // The picker is a window of WebView2, that only real keys reach: it opens, it is moved about, and it is accepted.
+  await chord(SPACE);
+  for (let time = 0; time < 5; time += 1) {
+    await chord(LEFT);
+    await chord(DOWN);
+  }
+  await shot(settings, "editor-colour-picker");
+  await chord(ENTER);
+  await expect.poll(() => picker.inputValue(), TAKEN).not.toBe(before);
+  const picked = await picker.inputValue();
+  await expect(field.getByRole("textbox", { name: "Code", exact: true })).toHaveValue(picked);
+  await expect(picker, "the focus is where it was").toBeFocused();
+  await closeColour(field);
+  // All of it is one change.
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(settings.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});
+
+test("the colours of a template with large pictures are answered in time", async ({ editor }) => {
+  const { settingsPage: settings } = await editor(NIEBLA);
+  const { times, buttons } = await settings.evaluate(async () => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const { key, revision, template } = await invoke("open_editor");
+    const times = [];
+    let buttons = 0;
+    for (let turn = 0; turn < 20; turn += 1) {
+      const from = performance.now();
+      const looks = await invoke("look_edit", { key, revision, draft: template });
+      times.push(Math.round(performance.now() - from));
+      buttons = looks.buttons.length;
+    }
+    return { times, buttons };
+  });
+  console.log(`look_edit with niebla: ${times.join(", ")} ms, ${buttons} looks`);
+  expect(buttons).toBeGreaterThan(0);
+  // It is asked while a colour is dragged: the usual one has to come before the eye sees that it waits.
+  expect(times.sort((a, b) => a - b)[10]).toBeLessThan(100);
+});
+
+/** A picture of 2080 × 1320, and one that is of 1024 at most already, from the repository. */
+const PHOTO = fileURLToPath(new URL("../../../docs/images/settings.png", import.meta.url));
+const BONFIRE = join(NIEBLA, "images", "bonfire.webp");
+
+/** Chooses the file `path` in the dialog that `open` brings, as a person does. */
+async function choosePicture({ child }, path, open) {
+  try {
+    const opening = open();
+    // It may not end until the dialog has closed, and a failure of the dialog is told first.
+    opening.catch(() => {});
+    await pickFile((await fileDialog(child.pid)).hwnd, path);
+    return await opening;
+  } finally {
+    // Plinth does not end with one open.
+    await closeDialogs(child.pid);
+  }
+}
+
+/** Puts the picture `path` as the image of the button `name`. */
+async function putPicture(plinth, name, path) {
+  const { settingsPage: settings } = plinth;
+  await settings.locator(".editor-panel").getByRole("button", { name, exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  const row = settings.getByRole("group", { name: "Image", exact: true });
+  await choosePicture(plinth, path, () => row.getByRole("button", { name: "Choose…", exact: true }).click());
+  await expect(row.getByRole("button", { name: "Remove the image", exact: true })).toBeEnabled(TAKEN);
+}
+
+/** The size of the image that fills the button `name` of the panel, once it is drawn. */
+const filling = (page, name) =>
+  page.getByRole("button", { name, exact: true }).evaluate((button) => {
+    const image = button.querySelector("img");
+    return image?.complete ? [image.naturalWidth, image.naturalHeight] : null;
+  });
+
+test("a_picture_is_on_the_panel_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings, dir } = plinth;
+  const before = text(plinth);
+  const photo = readFileSync(PHOTO);
+  const images = join(dir, "templates", "panel", "images");
+  await putPicture(plinth, "Key", PHOTO);
+  await expect(settings.locator(".editor-card")).toContainText("2080 × 1320");
+  await shot(settings, "editor-picture");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  expect(existsSync(images), "nor is the picture").toBe(false);
+  expect(await filling(page, "Key")).toBeNull();
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect.poll(() => filling(page, "Key"), TAKEN).toEqual([1024, expect.any(Number)]);
+  // 649.8: which way the last line goes says nothing.
+  expect([649, 650]).toContain((await filling(page, "Key"))[1]);
+  await shot(page, "panel-picture");
+  // It is a JPEG now, and its name says so.
+  expect(readdirSync(images)).toEqual([expect.stringMatching(/^settings\.jpe?g$/)]);
+  expect(readFileSync(PHOTO).equals(photo), "the one of the user is as it was").toBe(true);
+  expect(text(plinth)).toMatch(/id: key,.*image: "?images\/settings\.jpe?g"?/);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect.poll(() => filling(page, "Key"), TAKEN).toBeNull();
+  expect(text(plinth), "the file is as it was").toBe(before);
+  expect(readdirSync(images), "what is not used stays").toHaveLength(1);
+});
+
+test("a_single_file_is_a_folder_after_saving", async () => {
+  const yaml = readFileSync(join(MINE, "template.yaml"), "utf8");
+  const applications = (template) => [{ program: "notepad.exe", name: "Notepad", template }];
+  let plinth;
+  try {
+    plinth = await startPlinth({
+      template: TEMPLATE,
+      files: {
+        "templates/alone.yaml": yaml,
+        "applications.json": JSON.stringify({ applications: applications("alone.yaml") }),
+      },
+      prefs: { last_template: "alone.yaml" },
+      settings: true,
+    });
+    const { settingsPage: settings, dir } = plinth;
+    const templates = () => readdirSync(join(dir, "templates")).sort();
+    const read = (file) => JSON.parse(readFileSync(join(dir, file), "utf8"));
+    await toFront(await settingsWindow(plinth.child.pid));
+    await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+    await settings.waitForSelector(".editor");
+    await putPicture(plinth, "Mine", BONFIRE);
+    const question = settings.locator(".folder-dialog[open]");
+
+    await test.step("cancelled, nothing is written", async () => {
+      await save(settings).click();
+      await expect(question).toContainText("alone");
+      await shot(settings, "editor-folder");
+      await question.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(settings.locator(".editor__status")).toHaveText("There are unsaved changes.");
+      expect(templates()).toEqual(["alone.yaml", "panel"]);
+      expect(readFileSync(join(dir, "templates", "alone.yaml"), "utf8")).toBe(yaml);
+    });
+
+    await test.step("accepted, the file is a folder with the picture", async () => {
+      await save(settings).click();
+      await question.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(settings.locator(".editor__status")).toContainText("Saved", TAKEN);
+      expect(templates()).toEqual(["alone", "panel"]);
+      expect(readdirSync(join(dir, "templates", "alone")).sort()).toEqual(["images", "template.yaml"]);
+      const kept = readFileSync(join(dir, "templates", "alone", "images", "bonfire.webp"));
+      expect(kept.equals(readFileSync(BONFIRE)), "one that fits is kept as it is").toBe(true);
+      await expect.poll(() => filling(plinth.page, "Mine"), TAKEN).not.toBeNull();
+      expect(read("applications.json").applications).toEqual(applications("alone/"));
+      expect(read("prefs.json").last_template).toBe("alone/");
+      const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
+      await expect.poll(inTray, TAKEN).toContain("alone/");
+      expect(await inTray()).not.toContain("alone");
+    });
+
+    await test.step("and it is the one Plinth opens the next time", async () => {
+      plinth = await plinth.restart();
+      await expect(plinth.page.getByRole("button", { name: "Mine", exact: true })).toBeVisible();
+      await expect.poll(() => filling(plinth.page, "Mine"), TAKEN).not.toBeNull();
+    });
+  } finally {
+    await plinth?.stop();
+  }
+});
+
+test("a draft with a new picture is checked in time, in a template with large ones", async ({ editor }) => {
+  const plinth = await editor(NIEBLA);
+  const { settingsPage: settings } = plinth;
+  // Asked as the page does: what is timed is Rust.
+  const { id } = await choosePicture(plinth, PHOTO, () =>
+    settings.evaluate(() => window.__TAURI_INTERNALS__.invoke("pick_picture", { use: "image" })),
+  );
+  const times = await settings.evaluate(async (id) => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const { key, revision, template } = await invoke("open_editor");
+    template.buttons[0].look.image = { kind: "new", id };
+    const all = [];
+    for (let turn = 0; turn < 5; turn += 1) {
+      const from = performance.now();
+      const problem = await invoke("check_edit", { key, revision, base: revision, draft: template });
+      if (problem !== null) throw new Error(problem.message);
+      all.push(Math.round(performance.now() - from));
+    }
+    return all;
+  }, id);
+  console.log(`check_edit with niebla and a new picture: ${times.join(", ")} ms`);
+  expect(Math.min(...times)).toBeLessThan(150);
+});
+
 const MINE = fileURLToPath(new URL("./mine", import.meta.url));
+
+/** `yaml` without the title of its template, alone or by language: a copy has its own. */
+const untitled = (yaml) => yaml.replace(/^  name:.*\r?\n(?: {4,}\S.*\r?\n)*/m, "");
 
 test("the_copy_comes_back_with_its_application", async () => {
   // The templates of Plinth, next to the program.
@@ -192,21 +544,25 @@ test("the_copy_comes_back_with_its_application", async () => {
       await settings.waitForSelector(".editor");
       await change(settings, "Map", H);
       await expect(key(settings)).toHaveText("H", TAKEN);
-      await expect(settings.locator(".editor__status")).toContainText("Saving makes v-rising");
+      await expect(settings.locator(".editor__status")).toContainText("Saving makes V Rising 2");
       await shot(settings, "editor-copy");
       await save(settings).click();
       await expect(settings.locator(".editor__status")).toHaveText(
-        /^Saved in v-rising\/?\. The panel has it now\.$/,
+        /^Saved in V Rising 2\. The panel has it now\.$/,
         TAKEN,
       );
-      expect(readdirSync(join(dir, "templates")).sort()).toEqual(["mine", "v-rising"]);
-      const copy = readFileSync(join(dir, "templates", "v-rising", "template.yaml"), "utf8");
-      expect(copy).toBe(original.replace('keys: "m"', 'keys: "h"'));
+      expect(readdirSync(join(dir, "templates")).sort()).toEqual(["V Rising 2", "mine"]);
+      const copy = readFileSync(join(dir, "templates", "V Rising 2", "template.yaml"), "utf8");
+      expect(copy).toContain('  name: "V Rising 2"');
+      expect(untitled(copy)).toBe(untitled(original).replace('keys: "m"', 'keys: "h"'));
       expect(readFileSync(bundled, "utf8"), "the one of Plinth").toBe(original);
-      expect(saved()).toEqual(applications("v-rising/"));
+      expect(saved()).toEqual(applications("V Rising 2/"));
       expect(chosen(), "what the user chose").toBe("mine/");
-      const inTray = async () => (await plinth.trayTemplates()).filter(({ name }) => name === "v-rising/").length;
-      await expect.poll(inTray, { ...TAKEN, message: "the tray has the one of Plinth and the copy" }).toBe(2);
+      const inTray = async () =>
+        (await plinth.trayTemplates()).map(({ name }) => name).filter((name) => name.startsWith("V Rising"));
+      await expect
+        .poll(inTray, { ...TAKEN, message: "the tray has the one of Plinth and the copy" })
+        .toEqual(["V Rising", "V Rising 2"]);
       await expect(button("Map")).toBeVisible();
     });
 
@@ -229,11 +585,104 @@ test("the_copy_comes_back_with_its_application", async () => {
       await expect(button("Map")).toBeVisible(TAKEN);
       await press("Map");
       await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("hh");
-      expect(saved()).toEqual(applications("v-rising/"));
+      expect(saved()).toEqual(applications("V Rising 2/"));
     });
   } finally {
     await plinth?.stop();
     for (const pid of programs) await kill(pid);
+  }
+});
+
+test("a_blank_one_is_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, dir, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  await expect(page.getByRole("button", { name: "Key", exact: true })).toBeVisible();
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  await library.getByRole("button", { name: "New template", exact: true }).click();
+  const dialog = settings.getByRole("dialog", { name: "New template", exact: true });
+  await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+  await shot(settings, "library-new");
+  // It is the button of the dialog, which goes with it.
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0, TAKEN);
+
+  // The panel has the time and its four buttons, and nothing of the one before.
+  await expect(page.getByRole("button", { name: "Key", exact: true })).toHaveCount(0, TAKEN);
+  await expect(page.locator("[data-readout]")).toHaveText(/^\d{1,2}:\d{2}/, TAKEN);
+  for (const name of ["Back", "Lock", "Mouse", "Quit"]) {
+    await expect(page.getByRole("button", { name, exact: true }), name).toBeVisible();
+  }
+  await shot(page, "blank");
+
+  // It is open in the buttons, and it can be changed.
+  await expect(settings.getByRole("combobox", { name: "Template", exact: true })).toHaveValue("Night Shift/");
+  const small = settings.locator(".editor-panel");
+  await expect(small.getByRole("button", { name: "Mouse", exact: true })).toBeVisible(TAKEN);
+  await expect(small.getByRole("button", { name: "Key", exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+
+  // It is the one Plinth starts with, and the other is as it was.
+  expect(readdirSync(join(dir, "templates")).sort()).toEqual(["Night Shift", "panel"]);
+  expect(readFileSync(join(dir, "templates", "Night Shift", "template.yaml"), "utf8")).toContain('name: "Night Shift"');
+  expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template).toBe("Night Shift/");
+  expect(text(plinth)).toBe(before);
+});
+
+/** The Recycle Bin is the one of Windows: what is there is taken back whole, and no other of it is touched. */
+test("one_restored_is_listed_again", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, dir, child, settingsPage: settings } = plinth;
+  const templates = join(dir, "templates");
+  const folder = join(templates, "panel");
+  const files = () => Object.fromEntries(readdirSync(folder).sort().map((name) => [name, readFileSync(join(folder, name))]));
+  const before = files();
+  expect(Object.keys(before), "it has a picture").toEqual(["moving.svg", "template.yaml"]);
+  const chosen = () => JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template;
+  const key = page.getByRole("button", { name: "Key", exact: true });
+  await expect(key).toBeVisible();
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  const row = library.getByRole("listitem").filter({ has: settings.getByText(`${basename(folder)}/`, { exact: true }) });
+  await expect(row).toContainText("On the panel");
+  await row.getByRole("button", { name: /^Delete\b/ }).click();
+  const dialog = settings.getByRole("dialog", { name: /^Delete\b.*\bpanel\b/ });
+  await shot(settings, "library-delete");
+  await dialog.getByRole("button", { name: /^Delete\b/ }).click();
+
+  // It is not asked again: it went to the bin, and the panel to `Desktop`.
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await expect(key).toHaveCount(0, TAKEN);
+  await expect(settings.getByRole("combobox", { name: "Template", exact: true })).toHaveValue("builtin:desktop/");
+  expect(existsSync(folder)).toBe(false);
+  expect(readdirSync(templates), "nor is anything of it left").toEqual([]);
+  expect(chosen()).not.toBe("panel/");
+
+  await undelete(folder);
+  expect(files()).toEqual(before);
+  // Nobody tells Plinth: it looks again when its window has the focus back.
+  const notepad = await openNotepad();
+  try {
+    await toFront(await settingsWindow(child.pid));
+    await expect(row).toBeVisible(TAKEN);
+    await expect(row).not.toContainText("On the panel");
+    await shot(settings, "library-restored");
+    // It can be put on the panel, as any other.
+    await row.getByRole("button", { name: /^Put\b.*\bon the panel\b/ }).click();
+    await expect(key).toBeVisible(TAKEN);
+  } finally {
+    await kill(notepad.pid);
   }
 });
 
@@ -374,7 +823,7 @@ test("the_tray_asks_with_changes", async ({ editor }) => {
     await pick();
     await leaveWith(settings, "Discard");
     await expect(onPanel("Map")).toBeVisible(TAKEN);
-    await expect.poll(checked, TAKEN).toEqual(["v-rising/"]);
+    await expect.poll(checked, TAKEN).toEqual(["V Rising"]);
     expect(text(plinth)).toBe(before);
   });
 });
@@ -416,7 +865,7 @@ test("a draft stays while an application has its own template on the panel", asy
     programs.push((await openNotepad()).pid);
     await expect(onPanel("Map")).toBeVisible(TAKEN);
     await expect(settings.locator(".editor__other")).toHaveText(
-      /^You are changing mine\/?\. The panel shows v-rising\/?\.$/,
+      /^You are changing mine\/?\. The panel shows V Rising\.$/,
       TAKEN,
     );
     await expect(question(settings, "mine"), "nobody chose it").toHaveCount(0);
@@ -666,7 +1115,8 @@ test("buttons_taken_away_and_saved_come_back_as_they_were", async ({ editor }) =
   await expect(inSettings("Key")).toBeVisible();
   await undo.click();
   await expect(inSettings("Moving")).toBeVisible();
-  await expect(inSettings("Moving").locator(".editor-icon"), "with its picture").toHaveCount(1);
+  // Its picture is no icon: the small panel has it behind the button, as the panel does.
+  await expect(inSettings("Moving").locator(".editor-panel__image"), "with its picture").toHaveCount(1);
   await saveIt();
   expect(text(plinth), "the file is as it was").toBe(before);
   await expect(page.getByRole("button", { name: "Moving", exact: true })).toBeVisible();
@@ -717,6 +1167,87 @@ test("a_new_button_works", async ({ editor }) => {
     const { x, y } = await centerOf(page, "Fishing");
     await click(x, y);
     await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("x");
+  } finally {
+    await kill(notepad.pid);
+  }
+});
+
+test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const said = settings.locator(".editor__status");
+  const boxOf = (name) => page.getByRole("button", { name, exact: true }).boundingBox();
+  const small = await boxOf("Chord");
+
+  // It has a gap on its right, and Hold below.
+  await settings.locator(".editor-panel").getByRole("button", { name: "Chord", exact: true }).click();
+  await settings.getByRole("tab", { name: /^Look/ }).click();
+  const size = settings.getByRole("tabpanel").getByRole("group", { name: "Size", exact: true });
+  await size.getByRole("button", { name: "One column more", exact: true }).click();
+  await expect(size).toHaveText(/Height\D*1\D.*Width\D*2/s);
+  await shot(settings, "editor-size");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await save(settings).click();
+  await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+
+  // Two cells and what there is between them, from the same place and as high.
+  await expect.poll(async () => (await boxOf("Chord")).width / small.width, TAKEN).toBeGreaterThanOrEqual(2);
+  const large = await boxOf("Chord");
+  expect(large.width / small.width).toBeLessThan(2.5);
+  for (const side of ["x", "y", "height"]) expect(Math.abs(large[side] - small[side]), side).toBeLessThan(1.5);
+  // Only its line has changed.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([expect.stringMatching(/id: chord,.*col_span: 2\b/)]);
+  expect(is).toHaveLength(was.length);
+
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await save(settings).click();
+  await expect.poll(async () => Math.abs((await boxOf("Chord")).width - small.width), TAKEN).toBeLessThan(1.5);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
+test("a_copy_is_on_the_panel", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const small = settings.locator(".editor-panel");
+  const said = settings.locator(".editor__status");
+  const onPanel = (name) => page.getByRole("button", { name, exact: true });
+
+  // One with a picture of its own.
+  await small.getByRole("button", { name: "Moving", exact: true }).click();
+  await settings.locator(".editor-card__top").getByRole("button", { name: "Duplicate", exact: true }).click();
+  await expect(small.locator('[data-button="button_1"]')).toHaveAttribute("aria-pressed", "true");
+  await settings.getByRole("textbox", { name: "Name", exact: true }).fill("Twin");
+  await shot(settings, "editor-copy");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await save(settings).click();
+  await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect(onPanel("Moving")).toBeVisible();
+  await expect(onPanel("Twin")).toBeVisible();
+  await expect(onPanel("Twin").locator(".plinth-button__image"), "with its picture").toHaveCount(1);
+  // A line more, and the rest as it was.
+  const was = before.split("\n");
+  const more = text(plinth).split("\n").filter((line) => !was.includes(line));
+  expect(more).toEqual([expect.stringMatching(/button_1.*moving\.svg/)]);
+  expect(text(plinth).replace(`${more[0]}\n`, "")).toBe(before);
+
+  // Without the first one it is still there.
+  await small.getByRole("button", { name: "Moving", exact: true }).click();
+  await settings.getByRole("button", { name: "Remove the button", exact: true }).click();
+  await expect(small.getByRole("button", { name: "Moving", exact: true })).toHaveCount(0);
+  await save(settings).click();
+  await expect(onPanel("Moving")).toHaveCount(0);
+  await expect(onPanel("Twin").locator(".plinth-button__image")).toHaveCount(1);
+
+  // The settings go over the panel: it could not be pressed.
+  await closeWindow(await settingsWindow(plinth.child.pid));
+  const notepad = await openNotepad();
+  try {
+    const { x, y } = await centerOf(page, "Twin");
+    await click(x, y);
+    await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("v");
   } finally {
     await kill(notepad.pid);
   }
@@ -814,6 +1345,8 @@ for (const [language, tag, title] of [
   ["de-DE", "de", "Plinth-Einstellungen"],
   ["ru-RU", "ru", "Настройки Plinth"],
   ["ja-JP", "ja", "Plinth の設定"],
+  // The longest names for the tabs of the card.
+  ["pl-PL", "pl", "Ustawienia Plinth"],
 ]) {
   test(`the_editor_fits_with_the_letters_of_windows in ${tag}`, async () => {
     const before = await resolution();
@@ -832,7 +1365,8 @@ for (const [language, tag, title] of [
       await toFront(hwnd);
       // Nothing is looked for by its text: it is in another language.
       await expect(settings.locator("html")).toHaveAttribute("lang", tag);
-      await settings.locator(".settings-window__menu button").nth(1).click();
+      // The templates have their section between the panel and the buttons now, so this is the third.
+      await settings.locator(".settings-window__menu button").nth(2).click();
       await expect(settings.locator(".editor-card")).toBeVisible();
       await expect
         .poll(() => settings.evaluate(() => ({ width: innerWidth, height: innerHeight })), TAKEN)
@@ -877,6 +1411,33 @@ for (const [language, tag, title] of [
         await expect(settings.locator(".editor-card > .editor__hint")).toHaveCount(2);
         await look("a button of two states with a name in another language", "states");
       });
+
+      await test.step("how a button looks, and the icons there are", async () => {
+        await choose("combo");
+        await settings.locator(".editor-gestures__one").nth(3).click();
+        await expect(settings.locator(".look-panel__icon")).toBeVisible();
+        await look("how a button looks", "look");
+        await settings.locator(".look-panel__icon button").first().click();
+        await expect(settings.locator(".icon-picker__icons button")).toHaveCount(96);
+        await look("the list of icons", "icons");
+        await settings.locator(".icon-picker [type=search]").fill("espada");
+        await expect(settings.locator(".icon-picker__none")).toBeVisible();
+        await look("no icon found", "no-icon");
+        // With something written, Esc only clears the search.
+        // The one before it chooses a file.
+        await expect(settings.locator(".icon-picker .settings-window__button")).toHaveCount(2);
+        await settings.locator(".icon-picker .settings-window__button").last().click();
+        await expect(settings.locator(".icon-picker")).toHaveCount(0);
+      });
+
+      // All a look can have at once, before most of it is there: it goes away when the look itself is measured.
+      for (const of of ["states", "size"]) {
+        await test.step(`the whole look, with its ${of}`, async () => {
+          await choose(of === "states" ? "open_tools" : "combo");
+          await settings.evaluate(putLookRoom, lookRoom(tag, of));
+          await look(`the whole look, with its ${of}`, `room-${of}`);
+        });
+      }
 
       await test.step("the question of the changes that are not saved", async () => {
         await choose("open_tools");

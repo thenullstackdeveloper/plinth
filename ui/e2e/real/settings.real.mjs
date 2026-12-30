@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,8 +10,10 @@ import {
   closeWindow,
   dialogTexts,
   fileDialog,
+  isAbove,
   monitorNames,
   panelIsVisible,
+  pickFile,
   resize,
   resolution,
   setResolution,
@@ -113,7 +115,8 @@ test("the settings open whole where they fit, and as large as the display where 
   await expect(radio(settings, "Window")).toBeChecked();
   // On the panel, with the menu that goes to the applications.
   const menu = settings.getByRole("navigation", { name: "Sections", exact: true });
-  await expect(menu.getByRole("button")).toHaveText(["Panel", "Buttons", "Applications"]);
+  // The templates have their section between the panel and the buttons now.
+  await expect(menu.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications"]);
   await expect(menu.getByRole("button", { name: "Panel", exact: true })).toHaveAttribute("aria-current", "page");
   expect(await scrolling(settings)).toEqual([]);
   await shot(settings, "settings");
@@ -229,10 +232,46 @@ test("off_the_window_is_not_visible", async ({ plinth }) => {
   await expect(mainDisplay(settings, before)).toHaveCount(1, DONE);
   await pick(settings, "Full screen");
   await expect(where(settings)).toHaveText(/^Full screen on /);
-  await picker(settings).selectOption({ label: "desktop/" });
-  await expect.poll(() => shownTemplate(settings), DONE).toBe("desktop/");
+  await picker(settings).selectOption("builtin:desktop/");
+  await expect.poll(() => shownTemplate(settings), DONE).toMatch(DESKTOP);
   await expectStaysHidden(plinth, "it has another place and another template");
   await expect(onThisPc(settings)).not.toBeChecked();
+});
+
+test("off_a_template_made_and_deleted_does_not_show_it", async ({ plinth }) => {
+  const { settingsPage: settings, dir } = plinth;
+  await onThisPc(settings).click();
+  await expect(onThisPc(settings)).not.toBeChecked();
+  await expectVisible(plinth, false);
+  let library = await openLibrary(settings);
+  await expect(library.getByText("Ready for the panel", { exact: true })).toHaveCount(1);
+
+  await library.getByRole("button", { name: "New template", exact: true }).click();
+  const asked = settings.getByRole("dialog");
+  await asked.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+  await asked.getByRole("button", { name: "Create", exact: true }).click();
+  await expect.poll(() => shownTemplate(settings), DONE).toBe("Night Shift");
+  await expectStaysHidden(plinth, "one was made");
+
+  // The folder goes to the Recycle Bin, and the panel, which is not there, to another one.
+  library = await openLibrary(settings);
+  const made = library.getByRole("listitem").filter({ hasText: "Night Shift" });
+  await expect(made).toContainText("Ready for the panel");
+  await made.getByRole("button", { name: /^Delete\b/ }).click();
+  await settings.getByRole("dialog").getByRole("button", { name: /^Delete\b/ }).click();
+  await expect(made).toHaveCount(0, { timeout: 15_000 });
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => shownTemplate(settings), DONE).toMatch(DESKTOP);
+  expect(existsSync(join(dir, "templates", "Night Shift"))).toBe(false);
+  await expectStaysHidden(plinth, "it was deleted");
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Panel", exact: true })
+    .click();
+  await onThisPc(settings).click();
+  await expectVisible(plinth, true);
+  await expectTemplate(plinth, "desktop", DESKTOP);
 });
 
 test("it_is_still_off_after_a_restart", async ({ plinth }) => {
@@ -360,6 +399,9 @@ const listed = (settings, name) =>
  */
 const BUTTON = { panel: /^Chord$/, desktop: /^(Browser|Navegador)$/ };
 
+/** Plinth's own by its title, which is in the language of Windows. */
+const DESKTOP = /^(Desktop|Escritorio)$/;
+
 /** Until the panel and the small one of the settings show the template `name`, and the picker says `label`. */
 async function expectTemplate({ page, settingsPage: settings }, name, label) {
   const other = name === "panel" ? "desktop" : "panel";
@@ -370,22 +412,23 @@ async function expectTemplate({ page, settingsPage: settings }, name, label) {
     await expect(panel.getByText(BUTTON[name]), where).toBeVisible(DONE);
     await expect(panel.getByText(BUTTON[other]), where).toHaveCount(0);
   }
-  await expect.poll(() => shownTemplate(settings), DONE).toBe(label);
+  const said = expect.poll(() => shownTemplate(settings), DONE);
+  await (typeof label === "string" ? said.toBe(label) : said.toMatch(label));
 }
 
 test("another template goes to the panel, and is still there when Plinth starts again", async ({ plinth }) => {
   const { settingsPage: settings } = plinth;
   await expectTemplate(plinth, "panel", "panel/");
   expect(await listed(settings, "My templates")).toEqual(["panel/"]);
-  expect(await listed(settings, "Built-in")).toContain("desktop/");
+  expect(await listed(settings, "Built-in")).toContainEqual(expect.stringMatching(DESKTOP));
 
-  await picker(settings).selectOption({ label: "desktop/" });
-  await expectTemplate(plinth, "desktop", "desktop/");
+  await picker(settings).selectOption("builtin:desktop/");
+  await expectTemplate(plinth, "desktop", DESKTOP);
   await expect(settings.getByRole("alert")).toHaveCount(0);
   await shot(settings, "settings-template");
 
   const again = await plinth.restart();
-  await expectTemplate(again, "desktop", "desktop/");
+  await expectTemplate(again, "desktop", DESKTOP);
 
   // And the user's own comes back when it is chosen.
   await picker(again.settingsPage).selectOption({ label: "panel/" });
@@ -418,9 +461,9 @@ test("the tray and the settings say the same of the templates", async ({ plinth 
   expect(await checkedInTray(plinth)).toEqual(["panel/"]);
 
   // Picked in the settings, it is the one checked in the tray.
-  await picker(settings).selectOption({ label: "desktop/" });
-  await expectTemplate(plinth, "desktop", "desktop/");
-  await expect.poll(() => checkedInTray(plinth), DONE).toEqual(["desktop/"]);
+  await picker(settings).selectOption("builtin:desktop/");
+  await expectTemplate(plinth, "desktop", DESKTOP);
+  await expect.poll(() => checkedInTray(plinth), DONE).toEqual([expect.stringMatching(DESKTOP)]);
 
   // And picked in the tray, the one of the settings.
   plinth.pickInTray("template:panel/");
@@ -432,6 +475,75 @@ test("the tray and the settings say the same of the templates", async ({ plinth 
   plinth.pickInTray("reload-templates");
   await expect.poll(() => listed(settings, "My templates"), DONE).toEqual(["panel/", "second/"]);
   expect((await plinth.trayTemplates()).map(({ name }) => name)).toContain("second/");
+});
+
+/** Goes to the section of the templates, and gives it. */
+async function openLibrary(settings) {
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Templates", exact: true })
+    .click();
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  await expect(library).toBeVisible();
+  return library;
+}
+
+test("the_library_reloads_the_templates", async ({ plinth }) => {
+  const { settingsPage: settings, dir } = plinth;
+  await expectTemplate(plinth, "panel", "panel/");
+  const library = await openLibrary(settings);
+  const mine = library.getByRole("list", { name: "My templates", exact: true }).getByRole("listitem");
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toContainText("On the panel");
+
+  cpSync(TEMPLATE, join(dir, "templates", "second"), { recursive: true });
+  const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
+  expect(await inTray()).not.toContain("second/");
+  await library.getByRole("button", { name: "Reload templates", exact: true }).click();
+  await expect(mine).toHaveCount(2, DONE);
+  await expect(mine.filter({ hasText: "second/" })).toHaveCount(1);
+  // The window reads its list by itself when it comes to the front: the tray only when it is told to.
+  await expect.poll(inTray, DONE).toContain("second/");
+  await shot(settings, "settings-library");
+
+  // The panel goes on with its template. The small one is in the section of the panel.
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Panel", exact: true })
+    .click();
+  await expectTemplate(plinth, "panel", "panel/");
+});
+
+test("the_import_opens_from_the_window", async ({ plinth }) => {
+  const { settingsPage: settings, child, dir } = plinth;
+  const library = await openLibrary(settings);
+  const window = await settingsWindow(child.pid);
+  const importPage = () =>
+    settings
+      .context()
+      .browser()
+      .contexts()
+      .flatMap((context) => context.pages())
+      .find((page) => page.url().endsWith("#import"));
+  try {
+    await toFront(window);
+    await library.getByRole("button", { name: "Import Stream Deck profile…", exact: true }).click();
+    const { hwnd } = await fileDialog(child.pid);
+    await expect.poll(async () => (await dialogTexts(hwnd)).title, DONE).toBe("Import Stream Deck profile");
+    // The settings are always on top: under them nobody would see it.
+    expect(await isAbove(hwnd, window), "it is over the settings").toBe(true);
+
+    // One that is no profile is enough to see that the window of the import opens on it.
+    const profile = join(dir, "mine.streamDeckProfile");
+    writeFileSync(profile, "no profile");
+    await pickFile(hwnd, profile);
+    await expect.poll(() => importPage() !== undefined, { ...DONE, message: "the window of the import" }).toBe(true);
+    await expect(importPage().getByText(/mine\.streamDeckProfile/).first()).toBeVisible(DONE);
+    await shot(importPage(), "settings-import");
+  } finally {
+    // The dialog before Plinth, which does not end with one open.
+    await closeDialogs(child.pid).catch(() => {});
+  }
 });
 
 test("a full-screen panel fills its display again when the resolution changes", async ({ plinth }) => {
@@ -912,7 +1024,8 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
       expect(await settingsWindow(child.pid, SAID.es.title), "the title of the settings").not.toBe("0");
     });
 
-    await settings.locator(".settings-window__menu-item").nth(2).click();
+    // The templates have their section between the panel and the buttons now, so this is the fourth.
+    await settings.locator(".settings-window__menu-item").nth(3).click();
     await settings.locator(".settings-window__applications > .settings-window__buttons button").click();
     const spanish = await test.step("the dialog too", () => openDialog(titles(SAID.es)));
 

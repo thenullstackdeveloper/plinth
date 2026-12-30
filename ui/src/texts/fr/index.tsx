@@ -3,7 +3,8 @@ import { applications } from "./applications";
 import { common } from "./common";
 import { editor } from "./editor";
 import { importing } from "./importing";
+import { library } from "./library";
 import { panel } from "./panel";
 import { settings } from "./settings";
 
-export const fr: Texts = { applications, common, editor, importing, panel, settings };
+export const fr: Texts = { applications, common, editor, importing, library, panel, settings };

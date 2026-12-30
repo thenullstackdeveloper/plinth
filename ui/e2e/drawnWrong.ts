@@ -10,6 +10,7 @@ export function drawnWrong(): string[] {
     ".editor-list": "down",
     ".step-list": "down",
     ".key-picker__groups": "down",
+    ".icon-picker__icons": "down",
   };
   const CONTROLS = 'button, input, select, textarea, [role="tab"]';
   const wrong: string[] = [];
@@ -151,7 +152,7 @@ export function drawnWrong(): string[] {
       alone.remove();
       const over = width - field.getBoundingClientRect().width;
       if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts its choice «${text}» by ${px(over)}`);
-    } else if (field instanceof HTMLInputElement) {
+    } else if (field instanceof HTMLInputElement && !["checkbox", "color"].includes(field.type)) {
       const text = field.value || field.placeholder;
       const { font, paddingLeft, paddingRight } = getComputedStyle(field);
       pen.font = font;

@@ -13,18 +13,18 @@ making your own.
 
 To put one on the panel, pick it in the tray's **Templates** menu or in
 [Plinth settings](using-plinth.md#template). Plinth opens with the template you chose last, or with the
-built-in `desktop/` the first time.
+built-in **Desktop** the first time.
 
 ## The templates that come with Plinth
 
 They are listed under **Built-in**. Plinth keeps them in the `templates` folder next to the program and
 every new version replaces them, so to change one, [copy it into your folder](#your-own-templates).
 
-They are in the ten languages of Plinth, and shown in [the one it speaks](using-plinth.md#language). Their
+They are in the ten languages of Plinth, their titles too, and shown in [the one it speaks](using-plinth.md#language). Their
 keys are the same in all of them. Yours can do it too: write `label: { en: "Jump", es: "Saltar" }`. See
 [Languages](templates.md#languages).
 
-### `desktop/`
+### Desktop
 
 For everyday use, each key with an icon.
 
@@ -47,13 +47,13 @@ open after a key until `Back`, the first button of the sidebar, leaves it.
   counts its own taps: if you change full screen with the keyboard, it says the opposite until you do so
   again or the template is loaded again.
 - **The media and volume keys** act on what Windows plays, not on the game.
-- In Spanish, `Windows` is «Escritorio» and `Media` is «Multimedia».
+- In Spanish, the template is «Escritorio», `Windows` is «Escritorio» and `Media` is «Multimedia».
 
 The icons are from [Lucide](https://lucide.dev), each named in the template
 (`icon: "lucide:globe"`): see [Icons Plinth brings](templates.md#icons-plinth-brings). It fits the
 900×300 window with every key size.
 
-### `features`
+### Features
 
 For trying what a button can do, one page for each thing. Put Notepad in front: every key it sends goes
 there.
@@ -69,10 +69,10 @@ there.
 | `Launchers` | The calculator and the file explorer |
 | `Icons` | The time, the CPU load and the memory, with an icon of Lucide and two of game-icons.net; the memory's is blue, like its text |
 
-Each new function of a button gets a page here, not in `desktop/`: see
+Each new function of a button gets a page here, not in **Desktop**: see
 [The built-in templates](templates.md#the-built-in-templates).
 
-### `v-rising/`
+### V Rising
 
 V Rising's shortcuts for when you are not fighting, on the default keys of V Rising 1.1. Every key of the
 game has an icon, from [game-icons.net](https://game-icons.net).
@@ -97,19 +97,34 @@ It fits the 900×300 window with every key size.
 
 ## Your own templates
 
-Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templates**. The tray's
-**Open templates folder** opens it, and creates it if it does not exist yet.
+Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templates**. In the tray, and in
+[Plinth settings](using-plinth.md#templates), **Open templates folder** opens it, and creates it if it does
+not exist yet.
+
+**New template**, in [Plinth settings](using-plinth.md#templates), makes one without writing any file yourself:
+blank, or from another. To make one by hand:
 
 1. Copy a template into your folder: a file ending in `.yaml`, or a whole folder with its
-   `template.yaml`. Give it a new name.
+   `template.yaml`. Give it a new name, and a [title](templates.md#the-title) of its own inside.
 2. Change it with any text editor.
 3. Pick **Reload templates** in the tray, so it is listed.
 4. Pick it.
 
 **Your edits are safe.** Plinth writes to that folder only when you import a Stream Deck profile there,
-never over a folder that exists, and when you change a template in
-[Plinth settings](using-plinth.md#buttons-1) and save it: it then writes only what you changed, and
-your comments and the rest of the file stay as they are.
+never over a folder that exists, when you make a new template or duplicate one in
+[Plinth settings](using-plinth.md#templates), which makes a new folder and leaves the original as it is,
+when you change its title or its game there, and when you change one [there](using-plinth.md#buttons-1)
+and save it: it then writes only what you changed, and your comments and the rest of the file stay as
+they are. The pictures you put on its buttons are copied to its `images` folder, never over a file that is
+there, and stay when you no longer use them.
+
+**The name of the folder or of the file changes in one case only:** the first picture you put in a template that
+was a single file makes a folder of it, called as the file was. It asks before, and its title stays.
+
+**It takes a template away only when you [delete it there](using-plinth.md#templates) and say yes.** It goes
+to the Recycle Bin of Windows, whole. If Windows cannot take it there, Plinth asks again, and with another yes it
+is deleted permanently. Then a folder called `.name.deleting` may stay for a while, if something had one of its
+files open: it is what is left of it, and Plinth deletes it the next time you delete a template.
 
 **Updating Plinth keeps them, and so does uninstalling it,** unless you tick **Delete the application data**
 in the uninstaller: that deletes them with your preferences, and of a link only the link. An installer that
@@ -128,8 +143,10 @@ the key in its place, as in `keys: "m"`.
 ![The import window: what the profile becomes, the keys left out and the ones changed, each with the reason, and the buttons Cancel and Import](images/import.png)
 
 1. Export the profile from the Stream Deck app, as a `.streamDeckProfile` file.
-2. In the tray's **Templates** menu, pick **Import Stream Deck profile…** and choose the file.
-3. Look at what Plinth shows before it writes anything: the template it makes, and every key it left out
+2. In the tray's **Templates** menu, or in **Templates** of Plinth settings, pick
+   **Import Stream Deck profile…** and choose the file.
+3. Look at what Plinth shows before it writes anything: the template it makes, by the title it will have in
+   your templates, and every key it left out
    or changed, with why.
 4. **Import** asks where to put it.
 
@@ -166,11 +183,12 @@ You can also [read it here](assistant/plinth-templates/SKILL.md).
 ## Your first template
 
 Save this as `my-first.yaml` in [your folder](#your-own-templates), pick **Reload templates** and then
-`my-first`:
+`My first`:
 
 ```yaml
 schema_version: "1"
 metadata:
+  name: "My first"
   game: "Any program"
   version: "1"
   author: "you"
@@ -191,6 +209,7 @@ sidebar:
     - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
 ```
 
+- **`name`** is its title, which is how Plinth calls it. Without one it goes by the name of its file.
 - **Two pages**, `main` and `more`: swipe to go from one to the other. An `id` uses lower-case letters,
   digits and `_`, and starts with a letter.
 - **Each button** has an `id`, its place in the grid and what it does. A `label` is optional.

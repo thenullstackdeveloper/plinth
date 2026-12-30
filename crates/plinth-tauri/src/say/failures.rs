@@ -2,11 +2,12 @@
 //! the system says of it goes after, as it says it.
 
 use plinth_application::ports::{InputError, LaunchError, StoreError};
-use plinth_application::EditError;
+use plinth_application::{EditError, PictureProblem};
 use plinth_infra::launchers::LaunchersFileError;
 
 use super::UiLanguage;
 use crate::import::{ImportError, NotWritten};
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 /// One of those reasons.
@@ -31,6 +32,11 @@ pub enum Failure<'a> {
     /// The template `name` was not opened to change it, or what was changed
     /// of it not saved.
     Edit { name: &'a str, error: &'a EditError },
+    /// Something was not done to the whole template `name`.
+    Library {
+        name: &'a str,
+        error: &'a LibraryError,
+    },
     /// A Stream Deck profile cannot be imported.
     Import(&'a ImportError),
     /// Something of an import was not written.
@@ -41,6 +47,8 @@ pub enum Failure<'a> {
     NoImport,
     /// The profile of the file `file` has nothing Plinth can import.
     NothingToImport { file: &'a str },
+    /// A picture was not put on a button.
+    Picture(&'a PictureProblem),
     /// Only of use to who looks for a fault: it is said as it is.
     Technical(&'a str),
 }
@@ -49,7 +57,14 @@ pub enum Failure<'a> {
 /// who writes templates. `ui/scripts/measure.mjs` reads it.
 pub fn log_line(refusal: &TemplateRefusal) -> String {
     let said = match &refusal.why {
-        Refusal::Gone | Refusal::Locked => UiLanguage::English.explain(&Failure::Template(refusal)),
+        Refusal::Gone | Refusal::Locked => {
+            // By the name of this line, and not by its title.
+            let untitled = TemplateRefusal {
+                title: None,
+                ..refusal.clone()
+            };
+            UiLanguage::English.explain(&Failure::Template(&untitled))
+        }
         Refusal::DoesNotFit(error) => error.to_string(),
         Refusal::DidNotLoad(error) => error.to_string(),
     };
@@ -59,12 +74,16 @@ pub fn log_line(refusal: &TemplateRefusal) -> String {
 #[cfg(test)]
 mod tests {
     use plinth_application::ports::StoreProblem;
-    use plinth_application::{GameKeybindProvider, KeyProblem, TemplateError};
+    use plinth_application::{
+        BinError, GameKeybindProvider, KeyProblem, ReadProblem, TemplateError,
+    };
     use plinth_domain::{
-        FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid, ViewKey,
+        FitArea, ImageMeasure, ImageUse, InvalidCode, LauncherName, Location, PageId, ScanCode,
+        TemplateInvalid, TitleProblem, UnsupportedImage, ViewKey,
     };
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_fs::FsTemplateSource;
+    use plinth_infra::template_head::Titles;
 
     use super::super::{ten, Label, ReasonDto};
     use super::*;
@@ -184,6 +203,117 @@ mod tests {
             ),
         ];
         check(&table);
+    }
+
+    #[test]
+    fn why_a_whole_template_is_left_as_it_is_is_said_in_each_language() {
+        let of = |error| Failure::Library {
+            name: "raid",
+            error,
+        };
+        let denied = || "Access is denied. (os error 5)".to_string();
+        let not_written = LibraryError::Edit(EditError::System(format!("`raid 2`: {}", denied())));
+        let taken = LibraryError::TitleTaken("Mist".into());
+        let not_expected = LibraryError::Read(TemplateError::Unexpected("0x80070005".into()));
+        let not_binned = LibraryError::Bin(BinError("The disk is full. (0x80070070)".into()));
+        let not_read = LibraryError::Read(TemplateError::Read(ReadProblem::System {
+            path: "raid.yaml".into(),
+            detail: denied(),
+        }));
+        check(&[
+            (
+                of(&LibraryError::NotListed),
+                "`raid` is no longer in its folder",
+                "`raid` ya no está en su carpeta",
+            ),
+            (
+                of(&LibraryError::Builtin),
+                "`raid` comes with Plinth, so it does not change: \
+                 duplicate it and change the copy.",
+                "`raid` viene con Plinth y no se cambia: duplícala y cambia la copia.",
+            ),
+            (
+                of(&not_written),
+                "Nothing was saved: `raid 2`: Access is denied. (os error 5)",
+                "No se ha guardado nada: `raid 2`: Access is denied. (os error 5)",
+            ),
+            (
+                of(&not_read),
+                "`raid` could not be copied: \
+                 `raid.yaml`: Access is denied. (os error 5)",
+                "No se pudo copiar `raid`: \
+                 no se pudo leer `raid.yaml`: Access is denied. (os error 5)",
+            ),
+            (
+                of(&taken),
+                "Another of your templates is already called `Mist`.",
+                "Otra de tus plantillas ya se llama `Mist`.",
+            ),
+            (
+                of(&LibraryError::BadTitle(TitleProblem::Empty)),
+                "The title is empty.",
+                "El título está vacío.",
+            ),
+            (
+                of(&LibraryError::BadTitle(TitleProblem::TooLong)),
+                "The title is longer than 40 characters.",
+                "El título tiene más de 40 caracteres.",
+            ),
+            (
+                of(&LibraryError::BadTitle(TitleProblem::LineBreak)),
+                "The title has a line break.",
+                "El título tiene un salto de línea.",
+            ),
+            (
+                of(&LibraryError::Edit(EditError::Shortcuts)),
+                "`raid` uses YAML shortcuts, the signs & and *. \
+                 It can only be edited by hand, in its file.",
+                "`raid` usa atajos de YAML, los signos & y *. \
+                 Solo se puede cambiar a mano, en su archivo.",
+            ),
+            (
+                of(&LibraryError::Locked),
+                "`raid` is on the panel, which is locked: unlock it to delete it.",
+                "`raid` está en el panel, que está bloqueado: desbloquéalo para borrarla.",
+            ),
+            (
+                of(&not_binned),
+                "`raid` could not be deleted: The disk is full. (0x80070070)",
+                "No se pudo borrar `raid`: The disk is full. (0x80070070)",
+            ),
+            // What no language has words for, so all that is left is of each one.
+            (
+                of(&not_expected),
+                "`raid` could not be copied: 0x80070005",
+                "No se pudo copiar `raid`: 0x80070005",
+            ),
+        ]);
+
+        // What its file says has its original in English, as in any other reason.
+        let reason = UiLanguage::Spanish.reason(&of(&not_read));
+        assert_eq!(
+            reason.original.as_deref(),
+            Some("`raid.yaml`: Access is denied. (os error 5)")
+        );
+        assert_eq!(UiLanguage::Spanish.reason(&of(&not_written)).original, None);
+        assert_eq!(UiLanguage::English.reason(&of(&not_read)).original, None);
+    }
+
+    /// The bin of Windows gives a number and no words for one that is open
+    /// somewhere else, which is why most are not deleted.
+    #[test]
+    fn a_number_alone_is_said_with_what_to_do() {
+        let error = LibraryError::Bin(BinError("0x80270028".into()));
+        check(&[(
+            Failure::Library {
+                name: "raid",
+                error: &error,
+            },
+            "`raid` could not be deleted. Another program may have it open: \
+             close it and try again. (0x80270028)",
+            "No se pudo borrar `raid`. Puede que otro programa la tenga abierta: \
+             ciérralo y vuelve a intentarlo. (0x80270028)",
+        )]);
     }
 
     #[test]
@@ -408,6 +538,7 @@ mod tests {
     fn refusal(name: &str, why: Refusal) -> TemplateRefusal {
         TemplateRefusal {
             name: name.into(),
+            title: None,
             why,
         }
     }
@@ -476,6 +607,51 @@ mod tests {
         check(&table);
     }
 
+    /// People know a template by its title, in the language of what is said; the
+    /// log goes on with the name `measure.mjs` looks for.
+    #[test]
+    fn a_template_with_a_title_is_said_by_it_and_not_in_the_log() {
+        let entries = [("en", "Mist"), ("es", "Niebla")];
+        let entries = entries.map(|(tag, title)| (tag.to_string(), title.into()));
+        for (title, [english, spanish]) in [
+            (Titles::One("V Rising".into()), ["V Rising", "V Rising"]),
+            (
+                Titles::ByLanguage(entries.into_iter().collect()),
+                ["Mist", "Niebla"],
+            ),
+        ] {
+            let refusal = |why| TemplateRefusal {
+                title: Some(Box::new(title.clone())),
+                ..refusal("raid/", why)
+            };
+            let (gone, wide) = (refusal(Refusal::Gone), refusal(too_wide()));
+            let explain = |language: UiLanguage, refusal| {
+                // As it gets to who sees it.
+                language.explain(&Failure::Template(refusal))
+            };
+            assert_eq!(
+                explain(UiLanguage::English, &gone),
+                format!("`{english}` is no longer in its folder")
+            );
+            assert_eq!(
+                explain(UiLanguage::Spanish, &gone),
+                format!("`{spanish}` ya no está en su carpeta")
+            );
+            let said = explain(UiLanguage::Spanish, &wide);
+            let does_not_fit = format!("`{spanish}` no cabe en esta pantalla");
+            assert!(said.starts_with(&does_not_fit), "{said}");
+            for refusal in [gone, wide, refusal(did_not_load())] {
+                let line = log_line(&refusal);
+                assert!(line.starts_with("plinth: `raid/` did not load: "), "{line}");
+                assert!(!line.contains(english), "{line}");
+                assert!(read_by_measure(&line).is_some(), "{line}");
+                let card = StartupError::from(refusal);
+                assert_eq!(card.card(UiLanguage::English).name, english);
+                assert_eq!(card.card(UiLanguage::Spanish).name, spanish);
+            }
+        }
+    }
+
     /// A template whose size cannot be told is not said to be too large.
     #[test]
     fn a_size_that_cannot_be_told_is_not_said_to_be_too_large() {
@@ -510,7 +686,7 @@ mod tests {
     fn the_card_of_a_template_tells_its_reason_in_each_language() {
         for (refusal, english, spanish) in template_refusals() {
             let only_reason = matches!(refusal.why, Refusal::DidNotLoad(_));
-            let name = refusal.name.clone();
+            let name = refusal.name.to_string();
             let error = StartupError::from(refusal);
             for (language, whole, shared_cell) in [
                 (UiLanguage::English, english, SHARED_CELL),
@@ -667,5 +843,113 @@ mod tests {
             ),
         ];
         check(&table);
+    }
+
+    /// Each says which file it is and, if it is over one, the limit it is over.
+    #[test]
+    fn why_a_picture_is_not_put_says_its_limit_in_each_language() {
+        let file = || "my photo.gif".to_string();
+        let too_large = |use_, measured, limit| PictureProblem::TooLarge {
+            file: file(),
+            use_,
+            measured,
+            limit,
+        };
+        let pixels = |side| ImageMeasure::Pixels {
+            width: side,
+            height: side,
+        };
+        let problems: [(PictureProblem, &[&str]); 9] = [
+            (
+                PictureProblem::NotAPicture { file: file() },
+                &["PNG", "WebP", "GIF", "SVG"],
+            ),
+            (
+                PictureProblem::Broken {
+                    file: file(),
+                    reason: UnsupportedImage::Truncated,
+                },
+                &[],
+            ),
+            (
+                too_large(ImageUse::ButtonImage, pixels(1300), pixels(1024)),
+                &["1300", "1024"],
+            ),
+            (
+                too_large(ImageUse::Icon, pixels(300), pixels(256)),
+                &["300", "256"],
+            ),
+            (
+                too_large(
+                    ImageUse::ButtonImage,
+                    ImageMeasure::Bytes(3 << 20),
+                    ImageMeasure::Bytes(1 << 20),
+                ),
+                &["3", "1"],
+            ),
+            (
+                too_large(
+                    ImageUse::Icon,
+                    ImageMeasure::Bytes(300 << 10),
+                    ImageMeasure::Bytes(256 << 10),
+                ),
+                &["300", "256"],
+            ),
+            (
+                PictureProblem::TooHeavy {
+                    file: file(),
+                    max: 32 << 20,
+                },
+                &["32"],
+            ),
+            (
+                PictureProblem::TooManyPixels {
+                    file: file(),
+                    width: 12_000,
+                    height: 9_000,
+                    max: 50_000_000,
+                },
+                &["50"],
+            ),
+            (
+                PictureProblem::Unreadable {
+                    file: file(),
+                    detail: "Access is denied. (os error 5)".into(),
+                },
+                &["Access is denied. (os error 5)"],
+            ),
+        ];
+        for language in UiLanguage::ALL {
+            let mut all = std::collections::BTreeSet::new();
+            for (problem, parts) in &problems {
+                let failure = Failure::Picture(problem);
+                let said = say(language, &failure);
+                assert!(said.contains("`my photo.gif`"), "{language:?}: {said}");
+                for part in *parts {
+                    assert!(said.contains(part), "{language:?}, `{part}`: {said}");
+                }
+                if language != UiLanguage::English {
+                    let english = say(UiLanguage::English, &failure);
+                    assert_ne!(said, english, "{language:?}");
+                }
+                all.insert(said);
+            }
+            assert_eq!(all.len(), problems.len(), "{language:?}: two say the same");
+        }
+    }
+
+    #[test]
+    fn the_folder_a_template_would_be_is_said_in_each_language() {
+        let error = EditError::NeedsFolder("Nebla".into());
+        let failure = Failure::Edit {
+            name: "Níebla",
+            error: &error,
+        };
+        let english = say(UiLanguage::English, &failure);
+        for language in UiLanguage::ALL {
+            let said = say(language, &failure);
+            assert!(said.contains("`Nebla`"), "{language:?}: {said}");
+            assert_eq!(said == english, language == UiLanguage::English, "{said}");
+        }
     }
 }

@@ -36,6 +36,8 @@ const NO_KEY: EditProblem = {
 
 /** The template the panel has, as its file is now. */
 let onPanel: Editor;
+/** What `copy_name` answers. */
+let copyName: string;
 /** What `check_edit` answers. */
 let check: () => Promise<EditProblem | null>;
 /** Why `save_edit` refuses, if it does. */
@@ -61,6 +63,8 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
         builtin: [],
         user: [EDITOR, OTHER].map(({ key, label }) => ({ key, label })),
       };
+    case "copy_name":
+      return copyName;
     case "check_edit":
       return check();
     case "save_edit": {
@@ -74,7 +78,7 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
       };
       const bases = [...onPanel.bases, saved.revision];
       if (key === onPanel.key) onPanel = { ...onPanel, ...saved, bases, own: true, copyName: null, template: draft };
-      return { ...saved, notShown: null, still: null };
+      return { ...saved, notShown: null, still: null, pictures: {}, left: null };
     }
     case "editor_unsaved":
     case "close_settings":
@@ -111,6 +115,7 @@ beforeEach(async () => {
   onPanel = structuredClone(EDITOR);
   check = () => Promise.resolve(null);
   refuse = null;
+  copyName = "Editor 2";
   invokeMock.mockReset();
   invokeMock.mockImplementation(backend);
   listenMock.mockReset();
@@ -218,6 +223,74 @@ test("undoing goes on after a template of Plinth is saved in a copy", async () =
   store().undo();
   expect(keysOf("map")).toEqual(["m"]);
   expect(store().dirty).toBe(true);
+});
+
+test("a new title is the one of the template that is changed, with its draft as it was", async () => {
+  setKey("map", "h");
+  onPanel = { ...onPanel, label: "Mist" };
+  await store().readPanel();
+  expect(store().editor?.label).toBe("Mist");
+  expect(store()).toMatchObject({ dirty: true, canUndo: true });
+  expect(keysOf("map")).toEqual(["h"]);
+
+  // With another one on the panel, it is not called as that one.
+  onPanel = OTHER;
+  await store().readPanel();
+  expect(store().editor?.label).toBe(EDITOR.label);
+});
+
+/** The templates Rust keeps open: the last four, as `KEPT` says. */
+const KEPT = 4;
+
+test("the draft of one of Plinth can be saved after others go by on the panel", async () => {
+  const kept: (string | null)[] = [];
+  invokeMock.mockImplementation(async (cmd, args) => {
+    if (cmd === "open_editor") {
+      const at = kept.indexOf(onPanel.key);
+      if (at >= 0) kept.splice(at, 1);
+      kept.push(onPanel.key);
+      if (kept.length > KEPT) kept.shift();
+    }
+    if (cmd === "save_edit" && !kept.includes((args as SentDraft).key)) throw { message: "changed", original: null, changed: true };
+    return backend(cmd, args);
+  });
+  const ofPlinth: Editor = { ...structuredClone(EDITOR), key: "builtin:editor.yaml", own: false, copyName: "Editor 2" };
+  onPanel = ofPlinth;
+  await store().open();
+  setKey("map", "h");
+  for (const n of [1, 2, 3, 4]) {
+    onPanel = { ...structuredClone(OTHER), key: `other ${n}/` };
+    await store().open();
+    await pass(CHECK_MS);
+  }
+  await store().save();
+  expect(store()).toMatchObject({ error: null, changedOutside: false });
+  expect(sent("save_edit")).toHaveLength(1);
+});
+
+test("what the copy would be called is read again with changes, which stay", async () => {
+  onPanel = { ...structuredClone(EDITOR), key: "builtin:editor.yaml", own: false, copyName: "Editor 2" };
+  await store().open();
+  setKey("map", "h");
+  // Another copy took that title meanwhile.
+  copyName = "Editor 3";
+  invokeMock.mockClear();
+  await store().open();
+  await pass(0);
+  expect(store().editor?.copyName).toBe("Editor 3");
+  expect(store().dirty).toBe(true);
+  expect(keysOf("map")).toEqual(["h"]);
+  expect(sent("copy_name")).toEqual([{ key: "builtin:editor.yaml" }]);
+
+  // One of the user's has none.
+  onPanel = structuredClone(EDITOR);
+  store().discard();
+  await store().open();
+  setKey("map", "h");
+  invokeMock.mockClear();
+  await store().open();
+  await pass(0);
+  expect(sent("copy_name")).toEqual([]);
 });
 
 test("undo and redo bring back the button and its page", () => {
@@ -556,4 +629,298 @@ test("a file that cannot be read again leaves the changes, to save them in a cop
   await useEditorStore.getState().readAgain();
 
   expect(useEditorStore.getState()).toMatchObject({ template, dirty: true, changedOutside: true, error: broken });
+});
+
+test("a template that is deleted takes its draft with it, and what the panel has is opened", async () => {
+  setKey("map", "h");
+  setLabel("map", "Atlas");
+  store().undo();
+  await pass(CHECK_MS);
+  expect(store()).toMatchObject({ dirty: true, canUndo: true, canRedo: true });
+  invokeMock.mockClear();
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+
+  expect(store().editor?.key).toBe("other.yaml");
+  expect(store().template).toEqual(OTHER.template);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false, canRedo: false, problem: null, error: null, justSaved: null });
+  expect(sent("save_edit")).toEqual([]);
+  // Nothing is asked before closing, nor before another template.
+  expect(sent("editor_unsaved")).toEqual([{ unsaved: false }]);
+  const then = vi.fn();
+  store().leave(then);
+  expect(then).toHaveBeenCalledTimes(1);
+  // And there is nothing to go back to.
+  store().undo();
+  store().redo();
+  expect(store().template).toEqual(OTHER.template);
+});
+
+test("one restored after it was deleted is opened as its file is, with nothing to undo", async () => {
+  setKey("map", "h");
+  await store().save();
+  expect(store()).toMatchObject({ dirty: false, canUndo: true });
+  const saved = structuredClone(onPanel);
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+  onPanel = saved;
+  await store().open();
+
+  expect(store().editor?.key).toBe("editor.yaml");
+  expect(keysOf("map")).toEqual(["h"]);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false, canRedo: false });
+});
+
+test("the changes are not kept for one that is deleted, even if no other can be opened", async () => {
+  setKey("map", "h");
+  const broken = { message: "It is not YAML.", original: null };
+  invokeMock.mockImplementation((cmd, args) => (cmd === "open_editor" ? Promise.reject(broken) : backend(cmd, args)));
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+  expect(store()).toMatchObject({ dirty: false, canUndo: false, error: broken });
+  await store().save();
+  expect(sent("save_edit")).toEqual([]);
+});
+
+test("what was done to one that is deleted cannot be undone, even if no other can be opened", async () => {
+  setKey("map", "h");
+  invokeMock.mockImplementation((cmd, args) =>
+    cmd === "open_editor" ? Promise.reject({ message: "It is not YAML.", original: null }) : backend(cmd, args),
+  );
+  store().forgetTemplate("editor.yaml");
+  await pass(CHECK_MS);
+  store().undo();
+  expect(store()).toMatchObject({ editor: null, template: null, dirty: false, canRedo: false });
+});
+
+test("another template that is deleted leaves the draft as it is", async () => {
+  setKey("map", "h");
+  setLabel("map", "Atlas");
+  store().undo();
+  await pass(CHECK_MS);
+  const { editor, template, base, chosen, page } = store();
+  for (const key of ["other.yaml", "editor/", "builtin:editor.yaml"]) store().forgetTemplate(key);
+  await pass(CHECK_MS);
+  expect(store()).toMatchObject({ editor, template, base, chosen, page, dirty: true, canUndo: true, canRedo: true });
+  store().redo();
+  expect(labelOf("map")).toBe("Atlas");
+  store().undo();
+  store().undo();
+  expect(keysOf("map")).toEqual(["m"]);
+  expect(store().dirty).toBe(false);
+});
+
+/** Rust asks for `names`, one each time, before a template of a single file is a folder; then it saves it. */
+function needsFolder(...names: string[]) {
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    const { folder } = (args ?? {}) as { folder?: string | null };
+    if (cmd !== "save_edit" || names.length === 0) return backend(cmd, args);
+    if (folder === names[0] && names.length === 1) return backend(cmd, args);
+    if (folder === names[0]) names.shift();
+    throw { message: "It has to be a folder.", original: null, changed: false, becomesFolder: names[0] };
+  });
+}
+const folders = () => sent<{ folder?: string | null }>("save_edit").map(({ folder }) => folder ?? null);
+
+test("saving waits until the folder is accepted, and then goes on", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  expect(store()).toMatchObject({ askingFolder: "mine", error: null, dirty: true, changedOutside: false });
+  expect(folders()).toEqual([null]);
+  store().answerFolder(true);
+  await saving;
+  expect(folders()).toEqual([null, "mine"]);
+  expect(store()).toMatchObject({ askingFolder: null, error: null, dirty: false, saving: false });
+});
+
+test("without the folder nothing is saved and the changes stay", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  store().answerFolder(false);
+  await saving;
+  expect(folders()).toEqual([null]);
+  expect(store()).toMatchObject({ askingFolder: null, error: null, dirty: true, saving: false, canUndo: true, justSaved: null });
+  expect(keysOf("map")).toEqual(["h"]);
+  // It is asked again the next time.
+  void store().save();
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+});
+
+test("a folder that has another name by then is asked again", async () => {
+  needsFolder("mine", "mine 2");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  store().answerFolder(true);
+  await pass(0);
+  expect(store().askingFolder).toBe("mine 2");
+  store().answerFolder(true);
+  await saving;
+  expect(folders()).toEqual([null, "mine", "mine 2"]);
+  expect(store().dirty).toBe(false);
+});
+
+test.each([
+  ["leaves once the folder is accepted", true],
+  ["does not leave without the folder", false],
+])("saving to leave %s", async (_, yes) => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  store().leave(then);
+  const answering = store().answer("save");
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+  expect(then).not.toHaveBeenCalled();
+  store().answerFolder(yes);
+  await answering;
+  expect(then).toHaveBeenCalledTimes(yes ? 1 : 0);
+  expect(store()).toMatchObject({ asking: false, askingFolder: null, dirty: !yes });
+});
+
+// Rust says that the panel changed before it answers that it was saved: the panel shows what was saved.
+test("the panel telling of the copy first does not make it another template", async () => {
+  onPanel = { ...EDITOR, key: "builtin:editor/", own: false, copyName: "editor 2" };
+  useEditorStore.setState(useEditorStore.getInitialState(), true);
+  await store().open();
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    const answer = await backend(cmd, args);
+    if (cmd === "save_edit") {
+      void store().open();
+      await pass(0);
+      expect(store().onPanel?.key).toBe("editor 2/");
+    }
+    return answer;
+  });
+  setKey("map", "h");
+  await store().save();
+  expect(store().justSaved).toMatchObject({ copy: true, away: false, name: "editor 2" });
+});
+
+/** The template, called `Mist`, is the folder `mine/` once that is accepted; `list` is what the panel says of it. */
+function becomesAFolder() {
+  needsFolder("mine");
+  const asking = invokeMock.getMockImplementation() as typeof backend;
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    const answer = await asking(cmd, args);
+    if (cmd !== "save_edit") return answer;
+    const now = { key: "mine/", label: "Mist" };
+    onPanel = { ...onPanel, ...now };
+    return { ...(answer as object), ...now };
+  });
+}
+
+test("what is said of a new folder is its name, and not the title of the template", async () => {
+  becomesAFolder();
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  store().answerFolder(true);
+  await saving;
+  expect(store().editor).toMatchObject({ key: "mine/", label: "Mist" });
+  expect(store().justSaved).toMatchObject({ name: "Mist", folder: "mine", copy: false });
+});
+
+test("what waited for the changes has the key the template has once it is a folder", async () => {
+  becomesAFolder();
+  setKey("map", "h");
+  const then = vi.fn((now: (key: string) => string) => ["editor.yaml", "other.yaml"].map(now));
+  store().leave(then);
+  const answering = store().answer("save");
+  await pass(0);
+  store().answerFolder(true);
+  await answering;
+  expect(then).toHaveReturnedWith(["mine/", "other.yaml"]);
+
+  // Only of what was saved then: with nothing to save, each key is as it is.
+  then.mockClear();
+  store().leave(then);
+  expect(then).toHaveReturnedWith(["editor.yaml", "other.yaml"]);
+  // Nor is it said of a later question, which saves nothing.
+  setKey("map", "j");
+  store().leave(then);
+  await store().answer("discard");
+  expect(then).toHaveLastReturnedWith(["editor.yaml", "other.yaml"]);
+});
+
+test("a template deleted while its folder is asked takes the question with it", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const saving = store().save();
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await saving;
+  await pass(CHECK_MS);
+
+  expect(folders(), "it is not saved again").toEqual([null]);
+  expect(store()).toMatchObject({ askingFolder: null, saving: false, error: null, changedOutside: false, dirty: false });
+  expect(store().editor?.key, "what the panel has is opened").toBe("other.yaml");
+  // An answer that comes late is of nothing.
+  store().answerFolder(true);
+  await pass(0);
+  expect(folders()).toEqual([null]);
+});
+
+test("what comes of saving one that was deleted meanwhile is not said of the next one", async () => {
+  for (const refused of [true, false]) {
+    setKey("map", refused ? "h" : "j");
+    let end = () => {};
+    const held = new Promise<void>((resolve) => (end = resolve));
+    invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+      if (cmd !== "save_edit") return backend(cmd, args);
+      await held;
+      if (refused) throw { message: "It changed.", original: null, changed: true };
+      return { key: "editor.yaml", label: "editor", revision: 99, notShown: null, still: null, pictures: {}, left: null };
+    });
+    const said: unknown[] = [];
+    const stop = useEditorStore.subscribe(({ error }) => {
+      if (error !== null) said.push(error);
+    });
+    const saving = store().save();
+    await pass(0);
+    const before = onPanel;
+    onPanel = structuredClone(OTHER);
+    store().forgetTemplate("editor.yaml");
+    end();
+    await saving;
+    await pass(CHECK_MS);
+    expect(store()).toMatchObject({ editor: { key: "other.yaml", revision: 7 }, error: null, changedOutside: false, justSaved: null });
+    stop();
+    expect(said, "not even for a moment").toEqual([]);
+    onPanel = before;
+    await store().open();
+  }
+});
+
+test.each([
+  ["with the question of the changes open", false],
+  ["with that of the folder over it", true],
+])("what waits goes on when the template is deleted %s", async (_, withFolder) => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  store().leave(then);
+  const answering = withFolder ? store().answer("save") : Promise.resolve();
+  await pass(0);
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await answering;
+  await pass(CHECK_MS);
+
+  expect(then).toHaveBeenCalledTimes(1);
+  expect(store()).toMatchObject({ asking: false, askingFolder: null, dirty: false });
+  expect(store().editor?.key).toBe("other.yaml");
 });

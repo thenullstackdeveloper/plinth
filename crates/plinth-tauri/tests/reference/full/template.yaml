@@ -1,5 +1,7 @@
 schema_version: "1.0"
 metadata:
+  name: { en: "Full", es: "Completa", pt-BR: "Completo", fr: "Complet", de: "Komplett", pl: "Pełny",
+      ru: "Полный", zh-Hans: "完整", ja: "フル", ko: "전체" }
   game: "Demo"
   version: "reference-full"
   author: "thenullstackdeveloper"

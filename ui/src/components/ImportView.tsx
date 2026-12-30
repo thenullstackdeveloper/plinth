@@ -191,7 +191,7 @@ export function ImportView() {
           <p className="import-view__summary">
             {texts.becomes(
               <strong>{summary.profile}</strong>,
-              <strong>{summary.folderName}</strong>,
+              <strong>{summary.title}</strong>,
               summary.pages,
               summary.buttons,
             )}

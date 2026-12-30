@@ -30,18 +30,19 @@ pub use dto::{
     ThemeVar,
 };
 pub use editing::{
-    changes, Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditGesture,
-    EditPage, EditStep, EditTemplate, OnPanel, Place,
+    changes, tells, Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder,
+    EditGesture, EditPage, EditStep, EditTemplate, Look, OnPanel, Picture, PictureProblem, Place,
 };
 pub use key_hub::{HubSender, KeyHub};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
-    ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher,
-    FrontAppReader, GameKeybindProvider, InputError, InputSender, InstanceError, InstanceLock,
-    KeyEvent, KeyLabels, KeyValue, LaunchError, Launchers, LoopJob, NoBackground, NoCursorKeeper,
-    NoLaunchers, NoReadings, OpenApps, PlacementError, Prefs, ProviderError, ReadError,
-    ResolveError, ScreenNotice, ScreenWatcher, SingleInstance, StoreError, StoreProblem,
-    SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    ApplicationsStore, Background, Bin, BinError, Binned, Clock, ConfigStore, CursorKeeper,
+    DisplayNames, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
+    InstanceError, InstanceLock, KeyEvent, KeyLabels, KeyValue, LaunchError, Launchers, LoopJob,
+    NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, OpenApps, PlacementError, Prefs,
+    ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher, SingleInstance,
+    StoreError, StoreProblem, SystemReadings, TemplateError, TemplateSource, WatchError,
+    WindowPlacement,
 };
 pub use template_error::{
     IconProblem, ImageProblem, KeyProblem, LineColumn, ReadProblem, ShapeProblem, ShapeType,

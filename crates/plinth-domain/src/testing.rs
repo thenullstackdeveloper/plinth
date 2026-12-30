@@ -258,6 +258,8 @@ impl TemplateFixture {
             version: "4.0".into(),
             author: "dev".into(),
             imported_from: None,
+            title: None,
+            titles: std::collections::BTreeMap::new(),
         }
     }
 

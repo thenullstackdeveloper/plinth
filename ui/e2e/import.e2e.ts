@@ -33,6 +33,15 @@ test("the import window lists what was left out and changed, with why", async ({
   await expect(page.getByRole("button")).toHaveCount(2);
 });
 
+test("the summary says the title the template will have, and not its folder", async ({ page }) => {
+  await installFakeBackend(page, {
+    importSummary: { ...DEFAULT_IMPORT_SUMMARY, profile: "Mist: raid!", folderName: "Mist raid", title: "Mist: raid! 2" },
+  });
+  await page.goto("/#import");
+  const summary = page.locator(".import-view__summary", { hasText: "with 2 pages" });
+  await expect(summary.locator("strong")).toHaveText(["Mist: raid!", "Mist: raid! 2"]);
+});
+
 test("Import asks for the folder and shows where the template went", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/#import");

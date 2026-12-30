@@ -34,11 +34,15 @@ mod tests {
     use super::super::ten;
     use super::super::{Failure, UiLanguage};
     use super::*;
-    use crate::templates::{Refusal, TemplateRefusal};
+    use crate::templates::{no_folders, Refusal, TemplateRefusal};
 
     /// The template `raid`, which did not load for `error`.
     fn refused(error: &TemplateError) -> TemplateRefusal {
-        TemplateRefusal::of(Some("raid.yaml"), Refusal::DidNotLoad(error.clone()))
+        TemplateRefusal::of(
+            &no_folders(),
+            Some("raid.yaml"),
+            Refusal::DidNotLoad(error.clone()),
+        )
     }
 
     fn reason(message: &str, original: Option<&str>) -> ReasonDto {

@@ -30,6 +30,7 @@ pub mod displays;
 pub mod editor;
 pub mod import;
 mod instance;
+pub mod library;
 #[cfg(test)]
 mod packaging;
 pub mod panel;
@@ -393,8 +394,8 @@ pub fn run() {
             let data = data.ok_or(NO_CONFIG_DIR)?;
             // The built-in templates are installed next to the executable
             // and renewed with every version; Plinth writes in the user's
-            // own only what they ask for: a profile they import there and a
-            // template they change and save.
+            // own only what they ask for: a profile they import there, a
+            // template they make, change or delete.
             let folders = TemplateFolders {
                 builtin: TemplateDir::new(app.path().resource_dir()?.join("templates")),
                 user: TemplateDir::user_in(&data),
@@ -486,6 +487,7 @@ pub fn run() {
                 applications.as_ref(),
             ))));
             app.manage(applications);
+            app.manage(library::platform_bin(&data));
             app.manage(data);
             app.manage(Arc::clone(&hub));
             app.manage(Panels::default());
@@ -503,6 +505,7 @@ pub fn run() {
             app.manage(import::ImportState::default());
             app.manage(editor::OpenedTemplates::default());
             app.manage(editor::Unsaved::default());
+            app.manage(editor::NewPictures::default());
             app.manage(visibility::PanelVisibility::default());
             app.manage(window::SettingsWindowSize::default());
             let main = window::build_panel_window(app, on_screen)?;
@@ -563,7 +566,10 @@ pub fn run() {
                         }
                     }
                     // They went with it, however it was closed.
-                    tauri::WindowEvent::Destroyed => app.state::<editor::Unsaved>().set(false),
+                    tauri::WindowEvent::Destroyed => {
+                        app.state::<editor::Unsaved>().set(false);
+                        app.state::<editor::NewPictures>().forget();
+                    }
                     _ => {}
                 }
             }
@@ -597,7 +603,18 @@ pub fn run() {
             commands::list_templates,
             commands::set_template,
             commands::template_checks,
+            library::duplicate_template,
+            library::create_template,
+            library::delete_template,
+            library::rename_template,
+            library::import_profile,
+            library::reload_library,
+            library::open_library_folder,
             editor::open_editor,
+            editor::copy_name,
+            editor::find_icons,
+            editor::look_edit,
+            editor::pick_picture,
             editor::key_labels,
             editor::check_edit,
             editor::save_edit,

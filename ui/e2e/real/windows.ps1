@@ -721,6 +721,20 @@ switch ($What) {
     if (-not $file) { throw "the folder in the window $A, $($window.LocationURL), has no explorer.exe" }
     $file.InvokeVerb('properties')
   }
+  # Takes back from the Recycle Bin what was in the path $Text, as `Restore` of its menu does: by its name for the
+  # system, which is the same in every language. The bin may take a moment to list it.
+  'undelete' {
+    $folder, $name = (Split-Path -Parent $Text), (Split-Path -Leaf $Text)
+    $bin = (New-Object -ComObject Shell.Application).NameSpace(10)
+    $limit = (Get-Date).AddSeconds(10)
+    while (-not (Test-Path -LiteralPath $Text)) {
+      if ((Get-Date) -gt $limit) { throw "$Text did not come back from the Recycle Bin" }
+      $there = @($bin.Items() | Where-Object {
+        $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $folder -and $_.Name -eq $name })
+      if ($there.Count -gt 0) { $there[0].InvokeVerb('undelete') }
+      Start-Sleep -Milliseconds 500
+    }
+  }
   'close-window' { [Desk]::CloseWindow($A) }
   'file-dialog' { [Desk]::FileDialog($A) }
   'dialog-texts' {

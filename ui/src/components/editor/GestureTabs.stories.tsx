@@ -24,11 +24,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Tap: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "Tap Shift + 7",
-      "Long press Shift + 8",
-      "Double tap Nothing",
-    ]);
+    const tabs = canvas.getAllByRole("tab").map((tab) => tab.textContent);
+    // They were three while the card had only the gestures; the last one is how the button looks.
+    await expect(tabs.slice(0, 3)).toEqual(["Tap Shift + 7", "Long press Shift + 8", "Double tap Nothing"]);
+    await expect(tabs.slice(3)).toEqual([expect.stringMatching(/^Look/)]);
     await userEvent.click(canvas.getByRole("tab", { name: /^Double tap/ }));
     await expect(mocked(args.onGesture).mock.calls).toEqual([["doubleTap"]]);
   },

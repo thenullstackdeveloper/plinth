@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { EditButton, EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import { NO_LOOK } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
 import { changeButton, freshId, placeKey, useEditorStore } from "./editorStore";
 
@@ -54,8 +55,10 @@ async function backend(cmd: string, args: unknown): Promise<unknown> {
       return check((args as SentDraft).draft);
     case "save_edit": {
       const { key, revision, draft } = structuredClone(args) as SentDraft;
-      onPanel = { ...onPanel, revision: revision + 1, bases: [...onPanel.bases, revision + 1], template: draft };
-      return { key, label: onPanel.label, revision: revision + 1, notShown: null, still: null };
+      // Read again from its file, a copy is a button like the others.
+      const template = { ...draft, buttons: draft.buttons.map((button) => ({ ...button, copyOf: null })) };
+      onPanel = { ...onPanel, revision: revision + 1, bases: [...onPanel.bases, revision + 1], template };
+      return { key, label: onPanel.label, revision: revision + 1, notShown: null, still: null, pictures: {}, left: null };
     }
     case "editor_unsaved":
       return null;
@@ -142,11 +145,11 @@ test("a new button is empty, in its cell, and the one chosen", () => {
     doubleTap: null,
     faces: [],
     shows: false,
-    hasLook: false,
+    look: NO_LOOK,
+    copyOf: null,
     keysLanguage: null,
     changesEveryLanguage: false,
     onPanel: { kind: "shown" },
-    icon: null,
   } satisfies EditButton);
   expect(store()).toMatchObject({ chosen: "button_1", page: "/menus", dirty: true, canUndo: true });
   expect(sizeOf(0)).toEqual([2, 3]);
@@ -372,4 +375,131 @@ test("what was saved is undone, unless its names come in another language then",
   await store().save();
   expect(buttonOf("build")?.label).toBe("Construir");
   expect(store()).toMatchObject({ canUndo: false, canRedo: false, dirty: false });
+});
+
+// --- The size of a button, and a copy of it ---
+
+test("a button changes its size in one step, and is chosen", () => {
+  store().choose("map");
+  store().resizeButton("build", { rowSpan: 2, colSpan: 1 });
+  expect(store().template).toEqual(changeButton(EDITOR.template, "build", (one) => ({ ...one, rowSpan: 2 })));
+  expect(store()).toMatchObject({ chosen: "build", dirty: true, canUndo: true, refused: null });
+  store().undo();
+  expect(store().template).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ chosen: "map", dirty: false, canUndo: false });
+});
+
+test("a size that cannot be is said, with what is in the way, until something else is done", () => {
+  store().choose("lock");
+  store().resizeButton("map", { rowSpan: 1, colSpan: 2 });
+  expect(store().refused).toEqual({ why: "inTheWay", by: "build" });
+  expect(store(), "it is said in its card").toMatchObject({ chosen: "map", dirty: false, canUndo: false });
+  store().resizeButton("open_raid", { rowSpan: 2, colSpan: 1 });
+  expect(store().refused).toEqual({ why: "pageEnds" });
+  store().resizeButton("build", { rowSpan: 2, colSpan: 1 });
+  expect(store().refused).toBeNull();
+});
+
+test("a copy is one step, is chosen, and goes back to the first", () => {
+  store().choose("map");
+  store().duplicate("map");
+  const map = buttonOf("map", EDITOR.template)!;
+  expect(ids()).toHaveLength(EDITOR.template.buttons.length + 1);
+  expect(buttonOf("button_1")).toEqual({ ...map, id: "button_1", row: 0, col: 2, copyOf: "map" });
+  expect(store()).toMatchObject({ chosen: "button_1", page: "/menus", dirty: true, canUndo: true });
+  store().undo();
+  expect(store().template).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ chosen: "map", dirty: false, canUndo: false });
+  store().redo();
+  expect(store()).toMatchObject({ chosen: "button_1", dirty: true });
+});
+
+test("a copy that has no gap is said, and nothing changes", () => {
+  store().duplicate("attack");
+  expect(store().refused).toEqual({ why: "noGap" });
+  expect(store()).toMatchObject({ chosen: "attack", page: "/combat", dirty: false, canUndo: false });
+  expect(store().template).toEqual(EDITOR.template);
+});
+
+test("a_copy_has_an_id_that_is_nowhere", async () => {
+  // The file still has the one that is taken away.
+  await start({ ...EDITOR, template: having(EDITOR.template, "button_1") });
+  await store().remove("button_1");
+  store().duplicate("map");
+  expect(store().chosen, "of one that is saved").toBe("button_2");
+  expect(ids()).not.toContain("button_1");
+
+  // Only the file has it: it was saved, and its adding undone.
+  await start(EDITOR);
+  store().add(MENUS, 1, 1);
+  await store().save();
+  store().undo();
+  expect(ids()).not.toContain("button_1");
+  store().duplicate("map");
+  expect(store().chosen, "of one that is only in the file").toBe("button_2");
+
+  // Only what can be undone has it.
+  await start(EDITOR);
+  store().add(MENUS, 1, 1);
+  await store().remove("button_1");
+  expect(ids()).toEqual(ids(EDITOR.template));
+  store().duplicate("map");
+  expect(store().chosen, "of one that can come back").toBe("button_2");
+  store().duplicate("map");
+  expect(store().chosen).toBe("button_3");
+});
+
+test("a copy of a button the text does not have yet is of none", () => {
+  store().add(MENUS, 1, 1);
+  setLabel("button_1", "Fishing");
+  store().duplicate("button_1");
+  expect(buttonOf("button_2")).toMatchObject({ label: "Fishing", row: 0, col: 2, copyOf: null });
+});
+
+test("a copy is of a button that is in the text its draft is made of, whatever is saved", async () => {
+  store().add(MENUS, 1, 1);
+  setLabel("button_1", "Fishing");
+  await store().save();
+  store().undo();
+  store().redo();
+  // It is saved, but the draft is made of the text there was before.
+  expect(ids(store().saved!)).toContain("button_1");
+  store().duplicate("button_1");
+  expect(buttonOf("button_2")).toMatchObject({ label: "Fishing", copyOf: null });
+
+  // And as it is saved, the text is the last one.
+  store().undo();
+  store().undo();
+  store().discard();
+  store().duplicate("button_1");
+  expect(buttonOf("button_2")).toMatchObject({ label: "Fishing", copyOf: "button_1" });
+});
+
+test("a copy that is in the text already is copied from itself, though it still says what it was of", async () => {
+  store().duplicate("map");
+  const saving = store().save();
+  // A change made meanwhile is not opened over: what is saved is still the draft that was sent.
+  setLabel("map", "Atlas");
+  await saving;
+  store().discard();
+  expect(buttonOf("button_1")).toMatchObject({ copyOf: "map" });
+  store().duplicate("button_1");
+  expect(buttonOf("button_2")).toMatchObject({ label: "Map", copyOf: "button_1" });
+});
+
+test("a copy of a copy that was saved, undone and done again comes from the first", async () => {
+  store().duplicate("map");
+  await store().save();
+  store().undo();
+  store().redo();
+  store().duplicate("button_1");
+  expect(buttonOf("button_2")).toMatchObject({ copyOf: "map" });
+});
+
+test("a copy that is saved is one like the others", async () => {
+  store().duplicate("map");
+  await store().save();
+  expect(store()).toMatchObject({ chosen: "button_1", dirty: false, canUndo: true });
+  store().duplicate("button_1");
+  expect(buttonOf("button_2")).toMatchObject({ row: 1, col: 1, copyOf: "button_1" });
 });

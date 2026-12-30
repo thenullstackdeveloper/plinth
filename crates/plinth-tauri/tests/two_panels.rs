@@ -608,3 +608,55 @@ fn a_key_that_was_refused_goes_up_with_the_next_press() {
     assert_eq!(two.keyboard.down(), [Q]);
     assert_eq!(two.b.running(), ["aim"]);
 }
+
+/// A template that is edited, becomes a folder, is put from the window or gives
+/// way to another once it is deleted lets go of what its own panel had, and of
+/// nothing the other has.
+#[test]
+fn another_template_on_one_lets_go_of_its_own_alone() {
+    type Change = fn(&mut TestPanel, &TemplatePackage);
+    let changes: [(&str, Change); 4] = [
+        ("edited", |panel, package| {
+            panel.put_edited(package).unwrap();
+        }),
+        ("a copy", |panel, package| {
+            panel
+                .take_copy(Some("mine.yaml"), "mine/", package, false)
+                .unwrap();
+        }),
+        ("put", |panel, package| {
+            panel.switch_template("other.yaml", package).unwrap();
+        }),
+        ("deleted", |panel, package| {
+            panel.forget_template("mine.yaml");
+            panel
+                .show_for_display(PANEL_SIZE, Some("builtin:desktop/"), package)
+                .unwrap();
+        }),
+    ];
+    for (how, change) in changes {
+        let two = two();
+        let mine = TemplatePackage::single_file(TEMPLATE);
+        for side in [&two.a, &two.b] {
+            let mut panel = side.panel.lock().unwrap();
+            panel.switch_template("mine.yaml", &mine).unwrap();
+        }
+        two.a.press("walk");
+        two.a.press("aim");
+        two.a.press("farm");
+        two.b.press("walk");
+        two.until_a_round_of(F);
+
+        change(
+            &mut two.a.panel.lock().unwrap(),
+            &TemplatePackage::single_file(OTHER),
+        );
+
+        two.a.background().stop_all();
+        assert!(two.is_quiet(), "{how}: the loop goes on");
+        assert_eq!(two.keyboard.down(), [W], "{how}");
+        assert_eq!(two.b.running(), ["walk"], "{how}");
+        two.b.press("walk");
+        assert!(two.keyboard.down().is_empty(), "{how}");
+    }
+}

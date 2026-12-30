@@ -2,6 +2,7 @@
 //! defined in `plinth-application`.
 
 pub mod applications_fs;
+pub mod blank_template;
 pub mod clock;
 pub mod config_fs;
 pub mod cursor;
@@ -12,6 +13,7 @@ pub mod display_watch;
 pub mod front_app;
 pub mod icon_library;
 pub mod image_check;
+pub mod image_import;
 pub mod image_still;
 pub mod input_log;
 #[cfg(target_os = "linux")]
@@ -34,6 +36,7 @@ pub mod mouse_guard;
 pub mod open_apps;
 pub mod readings;
 pub mod record;
+pub mod recycle_bin;
 #[cfg(test)]
 mod schema_walk;
 pub mod screen_watch;
@@ -43,6 +46,7 @@ mod template_change;
 pub mod template_dir;
 pub mod template_edit;
 pub mod template_fs;
+pub mod template_head;
 pub mod template_text;
 pub mod theme_scalars;
 pub mod win_keys;

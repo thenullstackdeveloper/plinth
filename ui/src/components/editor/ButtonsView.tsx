@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { useKeyLabels } from "../../keyNames";
+import { drawingOf } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
 import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
@@ -33,7 +34,7 @@ const SCROLL_MS = 40;
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, error } = state;
+  const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, resizeButton, duplicate, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -109,8 +110,11 @@ export function ButtonsView() {
     if (tab !== undefined) waiting.current = { tab, timer: setTimeout(() => showPage(tab), TAB_MS) };
   };
   const drag = usePointerDrag<{ spot: Spot; fits: boolean }>({
+    // The corner of the one chosen changes its size, and does not move it.
     from: (target) =>
-      editor?.readOnly === null ? (target.closest<HTMLElement>("[data-button]")?.dataset.button ?? null) : null,
+      editor?.readOnly === null && target.closest("[data-corner]") === null
+        ? (target.closest<HTMLElement>("[data-button]")?.dataset.button ?? null)
+        : null,
     over: (x, y, id) => {
       holdOverTabs(x, y);
       const key = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-spot]")?.dataset.spot;
@@ -129,6 +133,9 @@ export function ButtonsView() {
     },
   });
 
+  /** The button whose colour while it is touched is being chosen, by its id. */
+  const [touched, setTouched] = useState<string | null>(null);
+
   if (editor === null || template === null) {
     return error === null ? null : (
       <p className="editor__empty" role="alert">
@@ -136,6 +143,8 @@ export function ButtonsView() {
       </p>
     );
   }
+  // What was just read goes before what was kept of when it was chosen.
+  const images = { ...state.pictures, ...editor.images };
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   const readOnly = editor.readOnly !== null;
   const page = template.pages.find(({ place }) => placeKey(place) === state.page);
@@ -161,7 +170,9 @@ export function ButtonsView() {
           </div>
           <EditorPanel
             template={template}
-            images={editor.images}
+            images={images}
+            looks={state.looks}
+            pressed={touched}
             launchers={editor.launchers}
             saved={editor.template}
             page={state.page}
@@ -171,6 +182,7 @@ export function ButtonsView() {
             dragged={drag.dragged}
             over={drag.at && { spot: spotKey(drag.at.spot), fits: drag.at.fits }}
             onNudge={readOnly ? undefined : (button, rows, cols) => void nudge(button.id, { rows, cols })}
+            onSize={readOnly ? undefined : (button, size) => resizeButton(button.id, size)}
             onAdd={readOnly ? undefined : add}
           />
           {page !== undefined && (
@@ -194,7 +206,7 @@ export function ButtonsView() {
           )}
           <ButtonList
             template={template}
-            images={editor.images}
+            images={images}
             launchers={editor.launchers}
             saved={editor.template}
             page={state.page}
@@ -209,7 +221,8 @@ export function ButtonsView() {
               key={chosen.id}
               template={template}
               button={chosen}
-              image={chosen.icon === null ? undefined : editor.images[chosen.icon]}
+              image={drawingOf(images, chosen.look)}
+              images={images}
               launchers={editor.launchers}
               saved={editor.template}
               readOnly={readOnly}
@@ -217,7 +230,12 @@ export function ButtonsView() {
               copied={state.copied}
               onCopy={state.copy}
               refused={state.refused}
+              onPicture={state.keepPicture}
+              looks={state.looks}
+              onTouched={(isTouched) => setTouched(isTouched ? chosen.id : null)}
               onRemove={() => void remove(chosen.id)}
+              onDuplicate={() => duplicate(chosen.id)}
+              onSize={(size) => resizeButton(chosen.id, size)}
               onChange={(button, join) =>
                 change((before) => changeButton(before, button.id, () => button), { join })
               }

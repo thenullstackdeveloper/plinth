@@ -34,7 +34,7 @@ mod zh_hans;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
-use plinth_application::{EditError, TemplateError, ThemeProblem};
+use plinth_application::{BinError, EditError, TemplateError, ThemeProblem};
 use plinth_domain::{choose, LanguageTag, TemplateInvalid};
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
 use tauri::{Manager, Runtime};
@@ -43,6 +43,7 @@ pub use failures::{log_line, Failure};
 pub use labels::Label;
 pub use reading::ReasonDto;
 
+use crate::library::LibraryError;
 use crate::templates::{Refusal, TemplateRefusal};
 
 /// The languages Plinth speaks, in the order its settings list them.
@@ -58,6 +59,12 @@ pub enum UiLanguage {
     SimplifiedChinese,
     Japanese,
     Korean,
+}
+
+/// Whether Windows gave only the number of an error, `0x80270028`, as those of
+/// the Recycle Bin are: it has no words for them.
+fn is_only_a_code(why: &BinError) -> bool {
+    why.0.starts_with("0x")
 }
 
 /// Every text of one language.
@@ -188,6 +195,10 @@ impl UiLanguage {
         | Failure::Edit {
             error: EditError::Template(error),
             ..
+        }
+        | Failure::Library {
+            error: LibraryError::Read(error) | LibraryError::Edit(EditError::Template(error)),
+            ..
         } = failure
         {
             reason.original = self.original(error);
@@ -269,6 +280,22 @@ impl Language {
     /// those of the system.
     pub fn texts(&self) -> Vec<LanguageTag> {
         self.chosen.iter().chain(&self.system).cloned().collect()
+    }
+}
+
+/// `bytes` as people say it, in one of `units`, kilobytes and megabytes. It goes
+/// up to the next tenth: what is a little over a limit does not say it is that.
+fn weight(bytes: u64, decimal: char, [kilobytes, megabytes]: [&str; 2]) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = 1024 * KIB;
+    let (unit, name) = match bytes {
+        bytes if bytes < MIB => (KIB, kilobytes),
+        _ => (MIB, megabytes),
+    };
+    let tenths = bytes.saturating_mul(10).div_ceil(unit);
+    match tenths % 10 {
+        0 => format!("{} {name}", tenths / 10),
+        tenth => format!("{}{decimal}{tenth} {name}", tenths / 10),
     }
 }
 
@@ -393,6 +420,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_a_little_over_a_limit_does_not_say_it_is_the_limit() {
+        let weight = |bytes| weight(bytes, ',', ["KB", "MB"]);
+        for (bytes, said) in [
+            (256 * 1024, "256 KB"),
+            (256 * 1024 + 1, "256,1 KB"),
+            (1 << 20, "1 MB"),
+            ((1 << 20) + 1, "1,1 MB"),
+            (32 << 20, "32 MB"),
+            (0, "0 KB"),
+        ] {
+            assert_eq!(weight(bytes), said, "{bytes}");
+        }
+    }
+
+    #[test]
     fn the_menu_the_dialogs_and_the_displays_are_said_in_each_language() {
         let mut wrong = Vec::new();
         for (label, english, spanish) in [
@@ -431,6 +473,8 @@ mod tests {
                 "Elige un programa",
             ),
             (Label::ProgramFiles, "Program", "Programa"),
+            (Label::ChoosePicture, "Choose a picture", "Elige una imagen"),
+            (Label::PictureFiles, "Pictures", "Imágenes"),
             (
                 Label::ProfileFiles,
                 "Stream Deck profile",
@@ -447,6 +491,10 @@ mod tests {
                 "Guardar el informe de la importación",
             ),
             (Label::Display { number: 3 }, "Display 3", "Pantalla 3"),
+            (Label::BlankHome, "Home", "Inicio"),
+            (Label::BlankBack, "Back", "Atrás"),
+            (Label::BlankLock, "Lock", "Bloquear"),
+            (Label::BlankMouse, "Mouse", "Ratón"),
         ] {
             assert_eq!(UiLanguage::English.say(&label), english, "{label:?}");
             assert_eq!(UiLanguage::Spanish.say(&label), spanish, "{label:?}");

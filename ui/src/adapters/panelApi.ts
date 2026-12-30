@@ -462,23 +462,37 @@ export function setSidebarSide(side: SidebarSide): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_sidebar_side", { side });
 }
 
-/** A template the settings can choose: its key, and its name in the tray's menu, marked there when it does not load or fit. */
-export type TemplateChoice = { key: string; label: string };
+/**
+ * A template the settings can choose: its key, and its name in the tray's menu, marked there when it does not load or
+ * fit. In `builtin` and `user` it says more: the `game` it is for, empty if it cannot be read; the `applications` that
+ * use it, by their names; and the `problem` that keeps it from the panel.
+ */
+export type TemplateChoice = {
+  key: string;
+  label: string;
+  game: string;
+  applications: string[];
+  problem: Reason | null;
+};
 
 /**
  * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
  * the one compiled into Plinth; `app`, the application in use when that one is its own; `waiting`,
  * the one the user chose when it is not on the panel; `locked`, whether the panel is, so its
- * template does not change; `question`, the one the panel is asking about.
+ * template does not change; `panelOff`, whether the panel is off this computer: `active` is then what it
+ * will have when it is back, it asks nothing and no application changes it; `question`, the one the panel is asking about; `embedded`, the title of
+ * the one compiled into Plinth, which has no file.
  */
 export type TemplateList = {
   active: TemplateChoice | null;
   app: string | null;
   waiting: TemplateChoice | null;
   locked: boolean;
+  panelOff: boolean;
   question: TemplateChoice | null;
   builtin: TemplateChoice[];
   user: TemplateChoice[];
+  embedded: string;
 };
 
 /** The templates in both folders now. */
@@ -489,6 +503,68 @@ export function listTemplates(): Promise<TemplateList> {
 /** Puts the template `key` on the panel, or rejects with the reason in text and the panel keeps its own. */
 export function setTemplate(key: string): Promise<void> {
   return invoke<void>("set_template", { key });
+}
+
+/** Copies the template `key`, as its file is, to the user's, and gives the key of the copy; or rejects with the reason. */
+export function duplicateTemplate(key: string): Promise<string> {
+  return invoke<string>("duplicate_template", { key });
+}
+
+/** A template that has just been made; same shape as Rust's `CreatedDto`. */
+export interface Created {
+  key: string;
+  /** The one it got: with a number, if the one asked for was taken. */
+  title: string;
+  /** Whether it is on the panel, the panel asks first, it is locked, or it cannot be there. */
+  put: "put" | "asked" | "locked" | "refused";
+  /** Why it cannot be there, when it is `refused`. */
+  why: Reason | null;
+}
+
+/**
+ * Makes one of the user's with this title, for this game, empty if nobody wrote one, from the template `from`
+ * or blank, and puts it on the panel if it can be; or rejects with why, and there is no new one.
+ */
+export function createTemplate(title: string, game: string, from: string | null): Promise<Created> {
+  return invoke<Created>("create_template", { title, game, from });
+}
+
+/**
+ * Gives the user's template `key` this title and this game, at once; or rejects with why, and nothing
+ * changes. One that is null was not touched, and stays as it is in the file.
+ */
+export function renameTemplate(key: string, title: string | null, game: string | null): Promise<void> {
+  return invoke<void>("rename_template", { key, title, game });
+}
+
+/**
+ * What came of deleting a template; same shape as Rust's `DeletedDto`. It is gone (`done`), and `still` has the
+ * applications that go on with it, and why; it cannot go to the Recycle Bin, so it is where it was (`noBin`); or
+ * Windows asked, and the user said no (`kept`).
+ */
+export type Deleted = { kind: "done"; still: Saved["still"] } | { kind: "noBin" } | { kind: "kept" };
+
+/**
+ * Deletes the user's template `key`: it goes to the Recycle Bin or, `forGood`, nowhere it can be taken back from,
+ * which is only for who has said yes to that. It rejects with why, and then nothing changes.
+ */
+export function deleteTemplate(key: string, forGood: boolean): Promise<Deleted> {
+  return invoke<Deleted>("delete_template", { key, forGood });
+}
+
+/** Asks for a Stream Deck profile and opens its window, as the tray does. */
+export function importProfile(): Promise<void> {
+  return invoke<void>("import_profile");
+}
+
+/** Reads the templates and the launchers again, as the tray does. */
+export function reloadLibrary(): Promise<void> {
+  return invoke<void>("reload_library");
+}
+
+/** Opens the folder of the user's templates, as the tray does. */
+export function openLibraryFolder(): Promise<void> {
+  return invoke<void>("open_library_folder");
 }
 
 /** Fired by Rust when the panel has something to ask, or nothing any more; same name in `applications.rs`. */
@@ -597,8 +673,24 @@ export type EditAction =
   | { kind: "app"; action: string }
   | { kind: "other"; action: string };
 
+/** A picture of a button: an icon Plinth brings by its name, a file of the template, or one that was chosen and is not saved yet. */
+export type Picture = { kind: "named"; name: string } | { kind: "file"; path: string } | { kind: "new"; id: number };
+
+/**
+ * How a button looks, or one of its states, as the template writes it: `style` has the colour of each token it
+ * changes, `hideLabel` is always false in a state, and `sublabel`, the second text, is only to be read.
+ */
+export type Look = {
+  icon: Picture | null;
+  image: Picture | null;
+  hideLabel: boolean;
+  tone: string | null;
+  style: Record<string, string>;
+  sublabel: string | null;
+};
+
 /** What a button shows and sends in one of its states: `on`, `off`, `above 80` or `below 10`. */
-export type EditFace = { value: string; label: string | null; tap: EditAction | null };
+export type EditFace = { value: string; label: string | null; tap: EditAction | null; look: Look };
 
 /** Whether the panel shows a button: not one that opens an application that is not here, nor one that leads nowhere. */
 export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string } | { kind: "leadsNowhere" };
@@ -606,8 +698,8 @@ export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string
 /**
  * A button of a template, with its texts and its keys in the languages it was opened in:
  * `labelLanguage` and `keysLanguage` say which, when it has them in several, and
- * `changesEveryLanguage` whether another kind of action takes the keys of all of them away. `icon`
- * is a place in `Editor.images`.
+ * `changesEveryLanguage` whether another kind of action takes the keys of all of them away. `copyOf`
+ * is the button it is a copy of, by its id in the text the draft is made of.
  */
 export type EditButton = {
   id: string;
@@ -623,11 +715,11 @@ export type EditButton = {
   doubleTap: EditAction | null;
   faces: EditFace[];
   shows: boolean;
-  hasLook: boolean;
+  look: Look;
+  copyOf: string | null;
   keysLanguage: string | null;
   changesEveryLanguage: boolean;
   onPanel: EditOnPanel;
-  icon: number | null;
 };
 
 /** A page, its size now and the least one its template asks for. */
@@ -662,7 +754,7 @@ export type Launcher = { name: string; shown: boolean };
  * The template on the panel, to edit it: its key, null for the one compiled into Plinth; whether it
  * is one of the user's (`own`), and if not how the copy it is saved in would be called (`copyName`); how many rows and columns fit the panel and its window, and buttons
  * its sidebar; the number of the text it was read from (`revision`), and those of the texts a draft can be made
- * of (`bases`), that one and what it was before each save; and why it can only be looked at, if so.
+ * of (`bases`), that one and what it was before each save; the `images` of its buttons, by their `pictureKey`; and why it can only be looked at, if so.
  */
 export type Editor = {
   key: string | null;
@@ -677,7 +769,7 @@ export type Editor = {
   maxSidebar: number;
   revision: number;
   bases: number[];
-  images: EditorImage[];
+  images: Record<string, EditorImage>;
   launchers: Launcher[];
   readOnly: Reason | null;
 };
@@ -700,19 +792,67 @@ export type Saved = {
   revision: number;
   notShown: Reason | null;
   still: { applications: string[]; reason: Reason } | null;
+  /** The file each new picture is now, by its number. */
+  pictures: Record<string, string>;
+  /** Why the file of a template that is a folder now is still there. */
+  left: Reason | null;
 };
 
-/** Why a draft was not saved; `changed` when its file is not as it was opened. */
-export type NotSaved = Reason & { changed: boolean };
+/**
+ * Why a draft was not saved; `changed` when its file is not as it was opened, and `becomesFolder` when the template
+ * has to be a folder, which would be called so, and the user has not said yes to that name.
+ */
+export type NotSaved = Reason & { changed: boolean; becomesFolder: string | null };
+
+/** A picture the user chose, which is not saved yet; `was` is the size it had, if it was made smaller. */
+export type Picked = { id: number; name: string; uri: string; width: number; height: number; was: [number, number] | null };
+
+/** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
+export function pickPicture(use: "icon" | "image"): Promise<Picked | null> {
+  return invoke<Picked | null>("pick_picture", { use });
+}
 
 /** The template on the panel, to edit it. */
 export function openEditor(): Promise<Editor> {
   return invoke<Editor>("open_editor");
 }
 
+/** How the copy of the template of Plinth `key`, null for the one compiled into it, would be called now. */
+export function copyNameOf(key: string | null): Promise<string | null> {
+  return invoke<string | null>("copy_name", { key });
+}
+
+/** Some of the icons Plinth brings, and how many there are in all of those that were looked for. */
+export type FoundIcons = { total: number; icons: { name: string; uri: string }[] };
+
+/** The icons whose name has `query`, 96 of them from the number `from`. */
+export function findIcons(query: string, from: number): Promise<FoundIcons> {
+  return invoke<FoundIcons>("find_icons", { query, from });
+}
+
 /** What is written on the keys of the keyboard in use, by their names in a template: `{ ";": "ñ" }` on a Spanish one. */
 export function keyLabels(): Promise<Record<string, string>> {
   return invoke<Record<string, string>>("key_labels");
+}
+
+/** The colours of a button, or of its state `face`, by the custom properties of the panel, and what of it reads badly. */
+export type ButtonLookDto = {
+  button: string;
+  face: number | null;
+  vars: Record<string, string>;
+  failures: ContrastFailure[];
+};
+
+/** How the buttons of a draft look: the colours of the template, those of each tone by its name, and those of each button. */
+export type LooksDto = {
+  panel: Record<string, string>;
+  tones: Record<string, Record<string, string>>;
+  buttons: ButtonLookDto[];
+};
+
+/** How the buttons of `draft` look, made of the template of number `revision`. */
+export function lookEdit(key: string | null, revision: number, draft: EditTemplate): Promise<LooksDto> {
+  return invoke<LooksDto>("look_edit", { key, revision, draft });
 }
 
 /** What is wrong with `draft`, made of the text `base`, or null. Nothing is written. */
@@ -727,7 +867,8 @@ export function checkEdit(
 
 /**
  * Writes `draft`, made of the text `base`, in the file of the template, or in a copy if it is one of Plinth or
- * with `asCopy`, and the panel shows it; or rejects with a `NotSaved`, and nothing changes.
+ * with `asCopy`, and the panel shows it; or rejects with a `NotSaved`, and nothing changes. `folder` is the name the
+ * user accepted for the folder that a template of a single file becomes, once a `NotSaved` asked for it.
  */
 export function saveEdit(
   key: string | null,
@@ -735,8 +876,9 @@ export function saveEdit(
   base: number,
   draft: EditTemplate,
   asCopy: boolean,
+  folder: string | null,
 ): Promise<Saved> {
-  return invoke<Saved>("save_edit", { key, revision, base, draft, asCopy });
+  return invoke<Saved>("save_edit", { key, revision, base, draft, asCopy, folder });
 }
 
 /** Tells Rust whether there are changes that are not saved: with them, closing, quitting and another template ask first. */
@@ -777,13 +919,14 @@ export type ImportNote = {
 export type ImportLauncher = { name: string; target: string; kind: "link" | "program" };
 
 /**
- * The profile being imported: its name, the template folder it makes, how many pages and buttons
- * it has, every note and the pairs of its colours that fall short of their contrast; with `reportOnly`, a profile with nothing to import, whose notes only
+ * The profile being imported: its name, the template folder it makes and the title it gets, how many
+ * pages and buttons it has, every note and the pairs of its colours that fall short of their contrast; with `reportOnly`, a profile with nothing to import, whose notes only
  * its report keeps; or only why it cannot be imported, in `error`.
  */
 export type ImportSummary = {
   profile: string;
   folderName: string;
+  title: string;
   pages: number;
   buttons: number;
   notes: ImportNote[];

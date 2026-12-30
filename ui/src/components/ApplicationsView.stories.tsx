@@ -121,7 +121,7 @@ export const ThreeApplications: Story = {
     const view = await openView(canvas, userEvent);
     await expect(shown(await templateFor(view, "Enshrouded"))).toBe("raid");
     await expect(shown(await templateFor(view, "Notepad"))).toBe("work");
-    await expect(shown(await templateFor(view, "Paint"))).toBe("features");
+    await expect(shown(await templateFor(view, "Paint"))).toBe("Features");
     const rows = listed(view);
     await expect(rows).toHaveLength(3);
     for (const [index, { name, program }] of THREE.entries()) {
@@ -353,7 +353,7 @@ export const ThreeInSpanish: Story = {
       const row = within(listedInSpanish(view)[index]);
       await expect(row.getByText(program)).toBeVisible();
       const select = row.getByRole<HTMLSelectElement>("combobox", { name: `Plantilla para ${name}` });
-      await expect(shown(select)).toBe(["raid", "work", "features"][index]);
+      await expect(shown(select)).toBe(["raid", "work", "Features"][index]);
       const groups = [...select.querySelectorAll("optgroup")].map(({ label }) => label);
       await expect(groups).toEqual(["Incluidas", "Mis plantillas"]);
       await expect(row.getByRole("button", { name: `Quitar ${name}` })).toHaveTextContent(/^Quitar$/);

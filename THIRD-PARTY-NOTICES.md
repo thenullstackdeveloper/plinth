@@ -283,6 +283,8 @@ its source code is; the licence texts follow.
 | zerovec-derive | 0.11.3 | Unicode-3.0 | https://crates.io/crates/zerovec-derive/0.11.3 |
 | zip | 9.9.0 | MIT | https://crates.io/crates/zip/9.9.0 |
 | zmij | 1.0.21 | MIT | https://crates.io/crates/zmij/1.0.21 |
+| zune-core | 0.5.6 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/zune-core/0.5.6 |
+| zune-jpeg | 0.5.19 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/zune-jpeg/0.5.19 |
 
 ## JavaScript packages
 
@@ -6451,7 +6453,7 @@ SOFTWARE.
 
 ### Licence text 59
 
-Used by: serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2
+Used by: serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, zune-core 0.5.6, zune-jpeg 0.5.19
 
 ````text
                                  Apache License

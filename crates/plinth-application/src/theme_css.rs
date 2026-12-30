@@ -2,7 +2,8 @@
 //! domain's typed values. Nothing a template wrote reaches the UI as text;
 //! only what is formatted here.
 
-use plinth_domain::{Theme, ThemeOverrides, TokenPath, TokenValue};
+use plinth_domain::theme::Tone;
+use plinth_domain::{Theme, ThemeOverrides, TokenPath, TokenValue, STYLE_TOKENS};
 
 use crate::dto::ThemeVar;
 
@@ -41,6 +42,21 @@ pub fn override_vars(overrides: &ThemeOverrides) -> Vec<ThemeVar> {
             value: css_value(value),
         })
         .collect()
+}
+
+/// The colours a button may change, the eight of them, as CSS custom
+/// properties: its own over those of its tone, and the theme's for the rest.
+pub fn button_vars(theme: &Theme, tone: Option<Tone>, style: &ThemeOverrides) -> Vec<ThemeVar> {
+    let tone = tone.map(|tone| theme.tone_style(tone)).unwrap_or_default();
+    let own = tone.merged(style);
+    let colours: ThemeOverrides = STYLE_TOKENS
+        .iter()
+        .filter_map(|token| {
+            let value = own.get(token).or_else(|| theme.get(token))?;
+            Some((TokenPath::new(token).ok()?, value.clone()))
+        })
+        .collect();
+    override_vars(&colours)
 }
 
 #[cfg(test)]

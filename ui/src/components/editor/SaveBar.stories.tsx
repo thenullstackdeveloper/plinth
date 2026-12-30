@@ -4,6 +4,7 @@ import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { useEditorStore } from "../../store/editorStore";
+import { named } from "../../testing/templates";
 import { SaveBar } from "./SaveBar";
 import { saying } from "../../testing/saying";
 
@@ -129,13 +130,38 @@ export const WithAProblem: Story = {
   },
 };
 
-const RAID = { key: "raid.yaml", label: "raid" };
+const RAID = named("raid.yaml", "raid");
 
 export const AnotherOnThePanel: Story = {
   name: "Another on panel",
   beforeEach: () => opened({ template: CHANGED, dirty: true, onPanel: RAID }),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(saying("You are changing editor. The panel shows raid."))).toBeVisible();
+  },
+};
+
+/** With the panel off this computer: it has nothing yet, and shows nothing. */
+export const SavedWithThePanelOff: Story = {
+  name: "Saved, panel off",
+  beforeEach: () => opened({ isPanelOff: true, justSaved: { ...COPIED, copy: false, still: null } }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent("Saved. It is ready for the panel.");
+  },
+};
+
+export const CopiedWithThePanelOff: Story = {
+  name: "Copied, panel off",
+  beforeEach: () => opened({ isPanelOff: true, justSaved: { ...COPIED, still: null } }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent("Saved in v-rising. It is ready for the panel.");
+  },
+};
+
+export const AnotherForThePanel: Story = {
+  name: "Another, panel off",
+  beforeEach: () => opened({ template: CHANGED, dirty: true, onPanel: RAID, isPanelOff: true }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(saying("You are changing editor. The one for the panel is raid."))).toBeVisible();
   },
 };
 

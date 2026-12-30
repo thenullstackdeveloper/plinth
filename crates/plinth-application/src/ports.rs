@@ -344,6 +344,29 @@ impl<S: ConfigStore + ?Sized> ConfigStore for Box<S> {
     }
 }
 
+/// What came of taking something to the bin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Binned {
+    /// It is in the bin.
+    Done,
+    /// It cannot be recycled, so it was left where it was.
+    NoBin,
+    /// The system asked before losing it, and the answer was no.
+    Kept,
+}
+
+/// Why something did not go to the bin.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct BinError(pub String);
+
+/// Where what the user deletes goes, to be taken back from there.
+pub trait Bin: Send + Sync {
+    /// Takes `path` there, a file or a folder whole. What the system asks goes
+    /// over the window `owner`.
+    fn put(&self, path: &Path, owner: Option<isize>) -> Result<Binned, BinError>;
+}
+
 /// Where the template of each application is kept.
 pub trait ApplicationsStore: Send + Sync {
     /// Those there are now; none when nothing was ever kept.

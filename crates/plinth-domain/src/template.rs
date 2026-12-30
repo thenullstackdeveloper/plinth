@@ -44,6 +44,74 @@ pub struct TemplateMetadata {
     /// whose images may be someone else's and that has an
     /// `import-report.json` next to it.
     pub imported_from: Option<ImportedFrom>,
+    /// What people call it; `None` for one that does not say it, which goes
+    /// by the name of its folder or its file.
+    pub title: Option<TemplateTitle>,
+    /// Its title in the other languages that have one.
+    pub titles: BTreeMap<LanguageTag, TemplateTitle>,
+}
+
+/// The longest title a template may have, in characters and not in bytes.
+pub const MAX_TITLE_CHARS: usize = 40;
+
+/// Why a text is not the title of a template.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TitleProblem {
+    /// It has more than one line.
+    LineBreak,
+    /// It has nothing, or only spaces.
+    Empty,
+    /// It has more than [`MAX_TITLE_CHARS`].
+    TooLong,
+}
+
+impl std::fmt::Display for TitleProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::LineBreak => "it holds a line break",
+            Self::Empty => "it is empty",
+            Self::TooLong => "it is longer than 40 characters",
+        })
+    }
+}
+
+/// What people call a template.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TemplateTitle(String);
+
+impl TemplateTitle {
+    /// A title as a template writes it, which is kept so: no line break, not
+    /// empty or only spaces, and at most [`MAX_TITLE_CHARS`] characters. It
+    /// stops at the first of these that fails.
+    pub fn new(raw: &str) -> Result<Self, TitleProblem> {
+        if raw.contains(['\n', '\r']) {
+            return Err(TitleProblem::LineBreak);
+        }
+        if raw.trim().is_empty() {
+            return Err(TitleProblem::Empty);
+        }
+        if raw.chars().count() > MAX_TITLE_CHARS {
+            return Err(TitleProblem::TooLong);
+        }
+        Ok(Self(raw.to_string()))
+    }
+
+    /// `raw` in one line, without spaces at its ends and cut to
+    /// [`MAX_TITLE_CHARS`] with ` n` after it; `None` if nothing is left.
+    pub fn numbered(raw: &str, n: Option<u32>) -> Option<Self> {
+        let lines = raw.split(['\n', '\r']).map(str::trim);
+        let line = lines.filter(|line| !line.is_empty()).collect::<Vec<_>>();
+        let line = line.join(" ");
+        let number = n.map_or_else(String::new, |n| format!(" {n}"));
+        let room = MAX_TITLE_CHARS.saturating_sub(number.chars().count());
+        let kept: String = line.chars().take(room).collect();
+        let kept = kept.trim_end();
+        (!kept.is_empty()).then(|| Self(format!("{kept}{number}")))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The app and the profile a template was imported from.
@@ -6054,5 +6122,82 @@ mod tests {
             .images(Vec::new())
             .build();
         assert_eq!(own, Err(InvalidCode::UnknownImage(1).into()));
+    }
+
+    // --- The title ---
+
+    fn no_title(raw: &str) -> TitleProblem {
+        match TemplateTitle::new(raw) {
+            Ok(title) => panic!("{:?} should be refused", title.as_str()),
+            Err(problem) => problem,
+        }
+    }
+
+    #[test]
+    fn a_title_holds_forty_characters_of_any_alphabet() {
+        assert_eq!(MAX_TITLE_CHARS, 40);
+        // Of one, two, three and four bytes.
+        for (letter, bytes) in [("a", 40), ("Я", 80), ("霧", 120), ("🐺", 160)] {
+            let longest = letter.repeat(40);
+            assert_eq!(longest.len(), bytes);
+            let title = TemplateTitle::new(&longest).map(|title| title.as_str().to_string());
+            assert_eq!(title, Ok(longest), "40 of {letter}");
+            assert_eq!(no_title(&letter.repeat(41)), TitleProblem::TooLong);
+        }
+        let one = TemplateTitle::new("霧").unwrap();
+        assert_eq!(one.as_str(), "霧");
+
+        for raw in ["", " ", "   "] {
+            assert_eq!(no_title(raw), TitleProblem::Empty, "{raw:?}");
+        }
+        for raw in ["Mist\nRaid", "Mist\rRaid", "Mist\r\nRaid"] {
+            assert_eq!(no_title(raw), TitleProblem::LineBreak, "{raw:?}");
+        }
+        for (problem, says) in [
+            (TitleProblem::LineBreak, "it holds a line break"),
+            (TitleProblem::Empty, "it is empty"),
+            (TitleProblem::TooLong, "it is longer than 40 characters"),
+        ] {
+            assert_eq!(problem.to_string(), says);
+        }
+    }
+
+    #[test]
+    fn the_number_counts_in_the_forty() {
+        let numbered = |raw: &str, n| {
+            let title = TemplateTitle::numbered(raw, n)?;
+            assert!(TemplateTitle::new(title.as_str()).is_ok(), "{title:?}");
+            Some(title.as_str().to_string())
+        };
+        for letter in ["a", "霧", "🐺"] {
+            let of = |count: usize, n: &str| Some(letter.repeat(count) + n);
+            // One that fits stays whole, up to the last letter that does.
+            assert_eq!(numbered(&letter.repeat(38), Some(2)), of(38, " 2"));
+            assert_eq!(numbered(&letter.repeat(39), Some(2)), of(38, " 2"));
+            assert_eq!(numbered(&letter.repeat(40), Some(2)), of(38, " 2"));
+            assert_eq!(numbered(&letter.repeat(37), Some(10)), of(37, " 10"));
+            assert_eq!(numbered(&letter.repeat(38), Some(10)), of(37, " 10"));
+            assert_eq!(numbered(&letter.repeat(90), Some(123)), of(36, " 123"));
+            // Without a number they are all for the title.
+            assert_eq!(numbered(&letter.repeat(40), None), of(40, ""));
+            assert_eq!(numbered(&letter.repeat(41), None), of(40, ""));
+        }
+        assert_eq!(numbered("  Mist ", None).as_deref(), Some("Mist"));
+        assert_eq!(numbered("  Mist ", Some(2)).as_deref(), Some("Mist 2"));
+        // Cut at a space, it does not end in it, nor has two before the number.
+        let spaced = "a".repeat(37) + " bcd";
+        assert_eq!(numbered(&spaced, Some(2)), Some("a".repeat(37) + " 2"));
+        let spaced = "a".repeat(39) + " bcd";
+        assert_eq!(numbered(&spaced, None), Some("a".repeat(39)));
+
+        for raw in ["Mist\nRaid", "Mist\r\nRaid\n", "\nMist\rRaid"] {
+            let title = numbered(raw, None).unwrap();
+            let words: Vec<&str> = title.split_whitespace().collect();
+            assert_eq!(words, ["Mist", "Raid"], "{raw:?}: {title:?}");
+        }
+        for raw in ["", "  ", "\n", " \r\n "] {
+            assert_eq!(numbered(raw, None), None, "{raw:?}");
+            assert_eq!(numbered(raw, Some(2)), None, "{raw:?}");
+        }
     }
 }

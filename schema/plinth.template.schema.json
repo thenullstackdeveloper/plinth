@@ -17,6 +17,10 @@
       "required": ["game", "version", "author"],
       "additionalProperties": false,
       "properties": {
+        "name": {
+          "$ref": "#/$defs/text",
+          "description": "The title of the template: what people call it in Plinth, in one text or in each language, of 1 to 40 characters on one line. Without it the template goes by the name of its folder or its file."
+        },
         "game": { "type": "string" },
         "version": { "type": "string" },
         "author": { "type": "string" },

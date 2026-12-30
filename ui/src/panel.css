@@ -1008,6 +1008,11 @@ main:has(> .panel) {
   --settings-option-height: 30px;
   --settings-side: 24px;
   --settings-line: color-mix(in srgb, var(--plinth-color-border-default) 50%, transparent);
+  /* What the window says over the panel in small, which has the colours of its template. */
+  --editor-chosen: var(--plinth-color-surface-accent);
+  --editor-refused: var(--plinth-color-tone-danger-icon);
+  /* Dark beside the one that is light: whatever is under them, one of the two is seen. */
+  --editor-chosen-edge: var(--plinth-color-text-on-accent);
 
   box-sizing: border-box;
   display: flex;
@@ -1208,6 +1213,168 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* The templates, in two groups: only they scroll, so what is done with all of
+   them stays in view. Where not even they fit, the whole section does. */
+.library {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px var(--settings-side);
+  overflow: auto;
+}
+
+.library__head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.library__head > .settings-window__title,
+.library__said,
+.library__groups p {
+  margin: 0;
+}
+
+.library__said {
+  flex: 1 1 300px;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.library__new {
+  flex: none;
+  align-self: center;
+}
+
+.library__groups {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+}
+
+.library__group {
+  margin: 12px 0 2px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-text);
+  font-weight: 600;
+}
+
+.library__group:first-child {
+  margin-top: 0;
+}
+
+.library > .settings-window__buttons {
+  flex: none;
+}
+
+.library > .settings-window__buttons > .settings-window__button,
+.library__new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.template-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 46px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--settings-line);
+}
+
+.template-row__what {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Instead of what the row says, while its title and its game are written. */
+.template-row__fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.template-row__field {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.template-row__field > .editor__name {
+  flex: none;
+  width: 100%;
+  max-width: none;
+}
+
+.template-row:has(.template-row__fields) {
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+}
+
+.template-row__field > label {
+  font-weight: 600;
+}
+
+.template-row__fields > .settings-window__hints {
+  flex: 1 0 100%;
+}
+
+.template-row__what > .settings-window__problem {
+  margin: 0;
+}
+
+.template-row__mark {
+  padding: 0 8px;
+  border: 1px solid var(--plinth-color-surface-accent);
+  border-radius: 10px;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.template-row__tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.template-row__tool:hover:not(:disabled) {
+  background-color: var(--plinth-color-button-background-rest);
+}
+
+.template-row__tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .settings-window__buttons {
   display: flex;
   flex-wrap: wrap;
@@ -1258,7 +1425,8 @@ main:has(> .panel) {
 
 .settings-window__menu-item:focus-visible,
 .settings-window__button:focus-visible,
-.settings-window__open-item:focus-visible {
+.settings-window__open-item:focus-visible,
+.template-row__tool:focus-visible {
   outline: 2px solid var(--plinth-color-text-default);
   outline-offset: 2px;
 }
@@ -1541,6 +1709,20 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* What there is to know of the template just made, in the same place. */
+.settings-window__made {
+  flex: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-window__made:not(:empty) {
+  padding: 10px var(--settings-side);
+  border-top: 1px solid var(--settings-line);
+  background-color: var(--plinth-color-surface-raised);
+  color: var(--plinth-color-surface-accent);
+}
+
 /* The buttons: the page in small and its list at one side, the button chosen
    at the other, and at the foot what there is to save. Only the tabs, the list
    and the card scroll. */
@@ -1608,6 +1790,7 @@ main:has(> .panel) {
 
 .editor-panel {
   --editor-gap: 4px;
+  --editor-line: 2px;
 
   box-sizing: border-box;
   display: flex;
@@ -1618,10 +1801,14 @@ main:has(> .panel) {
   border: 1px solid var(--plinth-color-border-default);
   border-radius: 8px;
   background-color: var(--plinth-color-panel-background);
+  color: var(--plinth-color-text-default);
+  /* A halo at its edge does not go over what is around. */
+  overflow: clip;
 }
 
 .editor-panel[data-dense] {
   --editor-gap: 2px;
+  --editor-line: 1px;
 }
 
 .editor-panel__page,
@@ -1640,28 +1827,95 @@ main:has(> .panel) {
   width: 28px;
 }
 
+/* As the panel draws it, at a third of its size. */
 .editor-panel__button {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   min-width: 0;
   min-height: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--plinth-color-border-default);
+  border: 1px solid var(--plinth-color-button-border);
   border-radius: 6px;
   background-color: var(--plinth-color-button-background-rest);
-  color: inherit;
+  --editor-around: 0 1px 4px var(--plinth-color-button-shadow), 0 0 5px var(--plinth-color-button-halo-rest);
+  box-shadow: var(--editor-around);
+  color: var(--plinth-color-button-text-rest);
   font: inherit;
   font-size: 10px;
   line-height: 12px;
   cursor: pointer;
+  /* What is in it depends on how tall it is. */
+  container-type: size;
 }
 
+.editor-panel__button[data-touched] {
+  background-color: var(--plinth-color-button-background-pressed);
+}
+
+/* It is always the same, so that no template disguises it. */
+.editor-panel__button[data-quits] {
+  --editor-around: 0 0 transparent;
+  background-color: var(--plinth-color-quit-background);
+  color: var(--plinth-color-quit-text);
+}
+
+/* Outside of it: its border and its colours are the template's. */
 .editor-panel__button[aria-pressed="true"] {
-  border-color: var(--plinth-color-surface-accent);
-  box-shadow: 0 0 0 1px var(--plinth-color-surface-accent);
+  outline: var(--editor-line) solid var(--editor-chosen);
+  outline-offset: var(--editor-line);
+  box-shadow: 0 0 0 var(--editor-line) var(--editor-chosen-edge), var(--editor-around);
+}
+
+.editor-panel__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.editor-panel__icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: min(16px, 80cqw);
+  height: min(16px, 80cqh);
+  color: var(--plinth-color-button-icon-rest);
+}
+
+.editor-panel__icon > .editor-icon {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+}
+
+.editor-panel__icon:has(+ .editor-panel__name) {
+  height: min(16px, 100cqh - 12px);
+}
+
+/* With less, the icon and the name do not go one under the other, and the icon says more. */
+@container (height < 26px) {
+  .editor-panel__icon:has(+ .editor-panel__name) {
+    height: min(16px, 80cqh);
+  }
+
+  .editor-panel__icon + .editor-panel__name {
+    display: none;
+  }
+}
+
+.editor-panel__disc {
+  position: absolute;
+  inset: -20%;
+  border-radius: 50%;
+  background-color: var(--plinth-color-button-chip-background-rest);
 }
 
 .editor-panel__gap {
@@ -1671,10 +1925,10 @@ main:has(> .panel) {
   min-height: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px dashed var(--plinth-color-border-default);
+  border: 1px dashed var(--plinth-color-button-border);
   border-radius: 6px;
   background: none;
-  color: var(--plinth-color-button-secondary-text-rest);
+  color: var(--plinth-color-text-default);
   font: inherit;
   line-height: 1;
   cursor: pointer;
@@ -1733,14 +1987,37 @@ main:has(> .panel) {
   opacity: 0.3;
 }
 
+/* So faint it cannot be read. */
+.editor-panel__button[data-dragged] > .editor-panel__name {
+  visibility: hidden;
+}
+
 .editor-panel [data-drop="yes"] {
-  border: 1px solid var(--plinth-color-surface-accent);
-  box-shadow: 0 0 0 2px var(--plinth-color-surface-accent);
+  border: 1px solid var(--editor-chosen);
+  box-shadow: 0 0 0 2px var(--editor-chosen);
 }
 
 .editor-panel [data-drop="no"] {
-  border: 1px solid var(--plinth-color-tone-danger-icon);
-  box-shadow: 0 0 0 2px var(--plinth-color-tone-danger-icon);
+  border: 1px solid var(--editor-refused);
+  box-shadow: 0 0 0 2px var(--editor-refused);
+}
+
+/* What is pulled to change the size of the button. It leaves room to take the button itself, however small it is. */
+.editor-panel__corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(14px, 50%);
+  height: min(14px, 50%);
+  background: linear-gradient(135deg, transparent 50%, var(--editor-chosen-edge) 50% calc(50% + 1.5px), var(--editor-chosen) calc(50% + 1.5px));
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.editor-panel__reach {
+  z-index: 1;
+  border-radius: 6px;
+  pointer-events: none;
 }
 
 .editor-panel__button[data-more]::after {
@@ -1750,7 +2027,7 @@ main:has(> .panel) {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background-color: var(--plinth-color-surface-accent);
+  background-color: var(--editor-chosen);
   content: "";
 }
 
@@ -1760,10 +2037,20 @@ main:has(> .panel) {
 }
 
 .editor-panel__name {
+  position: relative;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Over an image without an icon, at the bottom on a strip, as in the panel. */
+.editor-panel__image + .editor-panel__name {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background-color: color-mix(in srgb, var(--plinth-color-button-background-rest) 75%, transparent);
 }
 
 .editor-icon {
@@ -1900,7 +2187,7 @@ main:has(> .panel) {
 
 .editor-gestures {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
   align-self: stretch;
   border-bottom: 1px solid var(--plinth-color-border-default);
 }
@@ -1932,7 +2219,10 @@ main:has(> .panel) {
   border-bottom-color: var(--plinth-color-surface-accent);
 }
 
+/* It takes the room its name leaves, and asks for none. */
 .editor-gestures__does {
+  width: 0;
+  min-width: 100%;
   color: var(--plinth-color-button-secondary-text-rest);
   font-size: var(--settings-hint);
 }
@@ -1944,6 +2234,262 @@ main:has(> .panel) {
   align-items: flex-start;
   align-self: stretch;
   gap: 8px;
+}
+
+.look-panel__row {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.look-panel__label {
+  flex: none;
+  width: 84px;
+  font-weight: 600;
+}
+
+.look-panel__tile {
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: var(--plinth-color-button-icon-rest);
+}
+
+.look-panel__tile > .editor-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* It fills the button, and so its tile. */
+.look-panel__image .editor-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.look-panel__told {
+  align-self: stretch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.look-panel__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--plinth-color-button-secondary-text-rest);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-panel__row > .page-size__side + .page-size__side {
+  margin-left: 12px;
+}
+
+.look-panel__remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+}
+
+.look-panel__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.look-panel__check > input {
+  margin: 0;
+  accent-color: var(--plinth-color-surface-accent);
+}
+
+.tone-picker {
+  display: flex;
+  gap: 4px;
+}
+
+.tone-picker__one {
+  box-sizing: border-box;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 2px solid var(--plinth-color-button-border);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tone-picker__one:disabled,
+.colour-list__one:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tone-picker__one[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 1px var(--plinth-color-panel-background),
+    0 0 0 3px var(--plinth-color-text-default);
+}
+
+.tone-picker__one:focus-visible {
+  outline: 2px solid var(--plinth-color-surface-accent);
+  outline-offset: 1px;
+}
+
+/* What changes one of them is put over it. */
+.colour-list {
+  align-self: stretch;
+  anchor-name: --colours;
+}
+
+.colour-list__help {
+  flex: 1;
+  min-width: 0;
+  color: var(--plinth-color-button-secondary-text-rest);
+}
+
+/* A long name takes room of the others before it goes in two lines. */
+.colour-list__all {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  gap: 4px 8px;
+  padding-top: 4px;
+}
+
+.colour-list__one {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.colour-list__one:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: -1px;
+}
+
+/* The lines are seen through what is not opaque. */
+.colour-list__swatch {
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 5px;
+  background-image: repeating-linear-gradient(45deg, var(--plinth-color-border-default) 0 2px, transparent 2px 6px);
+}
+
+.colour-list__one[data-changed]::after {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--plinth-color-surface-accent);
+  content: "";
+}
+
+.colour-field {
+  position: fixed;
+  position-anchor: --colours;
+  inset: auto anchor(right, 24px) calc(anchor(top, 60%) + 4px) auto;
+  box-sizing: border-box;
+  max-width: 480px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 10px;
+  background-color: var(--plinth-color-surface-raised);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 65%);
+  color: inherit;
+}
+
+.colour-field[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* The button that changes is in sight, in its colours. */
+.colour-field::backdrop {
+  background: none;
+}
+
+.colour-field__row {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+}
+
+.colour-field__name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.colour-field__picker {
+  box-sizing: border-box;
+  flex: none;
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.colour-field__picker:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: 1px;
+}
+
+.colour-field .editor__number {
+  width: 72px;
+}
+
+.colour-field > .colour-field__row > .colour-field__code {
+  width: 96px;
+}
+
+.look-warnings {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 4px;
+}
+
+.look-warnings__one {
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--plinth-color-tone-warning-border);
+  font-size: var(--settings-hint);
+  line-height: 16px;
 }
 
 .editor-choices {
@@ -2025,8 +2571,17 @@ main:has(> .panel) {
   align-self: stretch;
 }
 
-.editor-card__top > .settings-window__button {
+.editor-card__tools {
+  display: flex;
+  gap: 6px;
   margin-left: auto;
+}
+
+.editor-card__tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
 }
 
 .editor__name {
@@ -2308,7 +2863,8 @@ main:has(> .panel) {
   font-weight: 600;
 }
 
-.key-picker {
+.key-picker,
+.icon-picker {
   flex-direction: column;
   gap: 12px;
   box-sizing: border-box;
@@ -2322,11 +2878,13 @@ main:has(> .panel) {
   color: inherit;
 }
 
-.key-picker[open] {
+.key-picker[open],
+.icon-picker[open] {
   display: flex;
 }
 
-.key-picker::backdrop {
+.key-picker::backdrop,
+.icon-picker::backdrop {
   background-color: rgb(0 0 0 / 55%);
 }
 
@@ -2376,6 +2934,65 @@ main:has(> .panel) {
   border-color: var(--plinth-color-surface-accent);
   background-color: var(--plinth-color-surface-accent);
   color: var(--plinth-color-text-on-accent);
+}
+
+.icon-picker {
+  width: 496px;
+  height: 540px;
+}
+
+.icon-picker__help,
+.icon-picker__none {
+  margin: 0;
+}
+
+.icon-picker__failed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-picker__failed > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.icon-picker__icons {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.icon-picker__one {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-picker__one > .editor-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.icon-picker__one[aria-pressed="true"] {
+  border-color: var(--plinth-color-surface-accent);
+}
+
+.icon-picker__one:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: -1px;
 }
 
 .key-picker__key:focus-visible {
@@ -2428,7 +3045,8 @@ main:has(> .panel) {
   box-shadow: inset 3px 0 0 var(--plinth-color-tone-warning-icon);
 }
 
-.unsaved-dialog {
+.unsaved-dialog,
+.folder-dialog {
   max-width: 440px;
   padding: 20px 24px;
   border: 1px solid var(--plinth-color-border-default);
@@ -2437,7 +3055,12 @@ main:has(> .panel) {
   color: inherit;
 }
 
-.unsaved-dialog::backdrop {
+.folder-dialog__why {
+  margin: 0 0 16px;
+}
+
+.unsaved-dialog::backdrop,
+.folder-dialog::backdrop {
   background-color: rgb(0 0 0 / 55%);
 }
 
@@ -2446,6 +3069,75 @@ main:has(> .panel) {
   font-size: var(--settings-title);
   line-height: 20px;
   overflow-wrap: anywhere;
+}
+
+/* What a new template is asked for with: as wide as the longest title needs, of forty Chinese letters. */
+.new-template {
+  box-sizing: border-box;
+  width: 640px;
+  max-width: calc(100% - 48px);
+}
+
+.new-template__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.new-template__fields > .unsaved-dialog__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.new-template__fields > .settings-window__buttons {
+  justify-content: flex-end;
+}
+
+/* One under another: what they are in a row does not count here. */
+.new-template__fields > .template-row__field {
+  flex: none;
+}
+
+.new-template__fields .settings-window__select {
+  width: 100%;
+}
+
+.new-template__fields .settings-window__hints {
+  margin: 0;
+}
+
+/* What is asked before a template is deleted, in the width of a dialog that is read. */
+.delete-template {
+  box-sizing: border-box;
+  width: 480px;
+  max-width: calc(100% - 48px);
+}
+
+.delete-template:focus {
+  outline: none;
+}
+
+.delete-template > .unsaved-dialog__title {
+  font-weight: 600;
+}
+
+.delete-template__what {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding-inline-start: 18px;
+  overflow-wrap: anywhere;
+}
+
+.delete-template__yes:enabled {
+  border-color: var(--plinth-color-tone-danger-border);
+  background-color: var(--plinth-color-tone-danger-background-rest);
+  color: var(--plinth-color-tone-danger-icon);
+}
+
+.delete-template > .settings-window__buttons {
+  justify-content: flex-end;
 }
 
 .editor__status {

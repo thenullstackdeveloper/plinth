@@ -1,21 +1,23 @@
 //! Russian.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem,
-    ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
+    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
+    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
+    VersionProblem,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
     ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
-    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+    TemplateInvalid, TitleProblem, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
 use super::plural::{plural, Forms};
-use super::{Catalogue, Failure, Label, UiLanguage};
+use super::{is_only_a_code, Catalogue, Failure, Label, UiLanguage};
 use crate::import::{ImportError, ImportProblem, NotWritten};
-use crate::templates::{Refusal, TemplateRefusal};
+use crate::library::LibraryError;
+use crate::templates::Refusal;
 
 pub struct Russian;
 
@@ -66,8 +68,14 @@ impl Catalogue for Russian {
             Label::SaveReport => "Сохранить отчёт об импорте".into(),
             Label::ChooseProgram => "Выбери программу".into(),
             Label::ProgramFiles => "Программа".into(),
+            Label::ChoosePicture => "Выбери изображение".into(),
+            Label::PictureFiles => "Изображения".into(),
             Label::Invalid { name } => format!("{name} (с ошибкой)"),
             Label::Display { number } => format!("Монитор {number}"),
+            Label::BlankHome => "Главная".into(),
+            Label::BlankBack => "Назад".into(),
+            Label::BlankLock => "Блокировка".into(),
+            Label::BlankMouse => "Мышь".into(),
         }
     }
 
@@ -121,8 +129,12 @@ impl Catalogue for Russian {
                  «Перезагрузить шаблоны» в трее.",
                 launchers_file(error)
             ),
-            Failure::Template(refusal) => template(refusal),
+            Failure::Template(refusal) => {
+                template(refusal.shown(UiLanguage::Russian), &refusal.why)
+            }
+            Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
+            Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
             Failure::NotWritten(why) => not_written(why),
             Failure::DialogBroke(why) => format!("Не удалось открыть диалоговое окно: {why}"),
@@ -333,7 +345,7 @@ fn launchers_file(error: &LaunchersFileError) -> String {
     }
 }
 
-fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+fn template(name: &str, why: &Refusal) -> String {
     match why {
         Refusal::Gone => format!("Шаблона `{name}` больше нет в его папке"),
         Refusal::Locked => "Панель заблокирована: разблокируй её, чтобы сменить шаблон".into(),
@@ -341,6 +353,73 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::DidNotLoad(error) => {
             format!("Шаблон `{name}` не загрузился: {}", template_error(error))
         }
+    }
+}
+
+/// Why a picture the user chose is not put on a button.
+fn picture(problem: &PictureProblem) -> String {
+    match problem {
+        PictureProblem::NotAPicture { file } => format!("Plinth не может использовать формат файла `{file}`: подходят PNG, JPG, WebP, GIF и SVG."),
+        PictureProblem::Broken { file, reason } => {
+            format!("Не удаётся прочитать `{file}`: {}.", not_supported(*reason))
+        }
+        PictureProblem::TooLarge {
+            file,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::Icon => "значка",
+                ImageUse::ButtonImage | ImageUse::Background => "изображения кнопки",
+            };
+            let is_size = matches!(measured, ImageMeasure::Pixels { .. });
+            let (measured, limit) = (measure(measured), measure(limit));
+            let why = match is_size {
+                true => format!("Размер `{file}` — {measured}, а для {what} можно не больше {limit}."),
+                false => format!("`{file}` занимает {measured}, а для {what} можно не больше {limit}."),
+            };
+            format!("{why} Анимированные изображения и SVG не уменьшаются.")
+        }
+        PictureProblem::TooHeavy { file, max } => {
+            format!("`{file}` слишком большой, чтобы его открыть: можно не больше {}.", weight(*max))
+        }
+        PictureProblem::TooManyPixels {
+            file,
+            width,
+            height,
+            max,
+        } => format!("Размер `{file}` — {width} × {height}: можно не больше {} мегапикселей.", max / 1_000_000),
+        PictureProblem::Unreadable { file, detail } => format!("Не удалось прочитать `{file}`: {detail}"),
+    }
+}
+
+/// A size of an image, by its sides or by its file.
+fn measure(size: &ImageMeasure) -> String {
+    match size {
+        ImageMeasure::Pixels { width, height } => format!("{width} × {height}"),
+        ImageMeasure::Bytes(bytes) => weight(*bytes),
+    }
+}
+
+fn weight(bytes: u64) -> String {
+    super::weight(bytes, ',', ["КБ", "МБ"])
+}
+
+/// What is wrong with an image that is not read.
+fn not_supported(reason: UnsupportedImage) -> &'static str {
+    match reason {
+        UnsupportedImage::Truncated => "файл неполный",
+        UnsupportedImage::ZeroSize => "размер изображения равен нулю",
+        UnsupportedImage::PngFirstChunk => "первый блок — не IHDR",
+        UnsupportedImage::WebpFirstChunk => "первый блок — не VP8, VP8L или VP8X",
+        UnsupportedImage::RiffSize => "размер в RIFF не совпадает с размером файла",
+        UnsupportedImage::NotAKeyFrame => "кадр VP8 — не ключевой",
+        UnsupportedImage::NoVp8lSignature => "нет подписи VP8L",
+        UnsupportedImage::NoFrameHeader => "нет заголовка с размером изображения",
+        UnsupportedImage::UnsupportedJpeg => "такой вид JPEG не поддерживается",
+        UnsupportedImage::UnknownBlock => "в файле есть неизвестный блок",
+        UnsupportedImage::NoSvgNamespace => "не указано пространство имён SVG",
     }
 }
 
@@ -360,7 +439,40 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage(which) => format!("Страница `{which}` осталась бы без кнопок."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
+        EditError::NeedsFolder(folder) => format!("Чтобы в шаблоне были изображения, он должен быть папкой `{folder}`. Ничего не сохранено."),
         EditError::System(why) => format!("Ничего не сохранено: {why}"),
+    }
+}
+
+fn bad_title(problem: TitleProblem) -> &'static str {
+    match problem {
+        TitleProblem::LineBreak => "содержит перенос строки",
+        TitleProblem::Empty => "пустое",
+        TitleProblem::TooLong => "длиннее 40 символов",
+    }
+}
+
+fn library(name: &str, error: &LibraryError) -> String {
+    match error {
+        LibraryError::NotListed => template(name, &Refusal::Gone),
+        LibraryError::Locked => {
+            format!("Шаблон `{name}` на панели, а она заблокирована: разблокируй её, чтобы удалить шаблон.")
+        }
+        LibraryError::Bin(why) if is_only_a_code(why) => {
+            format!("Не удалось удалить `{name}`. Возможно, шаблон открыт в другой программе: закрой её и попробуй ещё раз. ({why})")
+        }
+        LibraryError::Bin(why) => format!("Не удалось удалить `{name}`: {why}"),
+        LibraryError::Builtin => {
+            format!("`{name}` входит в Plinth и не меняется: сделай копию и меняй её.")
+        }
+        LibraryError::Edit(error) => edit(name, error),
+        LibraryError::BadTitle(problem) => format!("Название {}.", bad_title(*problem)),
+        LibraryError::TitleTaken(title) => {
+            format!("Другой твой шаблон уже называется `{title}`.")
+        }
+        LibraryError::Read(error) => {
+            format!("Не удалось скопировать `{name}`: {}", template_error(error))
+        }
     }
 }
 
@@ -684,6 +796,9 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             format!("`{id}` не подходит как id папки: {}", bad_id(*reason))
         }
         InvalidCode::DuplicateFolderId(id) => format!("id `{id}` есть у нескольких папок"),
+        InvalidCode::InvalidTitle { reason } => {
+            format!("название шаблона не подходит: оно {}", bad_title(*reason))
+        }
         InvalidCode::InvalidName { reason } => {
             let whose = match at {
                 Location::Named(part) => named(part, Case::Genitive),
@@ -841,19 +956,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::ImageNotSupported { path, reason } => format!(
             "Plinth не поддерживает `{path}`: {}",
-            match reason {
-                UnsupportedImage::Truncated => "файл неполный",
-                UnsupportedImage::ZeroSize => "размер изображения равен нулю",
-                UnsupportedImage::PngFirstChunk => "первый блок — не IHDR",
-                UnsupportedImage::WebpFirstChunk => "первый блок — не VP8, VP8L или VP8X",
-                UnsupportedImage::RiffSize => "размер в RIFF не совпадает с размером файла",
-                UnsupportedImage::NotAKeyFrame => "кадр VP8 — не ключевой",
-                UnsupportedImage::NoVp8lSignature => "нет подписи VP8L",
-                UnsupportedImage::NoFrameHeader => "нет заголовка с размером изображения",
-                UnsupportedImage::UnsupportedJpeg => "такой вид JPEG не поддерживается",
-                UnsupportedImage::UnknownBlock => "в файле есть неизвестный блок",
-                UnsupportedImage::NoSvgNamespace => "не указано пространство имён SVG",
-            }
+            not_supported(*reason)
         ),
         InvalidCode::ImageFormatMismatch { path, kind } => {
             format!("`{path}` — не файл {}", kind.name())

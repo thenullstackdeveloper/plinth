@@ -11,6 +11,7 @@ import type {
   DisplaySettings,
   EditProblem,
   Editor,
+  FoundIcons,
   EditTemplate,
   Effects,
   Gestures,
@@ -20,12 +21,16 @@ import type {
   KeySize,
   LanguageSettings,
   LayoutMode,
+  Look,
+  LooksDto,
   MotionMode,
   NavIntent,
   NavTransition,
   NotSaved,
   OpenApplication,
   PageDto,
+  Picked,
+  Picture,
   SidebarSide,
   TemplateChoice,
   Reason,
@@ -36,6 +41,7 @@ import type {
   TemplateQuestion,
   ThemeVars,
 } from "../src/adapters/panelApi";
+import { NO_LOOK } from "../src/look";
 import editorFixture from "../src/testing/fixtures/editor.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 
@@ -202,6 +208,8 @@ export type FakeOptions = {
    * whether the panel is on this computer, which it is when absent.
    */
   saved?: Partial<SavedSettings>;
+  /** Which of the times icons are asked for fail, the first one being 1. */
+  failIcons?: number[];
   /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
   refuse?: string;
   /**
@@ -277,6 +285,8 @@ export type FakeOptions = {
   editor?: FakeEditor;
   /** What is written on the keys, by their names in the format; nothing when absent, and each key keeps its name. */
   keyLabels?: Record<string, string>;
+  /** Where what is deleted goes; `works` when absent. */
+  bin?: FakeBin;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
@@ -306,20 +316,40 @@ export const TEN_LANGUAGES: LanguageSettings["offered"] = [
 export type HeldCommand =
   | "list_templates"
   | "set_template"
+  | "duplicate_template"
+  | "delete_template"
   | "list_applications"
   | "open_applications"
   | "choose_application_file"
   | "set_application"
   | "remove_application"
+  | "copy_name"
   | "open_editor"
+  | "find_icons"
+  | "look_edit"
+  | "pick_picture"
   | "save_edit";
+
+/**
+ * What the Recycle Bin does with a template: takes it, there is `none` for its disk, Windows asks first and the user
+ * says no (`kept`), or fails, with what the system says.
+ */
+export type FakeBin = "works" | "none" | "kept" | { fails: string };
+
+/** What `delete_template` answers, as Rust's `DeletedDto`; `still`, the applications that go on with it, and why. */
+export type FakeDeleted = { kind: "done"; still: Saved["still"] } | { kind: "noBin" } | { kind: "kept" };
+
+/** A template by its name alone, as the list gives the one on the panel and the one that waits. */
+export type NamedTemplate = Pick<TemplateChoice, "key" | "label">;
 
 /**
  * A template of a folder, as the list gives it, `(invalid)` included. `refuse` is why it does not
  * load: `set_template` refuses it with that, and its original in English if it has one. Otherwise `shows` is what the panel gets with it; when
  * absent, the panel keeps its buttons.
  */
-export type FakeTemplate = TemplateChoice & {
+export type FakeTemplate = NamedTemplate & {
+  /** What it says it is for; nothing when absent. */
+  game?: string;
   refuse?: string | Reason;
   shows?: FakeOptions;
   /** What the section of the buttons opens with it on the panel; without it, the default template under its key. */
@@ -328,12 +358,20 @@ export type FakeTemplate = TemplateChoice & {
 
 /** The templates of the two folders, the one on the panel, null for the embedded one, the application in use if that one is its own, and the one that waits. */
 export type FakeTemplates = {
-  active: TemplateChoice | null;
+  active: NamedTemplate | null;
   app?: string | null;
-  waiting: TemplateChoice | null;
+  waiting: NamedTemplate | null;
   builtin: FakeTemplate[];
   user: FakeTemplate[];
+  /** The title of the one compiled into Plinth, in the language of Plinth. */
+  embedded: string;
 };
+
+/**
+ * What `create_template` answers, as Rust's `CreatedDto`: the key and the title of the new one, whether it is on
+ * the panel and, `refused`, why it cannot be.
+ */
+export type FakeCreated = { key: string; title: string; put: "put" | "asked" | "locked" | "refused"; why: Reason | null };
 
 /** An application of the list as it is saved: its template by its key alone. */
 export type FakeApplication = Pick<Application, "program" | "name"> & { template: string };
@@ -364,15 +402,16 @@ export const DEFAULT_APPLICATIONS: FakeApplications = {
   inUse: null,
 };
 
-/** Plinth's own, with `desktop/` on the panel, and none of the user's. */
+/** Plinth's own, by their titles, with `Desktop` on the panel, and none of the user's. */
 export const DEFAULT_TEMPLATES: FakeTemplates = {
-  active: { key: "builtin:desktop/", label: "desktop/" },
+  active: { key: "builtin:desktop/", label: "Desktop" },
   waiting: null,
   builtin: [
-    { key: "builtin:desktop/", label: "desktop/" },
-    { key: "builtin:features.yaml", label: "features" },
+    { key: "builtin:desktop/", label: "Desktop" },
+    { key: "builtin:features.yaml", label: "Features" },
   ],
   user: [],
+  embedded: "Desktop",
 };
 
 /**
@@ -382,6 +421,7 @@ export const DEFAULT_TEMPLATES: FakeTemplates = {
 export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
   profile: "MESH",
   folderName: "MESH",
+  title: "MESH",
   pages: 2,
   buttons: 16,
   notes: [
@@ -646,10 +686,70 @@ export type FakeEditor = {
   notShown?: Reason;
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
+  /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
+  images?: Editor["images"];
+  /** The theme of the template, one of `src/testing/fixtures/themes`; Plinth's default one when absent. */
+  theme?: FakeTheme;
+  /**
+   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style`. The
+   * fake measures nothing: it is Rust that does, and leaves out what the button does not show.
+   */
+  badly?: { id: string; style?: Record<string, string>; failures: ContrastFailure[] }[];
+  /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
+  picks?: (FakePick | { refuse: Reason } | null)[];
+  /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
+  folders?: string[];
+  /** Why the file of a template that is a folder now is still there. */
+  left?: Reason;
 };
+
+/** A theme as its fixture has it: every colour, and those of each tone. */
+export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
+
+/** A picture of the user: `uri` tells it apart from others. */
+export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
+
+/** A button of `BLANK_EDITOR`, the one of the lock with what is its own. */
+const blankButton = (own: Partial<EditTemplate["buttons"][number]>): EditTemplate["buttons"][number] => {
+  const lock = DEFAULT_EDITOR.template.buttons.find(({ id }) => id === "lock");
+  if (lock === undefined) throw new Error("the editor has no lock");
+  return { ...lock, ...own };
+};
+const BLANK_PAGE = { kind: "page", folder: null, page: "page_1" } as const;
+
+/** What the section of the buttons opens for a blank template, as `blank_template.rs` writes it, in English. */
+export const BLANK_EDITOR: EditTemplate = {
+  ...DEFAULT_EDITOR.template,
+  pages: [{ place: BLANK_PAGE, name: "Home", rows: 2, cols: 5, minRows: 2, minCols: 5 }],
+  folders: [],
+  buttons: [
+    blankButton({ id: "clock", place: BLANK_PAGE, label: "{value}", tap: null, shows: true, look: NO_LOOK }),
+    blankButton({ id: "back", label: "Back", tap: { kind: "app", action: "app.back" }, row: 0 }),
+    blankButton({ id: "lock", row: 1 }),
+    blankButton({ id: "mouse", label: "Mouse", tap: { kind: "app", action: "app.toggle_mouse_guard" }, row: 2 }),
+    blankButton({ id: "quit", label: "Quit", tap: { kind: "app", action: "app.quit" }, row: 3, look: NO_LOOK }),
+  ],
+};
+
+/** The icons of the fake, in the order of Rust: a few of each collection by their real names, and as many more as make three batches. */
+export const FAKE_ICONS: string[] = [
+  "lucide:map",
+  "lucide:hammer",
+  "lucide:heart-pulse",
+  "lucide:lock",
+  "lucide:sword",
+  "lucide:swords",
+  ...Array.from({ length: 200 }, (_, at) => `lucide:shape-${at + 1}`),
+  "game:lorc/broadsword",
+  "game:lorc/crossed-swords",
+  ...Array.from({ length: 40 }, (_, at) => `game:delapouite/thing-${at + 1}`),
+];
+
+/** What Rust answers to `find_icons` at a time. */
+export const ICON_BATCH = 96;
 
 /** Why a template with anchors or aliases is only to be looked at, as Rust says it. */
 const SHORTCUTS: Reason = {
@@ -662,6 +762,7 @@ const CHANGED = {
   message: "The file of `editor` changed since you opened it, so nothing was saved.",
   original: null,
   changed: true,
+  becomesFolder: null,
 } satisfies NotSaved;
 
 /** What the fake recorded, read back with `calls(page)`. */
@@ -744,14 +845,20 @@ export type FakeCall = { cmd: string; args: unknown };
  * until the lock goes off; the lock fires `settings-changed`. `emitTemplatePicked` picks one as the tray does, `changeTemplates` changes what is in
  * the folders and says nothing, and `holdAnswers` keeps the answers of a command until
  * `letAnswerGo`.
+ * `create_template` adds one to the user's, blank or from another, with the first title that is free, and picks it as
+ * `set_template` does: with the lock on, or an application in use, it is made all the same, and the answer says so.
  * `list_applications` answers with `options.applications`, each with why its template does not
  * reach the panel, and `open_applications` with the programs that are open and not in that list.
  * `set_application` and `remove_application` change the list, put on the panel the template that
  * rules then for the program in use, with `panel-changed` fired only if it is another, fire
  * `settings-changed` and answer with the list, as Rust does; a refused one changes and fires
  * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
+ * `pick_picture` gives what `options.editor.picks` has, with a number for each picture, the same one for the same
+ * picture; saved, each one is a file of `images`, and a template of a single file is a folder from then on, once the
+ * name `options.editor.folders` says is accepted.
  * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
+ * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -775,15 +882,23 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   importSummary: ImportSummary;
   importDone: ImportDone;
   startupErrors: TemplateError[];
-  templates: Pick<FakeTemplates, "active" | "app" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
+  templates: Pick<FakeTemplates, "active" | "app" | "waiting" | "embedded"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
-  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown">;
+  /** What the section of the buttons opens for a blank template. */
+  blank: EditTemplate;
+  /** What the colours of a draft come from: the theme, its tones, and what is said that reads badly. */
+  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]> };
+  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left"> &
+    Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
+  /** The icons there are, how many are given at a time, and the drawings of those the template has. */
+  icons: { names: string[]; batch: number; known: Editor["images"]; fail: number[] };
   /** What is said of a draft made of a text that is not there. */
   originalGone: EditProblem & NotSaved;
   keyLabels: Record<string, string>;
+  bin: FakeBin;
   hold: HeldCommand[];
 };
 
@@ -817,9 +932,12 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       template: options.editor?.template ?? DEFAULT_EDITOR.template,
       ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
       ...options.editor?.limits,
+      images: { ...DEFAULT_EDITOR.images, ...options.editor?.images },
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
+    blank: BLANK_EDITOR,
+    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [] },
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -827,12 +945,16 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       changed: options.editor?.changed,
       still: options.editor?.still,
       notShown: options.editor?.notShown,
+      left: options.editor?.left,
+      picks: options.editor?.picks ?? [],
+      folders: options.editor?.folders ?? ["editor"],
     },
     originalGone: {
       message:
         "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.",
       original: null,
       changed: false,
+      becomesFolder: null,
       reason: "original-gone",
       button: null,
       gesture: null,
@@ -840,6 +962,8 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     },
     editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
+    bin: options.bin ?? "works",
+    icons: { names: FAKE_ICONS, batch: ICON_BATCH, known: DEFAULT_EDITOR.images, fail: options.failIcons ?? [] },
     hold: options.hold ?? [],
   };
 }
@@ -921,6 +1045,35 @@ export function fakeWindow(
     };
     editors.set(key, opened);
     return opened;
+  };
+  /** How many times icons were asked for. */
+  let iconsAsked = 0;
+  /** What is chosen the next times, and the pictures there are, each with its number less one. */
+  const picks = [...setup.editorSays.picks];
+  const picked: FakePick[] = [];
+  /** What the folder is called the next times it is said. */
+  const folderNames = [...setup.editorSays.folders];
+  /** `template` with each new picture as `file` says, by its number. */
+  const withFiles = (template: EditTemplate, file: (id: number) => string): EditTemplate => {
+    const one = (picture: Picture | null): Picture | null =>
+      picture?.kind === "new" ? { kind: "file", path: file(picture.id) } : picture;
+    const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
+    return {
+      ...template,
+      buttons: template.buttons.map((button) => ({
+        ...button,
+        look: look(button.look),
+        faces: button.faces.map((face) => ({ ...face, look: look(face.look) })),
+      })),
+    };
+  };
+  /** The drawing of an icon: a square of its own size for each, so that no two are the same. */
+  const drawingOf = (name: string): string => {
+    const known = setup.icons.known[name];
+    if (known !== undefined) return known.uri;
+    const size = 200 + setup.icons.names.indexOf(name);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M0 0h${size}v${size}H0z"/></svg>`;
+    return `data:image/svg+xml;base64,${btoa(svg)}`;
   };
   /** Whether its file is not as it was opened: once it has been said, opening it again reads it as it is. */
   let editorChanged: "no" | "yes" | "said" = setup.editorSays.changed ? "yes" : "no";
@@ -1226,8 +1379,26 @@ export function fakeWindow(
     state.values.clear();
   };
 
-  /** The name of the template `key`, whether it is in its folder or not, as Rust's `template_label`. */
-  const labelOf = (key: string) => key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+  /** What people call the template `key`: its label or, once it is not in its folder, the name it had there, as Rust's `title_of`. */
+  const labelOf = (key: string): string => {
+    const entry = [...templates.builtin, ...templates.user].find((one) => one.key === key);
+    if (entry === undefined) return key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+    // One that does not load is marked, in the language of Plinth.
+    return entry.refuse === undefined ? entry.label : entry.label.replace(/ \([^()]*\)$/, "");
+  };
+  /** Whether another template than `key` is called `title`, whatever its capitals; one of Plinth's only with `all`. */
+  const isTaken = (title: string, all: boolean, key?: string) =>
+    [...(all ? templates.builtin : []), ...templates.user].some(
+      (one) => one.key !== key && labelOf(one.key).replace(/\/$/, "").toLowerCase() === title.toLowerCase(),
+    );
+  /** A template by its name alone, as Rust's `TemplateChoiceDto::named`. */
+  const named = ({ key, label }: NamedTemplate): TemplateChoice => ({
+    key,
+    label,
+    game: "",
+    applications: [],
+    problem: null,
+  });
   /** The template `key` of the folders, if it is there. */
   const entryOf = (key: string) => [...templates.builtin, ...templates.user].find((template) => template.key === key);
 
@@ -1272,8 +1443,9 @@ export function fakeWindow(
     question = null;
     if (change) {
       applications = { ...applications, kept: { ...applications.kept, [applications.inUse ?? ""]: key } };
-      const own = templates.waiting ?? templates.active;
-      templates = { ...templates, active: { key, label: labelOf(key) }, waiting: own?.key === key ? null : own };
+      const own = ownNow();
+      const waiting = hasNoChoice || own?.key === key ? null : own;
+      templates = { ...templates, active: { key, label: labelOf(key) }, waiting };
       putTemplate(entryOf(key)?.data ?? data);
       emit("panel-changed", null);
     }
@@ -1302,6 +1474,7 @@ export function fakeWindow(
     }
     // Whatever was asked was about another one.
     dropQuestion();
+    hasNoChoice = false;
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
     emit("panel-changed", null);
@@ -1316,22 +1489,32 @@ export function fakeWindow(
       const label = labelOf(template);
       const why = entry === undefined ? `\`${label}\` is no longer in its folder` : entry.refuse;
       const problem = why === undefined ? null : reason(why);
-      return { program, name, template: { key: template, label }, problem };
+      return { program, name, template: named({ key: template, label }), problem };
     }),
   });
 
+  /** Whether the template the user chose was deleted, and no other has been chosen: Rust's `last_template` is none. */
+  let hasNoChoice = false;
+  /** The template that comes back once no application has its own on the panel: the user's, or `Desktop`. */
+  const ownNow = (): NamedTemplate | null => {
+    if (!hasNoChoice) return templates.waiting ?? templates.active;
+    const desktop = entryOf("builtin:desktop/");
+    return desktop === undefined ? null : { key: desktop.key, label: labelOf(desktop.key) };
+  };
   /** Whether the lock keeps another template on the panel than the one that rules. */
   let behind = false;
   /**
    * Leaves on the panel the template of the program in use, if it has one that loads, and otherwise
    * the user's own, which waits meanwhile, as Rust's `settle`: the same one stays as it is. With
-   * the lock on it waits for the lock to go off.
+   * the lock on it waits for the lock to go off. Off this computer nothing changes it, but the one
+   * there `isGone`: then it is the user's own, whatever is in use.
    */
-  const settle = () => {
+  const settle = (isGone = false) => {
     behind = state.locked;
-    if (behind || !displaySettings.onScreen) return;
-    const own = templates.waiting ?? templates.active;
-    const inUse = applications.saved.find(({ program }) => program === applications.inUse);
+    const isOn = displaySettings.onScreen;
+    if (behind || (!isOn && !isGone)) return;
+    const own = ownNow();
+    const inUse = applications.saved.find(({ program }) => isOn && program === applications.inUse);
     const wanted = inUse && (applications.kept?.[inUse.program] ?? inUse.template);
     const entry = wanted === undefined ? undefined : entryOf(wanted);
     const rules = inUse !== undefined && entry !== undefined && entry.refuse === undefined;
@@ -1341,7 +1524,7 @@ export function fakeWindow(
       ...templates,
       active,
       app: rules ? inUse.name : null,
-      waiting: active?.key === own?.key ? null : own,
+      waiting: hasNoChoice || active?.key === own?.key ? null : own,
     };
     if (!changes) return;
     putTemplate((active && entryOf(active.key)?.data) ?? setup.data);
@@ -1586,15 +1769,27 @@ export function fakeWindow(
         case "default_theme":
           return setup.defaultTheme;
         case "list_templates": {
-          const choices = (entries: TemplateEntry[]) => entries.map(({ key, label }) => ({ key, label }));
+          const saved = applications.error === null ? applications.saved : [];
+          const choices = (entries: TemplateEntry[]) =>
+            entries.map(
+              ({ key, label, game, refuse }): TemplateChoice => ({
+                key,
+                label,
+                game: game ?? "",
+                applications: saved.filter(({ template }) => template === key).map(({ name }) => name),
+                problem: refuse === undefined ? null : reason(refuse),
+              }),
+            );
           const list: TemplateList = {
-            active: templates.active,
+            active: templates.active && named(templates.active),
             app: templates.app ?? null,
-            waiting: templates.waiting,
+            waiting: templates.waiting && named(templates.waiting),
             locked: state.locked,
-            question: question && { key: question.key, label: question.asked },
+            panelOff: !displaySettings.onScreen,
+            question: question && named({ key: question.key, label: question.asked }),
             builtin: choices(templates.builtin),
             user: choices(templates.user),
+            embedded: templates.embedded,
           };
           // Held, it still says what there was when it was asked for.
           await whileHeld(cmd);
@@ -1604,6 +1799,132 @@ export function fakeWindow(
           // Held, nothing has changed yet: Rust reads and checks the template first.
           await whileHeld(cmd);
           pickTemplate(args.key as string);
+          return null;
+        case "duplicate_template": {
+          const key = args.key as string;
+          const original = entryOf(key);
+          if (original === undefined) throw reason(`\`${labelOf(key)}\` is no longer in its folder`);
+          await whileHeld(cmd);
+          // Its title and its folder, with the first number that is free.
+          const base = labelOf(key).replace(/\/$/, "");
+          let name = base;
+          for (let number = 2; isTaken(name, true); number += 1) name = `${base} ${number}`;
+          const copy = { ...original, key: `${name}/`, label: original.label.replace(labelOf(key), name) };
+          templates = { ...templates, user: [...templates.user, copy] };
+          emit("settings-changed", null);
+          return copy.key;
+        }
+        case "create_template": {
+          const { title: asked, game, from } = args as { title: string; game: string; from: string | null };
+          const base = asked.trim();
+          if (base === "") throw reason("The title is empty.");
+          if ([...base].length > 40) throw reason("The title is longer than 40 characters.");
+          const original = from === null ? undefined : entryOf(from);
+          if (from !== null && original === undefined) throw reason(`\`${labelOf(from)}\` is no longer in its folder`);
+          // The one on the panel is opened first: what the section opens for it is its own, and not of the new one.
+          editorNow();
+          let title = base;
+          for (let number = 2; isTaken(title, true); number += 1) title = `${base} ${number}`;
+          const key = `${title}/`;
+          const made: TemplateEntry = {
+            ...original,
+            key,
+            label: original?.refuse === undefined ? title : `${title} (invalid)`,
+            // Of another, its own unless one was written.
+            game: game === "" ? original?.game : game,
+            editor: { template: original === undefined ? setup.blank : original.editor?.template },
+          };
+          templates = { ...templates, user: [...templates.user, made] };
+          emit("settings-changed", null);
+          // Then it is picked, as from the list: not being put there undoes nothing.
+          const answer = (put: FakeCreated["put"], why: Reason | null = null): FakeCreated => ({ key, title, put, why });
+          if (state.locked) return answer("locked");
+          try {
+            pickTemplate(key);
+          } catch (why) {
+            return answer("refused", why as Reason);
+          }
+          return answer(templates.active?.key === key ? "put" : "asked");
+        }
+        case "rename_template": {
+          const { key, title: asked, game } = args as { key: string; title: string | null; game: string | null };
+          const label = labelOf(key);
+          // What is null was not touched.
+          const title = asked ?? label;
+          if (key.startsWith("builtin:")) {
+            throw reason(`\`${label}\` comes with Plinth, so it does not change: duplicate it and change the copy.`);
+          }
+          if (entryOf(key) === undefined) throw reason(`\`${label}\` is no longer in its folder`);
+          if (asked !== null && title.trim() === "") throw reason("The title is empty.");
+          if (asked !== null && [...title].length > 40) throw reason("The title is longer than 40 characters.");
+          if (asked !== null && isTaken(title, false, key)) throw reason(`Another of your templates is already called \`${title}\`.`);
+          const called = <T extends NamedTemplate>(one: T): T =>
+            one.key === key ? { ...one, label: one.label.replace(label, () => title) } : one;
+          templates = {
+            ...templates,
+            active: templates.active && called(templates.active),
+            waiting: templates.waiting && called(templates.waiting),
+            user: templates.user.map((one) => (one.key === key ? { ...called(one), game: game ?? one.game } : one)),
+          };
+          // What was opened to edit it goes on from the file as it is now, under the same number.
+          const opened = editors.get(key);
+          if (opened !== undefined) editors.set(key, { ...opened, label: title });
+          emit("settings-changed", null);
+          return null;
+        }
+        case "delete_template": {
+          const { key, forGood } = args as { key: string; forGood: boolean };
+          const label = labelOf(key);
+          if (entryOf(key) === undefined) throw reason(`\`${label}\` is no longer in its folder`);
+          if (key.startsWith("builtin:")) {
+            throw reason(`\`${label}\` comes with Plinth, so it does not change: duplicate it and change the copy.`);
+          }
+          if (state.locked && templates.active?.key === key) {
+            throw reason(`\`${label}\` is on the panel, which is locked: unlock it to delete it.`);
+          }
+          // Held, the bin is busy with it, and it is still there.
+          await whileHeld(cmd);
+          if (!forGood) {
+            if (setup.bin === "none") return { kind: "noBin" } satisfies FakeDeleted;
+            if (setup.bin === "kept") return { kind: "kept" } satisfies FakeDeleted;
+            if (setup.bin !== "works") throw reason(`\`${label}\` could not be deleted: ${setup.bin.fails}`);
+          }
+          // Once it is gone, nothing goes back to it.
+          const having = applications.saved.filter(({ template }) => template === key);
+          const uses = applications.saved.find(({ program }) => program === applications.inUse)?.template;
+          const why = applications.error ?? applications.refuse;
+          const isLeft = having.length > 0 && why !== undefined;
+          const kept = Object.entries(applications.kept ?? {}).filter(([, template]) => template !== key);
+          applications = {
+            ...applications,
+            saved: isLeft ? applications.saved : applications.saved.filter(({ template }) => template !== key),
+            kept: Object.fromEntries(kept),
+          };
+          const wasShown = templates.active?.key === key;
+          if (question !== null && (question.key === key || uses === key || wasShown)) question = null;
+          if (ownNow()?.key === key) {
+            hasNoChoice = true;
+            templates = { ...templates, waiting: null };
+          }
+          templates = { ...templates, user: templates.user.filter((one) => one.key !== key) };
+          editors.delete(key);
+          if (wasShown) {
+            // A lock that came on meanwhile does not keep one that is not there.
+            state.locked = false;
+            settle(true);
+          }
+          emit("template-question", questionNow());
+          emit("settings-changed", null);
+          const still = isLeft ? { applications: having.map(({ name }) => name), reason: reason(why) } : null;
+          return { kind: "done", still } satisfies FakeDeleted;
+        }
+        case "reload_library":
+          // The menu of the tray is made again, and the window is told, whatever was read.
+          emit("settings-changed", null);
+          return null;
+        case "import_profile":
+        case "open_library_folder":
+          // The dialog, and the folder, are windows of the system.
           return null;
         case "template_question":
           return questionNow();
@@ -1644,16 +1965,93 @@ export function fakeWindow(
         case "remove_application":
           await whileHeld(cmd);
           return saveApplications((saved) => saved.filter(({ program }) => program !== args.program));
+        case "copy_name":
+          return args.key === "builtin:editor.yaml" ? "editor 2" : null;
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
           return structuredClone(editorNow());
         case "key_labels":
           return setup.keyLabels;
+        case "find_icons": {
+          const { query, from } = args as { query: string; from: number };
+          iconsAsked += 1;
+          const fails = setup.icons.fail.includes(iconsAsked);
+          await whileHeld(cmd);
+          if (fails) throw new Error("the icons cannot be read");
+          const wanted = query.trim().toLowerCase().replace(/\s+/g, "-");
+          const bare = (name: string) => name.split(/[:/]/).at(-1) ?? "";
+          const starts = setup.icons.names.filter((name) => bare(name).startsWith(wanted));
+          const has = setup.icons.names.filter((name) => bare(name).includes(wanted) && !starts.includes(name));
+          const all = [...starts, ...has];
+          const icons = all.slice(from, from + setup.icons.batch).map((name) => ({ name, uri: drawingOf(name) }));
+          return { total: all.length, icons } satisfies FoundIcons;
+        }
+        case "look_edit": {
+          const { draft } = structuredClone(args) as { draft: EditTemplate };
+          await whileHeld(cmd);
+          const { theme, badly } = setup.looks;
+          const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
+          const tokens = [
+            "color.button.background.rest",
+            "color.button.text.rest",
+            "color.button.border",
+            "color.button.background.pressed",
+            "color.button.icon.rest",
+            "color.button.halo.rest",
+            "color.button.shadow",
+            "color.button.chip.background.rest",
+          ].map(property);
+          /** The eight colours of a button with `tone` and `style`, whose icon follows its text. */
+          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+            const text = style["color.button.text.rest"];
+            const own = Object.entries({ ...(text !== undefined && { "color.button.icon.rest": text }), ...style });
+            const all: Record<string, string> = {
+              ...theme.vars,
+              ...(tone !== null && theme.tones[tone]),
+              ...Object.fromEntries(own.map(([token, colour]) => [property(token), colour])),
+            };
+            return Object.fromEntries(tokens.map((token) => [token, all[token]]));
+          };
+          const buttons = draft.buttons.flatMap((button) => {
+            const isInSidebar = button.place.kind === "sidebar";
+            return [null, ...button.faces.keys()].map((face) => {
+              const over = face === null ? null : button.faces[face].look;
+              const style = { ...button.look.style, ...over?.style };
+              const bad = badly.filter(
+                (one) => one.id === button.id && Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
+              );
+              return {
+                button: button.id,
+                face,
+                vars: isInSidebar ? varsOf(null, {}) : varsOf(over?.tone ?? button.look.tone, style),
+                failures: isInSidebar ? [] : bad.flatMap(({ failures }) => failures),
+              };
+            });
+          });
+          const colours = Object.entries(theme.vars).filter(([name]) => name.startsWith("--plinth-color-"));
+          return {
+            panel: Object.fromEntries(colours),
+            tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
+            buttons,
+          } satisfies LooksDto;
+        }
+        case "pick_picture": {
+          await whileHeld(cmd);
+          const pick = picks.shift() ?? null;
+          if (pick === null) return null;
+          if ("refuse" in pick) throw pick.refuse;
+          const known = picked.findIndex(({ uri }) => uri === pick.uri);
+          const id = known === -1 ? picked.push(pick) : known + 1;
+          const { name, uri, width, height, was } = pick;
+          return { id, name, uri, width, height, was: was ?? null } satisfies Picked;
+        }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
-          const { base, draft } = args as { base: number; draft: EditTemplate };
-          if (!editorNow().bases.includes(base)) return setup.originalGone;
+          const { key, base, draft } = args as { key: string | null; base: number; draft: EditTemplate };
+          // The template the draft is of, as Rust: the panel may show another by the time it is asked.
+          const opened = editors.get(key);
+          if (!opened?.bases.includes(base)) return setup.originalGone;
           const of = (reason: string, message: string, { id }: { id: string }): EditProblem => ({
             reason,
             message,
@@ -1662,7 +2060,7 @@ export function fakeWindow(
             gesture: null,
             step: null,
           });
-          const isNew = (id: string) => !editorNow().template.buttons.some((button) => button.id === id);
+          const isNew = (id: string) => !opened.template.buttons.some((button) => button.id === id);
           for (const button of draft.buttons) {
             if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
             if (isNew(button.id) && button.tap === null && !button.shows) {
@@ -1675,11 +2073,12 @@ export function fakeWindow(
         case "save_edit": {
           await whileHeld(cmd);
           if (setup.editorSays.refuse !== undefined) throw setup.editorSays.refuse;
-          const { key: from, base, draft, asCopy } = structuredClone(args) as {
+          const { key: from, base, draft: sent, asCopy, folder } = structuredClone(args) as {
             key: string | null;
             base: number;
             draft: EditTemplate;
             asCopy: boolean;
+            folder?: string | null;
           };
           if (editorChanged !== "no" && !asCopy) {
             editorChanged = "said";
@@ -1690,14 +2089,44 @@ export function fakeWindow(
           if (before === undefined) throw reason("nothing was opened");
           if (!before.bases.includes(base)) throw setup.originalGone;
           const isCopy = asCopy || !before.own;
+          const pictures: Record<string, string> = {};
+          const draft = withFiles(sent, (id) => {
+            const picture = picked[id - 1];
+            if (picture === undefined) throw setup.originalGone;
+            return (pictures[id] = `images/${picture.name}`);
+          });
+          const isNewFolder = !isCopy && from?.endsWith(".yaml") === true && Object.keys(pictures).length > 0;
+          const folderName = folderNames[0];
+          if (isNewFolder && folder !== folderName) {
+            // Somebody takes the name while it is being asked, if there is another one.
+            if (folderNames.length > 1) folderNames.shift();
+            throw {
+              message: `The template has to be the folder \`${folderName}\` to have pictures.`,
+              original: null,
+              changed: false,
+              becomesFolder: folderName,
+            } satisfies NotSaved;
+          }
+          const files = Object.entries(pictures).map(([id, path]) => [path, { uri: picked[Number(id) - 1].uri, mask: false }]);
           const isShown = (templates.active?.key ?? null) === from;
           revisions += 1;
+          // Those of the icons that were put, as Rust reads them again.
+          const looks = draft.buttons.flatMap(({ look, faces }) => [look, ...faces.map((face) => face.look)]);
+          const put = looks.flatMap(({ icon }) => (icon?.kind === "named" ? [icon.name] : []));
           const after: Editor = {
             ...before,
-            template: draft,
+            images: {
+              ...before.images,
+              ...Object.fromEntries(put.map((name) => [name, { uri: drawingOf(name), mask: true }])),
+              ...Object.fromEntries(files),
+            },
+            // A copy is a button like any other once it is written.
+            template: { ...draft, buttons: draft.buttons.map((button) => ({ ...button, copyOf: null })) },
             revision: revisions,
             bases: [...before.bases, revisions],
-            ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2/" }),
+            ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2" }),
+            // Without a title it is called as its folder; one that has it keeps it.
+            ...(isNewFolder && { key: `${folderName}/`, label: `${before.label}.yaml` === from ? `${folderName}/` : before.label }),
           };
           editors.set(after.key, after);
           const { key, label, revision } = after;
@@ -1706,10 +2135,18 @@ export function fakeWindow(
             templates = { ...templates, user: [...templates.user, copy], ...(isShown && { active: copy }) };
             emit("settings-changed", null);
           }
+          if (isNewFolder) {
+            const made = { ...templates.user.find((one) => one.key === from), key: key ?? "", label };
+            // The file is gone, unless it could not be.
+            const others = templates.user.filter((one) => one.key !== from || setup.editorSays.left !== undefined);
+            templates = { ...templates, user: [...others, made], ...(isShown && { active: made }) };
+            emit("settings-changed", null);
+          }
           emit("panel-changed", null);
-          const still = isCopy ? (setup.editorSays.still ?? null) : null;
+          const still = isCopy || isNewFolder ? (setup.editorSays.still ?? null) : null;
           const notShown = isShown ? null : (setup.editorSays.notShown ?? null);
-          return { key: key ?? "", label, revision, notShown, still } satisfies Saved;
+          const left = isNewFolder ? (setup.editorSays.left ?? null) : null;
+          return { key: key ?? "", label, revision, notShown, still, pictures, left } satisfies Saved;
         }
         case "editor_unsaved":
           return null;

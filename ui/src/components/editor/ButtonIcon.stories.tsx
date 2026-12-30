@@ -4,7 +4,7 @@ import { expect } from "storybook/test";
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { ButtonIcon } from "./ButtonIcon";
 
-const [ICON] = DEFAULT_EDITOR.images;
+const [ICON] = Object.values(DEFAULT_EDITOR.images);
 
 const meta = {
   title: "Components/ButtonIcon",

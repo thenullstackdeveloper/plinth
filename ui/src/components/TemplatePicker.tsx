@@ -17,9 +17,6 @@ import { subscription } from "../subscription";
 import { type Texts, useTexts } from "../texts";
 import { WithNames } from "./WithNames";
 
-/** The name of the template compiled into Plinth, which has no file. */
-const EMBEDDED = "desktop";
-
 /** Whether the display the user chose is missing now. Without an answer, it is not. */
 async function displayIsMissing(): Promise<boolean> {
   try {
@@ -33,18 +30,20 @@ async function displayIsMissing(): Promise<boolean> {
 /**
  * What is said under the template: that it cannot be changed, that the panel is asking, which
  * application has its own there, or why the one the user chose is not there. One at a time, what
- * matters most to who is about to choose.
+ * matters most to who is about to choose. Off this computer the panel follows no application.
  */
 function lineUnder(
-  { app, waiting, locked, question }: TemplateList,
+  { app, waiting, locked, panelOff, question }: TemplateList,
   missing: boolean,
   { common, settings: { template } }: Texts,
 ): string | null {
   if (locked) return common.locked;
   if (question !== null) return template.asking(question.label);
-  if (app !== null) return waiting === null ? template.inUse(app) : template.inUseOver(app, waiting.label);
+  if (app !== null && !panelOff) return waiting === null ? template.inUse(app) : template.inUseOver(app, waiting.label);
   if (waiting === null) return null;
-  return missing ? template.missing(waiting.label) : template.refused(waiting.label);
+  if (missing) return template.missing(waiting.label);
+  // It may be there for the application that was in use as the panel was taken off.
+  return panelOff ? null : template.refused(waiting.label);
 }
 
 /** The templates of a folder under its name, as the tray's menu groups them. */
@@ -152,13 +151,13 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
           onChange={(event) => {
             const key = event.target.value;
             // The changes of the buttons would be lost with the template.
-            useEditorStore.getState().leave(() => void pick(key));
+            useEditorStore.getState().leave((now) => void pick(now(key)));
           }}
         >
           {/* A select whose value is not in it would show another one as chosen. */}
           {!listed && (
             <option value="" disabled>
-              {active?.label ?? EMBEDDED}
+              {active?.label ?? list.embedded}
             </option>
           )}
           <TemplateGroups builtin={builtin} user={user} />

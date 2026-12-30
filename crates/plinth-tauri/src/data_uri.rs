@@ -27,14 +27,24 @@ pub fn base64(bytes: &[u8]) -> String {
 
 /// The image as `data:image/<png|webp|jpeg|gif|svg+xml>;base64,…`.
 pub fn of(asset: &ImageAsset) -> String {
-    let mime = match asset.kind {
+    of_bytes(asset.kind, &asset.bytes)
+}
+
+/// The same for `bytes` that are of no template yet.
+pub fn of_bytes(kind: ImageKind, bytes: &[u8]) -> String {
+    let mime = match kind {
         ImageKind::Png => "image/png",
         ImageKind::Webp => "image/webp",
         ImageKind::Jpeg => "image/jpeg",
         ImageKind::Gif => "image/gif",
         ImageKind::Svg => "image/svg+xml",
     };
-    format!("data:{mime};base64,{}", base64(&asset.bytes))
+    format!("data:{mime};base64,{}", base64(bytes))
+}
+
+/// An SVG of Plinth as `data:image/svg+xml;base64,…`.
+pub fn svg(bytes: &[u8]) -> String {
+    format!("data:image/svg+xml;base64,{}", base64(bytes))
 }
 
 #[cfg(test)]
@@ -90,6 +100,11 @@ mod tests {
         ] {
             assert_eq!(of(&asset(path, kind, bytes)), expected, "{path}");
         }
+    }
+
+    #[test]
+    fn an_icon_is_an_svg() {
+        assert_eq!(svg(b"<svg"), "data:image/svg+xml;base64,PHN2Zw==");
     }
 
     #[test]

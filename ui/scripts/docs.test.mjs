@@ -375,12 +375,14 @@ const SETTINGS = [
   "Animations",
   "Language",
   "Template check",
+  // The section of the window with every template is a part of its own now.
+  "Templates",
   "Buttons",
   "Applications",
 ];
 
 // The names Plinth shows in English: those of its windows, the ones the tray and the dialogs say, from
-// Rust, and the labels of its own templates.
+// Rust, and the titles and labels of its own templates.
 const shownNames = () => {
   const labels = [...read("crates/plinth-tauri/src/say/en.rs").matchAll(/^\s*Label::\w+ => "([^"]+)"\.into\(\),$/gm)];
   const recorded = JSON.parse(read("ui/src/testing/fixtures/host-texts.json")).en;
@@ -397,6 +399,7 @@ const shownNames = () => {
     ...labels.map(([, name]) => name),
     ...Object.values(recorded),
     ...buttons.map(([, name]) => name),
+    ...builtInTemplates(),
   ]);
 };
 
@@ -446,12 +449,19 @@ const YOURS_PARTS = [
   "Where to go next",
 ];
 
-// The templates in the program, by the name the tray gives each one: a folder ends in `/`, a file
-// goes without its `.yaml`.
+// How a built-in template is seen: its title in English, from its file.
+const titleOf = (file) => {
+  const yaml = read(`crates/plinth-tauri/bundled-templates/${file}`);
+  const title = /^  name: (?:\{ en: )?"([^"]+)"/m.exec(yaml)?.[1];
+  if (title === undefined) throw new Error(`${file} has no title`);
+  return title;
+};
+
+// The templates in the program, by the title the tray and the settings give each one.
 const builtInTemplates = () =>
   readdirSync(join(repo, "crates/plinth-tauri/bundled-templates"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory() || entry.name.endsWith(".yaml"))
-    .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name.replace(/\.yaml$/, "")))
+    .map((entry) => titleOf(entry.isDirectory() ? `${entry.name}/template.yaml` : entry.name))
     .sort();
 
 // The built-in templates that have a `### ` part of their own in the page, in order: the name of
@@ -760,7 +770,7 @@ describe("docs", () => {
   it("your templates has a part for each thing", () => {
     expectParts(YOURS, "Your templates", YOURS_PARTS);
     const names = builtInTemplates();
-    expect(names).toContain("desktop/");
+    expect(names).toContain("Desktop");
     const parts = templateParts();
     expect(parts.map(({ name }) => name), "a part for each built-in template").toEqual(names);
     expect(parts.filter(({ text }) => text.trim() === "").map(({ name }) => name), "parts with nothing").toEqual([]);
@@ -945,19 +955,23 @@ describe("docs", () => {
     const page = plain(prose(read(YOURS)));
     // The built-in templates, the default one first.
     const names = templateParts().map(({ name }) => name);
-    expect([...names].sort()).toEqual(["desktop/", "features", "v-rising/"]);
-    expect(names[0], "desktop/ is not the first").toBe("desktop/");
-    expect(page).toContain("Plinth opens with the template you chose last, or with the built-in `desktop/`");
+    expect([...names].sort()).toEqual(["Desktop", "Features", "V Rising"]);
+    expect(names[0], "Desktop is not the first").toBe("Desktop");
+    expect(page).toContain("Plinth opens with the template you chose last, or with the built-in Desktop");
+    // What is seen is the title: its folder is for who writes templates.
+    for (const seen of [YOURS, USING]) {
+      expect(read(seen), seen).not.toMatch(/`(desktop|v-rising)\/`|`features(\.yaml)?`/);
+    }
     expect(page).toContain("Lucide");
 
     const guide = read("docs/templates.md");
-    expect(guide).toContain("`desktop/` is the template Plinth opens");
+    expect(guide).toContain("**Desktop**, in the folder `desktop/`, is the template Plinth opens");
     expect(guide.replace(/\s+/g, " ")).toContain("stays in **Built-in**, and so does `features.yaml`");
   });
 
   it("the docs name the V Rising template", () => {
-    const vRising = templateParts().find(({ name }) => name === "v-rising/");
-    expect(vRising, "no part «v-rising/»").toBeDefined();
+    const vRising = templateParts().find(({ name }) => name === "V Rising");
+    expect(vRising, "no part «V Rising»").toBeDefined();
     expect(plain(vRising.text)).toContain("default keys of V Rising 1.1");
     expect(read("docs/templates.md")).toContain("`v-rising/`");
   });
