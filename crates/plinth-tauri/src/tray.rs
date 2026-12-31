@@ -663,7 +663,7 @@ pub(crate) fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Switches `panel` to the template `key` from `folders` if it reads, loads
-/// and fits the panel's size. Otherwise it gives the
+/// and fits the panel's room. Otherwise it gives the
 /// reason for the error card, named by the template's menu label, and the
 /// panel keeps its template.
 pub(crate) fn switch_or_explain<I, P, C, S>(
@@ -681,7 +681,7 @@ where
     let package = folders
         .read(key)
         .map_err(|e| refuse(unread(folders, key, e)))?;
-    check_template(&package, panel.size()).map_err(refuse)?;
+    check_template(&package, panel.room()).map_err(refuse)?;
     panel.switch_template(key, &package).map_err(refuse)
 }
 
@@ -708,13 +708,12 @@ fn tell_failure<R: Runtime>(app: &AppHandle<R>, error: StartupError) {
         StartupError::Template(refusal) => log_line(refusal),
         StartupError::Launchers(error) => format!("plinth: {error}"),
     };
-    let screen = app.state::<Mutex<AppPanel>>();
-    let is_kept = keep_if_off(
-        &mut screen.lock().unwrap_or_else(PoisonError::into_inner),
-        error,
-    );
-    // Plinth settings, if it is open, hears it too.
-    if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
+    let is_kept = {
+        let screen = app.state::<Mutex<AppPanel>>();
+        let mut panel = screen.lock().unwrap_or_else(PoisonError::into_inner);
+        keep_if_off(&mut panel, error)
+    };
+    if let Err(e) = app.emit_to(window_told(!is_kept), TEMPLATE_ERROR_EVENT, &card) {
         eprintln!("{log}; and the UI could not be told: {e}");
     }
     if is_kept {
@@ -722,9 +721,20 @@ fn tell_failure<R: Runtime>(app: &AppHandle<R>, error: StartupError) {
     }
 }
 
-/// With `panel` off this computer nobody would see `error` on it: it is kept until
-/// Plinth settings asks for it as it opens (`startup_errors`). Returns whether it
-/// was, so they are to be opened.
+/// The window that shows what failed: the panel's, or that of Plinth settings
+/// with the panel off this computer. The other one is not told, or it would show
+/// it later. Both listen for their own label: who listens for any hears it all.
+fn window_told(is_on_screen: bool) -> &'static str {
+    if is_on_screen {
+        "main"
+    } else {
+        "settings"
+    }
+}
+
+/// With `panel` off this computer nobody would see `error` on it: it is kept,
+/// after what is kept already, until Plinth settings asks for it as it opens
+/// (`startup_errors`). Returns whether it was, so they are to be opened.
 fn keep_if_off<I, P, C, S>(panel: &mut Panel<I, P, C, S>, error: StartupError) -> bool
 where
     I: InputSender,
@@ -734,7 +744,7 @@ where
 {
     let is_off = !panel.is_on_screen();
     if is_off {
-        panel.set_startup_errors(vec![error]);
+        panel.add_startup_error(error);
     }
     is_off
 }
@@ -830,6 +840,25 @@ sidebar:
             let kept = if on { vec![] } else { vec![error] };
             assert_eq!(panel.take_startup_errors(), kept, "{on}");
         }
+    }
+
+    /// What failed at the start is still there for the settings the tray opens.
+    #[test]
+    fn a_failure_with_the_panel_off_does_not_take_the_place_of_another() {
+        let mut panel = demo_panel();
+        panel.set_on_screen(false);
+        let error = |text: &str| StartupError::Launchers(LaunchersFileError::NotValid(text.into()));
+        panel.set_startup_errors(vec![error("start")]);
+        assert!(keep_if_off(&mut panel, error("tray")));
+        assert_eq!(panel.take_startup_errors(), [error("start"), error("tray")]);
+    }
+
+    /// The panel hears nothing while it is off: it would have the card waiting for
+    /// when it is back.
+    #[test]
+    fn a_failure_is_only_told_to_the_window_that_shows_it() {
+        assert_eq!(window_told(true), "main");
+        assert_eq!(window_told(false), "settings");
     }
 
     #[test]

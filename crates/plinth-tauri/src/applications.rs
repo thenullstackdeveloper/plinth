@@ -483,13 +483,13 @@ where
     if panel.is_locked() || (wanted.is_some() && wanted == panel.template_name()) {
         return false;
     }
-    let size = panel.size();
-    let of_app = app_template(folders, wanted, size);
+    let room = panel.room();
+    let of_app = app_template(folders, wanted, room);
     let for_app = of_app.is_some();
     let template = match of_app {
         Some(template) => template,
         None if !panel.is_for_app() => return false,
-        None => pick_startup_template(folders, own, |package| check_template(package, size)),
+        None => pick_startup_template(folders, own, |package| check_template(package, room)),
     };
     let changes = template.name.as_deref() != panel.template_name();
     if let Err(e) = panel.show_for_app(template.name.as_deref(), &template.package) {
@@ -566,7 +566,7 @@ where
     let package = folders
         .read(key)
         .map_err(|e| refuse(unread(folders, key, e)))?;
-    check_template(&package, panel.size()).map_err(refuse)?;
+    check_template(&package, panel.room()).map_err(refuse)?;
     follow.ask(key, &on_panel);
     Ok(Picked::Asked)
 }

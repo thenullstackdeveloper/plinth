@@ -101,6 +101,17 @@ impl Catalogue for SimplifiedChinese {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::SimplifiedChinese), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "宽" } else { "高" };
+                format!(
+                    "这个显示器放不下 `{name}`：它的按钮需要 {needed} 像素{side}，但只有 {available} 像素"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

@@ -104,6 +104,19 @@ impl Catalogue for BrazilianPortuguese {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::BrazilianPortuguese), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "largura" } else { "altura" };
+                let needed = pixels(needed);
+                format!(
+                    "`{name}` não cabe neste monitor: os botões precisam de {needed} de {side}, e têm \
+                     {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

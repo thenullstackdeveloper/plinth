@@ -88,9 +88,9 @@ export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" |
  * meanwhile. While a pick is being answered another is not taken.
  *
  * What was asked for in the tray and did not load is told on the panel; with it off
- * this computer, to `onError`, also what failed before this window was open.
+ * this computer, to `onError`, also what failed before this window was open, all of it at once.
  */
-export function TemplatePicker({ onError }: { onError: (reason: Reason | null) => void }) {
+export function TemplatePicker({ onError }: { onError: (reason: Reason | Reason[] | null) => void }) {
   const texts = useTexts();
   const [list, setList] = useState<TemplateList | null>(null);
   const [missing, setMissing] = useState(false);
@@ -132,18 +132,23 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
   const panelOff = list?.panelOff === true;
   useEffect(() => {
     if (!panelOff) return;
-    const say = ({ name, message, original }: TemplateError) => onError({ message: `${title(name)}: ${message}`, original });
-    const listening = onTemplateError((error) => {
-      say(error);
-      // It is the one Rust kept.
-      void startupErrors().catch(() => {});
-    });
-    const ask = async () => {
-      const last = (await startupErrors()).at(-1);
-      if (last !== undefined) say(last);
+    let said: TemplateError[] = [];
+    const say = (errors: TemplateError[]) => {
+      said = errors;
+      onError(errors.map(({ name, message, original }) => ({ message: `${title(name)}: ${message}`, original })));
     };
+    /** Says all that Rust kept, once. */
+    const ask = async (told?: TemplateError) => {
+      const kept = await startupErrors().catch(() => []);
+      if (kept.length > 0) say(kept);
+      // It was kept too: if it is no longer, what is said has it already.
+      else if (told !== undefined && !said.some(({ name, message }) => name === told.name && message === told.message)) {
+        say([told]);
+      }
+    };
+    const listening = onTemplateError((error) => void ask(error));
     // What failed before this was listening.
-    void listening.then(ask).catch(() => {});
+    void listening.then(() => ask()).catch(() => {});
     return subscription(listening);
   }, [panelOff, onError, title]);
 

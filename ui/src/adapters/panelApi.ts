@@ -157,7 +157,7 @@ export type RenderView = {
   sidebar: ComponentDto[];
   /** Whether the sidebar draws its indicator strip, as Rust decides it from the template as loaded: more than one page at the root, or a folder. */
   sidebarIndicator: boolean;
-  sidebarSide: SidebarSide;
+  sidebarSide: BarSide;
   /** The name of the template's theme, `default` when it names none. The panel carries it in `data-plinth-theme` for tests only: no CSS selector depends on it. */
   themeName: string;
   theme: ThemeVars;
@@ -196,6 +196,9 @@ export type MotionMode = "system" | "always" | "reduced";
 
 /** The side of the panel the sidebar is on. */
 export type SidebarSide = "left" | "right";
+
+/** Where the sidebar is drawn: on a side, or in a row over or under the page on a device held upright. */
+export type BarSide = SidebarSide | "top" | "bottom";
 
 /**
  * The view of the panel now. `shown` is the generation of the one on screen when only a newer view of
@@ -343,15 +346,20 @@ export type TemplateError = { name: string } & Reason;
  * What did not load when Plinth started, once: the last template first, then
  * `launchers.json`. The panel asks as it starts, since Rust could not tell it
  * then; what fails later is told with `template-error`. With the panel off this
- * computer Plinth settings ask for it too: what failed in the tray, which opened them.
+ * computer they are only for Plinth settings, with what failed in the tray, which opened them.
  */
 export function startupErrors(): Promise<TemplateError[]> {
   return invoke<TemplateError[]>("startup_errors");
 }
 
-/** Calls `handler` with every template that did not load; resolves to the function that stops listening. */
+/** The label Rust gives this window: the settings and the import have theirs as the hash of the page. */
+function ownLabel(): string {
+  return window.location.hash.slice(1) || "main";
+}
+
+/** Calls `handler` with every template that did not load that is told to this window, and to no other; resolves to the function that stops listening. */
 export function onTemplateError(handler: (e: TemplateError) => void): Promise<() => void> {
-  return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload));
+  return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload), { target: ownLabel() });
 }
 
 /**

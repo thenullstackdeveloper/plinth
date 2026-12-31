@@ -21,10 +21,10 @@ use plinth_application::{
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
-    Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageKind, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect,
-    NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState,
-    SidebarSide, Template, ViewKey,
+    Action, AppAction, BarShape, Component, ComponentId, Effects, Gesture, GestureTimes,
+    HoldEffect, ImageKind, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName,
+    LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
+    Room, RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::image_still::{first_frame_png, first_instant_svg};
 use plinth_infra::key_state::NullKeyState;
@@ -36,6 +36,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
+use crate::device_fit::Fit;
 use crate::readings::Schedule;
 use crate::say::{Failure, UiLanguage};
 use crate::templates::{Refusal as NotShown, TemplateRefusal};
@@ -226,7 +227,7 @@ pub struct RenderView {
     /// was loaded and not as the launchers filter it, has more than one page
     /// at the root or a folder.
     pub sidebar_indicator: bool,
-    /// `"left"` or `"right"`.
+    /// `"left"` or `"right"`, or `"top"` or `"bottom"` on a device held upright.
     pub sidebar_side: &'static str,
     /// The name of the template's theme, `default` when it names none. The
     /// UI writes it on the panel for tests only; `theme` carries its values.
@@ -296,7 +297,7 @@ pub struct Answer {
     pub view: RenderView,
     pub quit: bool,
     pub launch: Option<LauncherName>,
-    /// Whether the press changed the mouse guard or the sidebar's side, so
+    /// Whether the press changed the mouse guard or where the sidebar goes, so
     /// Plinth settings reads them again.
     pub settings_changed: bool,
     /// Whether the press locked the panel or unlocked it.
@@ -315,6 +316,11 @@ impl Answer {
         }
     }
 }
+
+/// How large a button of the sidebar is at least, as a theme says it and as the
+/// UI reads it.
+const TOUCH_TARGET: &str = "size.touch-target.min";
+const TOUCH_TARGET_VARIABLE: &str = "--plinth-size-touch-target-min";
 
 /// How the UI names a layout, in `GridDto.mode` and in the settings.
 pub fn layout_name(layout: Layout) -> &'static str {
@@ -655,9 +661,9 @@ where
     mouse_guard: Arc<AtomicBool>,
     /// `keep_windows_off` in the same way.
     window_guard: Arc<AtomicBool>,
-    /// The size the panel has, in logical pixels. The template on screen
+    /// The room the panel has, in logical pixels. The template on screen
     /// always fits it, with `Small` keys at least.
-    size: PanelSize,
+    room: Room,
     state: RuntimeState,
     /// How many templates the panel has loaded, the first one included. It
     /// is part of every image id, so an id never outlives its template.
@@ -778,7 +784,7 @@ where
             upright_bar,
             mouse_guard: Arc::default(),
             window_guard: Arc::default(),
-            size,
+            room: Room::beside(size),
             state,
             generation,
             images,
@@ -818,7 +824,7 @@ where
     /// Replaces the template with `package`, chosen by the user as `name`.
     /// On success the panel starts over on page 0, unlocked, on the same
     /// side, with new image ids, and the choice is saved; a template that
-    /// does not load or does not fit the panel's size changes nothing.
+    /// does not load or does not fit the panel's room changes nothing.
     pub fn switch_template(
         &mut self,
         name: &str,
@@ -828,7 +834,7 @@ where
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
         let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
         template
-            .check_fit_keys(self.size, KeySize::Small.px())
+            .check_fit_in(self.room, KeySize::Small.px())
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         self.put_template(template, Some(name));
         self.left.remove(name);
@@ -886,7 +892,7 @@ where
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
         let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
         template
-            .check_fit_keys(self.size, KeySize::Small.px())
+            .check_fit_in(self.room, KeySize::Small.px())
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         let (for_app, held_back, starts_over) = (self.for_app, self.held_back, self.starts_over);
         let mut back = self.state.at_rest();
@@ -953,17 +959,51 @@ where
         if name == self.template_name() {
             return self.set_size(size);
         }
+        self.show_with_room(Room::beside(size), name, package)
+    }
+
+    /// [`Panel::show_for_display`] for a device, with the room `fit` gives.
+    /// Turned round, it keeps the page and the lock, and how the other
+    /// templates were left: it is the same screen.
+    pub fn show_in(
+        &mut self,
+        fit: Fit,
+        name: Option<&str>,
+        package: &TemplatePackage,
+    ) -> Result<(), NotShown> {
+        if name == self.template_name() {
+            self.check_room(fit.room)?;
+            self.room = fit.room;
+            return Ok(());
+        }
+        self.show_with_room(fit.room, name, package)
+    }
+
+    /// Whether the template on screen fits `room` with `Small` keys.
+    fn check_room(&self, room: Room) -> Result<(), NotShown> {
+        self.full_template
+            .check_fit_in(room, KeySize::Small.px())
+            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))
+    }
+
+    /// Puts `package`, another template, named `name`, on screen in `room`.
+    fn show_with_room(
+        &mut self,
+        room: Room,
+        name: Option<&str>,
+        package: &TemplatePackage,
+    ) -> Result<(), NotShown> {
         let source =
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
         let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
         template
-            .check_fit_keys(size, KeySize::Small.px())
+            .check_fit_in(room, KeySize::Small.px())
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         for key in [self.template_name.clone(), name.map(str::to_string)] {
             key.and_then(|key| self.left.remove(&key));
         }
         self.put_template(template, name);
-        self.take_size(size);
+        self.take_room(room);
         Ok(())
     }
 
@@ -978,15 +1018,15 @@ where
         self.monitor = monitor_of(&self.display, monitors).and_then(|m| m.id.clone());
     }
 
-    /// Takes `size`. With another one nothing is as it was left.
-    fn take_size(&mut self, size: PanelSize) {
-        if size != self.size {
+    /// Takes `room`. With another one nothing is as it was left.
+    fn take_room(&mut self, room: Room) {
+        if room != self.room {
             self.left.clear();
         }
-        self.size = size;
+        self.room = room;
     }
 
-    /// [`Panel::show_for_display`] on the size there is, for the application
+    /// [`Panel::show_for_display`] in the room there is, for the application
     /// in use or for leaving it: the template that goes is remembered as it
     /// is, and the one that comes is as it was left, on the page and with the
     /// folders that were open. Nothing that ran starts again. One with a view
@@ -1002,7 +1042,7 @@ where
         let leaving = self.template_name.clone().filter(|_| !self.starts_over);
         let leaving = leaving.map(|key| (key, self.state.at_rest()));
         let back = name.and_then(|name| self.left.get(name).cloned());
-        self.show_for_display(self.size, name, package)?;
+        self.show_with_room(self.room, name, package)?;
         if let Some((key, state)) = leaving {
             self.left.insert(key, state);
         }
@@ -1110,7 +1150,20 @@ where
 
     /// The size the panel has, which every template is checked against.
     pub fn size(&self) -> PanelSize {
-        self.size
+        self.room.panel
+    }
+
+    /// The room the panel has: its size, and how its sidebar goes. Only on a
+    /// device is it in a row.
+    pub fn room(&self) -> Room {
+        self.room
+    }
+
+    /// Takes `bar` as where the sidebar goes on a device held upright and saves
+    /// it with the other preferences.
+    pub fn set_upright_bar(&mut self, bar: UprightBar) {
+        self.upright_bar = bar;
+        self.save_prefs();
     }
 
     /// The side of a page key, as last chosen. The panel may be using a
@@ -1120,12 +1173,10 @@ where
     }
 
     /// Whether the template on screen, every page and folder of it, fits the
-    /// panel's size with keys of `key`. It asks the template as it was
+    /// panel's room with keys of `key`. It asks the template as it was
     /// loaded, so the answer does not change with the launchers installed.
     pub fn fits_key(&self, key: KeySize) -> bool {
-        self.full_template
-            .check_fit_keys(self.size, key.px())
-            .is_ok()
+        self.full_template.check_fit_in(self.room, key.px()).is_ok()
     }
 
     /// The side of a page key the panel uses now, one for the whole template.
@@ -1162,10 +1213,9 @@ where
     /// with `Small` keys. If it does not, it gives `check_fit_keys`'s reason
     /// and the size stays as it was.
     pub fn set_size(&mut self, size: PanelSize) -> Result<(), NotShown> {
-        self.full_template
-            .check_fit_keys(size, KeySize::Small.px())
-            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
-        self.take_size(size);
+        let room = Room::beside(size);
+        self.check_room(room)?;
+        self.take_room(room);
         Ok(())
     }
 
@@ -1406,6 +1456,11 @@ where
         self.startup_errors = errors;
     }
 
+    /// Keeps `error` after what is kept already ([`Panel::set_startup_errors`]).
+    pub fn add_startup_error(&mut self, error: StartupError) {
+        self.startup_errors.push(error);
+    }
+
     /// What did not load when Plinth started, once: a second call gives
     /// nothing.
     pub fn take_startup_errors(&mut self) -> Vec<StartupError> {
@@ -1531,7 +1586,8 @@ where
     /// `PanelError::Action`. A press made with a finger (`touch`) first puts
     /// the pointer back where it was, before any key goes out, even if the
     /// press is then refused: the finger moved the pointer all the same. A
-    /// press that switched the side or the mouse guard saves it.
+    /// press that switched the side or the mouse guard saves it. With the sidebar
+    /// in a row, what it switches is whether it is over the page or under it.
     pub fn press(
         &mut self,
         component_id: &str,
@@ -1542,9 +1598,9 @@ where
         if touch {
             self.cursor.restore();
         }
-        let side_before = self.state.sidebar_side();
+        let bar_before = self.bar_choices();
         let seen: ViewKey = seen.parse().map_err(PanelError::BadView)?;
-        let outcome = press(
+        let pressed = press(
             &ComponentId::new(component_id),
             gesture,
             &seen,
@@ -1554,18 +1610,32 @@ where
             &self.provider,
             &self.clock,
             self.background.as_ref(),
-        )
-        .map_err(map_app_error)?;
+        );
+        // Also if it failed later: a macro may have switched it already.
+        if self.room.bar == BarShape::Row && self.state.sidebar_side() != bar_before.0 {
+            self.state.switch_sidebar();
+            self.upright_bar = match self.upright_bar {
+                UprightBar::Top => UprightBar::Bottom,
+                UprightBar::Bottom => UprightBar::Top,
+            };
+        }
+        let outcome = pressed.map_err(map_app_error)?;
         if outcome.toggle_mouse_guard {
             // Saves the side with it, if it changed too.
             self.set_keep_mouse_off(!self.keep_mouse_off());
-        } else if self.state.sidebar_side() != side_before {
+        } else if self.bar_choices() != bar_before {
             self.save_prefs();
         }
         if self.watches_held_keys() {
             (self.held_waker)();
         }
         Ok(outcome)
+    }
+
+    /// Where the user put the sidebar, beside the page and on a device held
+    /// upright.
+    fn bar_choices(&self) -> (SidebarSide, UprightBar) {
+        (self.state.sidebar_side(), self.upright_bar)
     }
 
     /// Everything the user chose, as it is saved.
@@ -1624,7 +1694,7 @@ where
         if !self.on_screen {
             return Ok(Answer::unchanged(self.render()));
         }
-        let settings = |panel: &Self| (panel.state.sidebar_side(), panel.keep_mouse_off());
+        let settings = |panel: &Self| (panel.bar_choices(), panel.keep_mouse_off());
         let before = settings(self);
         let was_locked = self.is_locked();
         match self.press(component_id, seen, touch, gesture) {
@@ -1699,16 +1769,20 @@ where
             can_swipe: state.can_swipe,
             sidebar: state.sidebar.into_iter().map(dto).collect(),
             sidebar_indicator: self.full_template.has_indicator(),
-            sidebar_side: match state.sidebar_side {
-                SidebarSide::Left => "left",
-                SidebarSide::Right => "right",
+            sidebar_side: match (self.room.bar, state.sidebar_side, self.upright_bar) {
+                (BarShape::Column, SidebarSide::Left, _) => "left",
+                (BarShape::Column, SidebarSide::Right, _) => "right",
+                (BarShape::Row, _, UprightBar::Top) => "top",
+                (BarShape::Row, _, UprightBar::Bottom) => "bottom",
             },
             theme_name: self.template.theme_name().as_str().to_string(),
-            theme: state
-                .theme
-                .into_iter()
-                .map(|var| (var.name, var.value))
-                .collect(),
+            theme: self.with_large_bar_buttons(
+                state
+                    .theme
+                    .into_iter()
+                    .map(|var| (var.name, var.value))
+                    .collect(),
+            ),
             page_transition_ms: state.page_transition_ms,
             effects: state.effects.into(),
             gestures: state.gestures.into(),
@@ -1719,11 +1793,25 @@ where
         }
     }
 
-    /// The square keys the page area holds at the panel's size, with the key
+    /// `theme` with the buttons of the sidebar as large as the room asks, where
+    /// the template asks for less.
+    fn with_large_bar_buttons(
+        &self,
+        mut theme: BTreeMap<String, String>,
+    ) -> BTreeMap<String, String> {
+        let asked = self.room.bar_button;
+        if self.template.theme().px(TOUCH_TARGET).unwrap_or(0) < asked {
+            theme.insert(TOUCH_TARGET_VARIABLE.into(), format!("{asked}px"));
+        }
+        theme
+    }
+
+    /// The square keys the page area holds in the panel's room, with the key
     /// size in use.
     fn grid(&self) -> GridDto {
         let key = self.key_in_use().px();
-        let capacity = self.template.key_capacity(self.size, key);
+        // The strip is there or not as in the template as it was loaded.
+        let capacity = self.full_template.key_capacity_in(self.room, key);
         GridDto {
             cols: capacity.cols,
             rows: capacity.rows,
@@ -1884,7 +1972,9 @@ mod tests {
         ShowAllLaunchers, Timeline,
     };
     use plinth_application::{KeyEvent, StoreError, StoreProblem};
-    use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
+    use plinth_domain::{
+        ActionCatalog, ActionId, BarShape, DomainError, FolderId, PageId, ScanCode,
+    };
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
 
@@ -7496,5 +7586,252 @@ sidebar:
         assert_eq!(panel.render().generation, shown + 2);
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 0);
+    }
+
+    // --- The panel of a device ---
+
+    /// Two rows of five, with the button that changes the sidebar of side.
+    const FIT_SMALL: &str = include_str!("../tests/fixtures/templates/fit-small.yaml");
+
+    /// The room of a device of 360×800 held upright, at 97 hundredths.
+    const UPRIGHT: Fit = Fit {
+        room: Room {
+            panel: PanelSize {
+                width: 371,
+                height: 824,
+            },
+            bar: BarShape::Row,
+            bar_button: 46,
+        },
+        scale: 97,
+    };
+
+    /// The same device on its side, at whole size.
+    const FLAT: Fit = Fit {
+        room: Room {
+            panel: PanelSize {
+                width: 800,
+                height: 360,
+            },
+            bar: BarShape::Column,
+            bar_button: 44,
+        },
+        scale: 100,
+    };
+
+    fn fit_package() -> TemplatePackage {
+        single(FIT_SMALL)
+    }
+
+    /// The panel of a device with `FIT_SMALL` on it, held upright.
+    fn device_panel(config: InMemoryConfigStore) -> TestPanel<InMemoryConfigStore> {
+        let mut panel = panel_with_config(ONE_BUTTON_TEMPLATE, config);
+        panel
+            .show_in(UPRIGHT, Some("small"), &fit_package())
+            .expect("it fits");
+        panel
+    }
+
+    /// Where the sidebar is drawn, and what is saved of it.
+    fn bar_of(panel: &TestPanel<InMemoryConfigStore>) -> (&'static str, SidebarSide, UprightBar) {
+        let saved = panel.config().load().expect("it is saved");
+        let drawn = panel.render().sidebar_side;
+        (drawn, saved.sidebar_side, saved.upright_bar)
+    }
+
+    #[test]
+    fn switching_the_bar_upright_goes_up_and_down() {
+        let mut panel = device_panel(small_keys());
+        let right = SidebarSide::Right;
+        assert_eq!(bar_of(&panel), ("bottom", right, UprightBar::Bottom));
+        for (drawn, saved) in [("top", UprightBar::Top), ("bottom", UprightBar::Bottom)] {
+            let answer = answer_here(&mut panel, "switch_side").unwrap();
+            assert_eq!(answer.view.sidebar_side, drawn);
+            assert_eq!(bar_of(&panel), (drawn, right, saved));
+            // The side it goes on its side is another thing.
+            assert_eq!(panel.sidebar_side(), right);
+        }
+        // On its side the same button moves it from right to left, as ever.
+        panel.set_upright_bar(UprightBar::Top);
+        assert_eq!(bar_of(&panel), ("top", right, UprightBar::Top));
+        panel.show_in(FLAT, Some("small"), &fit_package()).unwrap();
+        assert_eq!(bar_of(&panel), ("right", right, UprightBar::Top));
+        let answer = answer_here(&mut panel, "switch_side").unwrap();
+        assert_eq!(answer.view.sidebar_side, "left");
+        assert_eq!(bar_of(&panel), ("left", SidebarSide::Left, UprightBar::Top));
+        // Upright again it is where it was left.
+        panel
+            .show_in(UPRIGHT, Some("small"), &fit_package())
+            .unwrap();
+        assert_eq!(bar_of(&panel), ("top", SidebarSide::Left, UprightBar::Top));
+    }
+
+    #[test]
+    fn a_saved_upright_bar_is_where_it_starts() {
+        let saved = InMemoryConfigStore::new(Prefs {
+            upright_bar: UprightBar::Top,
+            ..prefs(SidebarSide::Left, None)
+        });
+        let panel = device_panel(saved);
+        assert_eq!(panel.render().sidebar_side, "top");
+    }
+
+    /// Also on a display on its side, taller than wide: only a device has a row.
+    #[test]
+    fn the_screen_never_has_a_row() {
+        const ON_ITS_SIDE: PanelSize = PanelSize {
+            width: 480,
+            height: 1920,
+        };
+        let bars = [UprightBar::Top, UprightBar::Bottom];
+        let sizes = [PANEL_SIZE, ON_ITS_SIDE];
+        for (size, bar) in sizes
+            .into_iter()
+            .flat_map(|size| bars.map(|bar| (size, bar)))
+        {
+            let config = InMemoryConfigStore::new(Prefs {
+                upright_bar: bar,
+                ..prefs(SidebarSide::Right, None)
+            });
+            let mut panel = panel_with_config(&with_switch_side(FOLDERS_TEMPLATE), config);
+            panel.set_size(size).unwrap();
+            for side in ["right", "left", "right"] {
+                let view = panel.render();
+                assert_eq!(view.sidebar_side, side, "{size:?}");
+                // With the sizes and the colours of the theme, and no other.
+                assert_eq!(
+                    serde_json::to_value(view.theme).unwrap(),
+                    default_theme_vars()
+                );
+                assert_eq!(panel.config().load().unwrap().upright_bar, bar);
+                answer_here(&mut panel, "switch_side").unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn the_screen_has_its_room_beside_the_page() {
+        let mut panel = panel();
+        assert_eq!(panel.room(), Room::beside(PANEL_SIZE));
+        panel.set_size(LARGE_DISPLAY).unwrap();
+        assert_eq!(panel.room(), Room::beside(LARGE_DISPLAY));
+        panel
+            .show_for_display(PANEL_SIZE, Some("keys.yaml"), &single(KEYS_TEMPLATE))
+            .unwrap();
+        assert_eq!(panel.room(), Room::beside(PANEL_SIZE));
+    }
+
+    /// The theme has them as large as the room asks, and nothing else changes.
+    #[test]
+    fn the_buttons_of_the_sidebar_are_as_large_as_the_fit_says() {
+        const TOUCH: &str = "--plinth-size-touch-target-min";
+        let mut panel = device_panel(small_keys());
+        for (fit, touch) in [(UPRIGHT, "46px"), (FLAT, "44px")] {
+            panel.show_in(fit, Some("small"), &fit_package()).unwrap();
+            let mut expected = default_theme_vars();
+            expected[TOUCH] = touch.into();
+            let theme = serde_json::to_value(panel.render().theme).unwrap();
+            assert_eq!(theme, expected);
+        }
+    }
+
+    /// The keys are counted over the row, and what is chosen for the panel
+    /// later is checked in the same room: 368 beside a sidebar would not fit.
+    #[test]
+    fn a_device_keeps_its_room() {
+        let mut panel = device_panel(small_keys());
+        assert_eq!(panel.room(), UPRIGHT.room);
+        assert_eq!(panel.size(), UPRIGHT.room.panel);
+        // (371 − 16 + 8) / 72 across, and 824 less 16 + 46 + 24 + 8 of the row down.
+        let grid = serde_json::to_value(panel.render().grid).unwrap();
+        assert_eq!((&grid["cols"], &grid["rows"]), (&5.into(), &10.into()));
+        assert_eq!(grid["keySize"], 64);
+
+        panel.put_edited(&fit_package()).unwrap();
+        panel.switch_template("other", &fit_package()).unwrap();
+        panel.show_for_app(Some("app"), &fit_package()).unwrap();
+        assert_eq!(panel.room(), UPRIGHT.room);
+        let six = template_error(panel.switch_template("six", &single(&columns_template(6))));
+        assert_eq!(
+            six,
+            "the theme does not fit the panel: page grid width needs 440px but only 371px are available"
+        );
+    }
+
+    /// Keys of 80 fit over the row, 5·80 + 4·8 + 2·8 = 448, and not beside a sidebar.
+    #[test]
+    fn a_device_uses_the_largest_keys_its_room_has() {
+        let mut panel = device_panel(keys_saved(Layout::FixedKeys, KeySize::Large));
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+        let mut wider = UPRIGHT;
+        wider.room.panel.width = 448;
+        panel.show_in(wider, Some("small"), &fit_package()).unwrap();
+        assert_eq!(panel.key_in_use(), KeySize::Medium);
+    }
+
+    /// Turned, it stays on its page and locked; and one that does not fit changes nothing.
+    #[test]
+    fn turning_a_device_keeps_the_page_and_the_lock() {
+        let mut panel = device_panel(small_keys());
+        go_to(&mut panel, 1);
+        answer_here(&mut panel, "lock").unwrap();
+        panel.show_in(FLAT, Some("small"), &fit_package()).unwrap();
+        assert_eq!(view_key(&panel), "root/more");
+        assert!(panel.is_locked());
+
+        let before = json(panel.render());
+        let mut narrow = UPRIGHT;
+        narrow.room.panel.width = 367;
+        for name in ["small", "other"] {
+            let why = template_error(panel.show_in(narrow, Some(name), &fit_package()));
+            assert!(why.contains("needs 368px but only 367px"), "{why}");
+            assert_eq!(panel.room(), FLAT.room);
+            assert_eq!(panel.template_name(), Some("small"));
+            assert_eq!(json(panel.render()), before);
+        }
+    }
+
+    /// The page an application's template was left on is there after a turn too.
+    #[test]
+    fn turning_a_device_keeps_how_the_others_were_left() {
+        let mut panel = device_panel(small_keys());
+        go_to(&mut panel, 1);
+        panel
+            .show_for_app(Some("other"), &single(ONE_BUTTON_TEMPLATE))
+            .unwrap();
+        for fit in [FLAT, UPRIGHT] {
+            panel
+                .show_in(fit, Some("other"), &single(ONE_BUTTON_TEMPLATE))
+                .unwrap();
+        }
+        panel.show_for_app(Some("small"), &fit_package()).unwrap();
+        assert_eq!(view_key(&panel), "root/more");
+        assert_eq!(panel.room(), UPRIGHT.room);
+    }
+
+    /// A macro that switches the bar and then cannot send its key has switched it
+    /// up or down all the same, and never from side to side.
+    #[test]
+    fn a_macro_that_fails_does_not_move_the_side_of_a_device_upright() {
+        let steps = "steps: [{ action: \"app.switch_sidebar\" }, { keys: \"m\" }]";
+        let yaml = FIT_SMALL.replace("action: \"app.switch_sidebar\"", steps);
+        assert_ne!(yaml, FIT_SMALL);
+        let mut panel = Panel::new(
+            &single(ONE_BUTTON_TEMPLATE),
+            StaticKeybindProvider::demo(),
+            plinth_application::testing::FailingInputSender::failing_at(1),
+            FakeClock::new(),
+            small_keys(),
+            PANEL_SIZE,
+        )
+        .unwrap();
+        panel
+            .show_in(UPRIGHT, Some("small"), &single(&yaml))
+            .unwrap();
+        let seen = panel.render().view.key;
+        let pressed = panel.answer_press("switch_side", &seen, false, Gesture::Tap);
+        assert!(pressed.is_err(), "its key is not sent");
+        assert_eq!(panel.render().sidebar_side, "top");
+        assert_eq!(panel.sidebar_side(), SidebarSide::Right);
     }
 }

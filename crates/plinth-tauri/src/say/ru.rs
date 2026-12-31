@@ -132,6 +132,23 @@ impl Catalogue for Russian {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::Russian), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across {
+                    "ширину"
+                } else {
+                    "высоту"
+                };
+                let needed = pixels(needed);
+                format!(
+                    "Шаблон `{name}` не помещается на этом мониторе: его кнопки вместе занимают \
+                     {needed} в {side}, а доступно только {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

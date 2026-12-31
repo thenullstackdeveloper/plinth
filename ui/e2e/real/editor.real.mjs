@@ -1179,6 +1179,8 @@ test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
   const said = settings.locator(".editor__status");
   const boxOf = (name) => page.getByRole("button", { name, exact: true }).boundingBox();
   const small = await boxOf("Chord");
+  // Saving draws the page anew: between the old one and the new one there is no box to measure.
+  const widthNow = async () => (await boxOf("Chord"))?.width ?? 0;
 
   // It has a gap on its right, and Hold below.
   await settings.locator(".editor-panel").getByRole("button", { name: "Chord", exact: true }).click();
@@ -1192,7 +1194,7 @@ test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
   await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
 
   // Two cells and what there is between them, from the same place and as high.
-  await expect.poll(async () => (await boxOf("Chord")).width / small.width, TAKEN).toBeGreaterThanOrEqual(2);
+  await expect.poll(async () => (await widthNow()) / small.width, TAKEN).toBeGreaterThanOrEqual(2);
   const large = await boxOf("Chord");
   expect(large.width / small.width).toBeLessThan(2.5);
   for (const side of ["x", "y", "height"]) expect(Math.abs(large[side] - small[side]), side).toBeLessThan(1.5);
@@ -1203,7 +1205,7 @@ test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
 
   await settings.getByRole("button", { name: "Undo", exact: true }).click();
   await save(settings).click();
-  await expect.poll(async () => Math.abs((await boxOf("Chord")).width - small.width), TAKEN).toBeLessThan(1.5);
+  await expect.poll(async () => Math.abs((await widthNow()) - small.width), TAKEN).toBeLessThan(1.5);
   expect(text(plinth), "the file is as it was").toBe(before);
 });
 

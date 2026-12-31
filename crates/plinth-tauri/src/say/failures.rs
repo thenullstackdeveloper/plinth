@@ -29,6 +29,14 @@ pub enum Failure<'a> {
     LaunchersIgnored(&'a LaunchersFileError),
     /// A template cannot be on the panel.
     Template(&'a TemplateRefusal),
+    /// The pages of the template `name` are too large for a device: too wide, if
+    /// `across`, or too high. It is true wherever the sidebar goes.
+    PageOnADevice {
+        name: &'a str,
+        across: bool,
+        needed: u32,
+        available: u32,
+    },
     /// The template `name` was not opened to change it, or what was changed
     /// of it not saved.
     Edit { name: &'a str, error: &'a EditError },
@@ -605,6 +613,56 @@ mod tests {
             .each_ref()
             .map(|(refusal, english, spanish)| (Failure::Template(refusal), *english, *spanish));
         check(&table);
+    }
+
+    /// On a device the sidebar may be under the page, not next to it. What is not of
+    /// a page is said as on the panel of this computer.
+    #[test]
+    fn a_template_that_does_not_fit_a_device_says_nothing_of_a_side() {
+        check(&[
+            (
+                Failure::PageOnADevice {
+                    name: "wide",
+                    across: true,
+                    needed: 512,
+                    available: 480,
+                },
+                "`wide` does not fit this display: its buttons need 512 pixels of width, \
+                 and they have 480",
+                "`wide` no cabe en esta pantalla: sus botones necesitan 512 píxeles de ancho \
+                 y tienen 480",
+            ),
+            (
+                Failure::PageOnADevice {
+                    name: "tall",
+                    across: false,
+                    needed: 728,
+                    available: 700,
+                },
+                "`tall` does not fit this display: its buttons need 728 pixels of height, \
+                 and they have 700",
+                "`tall` no cabe en esta pantalla: sus botones necesitan 728 píxeles de alto \
+                 y tienen 700",
+            ),
+        ]);
+        let wide = refusal("wide", too_wide());
+        for language in UiLanguage::ALL {
+            let on_a_device = wide.reason_on_a_device(language);
+            assert_ne!(on_a_device, wide.reason(language), "{language:?}");
+            for number in ["800", "772"] {
+                assert!(on_a_device.message.contains(number), "{on_a_device:?}");
+            }
+            for (other, ..) in template_refusals() {
+                if matches!(&*other.name, "wide" | "tall") {
+                    continue;
+                }
+                assert_eq!(
+                    other.reason_on_a_device(language),
+                    other.reason(language),
+                    "{language:?}: {other:?}"
+                );
+            }
+        }
     }
 
     /// People know a template by its title, in the language of what is said; the

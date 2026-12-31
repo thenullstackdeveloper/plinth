@@ -29,6 +29,7 @@ pub mod commands;
 pub mod data_uri;
 #[cfg(test)]
 mod device_desk;
+pub mod device_fit;
 pub mod displays;
 pub mod editor;
 pub mod import;

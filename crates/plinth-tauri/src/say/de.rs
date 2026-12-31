@@ -104,6 +104,18 @@ impl Catalogue for German {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal.shown(UiLanguage::German), &refusal.why),
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "Breite" } else { "Höhe" };
+                format!(
+                    "`{name}` passt nicht auf diesen Bildschirm: Die Buttons brauchen {needed} Pixel \
+                     {side}, vorhanden sind {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

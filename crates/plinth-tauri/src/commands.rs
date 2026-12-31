@@ -41,7 +41,9 @@ use crate::import::{
     accept_import, cancel_and_close, save_import_report, summary_of, ImportDoneDto, ImportState,
     ImportSummaryDto,
 };
-use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView};
+use crate::panel::{
+    layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView, StartupError,
+};
 use crate::panels::{Changed, Panels};
 use crate::press_gate::PressGate;
 use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
@@ -204,15 +206,34 @@ pub fn render_state(
 /// What did not load when Plinth started, for the error card, once: the last
 /// template first, then `launchers.json`. The UI asks as it starts, since
 /// nothing could tell it then; the tray tells with [`TEMPLATE_ERROR_EVENT`].
+/// With the panel off this computer it is for Plinth settings, whenever they are
+/// opened.
 #[tauri::command]
 pub fn startup_errors(
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
+    window: tauri::WebviewWindow,
 ) -> Result<Vec<TemplateErrorPayload>, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
     let language = language_now(&app);
-    let errors = panel.take_startup_errors();
+    let errors = errors_for(&mut panel, window.label());
     Ok(errors.iter().map(|error| error.card(language)).collect())
+}
+
+/// What `startup_errors` gives the window `asks`: with `panel` off this computer,
+/// nothing to its own window, which nobody sees, so they are there for Plinth
+/// settings.
+fn errors_for<I, P, C, S>(panel: &mut Panel<I, P, C, S>, asks: &str) -> Vec<StartupError>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    if asks == "main" && !panel.is_on_screen() {
+        return Vec::new();
+    }
+    panel.take_startup_errors()
 }
 
 /// Image id → `data:` URI of the template on screen. The UI asks for it
@@ -1574,6 +1595,7 @@ mod tests {
     use plinth_domain::{
         ComponentId, DomainError, LanguageTag, LauncherName, PageId, PanelSize, ScanCode,
     };
+    use plinth_infra::launchers::LaunchersFileError;
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
@@ -1584,6 +1606,33 @@ mod tests {
         let keeper = FakeCursorKeeper::new();
         restore_after_touch(&keeper);
         assert_eq!(keeper.restores(), 1);
+    }
+
+    /// Nobody would see them on the panel: they wait for Plinth settings, all of them
+    /// and in order. On this computer the panel tells them, as it starts.
+    #[test]
+    fn what_failed_at_the_start_waits_for_the_window_that_is_seen() {
+        let failed = || {
+            let launchers = |text: &str| {
+                let error = LaunchersFileError::NotValid(text.into());
+                StartupError::Launchers(error)
+            };
+            vec![launchers("{"), launchers("[")]
+        };
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+
+        panel.set_startup_errors(failed());
+        assert_eq!(errors_for(&mut panel, "main"), failed());
+        assert_eq!(errors_for(&mut panel, "main"), vec![]);
+
+        panel.set_on_screen(false);
+        panel.set_startup_errors(failed());
+        assert_eq!(errors_for(&mut panel, "main"), vec![]);
+        assert_eq!(errors_for(&mut panel, "settings"), failed());
+        // Told there, they are not told again on the panel when it is back.
+        panel.set_on_screen(true);
+        assert_eq!(errors_for(&mut panel, "main"), vec![]);
     }
 
     /// `zoom` repeats Q every 50 ms, `plain` sends M, and the lock.

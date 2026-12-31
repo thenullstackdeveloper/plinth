@@ -105,6 +105,18 @@ impl Catalogue for Spanish {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::Spanish), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "ancho" } else { "alto" };
+                format!(
+                    "`{name}` no cabe en esta pantalla: sus botones necesitan {needed} píxeles de \
+                     {side} y tienen {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

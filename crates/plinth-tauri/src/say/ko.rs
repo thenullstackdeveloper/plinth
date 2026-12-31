@@ -105,6 +105,18 @@ impl Catalogue for Korean {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal.shown(UiLanguage::Korean), &refusal.why),
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "너비는" } else { "높이는" };
+                format!(
+                    "`{name}` 템플릿이 이 모니터에 맞지 않아요: 버튼에 필요한 {side} {needed}픽셀인데 \
+                     쓸 수 있는 {side} {available}픽셀이에요"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

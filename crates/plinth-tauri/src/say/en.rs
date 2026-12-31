@@ -75,6 +75,18 @@ impl Catalogue for English {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::English), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "width" } else { "height" };
+                format!(
+                    "`{name}` does not fit this display: its buttons need {needed} pixels of {side}, \
+                     and they have {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

@@ -110,6 +110,18 @@ impl Catalogue for Japanese {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::Japanese), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "幅" } else { "高さ" };
+                format!(
+                    "`{name}` はこのディスプレイに収まりません。ボタンに\
+                     は{side} {needed} ピクセルが必要ですが、{available} ピクセルしかありません"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

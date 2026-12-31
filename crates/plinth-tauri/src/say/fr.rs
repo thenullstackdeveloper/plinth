@@ -106,6 +106,19 @@ impl Catalogue for French {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal.shown(UiLanguage::French), &refusal.why),
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "large" } else { "haut" };
+                let needed = pixels(needed);
+                format!(
+                    "`{name}` ne tient pas sur cet écran : ses boutons ont besoin de {needed} de \
+                     {side}, et ils en ont {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

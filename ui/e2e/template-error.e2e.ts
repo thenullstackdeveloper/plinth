@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { calls, emitTemplateError, game, installFakeBackend, TEN_LANGUAGES } from "./fakeBackend";
+import { calls, emitReadings, emitTemplateError, game, installFakeBackend, TEN_LANGUAGES } from "./fakeBackend";
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 
@@ -43,6 +43,38 @@ test("a template error does not reload the panel", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("broken did not load");
 
   expect(await reloads()).toBe(before);
+});
+
+/** With the panel off it is told to Plinth settings: the panel is hidden, and would have the card when it is back. */
+test("what is told to Plinth settings is not waiting on the panel", async ({ page }) => {
+  await installFakeBackend(page, { saved: { onScreen: false } });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
+
+  await emitTemplateError(page, launchers, "settings");
+  // Told after it, and on screen: whatever came of the other one is there by now.
+  await emitReadings(page, { volume_up: "Louder" });
+  await expect(page.getByRole("button", { name: "Louder" })).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveCount(0);
+
+  // What is told to the panel is.
+  await emitTemplateError(page, broken, "main");
+  await expect(alert).toContainText("broken did not load");
+  await alert.getByRole("button", { name: "Close" }).click();
+  await expect(alert).toHaveCount(0);
+});
+
+test("with the panel off Plinth settings say what is told to them", async ({ page }) => {
+  await installFakeBackend(page, { saved: { onScreen: false } });
+  await page.goto("/#settings");
+  await expect(page.getByRole("combobox", { name: "Template" })).toBeVisible();
+  await expect
+    .poll(async () => (await calls(page)).filter(({ cmd, args }) => cmd === "plugin:event|listen" && (args as { event: string }).event === "template-error").length)
+    .toBeGreaterThan(0);
+
+  await emitTemplateError(page, broken, "settings");
+  await expect(page.getByRole("alert")).toContainText("broken did not load");
 });
 
 test("what did not load at the start is told one card after another, and then the panel works", async ({ page }) => {

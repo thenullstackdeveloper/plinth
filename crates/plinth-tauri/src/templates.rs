@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use plinth_application::ports::{DisplayPrefs, KeySize};
 use plinth_application::{GameKeybindProvider, ReadProblem, TemplateError};
-use plinth_domain::{PanelSize, TemplateInvalid, TemplateTitle};
+use plinth_domain::{FitArea, InvalidCode, PanelSize, Room, TemplateInvalid, TemplateTitle};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{given_name, numbered, TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
@@ -269,24 +269,48 @@ impl TemplateRefusal {
             }
         }
     }
+
+    /// [`TemplateRefusal::reason`] on a device, whose sidebar may be in a row: the
+    /// page is not said to be next to it.
+    pub fn reason_on_a_device(&self, language: UiLanguage) -> ReasonDto {
+        let too_large = match &self.why {
+            Refusal::DoesNotFit(why) => &why.code,
+            _ => return self.reason(language),
+        };
+        let InvalidCode::ThemeDoesNotFit {
+            area: area @ (FitArea::PageWidth | FitArea::PageHeight),
+            needed,
+            available,
+        } = too_large
+        else {
+            return self.reason(language);
+        };
+        language.reason(&Failure::PageOnADevice {
+            name: self.shown(language),
+            across: *area == FitArea::PageWidth,
+            needed: *needed,
+            available: *available,
+        })
+    }
 }
 
 /// Why `package` does not load as a template, images
-/// included, or does not fit a panel of `size` with `Small` keys, the only
-/// ones it has to fit: what the loader or `check_fit_keys` says.
-pub fn check_template(package: &TemplatePackage, size: PanelSize) -> Result<(), Refusal> {
+/// included, or does not fit a panel with `room` and `Small` keys, the only
+/// ones it has to fit: what the loader or `check_fit_in` says. The size of a
+/// panel is the room of the one of this computer.
+pub fn check_template(package: &TemplatePackage, room: impl Into<Room>) -> Result<(), Refusal> {
     let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog())
         .map_err(Refusal::DidNotLoad)?;
     let template = source.load_package(package).map_err(Refusal::DidNotLoad)?;
     template
-        .check_fit_keys(size, KeySize::Small.px())
+        .check_fit_in(room.into(), KeySize::Small.px())
         .map_err(|e| Refusal::DoesNotFit(Box::new(e)))
 }
 
 /// Whether `package` loads as a template, images
-/// included, and fits a panel of `size` with `Small` keys.
-pub fn template_loads(package: &TemplatePackage, size: PanelSize) -> bool {
-    check_template(package, size).is_ok()
+/// included, and fits a panel with `room` and `Small` keys.
+pub fn template_loads(package: &TemplatePackage, room: impl Into<Room>) -> bool {
+    check_template(package, room).is_ok()
 }
 
 /// Why the template `key` was not read, for `error`: one that is there and
@@ -412,15 +436,15 @@ pub fn follow_displays(
 }
 
 /// The template `wanted` by the application in use, if it reads, loads and
-/// fits a panel of `size`.
+/// fits a panel with `room`.
 pub fn app_template(
     folders: &TemplateFolders,
     wanted: Option<&str>,
-    size: PanelSize,
+    room: impl Into<Room>,
 ) -> Option<StartupTemplate> {
     let key = wanted?;
     let package = folders.read(key).ok()?;
-    template_loads(&package, size).then(|| StartupTemplate {
+    template_loads(&package, room).then(|| StartupTemplate {
         name: Some(key.to_string()),
         package,
         refused: None,

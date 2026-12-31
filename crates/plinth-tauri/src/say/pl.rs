@@ -102,6 +102,19 @@ impl Catalogue for Polish {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal.shown(UiLanguage::Polish), &refusal.why),
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "szerokości" } else { "wysokości" };
+                let needed = pixels(needed);
+                format!(
+                    "Szablon `{name}` nie mieści się na tym ekranie: przyciski potrzebują {needed} \
+                     {side}, a mają {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),

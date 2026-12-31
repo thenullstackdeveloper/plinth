@@ -460,3 +460,24 @@ export const AFailureFromBeforeItWasOpen: Story = {
     await expect(alert).toHaveTextContent(WRONG.message);
   },
 };
+
+/** With the panel off nobody else tells what did not load as Plinth started: the template and the launchers. */
+export const EveryFailureOfTheStart: Story = {
+  name: "Failures at start",
+  beforeEach: () => {
+    backend({ panelOff: true, user: [broken] });
+    untold = [
+      { name: "broken", ...WRONG },
+      { name: "launchers.json", message: "line 3: expected a list", original: null },
+    ];
+  },
+  play: async ({ canvas }) => {
+    await findPicker(canvas);
+    for (const said of ["broken", WRONG.message, "launchers.json", "line 3: expected a list"]) {
+      await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent(said));
+    }
+    // All at once: the last one did not take the place of the first.
+    await expect(canvas.getByRole("alert")).toHaveTextContent("broken");
+    await expect(untold).toEqual([]);
+  },
+};

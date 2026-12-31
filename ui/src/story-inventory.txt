@@ -142,6 +142,15 @@ components/PanelDialog.stories.tsx#LowWindow
 components/PanelDialog.stories.tsx#SmallLetters
 components/PanelDialog.stories.tsx#WhereEachStepStarts
 components/PanelDialog.stories.tsx#OnlyATouchOutsideAnswers
+components/DeviceFrame.stories.tsx#FullSize
+components/DeviceFrame.stories.tsx#AtEighty
+components/DeviceFrame.stories.tsx#AtSeventyFive
+components/DeviceFrame.stories.tsx#DoesNotFit
+components/DeviceFrame.stories.tsx#BarOnTop
+components/DeviceFrame.stories.tsx#TheRowIsSharedByWhatIsInIt
+components/DeviceFrame.stories.tsx#QuitInTenLanguages
+components/DeviceFrame.stories.tsx#TheRowKeepsItsHeight
+components/DeviceFrame.stories.tsx#TheIconsGiveWayToTheName
 components/PanelMiniature.stories.tsx#AsAWindow
 components/PanelMiniature.stories.tsx#AllOfATouchScreen
 components/PanelMiniature.stories.tsx#OnADisplayOnItsSide
@@ -267,6 +276,7 @@ components/TemplatePicker.stories.tsx#WaitingWithThePanelOff
 components/TemplatePicker.stories.tsx#AFailureInTheTrayWithThePanelOff
 components/TemplatePicker.stories.tsx#AFailureInTheTrayIsToldOnThePanel
 components/TemplatePicker.stories.tsx#AFailureFromBeforeItWasOpen
+components/TemplatePicker.stories.tsx#EveryFailureOfTheStart
 components/ThemeGallery.stories.tsx#Gallery
 components/WithNames.stories.tsx#Names
 components/WithNames.stories.tsx#AMarkWithoutItsPair

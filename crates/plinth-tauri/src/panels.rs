@@ -207,7 +207,7 @@ mod tests {
         AppFollow, AppName, Association, Front, FrontApp, HubSender, KeyHub, NoBackground, PanelId,
         Run, StoreProblem, SystemReadings, STEADY,
     };
-    use plinth_domain::{ComponentId, Gesture, LanguageTag, MemoryUse, PanelSize};
+    use plinth_domain::{BarShape, ComponentId, Gesture, LanguageTag, MemoryUse, PanelSize, Room};
     use plinth_infra::clock::SystemClock;
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -215,11 +215,12 @@ mod tests {
     use crate::applications::{pick_on, settle_all, Picked};
     use crate::commands::{change_language, Outputs, Sender};
     use crate::device_desk::{self, follows, has, Has, Paired, KEEPS_RUNNING};
+    use crate::device_fit::Fit;
     use crate::panel::{NavIntentDto, PANEL_SIZE};
     use crate::readings::{read_all, RoundReadings};
     use crate::say::{Language, UiLanguage};
     use crate::templates::ten_columns_template;
-    use crate::tray::reload_launchers_in_all;
+    use crate::tray::{reload_launchers_in_all, switch_or_explain};
     use crate::{leave_all, look_at_all, Watching};
 
     const TEMPLATE: &str = r#"schema_version: "1.0"
@@ -764,6 +765,50 @@ sidebar: { default_side: right, components: [] }
         write(KEEPS_RUNNING);
         desk.settle();
         assert_eq!(desk.shown(), ["chat.yaml"; 3]);
+    }
+
+    /// Five columns, 368 across, fit the 371 over the row of one held upright, and not
+    /// what a sidebar beside the page would leave.
+    #[test]
+    fn one_held_upright_has_what_fits_over_its_row() {
+        let desk = Desk::new("upright", &[follows("other.yaml")]);
+        let five = include_str!("../tests/fixtures/templates/fit-small.yaml");
+        std::fs::write(desk.root.join("user/chat.yaml"), five).unwrap();
+        let device = desk.paired.device(1);
+        let upright = Fit {
+            room: Room {
+                panel: PanelSize {
+                    width: 371,
+                    height: 824,
+                },
+                bar: BarShape::Row,
+                bar_button: 46,
+            },
+            scale: 97,
+        };
+        let turn = |fit: Fit| {
+            let other = desk.folders.read("other.yaml").unwrap();
+            let mut panel = device.panel.lock().unwrap();
+            panel.show_in(fit, Some("other.yaml"), &other).unwrap();
+        };
+        turn(upright);
+        desk.go_to(Some("chat.exe"));
+        assert_eq!(desk.shown()[1], "chat.yaml");
+        desk.go_to(None);
+        assert_eq!(desk.shown()[1], "other.yaml");
+
+        // And so it is with one picked for it.
+        let pick = || {
+            let mut panel = device.panel.lock().unwrap();
+            switch_or_explain(&desk.folders, &mut panel, "chat.yaml")
+        };
+        assert_eq!(pick(), Ok(()));
+        desk.settle();
+        turn(Fit {
+            room: Room::beside(upright.room.panel),
+            scale: 100,
+        });
+        assert!(pick().is_err());
     }
 
     /// Taken off this computer, its panel follows nothing, and the devices do.

@@ -474,6 +474,28 @@ The layout also sets where a page button's icon goes and how large its text is. 
 the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes
 under the text, `font.sublabel.size` on one line, and with **Fill screen** grows up to 30px.
 
+#### On a phone or a tablet
+
+There the same sums are done with the screen of the device, held each way, in place of 900×300. If the template does
+not fit, it is tried smaller, from 100 % down to 75 % one by one, and the first that fits is used. Nothing of the
+theme changes but one thing:
+
+- **All of it gets smaller together**: the keys, the text, the gaps, the margins and the borders. At a size of `s` %
+  the panel has the screen divided by `s` % to be laid out in, so 412×900 at 80 % is 515×1125.
+- **A key never measures less than 48** on the device: 64px, the smallest `key`, at 75 %.
+- **A button of the sidebar never measures less than 44**. `size.touch-target.min` is raised as the rest gets smaller,
+  so that it comes out at 44: to 55px at 80 %, and to 59px at 75 %.
+- **Upright**, with the screen taller than wide, the sidebar is a row and `size.sidebar.width` does not count. With
+  `touch` as that raised size, its `n` buttons need `2·size.sidebar.padding + n·touch + (n−1)·size.sidebar.gap ≤ width`.
+  The page has the whole width, and the height without the row, which is `2·size.sidebar.padding + touch`, and
+  `size.sidebar-indicator.height + size.sidebar.gap` more with the strip. The buttons share the row by what is in
+  them.
+
+With the default tokens, five columns fit upright on 360×800 at 97 %, and seven do not fit: they need 512 and at 75 %
+there are 480. On 412×900 those seven fit at 80 %.
+
+#### When it does not fit
+
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu. Picking it
 there, or starting Plinth with it as the last one, shows the reason on the panel: the error the
 template loader returns, for example the one below. At startup Plinth opens the default template

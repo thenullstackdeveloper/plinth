@@ -1282,13 +1282,17 @@ export function fakeWindow(
 
   const callbacks = new Map<number, (payload: unknown) => void>();
   let nextId = 1;
-  /** Callback id → event name of the listeners still registered. */
-  const listeners = new Map<number, string>();
+  /** Callback id → event name of the listeners still registered, and the window each hears for: any without one. */
+  const listeners = new Map<number, { event: string; window: string | null }>();
 
-  /** Fires `event` with `payload` at its listeners, and only at them. */
-  const emit = (event: string, payload: unknown) => {
-    for (const [id, name] of listeners) {
-      if (name === event) callbacks.get(id)?.({ event, id, payload });
+  /**
+   * Fires `event` with `payload` at its listeners, and only at them. With `to`, only at those that hear for that
+   * window or for any, as Tauri does: one that does not say which hears what is told to another.
+   */
+  const emit = (event: string, payload: unknown, to?: string) => {
+    for (const [id, on] of listeners) {
+      const hears = to === undefined || on.window === null || on.window === to;
+      if (on.event === event && hears) callbacks.get(id)?.({ event, id, payload });
     }
   };
 
@@ -2164,8 +2168,8 @@ export function fakeWindow(
           return null;
         // The event id is the handler's callback id, as `mockIPC` does.
         case "plugin:event|listen": {
-          const { event, handler } = args as { event: string; handler: number };
-          listeners.set(handler, event);
+          const { event, handler, target } = args as { event: string; handler: number; target?: { label?: string } };
+          listeners.set(handler, { event, window: target?.label ?? null });
           return handler;
         }
         case "plugin:event|unlisten":
@@ -2251,7 +2255,7 @@ export function fakeWindow(
   /** What would lose the changes that are not saved, asked as Rust does. */
   w.__plinthCloseAsked = (then: AfterClose) => emit("settings-close-asked", then);
   /** A template picked in the tray that did not load: the backend keeps its own. */
-  w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
+  w.__plinthTemplateError = (error: unknown, to?: string) => emit("template-error", error, to);
 }
 
 /**
@@ -2414,12 +2418,13 @@ export async function emitCloseAsked(page: Page, then: AfterClose): Promise<void
 
 /**
  * Fires `template-error` with `error`, as picking a template in the tray that
- * does not load does. The backend keeps its template.
+ * does not load does: to the window `to`, or to all of them. The backend keeps its template.
  */
-export async function emitTemplateError(page: Page, error: TemplateError): Promise<void> {
+export async function emitTemplateError(page: Page, error: TemplateError, to?: "main" | "settings"): Promise<void> {
   await page.evaluate(
-    (payload) => (window as unknown as { __plinthTemplateError: (e: TemplateError) => void }).__plinthTemplateError(payload),
-    error,
+    ([payload, window_]) =>
+      (window as unknown as { __plinthTemplateError: (e: TemplateError, to?: string) => void }).__plinthTemplateError(payload, window_),
+    [error, to] as const,
   );
 }
 

@@ -155,7 +155,9 @@ core.
   defaults, ranges and whether a template may change them, and the theme resolved from a
   template's overrides. Values are integers and fixed point (`Hundredths`), so `Template` stays
   `Eq`. `Template::check_fit(PanelSize)` rejects a template whose page grids or sidebar do not fit
-  the window. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
+  the window. Its sums are those of `check_fit_in(Room, key)`: a `Room` is the size of a panel, whether its sidebar
+  is a column beside the page or a row (`BarShape`), and the least its buttons measure. `Room::beside` is the one of
+  this computer. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
   version as a required part and checks pages, ids, overlapping cells, looks, references and
   images, in that order.
 - **Images** (`image.rs`): an `ImagePath` is a safe path inside the template's folder, and its
@@ -588,8 +590,10 @@ boundary and **only sends intent, never keys**.
   `navigate` (an intent, such as the next page) and `startup_errors` (what did not load at start,
   once: the last template, then `launchers.json`; the UI asks as it starts, since nothing could
   tell it then, and shows one card after another; what the tray tries later is told with
-  `template-error`; with the panel off this computer, Plinth settings open and tell it, and ask for
-  what Rust kept for them, `tray::tell_failure`) for the panel, and
+  `template-error`, to the one window that shows it: each listens with its own label, since one that listens for
+  any hears what is told to another. With the panel off this computer that is Plinth settings, which open, and
+  ask for all that Rust kept, `tray::tell_failure`. What fails at start with it off waits for them, and does not open
+  them: the hidden panel asks and is given nothing, `commands::errors_for`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
   `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`, `set_sidebar_side`,
   `list_templates` and
@@ -635,6 +639,13 @@ boundary and **only sends intent, never keys**.
   The order of the locks is the turn of the displays (`displays::in_turn`), `AppFollow`, one panel,
   and the `KeyHub`. Nothing else is taken with the turn of `devices.json` (`KeptDevices::turn`), which
   whoever has a panel may take.
+- `device_fit` — how a template goes on the screen of a device: the largest size from 100 to 75 hundredths at which
+  it fits, all of them asked, since the buttons of the sidebar do not get smaller with the rest and one that fits at
+  76 may not at 75. `Fit` is that size and the `Room` it leaves, a row for a screen taller than wide; `turns` says
+  which ways of holding it a template fits. `Panel::show_in` takes a `Fit`: everything put on that panel later is
+  checked in the same room, `RenderView.sidebarSide` is `top` or `bottom` in a row, and the theme it sends has
+  `size.touch-target.min` raised. Why it does not fit is said with `TemplateRefusal::reason_on_a_device`, which does
+  not say that the page is next to the sidebar. In the UI, `DeviceFrame` draws the view of a device at its size, or says why there is none.
 - **Each panel has its template.** That of a device is in its `DevicePrefs`, in `devices.json`, which
   its panel reads and keeps through a `DeviceConfig`; with none chosen it is the one Plinth starts with.
   - It stays with it in a game unless it `follows_apps`, off at first. `applications::settle_all` puts the

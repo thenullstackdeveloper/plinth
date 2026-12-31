@@ -49,7 +49,8 @@ function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: str
 }
 
 /**
- * The panel layout: the sidebar on its side, and the page of `view`, under
+ * The panel layout: the sidebar on its side, or in a row over or under the page
+ * on a device held upright, and the page of `view`, under
  * the template's theme and effects. `data-press` picks the press feedback of
  * every button, the sidebar's too, in panel.css, and `data-long-press` how a
  * long press shows it is coming, over `--rt-long-press-ms`.
@@ -81,6 +82,7 @@ export function PanelScreen({ view, overPage, overAll }: { view: RenderView; ove
       indicator={view.sidebarIndicator}
     />
   );
+  const isFirst = view.sidebarSide === "left" || view.sidebarSide === "top";
   return (
     <div
       className="panel"
@@ -99,7 +101,7 @@ export function PanelScreen({ view, overPage, overAll }: { view: RenderView; ove
         } as CSSProperties
       }
     >
-      {view.sidebarSide === "left" && sidebar}
+      {isFirst && sidebar}
       <PageView
         page={view.view.page}
         viewKey={view.view.key}
@@ -115,7 +117,7 @@ export function PanelScreen({ view, overPage, overAll }: { view: RenderView; ove
       >
         {overPage}
       </PageView>
-      {view.sidebarSide === "right" && sidebar}
+      {!isFirst && sidebar}
       {overAll}
     </div>
   );
