@@ -1316,17 +1316,7 @@ impl Template {
     /// How many buttons the sidebar can have on `panel`: the same sums as
     /// [`Template::check_fit_keys`], solved for the count.
     pub fn sidebar_capacity(&self, panel: PanelSize) -> u32 {
-        let token = |path: &str| u32::from(self.theme.px(path).unwrap_or(0));
-        let (touch, gap) = (token("size.touch-target.min"), token("size.sidebar.gap"));
-        let room =
-            u32::from(panel.height).saturating_sub(token("size.sidebar.padding").saturating_mul(2));
-        // Between the buttons there is one gap less than buttons; the strip
-        // has one of its own.
-        let room = match self.has_indicator() {
-            true => room.saturating_sub(token("size.sidebar-indicator.height")),
-            false => room.saturating_add(gap),
-        };
-        room / touch.saturating_add(gap).max(1)
+        sidebar_capacity_with(&self.theme, panel, self.has_indicator())
     }
 
     /// Whether every page's grid and the sidebar fit `panel` with the theme's
@@ -2306,6 +2296,23 @@ pub fn key_capacity_with(theme: &Theme, panel: PanelSize, key: u16) -> GridSize 
         rows: count(u32::from(panel.height)),
         cols: count(u32::from(panel.width).saturating_sub(sidebar_width)),
     }
+}
+
+/// How many buttons the sidebar can have on `panel` with the layout tokens of
+/// `theme`, with its indicator strip or without it: the same sums as
+/// [`Template::check_fit_keys`], solved for the count.
+pub fn sidebar_capacity_with(theme: &Theme, panel: PanelSize, has_indicator: bool) -> u32 {
+    let token = |path: &str| u32::from(theme.px(path).unwrap_or(0));
+    let (touch, gap) = (token("size.touch-target.min"), token("size.sidebar.gap"));
+    let room =
+        u32::from(panel.height).saturating_sub(token("size.sidebar.padding").saturating_mul(2));
+    // Between the buttons there is one gap less than buttons; the strip
+    // has one of its own.
+    let room = match has_indicator {
+        true => room.saturating_sub(token("size.sidebar-indicator.height")),
+        false => room.saturating_add(gap),
+    };
+    room / touch.saturating_add(gap).max(1)
 }
 
 /// The room `count` buttons of `size` need in a line: the buttons, the gaps

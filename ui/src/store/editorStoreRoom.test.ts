@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { Editor, EditTemplate, Room } from "../adapters/panelApi";
+import type { Editor, EditTemplate, Room as PagesRoom } from "../adapters/panelApi";
 import editorFixture from "../testing/fixtures/editor.json";
 import { useEditorStore } from "./editorStore";
 
@@ -13,8 +13,10 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(()
 const invokeMock = vi.mocked(invoke);
 const EDITOR = { ...(editorFixture as Editor), template: { ...(editorFixture as Editor).template, theme: { base: "arte", own: 2 } } };
 
-const WITH_ITS_OWN: Room = { maxRows: 2, maxCols: 7, windowRows: 2, windowCols: 6 };
-const WITHOUT: Room = { maxRows: 4, maxCols: 10, windowRows: 4, windowCols: 9 };
+/** The buttons of the sidebar are as much of the theme as those of the pages. */
+type Room = PagesRoom & Pick<Editor, "maxSidebar">;
+const WITH_ITS_OWN: Room = { maxRows: 2, maxCols: 7, windowRows: 2, windowCols: 6, maxSidebar: 4 };
+const WITHOUT: Room = { maxRows: 4, maxCols: 10, windowRows: 4, windowCols: 9, maxSidebar: 6 };
 const roomOf = ({ theme }: EditTemplate): Room => (theme.own > 0 ? WITH_ITS_OWN : WITHOUT);
 
 type Asked = { draft: EditTemplate; answer: () => void };
@@ -23,8 +25,8 @@ let save: () => void;
 
 const store = () => useEditorStore.getState();
 const room = () => {
-  const { maxRows, maxCols, windowRows, windowCols } = store().editor!;
-  return { maxRows, maxCols, windowRows, windowCols };
+  const { maxRows, maxCols, windowRows, windowCols, maxSidebar } = store().editor!;
+  return { maxRows, maxCols, windowRows, windowCols, maxSidebar };
 };
 const answered = async (n: number) => {
   await vi.waitFor(() => expect(asked.length).toBeGreaterThan(n));

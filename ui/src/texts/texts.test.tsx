@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { describe, expect, test } from "vitest";
 
 import { QuitDialog } from "../components/QuitDialog";
-import { cases, sameAsEnglish } from "./cases";
+import { cases, sameAsEnglish, sameInSeveral } from "./cases";
 import { CATALOGUES, languageOf, plural, TextsProvider } from "./index";
 import { LANGUAGES, type UiLanguage } from "./languages";
 
@@ -78,12 +78,53 @@ function problemsOf(
   return problems;
 }
 
+/** The texts that several of `catalogues` say in the same way and `english` does not: their languages, and their path. */
+function repeatedIn(catalogues: [string, object][], english: object, calls: Record<string, unknown[][]>): string[] {
+  const original = leavesOf(english);
+  const all = catalogues.map(([tag, catalogue]) => [tag, leavesOf(catalogue)] as const);
+  const found = new Set<string>();
+  for (const [path, first] of original) {
+    for (const args of typeof first === "function" ? (calls[path] ?? []) : [[]]) {
+      const said = (leaf: unknown) => drawn(typeof leaf === "function" ? leaf(...args) : leaf);
+      const by = new Map<string, string[]>();
+      for (const [tag, leaves] of all) {
+        const text = said(leaves.get(path));
+        by.set(text, [...(by.get(text) ?? []), tag]);
+      }
+      by.delete(said(first));
+      for (const tags of by.values()) if (tags.length > 1) found.add(`${tags.join(",")} ${path}`);
+    }
+  }
+  return [...found].sort();
+}
+
+/** Each call of a function that says the same as in English, though the function is not listed as one that does. */
+function callsInEnglish(catalogue: object, english: object, calls: Record<string, unknown[][]>, same: string[]): string[] {
+  const [leaves, original] = [leavesOf(catalogue), leavesOf(english)];
+  return Object.entries(calls).flatMap(([path, tried]) => {
+    const [here, there] = [leaves.get(path), original.get(path)];
+    if (same.includes(path) || typeof here !== "function" || typeof there !== "function") return [];
+    return tried.filter((args) => drawn(here(...args)) === drawn(there(...args))).map((args) => `${path}(${args.join(", ")})`);
+  });
+}
+
 describe("the catalogues", () => {
   const tags = Object.keys(CATALOGUES) as UiLanguage[];
 
   test.each(tags)("%s says everything", (tag) => {
     const same = tag === "en" ? "is English" : (sameAsEnglish[tag] ?? []);
     expect(problemsOf(CATALOGUES[tag]!, CATALOGUES.en, cases, same)).toEqual([]);
+  });
+
+  test("no text is copied from one language to another", () => {
+    const listed = Object.entries(sameInSeveral).flatMap(([languages, paths]) => paths.map((path) => `${languages} ${path}`));
+    const others = tags.filter((tag) => tag !== "en").map((tag): [string, object] => [tag, CATALOGUES[tag]!]);
+    expect(repeatedIn(others, CATALOGUES.en, cases)).toEqual(listed.sort());
+  });
+
+  // A count has several forms, and one of them can be left as it was.
+  test.each(tags.filter((tag) => tag !== "en"))("%s leaves no form of a text in English", (tag) => {
+    expect(callsInEnglish(CATALOGUES[tag]!, CATALOGUES.en, cases, sameAsEnglish[tag] ?? [])).toEqual([]);
   });
 
   test("Spanish has one", () => {
@@ -108,6 +149,16 @@ describe("the catalogues", () => {
     ["a function with no cases", {}, { fits: [] }, ["ok"], ["fits: has no cases"]],
   ])("what is wrong is told: %s", (_, change, calls, same, expected) => {
     expect(problemsOf({ ...SPANISH, ...change }, ENGLISH, { ...CALLS, ...calls }, same)).toEqual(expected);
+  });
+
+  test("what is the same in two languages, or in one of its forms, is told", () => {
+    const PORTUGUESE = { quit: "Sair", ok: "OK", fits: (n: number) => `Até ${n}`, zone: { ask: (name: string) => <b>Fechar {name}?</b> } };
+    const told = (change: object) => repeatedIn([["es", SPANISH], ["pt-BR", { ...PORTUGUESE, ...change }]], ENGLISH, CALLS);
+    expect(told({})).toEqual([]);
+    expect(told({ quit: "Salir", fits: (n: number) => (n === 1 ? "Até 1" : `Hasta ${n}`) })).toEqual(["es,pt-BR fits", "es,pt-BR quit"]);
+    const halfway = { ...SPANISH, fits: (n: number) => (n === 1 ? "Hasta 1" : `Up to ${n}`) };
+    expect(callsInEnglish(halfway, ENGLISH, CALLS, ["ok"])).toEqual(["fits(7)"]);
+    expect(callsInEnglish(SPANISH, ENGLISH, CALLS, ["ok"])).toEqual([]);
   });
 
   test("a case for what is not a function is told", () => {

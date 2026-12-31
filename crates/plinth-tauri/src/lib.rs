@@ -341,7 +341,10 @@ pub fn run() {
                 applications.as_ref(),
             ))));
             app.manage(applications);
-            app.manage(library::platform_bin(&data));
+            let bin = library::platform_bin(&data);
+            #[cfg(feature = "test-mode")]
+            let bin = test_mode::holding(bin, &data);
+            app.manage(bin);
             app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);

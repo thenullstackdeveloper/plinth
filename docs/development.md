@@ -146,7 +146,8 @@ Write whole sentences. Never join pieces, and never compare a text to decide som
 
 How each language speaks, its words and how to correct one are in [Translating Plinth](translating.md).
 
-`PLINTH_TEST_LANGUAGE=es-ES,en-US` stands for the languages of Windows in a test build.
+`PLINTH_TEST_LANGUAGE=es-ES,en-US` stands for the languages of Windows in a test build. While its folder has a
+file called `hold-the-bin`, nothing goes to the Recycle Bin, as while Windows asks.
 
 ## Release it
 

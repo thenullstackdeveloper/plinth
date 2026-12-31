@@ -165,7 +165,8 @@ pub const ONLY_LANGUAGE: &str = "language";
 pub const SETTINGS_CHANGED_EVENT: &str = "settings-changed";
 
 /// Event telling the UI a template picked in the tray did not load, so it
-/// shows why on the error card. The panel keeps its template. Same name in
+/// shows why on the error card. The panel keeps its template. One that was not
+/// all deleted once the settings were closed is told with it too. Same name in
 /// `ui/src/adapters/panelApi.ts`.
 pub const TEMPLATE_ERROR_EVENT: &str = "template-error";
 

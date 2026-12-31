@@ -89,11 +89,21 @@ export function EditorPanel(props: EditorPanelProps) {
   const cols = shown?.cols ?? 1;
   const isDense = rows > 4 || cols > 10;
 
-  /** A picture behind all or behind the page, if it is one that may be drawn. */
-  const behind = (picture: Picture | null | undefined): CSSProperties => {
-    const uri = picture == null ? null : safeImageSrc(images[pictureKey(picture)]?.uri);
-    return uri === null ? {} : { backgroundImage: `url("${uri}")` };
+  /** What was seen of each picture, by its `pictureKey`: to look at one of several megabytes takes longer than to draw the rest. */
+  const seen = useRef(new Map<string, { uri: string; src: string | null; behind: CSSProperties }>());
+  const lookAt = (picture: Picture | null | undefined) => {
+    const key = picture == null ? null : pictureKey(picture);
+    const uri = key === null ? undefined : images[key]?.uri;
+    if (key === null || uri === undefined) return undefined;
+    const before = seen.current.get(key);
+    if (before?.uri === uri) return before;
+    const src = safeImageSrc(uri);
+    const now = { uri, src, behind: src === null ? {} : { backgroundImage: `url("${src}")` } };
+    seen.current.set(key, now);
+    return now;
   };
+  /** A picture behind all or behind the page, if it is one that may be drawn. */
+  const behind = (picture: Picture | null | undefined): CSSProperties => lookAt(picture)?.behind ?? {};
 
   const grid = useRef<HTMLDivElement>(null);
   const corner = usePointerDrag<{ button: EditButton; size: Size; fits: boolean }>({
@@ -136,7 +146,7 @@ export function EditorPanel(props: EditorPanelProps) {
       button.doubleTap && say.doubleTap(actionSummary(button.doubleTap, template, say)),
     ].filter(Boolean);
     const { icon, image, hideLabel } = button.look;
-    const picture = safeImageSrc(image === null ? null : images[pictureKey(image)]?.uri);
+    const picture = lookAt(image)?.src ?? null;
     const drawing = icon === null ? undefined : images[pictureKey(icon)];
     const isInSidebar = button.place.kind === "sidebar";
     // Beside its icon there is only room for the name in a page of few buttons.

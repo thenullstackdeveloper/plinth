@@ -1143,11 +1143,49 @@ fn what_a_button_does_in_another_language_is_a_change_of_it() {
         changes(&from, &to),
         [action(&id, EditGesture::Tap, Some(keys("h"))), in_french]
     );
-    // What one side alone knows is no change: another kind of action takes them all away.
-    let mut to = from.clone();
-    to.buttons[0].apart.clear();
-    assert_eq!(changes(&from, &to), []);
-    assert_eq!(changes(&to, &from), []);
+    // What only the new one knows is no change of this one: it is in no draft made of it.
+    let mut bare = from.clone();
+    bare.buttons[0].apart.clear();
+    assert_eq!(changes(&bare, &from), []);
+}
+
+/// A gesture that has lost its other languages and does the same as before was given it again:
+/// one led to a page that is gone, and with it went all the gesture did. It is written whole,
+/// or the file would go on with what it did in the others.
+#[test]
+fn what_is_put_back_without_its_other_languages_is_a_change() {
+    let again = |was: EditAction| {
+        let mut from = template();
+        from.buttons[0].tap = Some(was.clone());
+        from.buttons[0].long_press = Some(keys("l"));
+        from.buttons[0].apart = vec![
+            apart(Some("es"), false, keys("b")),
+            apart(
+                Some("fr"),
+                false,
+                EditAction::App("app.go_to_page:gone".into()),
+            ),
+        ];
+        let mut to = from.clone();
+        to.buttons[0].apart.clear();
+        let id = from.buttons[0].id.clone();
+        let whole = [
+            action(&id, EditGesture::Tap, None),
+            action(&id, EditGesture::Tap, Some(was.clone())),
+        ];
+        assert_eq!(changes(&from, &to), whole, "{was:?}");
+
+        // With only some of them, the rest are where they were.
+        to.buttons[0].apart = from.buttons[0].apart[..1].to_vec();
+        assert_eq!(changes(&from, &to), [], "{was:?}");
+        // One that does nothing any more is only taken away.
+        to.buttons[0].apart.clear();
+        to.buttons[0].tap = None;
+        assert_eq!(changes(&from, &to), whole[..1], "{was:?}");
+    };
+    again(keys("m"));
+    again(EditAction::App("app.home".into()));
+    again(EditAction::Hold("w".into()));
 }
 
 /// What is shown to who has no keys in their language is that of another one:

@@ -158,7 +158,7 @@ pub(crate) fn title_in(head: &TemplateHead, key: Option<&str>, language: UiLangu
 }
 
 /// How a template without a title is called: by its name in the folder.
-fn label_of(key: Option<&str>) -> &str {
+pub(crate) fn label_of(key: Option<&str>) -> &str {
     key.map_or("desktop", template_label)
 }
 

@@ -249,7 +249,8 @@ does not fit says why. What is done here is done at once.
   - If Windows cannot take it to the Recycle Bin, as with the bin turned off or on a network drive, nothing is
     deleted: Plinth asks whether to delete it permanently. If it is too big for the bin, Windows asks before Plinth.
   - While the panel is locked, the one on it cannot be deleted. If it cannot be deleted, because another program has
-    one of its files open, it stays where it was and Plinth says why.
+    one of its files open, it stays where it was and Plinth says why: here or, if you closed the settings meanwhile,
+    on the panel.
   - Those of Plinth cannot be deleted.
 - A template written with YAML shortcuts, the signs `&` and `*`, can only be changed by hand, in its file: it is
   neither renamed nor copied here, and Plinth says so.
@@ -292,7 +293,8 @@ or moves the panel.
 - The **Image**, in the same row, fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
   to the template when you save, and yours is only read. A button of the sidebar takes none.
 - A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
-  1 MB, or 256 × 256 and 256 KB for an icon. An animated one or an SVG over that is not put.
+  1 MB, or 256 × 256 and 256 KB for an icon. One that only weighs too much keeps its size, and it says how much it
+  weighed and weighs. An animated one or an SVG over that is not put.
 - Nor is a photo of more than 32 MB or 50 megapixels, or a file in another format, such as the HEIC of some phones: it
   says why. A template takes 64 pictures and 16 MB of them.
 - Without **Show it on the button** the name is not seen on the key; it is still its name in the list and for a
@@ -370,17 +372,20 @@ or moves the panel.
   - There too, its **Background**: a picture of yours, still or animated, of the same formats as on a button. It goes
     **Behind the whole panel**, the sidebar too, or **Only behind the pages**, and you can take it from one to the
     other. A template whose file has the two shows both, and each is changed or removed on its own.
+  - A large picture takes a moment. It takes the place of the one you pressed **Change…** on, wherever you moved it
+    meanwhile. If you went on to another page, button or template, or removed it, it is put nowhere, and the foot
+    says so.
   - A page can have a background of its own: choose the page, and there it is. Without one it has that of the
     template, and **Remove** goes back to it.
   - The small page shows them at once. The most for a background is 2048 × 2048 pixels and 4 MB: a still one over that is
-    made smaller, and it says so, and an animated one or an SVG is not put. They count among the 64 pictures and
+    made smaller or lighter, and it says so, and an animated one or an SVG is not put. They count among the 64 pictures and
     16 MB of the template. It is copied when you save, and yours is only read.
 - **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
   page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
   fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.
 - **Copy** and **Paste** take what a gesture does to another one, of the same button, of another or of another
   template. Each copy is on its own. What cannot go there says why: a page this template does not have, for
-  instance. What you copied lasts until you close the window, and has no name or icon.
+  instance, or one that is called in another way than where you copied it, or has no name to know it by. What you copied lasts until you close the window, and has no name or icon.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
   if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 
@@ -405,8 +410,8 @@ If the list of applications cannot be read or written, the copy is saved all the
 save, and says how the folder will be called: as the file, unless that name does not do for a folder or there is one
 called so. **Cancel** saves nothing, and your changes are still there.
 
-It is the same template, with its applications, and the file goes at the end. If the list of applications cannot be
-written, the file stays for them, and it says so. Undoing takes the picture away, and the template is still
+It is the same template, with its title and its applications, and the file goes at the end. If the list of
+applications cannot be written, or that it is the one you chose, the file stays, and it says so. Undoing takes the picture away, and the template is still
 a folder. A picture you no longer use stays in it: Plinth deletes none of yours.
 
 If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it

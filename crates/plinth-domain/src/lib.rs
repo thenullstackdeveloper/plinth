@@ -48,9 +48,10 @@ pub use runtime::{Activity, LockRule, RuntimeState};
 pub use show::{ClockFormat, LocalTime, MemoryUnit, MemoryUse, Reading, Show, Source};
 pub use step::{Sequence, Step};
 pub use template::{
-    key_capacity_with, AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect,
-    LongPressEffect, Page, PageTransition, PressEffect, Sidebar, Template, TemplateBuilder,
-    TemplateMetadata, TemplateTitle, TitleProblem, Visible, MAX_TITLE_CHARS,
+    key_capacity_with, sidebar_capacity_with, AfterPress, Component, ComponentId, Container,
+    Effects, Folder, HoldEffect, LongPressEffect, Page, PageTransition, PressEffect, Sidebar,
+    Template, TemplateBuilder, TemplateMetadata, TemplateTitle, TitleProblem, Visible,
+    MAX_TITLE_CHARS,
 };
 pub use theme::{
     must_be_opaque, AliasProblem, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8,

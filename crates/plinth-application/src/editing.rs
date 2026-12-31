@@ -580,17 +580,19 @@ fn action_changes(old: &EditButton, new: &EditButton, gesture: EditGesture) -> V
     let is_there = others
         .iter()
         .any(|one| one.shown && Some(&one.action) == is);
-    if was != is && !is_there {
+    // What it did in the others went with what it did before: written alone, what it does
+    // now would leave them, and so would saying nothing, if it does the same again.
+    let have_gone = old.others(gesture).next().is_some() && new.others(gesture).next().is_none();
+    let is_again = have_gone && is.is_some();
+    if (was != is && !is_there) || is_again {
         let change = |action: Option<&EditAction>| Change::Action {
             id: new.id.clone(),
             face: None,
             gesture,
             action: action.cloned(),
         };
-        // What it did in the others went with what it did before. Another kind of action
-        // takes them away; one of the same kind, put in its place, would leave them.
-        let have_gone =
-            old.others(gesture).next().is_some() && new.others(gesture).next().is_none();
+        // Another kind of action takes them away; one of the same kind, put in its place,
+        // would leave them.
         let is_alike = was.zip(is).is_some_and(|(was, is)| is_of_a_kind(was, is));
         if have_gone && is_alike {
             all.push(change(None));

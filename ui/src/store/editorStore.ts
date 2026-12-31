@@ -23,7 +23,7 @@ import {
 } from "../adapters/panelApi";
 import { duplicated, freeCells, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
 import { NO_LOOK, settled } from "../look";
-import { freshPlaceId, GESTURES, leaving, onlyOpenedBy, opensFolder, type Target, unreachable, withItsLanguages } from "../pagePlaces";
+import { freshPlaceId, GESTURES, leaving, onlyOpenedBy, opensFolder, shut, type Target, unreachable, withItsLanguages } from "../pagePlaces";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -62,6 +62,14 @@ export function pageName(template: EditTemplate, folder: string | null, page: st
   const deck = template.pages.filter(({ place }) => place.kind === "page" && place.folder === folder);
   const at = deck.findIndex(({ place }) => place.kind === "page" && place.page === page);
   return at === -1 ? page : (deck[at].name ?? String(at + 1));
+}
+
+/** What the page or the folder that `action` goes to is called in `template`, or null without a name; undefined if it has none. */
+export function placeCalled(action: string, template: EditTemplate): string | null | undefined {
+  const [name, id = ""] = action.split(":");
+  if (name === "app.open_folder") return template.folders.find((folder) => folder.id === id)?.name;
+  if (name !== "app.go_to_page") return undefined;
+  return template.pages.find(({ place }) => place.kind === "page" && place.folder === null && place.page === id)?.name;
 }
 
 /** Every page as its tab names it, those of a folder with their path, where one without a name is `unnamed`. */
@@ -149,6 +157,8 @@ function whereItGoes<A extends EditAction | null>(action: A, isApart: boolean): 
 /** What opens the folder `id`. */
 const toFolder = (id: string): EditAction => ({ kind: "app", action: `app.open_folder:${id}` });
 
+const BACK: EditAction = { kind: "app", action: "app.back" };
+
 /** Where a background goes: behind the whole panel, behind every page without one of its own, or behind one page. */
 export type BackgroundOf = "panel" | "pages" | EditPlace;
 
@@ -211,6 +221,53 @@ function finished(template: EditTemplate, saved: EditTemplate | null, empty: str
   }
   const folders = template.folders.map((folder) => ({ ...folder, name: folder.name ?? standInFor(folder) }));
   return { ...template, folders, buttons };
+}
+
+/** `template` with a button at `place` that does `tap`: only to ask Rust. In a full page, in a row more: whether it fits is not what is asked. */
+function withWay(template: EditTemplate, place: EditPlace, tap: EditAction, ...known: (EditTemplate | null)[]): EditTemplate {
+  const key = placeKey(place);
+  const page = template.pages.find((one) => placeKey(one.place) === key);
+  if (page === undefined) return template;
+  const [row, col] = freeCells(template, page).at(0) ?? [page.rows, 0];
+  const id = freshId(template, ...known);
+  const pages = template.pages.map((one) => (one === page ? { ...one, rows: Math.max(one.rows, row + 1) } : one));
+  return { ...template, pages, buttons: [...template.buttons, { ...newButton(id, place, row, col), label: id, tap }] };
+}
+
+const rootOf = (template: EditTemplate, isOne: (key: string) => boolean = () => true): EditPlace | undefined =>
+  template.pages.find(({ place }) => inDeck(place, null) && isOne(placeKey(place)))?.place;
+
+/** The folders of `template` that nothing opens: not those that are only lost with another one, which come back with it. */
+function lostOf(template: EditTemplate): string[] {
+  const lost: string[] = [];
+  for (let now = template; ; ) {
+    const cut = unreachable(now);
+    const root = rootOf(now);
+    if (cut.length === 0 || root === undefined) return lost;
+    const isInLost = ({ place }: EditButton, id: string) => cut.some((one) => one.id !== id && inDeck(place, one.id));
+    // Of some that only open each other, the first.
+    const first = cut.find(({ id }) => !now.buttons.some((button) => isInLost(button, id) && opensFolder(button, id))) ?? cut[0];
+    lost.push(first.id);
+    now = withWay(now, root, toFolder(first.id));
+  }
+}
+
+/**
+ * `template` with a way into each folder, and out of each page of one, that `before` was without: Rust says only the first
+ * thing that is wrong, and what was cut off already would hide what a change cuts off. A page that the change leaves without
+ * buttons is given none, or that would be hidden. It is only to ask Rust.
+ */
+function mended(template: EditTemplate, before: EditTemplate, saved: EditTemplate | null): EditTemplate {
+  const [had, has] = [before, template].map(({ buttons }) => new Set(buttons.map(({ place }) => placeKey(place))));
+  const isLeft = (key: string) => has.has(key) || !had.has(key);
+  const closed = shut(before).map(placeKey);
+  const root = rootOf(template, isLeft);
+  const lost = root === undefined ? [] : lostOf(before).filter((id) => template.folders.some((folder) => folder.id === id));
+  const ways = [
+    ...lost.map((id) => ({ place: root as EditPlace, tap: toFolder(id) })),
+    ...template.pages.flatMap(({ place }) => (closed.includes(placeKey(place)) && isLeft(placeKey(place)) ? [{ place, tap: BACK }] : [])),
+  ];
+  return ways.reduce((now, { place, tap }) => withWay(now, place, tap, before, saved), template);
 }
 
 /** Whether `problem` can still be of `template`: what it lacked is not said once it has it, while it is checked again. */
@@ -301,7 +358,24 @@ type Step = { before: Moment; after: Moment };
  * `folder`, the name of the folder it is now, when it was a file alone: its title says nothing of it.
  */
 type JustSaved = Pick<Saved, "notShown" | "still"> &
-  Partial<Pick<Saved, "left">> & { name: string; copy: boolean; folder?: string | null; away: boolean };
+  Partial<Pick<Saved, "left" | "unchosen">> & { name: string; copy: boolean; folder?: string | null; away: boolean };
+
+/**
+ * Where what was copied comes from: the keys of its template, two if it was saved in a copy since, and what each page and
+ * folder it leads to was called then, by the action that goes there; null for one without a name.
+ */
+export type CopiedFrom = { keys: (string | null)[]; places: Record<string, string | null> };
+
+/** What each page and folder that `action` goes to is called in `template`, by the action that goes there. */
+function placesOf(action: EditAction, template: EditTemplate): CopiedFrom["places"] {
+  const steps = action.kind === "steps" || action.kind === "loop" ? action.steps : [action];
+  return Object.fromEntries(
+    steps.flatMap((step) => {
+      const called = step.kind === "app" ? placeCalled(step.action, template) : undefined;
+      return step.kind === "app" && called !== undefined ? [[step.action, called]] : [];
+    }),
+  );
+}
 
 /** The key a template has now, by the one it had before the changes were saved: a file alone may be a folder since then. */
 export type KeyNow = (key: string) => string;
@@ -335,8 +409,14 @@ type EditorState = {
   problem: EditProblem | null;
   /** What a gesture did, copied to be put in another place, also in another template; null for nothing yet. */
   copied: EditAction | null;
+  /** The template it was copied from. */
+  copiedFrom: CopiedFrom | null;
+  /** Another number with each template that is opened: one that is saved in a folder or in a copy goes on with its own. */
+  opened: number;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
   refused: Told | NotDone | NoRoom | null;
+  /** Why the last picture chosen was put nowhere: what it was for is not in sight (`name` is that of its file), or as Rust says it. */
+  notPut: { name: string } | Reason | null;
   /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
   pictures: Record<string, EditorImage>;
   /** How the buttons of the draft look, as Rust said last. */
@@ -415,6 +495,7 @@ type EditorState = {
   /** Takes the only picture of the template there is behind the whole panel, or behind the pages. */
   moveBackground(to: "panel" | "pages"): void;
   copy(action: EditAction): void;
+  sayNotPut(why: { name: string } | Reason | null): void;
   /** Keeps the drawing of a picture that was just chosen. */
   keepPicture(key: string, image: EditorImage): void;
   /** Takes a button to another spot, in the place of the one there if there is one, and chooses it. */
@@ -467,7 +548,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** What waits for the answer of the user. */
   let after: ((now: KeyNow) => void) | null = null;
-  /** The template that the last save made a folder of, by the keys it had and has. */
+  /** The template that was made a folder of while that waited, by the keys it had and has. */
   let became: { from: string | null; to: string } | null = null;
   /** What waits for whether the template can be a folder. */
   let accepting: ((yes: boolean) => void) | null = null;
@@ -497,6 +578,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   const goOn = () => {
     const [then, renamed] = [after, became];
     after = null;
+    became = null;
     set({ asking: false });
     then?.((key) => (key === renamed?.from ? renamed.to : key));
   };
@@ -531,6 +613,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       canRedo: next.length > 0,
       justSaved: null,
       refused: null,
+      notPut: null,
       // A file that is another one now is still so, whatever is changed: it is answered.
       ...(changedOutside ? { error } : { error: null }),
       ...((!dirty || (problem !== null && !isStill(problem, moment.template))) && { problem: null }),
@@ -557,10 +640,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const problem = await panelApi.checkEdit(editor.key, editor.revision, base, finished(one, saved, empty));
       return problem !== null && CUT_OFF.includes(problem.reason) ? problem : null;
     };
+    // What was cut off already is not of this change, nor hides what is.
+    const beside = (one: EditTemplate) => (dirty ? mended(one, template, saved) : one);
     try {
-      const problem = await cutOff(next);
-      // What was cut off already is not of this change.
-      const isNew = problem !== null && !(dirty && (await cutOff(template))?.message === problem.message);
+      const problem = await cutOff(beside(next));
+      const isNew = problem !== null && !(dirty && (await cutOff(beside(template)))?.message === problem.message);
       if (get().template !== template) return false;
       if (!isNew) return true;
       set({ refused: problem });
@@ -681,6 +765,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     justSaved: null,
     saving: false,
     copied: null,
+    copiedFrom: null,
+    opened: 0,
+    notPut: null,
     pictures: {},
     looks: null,
     ...UNTOUCHED,
@@ -718,6 +805,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const first = inOrder(template).find(({ place }) => placeKey(place) === kept);
         set({
           ...UNTOUCHED,
+          ...(!isSame && { opened: get().opened + 1 }),
           editor,
           saved: template,
           template,
@@ -740,7 +828,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const button = get().template?.buttons.find((one) => one.id === id);
       if (button === undefined) return;
       joining = undefined;
-      set({ ...CARD, chosen: id, refused: null, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
+      set({ ...CARD, chosen: id, refused: null, notPut: null, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
     },
 
     showPage(key) {
@@ -797,7 +885,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     showPane(pane) {
-      set({ pane, refused: null });
+      set({ pane, refused: null, notPut: null });
     },
 
     addPage(folder, { back }) {
@@ -944,7 +1032,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     copy(action) {
-      set({ copied: action });
+      const { editor, template } = get();
+      set({ copied: action, copiedFrom: editor && template && { keys: [editor.key], places: placesOf(action, template) } });
+    },
+
+    sayNotPut(notPut) {
+      set({ notPut });
     },
 
     keepPicture(key, image) {
@@ -1042,19 +1135,19 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const { editor, template, base, saving, problem } = get();
       if (editor === null || template === null || saving || problem !== null) return;
       joining = undefined;
-      became = null;
       // What was being read is what there was before.
       opening += 1;
       set({ saving: true, error: null, changedOutside: false });
       // It may be deleted meanwhile: what comes of saving it is of no template there is.
-      const isGone = () => get().editor?.key !== editor.key;
+      let itsKey = editor.key;
+      const isGone = () => get().editor?.key !== itsKey;
       try {
         const done = await send(editor, base, template, asCopy);
         // They said no: it is all as it was.
         if (done === null || isGone()) return;
         const { key, label, revision, notShown, still, left, pictures } = done;
         settle(pictures);
-        const { onPanel, template: now, pictures: drawings, editor: opened } = get();
+        const { onPanel, template: now, pictures: drawings, editor: opened, copiedFrom } = get();
         const saved = settled(template, pictures);
         sent.push({ template: saved, base, read: saved });
         const draft = now && settled(now, pictures);
@@ -1065,7 +1158,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const isAnother = key !== editor.key;
         const isFolder = isAnother && editor.own && !asCopy;
         if (isFolder) became = { from: editor.key, to: key };
+        itsKey = key;
+        // What was copied of the file is of the folder now, and of one that is copied, of the two.
+        const keysNow = (one: string | null) => (one !== editor.key || !isAnother ? [one] : isFolder ? [key] : [one, key]);
         set({
+          ...(copiedFrom !== null && { copiedFrom: { ...copiedFrom, keys: copiedFrom.keys.flatMap(keysNow) } }),
           editor: {
             ...editor,
             // What fits may be of a newer draft by now.
@@ -1087,6 +1184,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
             notShown,
             still,
             left,
+            unchosen: done.unchosen ?? null,
             // The panel may have been asked already what it shows: what was just saved, by its new name.
             away: isElsewhere({ editor, onPanel }) && onPanel?.key !== key,
           },
@@ -1112,6 +1210,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     forgetTemplate(key) {
+      // Another one with its name would not be it.
+      const { copiedFrom } = get();
+      if (copiedFrom !== null) set({ copiedFrom: { ...copiedFrom, keys: copiedFrom.keys.filter((one) => one !== key) } });
       if (get().editor?.key !== key) return;
       forget();
       isMine = false;
@@ -1125,16 +1226,20 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     leave(then) {
       if (!get().dirty) return then((key) => key);
       after = then;
+      // It is asked by the keys there are now.
+      became = null;
       set({ asking: true });
     },
 
     async answer(what) {
-      became = null;
+      // What is being saved is not let go any more: what waits goes on once it is saved.
+      if (what === "discard" && get().saving) return;
       if (what === "save") {
         await get().save();
         // It says why at the foot, and the question goes: there is something to mend.
         if (get().dirty) {
           after = null;
+          became = null;
           set({ asking: false });
           return;
         }

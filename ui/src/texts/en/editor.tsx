@@ -44,6 +44,8 @@ export const editor = {
   cancel: "Cancel",
   savedFolder: (name: string): string => `Saved. The template is the folder \`${name}\` now.`,
   fileStays: "The file it was is still there:",
+  /** The same, for not keeping that it is the one chosen. */
+  notNoted: "Plinth could not note that it is the template you chose, so the file it was is still there:",
   allSaved: "Everything is saved.",
   fromPlinth: "It comes with Plinth: your changes go to a copy in My templates.",
   goesToCopy: (name: string): string => `Saving makes \`${name}\` in My templates, and the panel changes to it.`,
@@ -234,6 +236,10 @@ export const editor = {
   removeImage: "Remove the image",
   chooseFile: "Choose a file…",
   madeSmaller: (was: string, is: string): string => `It was ${was} and is ${is} now, to fit in the template.`,
+  /** The same, of how much it weighs. */
+  madeLighter: (was: string, is: string): string => `It weighed ${was} and weighs ${is} now, to fit in the template.`,
+  /** One that was chosen for a button, a page or a background that is not seen, or there, any more. */
+  notPut: (name: string): string => `The picture \`${name}\` was not put: what you were going to change is no longer in sight.`,
   chooseIcon: "Choose an icon",
   searchIcon: "Search for an icon",
   iconsInEnglish: "The names are in English: “sword” for a sword.",
@@ -265,6 +271,8 @@ export const editor = {
   /** The pages and the folders, in place of the card of a button. A folder is called so beside its name. */
   pagesAndFolders: "Pages and folders",
   leavePages: "Back to the button",
+  /** In place of the card, with no button chosen. */
+  chooseAButton: "Choose a button on the panel, or add one, to change it.",
   fromSidebar: "From the sidebar",
   addPage: "Add a page",
   addPageInside: "Add a page inside",
@@ -345,6 +353,7 @@ export const editor = {
   nothingCopied: "Nothing has been copied yet.",
   notInTemplate: (id: string): string => `This template does not have \`${id}\`.`,
   folderNotHere: "This template does not have that folder.",
+  pageNotHere: "This template does not have that page.",
   /** A key of the numeric pad, and the keys that have a name and not a sign, by how a template writes them. */
   numpad: (sign: string): string => `Num ${sign}`,
   keys: {

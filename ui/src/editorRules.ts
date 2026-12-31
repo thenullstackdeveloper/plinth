@@ -1,5 +1,6 @@
 import type { EditAction, EditButton, EditTemplate } from "./adapters/panelApi";
 import { hasLook } from "./look";
+import { placeCalled } from "./store/editorStore";
 
 /**
  * What the gestures of a button take, as the template format has it (`docs/templates.md`): for the window to
@@ -86,17 +87,29 @@ export function whyNot(button: EditButton, gesture: Gesture, action: EditAction 
   return null;
 }
 
+/** Where the panel goes with `action`, or in one of its steps: to a page of the root or into a folder. */
+const placesGone = (action: EditAction): string[] => {
+  const steps = action.kind === "steps" || action.kind === "loop" ? action.steps : [action];
+  const apps = steps.flatMap((step) => (step.kind === "app" ? [step.action] : []));
+  return apps.filter((one) => one.startsWith("app.go_to_page:") || one.startsWith("app.open_folder:"));
+};
+
 /** The page or the folder `action` goes to and `template` does not have, by its id; null when it has them all. */
 export function missingTarget(action: EditAction, template: EditTemplate): string | null {
-  const steps = action.kind === "steps" || action.kind === "loop" ? action.steps : [action];
-  for (const step of steps) {
-    if (step.kind !== "app") continue;
-    const [name, id = ""] = step.action.split(":");
-    const isHere =
-      name === "app.go_to_page"
-        ? template.pages.some(({ place }) => place.kind === "page" && place.folder === null && place.page === id)
-        : name !== "app.open_folder" || template.folders.some((folder) => folder.id === id);
-    if (!isHere) return id;
-  }
-  return null;
+  const missing = placesGone(action).find((one) => placeCalled(one, template) === undefined);
+  return missing === undefined ? null : missing.slice(missing.indexOf(":") + 1);
+}
+
+/**
+ * What the first page or folder that `action` goes to is, if `template` has another one in its place: it is called in another
+ * way there than in the template it comes from (`called`, by the action that goes there). Every template numbers its own
+ * from one, so the same id says nothing; and of two without a name nobody knows that they are the same.
+ */
+export function anotherTarget(action: EditAction, template: EditTemplate, called: Record<string, string | null>): "page" | "folder" | null {
+  const other = placesGone(action).find((one) => {
+    const here = placeCalled(one, template);
+    return here === null || here !== called[one];
+  });
+  if (other === undefined) return null;
+  return other.startsWith("app.go_to_page:") ? "page" : "folder";
 }

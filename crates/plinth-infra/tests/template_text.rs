@@ -5508,7 +5508,7 @@ sidebar:
 }
 
 /// The ways a template writes its theme, as [`with_theme`] takes it, with what is read of it.
-const WRITTEN: [(&str, Option<&str>, usize); 11] = [
+const WRITTEN: [(&str, Option<&str>, usize); 14] = [
     ("", None, 0),
     ("theme: default", Some("default"), 0),
     ("theme:   'arte'   # the frames", Some("arte"), 0),
@@ -5524,7 +5524,21 @@ const WRITTEN: [(&str, Option<&str>, usize); 11] = [
         Some("arte"),
         1,
     ),
+    (BESIDE_IT, Some("arte"), 2),
+    ("theme:  # my colours\n  base: arte", Some("arte"), 0),
+    (
+        "\"theme\":\t# my colours\n  # Dark.\n  size.button.radius: \"12px\"",
+        None,
+        1,
+    ),
 ];
+
+/// What it says of the whole is in the line of the field, over the map.
+const BESIDE_IT: &str = r##"theme:  # my colours
+  base: arte   # the frames
+  color.panel.background: "#14141c"  # the night
+  # Rounder than theirs.
+  size.button.radius: '12px'"##;
 
 const IN_LINES: &str = r##"theme:
   # Over the frames.
@@ -5681,6 +5695,41 @@ fn they_go_when_asked() {
             Some(name),
             false,
             &format!("theme: \"{name}\"\n# The night."),
+        );
+    }
+}
+
+/// What is said beside the field is of the theme, whichever it is and whatever it is written as: it stays in its line.
+#[test]
+fn what_is_said_beside_the_theme_stays_in_its_line() {
+    for name in ["arte", "neon"] {
+        becomes(
+            BESIDE_IT,
+            Some(name),
+            false,
+            &format!("theme: \"{name}\"  # my colours\n# Rounder than theirs."),
+        );
+        becomes(
+            NO_BASE.replacen("theme:", "theme:   # mine", 1).as_str(),
+            Some(name),
+            false,
+            &format!("theme: \"{name}\"   # mine\n# The night."),
+        );
+    }
+    // Only its name changes while there is something else in it.
+    becomes(
+        BESIDE_IT,
+        Some("neon"),
+        true,
+        &once(BESIDE_IT, "base: arte", "base: \"neon\""),
+    );
+    // With nothing but its name in the map, it is a name alone.
+    for keep_own in [true, false] {
+        becomes(
+            "theme:  # my colours\n  base: arte",
+            Some("neon"),
+            keep_own,
+            "theme: \"neon\"  # my colours",
         );
     }
 }

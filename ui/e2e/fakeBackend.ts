@@ -709,13 +709,17 @@ export type FakeEditor = {
   folders?: string[];
   /** Why the file of a template that is a folder now is still there. */
   left?: Reason;
+  /** Why the preferences do not say that a template that is a folder now is the one chosen: its file is still there. */
+  unchosen?: Reason;
+  /** How much fits once the template has no values of its own over its theme, if it is not as `limits` says. */
+  roomWithoutOwn?: FakeEditor["limits"];
 };
 
 /** A theme as its fixture has it: every colour, and those of each tone. */
 export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
 
-/** A picture of the user: `uri` tells it apart from others. */
-export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] };
+/** A picture of the user: `uri` tells it apart from others. `weighed`, what it had and has in bytes, when it is only that. */
+export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number]; weighed?: [number, number] };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -898,8 +902,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   /** What the section of the buttons opens for a blank template. */
   blank: EditTemplate;
   /** What the colours of a draft come from: each theme with its tones, the values of the template, and what is said that reads badly. */
-  looks: { themes: Record<string, FakeTheme>; ownValues: Record<string, string>; badly: NonNullable<FakeEditor["badly"]> };
-  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left"> &
+  looks: { themes: Record<string, FakeTheme>; ownValues: Record<string, string>; badly: NonNullable<FakeEditor["badly"]> } & Pick<FakeEditor, "roomWithoutOwn">;
+  editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left" | "unchosen"> &
     Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
   /** The icons there are, how many are given at a time, and the drawings of those the template has. */
@@ -950,6 +954,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       themes: { default: defaultTheme, neon: neonTheme, mosaico: mosaicoTheme, continuo: continuoTheme, arte: arteTheme, cristal: cristalTheme },
       ownValues: options.editor?.ownValues ?? {},
       badly: options.editor?.badly ?? [],
+      roomWithoutOwn: options.editor?.roomWithoutOwn,
     },
     editorSays: {
       problem: options.editor?.problem,
@@ -958,6 +963,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       changed: options.editor?.changed,
       still: options.editor?.still,
       notShown: options.editor?.notShown,
+      unchosen: options.editor?.unchosen,
       left: options.editor?.left,
       picks: options.editor?.picks ?? [],
       folders: options.editor?.folders ?? ["editor"],
@@ -1064,6 +1070,11 @@ export function fakeWindow(
     editors.set(key, opened);
     if (opened.template.theme.own > 0) withOwn.add(revisions);
     return opened;
+  };
+  /** How much fits the panel, its window and the sidebar with the theme of `draft`. */
+  const roomOf = ({ theme }: EditTemplate) => {
+    const { maxRows, maxCols, windowRows, windowCols, maxSidebar } = { ...setup.editor, ...(theme.own === 0 && setup.looks.roomWithoutOwn) };
+    return { maxRows, maxCols, windowRows, windowCols, maxSidebar };
   };
   /** How many times icons were asked for. */
   let iconsAsked = 0;
@@ -2107,7 +2118,8 @@ export function fakeWindow(
             panel: Object.fromEntries(colours),
             tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
             buttons,
-          } satisfies LooksDto;
+            room: roomOf(draft),
+          } satisfies LooksDto & { room: ReturnType<typeof roomOf> };
         }
         case "pick_picture": {
           await whileHeld(cmd);
@@ -2116,8 +2128,10 @@ export function fakeWindow(
           if ("refuse" in pick) throw pick.refuse;
           const known = picked.findIndex(({ uri }) => uri === pick.uri);
           const id = known === -1 ? picked.push(pick) : known + 1;
-          const { name, uri, width, height, was } = pick;
-          return { id, name, uri, width, height, was: was ?? null } satisfies Picked;
+          const { uri, width, height, was, weighed } = pick;
+          // One that is kept already is called as its file will be.
+          const { name } = picked[id - 1];
+          return { id, name, uri, width, height, was: was ?? null, weighed: weighed ?? null } satisfies Picked;
         }
         case "check_edit": {
           await whileHeld(cmd);
@@ -2228,8 +2242,8 @@ export function fakeWindow(
             revision: revisions,
             bases: [...before.bases, revisions],
             ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2" }),
-            // Without a title it is called as its folder; one that has it keeps it.
-            ...(isNewFolder && { key: `${folderName}/`, label: `${before.label}.yaml` === from ? `${folderName}/` : before.label }),
+            // It is called as before: one without a title is given the one it was seen with.
+            ...(isNewFolder && { key: `${folderName}/`, label: before.label }),
           };
           editors.set(after.key, after);
           if (after.template.theme.own > 0) withOwn.add(revisions);
@@ -2242,7 +2256,7 @@ export function fakeWindow(
           if (isNewFolder) {
             const made = { ...templates.user.find((one) => one.key === from), key: key ?? "", label };
             // The file is gone, unless it could not be.
-            const others = templates.user.filter((one) => one.key !== from || setup.editorSays.left !== undefined);
+            const others = templates.user.filter((one) => one.key !== from || (setup.editorSays.left ?? setup.editorSays.unchosen) !== undefined);
             templates = { ...templates, user: [...others, made], ...(isShown && { active: made }) };
             emit("settings-changed", null);
           }
@@ -2250,7 +2264,8 @@ export function fakeWindow(
           const still = isCopy || isNewFolder ? (setup.editorSays.still ?? null) : null;
           const notShown = isShown ? null : (setup.editorSays.notShown ?? null);
           const left = isNewFolder ? (setup.editorSays.left ?? null) : null;
-          return { key: key ?? "", label, revision, notShown, still, pictures, left } satisfies Saved;
+          const unchosen = isNewFolder ? (setup.editorSays.unchosen ?? null) : null;
+          return { key: key ?? "", label, revision, notShown, still, pictures, left, unchosen } satisfies Saved;
         }
         case "editor_unsaved":
           return null;

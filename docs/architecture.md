@@ -466,13 +466,14 @@ boundary and **only sends intent, never keys**.
 - `editor` — `open_editor`, `check_edit` and `save_edit`, for the section `Buttons` of the settings. The page
   keeps the draft (`ui/src/store/editorStore.ts`) and Rust judges it: `check` writes it in memory over the text
   that was read, loads it, checks that it fits the panel and that it says what the draft does. Saving does the
-  same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
+  same in turn with the changes of the displays, refuses a file that is not as it was read, looking at it for the last
+  time with what is new already written apart (`TemplateDir::write_over`), writes it and gives
   it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
   names the text it opened by a number (`OpenedTemplates`).
   How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
   its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
   be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
-  badly, and how many rows and columns fit, with the theme of the draft: the page works out none of it. The values
+  badly, and how many rows, columns and buttons of the sidebar fit, with the theme of the draft: the page works out none of it. The values
   over the theme are those of the text the draft is made of, which are kept already read. The page has the pictures by
   their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over `icon_library::search`).
   A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
@@ -487,7 +488,8 @@ boundary and **only sends intent, never keys**.
   it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
   (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.
   A picture put in one of the user's that is a file alone makes a folder of it in the same way (`become_folder`),
-  once they say yes to its name. Its title stays, but its key is another one: what waited for the save goes on
+  once they say yes to its name. If `applications.json` or `prefs.json` cannot be written, its file stays for whoever
+  still names it. Its title stays, written in it if it had none, but its key is another one: what waited for the save goes on
   with the key it has by then (`KeyNow`).
 - `library` — what the section `Templates` of the settings does with whole templates: files, and at once,
   apart from the draft of `editor`. `duplicate_on` copies one of those listed with `TemplateDir::copy_from`, in
@@ -501,7 +503,8 @@ boundary and **only sends intent, never keys**.
   forgotten. `WindowsBin` (`plinth_infra::recycle_bin`) is an `IFileOperation` on a thread of its own, whose
   `PreDeleteItem` refuses what Windows would destroy instead of recycling: the answer is `noBin`, and the window
   asks again before it sends `for_good`, which is `TemplateDir::remove`: a rename to `.x.deleting`, which fails
-  whole if something is open, and then the delete. Elsewhere the bin is the folder `deleted` of the data
+  whole if something is open, and then the delete. What fails once the settings are closed is told on the panel, with
+  `template-error` (`untold`). Elsewhere the bin is the folder `deleted` of the data
   (`FolderBin`). The rest asks for
   what the tray does; the dialog of the import belongs to the settings, which are always on top, so it opens
   over them (`import::start_import_over_settings`).

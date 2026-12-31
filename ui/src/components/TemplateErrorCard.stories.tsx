@@ -57,6 +57,31 @@ export const InSpanish: Story = {
   },
 };
 
+/** One that was deleted with the settings closed by the time it ended: nobody else says it. */
+export const NotAllDeleted: Story = {
+  args: {
+    error: { name: "raid", message: "applications.json could not be written: the disk is full.", original: null, deleting: ["Notepad", "V Rising"] },
+  },
+  play: async ({ canvas }) => {
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("Delete raid");
+    await expect(alert).not.toHaveTextContent("did not load");
+    await expect(alert).toHaveTextContent("these applications still have it: Notepad, V Rising. applications.json could not be written: the disk is full.");
+  },
+};
+
+/** One that could not be: why says already which one it is. */
+export const NotDeleted: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { error: { name: "raid", message: "`raid` could not be deleted: it is still there", original: null, deleting: [] } },
+  play: async ({ canvas }) => {
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("Delete raid");
+    await expect(alert).toHaveTextContent("raid could not be deleted: it is still there");
+    await expect(alert).not.toHaveTextContent("The template is deleted");
+  },
+};
+
 export const CloseCallsOnClose: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ args, canvas, userEvent }) => {

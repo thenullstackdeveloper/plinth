@@ -997,3 +997,156 @@ test("nor does it wait for a template that is deleted before the folder is answe
   expect(store()).toMatchObject({ asking: false, askingFolder: null, saving: false, dirty: false });
   expect(store().editor?.key).toBe("other.yaml");
 });
+
+/**
+ * `editor.yaml` is the folder `mine/` once that is accepted and the test ends the saving; it is one from then on, and
+ * asks for nothing more. `order` has what was asked of Rust since then, one after the other.
+ */
+function becomesAFolderWhenLetGo() {
+  let end = () => {};
+  const held = new Promise<void>((resolve) => (end = resolve));
+  const order: string[] = [];
+  let isSaved = false;
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    if (isSaved) order.push(cmd);
+    const { key, folder } = (args ?? {}) as { key?: string | null; folder?: string | null };
+    if (cmd !== "save_edit" || key !== "editor.yaml") return backend(cmd, args);
+    if (folder !== "mine") throw { message: "It has to be a folder.", original: null, changed: false, becomesFolder: "mine" };
+    await held;
+    const answer = await backend(cmd, args);
+    const now = { key: "mine/", label: "Mist" };
+    onPanel = { ...onPanel, ...now };
+    isSaved = true;
+    return { ...(answer as object), ...now };
+  });
+  return { end, order };
+}
+/** What waits for the changes, and the keys it is given: that of the template, and that of another one. */
+const waiting = () => vi.fn((now: (key: string) => string) => ["editor.yaml", "other.yaml"].map(now));
+
+// The template is picked in the tray while it is being made a folder, and there is a change more by the time it is one:
+// what to do with that one is asked, and the file it was picked by is gone.
+test.each(
+  (["save", "discard"] as const).flatMap((what) => [
+    { what, when: "before the folder is accepted" },
+    { what, when: "once it is" },
+  ]),
+)("what was asked $when, with another change by then, has the key there is: $what", async ({ what, when }) => {
+  const { end } = becomesAFolderWhenLetGo();
+  setKey("map", "h");
+  const then = waiting();
+  const saving = store().save();
+  await pass(0);
+  if (when !== "once it is") store().leave(then);
+  store().answerFolder(true);
+  await pass(0);
+  if (when === "once it is") store().leave(then);
+  setKey("build", "j");
+  end();
+  await saving;
+  await pass(CHECK_MS);
+  expect(then, "there are changes to ask about").not.toHaveBeenCalled();
+  expect(store()).toMatchObject({ asking: true, askingFolder: null, dirty: true, saving: false, editor: { key: "mine/" } });
+
+  await store().answer(what);
+  await pass(CHECK_MS);
+
+  expect(then).toHaveBeenCalledTimes(1);
+  expect(then).toHaveReturnedWith(["mine/", "other.yaml"]);
+  expect(store()).toMatchObject({ asking: false, dirty: false });
+  expect([keysOf("map"), keysOf("build")]).toEqual([["h"], what === "save" ? ["j"] : ["b"]]);
+
+  // The next one was asked by its new name already, or by the old one of a template that is not there: each as it is.
+  then.mockClear();
+  setKey("map", "k");
+  store().leave(then);
+  await store().answer("discard");
+  expect(then).toHaveReturnedWith(["editor.yaml", "other.yaml"]);
+});
+
+test("staying lets what waited go, also once the template is a folder", async () => {
+  const { end } = becomesAFolderWhenLetGo();
+  setKey("map", "h");
+  const then = waiting();
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  store().answerFolder(true);
+  await pass(0);
+  setKey("build", "j");
+  end();
+  await saving;
+  await store().answer("stay");
+  await store().save();
+  await pass(CHECK_MS);
+  expect(then).not.toHaveBeenCalled();
+  expect(store()).toMatchObject({ asking: false, dirty: false, editor: { key: "mine/" } });
+});
+
+// The key changed because it was saved, and not because it is gone: what waits puts another template on the panel, or
+// closes the window, and has to find this one open as it is by then.
+test("what waits for the folder goes on once the template is open again", async () => {
+  const { end, order } = becomesAFolderWhenLetGo();
+  setKey("map", "h");
+  const then = vi.fn(() => {
+    order.push("then");
+    const { editor, dirty, saving, asking } = store();
+    expect({ key: editor?.key, dirty, saving, asking }).toEqual({ key: "mine/", dirty: false, saving: false, asking: false });
+  });
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  store().answerFolder(true);
+  await pass(0);
+  end();
+  await saving;
+  expect(then).toHaveBeenCalledTimes(1);
+  expect(order.filter((one) => ["open_editor", "then"].includes(one))).toEqual(["open_editor", "then"]);
+});
+
+test("what waits for the copy of one of Plinth goes on once the copy is open", async () => {
+  onPanel = { ...structuredClone(EDITOR), key: "builtin:editor.yaml", own: false, copyName: "editor 2" };
+  await store().open();
+  let end = () => {};
+  const held = new Promise<void>((resolve) => (end = resolve));
+  const order: string[] = [];
+  invokeMock.mockImplementation(async (cmd: string, args: unknown) => {
+    if (cmd === "save_edit") await held;
+    order.push(cmd);
+    return backend(cmd, args);
+  });
+  setKey("map", "h");
+  const then = vi.fn((now: (key: string) => string) => {
+    order.push("then");
+    // One of Plinth goes on being where it was.
+    return now("builtin:editor.yaml");
+  });
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  end();
+  await saving;
+  expect(then).toHaveReturnedWith("builtin:editor.yaml");
+  const since = order.slice(order.indexOf("save_edit"));
+  expect(since.filter((one) => ["open_editor", "then"].includes(one))).toEqual(["open_editor", "then"]);
+  expect(store().editor?.key).toBe("editor 2/");
+});
+
+// Let go, what is being saved would be saved all the same, and what waited would be given the key of before.
+test("while it is saved the changes are not let go", async () => {
+  const { end } = becomesAFolderWhenLetGo();
+  setKey("map", "h");
+  const then = waiting();
+  const saving = store().save();
+  await pass(0);
+  store().answerFolder(true);
+  await pass(0);
+  store().leave(then);
+  await store().answer("discard");
+  expect(then).not.toHaveBeenCalled();
+  expect(store()).toMatchObject({ asking: true, dirty: true, saving: true });
+  end();
+  await saving;
+  expect(then).toHaveReturnedWith(["mine/", "other.yaml"]);
+  expect(keysOf("map")).toEqual(["h"]);
+});

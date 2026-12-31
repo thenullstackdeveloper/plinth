@@ -42,6 +42,8 @@ export interface ButtonCardProps {
   onChange: (button: EditButton, join?: string) => void;
   /** What was copied last, null for nothing yet. */
   copied?: EditAction | null;
+  /** What the pages and the folders it leads to are called, if it is of another template. */
+  copiedPlaces?: Record<string, string | null> | null;
   onCopy: (action: EditAction) => void;
   /** Why it was not taken away, moved, made of another size or duplicated. */
   refused?: Told | NotDone | null;
@@ -92,6 +94,7 @@ export function ButtonCard({
   problem = null,
   onChange,
   copied = null,
+  copiedPlaces = null,
   onCopy,
   refused = null,
   onRemove,
@@ -278,6 +281,7 @@ export function ButtonCard({
               gesture={tab}
               face={face}
               copied={copied}
+              places={copiedPlaces}
               disabled={readOnly}
               onCopy={onCopy}
               onPaste={(action) => {

@@ -67,6 +67,15 @@ export const MadeSmaller: Story = {
   },
 };
 
+/** It is as large as it was: only its weight is said. */
+export const MadeLighter: Story = {
+  beforeEach: picks(async () => ({ ...PICKED, weighed: [6 * 1024 * 1024, 700 * 1024] })),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Choose…" }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent("It weighed 6 MB and weighs 0.7 MB now, to fit in the template.");
+  },
+};
+
 export const NotPut: Story = {
   beforeEach: picks(async () => {
     throw { message: "`film.gif` is animated and has 3 MB. The most is 1 MB.", original: null };

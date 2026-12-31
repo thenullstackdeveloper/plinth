@@ -8,6 +8,8 @@ export interface UnsavedDialogProps {
   name: string;
   /** Whether they can be saved: not with something wrong in them. */
   canSave: boolean;
+  /** Whether they can be let go: not while they are being saved. */
+  canDiscard?: boolean;
   onSave: () => void;
   onDiscard: () => void;
   /** The user goes on where they were: the button, or Escape. */
@@ -60,7 +62,7 @@ export function Question({ className, title: text, onCancel, children }: Questio
 }
 
 /** What to do with the changes that are not saved, before what would lose them. */
-export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: UnsavedDialogProps) {
+export function UnsavedDialog({ name, canSave, canDiscard = true, onSave, onDiscard, onStay }: UnsavedDialogProps) {
   const { editor: say } = useTexts();
   return (
     <Question className="unsaved-dialog" title={say.unsavedIn(name)} onCancel={onStay}>
@@ -68,7 +70,7 @@ export function UnsavedDialog({ name, canSave, onSave, onDiscard, onStay }: Unsa
         <button type="button" className="settings-window__button editor__save" disabled={!canSave} onClick={onSave}>
           {say.save}
         </button>
-        <button type="button" className="settings-window__button" onClick={onDiscard}>
+        <button type="button" className="settings-window__button" disabled={!canDiscard} onClick={onDiscard}>
           {say.discard}
         </button>
         <button type="button" className="settings-window__button" onClick={onStay}>
@@ -88,6 +90,7 @@ export function UnsavedQuestion() {
     <UnsavedDialog
       name={nameOfTemplate(editor.label)}
       canSave={problem === null && !saving}
+      canDiscard={!saving}
       onSave={() => void answer("save")}
       onDiscard={() => void answer("discard")}
       onStay={() => void answer("stay")}

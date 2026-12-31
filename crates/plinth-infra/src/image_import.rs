@@ -54,6 +54,9 @@ pub struct NewPicture {
     pub height: u32,
     /// The size it had, if it was made smaller.
     pub was: Option<(u32, u32)>,
+    /// How many bytes it had, if it was written again to weigh less and is as
+    /// large as it was: `was` does not tell it then.
+    pub weighed: Option<u64>,
     pub bytes: Arc<[u8]>,
 }
 
@@ -108,6 +111,7 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         width: facts.width,
         height: facts.height,
         was: None,
+        weighed: None,
         bytes: bytes.into(),
     };
     if facts.animated || facts.kind == ImageKind::Svg {
@@ -139,17 +143,20 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         return Ok(as_it_is(bytes));
     }
     // What was read is all that is needed from here on.
+    let weight = facts.byte_len;
     drop(bytes);
     let small = whole
         .smaller(limits)
         .map_err(|_| broken(UnsupportedImage::Undecodable))?;
     let was = whole.seen();
+    let is_as_large = was == (small.width, small.height);
     Ok(NewPicture {
         name: file.to_string(),
         kind: small.kind,
         width: small.width,
         height: small.height,
-        was: (was != (small.width, small.height)).then_some(was),
+        was: (!is_as_large).then_some(was),
+        weighed: is_as_large.then_some(weight),
         bytes: small.bytes.into(),
     })
 }
@@ -664,7 +671,7 @@ mod tests {
     /// `picture` is the file there was, and nothing says that it was made smaller.
     fn assert_kept(picture: &NewPicture, bytes: &[u8], what: &str) {
         assert!(*picture.bytes == *bytes, "{what} is another one");
-        assert_eq!(picture.was, None, "{what}");
+        assert_eq!((picture.was, picture.weighed), (None, None), "{what}");
     }
 
     /// A PNG of 10 × 10 with `size` bytes, most of them of something no one draws.
@@ -714,6 +721,8 @@ mod tests {
                 small.height
             );
             assert_eq!(small.was, Some((3000, 2000)), "{file}");
+            // One thing is told, and not two.
+            assert_eq!(small.weighed, None, "{file}");
             assert!(is_the_scene(&small.bytes), "{file}");
 
             let icon = fits(file, &bytes, ImageUse::Icon);
@@ -779,9 +788,10 @@ mod tests {
             let bytes = png_of(most + 1, false);
             let picture = fits("a.png", &bytes, use_);
             assert!(picture.bytes.len() <= most, "{}", picture.bytes.len());
-            // It is as large as it was: there is nothing to tell.
+            // It is as large as it was, and it was written again: what is told is what it weighed.
             assert_eq!((picture.width, picture.height), (10, 10));
-            assert_eq!(picture.was, None);
+            let weighed = u64::try_from(most + 1).unwrap();
+            assert_eq!((picture.was, picture.weighed), (None, Some(weighed)));
         }
     }
 
@@ -802,7 +812,7 @@ mod tests {
             assert!(u64::try_from(bytes.len()).unwrap() > use_.limits().max_bytes);
             let small = fits("a.png", &bytes, use_);
             assert_eq!(small.kind, ImageKind::Png, "{side}: it is clear");
-            assert_eq!(small.was, Some((side, side)));
+            assert_eq!((small.was, small.weighed), (Some((side, side)), None));
             assert_eq!(small.width, small.height, "{side}: it keeps its shape");
             assert!(small.width < side, "{side}: {}", small.width);
             assert!(
@@ -881,18 +891,24 @@ mod tests {
     }
 
     /// Only its bytes are too many: it is written again as large as it is seen,
-    /// which is not how its header says it.
+    /// which is not how its header says it, and it is what it weighed that is told.
     #[test]
-    fn a_turned_photo_that_only_weighs_too_much_is_not_told() {
+    fn a_turned_photo_that_only_weighs_too_much_is_told_by_its_weight() {
         for orientation in 1..=8 {
             let photo = as_jpeg(&turned(&scene(300, 200), orientation), None);
             let filling = segment(0xFE, &[b'a'; 65_000]).repeat(17);
             let heavy = [&photo[..2], &filling, &photo[2..]].concat();
             assert!(heavy.len() > MIB);
-            let picture = fits("a.jpg", &saying(&heavy, orientation), ImageUse::ButtonImage);
+            let heavy = saying(&heavy, orientation);
+            let picture = fits("a.jpg", &heavy, ImageUse::ButtonImage);
             assert_eq!((picture.width, picture.height), (300, 200), "{orientation}");
             assert!(is_the_scene(&picture.bytes), "{orientation} is turned");
-            assert_eq!(picture.was, None, "{orientation}");
+            let weighed = u64::try_from(heavy.len()).ok();
+            assert_eq!(
+                (picture.was, picture.weighed),
+                (None, weighed),
+                "{orientation}"
+            );
         }
     }
 
@@ -1170,6 +1186,8 @@ mod tests {
         assert_kept(&fits("a.png", &whole, use_), &whole, "one that fits");
         let small = fits("a.png", &png_of(4 * MIB + 1, false), use_);
         assert!(small.bytes.len() <= 4 * MIB);
+        let weighed = u64::try_from(4 * MIB + 1).unwrap();
+        assert_eq!((small.was, small.weighed), (None, Some(weighed)));
     }
 
     #[test]
@@ -1514,6 +1532,7 @@ mod tests {
             width: 8,
             height: 8,
             was: None,
+            weighed: None,
             bytes: format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><!--{what}--></svg>"#)
                 .into_bytes()
                 .into(),

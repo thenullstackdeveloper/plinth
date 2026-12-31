@@ -2497,9 +2497,13 @@ main:has(> .panel) {
 
 .look-panel__told {
   grid-column: 1 / -1;
-  order: 1;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* The icon and the image share a row: what is said of either goes under it. */
+.look-panel__pictures > .look-panel__told {
+  order: 1;
 }
 
 .look-panel__row > .page-size__side + .page-size__side {
@@ -3252,7 +3256,8 @@ main:has(> .panel) {
   margin-left: auto;
 }
 
-.editor__other {
+.editor__other,
+.editor__not-put {
   margin: 0;
 }
 

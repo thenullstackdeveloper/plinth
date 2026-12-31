@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use plinth_application::{Bin, BinError, Binned};
 
-use crate::template_dir::free_name;
+use crate::template_dir::{free_name, is_gone};
 
 #[cfg(target_os = "windows")]
 pub use windows_bin::WindowsBin;
@@ -22,6 +22,15 @@ pub use windows_bin::WindowsBin;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderBin {
     pub folder: PathBuf,
+}
+
+/// Whether what was at `path` is gone, once a bin says that it has it: what is still
+/// there was not deleted, whatever it says.
+pub fn has_gone(path: &Path) -> Result<(), BinError> {
+    match is_gone(path) {
+        true => Ok(()),
+        false => Err(BinError("it is still there".into())),
+    }
 }
 
 impl Bin for FolderBin {
@@ -127,7 +136,20 @@ mod windows_bin {
         };
         trace(|| format!("PerformOperations: {performed:?}"));
         trace(|| format!("GetAnyOperationsAborted: {aborted:?}"));
-        if refused.get() {
+        let aborted = aborted.map(|aborted| aborted.as_bool());
+        came_of(refused.get(), performed, aborted, failed.get())
+    }
+
+    /// What came of it all: whether something was not let go (`refused`), what
+    /// Windows said of the whole (`performed`, `aborted`), and why something of it
+    /// could not be deleted (`failed`), which it may say only of that one.
+    fn came_of(
+        refused: bool,
+        performed: Result<()>,
+        aborted: Result<bool>,
+        failed: Option<HRESULT>,
+    ) -> Result<Binned> {
+        if refused {
             return Ok(Binned::NoBin);
         }
         // The no of the user is not a failure, whichever way it is told.
@@ -142,11 +164,11 @@ mod windows_bin {
             Err(error) if said_no(&error) => return Ok(Binned::Kept),
             performed => performed?,
         }
-        if aborted?.as_bool() {
+        if aborted? {
             return Ok(Binned::Kept);
         }
         // Some of it is not gone, so it is not done.
-        failed.get().map_or(Ok(Binned::Done), |why| Err(why.into()))
+        failed.map_or(Ok(Binned::Done), |why| Err(why.into()))
     }
 
     /// Lets something be deleted only if it goes to the bin.
@@ -291,6 +313,79 @@ mod windows_bin {
     fn trace(what: impl FnOnce() -> String) {
         if cfg!(test) {
             println!("    {}", what());
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use windows::Win32::Foundation::{E_ACCESSDENIED, S_OK};
+
+        /// Windows says of each thing what came of it, and of the whole that it went
+        /// well: one that could not be deleted is not lost among those that could.
+        #[test]
+        fn one_that_could_not_be_deleted_is_kept_in_mind() {
+            let recycled = TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32;
+            for (told, kept) in [
+                (vec![], None),
+                (vec![S_OK, S_OK], None),
+                (vec![E_ACCESSDENIED], Some(E_ACCESSDENIED)),
+                (vec![E_ACCESSDENIED, S_OK], Some(E_ACCESSDENIED)),
+                (vec![S_OK, E_ACCESSDENIED, S_OK], Some(E_ACCESSDENIED)),
+            ] {
+                let (refused, failed) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(None)));
+                let sink: IFileOperationProgressSink = OnlyToTheBin {
+                    refused: refused.clone(),
+                    failed: failed.clone(),
+                }
+                .into();
+                for deleted in &told {
+                    // SAFETY: it is of this test, which uses it on this thread alone,
+                    // and it reads neither of the two things it is not given.
+                    unsafe { sink.PostDeleteItem(recycled, None, *deleted, None) }.unwrap();
+                }
+                assert_eq!((failed.get(), refused.get()), (kept, false), "{told:?}");
+            }
+        }
+
+        #[test]
+        fn what_could_not_be_deleted_is_not_told_as_done() {
+            let denied = || Err(Error::from(E_ACCESSDENIED));
+            let no = || Err(Error::from(COPYENGINE_E_USER_CANCELLED));
+            for (what, came, wanted) in [
+                (
+                    "all of it",
+                    came_of(false, Ok(()), Ok(false), None),
+                    Ok(Binned::Done),
+                ),
+                (
+                    "all but one, and the whole went well",
+                    came_of(false, Ok(()), Ok(false), Some(E_ACCESSDENIED)),
+                    Err(E_ACCESSDENIED),
+                ),
+                (
+                    "none",
+                    came_of(false, denied(), Ok(false), None),
+                    Err(E_ACCESSDENIED),
+                ),
+                (
+                    "the user said no",
+                    came_of(false, no(), Ok(true), None),
+                    Ok(Binned::Kept),
+                ),
+                (
+                    "the user said no, told apart",
+                    came_of(false, Ok(()), Ok(true), None),
+                    Ok(Binned::Kept),
+                ),
+                (
+                    "there is no bin",
+                    came_of(true, denied(), Ok(true), Some(E_ABORT)),
+                    Ok(Binned::NoBin),
+                ),
+            ] {
+                assert_eq!(came.map_err(|error| error.code()), wanted, "{what}");
+            }
         }
     }
 }
@@ -619,6 +714,36 @@ mod tests {
                 tried.stayed();
                 assert!(tried.answer.is_err(), "{:?}", tried.answer);
             }
+        }
+
+        /// A junction in it goes with it, as the link it is, and what it leads to stays
+        /// whole: neither is it in the bin nor is anything of it gone.
+        #[test]
+        fn what_a_junction_leads_to_stays() {
+            let folder = Folder::new("junction");
+            let outside = folder.template("Outside", 5000);
+            let there = all_in(&outside);
+            let template = folder.template("Mist", 5000);
+            // `mklink /J` makes one without any privilege.
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(template.join("linked"))
+                .arg(&outside)
+                .status()
+                .unwrap();
+            assert!(made.success(), "mklink /J failed");
+
+            assert_eq!(put(&template, None), Ok(Binned::Done));
+            assert!(std::fs::symlink_metadata(&template).is_err());
+            assert_eq!(all_in(&outside), there);
+
+            // Nor does it go when it is deleted from the bin.
+            let bin = InTheBin::from(&template);
+            assert_eq!(bin.0.len(), 1, "{:?}", bin.0);
+            let link = std::fs::symlink_metadata(bin.0[0].1.join("linked"));
+            assert!(link.is_ok_and(|link| link.file_type().is_symlink()));
+            drop(bin);
+            assert_eq!(all_in(&outside), there);
         }
 
         /// What was at a path before it was put in the bin, and what came of it.

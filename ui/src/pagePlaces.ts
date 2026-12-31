@@ -108,6 +108,21 @@ export const unreachable = (template: EditTemplate): EditFolder[] => {
   return template.folders.filter(({ id }) => all.some((there) => !there.has(id)));
 };
 
+/** Whether `action` leaves the folder it is in. */
+const isWayBack = (action: string): boolean => action === "app.back" || action === "app.home" || action.startsWith(GO_TO);
+
+/** The pages in folders of `template` with no way back, in some language at least: neither on them nor in the sidebar. */
+export function shut(template: EditTemplate): EditPlace[] {
+  const languages = languagesOf(template);
+  const pages = template.pages.map(({ place }) => place).filter((place) => folderOf(place) != null);
+  return pages.filter((page) => {
+    const near = template.buttons.filter(({ place }) => place.kind === "sidebar" || placeKey(place) === placeKey(page));
+    const isLeft = (language: string | null) =>
+      near.some((button) => GESTURES.some((gesture) => appsOf(inLanguage(button, gesture, language)).some(isWayBack)));
+    return !languages.every(isLeft);
+  });
+}
+
 /** The first folder that `button` opens and that nobody could without it, in some language at least. */
 export function onlyOpenedBy(template: EditTemplate, button: EditButton): EditFolder | undefined {
   const before = unreachable(template);

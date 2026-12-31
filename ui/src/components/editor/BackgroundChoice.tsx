@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
 
-import type { EditorImage, Picture } from "../../adapters/panelApi";
+import type { EditorImage, Picked, Picture, Reason } from "../../adapters/panelApi";
 import { newPicture, pictureKey, pictureName } from "../../look";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
@@ -78,40 +78,28 @@ export function BackgroundChoice({ image, name, where, onWhere, onPick, onRemove
   );
 }
 
-export interface BackgroundFieldProps extends Pick<BackgroundChoiceProps, "where" | "onWhere"> {
+export interface BackgroundRowProps extends Pick<BackgroundChoiceProps, "where" | "onWhere" | "onPick" | "onRemove"> {
   /** The picture there is. */
   picture: Picture | null;
   /** The images there are, by their `pictureKey`. */
   images: Record<string, EditorImage>;
   /** Whether it is only to be read. */
   readOnly: boolean;
-  /** Another picture, or none. */
-  onBackground: (picture: Picture | null) => void;
-  /** The drawing of a picture that was just chosen, by its `pictureKey`. */
-  onPicture: (key: string, image: EditorImage) => void;
+  /** What the picture was as it was chosen, if it was a moment ago. */
+  picked: Picked | null;
+  /** Why the last one asked for was not put. */
+  refused: Reason | null;
 }
 
-/** `BackgroundChoice` for the picture of a draft: it asks for the file, and says what was done with it. */
-export function BackgroundField({ picture, images, readOnly, onBackground, onPicture, ...where }: BackgroundFieldProps) {
-  const [picked, setPicked] = usePicked(picture);
-  const { pick, refused, forget } = usePick("background", (picked) => {
-    const picture = newPicture(picked);
-    setPicked(picked);
-    onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
-    onBackground(picture);
-  });
+/** `BackgroundChoice` for the picture of a draft, with what was done with the one chosen, or why it was not put. */
+export function BackgroundRow({ picture, images, readOnly, picked, refused, ...choice }: BackgroundRowProps) {
   return (
     <>
       <BackgroundChoice
-        {...where}
+        {...choice}
         image={picture === null ? undefined : images[pictureKey(picture)]}
         name={picture === null ? null : pictureName(picture)}
         disabled={readOnly}
-        onPick={() => void pick()}
-        onRemove={() => {
-          forget();
-          onBackground(null);
-        }}
       />
       <MadeSmaller picked={picked} />
       {refused !== null && (
@@ -120,5 +108,36 @@ export function BackgroundField({ picture, images, readOnly, onBackground, onPic
         </p>
       )}
     </>
+  );
+}
+
+export interface BackgroundFieldProps extends Pick<BackgroundRowProps, "picture" | "images" | "readOnly"> {
+  /** Another picture, or none. */
+  onBackground: (picture: Picture | null) => void;
+  /** The drawing of a picture that was just chosen, by its `pictureKey`. */
+  onPicture: (key: string, image: EditorImage) => void;
+}
+
+/** The picture behind a page, where there is only that one: it asks for the file, and says what was done with it. */
+export function BackgroundField({ onBackground, onPicture, ...row }: BackgroundFieldProps) {
+  const { picture } = row;
+  const [picked, setPicked] = usePicked(picture);
+  const { pick, refused, forget } = usePick("background", (picked) => {
+    const picture = newPicture(picked);
+    setPicked(picked);
+    onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+    onBackground(picture);
+  });
+  return (
+    <BackgroundRow
+      {...row}
+      picked={picked}
+      refused={refused}
+      onPick={() => void pick()}
+      onRemove={() => {
+        forget();
+        onBackground(null);
+      }}
+    />
   );
 }

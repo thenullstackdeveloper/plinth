@@ -230,3 +230,27 @@ export const TheFileStaysToo: Story = {
     await expect(alert).toHaveTextContent("The list cannot be read.");
   },
 };
+
+/** Neither who has the file nor which one is chosen could be written: each is said, and that the file stays, once. */
+export const TheChoiceWasNotNoted: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () =>
+    opened({
+      editor: { ...DEFAULT_EDITOR, label: "v-rising" },
+      justSaved: {
+        ...COPIED,
+        copy: false,
+        folder: "v-rising",
+        left: null,
+        still: { applications: [], reason: { message: "The list cannot be read.", original: null } },
+        unchosen: { message: "The disk is full.", original: null },
+      },
+    }),
+  play: async ({ canvas }) => {
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("Saved. The template is the folder v-rising now.");
+    await expect(alert).toHaveTextContent("The list cannot be read.");
+    await expect(alert).toHaveTextContent("so the file it was is still there: The disk is full.");
+    await expect(alert.textContent!.match(/still there/g)).toHaveLength(1);
+  },
+};

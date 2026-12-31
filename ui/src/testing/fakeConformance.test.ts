@@ -11,7 +11,7 @@ import {
   LOCK_RULES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
-import type { EditProblem, EditTemplate, EditTheme, LooksDto } from "../adapters/panelApi";
+import type { EditProblem, EditTemplate, EditTheme, LooksDto, Room } from "../adapters/panelApi";
 import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
 import pageEdits from "./fixtures/page-edits.json";
@@ -100,7 +100,10 @@ describe("the e2e fake backend", () => {
     const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
     const { key, revision } = (await invoke("open_editor", {})) as { key: string; revision: number };
     const sent = { key, revision, base: revision, draft: { ...opened, theme } };
-    expect(await invoke("look_edit", sent)).toEqual(looks);
+    // What fits goes beside the colours, and is measured by Rust: here it is as it was opened.
+    const { room, ...its } = (await invoke("look_edit", sent)) as LooksDto & { room: Room };
+    expect(its).toEqual(looks);
+    expect(await invoke("open_editor", {})).toMatchObject(room);
     expect(await invoke("check_edit", sent)).toBeNull();
     await invoke("save_edit", { ...sent, asCopy: false, folder: null });
     expect(await invoke("open_editor", {})).toMatchObject({ template: { theme: after } });

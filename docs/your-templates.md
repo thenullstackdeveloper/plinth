@@ -115,11 +115,15 @@ never over a folder that exists, when you make a new template or duplicate one i
 [Plinth settings](using-plinth.md#templates), which makes a new folder and leaves the original as it is,
 when you change its title or its game there, and when you change one [there](using-plinth.md#buttons-1)
 and save it: it then writes only what you changed, and your comments and the rest of the file stay as
-they are. The pictures you put on its buttons and behind its pages are copied to its `images` folder, never
-over a file that is there, and stay when you no longer use them.
+they are. It looks at the file again right before it takes its place: what you wrote in it meanwhile stays, and
+Plinth says so.
+
+The pictures you put on its buttons, behind its pages and behind the whole panel are copied to its `images`
+folder, never over a file that is there, and stay when you no longer use them.
 
 **The name of the folder or of the file changes in one case only:** the first picture you put in a template that
-was a single file makes a folder of it, called as the file was. It asks before, and its title stays.
+was a single file makes a folder of it, called as the file was. It asks before, and its title stays: one that says none in its file is given the name it was
+seen with, as much of it as a title can have.
 
 **It takes a template away only when you [delete it there](using-plinth.md#templates) and say yes.** It goes
 to the Recycle Bin of Windows, whole. If Windows cannot take it there, Plinth asks again, and with another yes it

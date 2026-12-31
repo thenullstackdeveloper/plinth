@@ -55,6 +55,23 @@ export function useNumbers(): (n: number, decimals?: number) => string {
     }).format(n);
 }
 
+const MIB = 1024 * 1024;
+
+/**
+ * Writes how much a file weighs as the language of now does, in kilobytes or megabytes: those of `beside`, for one that is
+ * compared with it. It goes up to the next tenth, as Rust says it: what is a little over a limit does not say it is that.
+ */
+export function useWeight(): (bytes: number, beside?: number) => string {
+  const { language } = useContext(TextsContext);
+  return (bytes, beside = bytes) => {
+    const [size, unit] = beside < MIB ? [1024, "kilobyte"] : [MIB, "megabyte"];
+    const tenths = Math.ceil((bytes * 10) / size - 1e-6);
+    const parts = new Intl.NumberFormat(language, { style: "unit", unit, maximumFractionDigits: 1 }).formatToParts(tenths / 10);
+    // `KB`, as everywhere else, and not `kB`.
+    return parts.map(({ type, value }) => (type === "unit" ? value[0].toUpperCase() + value.slice(1) : value)).join("");
+  };
+}
+
 /**
  * What `say` said when `notice` came, until another one comes: what is on screen stays in the language it
  * came out in.

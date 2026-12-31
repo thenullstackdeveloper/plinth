@@ -8,7 +8,8 @@
 //! and the copy of one they duplicate there, each in a folder of its own and
 //! with a title of its own; a template whose title or
 //! game they change there, where only that is another; and a template they
-//! change there and save, where only what they changed is another. It takes out
+//! change there and save, where only what they changed is another. What somebody
+//! else wrote in one meanwhile stays ([`TemplateDir::write_over`]). It takes out
 //! of it only a template they delete there: to the Recycle Bin or, if it cannot
 //! go there and they say so, for good. That one is first called `.x.deleting`,
 //! a name no template has, and what could not be deleted of it is tried again
@@ -23,7 +24,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -116,6 +117,27 @@ fn first_free(base: &str, with: impl Fn(u32) -> String, is_free: impl Fn(&str) -
 fn is_there(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
+
+/// Whether there is nothing at `path`. One that cannot be looked at may be there.
+pub(crate) fn is_gone(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound)
+}
+
+/// Why a template that is there was not written over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotWritten {
+    /// It does not say what was read of it, or it is gone.
+    Changed,
+    Template(TemplateError),
+}
+
+impl From<TemplateError> for NotWritten {
+    fn from(error: TemplateError) -> Self {
+        Self::Template(error)
+    }
+}
+
+const IN_THE_MEANTIME: &str = "it changed in the meantime";
 
 /// A template as read from the folder: its YAML and where its images are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,11 +291,27 @@ pub fn read_capped(reader: impl Read, max_bytes: u64) -> Result<Vec<u8>, CappedE
 
 pub struct TemplateDir {
     root: PathBuf,
+    /// What a test does right before the last look of a write.
+    #[cfg(any(test, feature = "testing"))]
+    before_last_look: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl TemplateDir {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self {
+            root,
+            #[cfg(any(test, feature = "testing"))]
+            before_last_look: None,
+        }
+    }
+
+    /// Does `act` each time a template that is there is written over: with what is
+    /// new already on the disk, apart, and right before its file is looked at for
+    /// the last time, to take its place. What `act` writes in it was written by
+    /// somebody else in the meantime.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn before_last_look(&mut self, act: impl Fn() + Send + Sync + 'static) {
+        self.before_last_look = Some(Box::new(act));
     }
 
     /// The user's templates in `data`.
@@ -349,50 +387,103 @@ impl TemplateDir {
         Ok(TemplatePackage::single_file(yaml))
     }
 
-    /// Writes `yaml` as the template `name`, by the name `list` gives it, which
-    /// has to be there. It is written apart and then takes its place, so a
-    /// write that stops half way leaves the one there was.
+    /// [`TemplateDir::write_with`] without images.
     pub fn write(&self, name: &str, yaml: &str) -> Result<(), TemplateError> {
-        // Reading it first refuses what is not a template.
-        self.read(name)?;
-        let file = match name.strip_suffix('/') {
-            Some(folder) => self.root.join(folder).join(FOLDER_TEMPLATE_FILE),
-            None => self.root.join(name),
-        };
-        may_change(&file, name)?;
-        let apart = file.with_extension("yaml.new");
-        std::fs::write(&apart, yaml)
-            .and_then(|()| std::fs::rename(&apart, &file))
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&apart);
-                io_err(&file, e)
-            })
+        self.write_with(name, yaml, &BTreeMap::new())
     }
 
-    /// [`TemplateDir::write`] with the images `new`, which go first: if the YAML
-    /// cannot be written they are taken away, and only they. None goes over a
-    /// file that is there.
+    /// [`TemplateDir::write_over`] whatever the template says now.
     pub fn write_with(
         &self,
         name: &str,
         yaml: &str,
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
     ) -> Result<(), TemplateError> {
-        if new.is_empty() {
-            return self.write(name, yaml);
-        }
-        let package = self.read(name)?;
-        let Some(folder) = package.assets.folder() else {
-            return Err(TemplateError::Image(ImageProblem::SingleFile));
+        // Reading it first refuses what is not a template.
+        let as_read = self.read(name)?.yaml;
+        self.write_over(name, &as_read, yaml, new)
+            .map_err(|error| match error {
+                NotWritten::Changed => {
+                    let why = std::io::Error::other(IN_THE_MEANTIME);
+                    io_err(&self.yaml_of(name), why)
+                }
+                NotWritten::Template(error) => error,
+            })
+    }
+
+    /// Writes `yaml` as the template `name`, by the name `list` gives it, over
+    /// `as_read`, with the images `new`. All of it is written apart, the images
+    /// too, and then takes its place, so a write that stops half way leaves the
+    /// one there was. The last thing before that is to look at the file again:
+    /// what somebody else wrote by then stays. If it is not written nothing of
+    /// it is left, and nothing else is taken away. No image goes over a file
+    /// that is there.
+    pub fn write_over(
+        &self,
+        name: &str,
+        as_read: &str,
+        yaml: &str,
+        new: &BTreeMap<ImagePath, Arc<[u8]>>,
+    ) -> Result<(), NotWritten> {
+        let package = match self.read(name) {
+            Ok(package) if package.yaml == as_read => package,
+            // Gone, or renamed, is another way to change.
+            Ok(_) | Err(TemplateError::Read(_)) => return Err(NotWritten::Changed),
+            Err(error) => return Err(error.into()),
         };
+        let file = self.yaml_of(name);
+        may_change(&file, name)?;
         let mut made = Made::default();
-        let written = made
-            .write_all(folder, new)
-            .and_then(|()| self.write(name, yaml));
+        let images = match (package.assets.folder(), new.is_empty()) {
+            (_, true) => Ok(()),
+            (Some(folder), false) => made.write_all(folder, new),
+            (None, false) => Err(TemplateError::Image(ImageProblem::SingleFile)),
+        };
+        let apart = self.free_apart(&file);
+        let written = images.map_err(NotWritten::from).and_then(|()| {
+            write_new(&apart, yaml.as_bytes())
+                .map_err(|e| NotWritten::from(io_err(&file, e)))
+                .and_then(|()| self.last_look(&file, name, as_read))
+                .and_then(|()| std::fs::rename(&apart, &file).map_err(|e| io_err(&file, e).into()))
+                .inspect_err(|_| {
+                    let _ = std::fs::remove_file(&apart);
+                })
+        });
         if written.is_err() {
             made.take_away();
         }
         written
+    }
+
+    /// Whether `file`, of the template `name`, can still give its place to what
+    /// was made of `as_read`.
+    fn last_look(&self, file: &Path, name: &str, as_read: &str) -> Result<(), NotWritten> {
+        #[cfg(any(test, feature = "testing"))]
+        if let Some(act) = &self.before_last_look {
+            act();
+        }
+        let there = std::fs::read_to_string(file);
+        if there.is_ok_and(|there| there == as_read) {
+            Ok(may_change(file, name)?)
+        } else {
+            Err(NotWritten::Changed)
+        }
+    }
+
+    /// Where what `file` will say is written first: a file that is not there. One
+    /// called so is the user's, or what a Plinth that ended half way left.
+    fn free_apart(&self, file: &Path) -> PathBuf {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let name = format!("{name}.new");
+        file.with_file_name(free_name(file.parent().unwrap_or(&self.root), &name))
+    }
+
+    /// The file the template `name` is written in.
+    fn yaml_of(&self, name: &str) -> PathBuf {
+        match name.strip_suffix('/') {
+            Some(folder) => self.root.join(folder).join(FOLDER_TEMPLATE_FILE),
+            None => self.root.join(name),
+        }
     }
 
     /// The name of the folder the template `file` would be: `x` for `x.yaml`, as
@@ -427,18 +518,27 @@ impl TemplateDir {
         may_change(&path, file)?;
         let there = std::fs::read_to_string(&path).map_err(|e| io_err(&path, e))?;
         if there != as_read {
-            let why = std::io::Error::other("it changed in the meantime");
+            let why = std::io::Error::other(IN_THE_MEANTIME);
             return Err(io_err(&path, why));
         }
         std::fs::remove_file(&path).map_err(|e| io_err(&path, e))
     }
 
+    /// Whether nothing is called as the template `file` any more.
+    pub fn is_gone(&self, file: &str) -> bool {
+        is_gone(&self.root.join(file))
+    }
+
     /// Where the template `name` is, by the name `list` gives it: its file or
-    /// its folder. A link, and what is not a template, is refused.
+    /// its folder. A link, and what is not a template, is refused, and so is a
+    /// folder with a dot or a space at its end: Windows takes them away, and it
+    /// would be that of another one.
     pub fn path_of(&self, name: &str) -> Result<PathBuf, TemplateError> {
         let folder = name.strip_suffix('/');
         let path = match folder {
-            Some(folder) if is_folder_name(folder) => self.root.join(folder),
+            Some(folder) if is_folder_name(folder) && !folder.ends_with(['.', ' ']) => {
+                self.root.join(folder)
+            }
             Some(_) => return Err(not_a_template(name)),
             None => self.file_path_of(name)?,
         };
@@ -1077,6 +1177,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// What is new is written apart in a file that is not there: one of the user's
+    /// called so stays, also when nothing is written in the end.
+    #[test]
+    fn what_is_written_apart_goes_over_no_file() {
+        let (root, dir) = two_templates("apart");
+        for (name, theirs) in [("a.yaml.new", "mine\n"), ("a 2.yaml.new", "mine too\n")] {
+            std::fs::write(root.join(name), theirs).unwrap();
+            let before = names_in(&root);
+            dir.write("a.yaml", "a: 2\n").unwrap();
+            assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 2\n");
+            let changed = dir.write_over("a.yaml", "a: 1\n", "a: 3\n", &BTreeMap::new());
+            assert_eq!(changed, Err(NotWritten::Changed));
+            assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), theirs);
+            assert_eq!(names_in(&root), before);
+        }
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, folder) = template_folder("apart-folder", &[("template.yaml.new", b"mine")]);
+        let mut dir = TemplateDir::new(root.clone());
+        dir.write("t/", "x: 2\n").unwrap();
+        let file = folder.join(FOLDER_TEMPLATE_FILE);
+        dir.before_last_look(move || std::fs::write(&file, "theirs: 1\n").unwrap());
+        assert_eq!(
+            dir.write_over("t/", "x: 2\n", "x: 3\n", &BTreeMap::new()),
+            Err(NotWritten::Changed)
+        );
+        assert_eq!(
+            std::fs::read(folder.join("template.yaml.new")).unwrap(),
+            b"mine"
+        );
+        assert_eq!(
+            names_in(&folder),
+            vec![FOLDER_TEMPLATE_FILE, "template.yaml.new"]
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn write_rejects_paths() {
         let base = temp_root("write-paths");
@@ -1473,6 +1610,37 @@ mod tests {
         std::fs::remove_dir(dir.root().join("empty")).unwrap();
         std::fs::remove_file(dir.root().join("notes.txt")).unwrap();
         assert_whole(&dir, &folder);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// Windows takes them away from the end of a name: `t./` would be `t/`, which is
+    /// another one. Made by another system, or by a program that does not go through
+    /// it, there can be one.
+    #[test]
+    fn a_name_that_windows_would_shorten_is_not_a_place() {
+        let (base, dir, folder) = to_delete("path-of-end");
+        #[cfg(not(windows))]
+        for name in ["t.", "t ", "t. .", "t..."] {
+            std::fs::create_dir(dir.root().join(name)).unwrap();
+            let file = dir.root().join(name).join(FOLDER_TEMPLATE_FILE);
+            std::fs::write(file, "t: 2\n").unwrap();
+        }
+        let before = names_in(dir.root());
+        for name in ["t./", "t /", "t. ./", "t.../"] {
+            let refused = Err(not_a_template(name));
+            assert_eq!(dir.path_of(name), refused, "{name:?}");
+            assert_eq!(dir.remove(name), refused.map(drop), "{name:?}");
+        }
+        assert_eq!(names_in(dir.root()), before);
+        // In the middle they are of the name.
+        for name in ["t. x", "t.x", "t x"] {
+            std::fs::create_dir(dir.root().join(name)).unwrap();
+            let file = dir.root().join(name).join(FOLDER_TEMPLATE_FILE);
+            std::fs::write(file, "t: 3\n").unwrap();
+            let there = Ok(dir.root().join(name));
+            assert_eq!(dir.path_of(&format!("{name}/")), there);
+        }
+        assert_eq!(dir.path_of("t/"), Ok(folder));
         let _ = std::fs::remove_dir_all(base);
     }
 

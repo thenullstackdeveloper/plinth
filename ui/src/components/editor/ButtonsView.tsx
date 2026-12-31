@@ -280,10 +280,12 @@ export function ButtonsView() {
           />
         </div>
         <div className="editor__main">
-          {pane === "pages" && <PagesPane />}
+          {/* What was being chosen in another template is not for this one, whose buttons and pages can be called the same. */}
+          {pane === "pages" && <PagesPane key={state.opened} />}
+          {pane === "button" && chosen === undefined && <p className="editor__hint">{say.chooseAButton}</p>}
           {pane === "button" && chosen !== undefined && (
             <ButtonCard
-              key={chosen.id}
+              key={`${state.opened}/${chosen.id}`}
               template={template}
               button={chosen}
               face={face}
@@ -295,6 +297,7 @@ export function ButtonsView() {
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
               copied={state.copied}
+              copiedPlaces={state.copiedFrom?.keys.includes(editor.key) === false ? state.copiedFrom.places : null}
               onCopy={state.copy}
               // That a folder was not added is said in the pages.
               refused={isNoRoom(state.refused) ? null : state.refused}

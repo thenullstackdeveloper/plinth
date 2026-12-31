@@ -148,6 +148,14 @@ export function SettingsApp() {
       ),
     [tell],
   );
+  // What was pressed to come here may have gone with the section it was in: the focus goes to where this one is chosen.
+  const wasSection = useRef(section);
+  useEffect(() => {
+    const isAnother = wasSection.current !== section;
+    wasSection.current = section;
+    if (!isAnother || document.activeElement !== document.body) return;
+    main.current?.querySelector<HTMLElement>('.settings-window__menu [aria-current="page"]')?.focus();
+  }, [section]);
   const pick = (next: SettingsSection) => {
     tell(null);
     setSection(next);

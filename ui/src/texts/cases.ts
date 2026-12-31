@@ -77,6 +77,8 @@ export const cases: Record<string, unknown[][]> = {
   "editor.becomesFolder": [["‹name›"]],
   "editor.savedFolder": [["‹name›"]],
   "editor.madeSmaller": [["‹was›", "‹is›"]],
+  "editor.madeLighter": [["‹was›", "‹is›"]],
+  "editor.notPut": [["‹name›"]],
   "editor.still": [["‹applications›"]],
   "library.usedBy": [[["‹one›"]], [["‹one›", "‹other›"]]],
   "library.putOne": [["‹name›"]],
@@ -154,4 +156,55 @@ export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
   ko: ["editor.themes.default", ...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
   "zh-Hans": ["editor.themes.default", ...BRANDS, "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.shift", "editor.keys.alt", "editor.keys.win", "editor.keys.home", "editor.keys.end", "editor.keys.pageup", "editor.keys.pagedown", "editor.keys.insert", "editor.keys.delete", "editor.keys.capslock", "editor.keys.numlock", "editor.keys.scrolllock", "editor.keys.printscreen"],
   ja: ["editor.themes.default", ...BRANDS, "editor.numpad", ...NAMED_AS_IN_ENGLISH],
+};
+
+/**
+ * The texts that several languages say in the same way, and English does not, by their path: the languages are in
+ * the order of the list of them. Any other that is the same in two was copied from one to the other.
+ */
+export const sameInSeveral: Record<string, string[]> = {
+  "es,pt-BR": [
+    "applications.cancel", "editor.pages", "editor.useInstead", "editor.discard", "editor.cancel", "editor.nothing",
+    "editor.open", "editor.prevPage", "editor.page", "editor.tapTab", "editor.aKey", "editor.openApp", "editor.whereTo",
+    "editor.state", "editor.duplicate", "editor.aWait", "editor.msOf", "editor.tones.warning", "editor.tones.muted",
+    "editor.tones.group-1", "editor.tones.group-2", "editor.tones.group-3", "editor.tones.group-4",
+    "editor.tones.group-5", "editor.tones.group-6", "editor.colourNames.shadow", "editor.colourNames.disc",
+    "editor.colourCode", "editor.pageNumber", "editor.theme", "editor.themes.mosaico", "editor.themes.arte",
+    "editor.copy", "editor.copied", "editor.keys.stop", "editor.keyGroups.letters", "editor.keyGroups.digits",
+    "editor.keyGroups.numpad", "editor.launchers.browser", "editor.launchers.calculator", "importing.cancel",
+    "importing.accept", "library.edit", "library.editOne", "library.duplicate", "library.duplicateOne",
+    "library.titleField", "library.cancel", "panel.quit.cancel", "panel.question.text", "panel.page", "panel.sidebar",
+    "panel.where.page", "panel.where.pageNamed", "settings.shownAs.title", "settings.language.title",
+    "settings.check.languages", "settings.check.missing",
+  ],
+  "zh-Hans,ja": [
+    "editor.save", "editor.actionOfPlinth", "editor.tones.warning", "editor.tones.success", "editor.colourNames.rest",
+    "editor.colourNames.text", "editor.opacity", "editor.rows", "editor.columns", "editor.background",
+    "editor.keys.rshift", "editor.keys.rctrl", "editor.keys.ralt", "editor.keys.stop", "editor.keyGroups.digits",
+    "library.blank", "settings.keySize.small", "settings.keySize.medium", "settings.keySize.large",
+  ],
+  "de,pl": [
+    "editor.aMacro", "importing.contrast",
+  ],
+  "es,fr": [
+    "editor.ofPlinth", "editor.keys.end",
+  ],
+  "fr,pl": [
+    "editor.tone",
+  ],
+  "fr,de": [
+    "editor.tones.info", "editor.keyGroups.moving",
+  ],
+  "ja,ko": [
+    "editor.goesButton",
+  ],
+  "es,pt-BR,fr,de": [
+    "editor.keys.ralt",
+  ],
+  "es,pl": [
+    "editor.keyGroups.media",
+  ],
+  "es,pt-BR,fr": [
+    "importing.contrast", "settings.map.main", "settings.keySize.large",
+  ],
 };

@@ -20,6 +20,7 @@ import {
   installFakeBackend,
   letAnswerGo,
 } from "./fakeBackend";
+import { enterOn, expectFocus, tabTo } from "./keyboard";
 
 // The page of the settings window as it opens, as in settings.e2e.ts.
 test.use({ viewport: { width: 1040, height: 660 } });
@@ -1237,3 +1238,244 @@ for (const { tag } of LANGUAGES) {
     expect(await page.evaluate(drawnWrong)).toEqual([]);
   });
 }
+
+/** As with the letters of Windows, a 4 % wider than these: a letter is as wide as it is tall in some alphabets, and half of it in the rest. */
+const widen = (page: Page, tag: string) =>
+  page.addStyleTag({ content: `* { letter-spacing: ${["ja", "ko", "zh-Hans"].includes(tag) ? "0.04em" : "0.02em"} !important; }` });
+
+/** A title as long as it can be. */
+const LONGEST = "Night Shift of the mist, for the hunters";
+const lastDay = (n: number): FakeTemplate => ({ key: `old-${n}/`, label: `The last day of the village ${n}`, game: "V Rising" });
+
+for (const { tag } of LANGUAGES) {
+  test(`nothing_is_cut_in_the_library in ${tag}`, async ({ page, context }) => {
+    const { library: texts } = CATALOGUES[tag];
+    const applications = {
+      saved: ["Enshrouded", "V Rising", "Discord"].map((name) => ({ program: `${name}.exe`, name, template: "editor.yaml" })),
+    };
+    const mine: FakeTemplate = { ...EDITOR, label: LONGEST, game: LONGEST };
+    /** The templates in `tag`, with the letters of Windows and, if it is said, with a change not saved in that of the buttons. */
+    const openIn = async (one: Page, options: FakeOptions, changed = false) => {
+      await installFakeBackend(one, { language: { system: tag, offered: LANGUAGES }, applications, ...options });
+      await one.goto(`/?lang=${tag}#settings`);
+      const entries = one.locator(".settings-window__menu button");
+      if (changed) {
+        await entries.nth(2).click();
+        await one.locator('.editor-panel [data-button="map"]').click();
+        await one.locator(".editor__name").fill("Atlas");
+        await expect(one.locator(".editor__save")).toBeEnabled();
+      }
+      await entries.nth(1).click();
+      await expect(one.locator(".template-row").first()).toBeVisible();
+      await widen(one, tag);
+    };
+    const looksRight = async (one: Page, what: string) => expect.soft(await one.evaluate(drawnWrong), `${tag}: ${what}`).toEqual([]);
+
+    await test.step("more templates than fit: only their list scrolls", async () => {
+      const many = Array.from({ length: 30 }, (_, n) => lastDay(n));
+      await openIn(page, { templates: { active: { key: mine.key, label: LONGEST }, builtin: [DESKTOP], user: [mine, BROKEN, ...many] } });
+      const list = page.locator(".library__groups");
+      expect(await list.evaluate((one) => one.scrollHeight > one.clientHeight)).toBe(true);
+      await looksRight(page, "the list");
+      // What makes one, and what is done with all, are in sight wherever the list is.
+      await page.locator(".template-row").last().scrollIntoViewIfNeeded();
+      await expect(page.locator(".template-row").last()).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".library__new")).toBeInViewport({ ratio: 1 });
+      for (const one of await page.locator(".library > .settings-window__buttons button").all()) await expect(one).toBeInViewport({ ratio: 1 });
+      await looksRight(page, "the end of the list");
+      // The row that opens in the middle of it.
+      await page.getByRole("button", { name: texts.renameOne(lastDay(12).label), exact: true }).click();
+      await expect(page.locator(".template-row").getByRole("textbox").first()).toBeInViewport({ ratio: 1 });
+      await looksRight(page, "a row being given a title");
+    });
+
+    await test.step("a new one, with all it can say", async () => {
+      await page.getByRole("button", { name: texts.newOne, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: texts.newOne, exact: true });
+      await dialog.getByRole("textbox").nth(0).fill(`${LONGEST}, too long`);
+      await dialog.getByRole("textbox").nth(1).fill(LONGEST);
+      await dialog.getByRole("combobox").selectOption({ label: LONGEST });
+      await expect(dialog.getByRole("status")).toHaveText(texts.titleTooLong);
+      for (const one of await dialog.getByRole("button").all()) await expect(one).toBeInViewport({ ratio: 1 });
+      await looksRight(page, "a new one");
+    });
+
+    // All that can be said of deleting one: it is on the panel or was chosen behind that of an application, applications
+    // have it and it has changes; and then that it cannot go to the bin.
+    for (const [what, templates] of [
+      ["the one on the panel", { active: { key: mine.key, label: LONGEST }, builtin: [DESKTOP], user: [mine, OTHER] }],
+      [
+        "the one chosen, behind another",
+        { active: { key: OTHER.key, label: OTHER.label }, waiting: { key: mine.key, label: LONGEST }, app: "Palworld", builtin: [DESKTOP], user: [mine, OTHER] },
+      ],
+    ] as [string, NonNullable<FakeOptions["templates"]>][]) {
+      await test.step(`deleting ${what}`, async () => {
+        const one = await context.newPage();
+        const isShown = templates.active?.key === mine.key;
+        await openIn(one, { bin: "none", templates }, isShown);
+        await one.getByRole("button", { name: texts.deleteOne(LONGEST), exact: true }).click();
+        const dialog = one.getByRole("dialog");
+        const lines = dialog.getByRole("listitem");
+        // Where it is, who has it, its changes if it has them, and the bin.
+        await expect(lines).toHaveCount(isShown ? 4 : 3);
+        await expect(lines.last()).toHaveText(asRead(texts.toBinUsed));
+        const buttons = dialog.getByRole("button");
+        for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 });
+        await looksRight(one, `deleting ${what}`);
+        await buttons.last().click();
+        await expect(lines.first()).toHaveText(asRead(texts.noBin));
+        await expect(buttons.last()).toHaveText(texts.deleteForGood);
+        for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 });
+        await looksRight(one, `deleting ${what} for good`);
+        await one.close();
+      });
+    }
+  });
+}
+
+/** The pages of the template in the buttons, and what is in them. */
+const inPages = (page: Page): Locator => page.getByRole("region", { name: "Pages and folders", exact: true });
+const inTree = (page: Page, name: string): Locator => inPages(page).getByRole("treeitem", { name: new RegExp(`^${name}\\b`) });
+const buttonOf = (of: Page | Locator, name: string | RegExp): Locator => of.getByRole("button", { name, exact: true });
+
+/**
+ * From a template that is not there to one with a page, a folder, a theme and a background, saved, with another title, and
+ * gone: nothing is pressed but keys, and after each the focus is on something that is there and is seen.
+ */
+test("everything_is_done_with_the_keyboard", async ({ page }) => {
+  test.setTimeout(120_000);
+  const colour = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
+  await openLibrary(page, { ...TWO, bin: "none", editor: { picks: [{ name: "fire.svg", uri: colour, width: 8, height: 8 }] } });
+
+  await test.step("a new one is made from another", async () => {
+    await enterOn(page, newButton(page), "New template");
+    await expect(titleIn(newDialog(page))).toBeFocused();
+    await page.keyboard.type("Fog");
+    const from = newDialog(page).getByRole("combobox", { name: "Start from", exact: true });
+    await tabTo(page, from, "Start from");
+    // The first letters of its name choose it.
+    await page.keyboard.type("other");
+    await expect(from).toHaveValue("other/");
+    await enterOn(page, buttonOf(newDialog(page), "Create"), "Create");
+    await expect(newDialog(page)).toHaveCount(0);
+    await expect(picker(page)).toHaveValue("Fog/");
+    await expect(onPanel(page, "Chart")).toBeVisible();
+    await expectFocus(page, "the new one opens in the buttons");
+  });
+
+  const pane = inPages(page);
+  const name = pane.getByRole("textbox");
+  const chosen = pane.locator('[role=treeitem][aria-selected="true"]');
+  /** Goes to the first thing of the tree, which is the whole template. */
+  const goToTree = async () => {
+    await tabTo(page, buttonOf(pane, "Back to the button"), "what closes the pages");
+    await page.keyboard.press("Tab");
+    // Those that move a page are in the way: from one of them, what has it is just before.
+    if (!(await page.evaluate(() => document.activeElement?.matches("[role=treeitem]")))) await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Home");
+    await expect(inTree(page, "The whole template")).toBeFocused();
+    await expectFocus(page, "Home in the tree");
+  };
+  const asked = page.getByRole("dialog", { name: /^Delete .*\?$/ });
+
+  await test.step("a page is added, moved, renamed and taken away", async () => {
+    await enterOn(page, buttonOf(page, "Pages"), "Pages");
+    await enterOn(page, buttonOf(pane, "Add a page"), "Add a page");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Fishing");
+    await expect(name).toHaveValue("Fishing");
+    await enterOn(page, buttonOf(inTree(page, "Fishing"), "Move Fishing up"), "Move Fishing up");
+    await expectFocus(page, "moving it up");
+    await expect(page.getByRole("tab").nth(1)).toHaveText("Fishing");
+    await tabTo(page, name, "its name");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" pond");
+    await expect(inTree(page, "Fishing pond")).toHaveCount(1);
+    await enterOn(page, buttonOf(pane, "Delete the page"), "Delete the page");
+    await expect(asked).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expectFocus(page, "not deleting it");
+    await expect(buttonOf(pane, "Delete the page")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await enterOn(page, buttonOf(asked, "Delete"), "Delete");
+    await expect(inTree(page, "Fishing")).toHaveCount(0);
+    await expectFocus(page, "the page is gone");
+    await expect(chosen).toBeFocused();
+  });
+
+  await test.step("a folder is added, renamed and taken away", async () => {
+    await goToTree();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expectFocus(page, "choosing the first page");
+    await enterOn(page, buttonOf(pane, "Add a folder"), "Add a folder");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Spells");
+    await enterOn(page, buttonOf(pane, "Stays open"), "Stays open");
+    await enterOn(page, buttonOf(pane, "Add a page inside"), "Add a page inside");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Fire");
+    await tabTo(page, chosen, "the page inside");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expectFocus(page, "choosing the folder");
+    await expect(name).toHaveValue("Spells");
+    await enterOn(page, buttonOf(pane, "Delete the folder"), "Delete the folder");
+    await enterOn(page, buttonOf(asked, "Delete"), "Delete");
+    await expect(inTree(page, "Spells")).toHaveCount(0);
+    await expectFocus(page, "the folder is gone");
+    await page.keyboard.press("Control+KeyZ");
+    await expect(inTree(page, "Spells")).toHaveCount(1);
+    await expectFocus(page, "the folder is back");
+  });
+
+  await test.step("a theme and a background are chosen", async () => {
+    await goToTree();
+    await page.keyboard.press("Enter");
+    await expectFocus(page, "choosing the whole template");
+    await tabTo(page, pane.getByRole("radio", { checked: true }), "the themes");
+    await page.keyboard.press("ArrowRight");
+    await expectFocus(page, "another theme");
+    await expect(pane.getByRole("radio", { name: "Neon", exact: true })).toBeChecked();
+    await enterOn(page, buttonOf(pane, "Choose an image…"), "Choose an image…");
+    await expect(pane).toContainText("fire.svg");
+    await enterOn(page, buttonOf(pane, "Only behind the pages"), "Only behind the pages");
+    await enterOn(page, buttonOf(pane, "Remove"), "Remove");
+    await expect(pane).not.toContainText("fire.svg");
+    await expectFocus(page, "without it");
+    await enterOn(page, buttonOf(page, "Undo"), "Undo");
+    await expect(pane).toContainText("fire.svg");
+    await enterOn(page, buttonOf(page, "Redo"), "Redo");
+    await expectFocus(page, "with nothing left to do again");
+  });
+
+  await test.step("it is saved", async () => {
+    // Its page inside has its way back, so nothing is missing.
+    await enterOn(page, buttonOf(page, "Save"), "Save");
+    await expect(page.locator(".editor__status")).toHaveText("Saved. The panel has it now.");
+    await expectFocus(page, "it is saved");
+    expect(await argsOf(page, "save_edit")).toMatchObject([{ key: "Fog/", draft: { theme: { base: "neon" } } }]);
+  });
+
+  await test.step("it is given another title, and deleted", async () => {
+    await enterOn(page, section(page, "Templates"), "Templates");
+    await enterOn(page, rename(row(page, "My templates", "Fog")), "Rename Fog");
+    await expect(titleIn(library(page))).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" horn");
+    await page.keyboard.press("Enter");
+    const mine = row(page, "My templates", "Fog horn");
+    await expect(mine).toHaveCount(1);
+    await expectFocus(page, "it has another title");
+    await enterOn(page, remove(mine), "Delete Fog horn");
+    const dialog = deleteDialog(page, "Fog horn");
+    await expect(buttonOf(dialog, "Cancel"), "what deletes nothing").toBeFocused();
+    await enterOn(page, dialog.locator(".delete-template__yes"), "Delete");
+    // There is no bin: it is asked again, and again it is `Cancel` that has the focus.
+    await expect(buttonOf(dialog, "Delete permanently")).toBeVisible();
+    await expect(buttonOf(dialog, "Cancel")).toBeFocused();
+    await enterOn(page, buttonOf(dialog, "Delete permanently"), "Delete permanently");
+    await expect(mine).toHaveCount(0);
+    await expectFocus(page, "it is deleted");
+  });
+});

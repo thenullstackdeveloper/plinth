@@ -12,6 +12,7 @@ export function drawnWrong(): string[] {
     ".key-picker__groups": "down",
     ".icon-picker__icons": "down",
     ".page-tree": "down",
+    ".library__groups": "down",
     ".gone-dialog__list": "down",
   };
   const CONTROLS = 'button, input, select, textarea, [role="tab"]';

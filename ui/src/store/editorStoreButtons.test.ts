@@ -5,6 +5,7 @@ import type { EditAction, EditButton, EditPlace, EditProblem, Editor, EditTempla
 import { changedFace } from "../buttonStates";
 import { NO_LOOK } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
+import { unreachable } from "../pagePlaces";
 import { asSeen, changeButton, folderPath, freshId, placeKey, useEditorStore } from "./editorStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -289,6 +290,83 @@ test("a button goes though a folder was already cut off by another one", async (
   expect(store().refused).toBeNull();
   await pass(CHECK_MS);
   expect(store().problem, "it is still wrong, and cannot be saved").toEqual(NO_WAY_IN);
+});
+
+/** `EDITOR` with another folder beside `Raid`, called `name`, with its page, its way back and the button that opens it. */
+const withVault = (name: string): Editor => {
+  const { template } = EDITOR;
+  const [raid] = template.folders;
+  const its = (id: string) => template.buttons.find((button) => button.id === id)!;
+  const inside: EditPlace = { kind: "page", folder: "vault", page: "chest" };
+  return {
+    ...EDITOR,
+    template: {
+      ...template,
+      folders: [raid, { ...raid, id: "vault", name }],
+      pages: [...template.pages, { ...template.pages[2], place: inside, name: "Chest" }],
+      buttons: [
+        ...template.buttons,
+        { ...its("open_raid"), id: "open_vault", row: 0, col: 2, tap: { kind: "app", action: "app.open_folder:vault" } },
+        { ...its("wolf"), id: "coin", place: inside },
+        { ...its("back"), id: "leave", place: inside },
+      ],
+    },
+  };
+};
+/** What Rust says of a draft: only the first thing that is wrong, a folder nobody opens before one that is not left. */
+const firstCut = (sent: EditTemplate): EditProblem | null => {
+  const [lost] = unreachable(sent);
+  if (lost !== undefined) return problem("no-way-in", `Nothing would open the folder \`${lost.name}\`.`);
+  const leads = ({ tap }: EditButton) => tap?.kind === "app" && ["app.back", "app.home"].includes(tap.action);
+  const isLeft = (id: string) => sent.buttons.some((button) => button.place.kind === "page" && button.place.folder === id && leads(button));
+  const shut = sent.folders.find(({ id }) => !isLeft(id));
+  return shut === undefined ? null : problem("no-way-out", `There would be no way back from the folder \`${shut.name}\`.`);
+};
+const sendsKey = (id: string) =>
+  store().change((template) => changeButton(template, id, (button) => ({ ...button, tap: { kind: "keys", keys: ["r"] } })));
+
+// The draft has a folder cut off already, which could be done, and what Rust says is of that one: the second is refused
+// as the first would have been, and not left to be found once the other is mended.
+test.each<{ name: string; first: string; second: string; reason: string; folder?: string }>([
+  { name: "a way in behind another", first: "open_raid", second: "open_vault", reason: "no-way-in" },
+  { name: "a way in of a folder called the same", first: "open_raid", second: "open_vault", reason: "no-way-in", folder: "Raid" },
+  { name: "a way back behind another", first: "back", second: "leave", reason: "no-way-out" },
+  { name: "a way back behind a way in", first: "open_raid", second: "leave", reason: "no-way-out" },
+  { name: "a way in behind a way back", first: "leave", second: "open_raid", reason: "no-way-in" },
+])("a_second_cut_is_refused_as_the_first: $name", async ({ first, second, reason, folder = "Vault" }) => {
+  check = firstCut;
+  await start(withVault(folder));
+  sendsKey(first);
+  const before = structuredClone(draft());
+  expect(firstCut(before), "one is cut off already").not.toBeNull();
+
+  await store().remove(second);
+
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ reason });
+  const of = second === "open_raid" ? "Raid" : folder;
+  expect((store().refused as EditProblem).message).toContain(`\`${of}\``);
+  // Mended, it is the only one, and it is refused the same.
+  store().undo();
+  await store().remove(second);
+  expect(store().refused).toMatchObject({ reason });
+});
+
+test("with a folder cut off, what cuts off no other goes, and so does what mends it", async () => {
+  check = firstCut;
+  await start(withVault("Vault"));
+  sendsKey("open_raid");
+  for (const id of ["build", "open_raid", "coin"]) {
+    await store().remove(id);
+    expect(ids(), id).not.toContain(id);
+    expect(store().refused, id).toBeNull();
+  }
+  await store().removeFolder("raid");
+  expect(draft().folders.map(({ id }) => id)).toEqual(["vault"]);
+  expect(store().refused).toBeNull();
+  // And the one that is left is the first one by now.
+  await store().remove("open_vault");
+  expect(store().refused).toMatchObject({ reason: "no-way-in" });
 });
 
 test("a macro that cannot be does not hide why another button cannot go", async () => {
@@ -1115,4 +1193,68 @@ test("what is wrong in a state is said until it is known, and goes at once with 
   expect(store().problem).toMatchObject({ button: "map", face: 1 });
   await store().remove("map");
   expect(store().problem).toBeNull();
+});
+
+/** As Rust says it: a page without buttons goes before a folder that is cut off. */
+const firstWrong = (sent: EditTemplate) => emptyPage(sent) ?? firstCut(sent);
+
+// What is put to ask about a second cut is not to fill the page that the change leaves without buttons.
+test("a page is not left empty though its folder was cut off already", async () => {
+  check = firstWrong;
+  sendsKey("back");
+  await store().remove("wolf");
+  const before = structuredClone(draft());
+  await store().remove("back");
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ reason: "empty-page" });
+});
+
+/** `EDITOR` with only `open_raid` and `free` in its first page, and what opens the folder sends a key by now. */
+const almostEmpty = async () => {
+  check = firstWrong;
+  await start({ ...EDITOR, template: { ...EDITOR.template, buttons: EDITOR.template.buttons.filter(({ id }) => !["build", "heal"].includes(id)) } });
+  sendsKey("open_raid");
+  const first = placeKey(draft().pages[0].place);
+  for (const { id } of draft().buttons.filter((one) => placeKey(one.place) === first && one.id !== "map")) await store().remove(id);
+  expect(draft().buttons.filter((one) => placeKey(one.place) === first).map(({ id }) => id)).toEqual(["map"]);
+  expect(firstCut(draft()), "the folder is cut off").toMatchObject({ reason: "no-way-in" });
+};
+
+test("nor is the first page, with a folder that nothing opens", async () => {
+  await almostEmpty();
+  const before = structuredClone(draft());
+  await store().remove("map");
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ reason: "empty-page", place: { page: "menus" } });
+});
+
+test.each(["the first page", "a page of a folder"])("the last button of %s is not taken to another one with a folder cut off", async (where) => {
+  if (where === "the first page") await almostEmpty();
+  else {
+    check = firstWrong;
+    sendsKey("back");
+    await store().remove("wolf");
+  }
+  const { place } = draft().pages.find((one) => one.place.kind === "page" && one.place.page === "combat")!;
+  store().resize(place, 2, 2);
+  const before = structuredClone(draft());
+  await store().move(where === "the first page" ? "map" : "back", { place, row: 1, col: 1 });
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ reason: "empty-page" });
+});
+
+test.each(["after", "before"])("a folder that is only lost with the one it is in, written %s it, is not cut off on its own", async (where) => {
+  check = firstCut;
+  const { template } = withVault("Vault");
+  const inRaid = template.pages.find(({ place }) => place.kind === "page" && place.folder === "raid")!.place;
+  // `Vault` is opened from `Raid`.
+  const buttons = template.buttons.map((one) => (one.id === "open_vault" ? { ...one, place: inRaid, row: 1, col: 1 } : one));
+  const folders = where === "after" ? template.folders : [...template.folders].reverse();
+  await start({ ...EDITOR, template: { ...template, folders, buttons } });
+  sendsKey("open_raid");
+  const before = structuredClone(draft());
+  await store().remove("open_vault");
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ reason: "no-way-in" });
+  expect((store().refused as EditProblem).message).toContain("`Vault`");
 });

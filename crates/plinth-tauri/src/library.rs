@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::{
@@ -12,18 +13,21 @@ use plinth_application::{
 use plinth_domain::{TemplateTitle, TitleProblem};
 use plinth_infra::blank_template::{blank_template, BlankWords};
 use plinth_infra::data_dir::DataDir;
+use plinth_infra::recycle_bin::has_gone;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_edit::{edited, retitled, Revision};
 use plinth_infra::template_head::head_of;
 use plinth_infra::template_text::EditLanguages;
 use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 use crate::applications::{
     change_associations, pick_in_turn, tell_question, ApplicationError, Picked,
 };
-use crate::commands::{is_listed, pick_template, AppPanel, SETTINGS_CHANGED_EVENT};
+use crate::commands::{
+    is_listed, pick_template, AppPanel, SETTINGS_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
+};
 use crate::displays::{follow_now, in_turn};
 use crate::editor::{not_written, write_over, OpenedTemplates, Places, StillDto};
 use crate::import::start_import_over_settings;
@@ -33,6 +37,7 @@ use crate::templates::{
     parse_template_key, same_title, Refusal, TemplateFolders, TemplateRefusal, TemplateSource,
 };
 use crate::tray::{open_templates_folder, rebuild_templates_menu, reload_templates};
+use crate::window::SETTINGS_WINDOW_LABEL;
 
 /// Why something was not done to a whole template.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -418,8 +423,9 @@ where
 
 /// Deletes the template `key`: [`to_delete`] in a turn; without it or any lock,
 /// `bin` or, `for_good`, no bin at all; and once it is gone, in another turn,
-/// [`forget_on`] and, if it is on the panel then, `follow_now`, which puts the
-/// one that goes there. What is not gone is not forgotten.
+/// [`forget_on`] and, if it is on the panel then or it was what the application in
+/// use had, `follow_now`, which puts the one that goes there. What is not gone is
+/// not forgotten, whatever the bin says.
 pub(crate) fn delete_in_turns<I, P, C, S>(
     places: &Places<'_, I, P, C, S>,
     (bin, owner): (&dyn Bin, Option<isize>),
@@ -442,14 +448,27 @@ where
         user.remove(key).map_err(not_deleted)?;
     } else {
         match bin.put(&path, owner).map_err(LibraryError::Bin)? {
-            Binned::Done => user.clear_deleted(),
+            Binned::Done => {
+                has_gone(&path).map_err(LibraryError::Bin)?;
+                user.clear_deleted();
+            }
             left => return Ok((left, None)),
         }
     }
+    let is_wanted = || {
+        let follow = places.follow.lock().unwrap_or_else(PoisonError::into_inner);
+        follow.wanted().is_some()
+    };
     let still = in_turn(|| {
+        let had_its_own = is_wanted();
         let still = forget_on(places.store, places.follow, places.panel, key);
-        let is_on_panel = panel().template_name() == Some(key);
-        if is_on_panel {
+        // Another one can be there for that application, put by hand.
+        let lost_its_own = had_its_own && !is_wanted();
+        let follows = {
+            let panel = panel();
+            panel.template_name() == Some(key) || (lost_its_own && panel.is_for_app())
+        };
+        if follows {
             follow_now();
         }
         still
@@ -474,7 +493,7 @@ pub fn platform_bin(data: &DataDir) -> Arc<dyn Bin> {
 /// The window the system asks over: Plinth settings, where one is deleted.
 #[cfg(target_os = "windows")]
 fn asks_over(app: &AppHandle) -> Option<isize> {
-    let settings = app.get_webview_window(crate::window::SETTINGS_WINDOW_LABEL)?;
+    let settings = app.get_webview_window(SETTINGS_WINDOW_LABEL)?;
     // Without it, Windows asks over nothing.
     settings.hwnd().ok().map(|hwnd| hwnd.0 as isize)
 }
@@ -506,12 +525,87 @@ pub async fn delete_template(
     app: AppHandle,
 ) -> Result<DeletedDto, ReasonDto> {
     let handle = app.clone();
+    let name = app
+        .state::<TemplateFolders>()
+        .title_of(Some(&key), language_now(&app));
+    let hears = asker_of(&app);
     // Windows may be asking for minutes, and what answers the panel does not
     // wait for it.
     let deleted = spawn_blocking(move || delete_now(&handle, &key, for_good));
-    deleted.await.unwrap_or_else(|error| {
+    let deleted = deleted.await.unwrap_or_else(|error| {
         Err(language_now(&app).reason(&Failure::Technical(&error.to_string())))
-    })
+    });
+    if let Some(reason) = untold(&deleted, hears()) {
+        let card = NotDeletedPayload::of(name, &deleted, reason);
+        if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
+            eprintln!("plinth: could not tell the panel what was not deleted: {e}");
+        }
+    }
+    deleted
+}
+
+/// Whether the settings that are open now still are, each time it is asked: closed
+/// and opened again, they are others, and hear nothing of what these asked.
+fn asker_of(app: &AppHandle) -> impl Fn() -> bool {
+    let is_closed = Arc::new(AtomicBool::new(false));
+    let settings = app.get_webview_window(SETTINGS_WINDOW_LABEL);
+    match &settings {
+        Some(window) => {
+            let is_closed = Arc::clone(&is_closed);
+            window.on_window_event(move |event| {
+                if matches!(event, WindowEvent::Destroyed) {
+                    is_closed.store(true, Ordering::Release);
+                }
+            });
+        }
+        None => is_closed.store(true, Ordering::Release),
+    }
+    let app = app.clone();
+    // One that closed as this began may have said nothing of it.
+    move || {
+        !is_closed.load(Ordering::Acquire)
+            && app.get_webview_window(SETTINGS_WINDOW_LABEL).is_some()
+    }
+}
+
+/// What [`TEMPLATE_ERROR_EVENT`] carries of a template that was not all deleted.
+/// Same shape as `TemplateError` in `ui/src/adapters/panelApi.ts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NotDeletedPayload {
+    pub name: String,
+    #[serde(flatten)]
+    pub reason: ReasonDto,
+    /// The applications that still have it, if it is gone.
+    pub deleting: Vec<String>,
+}
+
+impl NotDeletedPayload {
+    /// Of the template called `name`, for what came of deleting it and why.
+    fn of(name: String, deleted: &Result<DeletedDto, ReasonDto>, reason: ReasonDto) -> Self {
+        let deleting = match deleted {
+            Ok(DeletedDto::Done { still: Some(still) }) => still.applications.clone(),
+            _ => Vec::new(),
+        };
+        Self {
+            name,
+            reason,
+            deleting,
+        }
+    }
+}
+
+/// Why `deleted` was not all done, if nobody hears it: with the settings closed since
+/// it was asked for, it is for the panel to say.
+pub fn untold(deleted: &Result<DeletedDto, ReasonDto>, has_settings: bool) -> Option<ReasonDto> {
+    if has_settings {
+        return None;
+    }
+    match deleted {
+        Err(reason) => Some(reason.clone()),
+        Ok(DeletedDto::Done { still: Some(still) }) => Some(still.reason.clone()),
+        // Where it was, as the user wanted or as they will find it.
+        Ok(DeletedDto::Done { still: None } | DeletedDto::NoBin | DeletedDto::Kept) => None,
+    }
 }
 
 fn delete_now(app: &AppHandle, key: &str, for_good: bool) -> Result<DeletedDto, ReasonDto> {
@@ -1514,44 +1608,34 @@ mod tests {
         }
     }
 
-    /// Whoever writes the file while it is being renamed keeps what they wrote:
-    /// it is looked at again just before it is written. The titles of three
-    /// hundred others are read in between, which is when it is written here.
+    /// Whoever writes the file while it is being renamed keeps what they wrote: it is
+    /// looked at again with the new text ready to take its place, which is when it is
+    /// written here.
     #[test]
     fn renaming_does_not_go_over_what_was_written_meanwhile() {
-        let desk = Desk::new("rename-race", &[]);
-        let user = desk.root.join("user");
-        for n in 0..300 {
-            let other = titled(KEYS_TEMPLATE, &format!("\"Other {n}\""));
-            std::fs::write(user.join(format!("other-{n}.yaml")), other).unwrap();
-        }
-        let started = Instant::now();
-        assert_eq!(desk.folders.titles_of_user().len(), 300);
-        let half = started.elapsed() / 2;
-
-        let file = user.join("mist.yaml");
         let theirs = format!("{MINE}# theirs\n");
-        let mut refused = false;
-        // One where it was written too soon or too late tells nothing: again.
-        for _ in 0..20 {
-            std::fs::write(&file, MINE).unwrap();
-            let renamed = std::thread::scope(|scope| {
-                scope.spawn(|| {
-                    std::thread::sleep(half);
-                    std::fs::write(&file, &theirs).unwrap();
-                });
-                rename(&desk, "mist.yaml", "Fog", "V Rising")
+        for (test, key, file) in [
+            ("rename-race", "mist.yaml", "user/mist.yaml"),
+            ("rename-race-folder", "mist/", "user/mist/template.yaml"),
+        ] {
+            let mut desk = Desk::new(test, &[(file, MINE.as_bytes())]);
+            let (path, written) = (desk.root.join(file), theirs.clone());
+            let looks = Arc::new(Mutex::new(0));
+            let looked = Arc::clone(&looks);
+            desk.folders.user.before_last_look(move || {
+                *looked.lock().unwrap() += 1;
+                std::fs::write(&path, &written).unwrap();
             });
-            let now = std::fs::read_to_string(&file).unwrap();
-            assert!(now.ends_with("# theirs\n"), "what they wrote is lost");
-            if renamed == Err(LibraryError::Edit(EditError::Changed)) {
-                assert_eq!(now, theirs, "and nothing else is written");
-                refused = true;
-                break;
-            }
-            assert_eq!(renamed, Ok(()));
+
+            let renamed = rename(&desk, key, "Fog", "V Rising");
+
+            let changed = Err(LibraryError::Edit(EditError::Changed));
+            assert_eq!(renamed, changed, "{key}");
+            // And nothing else is written, nor left beside it.
+            let left = BTreeMap::from([(file.to_string(), theirs.clone().into_bytes())]);
+            assert_eq!(desk.files(""), left, "{key}");
+            assert_eq!(*looks.lock().unwrap(), 1, "{key}");
         }
-        assert!(refused, "nobody was told that the file is another one");
     }
 
     // --- One that is deleted ---
@@ -1900,6 +1984,111 @@ mod tests {
         let why = BinError("The process cannot access the file. (0x80070020)".into());
         let expected = Err(LibraryError::Bin(why.clone()));
         assert_nothing_changes("failed", &Err(why), &expected);
+    }
+
+    /// A bin that says that it took it, and did not.
+    struct SaysSo;
+
+    impl Bin for SaysSo {
+        fn put(&self, _: &Path, _: Option<isize>) -> Result<Binned, BinError> {
+            Ok(Binned::Done)
+        }
+    }
+
+    /// What is still there is not deleted, whatever the bin says: nothing of it is
+    /// forgotten, and it is told as what could not be.
+    #[test]
+    fn one_that_is_still_there_is_not_forgotten() {
+        each_place("says-so", |yard, key| {
+            let before = yard.snapshot();
+            let (deleted, followed) = yard.delete_with(&SaysSo, key, false);
+            assert!(
+                matches!(deleted, Err(LibraryError::Bin(_))),
+                "{key}: {deleted:?}"
+            );
+            assert!(!followed, "{key}");
+            assert_eq!(yard.snapshot(), before, "{key}");
+        });
+    }
+
+    /// The template of the game goes while the panel has another one the user put
+    /// there by hand: with nothing of its own the game has that of the user, as when
+    /// it is taken from the applications, and at once.
+    #[test]
+    fn deleting_the_one_of_the_game_takes_the_one_put_by_hand_too() {
+        for for_good in [false, true] {
+            let yard = Yard::new("by-hand-alone", "raid/", &game_and_chat());
+            yard.go_to(Some(GAME));
+            yard.put_by_hand("fog.yaml");
+            assert_eq!(yard.shown().as_deref(), Some("fog.yaml"));
+
+            let bin = yard.bin(Ok(Binned::Done));
+            let (deleted, _) = yard.delete_with(&bin, "mist/", for_good);
+
+            assert_eq!(deleted, Ok((Binned::Done, None)));
+            assert_eq!(yard.shown().as_deref(), Some("raid/"), "{for_good}");
+            assert_eq!(yard.chosen().as_deref(), Some("raid/"));
+            assert!(!yard.panel.lock().unwrap().is_for_app());
+            // There is nothing left to put when it is looked at again.
+            assert!(!yard.go_to(None) && !yard.go_to(Some(GAME)));
+            assert_eq!(yard.shown().as_deref(), Some("raid/"));
+        }
+        // One that is locked keeps what it has until it is not.
+        let yard = Yard::new("by-hand-locked", "raid/", &game_and_chat());
+        yard.go_to(Some(GAME));
+        yard.put_by_hand("fog.yaml");
+        yard.tap("lock");
+        let bin = yard.bin(Ok(Binned::Done));
+        let (deleted, _) = yard.delete_with(&bin, "mist/", false);
+        assert_eq!(deleted, Ok((Binned::Done, None)));
+        assert_eq!(yard.shown().as_deref(), Some("fog.yaml"));
+        assert!(yard.panel.lock().unwrap().is_locked());
+    }
+
+    /// The settings can be closed while Windows asks: what went wrong is told on the
+    /// panel then, and what went well needs no telling.
+    #[test]
+    fn what_fails_once_the_settings_are_closed_is_told_on_the_panel() {
+        let reason = || UiLanguage::English.reason(&Failure::Technical("The disk is full."));
+        let still = || StillDto {
+            applications: vec!["The game".into()],
+            reason: reason(),
+        };
+        let done = |still| Ok(DeletedDto::Done { still });
+        for (what, deleted, told) in [
+            ("it failed", Err(reason()), true),
+            ("some go on with it", done(Some(still())), true),
+            ("it is gone", done(None), false),
+            ("the user said no", Ok(DeletedDto::Kept), false),
+        ] {
+            assert_eq!(untold(&deleted, true), None, "{what}: the settings say it");
+            let said = untold(&deleted, false).map(|reason| reason.message);
+            assert_eq!(said.is_some(), told, "{what}: {said:?}");
+            assert!(said.is_none_or(|said| said.contains("The disk is full.")));
+        }
+    }
+
+    /// As `TemplateError` in `ui/src/adapters/panelApi.ts`: with `deleting`, the card
+    /// does not say that it did not load.
+    #[test]
+    fn the_panel_is_told_who_still_has_what_is_gone() {
+        let reason = UiLanguage::Spanish.reason(&Failure::Technical("full"));
+        let still = StillDto {
+            applications: vec!["The game".into()],
+            reason: reason.clone(),
+        };
+        let gone = Ok(DeletedDto::Done { still: Some(still) });
+        for (deleted, deleting) in [
+            (gone, serde_json::json!(["The game"])),
+            (Err(reason.clone()), serde_json::json!([])),
+        ] {
+            let card = NotDeletedPayload::of("raid".into(), &deleted, reason.clone());
+            let wanted = serde_json::json!({
+                "name": "raid", "message": reason.message, "original": reason.original,
+                "deleting": deleting,
+            });
+            assert_eq!(serde_json::to_value(card).unwrap(), wanted);
+        }
     }
 
     #[test]

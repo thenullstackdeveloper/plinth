@@ -11,6 +11,26 @@ const AS_IN_ENGLISH: &[(UiLanguage, &str)] = &[
     (UiLanguage::BrazilianPortuguese, "Mouse"),
 ];
 
+/// The texts two languages write in the same way.
+const AS_IN_ANOTHER: &[(UiLanguage, UiLanguage, &str)] = &[
+    (UiLanguage::French, UiLanguage::Polish, "Profil Stream Deck"),
+    (
+        UiLanguage::Spanish,
+        UiLanguage::BrazilianPortuguese,
+        "Bloquear",
+    ),
+    (
+        UiLanguage::Spanish,
+        UiLanguage::BrazilianPortuguese,
+        "falta `metadata`",
+    ),
+    (
+        UiLanguage::Spanish,
+        UiLanguage::BrazilianPortuguese,
+        "Programa",
+    ),
+];
+
 /// Words English and Spanish share, and that another language has its own for.
 const SHARED: &[&str] = &[
     "a", "alias", "bytes", "Ctrl", "id", "MiB", "ms", "No", "no", "Panel", "panel", "plugin",
@@ -61,6 +81,16 @@ pub(super) fn problems(
         .filter(|word| !SHARED.contains(word))
         .collect();
     let mut wrong = Vec::new();
+    // One copied from its neighbour is told as one left in English is.
+    let all = UiLanguage::ALL.map(|language| (language, say(language.catalogue())));
+    for (index, (one, said)) in all.iter().enumerate() {
+        for (other, _) in all[index + 1..].iter().filter(|(_, other)| other == said) {
+            let is_known = said == english || english == spanish;
+            if !is_known && !AS_IN_ANOTHER.contains(&(*one, *other, said.as_str())) {
+                wrong.push(format!("{one:?} and {other:?} say the same: {said}"));
+            }
+        }
+    }
     for language in UiLanguage::ALL {
         if matches!(language, UiLanguage::English | UiLanguage::Spanish) {
             continue;

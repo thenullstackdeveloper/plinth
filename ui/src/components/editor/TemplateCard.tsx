@@ -1,9 +1,11 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { EditorImage, EditTheme, Picture, ThemeSample } from "../../adapters/panelApi";
+import { newPicture, pictureKey } from "../../look";
 import { themeOf } from "../../store/editorStore";
 import { useTexts } from "../../texts";
-import { BackgroundField } from "./BackgroundChoice";
+import { BackgroundRow } from "./BackgroundChoice";
+import { usePick, usePickedAmong } from "./PictureField";
 import { ThemeChoice } from "./ThemeChoice";
 
 export interface TemplateCardProps {
@@ -50,6 +52,34 @@ export function TemplateCard({
   const behind = { panel: panelBackground, pages: background };
   const there = (["panel", "pages"] as const).filter((where) => behind[where] !== null);
   const isOnly = there.length < 2;
+  const chosen = usePickedAmong([panelBackground, background]);
+  /** Where the one that was pressed is now; none, if there was nothing behind the panel then. */
+  const asked = useRef<"panel" | "pages" | "none">("none");
+  const keys = { panel: panelBackground && pictureKey(panelBackground), pages: background && pictureKey(background) };
+  const before = useRef(keys);
+  // Taken to the other place, it is still the same one; saved, it is too, where it was.
+  useLayoutEffect(() => {
+    const was = asked.current;
+    if (was !== "none" && keys[was] === null && before.current[was] !== null) {
+      const other = was === "panel" ? "pages" : "panel";
+      if (keys[other] === before.current[was] && before.current[other] === null) asked.current = other;
+    }
+    before.current = keys;
+  }, [keys.panel, keys.pages]);
+  // A row may be of the other one, or gone, by the time the picture is read: it takes the place of the one that was pressed.
+  const { pick, refused, forget } = usePick(
+    "background",
+    (picked) => {
+      const picture = newPicture(picked);
+      const where = asked.current === "none" ? next : asked.current;
+      chosen.add(picked);
+      onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+      setNext(where);
+      onBackground(where, picture);
+    },
+    () => (asked.current === "none" ? there.length === 0 : behind[asked.current] !== null),
+  );
+  const isAsked = (where: "panel" | "pages") => asked.current === (behind[where] === null ? "none" : where);
   return (
     <div className="page-card">
       <b>{say.theme}</b>
@@ -66,18 +96,24 @@ export function TemplateCard({
       )}
       {(there.length === 0 ? [next] : there).map((where, at) => (
         // By its place: the only one is the same row wherever it goes.
-        <BackgroundField
+        <BackgroundRow
           key={at}
           picture={behind[where]}
           images={images}
           readOnly={readOnly}
           where={where}
           onWhere={isOnly ? (to) => (there.length === 0 ? setNext(to) : onMoveBackground(to)) : undefined}
-          onBackground={(picture) => {
-            setNext(where);
-            onBackground(where, picture);
+          picked={chosen.of(behind[where])}
+          refused={isAsked(where) ? refused : null}
+          onPick={() => {
+            asked.current = behind[where] === null ? "none" : where;
+            void pick();
           }}
-          onPicture={onPicture}
+          onRemove={() => {
+            if (isAsked(where)) forget();
+            setNext(where);
+            onBackground(where, null);
+          }}
         />
       ))}
     </div>

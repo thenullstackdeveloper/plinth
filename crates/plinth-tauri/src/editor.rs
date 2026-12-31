@@ -16,17 +16,19 @@ use plinth_application::{
 };
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
-    button_failures, key_capacity_with, Action, AfterPress, AppAction, ComponentId, DeckId,
-    ImageOrigin, ImagePath, ImageRef, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon,
-    NamedPart, PanelSize, Template, Theme, ThemeOverrides, TokenPath, TokenValue,
+    button_failures, key_capacity_with, sidebar_capacity_with, Action, AfterPress, AppAction,
+    ComponentId, DeckId, ImageOrigin, ImagePath, ImageRef, ImageUse, InvalidCode, LanguageTag,
+    Location, NamedIcon, NamedPart, PanelSize, Template, TemplateTitle, Theme, ThemeOverrides,
+    TokenPath, TokenValue,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
 use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
-use plinth_infra::template_dir::{TemplateAssets, TemplateDir, TemplatePackage};
+use plinth_infra::template_dir::{NotWritten, TemplateAssets, TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
 use plinth_infra::template_fs::{own_values, style_of, themes, FsTemplateSource};
+use plinth_infra::template_head::head_of;
 use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -37,7 +39,7 @@ use crate::displays::in_turn;
 use crate::import::pick_picture_file;
 use crate::panel::{Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
-use crate::templates::{parse_template_key, Refusal, TemplateFolders, TemplateSource};
+use crate::templates::{label_of, parse_template_key, Refusal, TemplateFolders, TemplateSource};
 use crate::tray::{choose_template, open_settings_window, rebuild_templates_menu};
 use crate::window::SETTINGS_WINDOW_LABEL;
 
@@ -715,6 +717,9 @@ pub struct SavedDto {
     pub pictures: BTreeMap<u64, String>,
     /// Why the file of a template that is a folder now is still there.
     pub left: Option<ReasonDto>,
+    /// Why it could not be kept that a template that is a folder now is the one the
+    /// user chose: its file is still there for it.
+    pub unchosen: Option<ReasonDto>,
 }
 
 impl SavedDto {
@@ -741,6 +746,9 @@ impl SavedDto {
                 EditError::System(why) => language.reason(&Failure::Technical(why)),
                 error => say(error),
             }),
+            unchosen: saved
+                .unchosen
+                .map(|error| language.reason(&Failure::Store(&error))),
             label,
         }
     }
@@ -873,7 +881,8 @@ impl OpenedTemplates {
     }
 
     /// Keeps what was saved from the draft of the one of number `from`.
-    /// With `title`, that of a copy, what it was before has it too.
+    /// With `title`, the one it was given as it was saved, what it was before has
+    /// it too.
     fn saved(&self, from: u64, opened: Opened, title: Option<&str>) -> u64 {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (last, all) = &mut *state;
@@ -1403,10 +1412,40 @@ pub struct LooksDto {
 
 /// How a draft looks, and what fits the panel with its theme.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(into = "SentLooks")]
 pub struct DraftLooksDto {
-    #[serde(flatten)]
     pub looks: LooksDto,
     pub room: RoomDto,
+    /// The most buttons the sidebar can have.
+    pub max_sidebar: u32,
+}
+
+/// [`DraftLooksDto`] as the page gets it: all that fits, together.
+#[derive(Serialize)]
+struct SentLooks {
+    #[serde(flatten)]
+    looks: LooksDto,
+    room: SentRoom,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SentRoom {
+    #[serde(flatten)]
+    of_pages: RoomDto,
+    max_sidebar: u32,
+}
+
+impl From<DraftLooksDto> for SentLooks {
+    fn from(draft: DraftLooksDto) -> Self {
+        Self {
+            looks: draft.looks,
+            room: SentRoom {
+                of_pages: draft.room,
+                max_sidebar: draft.max_sidebar,
+            },
+        }
+    }
 }
 
 /// The most rows and columns a page can have on the panel, and in the window.
@@ -1548,9 +1587,14 @@ fn look_and_room(
     draft: &EditTemplate,
     size: PanelSize,
 ) -> Result<DraftLooksDto, String> {
+    let theme = theme_of_draft(all, revision, base, draft)?;
+    // As `Template::has_indicator` says of one that is loaded.
+    let at_root = |page: &&EditPage| matches!(&page.place, Place::Page { folder: None, .. });
+    let has_indicator = draft.pages.iter().filter(at_root).count() > 1 || !draft.folders.is_empty();
     Ok(DraftLooksDto {
         looks: look_on(all, revision, base, draft)?,
-        room: RoomDto::of(&theme_of_draft(all, revision, base, draft)?, size),
+        room: RoomDto::of(&theme, size),
+        max_sidebar: sidebar_capacity_with(&theme, size, has_indicator),
     })
 }
 
@@ -1939,8 +1983,11 @@ pub(crate) fn write_over(
     yaml: &str,
     new: &BTreeMap<ImagePath, Arc<[u8]>>,
 ) -> Result<(), EditError> {
-    as_it_was(folder, name, revision)?;
-    folder.write_with(name, yaml, new).map_err(not_written)
+    let written = folder.write_over(name, revision.text(), yaml, new);
+    written.map_err(|error| match error {
+        NotWritten::Changed => EditError::Changed,
+        NotWritten::Template(error) => not_written(error),
+    })
 }
 
 /// Why nothing was saved, for what a folder says of a template it did not
@@ -1973,7 +2020,8 @@ where
 #[derive(Debug)]
 pub struct SavedAs {
     pub key: String,
-    /// The title of the copy, if it went to one.
+    /// The title it was given, that of the copy it went to or the one it was seen
+    /// with, if it had none and is a folder now.
     pub title: Option<String>,
     pub checked: Checked,
     /// The applications that go on with the one it is a copy of, as people
@@ -1983,6 +2031,9 @@ pub struct SavedAs {
     pub pictures: BTreeMap<u64, String>,
     /// Why the file of a template that is a folder now is still there.
     pub left: Option<EditError>,
+    /// Why the preferences do not say that the folder is the one the user chose, if
+    /// they had to: its file stays, for the next time Plinth opens.
+    pub unchosen: Option<StoreError>,
 }
 
 /// The pictures that were chosen and are not saved yet, by their number, and the
@@ -1993,15 +2044,22 @@ pub struct NewPictures(Mutex<(u64, BTreeMap<u64, Arc<NewPicture>>)>);
 impl NewPictures {
     /// Keeps `picture` and gives its number: the same bytes have the same one.
     pub fn keep(&self, picture: NewPicture) -> u64 {
+        self.keep_named(picture).0
+    }
+
+    /// [`NewPictures::keep`], with the name its file is made of: that of the first
+    /// one with those bytes.
+    fn keep_named(&self, picture: NewPicture) -> (u64, String) {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (last, all) = &mut *state;
         let same = all.iter().find(|(_, one)| one.bytes == picture.bytes);
-        if let Some((id, _)) = same {
-            return *id;
+        if let Some((id, one)) = same {
+            return (*id, one.name.clone());
         }
         *last += 1;
+        let name = picture.name.clone();
         all.insert(*last, Arc::new(picture));
-        *last
+        (*last, name)
     }
 
     /// Those there are.
@@ -2021,6 +2079,13 @@ impl NewPictures {
     }
 }
 
+/// `picture`, kept among `pictures` until it is saved, as the page gets it. With the
+/// bytes of one that is kept already it is that one, called as the file they go in.
+pub fn kept(pictures: &NewPictures, picture: NewPicture) -> PickedDto {
+    let (id, name) = pictures.keep_named(picture.clone());
+    PickedDto::of(id, &NewPicture { name, ..picture })
+}
+
 /// A picture the user chose, as the page gets it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PickedDto {
@@ -2031,6 +2096,8 @@ pub struct PickedDto {
     pub height: u32,
     /// The size it had, if it was made smaller.
     pub was: Option<(u32, u32)>,
+    /// How many bytes it had and has, if that is all that changed of it.
+    pub weighed: Option<(u64, u64)>,
 }
 
 impl PickedDto {
@@ -2043,6 +2110,10 @@ impl PickedDto {
             width: picture.width,
             height: picture.height,
             was: picture.was,
+            weighed: picture.weighed.map(|had| {
+                let has = u64::try_from(picture.bytes.len()).unwrap_or(u64::MAX);
+                (had, has)
+            }),
         }
     }
 }
@@ -2092,8 +2163,7 @@ pub async fn pick_picture(
     if app.get_webview_window(SETTINGS_WINDOW_LABEL).is_none() {
         return Ok(None);
     }
-    let id = app.state::<NewPictures>().keep(picture.clone());
-    Ok(Some(PickedDto::of(id, &picture)))
+    Ok(Some(kept(&app.state::<NewPictures>(), picture)))
 }
 
 /// Saves `draft`, made of the template `opened`. One of the user's is written
@@ -2157,6 +2227,7 @@ where
             checked,
             still: None,
             left: None,
+            unchosen: None,
         });
     }
     let mut checked = check(opened, draft, &situation, pictures)?;
@@ -2187,15 +2258,18 @@ where
         checked,
         still,
         left: None,
+        unchosen: None,
     })
 }
 
 /// Makes the user's template `name`, a file alone, a folder with `checked` in
 /// it, which is the same template from then on: on the panel, as the user's
-/// choice and in its applications. The file goes last, and only if it is still
-/// as `opened` has it, so whatever fails before there is a whole template under
-/// the name everything has. If its applications cannot be kept they go on with
-/// the file, which stays.
+/// choice and in its applications. One without a title is given the one it was
+/// seen with, that of its file, which its folder may not have. The file goes
+/// last, and only if it is still as `opened` has it, so whatever fails before
+/// there is a whole template under the name everything has. If its applications
+/// cannot be kept they go on with the file, or Plinth opens it the next time if
+/// the user's choice cannot be: then it stays.
 fn become_folder<I, P, C, S>(
     places: &Places<'_, I, P, C, S>,
     opened: &Opened,
@@ -2213,27 +2287,40 @@ where
         TemplateAssets::WithNew { new, .. } => Arc::clone(new),
         TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
     };
+    let title = match head_of(&checked.package.yaml).title {
+        Some(_) => None,
+        // As much of it as a title can have.
+        None => TemplateTitle::numbered(label_of(opened.key.as_deref()), None),
+    };
+    if let Some(title) = &title {
+        checked.package.yaml = retitled(&checked.package.yaml, title.as_str())?;
+    }
     let key = user
         .into_folder(name, &checked.package.yaml, &new)
         .map_err(not_written)?;
     checked.is_in(user, &key);
     let still = move_applications(places, name, &key).err();
-    let put = {
+    let (unchosen, put) = {
         let mut panel = places.panel.lock().unwrap_or_else(PoisonError::into_inner);
-        panel.take_copy(Some(name), &key, &checked.package, false)
+        panel.become_copy(Some(name), &key, &checked.package, false)
     };
     checked.put(put);
-    let left = match &still {
-        Some(_) => None,
-        None => user.remove_file(name, opened.revision.text()).err(),
+    let left = match still.is_some() || unchosen.is_some() {
+        true => None,
+        // Somebody else may have taken it away already, and then it is not there.
+        false => user
+            .remove_file(name, opened.revision.text())
+            .err()
+            .filter(|_| !user.is_gone(name)),
     };
     Ok(SavedAs {
         key,
-        title: None,
+        title: title.map(|title| title.as_str().to_string()),
         pictures: std::mem::take(&mut checked.pictures),
         checked,
         still,
         left: left.map(not_written),
+        unchosen,
     })
 }
 
@@ -2343,6 +2430,7 @@ struct NowOpen {
     still: Option<(Vec<String>, StoreError)>,
     pictures: BTreeMap<u64, String>,
     left: Option<EditError>,
+    unchosen: Option<StoreError>,
 }
 
 /// What the page asks to save: what [`save_on`] takes besides the places.
@@ -2380,6 +2468,7 @@ where
             still,
             pictures,
             left,
+            unchosen,
         } = save_on(
             places,
             &opened,
@@ -2397,6 +2486,7 @@ where
             still,
             pictures,
             left,
+            unchosen,
         })
     })
 }
@@ -4195,6 +4285,62 @@ mod tests {
         );
     }
 
+    /// Only the first one is told, so the page puts a way in or out where the draft had none already, to ask about what a
+    /// change cuts off: in a row more if there is no gap, since that it does not fit is said after.
+    #[test]
+    fn a_second_folder_cut_off_is_told_once_the_first_has_a_way() {
+        let bench = Bench::new("second-cut", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut both = opened.template.clone();
+        let (deck, inside) = (both.pages[0].place.clone(), page_in("vault", "chest"));
+        both.folders.push(EditFolder {
+            id: "vault".into(),
+            name: Some("Vault".into()),
+            name_language: None,
+            after_press: AfterPress::Close,
+            parent: None,
+        });
+        both.pages.push(new_page(inside.clone(), 1, 1));
+        let mut leave = new_button("leave", inside, 0, 0);
+        leave.tap = Some(EditAction::App("app.back".into()));
+        both.buttons.push(leave);
+        let in_raid = |place: &&Place| matches!(place, Place::Page { folder: Some(folder), .. } if folder == "raid");
+        let mut places = both.pages.iter().map(|page| &page.place);
+        let raid = places.find(in_raid).unwrap().clone();
+        // Nothing opens `Vault`, and that of `Raid` sends a key.
+        button(&mut both, "open_raid").tap = key("r");
+        let first = judge(&bench, &opened, &both, false);
+        assert_eq!(first, Err(EditError::NoWayIn("Raid".into())));
+
+        let mut way = new_button("button_1", deck, 40, 0);
+        way.tap = Some(EditAction::App("app.open_folder:raid".into()));
+        both.pages[0].rows = 41;
+        both.buttons.push(way.clone());
+        let second = judge(&bench, &opened, &as_sent(&both), false);
+        assert_eq!(second, Err(EditError::NoWayIn("Vault".into())));
+
+        // The same of a way out, behind one that is there no more.
+        way.id = "button_2".into();
+        way.cell.col = 1;
+        way.tap = Some(EditAction::App("app.open_folder:vault".into()));
+        both.pages[0].cols = both.pages[0].cols.max(2);
+        both.buttons.push(way);
+        let mut out = without(&both, &["back", "leave"]);
+        let mut some = new_button("coin", page_in("vault", "chest"), 0, 0);
+        some.tap = key("c");
+        out.buttons.push(some);
+        let first = judge(&bench, &opened, &as_sent(&out), false);
+        assert_eq!(first, Err(EditError::NoWayOut("Raid".into())));
+        let mut back = new_button("button_3", raid, 40, 0);
+        back.tap = Some(EditAction::App("app.back".into()));
+        let place = back.place.clone();
+        let its = out.pages.iter_mut().find(|page| page.place == place);
+        its.unwrap().rows = 41;
+        out.buttons.push(back);
+        let second = judge(&bench, &opened, &as_sent(&out), false);
+        assert_eq!(second, Err(EditError::NoWayOut("Vault".into())));
+    }
+
     #[test]
     fn a_folder_without_a_name_is_called_by_its_id() {
         let bench = Bench::new(
@@ -4727,6 +4873,80 @@ sidebar:
         std::fs::write(bench.root.join("user/mine.yaml"), TEMPLATE).unwrap();
         assert_eq!(over("mine.yaml"), Ok(()));
         assert_eq!(bench.file(), yaml);
+    }
+
+    /// What somebody else does with the file at `path`, once: it is written, or it goes.
+    fn done_once(path: std::path::PathBuf, theirs: Option<String>) -> impl Fn() + Send + Sync {
+        let done = std::sync::atomic::AtomicBool::new(false);
+        move || {
+            if done.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            // What is new is on the disk by now, whole, and apart from it.
+            let folder = path.parent().unwrap();
+            let apart = std::fs::read_dir(folder).unwrap().map(|one| one.unwrap());
+            let mut apart = apart.filter(|one| one.path() != path && one.path().is_file());
+            let is_there = |text: &str| text.contains("schema_version");
+            assert!(
+                apart.any(
+                    |one| std::fs::read_to_string(one.path()).is_ok_and(|text| is_there(&text))
+                ),
+                "it is looked at before what is new is written"
+            );
+            match &theirs {
+                Some(theirs) => std::fs::write(&path, theirs).unwrap(),
+                None => std::fs::remove_file(&path).unwrap(),
+            }
+        }
+    }
+
+    /// Somebody else writes the file, or takes it away, with the new text ready to take its place: nothing goes over
+    /// what they did, neither saving nor undoing, and nothing of what was going to be written is left.
+    #[test]
+    fn what_is_written_right_before_the_last_look_stays() {
+        for (n, theirs) in [Some(format!("{DRESSED}# theirs\n")), None]
+            .into_iter()
+            .enumerate()
+        {
+            for (what, is_undone, pictures) in [
+                ("saving", false, BTreeMap::new()),
+                ("saving a picture", false, chosen(7, fire())),
+                ("undoing", true, BTreeMap::new()),
+            ] {
+                let mut bench = dressed(&format!("last-look-{n}"), "user");
+                let (dto, mut opened) = bench.open_shown();
+                let mut draft = opened.template.clone();
+                button(&mut draft, "map").tap = key("n");
+                if is_undone {
+                    let saved = bench
+                        .save_pictured(&opened, &draft, &pictures, None)
+                        .unwrap();
+                    let (first, all) = (dto.revision, &bench.all);
+                    let number = keep_saved(all, first, &opened, saved.checked, "dressed/", None);
+                    draft = opened.template.clone();
+                    opened = bench.all.get(Some("dressed/"), number, first).unwrap();
+                } else if !pictures.is_empty() {
+                    draft = with_image(&opened, "map");
+                }
+                let file = bench.root.join("user/dressed/template.yaml");
+                let mut wanted = files_in(&bench.root);
+                match &theirs {
+                    Some(theirs) => wanted.insert(file.clone(), theirs.clone().into_bytes()),
+                    None => wanted.remove(&file),
+                };
+                let generation = bench.panel.lock().unwrap().render().generation;
+                let act = done_once(file, theirs.clone());
+                bench.folders.user.before_last_look(act);
+
+                let saved = bench.save_pictured(&opened, &draft, &pictures, None);
+
+                assert_eq!(saved.err(), Some(EditError::Changed), "{what}: {theirs:?}");
+                assert_eq!(files_in(&bench.root), wanted, "{what}");
+                assert!(!bench.root.join("user/dressed/images").exists(), "{what}");
+                let now = bench.panel.lock().unwrap().render().generation;
+                assert_eq!(now, generation, "{what}: the panel has what it had");
+            }
+        }
     }
 
     /// What somebody else wrote and the page has not seen: to rename it is not to
@@ -5934,6 +6154,7 @@ sidebar:
             width: 8,
             height: 8,
             was: None,
+            weighed: None,
             bytes: SWORD
                 .replace("<rect", &format!("<!--{what}--><rect"))
                 .into_bytes()
@@ -6080,10 +6301,37 @@ sidebar:
         let sent = |picture: &NewPicture| serde_json::to_value(PickedDto::of(7, picture)).unwrap();
         let mut wanted = serde_json::json!({
             "id": 7, "name": "fire.svg", "uri": uri, "width": 8, "height": 8, "was": [3000, 2000],
+            "weighed": null,
         });
         assert_eq!(sent(&small), wanted);
         wanted["was"] = serde_json::Value::Null;
         assert_eq!(sent(&fire()), wanted);
+        // One that only weighed too much: what it had, and what it has.
+        let mut light = fire();
+        light.weighed = Some(6_291_456);
+        wanted["weighed"] = serde_json::json!([6_291_456, light.bytes.len()]);
+        assert_eq!(sent(&light), wanted);
+    }
+
+    /// The same picture with two names is one file, which has the first of them: the page says that one.
+    #[test]
+    fn a_picture_is_called_as_the_file_it_goes_in() {
+        let bench = dressed("picture-two-names", "user");
+        let pictures = NewPictures::default();
+        let first = kept(&pictures, picture("a.svg", "fire"));
+        let second = kept(&pictures, picture("b.svg", "fire"));
+        assert_eq!((first.name.as_str(), &second), ("a.svg", &first));
+        let other = kept(&pictures, picture("b.svg", "water"));
+        assert_eq!(other.name, "b.svg");
+        assert_ne!(other.id, first.id);
+
+        let (_, opened) = bench.open_shown();
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").look.image = Some(Picture::New(second.id));
+        button(&mut draft, "skull").look.image = Some(Picture::New(other.id));
+        let saved = bench.save_pictured(&opened, &draft, &pictures.all(), None);
+        let files = [&second, &other].map(|one| (one.id, format!("images/{}", one.name)));
+        assert_eq!(saved.unwrap().pictures, BTreeMap::from(files));
     }
 
     #[test]
@@ -6278,9 +6526,14 @@ sidebar:
         Bench::showing(test, Some("mine.yaml"), Some("mine.yaml"), associations)
     }
 
-    /// [`TEMPLATE`] with the picture on the button `attack`, whatever is between its fields.
+    /// [`TEMPLATE`] once `mine.yaml` is a folder: it says the title it was seen with.
+    fn called_mine() -> String {
+        retitled(TEMPLATE, "mine").unwrap()
+    }
+
+    /// [`called_mine`] with the picture on the button `attack`, whatever is between its fields.
     fn is_pictured(yaml: &str) {
-        is_pictured_over(yaml, TEMPLATE);
+        is_pictured_over(yaml, &called_mine());
     }
 
     /// The same, of one that was `before`.
@@ -6396,6 +6649,157 @@ sidebar:
         assert_eq!(files_in(&bench.root.join("user/mine")).len(), 3);
     }
 
+    /// One without a title is seen by the name of its file, which its folder may not have: it goes on
+    /// being called so, and that is all that is written besides the picture. Undone, too.
+    #[test]
+    fn a_template_without_a_title_keeps_the_one_it_was_seen_with() {
+        let long = "The long night of the hunters in the mist of the valley";
+        let cut = "The long night of the hunters in the mis";
+        for (n, (file, folder, title)) in [
+            ("mine", "mine", "mine"),
+            ("Níebla ñ", "Nebla", "Níebla ñ"),
+            ("霧の谷", "template", "霧の谷"),
+            ("it's #1", "its 1", "it's #1"),
+            // As much of it as a title can have.
+            (long, long, cut),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (end, before) in [
+                ("LF", TEMPLATE.replace("\r\n", "\n")),
+                ("CRLF", crlf(TEMPLATE)),
+            ] {
+                let what = format!("{file} ({end})");
+                let key = format!("{file}.yaml");
+                let bench = alone(&format!("seen-as-{n}"), &[]);
+                let user = bench.root.join("user");
+                std::fs::remove_file(user.join("mine.yaml")).unwrap();
+                std::fs::write(user.join(&key), &before).unwrap();
+                let package = bench.folders.read(&key).unwrap();
+                let put = bench.panel.lock().unwrap().switch_template(&key, &package);
+                put.unwrap();
+                let (dto, opened) = bench.open_shown();
+                assert_eq!(dto.label, file, "what is seen before");
+
+                let draft = with_image(&opened, "attack");
+                let pictures = chosen(7, fire());
+                let saved = save_as_the_page(&bench, &dto, &draft, &pictures, Some(folder));
+
+                let saved = saved.unwrap_or_else(|why| panic!("{what}: {why:?}"));
+                let now = format!("{folder}/");
+                assert_eq!((&saved.key, saved.label.as_str()), (&now, title), "{what}");
+                assert_eq!(bench.mine(), [now.as_str()], "{what}");
+                let titled = retitled(&before, title).unwrap();
+                let yaml = || bench.folders.read(&now).unwrap().yaml;
+                is_pictured_over(&yaml(), &titled);
+                assert_eq!(said(&yaml())["metadata"]["name"], title, "{what}");
+                assert_eq!(bench.open_shown().0.label, title, "{what}");
+
+                // What it was is of the folder by now, and is called as it.
+                let first = bench.all.get(Some(&now), saved.revision, dto.revision);
+                bench.save(&first.unwrap(), &opened.template).unwrap();
+                assert_eq!(yaml(), titled, "{what}");
+            }
+        }
+    }
+
+    /// The name of the folder can have a number, and it is not of the title.
+    #[test]
+    fn a_folder_with_a_number_does_not_change_the_title() {
+        let bench = alone("seen-as-number", &[]);
+        std::fs::create_dir(bench.root.join("user/mine")).unwrap();
+        let (dto, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = save_as_the_page(&bench, &dto, &draft, &chosen(7, fire()), Some("mine 2"));
+        let saved = saved.unwrap();
+        assert_eq!(
+            (saved.key.as_str(), saved.label.as_str()),
+            ("mine 2/", "mine")
+        );
+        is_pictured(&bench.folders.read("mine 2/").unwrap().yaml);
+    }
+
+    /// One that says its title has nothing else written, whatever way it says it.
+    #[test]
+    fn a_title_that_is_written_is_not_written_again() {
+        for (n, name) in ["\"Mist\"", "{ en: Mist, es: 'Niebla' }"]
+            .into_iter()
+            .enumerate()
+        {
+            let bench = alone(&format!("titled-already-{n}"), &[]);
+            let yaml = titled(TEMPLATE, name);
+            std::fs::write(bench.root.join("user/mine.yaml"), &yaml).unwrap();
+            let (dto, opened) = bench.open_shown();
+            let draft = with_image(&opened, "attack");
+            let saved = save_as_the_page(&bench, &dto, &draft, &chosen(7, fire()), Some("mine"));
+            assert_eq!(saved.unwrap().label, dto.label, "{name}");
+            is_pictured_over(&bench.folders.read("mine/").unwrap().yaml, &yaml);
+        }
+    }
+
+    /// The applications of the user, and what somebody else does each time they are read.
+    struct Meanwhile<F>(InMemoryApplications, F);
+
+    impl<F: Fn() + Send + Sync> ApplicationsStore for Meanwhile<F> {
+        fn load(&self) -> Result<Vec<Association>, StoreError> {
+            (self.1)();
+            self.0.load()
+        }
+
+        fn save(&self, all: &[Association]) -> Result<(), StoreError> {
+            self.0.save(all)
+        }
+    }
+
+    /// The folder is made, and the file goes to the bin before Plinth takes it away: it is not there, so it is not said
+    /// to be. What is left of having deleted it takes nothing from the folder.
+    #[test]
+    fn a_file_the_bin_takes_meanwhile_is_not_said_to_be_there() {
+        let game = [association("game.exe", "The game", "mine.yaml")];
+        let mut bench = alone("becomes-binned", &game);
+        let file = bench.root.join("user/mine.yaml");
+        bench.store = Box::new(Meanwhile(
+            InMemoryApplications::new(game.to_vec()),
+            move || {
+                let _ = std::fs::remove_file(&file);
+            },
+        ));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+
+        let saved = saved.unwrap();
+        assert_eq!((saved.left, saved.still), (None, None));
+        assert_eq!(bench.mine(), ["mine/"]);
+        is_pictured(&bench.folders.read("mine/").unwrap().yaml);
+        let store = bench.store.as_ref();
+        let still = forget_on(store, &bench.follow, &bench.panel, "mine.yaml");
+        assert_eq!(still, None);
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+        assert_eq!(bench.chosen().as_deref(), Some("mine/"));
+        assert_eq!(store.load().unwrap()[0].template, "mine/");
+    }
+
+    /// Another one in its place is theirs: it stays, and it is told.
+    #[test]
+    fn a_file_somebody_writes_meanwhile_is_said_to_be_there() {
+        let mut bench = alone("becomes-rewritten", &[]);
+        let file = bench.root.join("user/mine.yaml");
+        let theirs = format!("{TEMPLATE}# theirs\n");
+        let written = theirs.clone();
+        bench.store = Box::new(Meanwhile(InMemoryApplications::default(), move || {
+            std::fs::write(&file, &written).unwrap();
+        }));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        assert!(saved.unwrap().left.is_some());
+        assert_eq!(bench.file(), theirs);
+        assert_eq!(bench.mine(), ["mine.yaml", "mine/"]);
+    }
+
     /// The image of a state is like that of a button: the file becomes a folder with it, and it can be undone.
     #[test]
     fn a_picture_of_a_state_is_saved_and_undone() {
@@ -6421,14 +6825,16 @@ sidebar:
         assert_eq!(states(1)[1]["image"], FIRE);
         assert_eq!(states(1)[0].get("image"), None);
         assert_eq!(states(0)[0]["icon"], FIRE);
-        let number = keep_saved(&bench.all, first, &opened, saved.checked, &saved.key, None);
+        let title = saved.title.as_deref();
+        let number = keep_saved(&bench.all, first, &opened, saved.checked, &saved.key, title);
         assert!(bench.open_shown().0.images.contains_key(FIRE));
 
         // Undone it is as it was, in its folder; and done again it has the file.
         let undone = bench.all.get(Some("mine/"), number, first).unwrap();
         let saved = bench.save_pictured(&undone, &opened.template, &BTreeMap::new(), None);
         let saved = saved.unwrap();
-        assert_eq!(bench.folders.read("mine/").unwrap().yaml, STATES);
+        let titled = retitled(STATES, "mine").unwrap();
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, titled);
         let number = keep_saved(&bench.all, number, &undone, saved.checked, &saved.key, None);
         let again = bench.all.get(Some("mine/"), number, first).unwrap();
         let file = Some(Picture::File(FIRE.into()));
@@ -6525,6 +6931,99 @@ sidebar:
         let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
         assert_eq!(saved.unwrap().still, None);
         assert_eq!(bench.mine(), ["mine/"]);
+    }
+
+    fn full_prefs() -> StoreError {
+        StoreError {
+            file: "prefs.json",
+            problem: StoreProblem::NotWritten("no space left".into()),
+        }
+    }
+
+    /// The next time, Plinth opens what the preferences say: if they cannot say that it is the folder, its file has to be
+    /// there, and it is told. All the rest is done.
+    #[test]
+    fn without_the_preferences_the_file_of_the_choice_stays() {
+        let bench = alone("becomes-unchosen", &[]);
+        let refuse = |why| bench.panel.lock().unwrap().config().refuse(why);
+        refuse(Some(full_prefs()));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        assert_eq!(saved.unchosen, Some(full_prefs()));
+        assert_eq!((saved.still, saved.left), (None, None));
+        assert_eq!(bench.mine(), ["mine.yaml", "mine/"]);
+        assert_eq!(bench.file(), TEMPLATE);
+        is_pictured(&bench.folders.read("mine/").unwrap().yaml);
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+        // What opens the next time is there, and not the one of the desktop.
+        let panel = bench.panel.lock().unwrap();
+        let last = panel.config().load().unwrap().last_template;
+        let startup = pick_startup_template(&bench.folders, last.as_deref(), |package| {
+            check_template(package, PANEL_SIZE)
+        });
+        assert_eq!(
+            (startup.name.as_deref(), startup.refused),
+            (Some("mine.yaml"), None)
+        );
+        // Once they can be written they say the folder.
+        panel.config().refuse(None);
+        assert_eq!(panel.last_template(), Some("mine/"));
+    }
+
+    /// Neither the applications nor the preferences: each is told, and the file stays for both.
+    #[test]
+    fn without_the_applications_nor_the_preferences_the_two_are_told() {
+        let all = [association("game.exe", "The game", "mine.yaml")];
+        let mut bench = alone("becomes-neither", &all);
+        bench.store = Box::new(Unwritable(all.to_vec()));
+        let panel = bench.panel.lock().unwrap();
+        panel.config().refuse(Some(full_prefs()));
+        drop(panel);
+        let (dto, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+
+        let told = save_as_the_page(&bench, &dto, &draft, &chosen(7, fire()), Some("mine"));
+
+        let told = told.unwrap();
+        let still = told.still.expect("the applications are told");
+        assert_eq!(still.applications, ["The game"]);
+        assert!(still.reason.message.contains("the disk is full"));
+        let unchosen = told.unchosen.expect("the preferences are told");
+        assert!(
+            unchosen.message.contains("no space left"),
+            "{}",
+            unchosen.message
+        );
+        assert_eq!(told.left, None);
+        assert_eq!(bench.mine(), ["mine.yaml", "mine/"]);
+        assert_eq!(bench.file(), TEMPLATE);
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+    }
+
+    /// One that is on the panel for a game was not chosen: there is nothing to keep, so the file goes.
+    #[test]
+    fn the_preferences_do_not_matter_for_one_that_was_not_chosen() {
+        let game = [association("game.exe", "The game", "mine.yaml")];
+        let bench = Bench::showing("becomes-other", Some(PLINTHS), Some(PLINTHS), &game);
+        assert!(bench.go_to(Some("game.exe")));
+        let panel = bench.panel.lock().unwrap();
+        panel.config().refuse(Some(full_prefs()));
+        drop(panel);
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        let saved = saved.unwrap();
+        assert_eq!(
+            (saved.unchosen, saved.left, saved.still),
+            (None, None, None)
+        );
+        assert_eq!(bench.mine(), ["mine/"]);
+        assert_eq!(bench.chosen().as_deref(), Some(PLINTHS));
     }
 
     /// The user's folder takes nothing new.
@@ -6705,6 +7204,7 @@ sidebar:
             still: None,
             pictures: BTreeMap::new(),
             left: Some(EditError::Shortcuts),
+            unchosen: None,
         };
         let told = SavedDto::of(
             now(Some(EditError::Changed)),
@@ -6811,7 +7311,8 @@ sidebar:
         let draft = with_image(&opened, "attack");
         let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
         let saved = saved.unwrap();
-        let number = keep_saved(&bench.all, first, &opened, saved.checked, &saved.key, None);
+        let title = saved.title.as_deref();
+        let number = keep_saved(&bench.all, first, &opened, saved.checked, &saved.key, title);
         let (dto, _) = bench.open_shown();
         assert_eq!(dto.revision, number, "it goes on from what was saved");
         assert!(dto.bases.contains(&first));
@@ -6822,7 +7323,7 @@ sidebar:
         let saved = saved.unwrap();
         assert_eq!(saved.key, "mine/");
         assert_eq!(bench.mine(), ["mine/"]);
-        assert_eq!(bench.folders.read("mine/").unwrap().yaml, TEMPLATE);
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, called_mine());
         let picture = bench.root.join("user/mine").join(FIRE);
         assert_eq!(std::fs::read(picture).unwrap(), *fire().bytes);
         // Done again, with the file it is by now.
@@ -7160,14 +7661,16 @@ folders:
         let text = bench.folders.read("mine/").unwrap().yaml;
         assert_eq!(said(&text)["pages"].as_array().unwrap().len(), 2);
         assert!(text.contains("# With its states."), "{text}");
-        let number = keep_saved(&bench.all, first, &opened, saved.checked, "mine/", None);
+        let title = saved.title.as_deref();
+        let number = keep_saved(&bench.all, first, &opened, saved.checked, "mine/", title);
 
         // Undone: all of it, without the picture.
         let undone = bench.all.get(Some("mine/"), number, first).unwrap();
         let back = as_sent(&opened.template);
         let saved = bench.save_pictured(&undone, &back, &BTreeMap::new(), None);
         let saved = saved.unwrap();
-        assert_eq!(bench.folders.read("mine/").unwrap().yaml, yaml);
+        let titled = retitled(&yaml, "mine").unwrap();
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, titled);
         assert_eq!(bench.mine(), ["mine/"]);
         let number = keep_saved(&bench.all, number, &undone, saved.checked, "mine/", None);
 
@@ -7285,6 +7788,165 @@ sidebar:
                 desk.save(&gone).unwrap();
                 assert_eq!(desk.text(), left, "{language}");
             }
+        }
+    }
+
+    /// A button that in Spanish only led to the page that goes loses what it does with it, and is given the same it
+    /// did, before any of that is saved: it is written, for everybody, and what it was comes back whole.
+    #[test]
+    fn what_is_given_again_once_a_page_is_gone_is_saved() {
+        for (own, does) in [
+            (r#"keys: "a""#, key("a")),
+            (
+                r#"action: "app.home""#,
+                Some(EditAction::App("app.home".into())),
+            ),
+        ] {
+            let yaml = format!(
+                r##"schema_version: "1"
+metadata: {{ game: "Game", version: "1", author: "me" }}
+pages:
+  - id: main
+    components:
+      # The first one.
+      - id: lamp
+        position: {{ row: 0, col: 0 }}
+        label: "Lamp"
+        {own}  # by hand
+        languages: {{ es: {{ action: "app.go_to_page:more" }} }}
+        tone: danger
+  - id: more
+    components:
+      - {{ id: chat, position: {{ row: 0, col: 0 }}, keys: "enter", label: "Chat" }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"##
+            );
+            for yaml in [crlf(&yaml), yaml] {
+                let bench = Bench::new("given-again", &yaml);
+                let mut desk = Desk::new(&bench);
+                let first = desk.moment();
+                let mut draft = without_page(&first.1, &root_page("more"));
+                let lamp = button(&mut draft, "lamp");
+                assert_eq!((&lamp.tap, lamp.apart.len()), (&does, 1), "{own}");
+                lamp.apart.clear();
+                let gone = (first.0, draft);
+
+                let saved = desk.save(&gone);
+
+                assert_eq!(saved, Ok(()), "{own}");
+                let text = desk.text();
+                let mut wanted = said(&yaml);
+                wanted["pages"].as_array_mut().unwrap().pop();
+                let lamp = wanted["pages"][0]["components"][0].as_object_mut();
+                assert!(lamp.unwrap().remove("languages").is_some());
+                assert_eq!(said(&text), wanted, "{own}");
+                assert!(text.contains("# The first one."), "{text}");
+                for _ in 0..2 {
+                    desk.save(&first).unwrap();
+                    assert_eq!(desk.text(), yaml);
+                    desk.save(&gone).unwrap();
+                    assert_eq!(desk.text(), text);
+                }
+            }
+        }
+    }
+
+    /// A folder with a button of states and other languages in it, and one that opens it that has them too.
+    const FOLDER_OF_STATES: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      # The way in.
+      - id: to_deep
+        position: { row: 0, col: 1 }
+        label: { en: "Deep", es: "Hondo" }   # both
+        steps: { en: [{ keys: "a" }, { action: "app.open_folder:deep" }], es: [{ keys: "b" }, { action: "app.open_folder:deep" }] }
+        show:
+          source: self.toggle
+          states:
+            # It burns.
+            - { value: on, label: { en: "Lit", es: "Encendida" }, tone: danger }
+folders:
+  - id: deep
+    name: 'Deep'   # by hand
+    pages:
+      - id: main
+        # Of the door.
+        components:
+          - { id: out, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - id: door
+            position: { row: 0, col: 1 }
+            label: "Door"
+            keys: 'o'
+            languages: { es: { keys: "p" } }
+            show:
+              source: self.toggle
+              states:
+                - { value: on, label: "Shut", languages: { es: { label: "Cerrada" } }, keys: "s" }
+                - { value: off, steps: [{ keys: "k" }], style: { color.button.border: "#ff0000" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+    /// The folder goes with what opens it, and all of it comes back as it was written: undone at once, once it is
+    /// saved, and once something else is saved after that; with each language in front and each end of line.
+    #[test]
+    fn a_folder_of_states_in_other_languages_comes_back_whole() {
+        for (language, yaml) in ["en", "es"].into_iter().flat_map(|tag| {
+            [
+                (tag, FOLDER_OF_STATES.to_string()),
+                (tag, crlf(FOLDER_OF_STATES)),
+            ]
+        }) {
+            let bench = Bench::new("folder-states", &yaml);
+            let tag = LanguageTag::parse(language).unwrap();
+            let mut panel = bench.panel.lock().unwrap();
+            panel.set_languages(vec![tag.clone()], Some(tag));
+            drop(panel);
+            let mut desk = Desk::new(&bench);
+            let first = desk.moment();
+            // With the folder there, nothing is a change.
+            desk.save(&(first.0, as_sent(&first.1))).unwrap();
+            assert_eq!(desk.text(), yaml, "{language}");
+
+            let mut draft = without_folder(&first.1, "deep");
+            draft.buttons.retain(|button| button.id != "to_deep");
+            let gone = (first.0, as_sent(&draft));
+            desk.save(&gone).unwrap();
+            let text = desk.text();
+            let mut wanted = said(&yaml);
+            wanted.as_object_mut().unwrap().remove("folders");
+            wanted["pages"][0]["components"]
+                .as_array_mut()
+                .unwrap()
+                .pop();
+            let mut is = said(&text);
+            let folders = is.as_object_mut().unwrap().remove("folders");
+            assert!(folders.is_none_or(|left| left == serde_json::json!([])));
+            // The page is as large as it was.
+            let size = serde_json::json!({ "rows": 1, "cols": 2 });
+            wanted["pages"][0]["grid"] = size;
+            assert_eq!(is, wanted, "{language}");
+
+            for _ in 0..2 {
+                desk.save(&first).unwrap();
+                assert_eq!(desk.text(), yaml, "{language}");
+                desk.save(&gone).unwrap();
+                assert_eq!(desk.text(), text, "{language}");
+            }
+            // With another change saved in between, on what is left.
+            let later = desk.moment();
+            desk.save(&of(&later, |draft| button(draft, "map").tap = key("n")))
+                .unwrap();
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), yaml, "{language}");
         }
     }
 
@@ -8635,6 +9297,80 @@ sidebar:
         }
     }
 
+    /// How many buttons the sidebar can have follows the draft as the pages do: its sizes are of the theme too.
+    #[test]
+    fn what_fits_the_sidebar_is_that_of_the_draft() {
+        let tall = "theme:\n  base: arte\n  size.sidebar.gap: \"16px\"\n  size.sidebar.padding: \"24px\"\n";
+        let bench = Bench::new("theme-sidebar", &themed_as(tall));
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let size = bench.panel.lock().unwrap().size();
+        let asked = |desk: &Desk<'_>, (base, draft): &(u64, EditTemplate)| {
+            let (all, revision) = (&desk.bench.all, desk.now.revision);
+            let answer = look_and_room(all, revision, *base, &as_sent(draft), size).unwrap();
+            serde_json::to_value(&answer).unwrap()["room"]["maxSidebar"].clone()
+        };
+        let with_its_own = desk.now.max_sidebar;
+        assert_eq!(asked(&desk, &first), with_its_own);
+        let bare = of(&first, |draft| draft.theme.own = 0);
+        let before = asked(&desk, &bare);
+        desk.save(&bare).unwrap();
+        assert_eq!(before, desk.now.max_sidebar);
+        assert!(desk.now.max_sidebar > with_its_own);
+        assert_eq!(
+            asked(&desk, &first),
+            with_its_own,
+            "undone, it is what it was"
+        );
+        for name in themes() {
+            let on = of(&desk.moment(), |draft| {
+                draft.theme.base = Some(name.clone())
+            });
+            let before = asked(&desk, &on);
+            desk.save(&on).unwrap();
+            assert_eq!(before, desk.now.max_sidebar, "{name}");
+        }
+        // The strip of the pages takes room there, and it is there with a second one.
+        let one = "schema_version: \"1\"\nmetadata: { game: Demo, version: \"1\", author: me }\npages:\n  - id: main\n    components:\n      - { id: map, position: { row: 0, col: 0 }, keys: m, label: Map }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: app.toggle_lock, label: Lock }\n";
+        let bench = Bench::new("theme-sidebar-pages", one);
+        let mut desk = Desk::new(&bench);
+        let two = of(&desk.moment(), |draft| {
+            let place = root_page("page_1");
+            draft.pages.push(new_page(place.clone(), 1, 1));
+            let mut other = new_button("button_1", place, 0, 0);
+            other.tap = key("n");
+            draft.buttons.push(other);
+        });
+        let before = asked(&desk, &two);
+        desk.save(&two).unwrap();
+        assert_eq!(before, desk.now.max_sidebar);
+    }
+
+    /// On a panel of each height it is what the template takes once it is loaded: with one page, with another one and
+    /// with a folder, whose strip takes room of the sidebar.
+    #[test]
+    fn what_fits_the_sidebar_is_what_the_loaded_template_takes() {
+        let one = "schema_version: \"1\"\nmetadata: { game: Demo, version: \"1\", author: me }\npages:\n  - id: main\n    components:\n      - { id: map, position: { row: 0, col: 0 }, keys: m, label: Map }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: app.toggle_lock, label: Lock }\n";
+        let two = one.replace("sidebar:\n", "  - id: more\n    components:\n      - { id: chat, position: { row: 0, col: 0 }, keys: n, label: Chat }\nsidebar:\n");
+        let mut counts = Vec::new();
+        for (n, yaml) in [one, two.as_str(), TEMPLATE].into_iter().enumerate() {
+            let bench = Bench::new(&format!("sidebar-heights-{n}"), yaml);
+            let (dto, opened) = bench.open();
+            let loaded = load(&TemplatePackage::single_file(yaml)).unwrap();
+            let heights = (300..700).step_by(20);
+            let all = heights.map(|height| {
+                let size = PanelSize { width: 900, height };
+                let draft = as_sent(&opened.template);
+                let answer = look_and_room(&bench.all, dto.revision, dto.revision, &draft, size);
+                let most = answer.unwrap().max_sidebar;
+                assert_eq!(most, loaded.sidebar_capacity(size), "{n} at {height}");
+                most
+            });
+            counts.push(all.collect::<Vec<_>>());
+        }
+        assert_ne!(counts[0], counts[1], "the strip takes room somewhere");
+    }
+
     /// A page that only fits with the sizes of the template says so when they go, and nothing is written.
     #[test]
     fn a_page_that_does_not_fit_without_its_own_sizes_is_told() {
@@ -9063,7 +9799,7 @@ sidebar:
             // And back to when it was a file: it has none, and goes on being a folder.
             let first = (dto.revision, opened.template.clone());
             desk.save(&first).unwrap();
-            assert_eq!(desk.text(), TEMPLATE);
+            assert_eq!(desk.text(), called_mine());
             assert_eq!(bench.mine(), ["mine/"]);
         }
     }
@@ -9274,7 +10010,7 @@ sidebar:
             *behind(&mut draft, of) = None;
             let saved = save_as_the_page(&bench, &dto, &as_sent(&draft), &BTreeMap::new(), None);
             assert_eq!(saved.unwrap().key, "mine/");
-            assert_eq!(bench.folders.read("mine/").unwrap().yaml, TEMPLATE);
+            assert_eq!(bench.folders.read("mine/").unwrap().yaml, called_mine());
         }
     }
 
@@ -9393,6 +10129,61 @@ sidebar:
             let why = save(Picture::File("images/gone.png".into()));
             assert!(matches!(why, EditError::Template(_)), "{of:?}: {why:?}");
             assert_eq!(bench.everything(), before, "{of:?}");
+        }
+    }
+
+    /// Somebody else writes the template while its draft has a background: nothing of it is written, neither the text
+    /// nor the picture, and the one they put is what is opened next.
+    #[test]
+    fn a_background_does_not_go_over_what_was_written_outside() {
+        for of in every_place() {
+            let bench = in_folder("behind-outside", TEMPLATE, &["stone.svg"]);
+            let (dto, opened) = bench.open_shown();
+            let draft = backed(&opened, &of);
+            let theirs = with(
+                TEMPLATE,
+                "\npages:\n",
+                "\nbackground: { image: images/stone.svg }  # theirs\npages:\n",
+            );
+            std::fs::write(bench.root.join("user/full/template.yaml"), &theirs).unwrap();
+            let before = bench.everything();
+
+            let why = save_as_the_page(&bench, &dto, &draft, &chosen(7, fire()), None);
+
+            assert_eq!(why.err(), Some(EditError::Changed), "{of:?}");
+            assert_eq!(bench.everything(), before, "{of:?}");
+            let now = bench.open_shown().0;
+            assert!(now.images.contains_key("images/stone.svg"));
+            let mut template = EditTemplate::from(now.template);
+            let stone = Some(Picture::File("images/stone.svg".into()));
+            assert_eq!(*behind(&mut template, &BEHIND_PAGES), stone);
+        }
+    }
+
+    /// The file that was chosen is read once, when it is: taken away before saving, or another by then, the picture is
+    /// the one that was seen.
+    #[test]
+    fn a_background_whose_file_is_gone_is_saved_as_it_was_seen() {
+        for later in [None, Some("another")] {
+            let bench = in_folder("behind-original", TEMPLATE, &[]);
+            let original = bench.root.join("fire.svg");
+            std::fs::write(&original, &fire().bytes).unwrap();
+            let picked = plinth_infra::image_import::picked(&original, ImageUse::Background);
+            let pictures = chosen(7, picked.unwrap());
+            match later {
+                None => std::fs::remove_file(&original).unwrap(),
+                Some(what) => std::fs::write(&original, &picture("", what).bytes).unwrap(),
+            }
+            let left = std::fs::read(&original).ok();
+            let (_, opened) = bench.open_shown();
+
+            let saved =
+                bench.save_pictured(&opened, &backed(&opened, &BEHIND_ALL), &pictures, None);
+
+            assert_eq!(saved.unwrap().pictures, BTreeMap::from([(7, FIRE.into())]));
+            let made = std::fs::read(bench.root.join("user/full").join(FIRE)).unwrap();
+            assert_eq!(made, *fire().bytes, "{later:?}");
+            assert_eq!(std::fs::read(&original).ok(), left, "{later:?}");
         }
     }
 

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditTemplate } from "../../adapters/panelApi";
 import { shownFace } from "../../buttonStates";
-import { type Gesture, missingTarget, whyNot } from "../../editorRules";
+import { anotherTarget, type Gesture, missingTarget, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
 import { isIdOfOurs } from "../../store/editorStore";
 import { WithNames } from "../WithNames";
@@ -16,6 +16,8 @@ export interface CopyPasteProps {
   face?: number | null;
   /** What was copied last, null for nothing yet. */
   copied: EditAction | null;
+  /** What each page and folder it leads to is called in the template it comes from, by the action that goes there; null for one of this template. */
+  places?: Record<string, string | null> | null;
   disabled?: boolean;
   onCopy: (action: EditAction) => void;
   onPaste: (action: EditAction) => void;
@@ -24,7 +26,7 @@ export interface CopyPasteProps {
 }
 
 /** Takes what a gesture does to another one, of any button and any template. What is pasted is on its own. */
-export function CopyPaste({ template, button, gesture, face = null, copied, disabled, onCopy, onPaste, onBack }: CopyPasteProps) {
+export function CopyPaste({ template, button, gesture, face = null, copied, places = null, disabled, onCopy, onPaste, onBack }: CopyPasteProps) {
   const say = useSay();
   const action = shownFace(button, face)[gesture];
   /** The button as it was when it was copied: another one, or a change, and it is no longer said. */
@@ -34,8 +36,10 @@ export function CopyPaste({ template, button, gesture, face = null, copied, disa
     const why = whyNot(button, gesture, copied, face);
     if (why !== null) return say[why];
     const missing = missingTarget(copied, template);
-    if (missing === null) return null;
-    return isIdOfOurs(missing) ? say.folderNotHere : say.notInTemplate(missing);
+    if (missing !== null) return isIdOfOurs(missing) ? say.folderNotHere : say.notInTemplate(missing);
+    const another = places === null ? null : anotherTarget(copied, template, places);
+    if (another === null) return null;
+    return another === "page" ? say.pageNotHere : say.folderNotHere;
   };
   const why = reason();
   const canPaste = copied !== null && why === null;

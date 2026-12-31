@@ -322,7 +322,7 @@ export function onReadingsChanged(handler: () => void): Promise<() => void> {
   return listen(READINGS_CHANGED_EVENT, () => handler());
 }
 
-/** Sent by Rust when a template picked in the tray does not load; the panel keeps its template. */
+/** Sent by Rust when a template picked in the tray does not load, and the panel keeps its template; or when one was not all deleted. */
 export const TEMPLATE_ERROR_EVENT = "template-error";
 
 /** Why something failed, as Rust says it: in the language of Plinth, and in English in `original` when that is another. */
@@ -336,8 +336,11 @@ export function reasonOf(refusal: unknown): Reason {
   return { message: String(refusal), original: null };
 }
 
-/** Why a template did not load: its label in the tray menu and the reason. */
-export type TemplateError = { name: string } & Reason;
+/**
+ * Why a template did not load: its label in the tray menu and the reason. With `deleting`, why not all was done of deleting
+ * it, told here once the settings are closed: the applications that still have it, if it is gone, or none.
+ */
+export type TemplateError = { name: string; deleting?: string[] } & Reason;
 
 /**
  * What did not load when Plinth started, once: the last template first, then
@@ -819,6 +822,8 @@ export type Saved = {
   pictures: Record<string, string>;
   /** Why the file of a template that is a folder now is still there. */
   left: Reason | null;
+  /** Why it could not be kept that a template that is a folder now is the one the user chose: its file is still there. */
+  unchosen?: Reason | null;
 };
 
 /**
@@ -827,8 +832,19 @@ export type Saved = {
  */
 export type NotSaved = Reason & { changed: boolean; becomesFolder: string | null };
 
-/** A picture the user chose, which is not saved yet; `was` is the size it had, if it was made smaller. */
-export type Picked = { id: number; name: string; uri: string; width: number; height: number; was: [number, number] | null };
+/**
+ * A picture the user chose, which is not saved yet; `was` is the size it had, if it was made smaller, and `weighed`, the
+ * bytes it had and has, if only they changed.
+ */
+export type Picked = {
+  id: number;
+  name: string;
+  uri: string;
+  width: number;
+  height: number;
+  was: [number, number] | null;
+  weighed?: [number, number] | null;
+};
 
 /** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
 export function pickPicture(use: "icon" | "image" | "background"): Promise<Picked | null> {
@@ -873,8 +889,8 @@ export type LooksDto = {
   buttons: ButtonLookDto[];
 };
 
-/** How much fits the panel and the window with the theme of a draft. */
-export type Room = Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCols">;
+/** How much fits the panel, the window and the sidebar with the theme of a draft. */
+export type Room = Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCols" | "maxSidebar">;
 
 /** How the buttons of `draft` look, made of the text `base` of the template of number `revision`, and what fits with its theme. */
 export function lookEdit(key: string | null, revision: number, base: number, draft: EditTemplate): Promise<LooksDto & { room?: Room }> {

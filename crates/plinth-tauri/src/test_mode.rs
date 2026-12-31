@@ -2,11 +2,14 @@
 //! published program): it keeps its data in the folder `PLINTH_TEST_DIR`
 //! names, never in the user's; writes the keys and the launchers down in the
 //! file `PLINTH_TEST_RECORD` names, if there is one, instead of sending and
-//! opening them; and closes when whoever started it goes.
+//! opening them; waits before it deletes anything while a file says so; and closes when whoever started it goes.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
+use plinth_application::{Bin, BinError, Binned};
 use plinth_domain::LanguageTag;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
@@ -69,6 +72,41 @@ pub fn setup_or_exit() -> (DataDir, Outputs) {
             std::process::exit(2);
         }
     }
+}
+
+/// The file in the data folder that keeps the bin from taking anything while it is
+/// there, as the user does while Windows asks them.
+pub const HOLD_BIN_FILE: &str = "hold-the-bin";
+/// The one that says that the bin is held.
+pub const BIN_HELD_FILE: &str = "bin-held";
+
+/// A bin that takes nothing while [`HOLD_BIN_FILE`] is in `folder`.
+struct HoldingBin {
+    bin: Arc<dyn Bin>,
+    folder: PathBuf,
+}
+
+impl Bin for HoldingBin {
+    fn put(&self, path: &Path, owner: Option<isize>) -> Result<Binned, BinError> {
+        let hold = self.folder.join(HOLD_BIN_FILE);
+        if hold.exists() {
+            let held = self.folder.join(BIN_HELD_FILE);
+            std::fs::write(&held, "").map_err(|e| BinError(e.to_string()))?;
+            while hold.exists() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let _ = std::fs::remove_file(held);
+        }
+        self.bin.put(path, owner)
+    }
+}
+
+/// `bin`, held while a test wants it to be.
+pub fn holding(bin: Arc<dyn Bin>, data: &DataDir) -> Arc<dyn Bin> {
+    Arc::new(HoldingBin {
+        bin,
+        folder: data.path().to_path_buf(),
+    })
 }
 
 /// Whether `value`, the one of [`SETTINGS_VARIABLE`], asks for the settings.
@@ -177,10 +215,9 @@ mod tests {
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
     use plinth_infra::template_dir::TemplatePackage;
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{mpsc, Arc, Mutex};
-    use std::time::{Duration, Instant};
+    use std::sync::{mpsc, Mutex};
+    use std::time::Instant;
 
     /// An empty folder of its own for a test, deleted when it ends, passed
     /// or not.
@@ -251,6 +288,37 @@ mod tests {
         assert_eq!(parse_ask(""), None);
         assert_eq!(parse_ask("pick"), None);
         assert_eq!(parse_ask("menu now"), None);
+    }
+
+    /// A bin that takes all it is given.
+    struct Takes;
+
+    impl Bin for Takes {
+        fn put(&self, _: &Path, _: Option<isize>) -> Result<Binned, BinError> {
+            Ok(Binned::Done)
+        }
+    }
+
+    #[test]
+    fn the_bin_waits_while_its_file_is_there() {
+        let folder = Folder::new("bin");
+        let data = DataDir::test(&folder.0).unwrap();
+        let bin = holding(Arc::new(Takes), &data);
+        assert_eq!(bin.put(Path::new("x"), None), Ok(Binned::Done));
+        let hold = folder.0.join(HOLD_BIN_FILE);
+        let held = folder.0.join(BIN_HELD_FILE);
+        std::fs::write(&hold, "").unwrap();
+        let (done, wait) = mpsc::channel();
+        std::thread::spawn(move || done.send(bin.put(Path::new("x"), None)));
+        // It would have ended by then without waiting, and a slow machine only waits longer.
+        let early = wait.recv_timeout(Duration::from_millis(300));
+        assert_eq!(early, Err(mpsc::RecvTimeoutError::Timeout));
+        while !held.exists() {
+            std::thread::yield_now();
+        }
+        std::fs::remove_file(&hold).unwrap();
+        assert_eq!(wait.recv().unwrap(), Ok(Binned::Done));
+        assert!(!held.exists());
     }
 
     #[test]

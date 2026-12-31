@@ -467,6 +467,7 @@ impl TemplateSource for InMemoryTemplateSource {
 pub struct InMemoryConfigStore {
     prefs: RefCell<Prefs>,
     saves: Cell<usize>,
+    refuses: RefCell<Option<StoreError>>,
 }
 
 impl InMemoryConfigStore {
@@ -474,7 +475,13 @@ impl InMemoryConfigStore {
         Self {
             prefs: RefCell::new(prefs),
             saves: Cell::new(0),
+            refuses: RefCell::new(None),
         }
+    }
+
+    /// From now on nothing is saved, for `why`; or it is again, with `None`.
+    pub fn refuse(&self, why: Option<StoreError>) {
+        *self.refuses.borrow_mut() = why;
     }
 
     /// How many times `save` was called.
@@ -504,6 +511,9 @@ impl ConfigStore for InMemoryConfigStore {
     }
 
     fn save(&self, prefs: &Prefs) -> Result<(), StoreError> {
+        if let Some(why) = self.refuses.borrow().clone() {
+            return Err(why);
+        }
         *self.prefs.borrow_mut() = prefs.clone();
         self.saves.set(self.saves.get() + 1);
         Ok(())

@@ -46,7 +46,7 @@ export function SaveBar() {
     }
     if (dirty) return <WithNames text={own ? say.unsaved : say.goesToCopy(copyName ?? "")} />;
     if (justSaved === null) return own ? say.allSaved : say.fromPlinth;
-    const { name, copy, folder, away, notShown, still, left = null } = justSaved;
+    const { name, copy, folder, away, notShown, still, left = null, unchosen = null } = justSaved;
     const kept = () => {
       if (notShown !== null) {
         return (
@@ -67,7 +67,7 @@ export function SaveBar() {
             {" "}
             {still.applications.length > 0 && `${say.still(still.applications.join(", "))} `}
             {/* Nobody knows which they are, and the file was not taken away. */}
-            {still.applications.length === 0 && folder && left === null && `${say.fileStays} `}
+            {still.applications.length === 0 && folder && left === null && unchosen === null && `${say.fileStays} `}
             <ReasonText reason={still.reason} />
           </>
         )}
@@ -77,10 +77,16 @@ export function SaveBar() {
             {say.fileStays} <ReasonText reason={left} />
           </>
         )}
+        {unchosen !== null && (
+          <>
+            {" "}
+            {say.notNoted} <ReasonText reason={unchosen} />
+          </>
+        )}
       </>
     );
   };
-  const isAlert = error !== null || problem !== null || [justSaved?.still, justSaved?.notShown, justSaved?.left].some((one) => (one ?? null) !== null);
+  const isAlert = error !== null || problem !== null || [justSaved?.still, justSaved?.notShown, justSaved?.left, justSaved?.unchosen].some((one) => (one ?? null) !== null);
   const isAway = dirty && isElsewhere(store);
   return (
     <div
@@ -104,6 +110,11 @@ export function SaveBar() {
         {isAway && onPanel !== null && (
           <p className="editor__other">
             <WithNames text={say.elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))} />
+          </p>
+        )}
+        {store.notPut !== null && (
+          <p className="editor__not-put" role="alert">
+            {"name" in store.notPut ? <WithNames text={say.notPut(store.notPut.name)} /> : <ReasonText reason={store.notPut} />}
           </p>
         )}
         <p className="editor__status" role={isAlert ? "alert" : "status"}>

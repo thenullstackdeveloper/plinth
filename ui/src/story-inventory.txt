@@ -454,3 +454,7 @@ components/editor/BackgroundChoice.stories.tsx#OfAPage
 components/editor/BackgroundChoice.stories.tsx#LongName
 components/editor/BackgroundChoice.stories.tsx#ReadOnly
 components/editor/BackgroundChoice.stories.tsx#EachThingCallsItsOwn
+components/editor/PictureField.stories.tsx#MadeLighter
+components/editor/SaveBar.stories.tsx#TheChoiceWasNotNoted
+components/TemplateErrorCard.stories.tsx#NotAllDeleted
+components/TemplateErrorCard.stories.tsx#NotDeleted

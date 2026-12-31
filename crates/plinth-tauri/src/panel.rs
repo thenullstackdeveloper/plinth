@@ -193,6 +193,14 @@ impl StartupError {
     }
 }
 
+/// Not saved, they are only not remembered on the next launch, so it is logged and
+/// the panel keeps working.
+fn log_unsaved(why: Option<StoreError>) {
+    if let Some(e) = why {
+        eprintln!("plinth: could not save the preferences: {e}");
+    }
+}
+
 /// The panel's error for `e`.
 fn map_app_error(e: AppError) -> PanelError {
     match e {
@@ -839,19 +847,36 @@ where
         package: &TemplatePackage,
         is_choice: bool,
     ) -> Result<(), NotShown> {
+        let (unsaved, put) = self.become_copy(from, to, package, is_choice);
+        log_unsaved(unsaved);
+        put
+    }
+
+    /// [`Panel::take_copy`], and why the preferences do not say `to`, if they had
+    /// to and could not be saved. The panel has it as the user's choice all the
+    /// same, so the next time they are saved they do.
+    pub fn become_copy(
+        &mut self,
+        from: Option<&str>,
+        to: &str,
+        package: &TemplatePackage,
+        is_choice: bool,
+    ) -> (Option<StoreError>, Result<(), NotShown>) {
         let is_shown = self.template_name() == from;
         let first = self.last_template.is_none() && is_shown && !self.for_app;
+        let mut unsaved = None;
         if is_choice || first || (from.is_some() && self.last_template() == from) {
             self.last_template = Some(to.to_string());
-            self.save_prefs();
+            unsaved = self.config.save(&self.prefs()).err();
         }
         if let Some(left) = from.and_then(|from| self.left.remove(from)) {
             self.left.insert(to.to_string(), left);
         }
-        match is_shown {
+        let put = match is_shown {
             true => self.put_again(Some(to.to_string()), package),
             false => Ok(()),
-        }
+        };
+        (unsaved, put)
     }
 
     /// Puts `package` on screen, named `name`, in the place of the template
@@ -1512,9 +1537,7 @@ where
     /// Saves everything the user chose ([`Panel::prefs`]). A failure only means they are not remembered on the next launch, so it
     /// is logged and the panel keeps working.
     fn save_prefs(&self) {
-        if let Err(e) = self.config.save(&self.prefs()) {
-            eprintln!("plinth: could not save the preferences: {e}");
-        }
+        log_unsaved(self.config.save(&self.prefs()).err());
     }
 
     /// Moves as `intent` says, through the lock first, and reports the

@@ -517,6 +517,18 @@ impl Lines<'_> {
         (!comments.is_empty()).then(|| (self.end(to), self.end(to), comments))
     }
 
+    /// The comment in the line of a name that ends at `name`, with the spaces before
+    /// it, when its value starts at `value`, in a line below.
+    fn comment_beside(&self, name: usize, value: usize) -> Option<&str> {
+        let end = self.end(name);
+        if value <= end {
+            return None;
+        }
+        let colon = name + self.0[name..end].find(':')? + 1;
+        let beside = self.0[colon..end].trim_end();
+        beside.trim_start().starts_with('#').then_some(beside)
+    }
+
     /// Their lines, whole.
     fn comment_lines(&self, from: usize, to: usize) -> impl Iterator<Item = &str> {
         comment_lines(&self.0[from..to], from, &self.1)
@@ -622,8 +634,8 @@ fn set(root: &Node, lines: &Lines<'_>, path: &[Seg], new: &Value) -> Option<Vec<
     }
 }
 
-/// Writes the field at `path` again, as `key`: the comments that fill a line
-/// in it go after it.
+/// Writes the field at `path` again, as `key`: the comment beside its name stays
+/// in its line, and those that fill a line in it go after it.
 fn rename(
     root: &Node,
     lines: &Lines<'_>,
@@ -637,8 +649,17 @@ fn rename(
     let map = root.at(parent)?;
     let (name, value) = &map.pairs()[map.index_of(old)?];
     let indent = (!map.inline).then(|| lines.column(name.start));
-    let text = field(key, new, indent, lines.ending());
-    let mut cuts = vec![(name.start, value.end, text)];
+    let mut text = field(key, new, indent, lines.ending());
+    let mut end_of_it = value.end;
+    if let Some(beside) = lines.comment_beside(name.end, value.start) {
+        let end = text.find(lines.ending()).unwrap_or(text.len());
+        text.insert_str(end, beside);
+        // There is room for one: that of its last line is of what goes.
+        if lines.rest_is_free(value.end) {
+            end_of_it = lines.end(value.end);
+        }
+    }
+    let mut cuts = vec![(name.start, end_of_it, text)];
     cuts.extend(lines.comments_after(name.start, value.end));
     Some(cuts)
 }

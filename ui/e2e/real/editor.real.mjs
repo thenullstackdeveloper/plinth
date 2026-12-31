@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -603,8 +603,11 @@ test("a_single_file_is_a_folder_after_saving", async () => {
       expect(read("applications.json").applications).toEqual(applications("alone/"));
       expect(read("prefs.json").last_template).toBe("alone/");
       const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
-      await expect.poll(inTray, TAKEN).toContain("alone/");
-      expect(await inTray()).not.toContain("alone");
+      // It said no title: it is given the one it was seen with, and goes on being called so everywhere.
+      await expect.poll(inTray, TAKEN).toContain("alone");
+      expect(await inTray()).not.toContain("alone/");
+      const now = readFileSync(join(dir, "templates", "alone", "template.yaml"), "utf8");
+      expect(now).toMatch(/\bname: "alone"/);
     });
 
     await test.step("and it is the one Plinth opens the next time", async () => {
@@ -772,6 +775,100 @@ test("a_blank_one_is_on_the_panel", async ({ editor }) => {
   expect(text(plinth)).toBe(before);
 });
 
+/** Goes to the section `name` of the settings, by its menu. */
+const goTo = (settings, name) =>
+  settings.getByRole("navigation", { name: "Sections", exact: true }).getByRole("button", { name, exact: true }).click();
+
+/** All that is done with a template, one thing after the other, from there being none to there being none. */
+test("from_nothing_to_a_template_with_a_folder", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, dir, settingsPage: settings } = plinth;
+  const other = text(plinth);
+  const folder = join(dir, "templates", "Night Shift");
+  const yaml = () => readFileSync(join(folder, "template.yaml"), "utf8");
+  const said = settings.locator(".editor__status");
+  const small = settings.locator(".editor-panel");
+  const pane = settings.getByRole("region", { name: "Pages and folders", exact: true });
+  const inPane = (role, name) => pane.getByRole(role, { name, exact: true });
+  const onPanel = (name) => page.getByRole("button", { name, exact: true });
+  const library = settings.getByRole("region", { name: "Templates", exact: true });
+  const picked = settings.getByRole("combobox", { name: "Template", exact: true });
+
+  await test.step("it is made, blank", async () => {
+    await goTo(settings, "Templates");
+    await library.getByRole("button", { name: "New template", exact: true }).click();
+    const dialog = settings.getByRole("dialog", { name: "New template", exact: true });
+    await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(picked).toHaveValue("Night Shift/", TAKEN);
+    await expect(small.getByRole("button", { name: "Mouse", exact: true })).toBeVisible(TAKEN);
+  });
+  const blank = yaml();
+
+  await test.step("a page, a folder and a theme", async () => {
+    await settings.getByRole("button", { name: "Pages", exact: true }).click();
+    await inPane("button", "Add a page").click();
+    await inPane("textbox", "Name of the page").fill("Fishing");
+    // The button that opens the folder is the one of the page in sight, which is no longer empty with it.
+    await inPane("button", "Add a folder").click();
+    await inPane("textbox", "Name of the folder").fill("Spells");
+    await expect(small.getByRole("button", { name: "Back", exact: true }).first()).toBeVisible();
+    await pane.getByRole("treeitem", { name: /^The whole template/ }).click();
+    await inPane("radio", "Neon").click();
+    await expect(inPane("radio", "Neon")).toBeChecked();
+    await shot(settings, "whole-draft");
+    expect(yaml(), "nothing is written before it is saved").toBe(blank);
+    await expect(save(settings)).toBeEnabled(TAKEN);
+    await save(settings).click();
+    await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  });
+  const whole = yaml();
+  for (const has of ['name: "Night Shift"', 'name: "Fishing"', 'name: "Spells"', "app.open_folder:folder_1", "neon"]) expect(whole).toContain(has);
+
+  await test.step("the panel has all of it", async () => {
+    // It is asked as its page does, and told to read again what it draws: the settings go over it.
+    const ask = (cmd, args) => page.evaluate(([cmd, args]) => window.__TAURI_INTERNALS__.invoke(cmd, args), [cmd, args]);
+    await ask("navigate", { intent: { kind: "nextPage" } });
+    await ask("plugin:event|emit", { event: "panel-changed", payload: null });
+    await expect(onPanel("Spells")).toBeVisible(TAKEN);
+    await expect.poll(() => behind(onPanel("Spells")).catch(() => null), TAKEN).toBe("rgba(5, 6, 10, 0.85)");
+    await ask("navigate", { intent: { kind: "openFolder", folder: "folder_1" } });
+    await ask("plugin:event|emit", { event: "panel-changed", payload: null });
+    await expect(onPanel("Spells")).toHaveCount(0, TAKEN);
+    await shot(page, "whole-folder");
+  });
+
+  const row = (name) => library.getByRole("listitem").filter({ has: settings.getByText(name, { exact: true }) });
+  await test.step("it is called in another way", async () => {
+    await goTo(settings, "Templates");
+    await row("Night Shift").getByRole("button", { name: "Rename Night Shift", exact: true }).click();
+    await library.getByRole("textbox", { name: /^Title\b/ }).fill("Day Shift");
+    await settings.keyboard.press("Enter");
+    await expect(row("Day Shift")).toContainText("On the panel", TAKEN);
+    await expect(picked).toHaveValue("Night Shift/");
+    expect(yaml()).toBe(whole.replace('name: "Night Shift"', 'name: "Day Shift"'));
+    const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
+    await expect.poll(inTray, TAKEN).toContain("Day Shift");
+  });
+
+  await test.step("and it goes to the bin", async () => {
+    const last = yaml();
+    await row("Day Shift").getByRole("button", { name: "Delete Day Shift", exact: true }).click();
+    const dialog = settings.getByRole("dialog", { name: /^Delete\b.*\bDay Shift\b/ });
+    await dialog.getByRole("button", { name: /^Delete\b/ }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+    await expect(row("Day Shift")).toHaveCount(0, TAKEN);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    await expect(picked).toHaveValue("builtin:desktop/", TAKEN);
+    await expect(onPanel("Spells")).toHaveCount(0, TAKEN);
+    expect(readdirSync(join(dir, "templates"))).toEqual(["panel"]);
+    expect(text(plinth), "the other one is as it was").toBe(other);
+    // Taken back, so that nothing of this is left in the bin.
+    await undelete(folder);
+    expect(yaml()).toBe(last);
+  });
+});
+
 /** The Recycle Bin is the one of Windows: what is there is taken back whole, and no other of it is touched. */
 test("one_restored_is_listed_again", async ({ editor }) => {
   const plinth = await editor();
@@ -823,6 +920,51 @@ test("one_restored_is_listed_again", async ({ editor }) => {
     await kill(notepad.pid);
   }
 });
+
+// Windows may ask while the settings are closed, and opened again: whoever asked for it does not hear what came of it.
+for (const [what, isClosed, isOpenAgain] of [
+  ["with the settings open, there", false, false],
+  ["with the settings closed, on the panel", true, false],
+  ["with the settings closed and open again, on the panel", true, true],
+]) {
+  test(`what_fails_of_deleting_is_told ${what}`, async () => {
+    const applications = [{ program: "notepad.exe", name: "Notepad", template: "panel/" }];
+    const plinth = await startPlinth({ template: TEMPLATE, files: { "applications.json": JSON.stringify({ applications }), "hold-the-bin": "" }, settings: true });
+    const { page, dir, child, settingsPage: settings } = plinth;
+    const folder = join(dir, "templates", "panel");
+    try {
+      // The list of the applications cannot be written: what it is written in first is a folder.
+      mkdirSync(join(dir, "applications.json.new"));
+      await goTo(settings, "Templates");
+      const library = settings.getByRole("region", { name: "Templates", exact: true });
+      await library.getByRole("button", { name: /^Delete panel\b/ }).click();
+      await settings.getByRole("dialog", { name: /^Delete\b.*\bpanel\b/ }).getByRole("button", { name: /^Delete\b/ }).click();
+      await expect.poll(() => existsSync(join(dir, "bin-held")), TAKEN).toBe(true);
+      if (isClosed) await closeWindow(await settingsWindow(child.pid));
+      if (isOpenAgain) {
+        plinth.pickInTray("settings");
+        await expect.poll(() => settingsWindow(child.pid).then((hwnd) => Number(hwnd) > 0, () => false), { timeout: 15_000 }).toBe(true);
+      }
+      expect(existsSync(folder), "nothing is deleted yet").toBe(true);
+      rmSync(join(dir, "hold-the-bin"));
+
+      const onPanel = page.getByRole("alert").filter({ hasText: "applications.json" });
+      if (isClosed) {
+        await expect(onPanel).toContainText("Notepad", { timeout: 15_000 });
+        await expect(onPanel).toContainText("Delete panel");
+        await expect(onPanel).not.toContainText("did not load");
+      } else {
+        await expect(settings.getByRole("alert")).toContainText("Notepad", { timeout: 15_000 });
+        await expect(onPanel).toHaveCount(0);
+      }
+      expect(existsSync(folder)).toBe(false);
+      // Taken back, so that nothing of this is left in the bin.
+      await undelete(folder);
+    } finally {
+      await plinth.stop();
+    }
+  });
+}
 
 const question = (settings, name = "panel") =>
   settings.getByRole("dialog", { name: new RegExp(`^There are unsaved changes in \`${name}/?\`$`) });
@@ -1893,6 +2035,97 @@ for (const [language, tag, title] of [
         await pressClose(hwnd);
         await expect(settings.locator(".unsaved-dialog[open]")).toBeVisible(TAKEN);
         await look("the question of the changes that are not saved", "question");
+      });
+    } finally {
+      await plinth?.stop();
+      await setResolution(before.width, before.height);
+    }
+  });
+}
+
+/** A title as long as it can be, for the template and for its game. */
+const LONGEST = "Night Shift of the mist, for the hunters";
+const longest = (yaml) =>
+  yaml.replace(/metadata:\s*\{[^}]*\}/, `metadata: { name: "${LONGEST}", game: "${LONGEST}", version: "1", author: "plinth" }`);
+
+for (const [language, tag, title] of [
+  ["de-DE", "de", "Plinth-Einstellungen"],
+  ["ru-RU", "ru", "Настройки Plinth"],
+  ["ja-JP", "ja", "Plinth の設定"],
+  ["pl-PL", "pl", "Ustawienia Plinth"],
+]) {
+  test(`the_library_fits_with_the_letters_of_windows in ${tag}`, async () => {
+    const before = await resolution();
+    let plinth;
+    try {
+      if (before.width < ROOMS[0][0] || before.height < ROOMS[0][1]) await makeRoom();
+      const others = Array.from({ length: 14 }, (_, n) => [`templates/old-${n}.yaml`, WHOLE]);
+      const applications = ["Enshrouded", "V Rising", "Discord"].map((name) => ({ program: `${name}.exe`, name, template: "whole.yaml" }));
+      plinth = await startPlinth({
+        template: TEMPLATE,
+        files: { ...Object.fromEntries(others), "templates/whole.yaml": longest(WHOLE), "applications.json": JSON.stringify({ applications }) },
+        prefs: { last_template: "whole.yaml" },
+        settings: true,
+        language,
+      });
+      const { settingsPage: settings } = plinth;
+      const hwnd = await settingsWindow(plinth.child.pid, title);
+      await toFront(hwnd);
+      await expect(settings.locator("html")).toHaveAttribute("lang", tag);
+      const entries = settings.locator(".settings-window__menu button");
+      // With a change that is not saved, which is said of deleting it too.
+      await entries.nth(2).click();
+      await settings.locator('.editor-panel [data-button="combo"]').click();
+      await settings.locator(".editor__name").fill("Atlas");
+      await expect(settings.locator(".editor__save")).toBeEnabled(TAKEN);
+      await entries.nth(1).click();
+      // Those of Plinth are in it too.
+      await expect.poll(() => settings.locator(".template-row").count(), TAKEN).toBeGreaterThan(15);
+
+      const SIZE = { width: 1040, height: 660 };
+      const inner = () => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      const look = async (state, name) => {
+        // The window can grow by itself, so its size is looked at each time.
+        await expect(async () => {
+          const [outer, { width, height }] = [await windowSize(hwnd), await inner()];
+          if (width !== SIZE.width || height !== SIZE.height) {
+            await resize(hwnd, outer.width + SIZE.width - width, outer.height + SIZE.height - height);
+          }
+          await expect.poll(inner, { timeout: 1_000 }).toEqual(SIZE);
+        }).toPass(TAKEN);
+        await settings.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
+        await shot(settings, `library-${tag}-${name}`);
+        expect.soft(await settings.evaluate(drawnWrong), `${tag}: ${state}`).toEqual([]);
+      };
+      const dialog = settings.locator("dialog[open]");
+
+      await test.step("more templates than fit", async () => {
+        const list = settings.locator(".library__groups");
+        expect(await list.evaluate((one) => one.scrollHeight > one.clientHeight)).toBe(true);
+        await look("more templates than fit", "list");
+        await expect(settings.locator(".library__new")).toBeInViewport({ ratio: 1 });
+      });
+      await test.step("a new one, with a title that is too long", async () => {
+        await settings.locator(".library__new").click();
+        await dialog.getByRole("textbox").nth(0).fill(`${LONGEST}, too long`);
+        await dialog.getByRole("textbox").nth(1).fill(LONGEST);
+        await dialog.getByRole("combobox").selectOption("whole.yaml");
+        await expect(dialog.getByRole("status")).toBeVisible();
+        await look("a new one", "new");
+        await settings.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+      });
+      await test.step("deleting the one on the panel, with all that goes with it", async () => {
+        const row = settings.locator(".template-row").filter({ hasText: LONGEST });
+        // The last thing of a row is this.
+        await row.first().getByRole("button").last().click();
+        await expect(dialog.getByRole("listitem")).toHaveCount(4);
+        await look("deleting the one on the panel", "delete");
+        await settings.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
       });
     } finally {
       await plinth?.stop();
