@@ -1,4 +1,5 @@
 import type { EditAction, EditButton, EditTemplate } from "./adapters/panelApi";
+import { isPanelToggle, withTap } from "./buttonStates";
 
 /**
  * What the gestures of a button take, as the template format has it (`docs/templates.md`): for the window to
@@ -36,7 +37,9 @@ export type Why =
   /** Something for a state of a button without a tap. */
   | "stateNoTap"
   /** A long press or a double tap in a state. */
-  | "stateGesture";
+  | "stateGesture"
+  /** Something for a state of a button that locks or keeps the mouse off. */
+  | "alwaysDoes";
 
 const ONLY_TAP = ["app.quit", "app.toggle_lock", "app.toggle_mouse_guard"];
 
@@ -55,27 +58,43 @@ const onlySends = (action: EditAction) =>
 const onlyShows = ({ shows, faces }: EditButton) =>
   shows && faces.every(({ value, tap }) => tap === null && value !== "on" && value !== "off");
 
+/** Whether all that is written of `button` is how it looks while it is on or off, which is all the lock and the mouse take. */
+const onlyLooks = ({ faces }: EditButton) =>
+  faces.length > 0 && faces.every(({ value, tap }) => tap === null && (value === "on" || value === "off"));
+
 /**
  * Why `action` cannot be what `gesture` of `button` does, or of its state `face`; null when it can. No action takes
- * the gesture away; in a state, it is what the button does again.
+ * the gesture away; in a state, it is what the button does again. `before` is the button in the text the draft is
+ * made of, whose states may come back with another tap (`withTap`).
  */
-export function whyNot(button: EditButton, gesture: Gesture, action: EditAction | null, face: number | null = null): Why | null {
+export function whyNot(
+  button: EditButton,
+  gesture: Gesture,
+  action: EditAction | null,
+  face: number | null = null,
+  before?: EditButton,
+): Why | null {
+  const turns = isPanelToggle(button.tap);
   if (face !== null) {
     if (gesture !== "tap") return "stateGesture";
     if (action === null) return null;
+    if (turns) return "alwaysDoes";
     if (button.tap === null) return "stateNoTap";
     return onlySends(action) ? null : "stateKeys";
   }
   const isTap = gesture === "tap";
   const others = GESTURES.filter((one) => one !== gesture).map((one) => button[one]);
   const hasOthers = others.some((other) => other !== null);
-  if (action === null) return isTap && (!onlyShows(button) || hasOthers) ? "needsTap" : null;
+  if (action === null) return isTap && (turns || !onlyShows(button) || hasOthers) ? "needsTap" : null;
   if (!isTap && button.tap === null) return "tapFirst";
   if (!isTap && isOnlyTap(button.tap)) return "onlyTap";
   if (!isTap && isOnlyTap(action)) return "inTheTap";
   if (isTap && isOnlyTap(action) && hasOthers) return "noGestures";
-  if (isTap && button.shows && action.kind === "app") return "showsPanel";
-  if (isTap && button.shows && runs(action)) return "showsRuns";
+  const after = isTap ? withTap(button, action, before) : null;
+  // One that was the lock or the mouse guard in the text has there only what both take.
+  const isStillSeen = isPanelToggle(action) && (turns || isPanelToggle(before?.tap ?? null) || (after !== null && onlyLooks(after)));
+  if (after?.shows && action.kind === "app" && !isStillSeen) return "showsPanel";
+  if (after?.shows && runs(action)) return "showsRuns";
   if (action.kind === "repeat" ? !isTap || hasOthers : !isTap && button.tap?.kind === "repeat") return "repeatAlone";
   if (runs(action) && others.some(runs)) return "oneRuns";
   if (action.kind === "loop" && action.steps.some((step) => step.kind === "app")) return "loopGoes";

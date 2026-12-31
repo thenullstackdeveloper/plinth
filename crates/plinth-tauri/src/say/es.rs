@@ -1018,6 +1018,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "el toque de un estado de {} es una acción del panel, y un estado solo envía teclas",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} tiene un estado con su propio toque, y el suyo es siempre el mismo",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{} (estado {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{} (idioma `{language}`)", inner(code))

@@ -1064,6 +1064,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
              はキーの送信だけができます",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{}の状態に独自のタップがありますが、このボタンのタップはいつも同じです",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{} (状態 {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{} (言語 `{language}`)", inner(code))

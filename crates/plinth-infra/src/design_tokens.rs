@@ -2389,6 +2389,16 @@ sidebar:
         });
     }
 
+    /// The sentence over the table says how many there are.
+    #[test]
+    fn the_theming_guide_counts_the_fixed_tokens() {
+        let numbers = ["four", "five", "six", "seven", "eight", "nine"];
+        let many = numbers[FIXED_TOKENS.len() - 4];
+        let said = format!("`fixed` for the {many} tokens");
+        let guide = THEMING_DOC.replace("\r\n", "\n");
+        assert!(guide.contains(&said), "docs/theming.md must say {said:?}");
+    }
+
     /// The heading of the guide's section on a button's own `style`.
     const STYLE_SECTION: &str = "## Per-button style";
 

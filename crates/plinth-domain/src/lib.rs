@@ -49,8 +49,8 @@ pub use show::{ClockFormat, LocalTime, MemoryUnit, MemoryUse, Reading, Show, Sou
 pub use step::{Sequence, Step};
 pub use template::{
     key_capacity_with, AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect,
-    LongPressEffect, Page, PageTransition, PressEffect, Sidebar, Template, TemplateBuilder,
-    TemplateMetadata, Visible,
+    LongPressEffect, Page, PageTransition, PanelToggle, PressEffect, Sidebar, Template,
+    TemplateBuilder, TemplateMetadata, Visible,
 };
 pub use theme::{
     must_be_opaque, AliasProblem, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8,

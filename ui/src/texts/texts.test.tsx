@@ -227,3 +227,43 @@ describe("what is said of a button of the sidebar and of the one that quits", ()
     expect([editor("ru", "chooseIt"), editor("ru", "chooseFile")]).toEqual(["Выбор…", "Выбор файла…"]);
   });
 });
+
+describe("what is said of the lock and of the mouse button while they are on", () => {
+  const tags = Object.keys(CATALOGUES) as UiLanguage[];
+  const editor = (tag: UiLanguage, key: string): unknown => (CATALOGUES[tag].editor as unknown as Record<string, unknown>)[key];
+  const AGREED = {
+    alwaysDoes: [
+      "On or off, this button does the same: its keys cannot be changed here.",
+      "Encendido o apagado, este botón hace lo mismo: aquí no se cambian las teclas.",
+    ],
+    onNotPressed: [
+      "While it is on, its background does not change when it is touched.",
+      "Mientras está encendido, el fondo no cambia al tocarlo.",
+    ],
+    sameWhenOn: [
+      "On looks the same as off, so nobody will see when it is on. Change its image or its icon.",
+      "Encendido se ve igual que apagado: no se notará cuándo está encendido. Cambia su imagen o su icono.",
+    ],
+    restAsOff: ["The rest looks as in “Off”.", "Lo demás se ve como en «Apagado»."],
+    losesOn: ["Its look when on is gone. You can undo it.", "Se ha quitado su aspecto de encendido. Puedes deshacerlo."],
+  };
+
+  test.each(Object.entries(AGREED))("%s is as it was agreed in English and in Spanish", (key, agreed) => {
+    expect([editor("en", key), editor("es", key)]).toEqual(agreed);
+  });
+
+  test("each language says it in its own way", () => {
+    for (const key of Object.keys(AGREED)) {
+      const said = tags.map((tag) => editor(tag, key));
+      expect(said.filter((text) => typeof text !== "string" || text.trim() === ""), key).toEqual([]);
+      expect(new Set(said).size, key).toBe(tags.length);
+    }
+  });
+
+  test("the state the rest is as is called as over the tabs", () => {
+    for (const tag of tags) {
+      const { stateOff } = CATALOGUES[tag].editor;
+      expect(String(editor(tag, "restAsOff")).toLowerCase(), tag).toContain(stateOff.toLowerCase());
+    }
+  });
+});

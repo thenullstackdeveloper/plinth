@@ -210,8 +210,10 @@ core.
   shows one (`Component::show`), asking each method of the port once at the most however many
   buttons need it, keeps each reading in `RuntimeState::readings` (`Reading::Unavailable` when
   it fails) and answers whether the value or the face of a button changed. It takes no
-  `InputSender`: a reading never sends a key. `press` and `query_render_state` work on each
-  button as it shows for its last reading (`Component::faced`, which writes the value where the
+  `InputSender`: a reading never sends a key. `press` works on each button as it shows for its
+  last reading, and `query_render_state` for what `reading_now` gives: that same one, but for the
+  lock and the mouse button (`Component::panel_toggle`), whose state is the lock of the
+  `RuntimeState` and the `mouse_guard` the host passes, never a count of taps (`Component::faced`, which writes the value where the
   label says `{value}`); a button with no tap (`Component::action` is `None`) has no gesture, and
   its view has `ActionKind::None`.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an

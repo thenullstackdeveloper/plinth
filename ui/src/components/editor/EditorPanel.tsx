@@ -7,7 +7,7 @@ import { shownFace } from "../../buttonStates";
 import { type Say, useSay } from "../../keyNames";
 import { freeCells, resized, type Size, type Spot } from "../../buttonPlaces";
 import { safeImageSrc } from "../../image";
-import { lookOf, pictureKey } from "../../look";
+import { isQuit, lookOf, pictureKey } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
 import { placeKey } from "../../store/editorStore";
 import { ButtonIcon } from "./ButtonIcon";
@@ -17,6 +17,8 @@ export interface EditorPanelProps {
   images: Record<string, EditorImage>;
   /** How its buttons look; until it is known, as the window. */
   looks?: LooksDto | null;
+  /** Whether how a button looks is still to come: what is seen is what it was before. */
+  isPending?: (button: EditButton) => boolean;
   /** The button whose colour when it is touched is being chosen, by its id. */
   pressed?: string | null;
   /** What a button can open. */
@@ -45,8 +47,9 @@ export interface EditorPanelProps {
 }
 
 /** What a button is called: its label; without one its id, or that it is new. */
-export function calledAs({ label, id, shows }: EditButton, say: Say): string {
+export function calledAs({ label, id, shows, tap }: EditButton, say: Say): string {
   if (label.trim() !== "") return label;
+  if (say.quitWord !== undefined && isQuit(tap)) return say.quitWord;
   return !shows && /^button_\d+$/.test(id) ? say.newButton : id;
 }
 
@@ -76,7 +79,7 @@ export function spotOf(key: string): Spot {
  */
 export function EditorPanel(props: EditorPanelProps) {
   const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
-  const { looks = null, pressed = null, face: chosenFace = null } = props;
+  const { looks = null, isPending, pressed = null, face: chosenFace = null } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
@@ -137,7 +140,9 @@ export function EditorPanel(props: EditorPanelProps) {
     // A state can have a name that is empty: nothing is read on the button, which is still called as it is.
     const isEmpty = face !== null && written.faces[face]?.label === "";
     const name = calledAs(isEmpty ? written : button, say);
-    const isNamed = !hideLabel && !isEmpty && (drawing === undefined || (!isDense && !isInSidebar));
+    // A Quit with nothing else to be seen says its name, as on the panel.
+    const isHidden = hideLabel && !(isQuit(button.tap) && icon === null && image === null);
+    const isNamed = !isHidden && !isEmpty && (drawing === undefined || (!isDense && !isInSidebar));
     return (
       <button
         key={button.id}
@@ -150,6 +155,7 @@ export function EditorPanel(props: EditorPanelProps) {
         aria-label={name}
         title={does.join("\n")}
         aria-pressed={button.id === chosen}
+        aria-busy={isPending?.(written) || undefined}
         {...target(button.place, button.row, button.col)}
         data-button={button.id}
         data-dragged={button.id === dragged || undefined}

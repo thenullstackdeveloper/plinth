@@ -2,9 +2,9 @@ import { useId, useRef, useState } from "react";
 
 import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/panelApi";
 import type { Size } from "../../buttonPlaces";
-import { changedFace, shownFace } from "../../buttonStates";
+import { changedFace, faceOf, hasOwn, isOnOfTemplate, isPanelToggle, shownFace } from "../../buttonStates";
 import { useSay } from "../../keyNames";
-import { drawingOfPicked, lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
+import { drawingOfPicked, isQuit, lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
 import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
@@ -17,6 +17,8 @@ export interface LookPanelProps {
   button: EditButton;
   /** The state of the button that is chosen, or null for the button itself. */
   face?: number | null;
+  /** The button in the text the draft is made of. */
+  before?: EditButton;
   /** The images there are, by their `pictureKey`. */
   images: Record<string, EditorImage>;
   /** Whether it is only to be read. */
@@ -129,15 +131,19 @@ function NameRow({ look, readOnly, onLook }: Pick<RowProps, "look" | "readOnly" 
 }
 
 /** What the button writes of its look, or its state `face`. */
-const ownLook = (button: EditButton, face: number | null): Look => (face === null ? button.look : button.faces[face].look);
+const ownLook = (button: EditButton, face: number | null): Look => (face === null ? button.look : faceOf(button, face).look);
+
+/** Whether `face` is what the lock or the mouse guard is while it is on. */
+const isOn = (button: EditButton, face: number | null): face is number =>
+  face !== null && isPanelToggle(button.tap) && faceOf(button, face).value === "on";
 
 /** The tone, the colours and what of them reads badly. */
-function ColourRows({ button, face = null, looks = null, readOnly, onChange, onTouched }: LookPanelProps) {
+function ColourRows({ button, face = null, before, looks = null, readOnly, onChange, onTouched }: LookPanelProps) {
   const say = useSay();
   const id = useId();
   const look = ownLook(button, face);
   const shown = lookOf(looks, button.id, face);
-  const put = (look: Look, join?: string) => onChange(changedFace(button, face, { look }), join);
+  const put = (look: Look, join?: string) => onChange(changedFace(button, face, { look }, before), join);
   return (
     <>
       <div className="look-panel__row" role="group" aria-labelledby={id}>
@@ -156,8 +162,16 @@ function ColourRows({ button, face = null, looks = null, readOnly, onChange, onT
         onAllBack={() => put({ ...look, style: {} })}
         isOfState={face !== null}
         onOpen={(token) => onTouched?.(token === PRESSED)}
+        without={isOn(button, face) ? [PRESSED] : undefined}
       />
-      <LookWarnings look={shownFace(button, face).look} failures={shown?.failures ?? []} overPanelImage={shown?.overImage} />
+      {isOn(button, face) && <p className="editor__hint">{say.onNotPressed}</p>}
+      <LookWarnings
+        look={shownFace(button, face).look}
+        failures={shown?.failures ?? []}
+        overPanelImage={shown?.overImage}
+        sameWhenOn={shown?.sameWhenOn}
+        quits={isQuit(button.tap)}
+      />
     </>
   );
 }
@@ -168,12 +182,15 @@ function ColourRows({ button, face = null, looks = null, readOnly, onChange, onT
  * A state has what it writes over that of the button, and neither a size nor whether its name is seen.
  */
 export function LookPanel(props: LookPanelProps) {
-  const { button, face = null, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
+  const { button, face = null, before, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
   const say = useSay();
   const isInSidebar = button.place.kind === "sidebar";
   const isState = face !== null;
   const look = ownLook(button, face);
-  const onLook = (look: Look) => onChange(changedFace(button, face, { look }));
+  const onLook = (look: Look) => onChange(changedFace(button, face, { look }, before));
+  // With how it is off written too, the rest is what both have.
+  const isRestAsOff = isOn(button, face) && hasOwn(faceOf(button, face)) && !button.faces.some(({ value }) => value === "off");
+  const ofState = isOnOfTemplate(button) ? say.onOfTemplate : isRestAsOff ? say.restAsOff : say.lookOfState;
   const row = { look, ofButton: isState ? button.look : undefined, readOnly, onLook };
   return (
     <>
@@ -190,7 +207,7 @@ export function LookPanel(props: LookPanelProps) {
       </div>
       {!isState && <NameRow {...row} />}
       {!isInSidebar && !isState && <ButtonSize button={button} disabled={readOnly} onSize={onSize} />}
-      {isState && <p className="editor__hint look-panel__why">{say.lookOfState}</p>}
+      {isState && <p className="editor__hint look-panel__why">{ofState}</p>}
       {isInSidebar && !isState && <p className="editor__hint look-panel__why">{say.onlyInPages}</p>}
       <ColourRows {...props} />
     </>

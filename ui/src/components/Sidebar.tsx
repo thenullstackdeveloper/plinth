@@ -41,7 +41,6 @@ export function Sidebar(props: SidebarProps) {
     <aside className="sidebar" aria-label={texts.sidebar}>
       {props.indicator && <SidebarIndicator location={props.location} language={props.language} />}
       {props.components.map((component) => {
-        const isLock = component.appAction === "toggle_lock";
         const name = nameOf(component, texts);
         return (
           <PanelButton
@@ -51,7 +50,7 @@ export function Sidebar(props: SidebarProps) {
             language={name.isOurs ? null : props.language}
             allowImage
             style={themeStyle(component.style ?? {})}
-            pressed={isLock ? props.locked : toggledBy(component, props.mouseGuard)}
+            pressed={toggledBy(component, props)}
             onPress={(touch, gesture) => void pressButton(component, props.viewKey, touch, gesture)}
           />
         );

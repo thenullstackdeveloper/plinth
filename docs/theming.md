@@ -550,6 +550,11 @@ The rules:
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
   the button's [`tone`](templates.md#tones), if it has one, or the template's `theme`, and its
   neighbours keep the whole theme. A face's `style` goes over the button's.
+- **On the lock and the mouse button, also while they are on**, if they have a
+  [state of their own](templates.md#a-button-of-two-states): the same eight tokens then go
+  on what is on, `color.button.text.rest` in place of the theme's `color.button.text.toggled`, and
+  so on. Without one, a button that is on has the theme's `.toggled` colours, whatever its own, and
+  only its border and its shadow are still its own.
 - **On any button.** A button of a page and one of the sidebar take a `style`, and the quit button
   too: its goes over the red it starts from.
 
@@ -560,7 +565,7 @@ the button itself, through the same `--plinth-…` filter as the theme.
 
 `allowed` is what a template may write: `#rrggbb` for any colour, and `#rrggbbaa` too for the
 ones that may be [translucent](#transparency), a range (inclusive) for the
-rest, `fixed` for the five tokens neither a template nor a theme can change, and `theme only`
+rest, `fixed` for the six tokens neither a template nor a theme can change, and `theme only`
 for the colours of the tones, which only a theme of the catalog changes. A test
 (`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
 
@@ -744,7 +749,8 @@ against the key already:
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](templates.md#tones) or a
   `style`, is checked in the pairs those colours take part in: its text, its icon and its
-  sublabel at rest and pressed, and its border on what is behind it, the panel or the sidebar; and
+  sublabel at rest and pressed, or toggled for how the lock and the mouse button are while they
+  are on, and its border on what is behind it, the panel or the sidebar; and
   its icon on its chip, where
   those colours give the chip, the icon or the key. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.

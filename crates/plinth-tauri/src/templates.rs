@@ -1335,7 +1335,7 @@ mod tests {
             .map(|c| c.id.clone())
             .collect();
         read_sources(&due, template, &mut state, &readings);
-        let labels = query_render_state(template, &state, 1)
+        let labels = query_render_state(template, &state, 1, false)
             .view
             .page
             .components
@@ -1354,7 +1354,7 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Right, PageId::declared("home").unwrap());
         let open = NavIntent::OpenFolder(FolderId::new(folder).unwrap());
         navigate(&mut state, template, &open).unwrap();
-        let page = query_render_state(template, &state, 1).view.page;
+        let page = query_render_state(template, &state, 1, false).view.page;
         (page.rows, page.cols)
     }
 
@@ -2990,7 +2990,7 @@ sidebar:
             .collect();
         read_sources(&due, &template, &mut state, &readings);
         let shown: BTreeMap<String, (String, Vec<(String, String)>)> =
-            query_render_state(&template, &state, 1)
+            query_render_state(&template, &state, 1, false)
                 .view
                 .page
                 .components

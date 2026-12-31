@@ -27,6 +27,7 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["components/editor/RecordButton.tsx", "altGr", "the name of a text"],
   ["components/editor/UnsavedDialog.tsx", "Tab", "a key, as the browser names it"],
   ["pointerDrag.ts", "Escape", "a key, as the browser names it"],
+  ["components/QuitDialog.tsx", "Escape", "a key, as the browser names it"],
   ["swipe.ts", "nextPage", "a move, as Rust names it"],
   ["swipe.ts", "prevPage", "a move, as Rust names it"],
 ];

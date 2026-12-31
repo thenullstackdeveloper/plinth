@@ -1012,6 +1012,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "{}의 한 상태에서 탭이 패널 동작이에요. 상태에서는 키만 보낼 수 있어요",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{}의 한 상태에 따로 정한 탭 동작이 있는데, 이 버튼의 탭 동작은 항상 같아요",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{}(상태 {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{}(언어 `{language}`)", inner(code))

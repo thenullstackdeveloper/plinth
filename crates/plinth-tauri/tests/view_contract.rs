@@ -188,6 +188,23 @@ fn hold_template() -> String {
     yaml
 }
 
+/// The demo with the lock with a tone, and another name, tone and border while it is on; a mouse button on
+/// the page with another name and colour then; and one that writes nothing, in the sidebar.
+fn toggles_template() -> String {
+    const LOCK: &str = r#"action: "app.toggle_lock", label: "Lock" }"#;
+    assert_eq!(CONTRACT_TEMPLATE.matches(LOCK).count(), 1);
+    let yaml = CONTRACT_TEMPLATE.replace(
+        LOCK,
+        r##"action: "app.toggle_lock", label: "Lock", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Locked", tone: success, style: { color.button.border: "#ffffff" } }] } }"##,
+    );
+    let mouse = r##"      - { id: page_mouse, position: { row: 0, col: 2 }, action: "app.toggle_mouse_guard", label: "Mouse", show: { source: self.toggle, states: [{ value: on, label: "Kept off", style: { color.button.text.rest: "#102030" } }] } }
+"##;
+    assert_eq!(yaml.matches(DEMO_CHARACTER).count(), 1);
+    let yaml = yaml.replace(DEMO_CHARACTER, &format!("{DEMO_CHARACTER}{mouse}"));
+    assert!(yaml.ends_with(DEMO_QUIT));
+    format!("{yaml}    - {{ id: mouse, position: {{ row: 3, col: 0 }}, action: \"app.toggle_mouse_guard\", label: \"Mouse\", tone: danger }}\n")
+}
+
 /// The template of a sequence, by its name in the file.
 fn template(name: &str) -> String {
     match name {
@@ -196,6 +213,7 @@ fn template(name: &str) -> String {
         "folders" => folders_template(),
         "lock-rules" => lock_rules_template(),
         "hold" => hold_template(),
+        "toggles" => toggles_template(),
         other => panic!("no template `{other}`"),
     }
 }
@@ -376,6 +394,22 @@ fn sequences() -> Vec<Sequence> {
                 Press("autorun", "root/world"),
                 Press("lock", "root/world"),
                 Press("autorun", "root/world"),
+            ],
+        },
+        // The lock and the mouse, however they are turned: by any of their buttons, and by another template.
+        Sequence {
+            name: "toggles",
+            template: "toggles",
+            steps: vec![
+                Step::RenderState,
+                Step::Press("lock", "root/world"),
+                Step::Press("page_mouse", "root/world"),
+                Step::Navigate(json!({ "kind": "nextPage" })),
+                Step::Press("mouse", "root/world"),
+                Step::Press("lock", "root/world"),
+                Step::Press("lock", "root/world"),
+                Step::TemplateChanged,
+                Step::RenderState,
             ],
         },
     ]

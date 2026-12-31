@@ -948,6 +948,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "{}的某个状态在点按时执行面板操作，但状态只能发送按键",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{}的某个状态有自己的点按操作，但它的点按操作始终不变",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{}（状态 {state}）", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{}（语言 `{language}`）", inner(code))

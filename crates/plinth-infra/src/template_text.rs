@@ -724,22 +724,26 @@ fn remove_inline(lines: &Lines<'_>, spans: &[(usize, usize)], index: usize) -> V
         }
         (from, to, kept)
     };
+    let before = index.checked_sub(1).and_then(|i| lines.comma(spans[i].1));
     if let Some(comma) = lines.comma(end) {
         let after = comma + 1;
         // Alone in its lines, they go whole.
         if lines.starts_line(start) && lines.rest_is_free(after) {
             return vec![lines.cut(lines.start(start), lines.next(after))];
         }
+        // The last of its line leaves the comma of the one before at the end of it, and no space.
+        if let Some(before) = before.filter(|_| lines.rest_is_free(after)) {
+            return vec![cut(before, end)];
+        }
         let spaces = lines.0[after..].len() - lines.0[after..].trim_start_matches(' ').len();
         return vec![cut(start, after + spaces)];
     }
     let mut cuts = Vec::new();
-    let comma = index.checked_sub(1).and_then(|i| lines.comma(spans[i].1));
     if lines.starts_line(start) && lines.rest_is_free(end) {
         cuts.push(lines.cut(lines.start(start), lines.next(end)));
-        cuts.extend(comma.map(|comma| cut(comma, comma + 1)));
+        cuts.extend(before.map(|comma| cut(comma, comma + 1)));
     } else {
-        match comma {
+        match before {
             Some(comma) if lines.0[comma + 1..start].trim().is_empty() => {
                 cuts.push(cut(comma, end));
             }

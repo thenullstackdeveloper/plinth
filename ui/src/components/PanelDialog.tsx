@@ -28,8 +28,8 @@ export interface PanelDialogProps {
 /**
  * A question over the whole panel. Its layer answers only a pointer that went
  * down on it and lifts on it, never a click, so the lift and the click of the
- * touch that opened it answer nothing. No Escape and no focus: the panel
- * window never takes either.
+ * touch that opened it answer nothing. It takes no focus, as the panel
+ * window never does, and no Escape by itself.
  */
 export function PanelDialog(props: PanelDialogProps) {
   const [pointers] = useState(createPointerPress);

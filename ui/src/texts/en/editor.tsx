@@ -109,6 +109,8 @@ export const editor = {
   /** Which states change with the button, one by its name or all. */
   alsoChanges: (state: string): string => `What you change here changes “${state}” too, but for what it has of its own.`,
   alsoChangesAll: "What you change here changes every state, but for what each has of its own.",
+  /** The same of the lock or the mouse button, while it writes nothing of how it is on. */
+  alsoButColours: (state: string): string => `What you change here changes “${state}” too, but for the colours the template gives it.`,
   /** What a state does not have of its own, and going back to it. */
   likeTheButton: "Like the button",
   backToButton: "Back to the button’s",
@@ -119,6 +121,14 @@ export const editor = {
   emptyName: "Empty: nothing is read",
   sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
   lookOfState: "Size and hiding the name are the same in all. What is not set is the button’s.",
+  /** How the lock or the mouse button is while it is on, until it has something of its own. */
+  onOfTemplate: "It has the colours the template gives to what is on. The rest is the button’s.",
+  /** How the lock or the mouse button is while it is on, once it has something of its own. */
+  restAsOff: "The rest looks as in “Off”.",
+  /** Under its colours. */
+  onNotPressed: "While it is on, its background does not change when it is touched.",
+  /** It does something else now, and what it had for being on went with that. */
+  losesOn: "Its look when on is gone. You can undo it.",
   stateOn: "on",
   stateOff: "off",
   stateAbove: (value: string): string => `above ${value}`,
@@ -137,6 +147,8 @@ export const editor = {
   stateKeys: "A state only sends keys: one at a time, or a macro.",
   stateNoTap: "This button has no tap, so its states send nothing.",
   stateGesture: "It is the same in every state.",
+  /** Of the buttons of the lock and of the mouse, while they are on. */
+  alwaysDoes: "On or off, this button does the same: its keys cannot be changed here.",
   /** Why a button is not moved. */
   sidebarApart: "A button does not go from the sidebar to a page, nor back.",
   severalUnder: "It does not fit here: there is more than one button under it.",
@@ -220,8 +232,12 @@ export const editor = {
   },
   notOverImage: "Over an image Plinth cannot measure whether something can be read.",
   blankKey: "The key will be blank: its name is hidden, and it has no icon or image.",
+  /** It has an image, and on is told from off by nothing that is seen. */
+  sameWhenOn: "On looks the same as off, so nobody will see when it is on. Change its image or its icon.",
   onlyInPages: "In the sidebar the size cannot be changed: its buttons share the height.",
   overPanelImage: "There is an image behind the sidebar: Plinth cannot measure whether the button stands out on it.",
+  /** The last time they were asked of Rust, it failed. */
+  looksFailed: "The colours of this button could not be worked out. Those of before are shown.",
   icon: "Icon",
   noIcon: "No icon",
   chooseIt: "Choose…",

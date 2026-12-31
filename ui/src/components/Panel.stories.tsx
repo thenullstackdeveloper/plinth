@@ -171,6 +171,8 @@ export const QuitDialogKeepsItsSizeWhateverTheSidebar: Story = {
       return { sidebar: heightOf(quit), dialog: within(dialog).getAllByRole("button").map(heightOf) };
     };
     const withTwo = await heights();
+    // It takes no answer for the time of a double tap.
+    await new Promise((done) => setTimeout(done, 340));
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(canvas.queryByRole("alertdialog")).toBeNull());
     usePanelStore.setState({ view: viewWith(pages, { sidebar: sidebarOf(5) }) });

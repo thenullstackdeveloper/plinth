@@ -143,13 +143,13 @@ export function backgroundOf(uri: string | null): CSSProperties {
  * icon, transparent unless a layer gives it a colour. Only with an icon, and
  * before it so the icon is painted over it in the order of the page.
  */
-function ButtonIcon(props: { component: ComponentDto; uri: string }) {
+function ButtonIcon(props: { component: ComponentDto; uri: string; onError?: () => void }) {
   const chip = <span className="plinth-button__chip" aria-hidden="true" />;
   if (props.component.iconMask !== true) {
     return (
       <>
         {chip}
-        <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} />
+        <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} onError={props.onError} />
       </>
     );
   }
@@ -221,6 +221,8 @@ export function over(event: PointerEvent<HTMLElement>): boolean {
  * description.
  * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
  * `disabled`: it still presses, and Rust decides what the press does.
+ * A Quit is never blank: with its name hidden and no image or icon that can
+ * be drawn, its name is seen.
  *
  * It taps when the pointer that went down on it goes up inside it, a
  * finger by where it lifts, a mouse or a pen by lifting over the button, as
@@ -272,11 +274,12 @@ export function PanelButton(props: PanelButtonProps) {
 }
 
 /**
- * Whether `component` shows pressed: a mouse button while `mouseGuard` keeps
- * the mouse off the panel; `undefined`, never pressed, for any other button.
+ * Whether `component` shows pressed: the lock while the panel is `locked`, and a mouse button while
+ * `mouseGuard` keeps the mouse off it; `undefined`, never pressed, for any other button.
  */
-export function toggledBy(component: ComponentDto, mouseGuard: boolean): boolean | undefined {
-  return component.appAction === "toggle_mouse_guard" ? mouseGuard : undefined;
+export function toggledBy(component: ComponentDto, on: { locked: boolean; mouseGuard: boolean }): boolean | undefined {
+  if (component.appAction === "toggle_lock") return on.locked;
+  return component.appAction === "toggle_mouse_guard" ? on.mouseGuard : undefined;
 }
 
 /**
@@ -412,9 +415,15 @@ function PressableButton(props: PanelButtonProps) {
       },
     ),
   );
-  const image = props.allowImage ? imageOf(images, component.imageId) : null;
+  /** The pictures of a Quit the browser could not draw, by their URIs. */
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  const isQuit = component.appAction === "quit";
+  const drawn = (uri: string | null) => (uri !== null && isQuit && broken.has(uri) ? null : uri);
+  const onBroken = (uri: string) => (isQuit ? () => setBroken((all) => new Set(all).add(uri)) : undefined);
+  const image = props.allowImage ? drawn(imageOf(images, component.imageId)) : null;
   // With an image as well, the icon is drawn over it.
-  const icon = imageOf(images, component.iconId);
+  const icon = drawn(imageOf(images, component.iconId));
+  const isBlank = isQuit && component.hideLabel === true && image === null && icon === null;
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
   const { active } = component;
@@ -466,10 +475,10 @@ function PressableButton(props: PanelButtonProps) {
         if (e.detail === 0) props.onPress(false);
       }}
     >
-      {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
+      {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} onError={onBroken(image)} />}
       {drawLongPress && <span className="plinth-button__long-press" aria-hidden="true" />}
-      {icon !== null && <ButtonIcon component={component} uri={icon} />}
-      <ButtonText component={component} label={props.label} />
+      {icon !== null && <ButtonIcon component={component} uri={icon} onError={onBroken(icon)} />}
+      <ButtonText component={isBlank ? { ...component, hideLabel: false } : component} label={props.label} />
     </button>
   );
 }
@@ -529,6 +538,8 @@ export function PageView(props: {
   transition?: PageTransitionKind;
   /** How the panel moves, as the user chose it and Rust sends it. */
   motion: MotionMode;
+  /** Whether the panel is locked: a button that locks it shows pressed. */
+  locked: boolean;
   /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
   mouseGuard: boolean;
   /** The language of the template's texts, as Rust's `language` says; none when nothing says it. */
@@ -601,7 +612,7 @@ export function PageView(props: {
               label={name.label}
               language={name.isOurs ? null : props.language}
               allowImage
-              pressed={toggledBy(component, props.mouseGuard)}
+              pressed={toggledBy(component, props)}
               // Its own colours, if its `style` gives any, over the theme
               // the panel sets: only on the button, so its neighbours keep it.
               style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}

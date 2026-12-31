@@ -253,6 +253,12 @@ export type FakeOptions = {
    * lock, the rest does not, and the lock itself always works.
    */
   lockRules?: Record<string, boolean>;
+  /**
+   * Button id → what the lock or the mouse button has while it is on, over what it has while it is off, as Rust
+   * sends it: its colours by the names of what is toggled (`asToggled`). None when absent, as a template that
+   * writes no state for it: only the colours of the theme change then.
+   */
+  on?: Record<string, Partial<ComponentDto>>;
   /** How the panel moves, as the user chose it in the settings; `always`, Rust's default, when absent. */
   motion?: MotionMode;
   /** How much the pictures move, as the user chose it in the settings; `quality`, Rust's default, when absent. */
@@ -465,6 +471,36 @@ export const HOLD_TEMPLATE: FakeOptions = {
   pageIds: DEFAULT_PAGE_IDS,
 };
 
+/** The colours `style` as Rust sends them for what is on: each in its `-toggled`, and without the one of being touched. */
+export function asToggled(style: ThemeVars): ThemeVars {
+  const all = Object.entries(style).filter(([name]) => name !== "--plinth-color-button-background-pressed");
+  return Object.fromEntries(all.map(([name, colour]) => [name.replace(/-rest$/, "-toggled"), colour])) as ThemeVars;
+}
+
+/**
+ * The template `toggles` of the contract, copied by hand from `toggles_template` in
+ * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a lock and a mouse button that have a look of
+ * their own while they are on, and another mouse button that has none.
+ */
+export const TOGGLES_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], app("page_mouse", "Mouse", "toggle_mouse_guard", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  sidebar: [
+    { ...SIDEBAR[0], style: defaultTheme.tones.danger },
+    ...SIDEBAR.slice(1),
+    { ...app("mouse", "Mouse", "toggle_mouse_guard", 3), style: defaultTheme.tones.danger },
+  ],
+  on: {
+    lock: { label: "Locked", style: { ...asToggled(defaultTheme.tones.success), "--plinth-color-button-border": "#ffffff" } },
+    page_mouse: {
+      label: "Kept off",
+      style: Object.fromEntries(
+        ["text", "icon", "secondary-text"].map((part) => [`--plinth-color-button-${part}-toggled`, "#102030"]),
+      ) as ThemeVars,
+    },
+  },
+};
+
 /**
  * The default pages with a `Notes` button on `world` that opens the launcher `notes`, as
  * `action: "app.launch:notes"` gives it when the user's launchers show it.
@@ -598,6 +634,8 @@ type TemplateData = {
   lockRules: Record<string, boolean>;
   /** Button id → the launcher it opens. */
   launches: Record<string, string>;
+  /** Button id → what it has while what it turns is on. */
+  on: Record<string, Partial<ComponentDto>>;
   /** The pairs of its colours that fall short of their contrast. */
   contrast: ContrastFailure[];
   /** The languages it is in, and what each lacks. */
@@ -628,6 +666,7 @@ function templateData(options: FakeOptions): TemplateData {
     loops: options.loops ?? {},
     repeats: options.repeats ?? {},
     launches: options.launches ?? {},
+    on: options.on ?? {},
     contrast: options.contrast ?? [],
     languages: options.languages ?? [],
     language: options.templateLanguage ?? null,
@@ -679,6 +718,8 @@ export type FakeEditor = {
   badly?: { id: string; face?: number | null; style?: Record<string, string>; failures: ContrastFailure[] }[];
   /** Whether the template has a picture behind its whole panel; it does not when absent. */
   panelImage?: boolean;
+  /** Which of the times it is asked how the buttons look fail, the first one being 1. */
+  failLooks?: number[];
   /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
   picks?: (FakePick | { refuse: Reason } | null)[];
   /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
@@ -855,7 +896,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   language: LanguageSettings;
   editor: Editor;
   /** What the colours of a draft come from: the theme, its tones, and what is said that reads badly. */
-  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]>; panelImage: boolean };
+  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]>; panelImage: boolean; fail: number[] };
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left"> &
     Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
@@ -903,7 +944,12 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
-    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [], panelImage: options.editor?.panelImage ?? false },
+    looks: {
+      theme: options.editor?.theme ?? defaultTheme,
+      badly: options.editor?.badly ?? [],
+      panelImage: options.editor?.panelImage ?? false,
+      fail: options.editor?.failLooks ?? [],
+    },
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -1017,6 +1063,8 @@ export function fakeWindow(
   };
   /** How many times icons were asked for. */
   let iconsAsked = 0;
+  /** How many times it was asked how the buttons look. */
+  let looksAsked = 0;
   /** What is chosen the next times, and the pictures there are, each with its number less one. */
   const picks = [...setup.editorSays.picks];
   const picked: FakePick[] = [];
@@ -1204,9 +1252,13 @@ export function fakeWindow(
    * `components` with `enabled` as the state on screen gives it, `active` on those that hold their
    * key, and the label of their last reading on those that were read.
    */
+  const isOn = (c: ComponentDto): boolean =>
+    (c.appAction === "toggle_lock" && state.locked) || (c.appAction === "toggle_mouse_guard" && state.mouseGuard);
   const gated = (components: ComponentDto[]) =>
     components.map((c) => ({
       ...c,
+      // What is on is of the panel, however it was turned: Rust counts no taps for it.
+      ...(isOn(c) && data.on[c.id]),
       ...(state.values.has(c.id) && { label: state.values.get(c.id) ?? null }),
       enabled: available(c),
       ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
@@ -1810,7 +1862,10 @@ export function fakeWindow(
         }
         case "look_edit": {
           const { draft } = structuredClone(args) as { draft: EditTemplate };
+          looksAsked += 1;
+          const fails = setup.looks.fail.includes(looksAsked);
           await whileHeld(cmd);
+          if (fails) throw "the colours could not be read";
           const { theme, badly, panelImage } = setup.looks;
           const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
           const tokens = [
@@ -1842,8 +1897,58 @@ export function fakeWindow(
           const buttons = draft.buttons.flatMap((button) => {
             const isOverImage = panelImage && button.place.kind === "sidebar";
             const quits = button.tap?.kind === "app" && button.tap.action === "app.quit";
-            return [null, ...button.faces.keys()].map((face) => {
-              const over = face === null ? null : button.faces[face].look;
+            const toggles = button.tap?.kind === "app" && ["app.toggle_lock", "app.toggle_mouse_guard"].includes(button.tap.action);
+            const values = button.faces.map(({ value }) => value);
+            // The lock and the mouse have how they are while they are on before it is written: as the first state.
+            const isBare = toggles && button.faces.length === 0;
+            const isOn = (face: number | null): boolean =>
+              toggles && (face === null ? values.includes("off") && !values.includes("on") : isBare || values[face] === "on");
+            /** `vars` as they are painted on what is on, by the names of rest. */
+            const onVars = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+              const at = (name: string) => name.replace(/-(rest|pressed)$/, "-toggled");
+              const own = { ...(tone !== null && theme.tones[tone]), ...Object.fromEntries(Object.entries(style).map(([token, colour]) => [property(token), colour])) };
+              const pressed = property("color.button.background.pressed");
+              return Object.fromEntries(
+                tokens.map((token) => {
+                  // The border and the shadow have no other one. The rest is of the theme until a state is written.
+                  const isOwn = (button.shows || at(token) === token) && token !== pressed;
+                  const rest = token === pressed && button.shows ? own[property("color.button.background.rest")] : undefined;
+                  return [token, (isOwn ? own[token] : rest) ?? theme.vars[at(token)]];
+                }),
+              );
+            };
+            const lookIn = (face: number | null) => {
+              const over = face === null || isBare ? null : button.faces[face];
+              const { look } = button;
+              const tone = over?.look.tone ?? look.tone;
+              const style = { ...followed(look.style), ...(over && followed(over.look.style)) };
+              return {
+                label: over?.label ?? button.label,
+                sublabel: over?.look.sublabel ?? look.sublabel,
+                icon: over?.look.icon ?? look.icon,
+                image: over?.look.image ?? look.image,
+                vars: isOn(face) ? onVars(tone, style) : varsOf(tone, style, quits),
+              };
+            };
+            /** Whether nobody would tell that it is on, as Rust's `seem_the_same`. */
+            const isSame = (face: number | null): boolean => {
+              if (!isOn(face)) return false;
+              const [off, on] = [lookIn(values.includes("off") ? values.indexOf("off") : null), lookIn(face)];
+              if (off.image === null || on.image === null) return false;
+              const { hideLabel } = button.look;
+              const seen = ["border", "shadow", "halo.rest"];
+              if (!hideLabel) seen.push("text.rest", ...(off.icon === null ? ["background.rest"] : []));
+              if (off.icon?.kind === "named") seen.push("icon.rest");
+              if (off.icon !== null) seen.push("chip.background.rest");
+              const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+              return (
+                same([off.image, off.icon], [on.image, on.icon]) &&
+                (hideLabel || same([off.label, off.sublabel], [on.label, on.sublabel])) &&
+                seen.map((part) => property(`color.button.${part}`)).every((name) => off.vars[name] === on.vars[name])
+              );
+            };
+            return [null, ...(isBare ? [0] : button.faces.keys())].map((face) => {
+              const over = face === null || isBare ? null : button.faces[face].look;
               const style = { ...followed(button.look.style), ...(over && followed(over.style)) };
               const bad = badly.filter(
                 (one) =>
@@ -1852,7 +1957,7 @@ export function fakeWindow(
                   Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
               );
               const tone = over?.tone ?? button.look.tone;
-              const vars = varsOf(tone, style, quits);
+              const vars = isOn(face) ? onVars(tone, style) : varsOf(tone, style, quits);
               // As Rust: with something of its own, its border, or a background that lets things through.
               const own: Record<string, string> = {
                 ...(quits && theme.quit),
@@ -1870,6 +1975,7 @@ export function fakeWindow(
                 // Over a picture neither its border nor what goes on a background that is not whole is measured.
                 failures: isOverImage && isClear ? [] : failures.filter(({ foreground }) => !isOverImage || foreground !== "color.button.border"),
                 overImage: isOverImage && needsTheGround,
+                sameWhenOn: isSame(face),
               };
             });
           });
@@ -1912,6 +2018,12 @@ export function fakeWindow(
             if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
             if (isNew(button.id) && button.tap === null && !button.shows) {
               return of("no-action", "Choose what the button does.", button);
+            }
+            const tapped = button.faces.findIndex(({ tap }) => tap !== null);
+            const action = button.tap?.kind === "app" ? button.tap.action : "";
+            if (tapped !== -1 && ["app.toggle_lock", "app.toggle_mouse_guard"].includes(action)) {
+              const message = `\`${button.id}\` has a state with a tap of its own; its tap is always the same (state ${tapped + 1})`;
+              return { ...of("template", message, button), face: tapped };
             }
           }
           const cut = setup.editorSays.without?.find(({ id }) => !draft.buttons.some((button) => button.id === id));

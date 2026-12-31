@@ -550,6 +550,11 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"`clock` tiene `states` para `clock`, que muestra texto"##,
     ),
     (
+        "show-tap-in-panel-toggle.yaml",
+        r##"`lock` has a state with a tap of its own; its tap is always the same (state 1)"##,
+        r##"`lock` tiene un estado con su propio toque, y el suyo es siempre el mismo (estado 1)"##,
+    ),
+    (
         "show-toggle-without-tap.yaml",
         r##"`mode` shows `self.toggle` and has no tap to switch it"##,
         r##"`mode` muestra `self.toggle`, pero no tiene un toque que lo cambie"##,
@@ -1007,4 +1012,28 @@ fn more_than_64_images_exceed_the_template_limit() {
         refusal(&read_case(&root)),
         Err("the template's images exceed 64 files or 16 MiB".to_string())
     );
+}
+
+/// Each of the ten languages says in its own words that the lock always does the same, with the state it is.
+#[test]
+fn a_tap_in_a_state_of_the_lock_is_said_in_every_language() {
+    let package = corpus().read("show-tap-in-panel-toggle.yaml").unwrap();
+    let mut said = std::collections::BTreeSet::new();
+    for language in UiLanguage::ALL {
+        let why = check_template(&package, PANEL_SIZE).unwrap_err();
+        let refusal = TemplateRefusal::of(Some("show-tap-in-panel-toggle.yaml"), why);
+        let message = refusal.reason(language).message;
+        assert!(message.contains("`lock`"), "{language:?}: {message}");
+        assert!(
+            message.contains(" 1)") || message.contains(" 1）"),
+            "{language:?}: {message}"
+        );
+        // A sentence, and not a word put there meanwhile.
+        assert!(message.chars().count() > 25, "{language:?}: {message}");
+        assert!(
+            said.insert(message.clone()),
+            "{language:?} repeats {message}"
+        );
+    }
+    assert_eq!(said.len(), 10);
 }

@@ -18,10 +18,12 @@ export interface ColourListProps {
   isOfState?: boolean;
   /** The one that is being changed now, by its token, or null for none. */
   onOpen?: (token: string | null) => void;
+  /** Those that are not seen on it, by their tokens, which are not there to be changed. */
+  without?: string[];
 }
 
-/** The eight colours of a button, each with a dot if it is its own, to change one or to go back to those of its tone. */
-export function ColourList({ vars, own, disabled, onColour, onAllBack, isOfState = false, onOpen }: ColourListProps) {
+/** The colours of a button, eight but for those `without`, each with a dot if it is its own, to change one or to go back to those of its tone. */
+export function ColourList({ vars, own, disabled, onColour, onAllBack, isOfState = false, onOpen, without = [] }: ColourListProps) {
   const { editor: say } = useTexts();
   const id = useId();
   const first = useRef<HTMLButtonElement>(null);
@@ -57,7 +59,7 @@ export function ColourList({ vars, own, disabled, onColour, onAllBack, isOfState
         </button>
       </div>
       <div className="colour-list__all">
-        {COLOURS.map(([name, token], at) => {
+        {COLOURS.filter(([, token]) => !without.includes(token)).map(([name, token], at) => {
           const colour = colourOf(token);
           const isOwn = token in own;
           return (

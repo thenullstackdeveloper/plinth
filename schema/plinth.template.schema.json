@@ -451,13 +451,13 @@
         },
         "show": {
           "type": "object",
-          "description": "A value Plinth reads itself, written into the label and the sublabel where they say {value}, in the button's own and in those of its languages and its faces; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label, and its sublabel as its description. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*). A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything; only a tap switches self.toggle.",
+          "description": "A value Plinth reads itself, written into the label and the sublabel where they say {value}, in the button's own and in those of its languages and its faces; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label, and its sublabel as its description. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*), but for app.toggle_lock and app.toggle_mouse_guard, which show self.toggle and nothing else: how the button looks while the panel is locked, or while the mouse is kept off it. A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything; only a tap switches self.toggle.",
           "required": ["source"],
           "additionalProperties": false,
           "properties": {
             "source": {
               "enum": ["self.toggle", "clock", "system.cpu", "system.memory"],
-              "description": "Where the value comes from, from Plinth's closed catalogue: self.toggle, the state of the button itself, on or off, which starts off with each template loaded and switches with each tap that goes out (not when the lock refuses it, a key fails, the tap only stops what the button keeps running, nor by a long_press or a double_tap); it needs a tap and is never read, so it takes no every_ms; clock, the local time of Windows; system.cpu, the load of the whole CPU since it was last read, 0 to 100; system.memory, the memory in use, 0 to 100 or in GB as its unit says. Percents and GB are rounded to the nearest, a half up."
+              "description": "Where the value comes from, from Plinth's closed catalogue: self.toggle, the state of the button itself, on or off, which starts off with each template loaded and switches with each tap that goes out (not when the lock refuses it, a key fails, the tap only stops what the button keeps running, nor by a long_press or a double_tap); on app.toggle_lock and app.toggle_mouse_guard it is instead whether the panel is locked, or the mouse is kept off it, however that was turned on, and no tap is counted; it needs a tap and is never read, so it takes no every_ms; clock, the local time of Windows; system.cpu, the load of the whole CPU since it was last read, 0 to 100; system.memory, the memory in use, 0 to 100 or in GB as its unit says. Percents and GB are rounded to the nearest, a half up."
             },
             "params": {
               "type": "object",
@@ -499,7 +499,7 @@
                 "properties": {
                   "value": {
                     "enum": ["on", "off"],
-                    "description": "The condition of a face of self.toggle: the state, on or off, it is shown in. Before the first tap the button is off, so an off face is shown from the start."
+                    "description": "The condition of a face of self.toggle: the state, on or off, it is shown in. Before the first tap the button is off, so an off face is shown from the start. On app.toggle_lock and app.toggle_mouse_guard, on is while the panel is locked or the mouse is kept off it; the face changes how the button looks, its style and tone too, and takes no keys, action or steps. Without show, what is on has the theme's toggled colours."
                   },
                   "when": {
                     "type": "object",

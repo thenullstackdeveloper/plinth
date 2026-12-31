@@ -33,6 +33,8 @@ export interface ActionPickerProps {
   gesture: Gesture;
   /** The state of the button that is chosen, or null for the button itself. */
   face?: number | null;
+  /** The button in the text the draft is made of, whose states may come back with another tap. */
+  before?: EditButton;
   launchers: Launcher[];
   disabled?: boolean;
   /** The step of its macro with something wrong, counting from 1. */
@@ -42,7 +44,7 @@ export interface ActionPickerProps {
 }
 
 /** What a gesture of a button does, or one of its states: which kind of thing, and which one. */
-export function ActionPicker({ template, button, gesture, face = null, launchers, disabled, faultyStep, onChange }: ActionPickerProps) {
+export function ActionPicker({ template, button, gesture, face = null, before, launchers, disabled, faultyStep, onChange }: ActionPickerProps) {
   const say = useSay();
   const action = shownFace(button, face)[gesture];
   /** A key or a macro that was asked for and has nothing yet: what the gesture did stays until it has. */
@@ -51,7 +53,7 @@ export function ActionPicker({ template, button, gesture, face = null, launchers
   const now = asked === null ? action : null;
   const app = (name: string): EditAction => ({ kind: "app", action: name });
   const reason = (one: EditAction | null) => {
-    const why = whyNot(button, gesture, one, face);
+    const why = whyNot(button, gesture, one, face, before);
     return why && say[why];
   };
 

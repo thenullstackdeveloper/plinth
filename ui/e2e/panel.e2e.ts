@@ -10,6 +10,7 @@ import { cutTextsIn, splitWordsIn } from "./cutTexts";
 import lookBefore from "./look-before.json" with { type: "json" };
 import {
   app,
+  asToggled,
   calls,
   emitInUse,
   emitLocked,
@@ -578,6 +579,99 @@ test("the mouse button shows whether the mouse is kept off, and a tap flips it",
   ]);
 });
 
+/** A square of `colour`, to tell one picture from another. */
+const pictureOf = (colour: string): string =>
+  `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${colour}"/></svg>`)}`;
+const [WHILE_OFF, WHILE_ON] = [pictureOf("#102030"), pictureOf("#f0a020")];
+/** The lock and the mouse button, on the page and in the sidebar, each with a picture, a name and a tone for being on. */
+const DRESSED_TOGGLES: FakeOptions = {
+  images: { t1i0: WHILE_OFF, t1i1: WHILE_ON },
+  pages: [[game("volume_up", "Volume up", 0, 0), ...(["toggle_lock", "toggle_mouse_guard"] as const).map((action, at) => ({ ...app(`page_${action}`, "Off here", action, 0, at + 1), imageId: "t1i0" }))]],
+  sidebar: (["toggle_lock", "toggle_mouse_guard"] as const).map((action, at) => ({ ...app(action, "Off", action, at), imageId: "t1i0" })),
+  on: Object.fromEntries(
+    ["toggle_lock", "toggle_mouse_guard", "page_toggle_lock", "page_toggle_mouse_guard"].map((id) => [
+      id,
+      { imageId: "t1i1", label: id.startsWith("page") ? "On here" : "On", style: asToggled(defaultTheme.tones.success) },
+    ]),
+  ),
+};
+/** The mouse is kept off the panel, or let in, from the settings. */
+const emitMouseKept = (page: Page, on: boolean): Promise<void> =>
+  page.evaluate(async (on) => {
+    const { __TAURI_INTERNALS__: rust } = window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } };
+    await rust.invoke("set_keep_mouse_off", { on });
+  }, on);
+const doing = (page: Page, action: string): Locator => page.locator(`.plinth-button[data-app-action="${action}"]`);
+/** Checks that the two buttons of `action`, on the page and in the sidebar, are seen on or off, all of each. */
+async function expectTurned(page: Page, action: string, isOn: boolean): Promise<void> {
+  const both = doing(page, action);
+  await expect(both).toHaveCount(2);
+  for (const [at, where] of [" here", ""].entries()) {
+    const one = both.nth(at);
+    await expect(one).toHaveAttribute("aria-pressed", String(isOn));
+    await expect(one).toHaveAccessibleName(`${isOn ? "On" : "Off"}${where}`);
+    await expect(one.locator("img.plinth-button__image")).toHaveAttribute("src", isOn ? WHILE_ON : WHILE_OFF);
+    // The tone it has of its own for being on, `success`, and not the colour the theme gives to it.
+    await expect.poll(() => backgroundOf(one)).toBe(isOn ? "rgb(29, 73, 44)" : "rgb(38, 42, 59)");
+  }
+}
+
+test("the_lock_changes_its_picture_at_once", async ({ page }) => {
+  await installFakeBackend(page, DRESSED_TOGGLES);
+  await page.goto("/");
+  await expectTurned(page, "toggle_lock", false);
+  await doing(page, "toggle_lock").nth(1).click();
+  await expectTurned(page, "toggle_lock", true);
+  // By the other one, and by nobody on the panel: what is seen is what there is.
+  await doing(page, "toggle_lock").nth(0).click();
+  await expectTurned(page, "toggle_lock", false);
+  await emitLocked(page, true);
+  await expectTurned(page, "toggle_lock", true);
+  await doing(page, "toggle_lock").nth(0).click();
+  await expectTurned(page, "toggle_lock", false);
+  await doing(page, "toggle_lock").nth(0).click();
+  await expectTurned(page, "toggle_lock", true);
+  // Another template comes with the panel unlocked.
+  await emitPanelChanged(page, DRESSED_TOGGLES);
+  await expectTurned(page, "toggle_lock", false);
+  await expectTurned(page, "toggle_mouse_guard", true);
+});
+
+test("the_mouse_button_changes_from_the_settings", async ({ page }) => {
+  await installFakeBackend(page, DRESSED_TOGGLES);
+  await page.goto("/");
+  await expectTurned(page, "toggle_mouse_guard", true);
+  await doing(page, "toggle_mouse_guard").nth(0).click();
+  await expectTurned(page, "toggle_mouse_guard", false);
+  // From the settings, whatever was tapped before; and with the panel locked.
+  await emitMouseKept(page, true);
+  await expectTurned(page, "toggle_mouse_guard", true);
+  await emitMouseKept(page, false);
+  await expectTurned(page, "toggle_mouse_guard", false);
+  await doing(page, "toggle_lock").nth(0).click();
+  await emitMouseKept(page, true);
+  await expectTurned(page, "toggle_mouse_guard", true);
+  await doing(page, "toggle_mouse_guard").nth(1).click();
+  await expectTurned(page, "toggle_mouse_guard", false);
+});
+
+test("without a look of its own a lock on a page is seen on as the one of the sidebar", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[game("volume_up", "Volume up", 0, 0), app("page_lock", "Here", "toggle_lock", 0, 1)]],
+    sidebar: [app("lock", "Lock", "toggle_lock", 0)],
+  });
+  await page.goto("/");
+  const both = doing(page, "toggle_lock");
+  for (const isOn of [false, true]) {
+    if (isOn) await both.nth(0).click();
+    for (const at of [0, 1]) {
+      await expect(both.nth(at)).toHaveAttribute("aria-pressed", String(isOn));
+      // `color.button.background.toggled` and `.rest` of the default theme.
+      await expect.poll(() => backgroundOf(both.nth(at))).toBe(isOn ? "rgb(224, 176, 92)" : "rgb(38, 42, 59)");
+    }
+  }
+});
+
 for (const side of ["left", "right"] as const) {
   test(`the sidebar sits on the ${side} of the page, at the same height`, async ({ page }) => {
     await installFakeBackend(page, { sidebarSide: side });
@@ -953,6 +1047,7 @@ test("Quit asks first and Cancel keeps Plinth open", async ({ page }) => {
   await expect(dialog).toContainText("The panel closes and stops sending keys.");
   expect(await quitPresses(page)).toEqual([]);
 
+  await untilItListens(page);
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await expect(dialog).toHaveCount(0);
@@ -964,12 +1059,99 @@ test("confirming Quit sends its press", async ({ page }) => {
   await page.goto("/");
   await sidebarQuit(page).click();
   const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await expect(dialog).toBeVisible();
+  await untilItListens(page);
 
   await dialog.getByRole("button", { name: "Quit" }).click();
 
   await expect.poll(() => quitPresses(page)).toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", confirmed: true } }]);
   expect(await hasQuit(page)).toEqual(["quit"]);
   await expect(dialog).toHaveCount(0);
+});
+
+/** How long the question takes no answer: the time of a double tap. */
+const DEAF_MS = 300;
+/** Until the question takes an answer. */
+const untilItListens = (page: Page): Promise<void> => page.waitForTimeout(DEAF_MS + 60);
+
+// Measured: with a grid of any size there is a Quit under the button that closes, on the three panels.
+for (const size of [{ width: 900, height: 300 }, { width: 1280, height: 400 }, { width: 1920, height: 480 }]) {
+  test(`a double tap on a Quit in the middle does not close Plinth, at ${size.width} × ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await installFakeBackend(page, { pages: [[app("bye", "Leave", "quit", 0, 0)]], effects: { press: "none" } });
+    await page.goto("/");
+    const bye = page.getByRole("region", { name: "Page" }).getByRole("button", { name: "Leave" });
+    const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+    // Where each answer will be, to tap there both times.
+    await bye.click();
+    const spots = await Promise.all(["Quit", "Cancel"].map(async (name) => box(dialog.getByRole("button", { name }))));
+    const { x, y } = await box(dialog);
+    await untilItListens(page);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const outside = { x: x - 40, y: y + 5, width: 4, height: 4 };
+    for (const spot of [...spots, outside]) {
+      const at = [spot.x + spot.width / 2, spot.y + spot.height / 2] as const;
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, at);
+      expect(under, "the first tap falls on it").toBe("Leave");
+      await page.mouse.click(...at);
+      await page.mouse.click(...at);
+      await expect(dialog, "it is still asked").toBeVisible();
+      expect(await hasQuit(page)).toEqual([]);
+      await untilItListens(page);
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    // Once it listens, one tap is enough.
+    await bye.click();
+    await untilItListens(page);
+    await dialog.getByRole("button", { name: "Quit" }).click();
+    await expect.poll(() => hasQuit(page)).toEqual(["bye"]);
+  });
+}
+
+/** An image that the browser cannot draw. */
+const BROKEN = "data:image/png;base64,AAAA";
+
+for (const [what, its, images] of [
+  ["nothing to be seen", {}, {}],
+  ["an image that is not there", { imageId: "t1i9" }, {}],
+  ["an image that cannot be drawn", { imageId: "t1i0" }, { t1i0: BROKEN }],
+  ["an icon that cannot be drawn", { iconId: "t1i0" }, { t1i0: BROKEN }],
+  ["an image and an icon that cannot be drawn", { imageId: "t1i0", iconId: "t1i1" }, { t1i0: BROKEN, t1i1: `${BROKEN}AAAA` }],
+] as [string, Partial<ComponentDto>, Record<string, string>][]) {
+  test(`a Quit with its name hidden and ${what} says its word`, async ({ page }) => {
+    const hidden = (id: string, label: string | null, row: number, col = 0): ComponentDto => ({ ...app(id, "", "quit", row, col), ...its, label, hideLabel: true });
+    await installFakeBackend(page, {
+      images,
+      pages: [[game("volume_up", "Volume up", 0, 0), hidden("bye", "Leave", 0, 1), hidden("out", null, 0, 2)]],
+      sidebar: [app("lock", "Lock", "toggle_lock", 0), hidden("quit", "Leave", 1), hidden("end", null, 2)],
+    });
+    await page.goto("/");
+    for (const region of [page.getByRole("complementary", { name: "Sidebar" }), page.getByRole("region", { name: "Page" })]) {
+      for (const word of ["Leave", "Quit"]) {
+        const quit = region.getByRole("button", { name: word, exact: true });
+        await expect(quit).toHaveCount(1);
+        const seen = quit.getByText(word, { exact: true });
+        await expect(seen).toBeVisible();
+        // To be read, and not only there for a screen reader.
+        await expect.poll(async () => (await box(seen)).width).toBeGreaterThan(20);
+      }
+    }
+  });
+}
+
+test("a Quit with its name hidden and a picture is seen by its picture alone", async ({ page }) => {
+  await installFakeBackend(page, {
+    images: { t1i0: SQUARE },
+    pages: [[game("volume_up", "Volume up", 0, 0), { ...app("bye", "Leave", "quit", 0, 1), imageId: "t1i0", hideLabel: true }]],
+    sidebar: [app("lock", "Lock", "toggle_lock", 0), { ...app("quit", "Leave", "quit", 1), iconId: "t1i0", hideLabel: true }],
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Leave" })).toHaveCount(2);
+  await expect(page.locator(".plinth-button__label", { hasText: "Leave" })).toHaveCount(0);
 });
 
 /** What presses a button, each as whoever uses the panel does. */
@@ -1019,12 +1201,15 @@ for (const [how, press] of Object.entries(PRESSES)) {
       const red = dialog.getByRole("button", { name: "Quit" });
       expect(await backgroundOf(red)).toBe("rgb(178, 58, 72)");
       expect((await calls(page)).filter(({ cmd }) => cmd === "press")).toEqual([]);
+      await untilItListens(page);
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toHaveCount(0);
       expect(await hasQuit(page), id).toEqual([]);
     }
 
     await press(page, page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "Leave" }));
+    await expect(dialog).toBeVisible();
+    await untilItListens(page);
     await dialog.getByRole("button", { name: "Quit" }).click();
     await expect.poll(() => hasQuit(page)).toEqual(["quit"]);
   });
@@ -1057,6 +1242,7 @@ test("the open dialog covers the panel", async ({ page }) => {
   const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
   await expect(dialog).toBeVisible();
 
+  await untilItListens(page);
   // A click where Volume up is lands on the dimmed layer, not on the button.
   await page.mouse.click(volumeUp.x + volumeUp.width / 2, volumeUp.y + volumeUp.height / 2);
 

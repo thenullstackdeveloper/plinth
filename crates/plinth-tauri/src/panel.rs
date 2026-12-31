@@ -14,10 +14,10 @@ use plinth_application::usecases::{
     check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
 use plinth_application::{
-    navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
-    AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
-    GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
-    Outcome, PageView, Prefs, StoreError, SystemReadings,
+    navigate, press, query_render_state, read_sources, reading_now, release_all, ActionKind,
+    ActiveView, AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper,
+    GameKeybindProvider, GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper,
+    NoLaunchers, NoReadings, Outcome, PageView, Prefs, StoreError, SystemReadings,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
@@ -1678,7 +1678,12 @@ where
 
     /// The view on screen, reached by `transition`.
     fn render_with(&self, transition: NavTransition) -> RenderView {
-        let state = query_render_state(&self.template, &self.state, self.generation);
+        let state = query_render_state(
+            &self.template,
+            &self.state,
+            self.generation,
+            self.keep_mouse_off,
+        );
         let dto = |view: ComponentView| self.component_dto(view);
         let page_dto = |page: PageView| PageViewDto {
             components: page.components.into_iter().map(dto).collect(),
@@ -1764,7 +1769,10 @@ where
         let component = self
             .template
             .find_component(&ComponentId::new(view.id.as_str()))
-            .map(|component| component.faced(self.state.reading(&component.id)));
+            .map(|component| {
+                let reading = reading_now(component, &self.state, self.keep_mouse_off);
+                component.faced(reading.as_ref())
+            });
         let component = component.as_ref();
         let app_action = component.and_then(|component| match &component.action {
             Some(Action::App(app)) => Some(app_action_name(app)),
@@ -7619,5 +7627,167 @@ sidebar:
             .unwrap();
         assert_eq!(panel.template_name(), Some("keys.yaml"));
         assert_eq!(panel.last_template(), Some("left 2/"));
+    }
+
+    // --- The lock and the mouse button, while they are on ---
+
+    /// A template whose lock and mouse button, on a page and in the sidebar, have an image and a named
+    /// icon while they are on, and the icon of a file while they are off.
+    const WITH_ON: &str = r#"schema_version: "1"
+metadata: { game: WoW, version: "1", author: dev }
+pages:
+  - id: main
+    components:
+      - { id: page_lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Locked", icon: "lucide:lock", image: "on.png" }] } }
+      - { id: page_mouse, position: { row: 0, col: 1 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Kept off", icon: "lucide:lock", image: "on.png" }] } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Locked", icon: "lucide:lock", image: "on.png" }] } }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Kept off", icon: "lucide:lock", image: "on.png" }] } }
+"#;
+
+    /// [`WITH_ON`] on a panel of its own, with `config`.
+    fn panel_with_on(test: &str, config: InMemoryConfigStore) -> TestPanel<InMemoryConfigStore> {
+        let files = [
+            ("off.png", png_header(2, 2, 1)),
+            ("on.png", png_header(3, 3, 2)),
+        ];
+        let folder = image_folder(test, &files);
+        let panel = panel_of(&folder_package(&folder, WITH_ON.to_string()), config);
+        let _ = std::fs::remove_dir_all(folder);
+        panel
+    }
+
+    /// The button `id`, of the page or of the sidebar, as the UI reads it.
+    fn anywhere<S: ConfigStore>(panel: &TestPanel<S>, id: &str) -> serde_json::Value {
+        let view = json(panel.render());
+        let lists = [&view["view"]["page"]["components"], &view["sidebar"]];
+        let mut all = lists.into_iter().flat_map(|list| list.as_array().unwrap());
+        all.find(|c| c["id"] == id).unwrap().clone()
+    }
+
+    /// Whether each of `ids` is seen on; it is all of what it has in one of the two, or it fails.
+    fn seen_on<S: ConfigStore>(panel: &TestPanel<S>, ids: [&str; 2]) -> bool {
+        let is_on = ids.map(|id| {
+            let one = anywhere(panel, id);
+            let on = one.get("imageId").is_some();
+            let label = one["label"].as_str().unwrap();
+            assert_eq!(["Locked", "Kept off"].contains(&label), on, "{one}");
+            assert_eq!(one.get("iconMask").is_some(), on, "{one}");
+            let style = one["style"].as_object().unwrap();
+            let toggled = style.keys().filter(|name| name.ends_with("-toggled"));
+            assert_eq!(toggled.count() > 0, on, "{one}");
+            let at_rest = style.keys().filter(|name| name.ends_with("-rest"));
+            assert_eq!(at_rest.count() > 0, !on, "{one}");
+            assert_eq!(one["enabled"], true, "{one}");
+            on
+        });
+        assert_eq!(is_on[0], is_on[1], "{ids:?} are told the same");
+        is_on[0]
+    }
+
+    const LOCKS: [&str; 2] = ["page_lock", "lock"];
+    const MICE: [&str; 2] = ["page_mouse", "mouse"];
+
+    #[test]
+    fn the_mouse_state_changes_from_the_settings_too() {
+        let mut panel = panel_with_on("on-mouse", small_keys());
+        assert!(panel.keep_mouse_off());
+        assert!(seen_on(&panel, MICE), "it is kept off to begin with");
+        panel.set_keep_mouse_off(false);
+        assert!(!seen_on(&panel, MICE));
+        panel.set_keep_mouse_off(true);
+        assert!(seen_on(&panel, MICE));
+        // With a tap, by either of them, the answer has it already.
+        let answer = answer_here(&mut panel, "mouse").unwrap();
+        let of = |view: &serde_json::Value| view["sidebar"][1]["label"].clone();
+        assert_eq!(of(&json(answer.view)), "Mouse");
+        assert!(!seen_on(&panel, MICE));
+        // From the settings after a tap: it is what there is, and not how many taps there were.
+        panel.set_keep_mouse_off(true);
+        assert!(seen_on(&panel, MICE));
+        answer_here(&mut panel, "page_mouse").unwrap();
+        assert!(!seen_on(&panel, MICE));
+        // The lock lets it through, and is another thing.
+        press_here(&mut panel, "lock").unwrap();
+        assert!(seen_on(&panel, LOCKS) && !seen_on(&panel, MICE));
+        answer_here(&mut panel, "mouse").unwrap();
+        assert!(seen_on(&panel, LOCKS) && seen_on(&panel, MICE));
+        // Nothing was counted.
+        assert!(panel.state.readings().is_empty());
+
+        // One that starts with the mouse let in.
+        let let_in = InMemoryConfigStore::new(Prefs {
+            keep_mouse_off: false,
+            ..prefs(SidebarSide::Right, None)
+        });
+        assert!(!seen_on(&panel_with_on("on-mouse-in", let_in), MICE));
+    }
+
+    #[test]
+    fn another_template_starts_unlocked_and_off() {
+        let mut panel = panel_with_on("on-another", small_keys());
+        let folder = image_folder(
+            "on-another-one",
+            &[
+                ("off.png", png_header(2, 2, 1)),
+                ("on.png", png_header(3, 3, 2)),
+            ],
+        );
+        let package = folder_package(&folder, WITH_ON.to_string());
+        assert!(!seen_on(&panel, LOCKS));
+        press_here(&mut panel, "page_lock").unwrap();
+        assert!(seen_on(&panel, LOCKS));
+        // What stays locked is still seen so: another language, or the same template saved again.
+        panel.set_languages(languages(&["es"]), None);
+        assert!(panel.is_locked() && seen_on(&panel, LOCKS));
+        panel.put_edited(&package).unwrap();
+        assert!(panel.is_locked() && seen_on(&panel, LOCKS));
+
+        // Another one has the same buttons, and starts with the panel unlocked. The mouse is not of the
+        // template: it is as the user has it.
+        panel.switch_template("another/", &package).unwrap();
+        assert!(!panel.is_locked() && !seen_on(&panel, LOCKS));
+        assert!(seen_on(&panel, MICE));
+        press_here(&mut panel, "lock").unwrap();
+        assert!(seen_on(&panel, LOCKS), "one tap, and not two, turns it on");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_icon_of_the_on_state_keeps_its_mask() {
+        let mut panel = panel_with_on("on-mask", small_keys());
+        panel.set_keep_mouse_off(false);
+        let file = anywhere(&panel, "page_lock");
+        for id in LOCKS.into_iter().chain(MICE) {
+            let off = anywhere(&panel, id);
+            assert_eq!(off["iconId"], file["iconId"], "{off}");
+            assert!(off.get("iconMask").is_none(), "{off}");
+        }
+        press_here(&mut panel, "lock").unwrap();
+        panel.set_keep_mouse_off(true);
+        let named = anywhere(&panel, "page_lock");
+        assert_ne!(named["iconId"], file["iconId"]);
+        for id in LOCKS.into_iter().chain(MICE) {
+            let on = anywhere(&panel, id);
+            assert_eq!(on["iconId"], named["iconId"], "{on}");
+            assert_eq!(on["iconMask"], true, "{on}");
+            // It goes on being what it is.
+            assert_eq!(on["actionKind"], "app", "{on}");
+            assert_eq!(on["appAction"], off_action(id), "{on}");
+        }
+        // Drawn from what the template brings.
+        let images = panel.template_images();
+        for one in ["iconId", "imageId"] {
+            assert!(images.contains_key(named[one].as_str().unwrap()), "{named}");
+        }
+    }
+
+    fn off_action(id: &str) -> &'static str {
+        match LOCKS.contains(&id) {
+            true => "toggle_lock",
+            false => "toggle_mouse_guard",
+        }
     }
 }

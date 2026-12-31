@@ -57,7 +57,8 @@ It stays on screen whatever the page. Each template chooses its buttons; Plinth'
 - **Mouse** keeps the mouse off the panel or lets it in. It looks pressed while the mouse is kept
   off. It is the same choice as [Keep the mouse off the panel](#keep-the-mouse-off-the-panel):
   each shows what the other did.
-- **Quit** asks first, then closes Plinth. While the panel is locked it does nothing, unless the
+- **Quit** asks first, then closes Plinth. For an instant the question takes no answer, so that a double tap
+  neither closes Plinth nor takes the question away. While the panel is locked it does nothing, unless the
   template allows it.
 
 A template with several pages or with folders also has **a strip at the top** that shows where you
@@ -334,6 +335,13 @@ or moves the panel.
   changes the others too, but for what they have of their own, and it says so beside them. With limits it is `Normal`.
   With two states it is the one the file does not write: `Off` if it only has `on`, and `On` if it only has `off`. If
   it has both, there is a third one for that, `In both`.
+- The button that locks the panel and the one that keeps the mouse off have both too, `Off` and `On`, though the
+  file writes neither. Until you put something on `On`, it has the look the template gives to what is on; from then
+  on the rest is as in `Off`, and it says so. It goes back when you take the last thing away. It is seen `On`
+  however it is turned on, with the button or in Plinth settings.
+- In their `On` you change the name, the icon, the image, the tone and the colours, but not the keys: on or off, those
+  buttons do the same. With an image, it warns if `On` would look like `Off`, and lets you save. If you give such a
+  button something else to do, its look when on goes, and it says so; it can be undone.
 - To go back to what the button has, there is a **Back to the button’s** beside the icon and the image, under the keys
   and with the colours, and an arrow beside the name. A name that you delete goes back too. In the file, a state can
   also have an empty name, `label: ""`: then no name is read on the button, and it says so where the name goes.

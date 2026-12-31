@@ -41,7 +41,8 @@ type PanelState = {
   /**
    * Asks for the view again, without the images: a value on screen changed. The view that comes
    * is kept only if it is still of the view on screen, its `key` and `generation`, so it never
-   * undoes a change of page or of template on its way. A failure keeps the view.
+   * undoes a change of page or of template on its way. Nor is it kept if a press was answered
+   * meanwhile, since it may be of before: then it is asked for again. A failure keeps the view.
    */
   refresh(): Promise<void>;
   /**
@@ -65,7 +66,8 @@ type PanelState = {
   press(componentId: string, viewKey: ViewKey, touch?: boolean, gesture?: GestureKind, confirmed?: boolean): Promise<void>;
   /**
    * A press on `component`: an enabled Quit opens the prompt and sends
-   * nothing, and one that is not does nothing; anything else is `press`.
+   * nothing, and one that is not only asks for the view again, which may be
+   * of before; anything else is `press`.
    * Quit only ever has a tap.
    */
   pressButton(component: ComponentDto, viewKey: ViewKey, touch?: boolean, gesture?: GestureKind): Promise<void>;
@@ -142,6 +144,22 @@ function isNewer(turns: { shown: number }, turn: number): boolean {
   return true;
 }
 
+/**
+ * The turns of what brings the view of the panel. Rust does each thing apart, so an answer may come after that of
+ * something newer, or say what there was before it. `commands` are what may change the panel, the presses, their
+ * releases and the changes of page, and `refreshes` only read it. `answers` counts those of the commands that were
+ * shown; `waiting`, all that has no answer yet, and `running` the commands among them. With a command and anything
+ * else at once, `isMixed`, nobody knows which was done last: the view is asked for once more when all are answered.
+ */
+const turns = {
+  commands: { asked: 0, shown: 0 },
+  refreshes: { asked: 0, shown: 0 },
+  answers: 0,
+  waiting: 0,
+  running: 0,
+  isMixed: false,
+};
+
 /** What was asked of Rust and has no answer yet, that brings a view: the presses, their releases and the changes of page. */
 const asked = new Set<Promise<void>>();
 
@@ -155,157 +173,203 @@ async function untilAnswered(request: Promise<void>): Promise<void> {
 /** The down press of each button that repeats, while Rust has not answered it: what its release waits for. */
 const downs = new Map<string, Promise<void>>();
 
-export const usePanelStore = create<PanelState>()((set, get) => ({
-  view: null,
-  images: {},
-  error: null,
-  templateErrors: [],
-  quitPrompt: null,
-  question: null,
-
-  // The images first, so the view never names an image the table does not have yet.
-  load: async () => {
-    const images = await fetchSafeImages();
+export const usePanelStore = create<PanelState>()((set, get) => {
+  /** Asks for something that brings a view, and once all is answered, for the view again if there is any doubt. */
+  const inTurn = async <T>(isCommand: boolean, ask: () => Promise<T>): Promise<T> => {
+    if (turns.waiting > 0 && (isCommand || turns.running > 0)) turns.isMixed = true;
+    turns.waiting += 1;
+    if (isCommand) turns.running += 1;
     try {
-      set({ view: await panelApi.renderState(), images, error: null });
-    } catch (reason) {
-      set({ error: { failed: { what: "load" }, reason: String(reason) } });
-    }
-  },
-
-  // Only the view: an error a press left stays on screen until the next press or load.
-  refresh: async () => {
-    try {
-      const view = await panelApi.renderState(get().view?.generation);
-      const shown = get().view;
-      if (shown === null || view.view.key !== shown.view.key || view.generation !== shown.generation) return;
-      set({ view });
-    } catch (reason) {
-      set({ error: { failed: { what: "load" }, reason: String(reason) } });
-    }
-  },
-
-  retell: async () => {
-    const before = [...asked];
-    await get().refresh();
-    if (before.length === 0) return;
-    await Promise.all(before);
-    await get().refresh();
-  },
-
-  // The images and the view each have their turn: a reading that comes in the middle brings a
-  // newer view, and the images are still the ones it needs.
-  loadStill: async () => {
-    const load = ++stillImages.asked;
-    try {
-      const images = onlySafe(await panelApi.fetchTemplateImages());
-      const turn = ++stillView.asked;
-      const view = still(await panelApi.renderState());
-      if (isNewer(stillImages, load)) set(isNewer(stillView, turn) ? { view, images } : { images });
-    } catch {
-      // What was shown stays.
-    }
-  },
-
-  refreshStill: async () => {
-    const turn = ++stillView.asked;
-    try {
-      const view = still(await panelApi.renderState());
-      if (isNewer(stillView, turn)) set({ view });
-    } catch {
-      // What was shown stays.
-    }
-  },
-
-  // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say. A dropped
-  // press answers `null` and changes nothing, neither the view nor the error. The error names the
-  // button as it was when pressed.
-  press: async (componentId, viewKey, touch = false, gesture, confirmed) => {
-    const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
-    const sent = (async () => {
-      try {
-        const view = await panelApi.press(componentId, viewKey, touch, gesture, confirmed);
-        if (view !== null) set({ view, error: null });
-      } catch (reason) {
-        set({ error: { failed, reason: String(reason) } });
+      return await ask();
+    } finally {
+      turns.waiting -= 1;
+      if (isCommand) turns.running -= 1;
+      if (turns.waiting === 0 && turns.isMixed) {
+        turns.isMixed = false;
+        void settle();
       }
-    })();
-    if (gesture !== "down") return untilAnswered(sent);
-    downs.set(componentId, sent);
-    await untilAnswered(sent);
-    if (downs.get(componentId) === sent) downs.delete(componentId);
-  },
-
-  // A Quit never goes to Rust from here. One with `enabled: false` is only what was drawn last: if the
-  // lock has just been let go, Rust would take it.
-  pressButton: async (component, viewKey, touch = false, gesture) => {
-    if (component.appAction === "quit") {
-      if (!component.enabled) return;
-      set({ quitPrompt: { componentId: component.id, viewKey, touch } });
-      return;
     }
-    await get().press(component.id, viewKey, touch, gesture);
-  },
-
-  // The prompt closes before the press goes out, so it never outlives its answer.
-  confirmQuit: async () => {
-    const prompt = get().quitPrompt;
-    if (prompt === null) return;
-    set({ quitPrompt: null });
-    await get().press(prompt.componentId, prompt.viewKey, prompt.touch, undefined, true);
-  },
-
-  cancelQuit: () => set({ quitPrompt: null }),
-
-  showQuestion(question) {
-    set(question === null ? { question } : { question, quitPrompt: null });
-  },
-
-  async answerQuestion(change) {
-    const { question } = get();
-    if (question === null) return;
-    set({ question: null });
+  };
+  /** The view of a command: `ask` gives it, or null for none. It is shown unless a newer one is, and then `more` too. */
+  const command = async (ask: () => Promise<RenderView | null>, more: Partial<PanelState> = {}): Promise<void> => {
+    const turn = ++turns.commands.asked;
+    await inTurn(true, async () => {
+      const view = await ask();
+      if (view === null) return;
+      // Of another template, whichever was loaded last is the newer.
+      const since = view.generation - (get().view?.generation ?? view.generation);
+      if (since < 0 || (!isNewer(turns.commands, turn) && since === 0)) return set(more);
+      turns.answers += 1;
+      set({ view, ...more });
+    });
+  };
+  /** The view once more, whatever its page: with nothing else on its way it is what there is. */
+  const settle = async (): Promise<void> => {
     try {
-      await panelApi.answerTemplateQuestion(question.id, change);
+      await reread((view) => view.generation === get().view?.generation);
     } catch {
-      // The template stays, which is what the panel shows.
+      // It was a doubt, and what is shown came from Rust.
     }
-  },
+  };
+  /** Asks for the view, and shows it if it `isOfThis` panel still and nothing newer is shown. */
+  const reread = async (isOfThis: (view: RenderView) => boolean): Promise<void> => {
+    const [turn, answers] = [++turns.refreshes.asked, turns.answers];
+    await inTurn(false, async () => {
+      const view = await panelApi.renderState(get().view?.generation);
+      if (answers === turns.answers && isOfThis(view) && isNewer(turns.refreshes, turn)) set({ view });
+    });
+  };
 
-  // A release waits for the down press of the same button that may still be on its way, so
-  // Rust never sees it first and leaves the repeat running.
-  releasePress: (componentId) =>
-    untilAnswered(
-      (async () => {
-        const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
-        await downs.get(componentId);
+  return {
+    view: null,
+    images: {},
+    error: null,
+    templateErrors: [],
+    quitPrompt: null,
+    question: null,
+
+    // The images first, so the view never names an image the table does not have yet.
+    load: async () => {
+      const images = await fetchSafeImages();
+      try {
+        await command(() => panelApi.renderState(), { images, error: null });
+      } catch (reason) {
+        set({ error: { failed: { what: "load" }, reason: String(reason) } });
+      }
+    },
+
+    // Only the view: an error a press left stays on screen until the next press or load.
+    refresh: async () => {
+      try {
+        await reread((view) => {
+          const shown = get().view;
+          return shown !== null && view.view.key === shown.view.key && view.generation === shown.generation;
+        });
+      } catch (reason) {
+        set({ error: { failed: { what: "load" }, reason: String(reason) } });
+      }
+    },
+
+    retell: async () => {
+      const before = [...asked];
+      await get().refresh();
+      if (before.length === 0) return;
+      await Promise.all(before);
+      await get().refresh();
+    },
+
+    // The images and the view each have their turn: a reading that comes in the middle brings a
+    // newer view, and the images are still the ones it needs.
+    loadStill: async () => {
+      const load = ++stillImages.asked;
+      try {
+        const images = onlySafe(await panelApi.fetchTemplateImages());
+        const turn = ++stillView.asked;
+        const view = still(await panelApi.renderState());
+        if (isNewer(stillImages, load)) set(isNewer(stillView, turn) ? { view, images } : { images });
+      } catch {
+        // What was shown stays.
+      }
+    },
+
+    refreshStill: async () => {
+      const turn = ++stillView.asked;
+      try {
+        const view = still(await panelApi.renderState());
+        if (isNewer(stillView, turn)) set({ view });
+      } catch {
+        // What was shown stays.
+      }
+    },
+
+    // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say. A dropped
+    // press answers `null` and changes nothing, neither the view nor the error. The error names the
+    // button as it was when pressed.
+    press: async (componentId, viewKey, touch = false, gesture, confirmed) => {
+      const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
+      const sent = (async () => {
         try {
-          const view = await panelApi.releasePress(componentId);
-          if (view !== null) set({ view });
+          await command(() => panelApi.press(componentId, viewKey, touch, gesture, confirmed), { error: null });
         } catch (reason) {
           set({ error: { failed, reason: String(reason) } });
         }
-      })(),
-    ),
+      })();
+      if (gesture !== "down") return untilAnswered(sent);
+      downs.set(componentId, sent);
+      await untilAnswered(sent);
+      if (downs.get(componentId) === sent) downs.delete(componentId);
+    },
 
-  navigate: (intent) =>
-    untilAnswered(
-      (async () => {
-        try {
-          set({ view: await panelApi.navigate(intent), error: null });
-        } catch (reason) {
-          set({ error: { failed: { what: "page" }, reason: String(reason) } });
-        }
-      })(),
-    ),
+    // A Quit never goes to Rust from here. One with `enabled: false` is only what was drawn last: if the
+    // lock has just been let go, Rust would take it; and what is drawn may be old, so it is read again.
+    pressButton: async (component, viewKey, touch = false, gesture) => {
+      if (component.appAction === "quit") {
+        if (!component.enabled) return get().refresh();
+        set({ quitPrompt: { componentId: component.id, viewKey, touch } });
+        return;
+      }
+      await get().press(component.id, viewKey, touch, gesture);
+    },
 
-  // Only the card changes: the view stays the one of the template on screen.
-  queueTemplateErrors: (errors) => set((s) => ({ templateErrors: [...s.templateErrors, ...errors] })),
+    // The prompt closes before the press goes out, so it never outlives its answer.
+    confirmQuit: async () => {
+      const prompt = get().quitPrompt;
+      if (prompt === null) return;
+      set({ quitPrompt: null });
+      await get().press(prompt.componentId, prompt.viewKey, prompt.touch, undefined, true);
+    },
 
-  showTemplateError: (e) =>
-    set((s) => ({ templateErrors: [e, ...s.templateErrors.slice(1).filter((waiting) => waiting.name !== e.name)] })),
+    cancelQuit: () => set({ quitPrompt: null }),
 
-  dismissTemplateError: () => set((s) => ({ templateErrors: s.templateErrors.slice(1) })),
+    showQuestion(question) {
+      set(question === null ? { question } : { question, quitPrompt: null });
+    },
 
-  dismissError: () => set({ error: null }),
-}));
+    async answerQuestion(change) {
+      const { question } = get();
+      if (question === null) return;
+      set({ question: null });
+      try {
+        await panelApi.answerTemplateQuestion(question.id, change);
+      } catch {
+        // The template stays, which is what the panel shows.
+      }
+    },
+
+    // A release waits for the down press of the same button that may still be on its way, so
+    // Rust never sees it first and leaves the repeat running.
+    releasePress: (componentId) =>
+      untilAnswered(
+        (async () => {
+          const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
+          await downs.get(componentId);
+          try {
+            await command(() => panelApi.releasePress(componentId));
+          } catch (reason) {
+            set({ error: { failed, reason: String(reason) } });
+          }
+        })(),
+      ),
+
+    navigate: (intent) =>
+      untilAnswered(
+        (async () => {
+          try {
+            await command(() => panelApi.navigate(intent), { error: null });
+          } catch (reason) {
+            set({ error: { failed: { what: "page" }, reason: String(reason) } });
+          }
+        })(),
+      ),
+
+    // Only the card changes: the view stays the one of the template on screen.
+    queueTemplateErrors: (errors) => set((s) => ({ templateErrors: [...s.templateErrors, ...errors] })),
+
+    showTemplateError: (e) =>
+      set((s) => ({ templateErrors: [e, ...s.templateErrors.slice(1).filter((waiting) => waiting.name !== e.name)] })),
+
+    dismissTemplateError: () => set((s) => ({ templateErrors: s.templateErrors.slice(1) })),
+
+    dismissError: () => set({ error: null }),
+  };
+});

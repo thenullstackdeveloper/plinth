@@ -1,4 +1,4 @@
-import type { ButtonLookDto, EditorImage, EditTemplate, Look, LooksDto, Picked, Picture } from "./adapters/panelApi";
+import type { ButtonLookDto, EditAction, EditorImage, EditTemplate, Look, LooksDto, Picked, Picture } from "./adapters/panelApi";
 
 /** The look of a button that has none of its own. */
 export const NO_LOOK: Look = { icon: null, image: null, hideLabel: false, tone: null, style: {}, sublabel: null };
@@ -67,6 +67,9 @@ export function withColour(look: Look, token: string, colour: string | null): Lo
   const all: [string, string][] = colour === null ? others : [...others, [token, colour]];
   return { ...look, style: Object.fromEntries(all.sort(([a], [b]) => (a < b ? -1 : 1))) };
 }
+
+/** Whether it quits: the panel always has a word to call such a button. */
+export const isQuit = (action: EditAction | null): boolean => action?.kind === "app" && action.action === "app.quit";
 
 /** Whether nothing is seen on the button: its name is hidden, and it has no icon or image. */
 export function isBlank({ hideLabel, icon, image }: Look): boolean {

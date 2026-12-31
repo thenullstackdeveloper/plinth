@@ -307,6 +307,50 @@ describe("a state", () => {
   });
 });
 
+describe("the lock and the mouse button", () => {
+  const turns = (tap: EditAction, faces: EditButton["faces"] = []): EditButton => button({ tap, faces, shows: faces.length > 0 });
+  const WRITTEN = [[], [state("on")], [state("off")], [state("on"), state("off")]];
+  const EVERY = [keys, steps, unknown, ...RUNNING, ...ONLY_IN_THE_TAP, ...ANYWHERE, goes];
+
+  test("on_never_sends_keys", () => {
+    for (const tap of [lock, mouse]) {
+      for (const faces of WRITTEN) {
+        const of = turns(tap, faces);
+        for (const action of EVERY) expect(inState(of, "tap", action), called(action)).toBe("alwaysDoes");
+        // Nothing of its own is what it does, as in any other.
+        expect(inState(of, "tap", null)).toBeNull();
+        for (const gesture of OTHERS) expect(inState(of, gesture, keys)).toBe("stateGesture");
+      }
+    }
+  });
+
+  test("what it does can be anything else, whatever it has while it is on", () => {
+    for (const tap of [lock, mouse]) {
+      for (const faces of WRITTEN) {
+        // How it is while it is on goes with it: it does not get in the way.
+        for (const action of EVERY) expect(whyNot(turns(tap, faces), "tap", action), called(action)).toBeNull();
+        expect(whyNot(turns(tap, faces), "tap", null)).toBe("needsTap");
+        for (const gesture of OTHERS) expect(whyNot(turns(tap, faces), gesture, keys)).toBe("onlyTap");
+      }
+    }
+  });
+
+  test("one that counts its taps can be one of them if its states send nothing", () => {
+    for (const action of [lock, mouse]) {
+      for (const faces of WRITTEN.slice(1)) {
+        expect(whyNot(button({ shows: true, faces }), "tap", action)).toBeNull();
+        expect(whyNot(button({ shows: true, faces, longPress: keys }), "tap", action)).toBe("noGestures");
+      }
+      for (const faces of [[state("on", keys)], [state("on"), state("off", keys)], [state("above 80")]]) {
+        expect(whyNot(button({ shows: true, faces }), "tap", action)).toBe("showsPanel");
+      }
+      // Without states, what it shows is something Plinth reads, for all that is known.
+      expect(whyNot(button({ shows: true }), "tap", action)).toBe("showsPanel");
+    }
+    for (const action of [quit, ...ANYWHERE]) expect(whyNot(TWO_STATES, "tap", action)).toBe("showsPanel");
+  });
+});
+
 /** Written by the tests of Rust: what the loader of the templates answers to each one, of the button or of its state `face`. */
 type Judged = { button: EditButton; face: number | null; gesture: Gesture; action: EditAction | null; taken: boolean };
 const judged = shared as unknown as Judged[];

@@ -1019,8 +1019,9 @@ A button can show a value Plinth reads itself, written into its label where the 
 - **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
   that is a panel action:
   `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
-  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button, the
-  lock toggle and the mouse button never show a source.
+  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button never shows
+  one, and [the lock and the mouse button](#a-button-of-two-states) only show whether they
+  are on, with `self.toggle`.
 - **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
   and `system.memory` with `when`, and for `self.toggle` with `value` (see
   [A button of two states](#a-button-of-two-states)):
@@ -1097,6 +1098,39 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 - **It needs a tap and is never read:**
   `` `mode` shows `self.toggle` and has no tap to switch it `` and
   `` `mode` gives `every_ms` to `self.toggle`, which changes on a tap ``.
+
+**The lock and the mouse button** take it too. The button of the lock (`app.toggle_lock`) and the
+one that keeps the mouse off the panel (`app.toggle_mouse_guard`) can have another look while they are on, on a page and in the sidebar:
+
+```yaml
+- id: lock
+  position: { row: 0, col: 0 }
+  action: "app.toggle_lock"
+  label: { en: "Lock", es: "Bloquear" }
+  icon: "lucide:lock-open"
+  tone: info
+  show:
+    source: self.toggle
+    states:
+      - value: on
+        icon: "lucide:lock"
+        tone: warning
+```
+
+- **Their taps are not counted.** `on` is while the panel is locked, or while the mouse is kept off
+  it, however that came to be: with this button, with another one or in Plinth settings.
+- **What the state does not say is the button's**, its colours too. Its `style` and its `tone` are
+  written with the same tokens as any other, and go on what is on. While it is on, the background
+  does not change as it is touched, so `color.button.background.pressed` does nothing there.
+- **Without `show`, what is on has the look of the theme**, its `.toggled` colours
+  ([Theming a template](#per-button-style)). Of the button's own colours it keeps the
+  border and the shadow.
+- **A state changes how it looks, never what it does.** One with `keys`, `action` or `steps` is
+  refused:
+  `` `lock` has a state with a tap of its own; its tap is always the same (state 1) ``. So is any
+  other `source`: `` `lock` cannot `show` a source: its tap is a panel action ``.
+- **Make on and off easy to tell apart**, with another image or another icon and not by the colour
+  alone. A screen reader says which one it is by itself.
 
 ### `style`
 
@@ -1303,8 +1337,9 @@ closes it, in that question, is always red. `Quit` in the tray menu closes at on
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
 button takes no `long_press` or `double_tap` either. Neither does the mouse button
-(`app.toggle_mouse_guard`), which goes on any button that takes a panel action (not one with
-`show`) and which `disabled_when_locked: true` stops while the panel is locked.
+(`app.toggle_mouse_guard`), which goes on any button that takes a panel action and which
+`disabled_when_locked: true` stops while the panel is locked. Of `show`, both take only
+[`self.toggle`](#a-button-of-two-states).
 
 ## Folders
 
@@ -2409,6 +2444,11 @@ The rules:
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
   the button's [`tone`](#tones), if it has one, or the template's `theme`, and its
   neighbours keep the whole theme. A face's `style` goes over the button's.
+- **On the lock and the mouse button, also while they are on**, if they have a
+  [state of their own](#a-button-of-two-states): the same eight tokens then go
+  on what is on, `color.button.text.rest` in place of the theme's `color.button.text.toggled`, and
+  so on. Without one, a button that is on has the theme's `.toggled` colours, whatever its own, and
+  only its border and its shadow are still its own.
 - **On any button.** A button of a page and one of the sidebar take a `style`, and the quit button
   too: its goes over the red it starts from.
 
@@ -2419,7 +2459,7 @@ the button itself, through the same `--plinth-…` filter as the theme.
 
 `allowed` is what a template may write: `#rrggbb` for any colour, and `#rrggbbaa` too for the
 ones that may be [translucent](#transparency), a range (inclusive) for the
-rest, `fixed` for the five tokens neither a template nor a theme can change, and `theme only`
+rest, `fixed` for the six tokens neither a template nor a theme can change, and `theme only`
 for the colours of the tones, which only a theme of the catalog changes. A test
 (`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
 
@@ -2603,7 +2643,8 @@ against the key already:
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](#tones) or a
   `style`, is checked in the pairs those colours take part in: its text, its icon and its
-  sublabel at rest and pressed, and its border on what is behind it, the panel or the sidebar; and
+  sublabel at rest and pressed, or toggled for how the lock and the mouse button are while they
+  are on, and its border on what is behind it, the panel or the sidebar; and
   its icon on its chip, where
   those colours give the chip, the icon or the key. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.

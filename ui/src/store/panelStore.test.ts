@@ -753,3 +753,128 @@ test("a new reading that overtakes a new template keeps the view of the one and 
   expect(usePanelStore.getState().view).toEqual(still(reading));
   expect(usePanelStore.getState().images).toEqual({ t2i0: GIF });
 });
+
+// --- Answers that come late ---
+
+/**
+ * A Rust with a lock, that does and answers each thing when it is told: what it answers is what there was as it did
+ * it. `rest` does and answers in order all that is left, and what is asked because of it.
+ */
+function slowRust(locked: boolean) {
+  const quit = (enabled: boolean): ComponentDto => ({ ...appComponent("quit", "Quit", "quit", 1), enabled });
+  const viewNow = () => viewWith([[component("a")]], { locked, sidebar: [appComponent("lock", "Lock", "toggle_lock"), quit(!locked)] });
+  type Asked = { cmd: string; done: RenderView | null; do: () => void; answer: () => void; fail: () => void };
+  const asked: Asked[] = [];
+  invokeMock.mockImplementation(
+    (cmd: string, args?: unknown) =>
+      new Promise((resolve, reject) => {
+        const one: Asked = {
+          cmd,
+          done: null,
+          do: () => {
+            if (cmd === "press" && (args as { componentId: string }).componentId === "lock") locked = !locked;
+            one.done = viewNow();
+          },
+          answer: () => resolve(one.done),
+          fail: () => reject("no"),
+        };
+        asked.push(one);
+      }),
+  );
+  usePanelStore.setState({ view: viewNow() });
+  /** Time for what was answered to be taken. */
+  const taken = () => new Promise((done) => setTimeout(done, 0));
+  return {
+    asked,
+    taken,
+    async rest() {
+      for (let at = 0; at < asked.length; at += 1) {
+        expect(at, "it does not go on asking for ever").toBeLessThan(20);
+        if (asked[at].done === null) asked[at].do();
+        asked[at].answer();
+        await taken();
+      }
+    },
+  };
+}
+const tapLock = () => usePanelStore.getState().press("lock", "root/p0");
+const isLocked = () => usePanelStore.getState().view?.locked;
+const quitNow = () => usePanelStore.getState().view?.sidebar.find(({ id }) => id === "quit");
+
+test("the view of before a tap, that comes after its answer, does not undo it", async () => {
+  const { asked, taken, rest } = slowRust(true);
+  void usePanelStore.getState().refresh();
+  asked[0].do();
+  void tapLock();
+  asked[1].do();
+  asked[1].answer();
+  await taken();
+  expect(isLocked()).toBe(false);
+  asked[0].answer();
+  await taken();
+  // Not for a moment: Quit would be of no use, and nobody would be told of it.
+  expect(isLocked()).toBe(false);
+  expect(quitNow()?.enabled).toBe(true);
+  await rest();
+  expect(isLocked()).toBe(false);
+});
+
+test("of two taps the answer to the first, that comes last, does not undo the second", async () => {
+  const { asked, taken, rest } = slowRust(true);
+  void tapLock();
+  void tapLock();
+  asked[0].do();
+  asked[1].do();
+  asked[1].answer();
+  await taken();
+  asked[0].answer();
+  await taken();
+  await rest();
+  expect(isLocked(), "off and on again").toBe(true);
+});
+
+// Rust does each thing apart: what is asked last may be done first.
+test.each<[string, [number, number]]>([
+  ["and is answered last", [0, 1]],
+  ["and is answered first", [1, 0]],
+])("a view asked after a tap may be read before it, %s, and the panel ends as Rust has it", async (_, order) => {
+  const { asked, taken, rest } = slowRust(true);
+  void tapLock();
+  void usePanelStore.getState().refresh();
+  asked[1].do();
+  asked[0].do();
+  for (const at of order) {
+    asked[at].answer();
+    await taken();
+  }
+  await rest();
+  expect(isLocked()).toBe(false);
+  expect(quitNow()?.enabled).toBe(true);
+});
+
+test("one that fails does not hold back the one before it", async () => {
+  const { asked, taken, rest } = slowRust(true);
+  void tapLock();
+  void usePanelStore.getState().refresh();
+  asked[0].do();
+  asked[1].fail();
+  await taken();
+  asked[0].answer();
+  await taken();
+  await rest();
+  expect(isLocked()).toBe(false);
+});
+
+test("a tap on a Quit that is not enabled asks for the view, and still neither quits nor asks", async () => {
+  const { asked, rest } = slowRust(false);
+  // What is drawn is of before: the lock has been let go, and nobody said so.
+  const old = viewWith([[component("a")]], { locked: true });
+  const stopped = { ...appComponent("quit", "Quit", "quit", 1), enabled: false };
+  usePanelStore.setState({ view: { ...old, sidebar: [stopped] } });
+  await Promise.race([usePanelStore.getState().pressButton(stopped, "root/p0", true), new Promise((done) => setTimeout(done, 20))]);
+  expect(asked.map(({ cmd }) => cmd)).toEqual(["render_state"]);
+  await rest();
+  expect(quitNow()?.enabled, "the next tap asks").toBe(true);
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+  expect(presses()).toEqual([]);
+});

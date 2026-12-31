@@ -40,6 +40,7 @@ export const cases: Record<string, unknown[][]> = {
   "editor.notHere": [["‹name›"]],
   "editor.noLauncher": [["‹name›"]],
   "editor.alsoChanges": [["‹state›"]],
+  "editor.alsoButColours": [["‹state›"]],
   "editor.stateAbove": [["‹value›"]],
   "editor.stateBelow": [["‹value›"]],
   "editor.stepsOf": [[1, 16], [3, 16], [16, 16]],

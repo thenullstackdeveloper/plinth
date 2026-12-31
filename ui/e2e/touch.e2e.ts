@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
-import { calls, emitInUse, emitTemplatePicked, type FakeOptions, game, installFakeBackend, REPEAT_TEMPLATE } from "./fakeBackend";
+import { app, calls, emitInUse, emitTemplatePicked, type FakeOptions, game, installFakeBackend, REPEAT_TEMPLATE } from "./fakeBackend";
 import { box } from "./gestures";
 
 // A touch screen, as the panel's on Windows.
@@ -187,6 +187,8 @@ test("a finger answers the dialog", async ({ page }) => {
 
   await tap(cdp, await middleOf(sidebarQuit(page)));
   await expect(dialog).toBeVisible();
+  // It takes no answer for the time of a double tap.
+  await page.waitForTimeout(360);
   await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Cancel" })));
 
   await expect(dialog).toHaveCount(0);
@@ -195,12 +197,35 @@ test("a finger answers the dialog", async ({ page }) => {
 
   await tap(cdp, await middleOf(sidebarQuit(page)));
   await expect(dialog).toBeVisible();
+  // It takes no answer for the time of a double tap.
+  await page.waitForTimeout(360);
   await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Quit" })));
 
   await expect
     .poll(() => presses(page))
     .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true, confirmed: true } }]);
   await expect(dialog).toHaveCount(0);
+});
+
+test("two quick taps of a finger on a Quit in the middle leave the question open", async ({ page }) => {
+  await installFakeBackend(page, { pages: [[app("bye", "Leave", "quit", 0, 0)]] });
+  await page.goto("/");
+  const bye = page.getByRole("button", { name: "Leave" });
+  await expect(bye).toBeVisible();
+  const cdp = await touchScreen(page);
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await tap(cdp, await middleOf(bye));
+  const quit = await middleOf(dialog.getByRole("button", { name: "Quit" }));
+  await page.waitForTimeout(360);
+  await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Cancel" })));
+  await expect(dialog).toHaveCount(0);
+
+  await tap(cdp, quit);
+  await tap(cdp, quit);
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(dialog, "the second one is not kept for later").toBeVisible();
+  expect(await presses(page)).toEqual([]);
 });
 
 test("a finger held on a repeat button sends while held", async ({ page }) => {

@@ -5706,6 +5706,123 @@ const LOOKS: Look[] = [
       await expect(page.locator(".look-warnings")).not.toHaveText("");
     },
   },
+  // The lock and the mouse while they are on: a line more than any other state, and a warning more.
+  ...(["lock", "mouse"] as const).flatMap((which) =>
+    [
+      { what: "everything hard to read", its: {}, bad: [BAD.name, BAD.icon, { ...BAD.border, background: "color.sidebar.background" }], isPictured: false },
+      { what: "an image that is the same when it is off", its: { image: FIRE }, bad: [], isPictured: false },
+      { what: "the same image, over that of the panel", its: { image: FIRE }, bad: [], isPictured: true },
+    ].map(({ what, its, bad, isPictured }) => ({
+      name: `how the ${which} looks while it is on, with ${what}, with everything a card can say`,
+      isFull: true,
+      options: (tag: UiLanguage): FakeOptions => {
+        const image = "image" in its;
+        const { editor } = withButton("lock", {
+          tap: { kind: "app", action: which === "lock" ? "app.toggle_lock" : "app.toggle_mouse_guard" },
+          // Without a name of its own, on is called as the button: in another language, that is said too.
+          labelLanguage: tag === "en" ? "es" : "en",
+          label: LONG_NAMES[0],
+          look: { ...NO_LOOK, ...its, hideLabel: image, style: { "color.button.background.rest": "#33669980" } },
+          shows: true,
+          faces: [face("on", { look: { ...NO_LOOK, ...(image ? { style: { [TEXT]: "#ffffff" } } : { ...WORN.look }) } })],
+        });
+        const images = { [FIRE.path]: { uri: FIRE_DRAWN, mask: false } };
+        return { editor: { ...editor, images, panelImage: isPictured, badly: [{ id: "lock", face: 0, failures: bad }] } };
+      },
+      reach: async (page: Page) => {
+        await small(page, "lock").click();
+        await gestureAt(page, 3).click();
+        await chooseNth(page, 1);
+        await expect(page.locator(".look-panel__image")).toBeVisible();
+        // The one of being touched is not there: nobody would see it.
+        await expect(page.locator(".colour-list__one")).toHaveCount(7);
+        await expectBad(page, bad.length);
+        await expect(page.locator(".look-warnings")).not.toHaveText("");
+      },
+    })),
+  ),
+  // The fullest it can be: with something wrong too, said with the state it is in.
+  ...(
+    [
+      ["its same image, whose border is not seen", { image: FIRE }, [BAD.border]],
+      ["everything hard to read and an icon that was made smaller", {}, [BAD.name, BAD.second, BAD.border]],
+    ] as [string, Partial<ButtonLook>, ContrastFailure[]][]
+  ).map(([what, its, bad]) => ({
+    name: `how a lock on a page looks while it is on, with ${what} and something wrong, with everything a card can say`,
+    isFull: true,
+    options: (tag: UiLanguage): FakeOptions => {
+      const isPictured = "image" in its;
+      const { editor } = badlyDressed({ ...its, ...(isPictured && { icon: null, hideLabel: true, tone: null }) }, [], {
+        tap: { kind: "app", action: "app.toggle_lock" },
+        labelLanguage: tag === "en" ? "es" : "en",
+        label: LONG_NAMES[0],
+        shows: true,
+        // What is on is told apart by none of it: the text is not seen, with its name hidden.
+        faces: [face("on", { look: { ...NO_LOOK, ...(isPictured ? { style: { [TEXT]: "#ffffff" } } : WORN.look) } })],
+      });
+      const problem = { ...BAD_KEY, reason: "template", message: rustSays[tag].tooSlow, gesture: null, face: 0 };
+      return { editor: { ...editor, problem, picks: [LARGE], badly: [{ id: "map", face: 0, failures: bad }] } };
+    },
+    reach: async (page: Page) => {
+      await reachLook(page);
+      await chooseNth(page, 1);
+      if (!("image" in its)) {
+        await page.locator(".look-panel__icon button").first().click();
+        await page.locator(".icon-picker .settings-window__button").first().click();
+        await expect(page.locator(".editor-card")).toContainText("3000 × 2000");
+      } else await page.locator(".colour-list__one[data-changed]").first().waitFor();
+      // Something is changed, for what is wrong to be said.
+      await page.locator(".editor__name").fill("Locked");
+      await expect(page.locator(".editor-card .editor__problem")).toBeVisible();
+      await expectBad(page, bad.length);
+      await expect(page.locator(".colour-list__one")).toHaveCount(7);
+    },
+  })),
+  // Before it writes anything of how it is while it is on: what each of the two says of the other.
+  ...[0, 1].map((at) => ({
+    name: `how a lock looks ${["off", "on"][at]} before on has anything, with everything a card can say`,
+    isFull: true,
+    options: (tag: UiLanguage): FakeOptions => {
+      const { editor } = badlyDressed({ image: FIRE, icon: null, hideLabel: true, tone: null }, [], {
+        tap: { kind: "app", action: "app.toggle_lock" },
+        labelLanguage: tag === "en" ? "es" : "en",
+        label: LONG_NAMES[0],
+      });
+      return { editor: { ...editor, badly: [{ id: "map", face: at === 0 ? null : 0, failures: [BAD.border] }] } };
+    },
+    reach: async (page: Page) => {
+      await reachLook(page);
+      await chooseNth(page, at);
+      await expectBad(page, 1);
+    },
+  })),
+  {
+    name: "why the lock has no keys to change while it is on, its name in another language",
+    options: (tag) => withButton("lock", { labelLanguage: tag === "en" ? "es" : "en", label: LONG_NAMES[0] }),
+    reach: async (page) => {
+      await small(page, "lock").click();
+      await chooseNth(page, 1);
+      await expect(page.locator(".editor-gestures__panel .editor__hint")).toHaveCount(1);
+    },
+  },
+  {
+    name: "the lock made another button, whose look while it was on goes",
+    options: () => withButton("lock", { shows: true, faces: [face("on", WORN)] }),
+    reach: async (page) => {
+      await small(page, "lock").click();
+      await page.locator(".editor-card select").selectOption("app.quit");
+      await expect(stateButtons(page)).toHaveCount(0);
+    },
+  },
+  {
+    name: "how the buttons look could not be read",
+    options: () => ({ editor: { failLooks: [2] } }),
+    reach: async (page) => {
+      await small(page, "map").click();
+      await page.locator(".editor__name").fill("Chart");
+      await expect(page.locator(".editor__save")).toBeEnabled();
+    },
+  },
   {
     name: "no icon found, and a picture that is not put in its place",
     options: (tag) => ({ editor: { picks: [{ refuse: { message: rustSays[tag].notWritten, original: null } }] } }),
@@ -8387,5 +8504,452 @@ for (const { tag } of TEN_LANGUAGES) {
     expect(over).toBeLessThanOrEqual(0.5);
     expect(tops[0]).toBe(tops[1]);
     expect(lines).toBe(1);
+  });
+}
+
+// --- The lock and the mouse button ---
+
+/** What is said of them. The words were agreed: they are those of the texts. */
+const ALWAYS_DOES = "On or off, this button does the same: its keys cannot be changed here.";
+const NOT_PRESSED = "While it is on, its background does not change when it is touched.";
+const SAME_WHEN_ON = "On looks the same as off, so nobody will see when it is on. Change its image or its icon.";
+const REST_AS_OFF = "The rest looks as in “Off”.";
+const LOSES_ON = "Its look when on is gone. You can undo it.";
+const inCard = (page: Page, text: string): Locator => anyCard(page).getByText(text, { exact: true });
+const TURNS_MOUSE: EditAction = { kind: "app", action: "app.toggle_mouse_guard" };
+/** `lock` in the sidebar, as the template has it, and `build` on a page as a mouse button, with `its` in both. */
+const turning = (its: Partial<EditButton> = {}): FakeOptions => withButtons({ lock: its, build: { tap: TURNS_MOUSE, ...its } });
+/** The colour the theme gives to what is on, for what `token` is at rest. */
+const onIn = (token: string): string => colourIn(defaultTheme.vars, token.replace(/\.rest$/, ".toggled"));
+const pressedIn = (page: Page): Locator => partOf(page, "Colours").getByRole("button", { name: "Touched" });
+
+/** Checks that what has the focus is there to be seen and used, and in the card. */
+async function expectFocusInCard(page: Page, after: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const one = document.activeElement;
+          return one !== null && one.closest(".editor-card") !== null && one.checkVisibility() && !one.matches(":disabled");
+        }),
+      { message: `after ${after}` },
+    )
+    .toBe(true);
+}
+
+test("the_lock_has_off_and_on", async ({ page }) => {
+  await openButtons(page, turning());
+  for (const id of ["lock", "build"]) {
+    await small(page, id).click();
+    await expect(states(page), id).toHaveText([/^off$/i, /^on$/i]);
+    await expect(stateCalled(page, "Off")).toHaveAttribute("aria-pressed", "true");
+    await chooseState(page, "On");
+    await expect(nameInCard(page), "it has none of its own").toHaveValue("");
+    await expect(nameInCard(page)).toHaveAttribute("placeholder", id === "lock" ? "Lock" : "Build");
+    await partCalled(page, /^Look/).click();
+    await expect(partOf(page, "Icon"), "what it has not is of the button").toContainText(id === "lock" ? "lucide:lock" : "lucide:hammer");
+    await expect(dotted(page)).toHaveCount(0);
+    await expect(inCard(page, REST_AS_OFF), "it is as the theme says until it has something").toHaveCount(0);
+    await expect(stateCalled(page, "On"), "it stays from a tab to another").toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(undoButton(page), "looking at it changes nothing").toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+  await small(page, "map").click();
+  await expect(states(page), "one that does something else has none").toHaveCount(0);
+});
+
+for (const [what, faces, names] of [
+  ["on", [face("on")], ["off", "on"]],
+  ["only off", [face("off")], ["off", "on"]],
+  ["both", [face("on"), face("off")], ["in both", "off", "on"]],
+  ["on twice", [face("on"), face("on")], ["off", "on", "on \\(2\\)"]],
+] as [string, EditButton["faces"], string[]][]) {
+  test(`the states of a lock that writes ${what}`, async ({ page }) => {
+    await openButtons(page, turning({ shows: true, faces }));
+    for (const id of ["lock", "build"]) {
+      await small(page, id).click();
+      await expect(states(page)).toHaveText(names.map((name) => new RegExp(`^${name}$`, "i")));
+      await expect(states(page).first()).toHaveAttribute("aria-pressed", "true");
+    }
+  });
+}
+
+/** Each thing that can be put in on, from the card with it chosen, how it goes back, and what it is in the draft. */
+const PUT_IN_ON: { what: string; put: (page: Page) => Promise<void>; back: (page: Page) => Promise<void>; its: Partial<EditButton["faces"][number]> }[] = [
+  {
+    what: "a picture",
+    put: (page) => partOf(page, "Image").getByRole("button").first().click(),
+    back: (page) => takeAway(page, "Image").click(),
+    its: { look: { ...NO_LOOK, image: { kind: "new", id: 1 } } },
+  },
+  {
+    what: "a tone",
+    put: (page) => toneCalled(page, "Warning").click(),
+    back: (page) => noTone(page).click(),
+    its: { look: { ...NO_LOOK, tone: "warning" } },
+  },
+  {
+    what: "a colour",
+    put: async (page) => {
+      await partOf(page, "Colours").locator(".colour-list__one").filter({ hasText: "Border" }).click();
+      await writeIn(codeOf(page, "Border"), "#112233");
+      await closeColour(page, "Border");
+    },
+    back: (page) => partOf(page, "Colours").getByRole("button", { name: /^Back to/ }).click(),
+    its: { look: { ...NO_LOOK, style: { [BORDER]: "#112233" } } },
+  },
+  {
+    what: "a name",
+    put: (page) => nameInCard(page).fill("Locked"),
+    back: (page) => anyCard(page).getByRole("button", { name: "Back to the button’s name", exact: true }).click(),
+    its: { label: "Locked" },
+  },
+];
+
+for (const { what, put, back, its } of PUT_IN_ON) {
+  test(`${what} for on is put and taken back`, async ({ page }) => {
+    await openButtons(page, { editor: { ...turning().editor, picks: [OWN_FIRE] } });
+    for (const id of ["lock", "build"]) {
+      if (what === "a picture" && id === "build") break; // One picture is chosen, and once is enough.
+      await openLookOf(page, id);
+      await chooseState(page, "On");
+      await put(page);
+      await expect.poll(() => faceNow(page, id, 0)).toEqual(face("on", its));
+      await expect(inCard(page, REST_AS_OFF), "what the rest is, now that it has something").toBeVisible();
+      await expect(save(page)).toBeEnabled();
+      // The button itself is as it was.
+      await chooseState(page, "Off");
+      await expect(inCard(page, REST_AS_OFF)).toHaveCount(0);
+      expect(await lookNow(page, id)).toEqual(find(DEFAULT_EDITOR.template, id)?.look);
+      await chooseState(page, "On");
+      await back(page);
+      await expect(inCard(page, REST_AS_OFF)).toHaveCount(0);
+      await expectFocusInCard(page, `taking ${what} back`);
+      await expect(stateCalled(page, "On"), "it is still the one that is chosen").toHaveAttribute("aria-pressed", "true");
+      await expect(save(page), "there is nothing to save: it is as it was").toBeDisabled();
+      await undoButton(page).click();
+      await expect.poll(() => faceNow(page, id, 0)).toEqual(face("on", its));
+      await undoButton(page).click();
+      await expect.poll(() => faceNow(page, id, 0)).toBeUndefined();
+      await expect(undoButton(page)).toBeDisabled();
+    }
+  });
+}
+
+test("a_picture_for_on_is_put_and_taken_back", async ({ page }) => {
+  await openButtons(page, { editor: { picks: [OWN_FIRE], own: true } });
+  await openLookOf(page, "lock");
+  await chooseState(page, "On");
+  const shown = small(page, "lock").locator(".editor-panel__image");
+  await partOf(page, "Image").getByRole("button").first().click();
+  await expect(partOf(page, "Image")).toContainText("fire.svg");
+  await expect(shown).toHaveAttribute("src", OWN_FIRE.uri);
+  await chooseState(page, "Off");
+  await expect(shown, "only while it is on").toHaveCount(0);
+  await chooseState(page, "On");
+  await save(page).click();
+  if ((await folderQuestion(page).count()) > 0) await folderAnswer(page, "Save").click();
+  await expect(foot(page)).toContainText("Saved");
+  const sent = async () => {
+    const all = (await argsOf(page, "save_edit")) as { draft: EditTemplate }[];
+    return find(all.at(-1)!.draft, "lock");
+  };
+  const before = find(DEFAULT_EDITOR.template, "lock");
+  expect(await sent()).toEqual({ ...before, shows: true, faces: [face("on", { look: { ...NO_LOOK, image: { kind: "new", id: 1 } } })] });
+  // Saved, it is its file, and it is still there to be taken away: what is sent then has nothing of it.
+  await expect(stateCalled(page, "On")).toHaveAttribute("aria-pressed", "true");
+  await expect(shown).toHaveAttribute("src", OWN_FIRE.uri);
+  await takeAway(page, "Image").click();
+  await expect(shown).toHaveCount(0);
+  await save(page).click();
+  await expect(save(page)).toBeDisabled();
+  await expect.poll(sent).toEqual(before);
+});
+
+test("on_says_why_it_has_no_keys", async ({ page }) => {
+  await openButtons(page, turning());
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  for (const id of ["lock", "build"]) {
+    await small(page, id).click();
+    await partCalled(page, /^Tap/).click();
+    await expect(inCard(page, ALWAYS_DOES), "while it is off it can do something else").toHaveCount(0);
+    await expect(anyCard(page).getByRole("combobox", { name: "Action", exact: true })).toBeEnabled();
+    await chooseState(page, "On");
+    await expect(inCard(page, ALWAYS_DOES), "once").toHaveCount(1);
+    await expect(inCard(page, ALWAYS_DOES)).toBeVisible();
+    // There is nothing there that seems to change it: no kind, no key, no list, and nothing to paste.
+    const inTab = anyCard(page).getByRole("tabpanel");
+    for (const one of await inTab.locator("button, select, input").all()) {
+      const isCopy = (await one.textContent()) === "Copy";
+      if (!isCopy) await expect(one).toBeDisabled();
+    }
+    for (const name of [/^Long press/, /^Double tap/]) {
+      await partCalled(page, name).click({ force: true });
+      await expect(inTab).toHaveText(/\S/);
+      await expect(inTab.locator("button:enabled, select:enabled, input:enabled")).toHaveCount(0);
+    }
+    // What it does is still said in its tab.
+    await expect(partCalled(page, /^Tap/)).toContainText(id === "lock" ? /lock/i : /mouse/i);
+  }
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("what is on does not change as it is touched, and it is said", async ({ page }) => {
+  await openButtons(page, turning());
+  for (const id of ["lock", "build"]) {
+    await openLookOf(page, id);
+    await expect(pressedIn(page)).toBeVisible();
+    await expect(inCard(page, NOT_PRESSED)).toHaveCount(0);
+    await chooseState(page, "On");
+    await expect(pressedIn(page)).toHaveCount(0);
+    await expect(partOf(page, "Colours").locator(".colour-list__one")).toHaveCount(7);
+    await expect(inCard(page, NOT_PRESSED)).toBeVisible();
+  }
+  // In a state of any other it is there: it changes as it is touched.
+  const other = await page.context().newPage();
+  await openButtons(other, lamp());
+  await openLookOf(other, "build");
+  await chooseState(other, "On");
+  await expect(pressedIn(other)).toBeVisible();
+  await expect(inCard(other, NOT_PRESSED)).toHaveCount(0);
+});
+
+test("it_warns_that_on_will_not_be_noticed", async ({ page }) => {
+  const { editor } = turning({ look: { ...NO_LOOK, image: FIRE, hideLabel: true } });
+  await openButtons(page, { editor: { ...editor, images: { [FIRE.path]: { uri: FIRE_DRAWN, mask: false } }, picks: [OWN_FIRE] } });
+  const told = anyCard(page).locator(".look-warnings");
+  for (const id of ["lock", "build"]) {
+    await openLookOf(page, id);
+    await expect(told).not.toContainText(SAME_WHEN_ON);
+    await chooseState(page, "On");
+    await expect(told).toContainText(SAME_WHEN_ON);
+    // One that is not seen does not change it, and one that is does.
+    await toneCalled(page, "Warning").click();
+    await expect(told, "its border is another one").not.toContainText(SAME_WHEN_ON);
+    await undoButton(page).click();
+    await expect(told).toContainText(SAME_WHEN_ON);
+  }
+  // It is only a warning: it can be saved so.
+  await nameInCard(page).fill("Kept off");
+  await expect(told, "its name is hidden: nobody reads another one").toContainText(SAME_WHEN_ON);
+  expect(find(await savedTemplate(page), "build")?.faces).toEqual([face("on", { label: "Kept off" })]);
+  await expect(foot(page)).toContainText("Saved");
+  // With a picture of its own it is seen.
+  await partOf(page, "Image").getByRole("button").first().click();
+  await expect(partOf(page, "Image")).toContainText("fire.svg");
+  await expect(told).not.toContainText(SAME_WHEN_ON);
+});
+
+test("the_small_panel_shows_on", async ({ page }) => {
+  const its = { ...NO_LOOK, tone: "danger", icon: icon("lucide:hammer"), style: { [TEXT]: "#ddeeff" } };
+  await openButtons(page, turning({ look: its }));
+  for (const id of ["lock", "build"]) {
+    const drawn = small(page, id);
+    await openLookOf(page, id);
+    await expectDrawn(page, drawn, "backgroundColor", colourIn(defaultTheme.tones.danger, REST));
+    await chooseState(page, "On");
+    await expectDrawn(page, drawn, "backgroundColor", onIn(REST), "with nothing of its own, as the theme says");
+    await expectDrawn(page, drawn, "color", onIn(TEXT));
+    await expectDrawn(page, drawn, "borderTopColor", colourIn(defaultTheme.tones.danger, BORDER), "the border has no other one");
+    // With a name, the rest is what it is while it is off, and with a tone, that one.
+    await nameInCard(page).fill("While on");
+    await expectDrawn(page, drawn, "backgroundColor", colourIn(defaultTheme.tones.danger, REST));
+    await expectDrawn(page, drawn, "color", "#ddeeff");
+    await toneCalled(page, "Success").click();
+    await expectDrawn(page, drawn, "backgroundColor", colourIn(defaultTheme.tones.success, REST));
+    // Only while it is chosen.
+    await small(page, "map").click();
+    await expectDrawn(page, drawn, "backgroundColor", colourIn(defaultTheme.tones.danger, REST));
+  }
+});
+
+test("another_action_takes_its_look_while_it_is_on_away, and says so", async ({ page }) => {
+  const on = [face("on", { label: "Locked", look: { ...NO_LOOK, tone: "warning" } })];
+  await openButtons(page, turning({ shows: true, faces: on }));
+  const action = anyCard(page).getByRole("combobox", { name: "Action", exact: true });
+  await small(page, "lock").click();
+  await expect(inCard(page, LOSES_ON)).toHaveCount(0);
+  // From one of the two to the other nothing goes, and nothing is said.
+  await action.selectOption({ label: "Keep the mouse off" });
+  await expect.poll(() => faceNow(page, "lock", 0)).toEqual(on[0]);
+  await expect(states(page)).toHaveCount(2);
+  await expect(inCard(page, LOSES_ON)).toHaveCount(0);
+  await undoButton(page).click();
+
+  await action.focus();
+  await action.selectOption({ label: "Move the sidebar to the other side" });
+  await expect(states(page)).toHaveCount(0);
+  await expect(inCard(page, LOSES_ON)).toBeVisible();
+  await expect(anyCard(page).getByRole("status").filter({ hasText: LOSES_ON }), "a screen reader reads it").toHaveCount(1);
+  await expect(action, "and the keyboard goes on from there").toBeFocused();
+  // Undone it is all there again, and it is not said any more.
+  await undoButton(page).click();
+  await expect(states(page)).toHaveCount(2);
+  await expect(inCard(page, LOSES_ON)).toHaveCount(0);
+  await expect.poll(() => faceNow(page, "lock", 0)).toEqual(on[0]);
+  await redoButton(page).click();
+  await expect(states(page)).toHaveCount(0);
+  await small(page, "map").click();
+  await expect(inCard(page, LOSES_ON), "it is not of another button").toHaveCount(0);
+  const sent = find(await savedTemplate(page), "lock");
+  expect(sent).toMatchObject({ tap: { kind: "app", action: "app.switch_sidebar" }, shows: false, faces: [] });
+
+  // One that had nothing of it loses nothing.
+  const other = await page.context().newPage();
+  await openButtons(other);
+  await small(other, "lock").click();
+  await anyCard(other).getByRole("combobox", { name: "Action", exact: true }).selectOption({ label: "Quit Plinth" });
+  await expect(states(other)).toHaveCount(0);
+  await expect(inCard(other, LOSES_ON)).toHaveCount(0);
+});
+
+test("what is pasted over the lock takes its look while it is on away too", async ({ page }) => {
+  await openButtons(page, turning({ shows: true, faces: [face("on", { label: "Locked" })] }));
+  await onPanel(page, "Map").click();
+  await copy(page, "Map", "M");
+  await small(page, "lock").click();
+  await pasteOf(page, "Lock").click();
+  await expect(states(page)).toHaveCount(0);
+  await expect(inCard(page, LOSES_ON)).toBeVisible();
+  expect(find(await savedTemplate(page), "lock")).toMatchObject({ tap: oneKey("m"), shows: false, faces: [] });
+});
+
+// The state goes with its name, and what was asked for it is still what is asked.
+test("the empty name of on goes back to the one of the button for good", async ({ page }) => {
+  await openButtons(page, turning({ shows: true, faces: [face("on", { label: "" })], look: NO_LOOK }));
+  for (const id of ["lock", "build"]) {
+    const [name, back] = [id === "lock" ? "Lock" : "Build", anyCard(page).getByRole("button", { name: "Back to the button’s name", exact: true })];
+    await small(page, id).click();
+    await chooseState(page, "On");
+    await expect(nameInCard(page), "it is one of its own").toHaveAttribute("placeholder", "Empty: nothing is read");
+    await expect(smallName(page, id)).toHaveCount(0);
+    await back.click();
+    await expect(nameInCard(page)).toBeFocused();
+    await expect(nameInCard(page)).toHaveAttribute("placeholder", name);
+    await expect(smallName(page, id)).toHaveText(name);
+    await page.keyboard.type("L");
+    await page.keyboard.press("Backspace");
+    await expect(nameInCard(page)).toHaveAttribute("placeholder", name);
+  }
+  const sent = await savedTemplate(page);
+  for (const id of ["lock", "build"]) expect(find(sent, id)).toMatchObject({ shows: false, faces: [] });
+});
+
+test("the look of the lock while it is on is seen and not changed in a template that is only to be read", async ({ page }) => {
+  await openButtons(page, { editor: { ...turning().editor, readOnly: true } });
+  await openLookOf(page, "lock");
+  await chooseState(page, "On");
+  for (const one of await anyCard(page).getByRole("tabpanel").getByRole("button").all()) await expect(one).toBeDisabled();
+  await expect(nameInCard(page)).toBeDisabled();
+});
+
+test("everything_with_the_keyboard: the lock while it is on", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openWithKeys(page, turning(), "lock");
+  await enterOn(page, stateCalled(page, "On"), "On");
+  await expect.soft(stateCalled(page, "On"), "it is still where it was").toBeFocused();
+  await enterOn(page, stateCalled(page, "Off"), "Off");
+  await expect.soft(stateCalled(page, "Off")).toBeFocused();
+  await enterOn(page, stateCalled(page, "On"), "On");
+  await enterOn(page, partCalled(page, /^Look/), "Look");
+  await pickIconWithKeys(page, "sword");
+  await expect(inCard(page, REST_AS_OFF)).toBeVisible();
+  // The last thing it had: the state goes, and the focus and what is chosen stay.
+  await enterOn(page, takeAway(page, "Icon"), "Back to the icon of the button");
+  await expect.soft(partOf(page, "Icon").getByRole("button").first()).toBeFocused();
+  await expect(stateCalled(page, "On")).toHaveAttribute("aria-pressed", "true");
+  await expect(save(page)).toBeDisabled();
+  await enterOn(page, toneCalled(page, "Warning"), "Warning");
+  await enterOn(page, noTone(page), "Like the button");
+  await expect.soft(noTone(page)).toBeFocused();
+  // Its name, and the focus goes to the field.
+  await writeOver(page, nameInCard(page), "Locked", "the name of on");
+  await enterOn(page, anyCard(page).getByRole("button", { name: "Back to the button’s name", exact: true }), "Back to its name");
+  await expect.soft(nameInCard(page)).toBeFocused();
+  await expect(save(page)).toBeDisabled();
+  await page.keyboard.press("Tab");
+  await expectFocus(page, "going on from there");
+});
+
+// --- How the buttons look, while it is not known yet ---
+
+const quitRed = colourIn(defaultTheme.vars, "color.quit.background");
+
+test("a button that is made to quit is not shown as it was while its colours come", async ({ page }) => {
+  await openButtons(page);
+  await small(page, "lock").click();
+  const lock = small(page, "lock");
+  await expectDrawn(page, lock, "backgroundColor", colourIn(defaultTheme.vars, REST));
+  await holdAnswers(page, "look_edit");
+  await anyCard(page).getByRole("combobox", { name: "Action", exact: true }).selectOption({ label: "Quit Plinth" });
+  await expect.poll(() => heldAnswers(page, "look_edit")).toBeGreaterThan(0);
+  // It is red at once; or, if that has to wait, it says that what is seen is not known yet.
+  const red = await asDrawn(page, quitRed);
+  await expect
+    .poll(async () => {
+      const isWaiting = await lock.evaluate((one) => one.closest('[aria-busy="true"]') !== null);
+      return isWaiting || (await drawnWith(lock, "backgroundColor")) === red;
+    })
+    .toBe(true);
+  for (let at = 0; at < (await heldAnswers(page, "look_edit")); at += 1) await letAnswerGo(page, "look_edit", at);
+  await expectDrawn(page, lock, "backgroundColor", quitRed);
+  await expect.poll(() => lock.evaluate((one) => one.closest('[aria-busy="true"]') !== null)).toBe(false);
+});
+
+/** All that is said to a screen reader in the section. */
+const saidInEditor = (page: Page): Promise<string> =>
+  page.locator(".editor").evaluate((editor) =>
+    [...editor.querySelectorAll<HTMLElement>("[role=alert], [role=status]")]
+      .filter((one) => one.checkVisibility())
+      .map((one) => one.innerText.trim())
+      .filter((text) => text !== "")
+      .join("\n"),
+  );
+
+for (const tag of ["en", "es"] as const) {
+  test(`that how the buttons look could not be read is said in ${tag}, and goes once it is`, async ({ context }) => {
+    // The same is done with one that is read, and with one that is not: what it says is all there is between them.
+    const said: string[] = [];
+    const pages: Page[] = [];
+    for (const failLooks of [[], [2]]) {
+      const page = await context.newPage();
+      await openButtonsIn(page, tag, { editor: { failLooks } });
+      await small(page, "lock").click();
+      await expect.poll(async () => (await argsOf(page, "look_edit")).length).toBe(1);
+      await page.locator(".editor-card select").selectOption("app.quit");
+      await expect.poll(async () => (await argsOf(page, "look_edit")).length).toBe(2);
+      await isPainted(page);
+      if (failLooks.length === 0) said.push(await saidInEditor(page));
+      else await expect.poll(async () => (await saidInEditor(page)).length).toBeGreaterThan(said[0].length + 10);
+      pages.push(page);
+    }
+    // The next one that is read has it all right again.
+    await pages[1].locator(".editor__name").fill("Leave");
+    await expect.poll(async () => (await argsOf(pages[1], "look_edit")).length).toBeGreaterThan(2);
+    await expectDrawn(pages[1], small(pages[1], "lock"), "backgroundColor", quitRed);
+    await pages[0].locator(".editor__name").fill("Leave");
+    await isPainted(pages[0]);
+    const right = await saidInEditor(pages[0]);
+    await expect.poll(() => saidInEditor(pages[1])).toBe(right);
+  });
+
+  // The panel says its own word: the small one, the list and the card say the same.
+  test(`one that quits without a name is called in ${tag} as the panel calls it`, async ({ page }) => {
+    const word = tag === "en" ? "Quit" : "Salir";
+    const nameless = { ...QUITS, label: "" };
+    await openButtonsIn(page, tag, withButtons({ lock: { ...nameless, id: "way_out" }, build: { ...nameless, look: { ...NO_LOOK, hideLabel: true } } }));
+    for (const id of ["way_out", "build"]) {
+      await expect(small(page, id)).toHaveAccessibleName(word);
+      await small(page, id).click();
+      await expect(anyCard(page)).toHaveAccessibleName(word);
+    }
+    await expect(smallName(page, "way_out")).toHaveText(word);
+    // The list has those of the page and of the sidebar.
+    await expect(page.locator(".editor-list__name").filter({ hasText: new RegExp(`^${word}$`) })).toHaveCount(2);
+    // One that does something else is called as before, by its id.
+    const other = await page.context().newPage();
+    await openButtonsIn(other, tag, withButtons({ lock: { label: "" } }));
+    await expect(small(other, "lock")).toHaveAccessibleName("lock");
   });
 }

@@ -495,6 +495,11 @@ pub enum InvalidCode {
     #[error("has a state whose tap is a panel action; a state only sends keys")]
     PanelActionInState,
 
+    /// A face with a tap on the button of the lock or of the mouse, whose tap
+    /// is always the same. The button is in `at`.
+    #[error("has a state with a tap of its own; its tap is always the same")]
+    TapInPanelToggle,
+
     /// What is wrong with the template with each button in its face
     /// `state`, counting from 1: the error `code` of the same checks, in the
     /// same place. Written as that error followed by ` (state 2)`.
@@ -596,7 +601,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::StatesNotForSource { .. }
                 | InvalidCode::ConditionNotForSource { .. }
                 | InvalidCode::StateAddsATap
-                | InvalidCode::PanelActionInState),
+                | InvalidCode::PanelActionInState
+                | InvalidCode::TapInPanelToggle),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, Location::Named(part)) => write!(f, "{part} {code}"),
@@ -873,6 +879,13 @@ mod tests {
             (
                 InvalidCode::PanelActionInState,
                 "`x` has a state whose tap is a panel action; a state only sends keys",
+            ),
+            (
+                InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::TapInPanelToggle),
+                },
+                "`x` has a state with a tap of its own; its tap is always the same (state 1)",
             ),
             (
                 InvalidCode::InState {

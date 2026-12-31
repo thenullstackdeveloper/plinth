@@ -1087,6 +1087,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
              qu’envoyer des touches",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} a un état avec son propre appui simple, alors que cet appui fait toujours la même chose",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{} (état {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{} (langue `{language}`)", inner(code))

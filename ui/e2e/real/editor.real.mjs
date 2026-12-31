@@ -350,6 +350,8 @@ test("a_dressed_sidebar_is_on_the_panel_after_saving", async ({ editor }) => {
   const asked = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
   await expect(asked).toBeVisible();
   expect(await behind(asked.getByRole("button", { name: "Quit", exact: true }))).toBe(asItWas.Quit);
+  // It takes no answer for the time of a double tap.
+  await page.waitForTimeout(400);
   await asked.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(asked).toHaveCount(0);
   expect(ended()).toBeNull();
@@ -738,6 +740,7 @@ test("quitting_asks_with_changes", async ({ editor }) => {
     const asked = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
     await expect(asked).toBeVisible();
     await expect(question(settings), "the panel asks first").toHaveCount(0);
+    await page.waitForTimeout(400);
     await asked.getByRole("button", { name: "Quit", exact: true }).click();
     await expect(question(settings)).toBeVisible(TAKEN);
     expect(ended()).toBeNull();
@@ -1566,3 +1569,123 @@ for (const [language, tag, title] of [
     }
   });
 }
+
+/** A lock and a mouse button, on a page and in the sidebar, with the ends of line of Windows. */
+const TURNS = [
+  'schema_version: "1.0"',
+  'metadata: { game: "Desktop", version: "turns", author: "plinth" }',
+  "pages:",
+  "  - id: main",
+  "    components:",
+  '      - { id: chord, position: { row: 0, col: 0 }, keys: "a", label: "Chord" }',
+  "      # The lock of the page.",
+  "      - id: page_lock",
+  "        position: { row: 0, col: 1 }",
+  '        action: "app.toggle_lock"',
+  '        label: "Page lock"   # its name',
+  "sidebar:",
+  "  default_side: right",
+  "  components:",
+  '    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }  # the lock',
+  '    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse" }',
+  "",
+].join("\r\n");
+
+test("the_lock_is_seen_on", async () => {
+  let plinth;
+  try {
+    plinth = await startPlinth({
+      template: TEMPLATE,
+      files: { "templates/turns.yaml": TURNS },
+      prefs: { last_template: "turns.yaml" },
+      settings: true,
+    });
+    const { page, settingsPage: settings, dir } = plinth;
+    const written = () => readFileSync(join(dir, "templates", "turns.yaml"), "utf8");
+    const onPanel = (id, name) => page.locator(`.plinth-button[data-app-action="${id}"]`).filter({ hasText: new RegExp(`^${name}$`) });
+    await toFront(await settingsWindow(plinth.child.pid));
+    await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+    await settings.waitForSelector(".editor");
+
+    // Each one with a name and a colour of its own for being on.
+    const card = settings.locator(".editor-card");
+    for (const [id, name] of [
+      ["page_lock", "Page locked"],
+      ["lock", "Locked"],
+      ["mouse", "Kept off"],
+    ]) {
+      await settings.locator(`.editor-panel [data-button="${id}"]`).click();
+      await stateOf(settings, "On").click();
+      await expect(stateOf(settings, "On")).toHaveAttribute("aria-pressed", "true");
+      await card.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+      await settings.getByRole("tab", { name: /^Look/ }).click();
+      await settings.locator(".colour-list__one", { hasText: /^\s*Background/ }).click();
+      const field = settings.getByRole("dialog", { name: "Background", exact: true });
+      const code = field.getByRole("textbox", { name: "Code", exact: true });
+      await code.fill("#1B4D3E");
+      await code.blur();
+      await closeColour(field);
+      await expect.poll(() => behind(settings.locator(`.editor-panel [data-button="${id}"]`)), TAKEN).toBe("rgb(27, 77, 62)");
+    }
+    await shot(settings, "editor-lock-on");
+    expect(written(), "nothing is written before it is saved").toBe(TURNS);
+    await save(settings).click();
+    await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+    const after = written();
+    expect(after.replaceAll("\r\n", ""), "the ends of line are still those of Windows").not.toContain("\n");
+    for (const kept of ["# The lock of the page.", "# its name", "# the lock"]) expect(after).toContain(kept);
+
+    // Turned by either, both locks are seen on. The mouse is let on the panel here, where it is pressed. What is drawn is waited for.
+    const isSeen = async (action, name, isOn) => {
+      const one = onPanel(action, name);
+      await expect(one).toHaveAttribute("aria-pressed", String(isOn), TAKEN);
+      const colour = expect.poll(() => behind(one), { ...TAKEN, message: `${name}, ${isOn ? "on" : "off"}` });
+      await (isOn ? colour.toBe("rgb(27, 77, 62)") : colour.not.toBe("rgb(27, 77, 62)"));
+    };
+    const locks = async (isOn) => {
+      for (const [off, on] of [
+        ["Page lock", "Page locked"],
+        ["Lock", "Locked"],
+      ]) await isSeen("toggle_lock", isOn ? on : off, isOn);
+    };
+    await locks(false);
+    await isSeen("toggle_mouse_guard", "Mouse", false);
+    await settings.getByRole("button", { name: "Panel", exact: true }).click();
+    const keeps = settings.getByRole("checkbox", { name: "Keep the mouse off the panel", exact: true });
+    await expect(keeps).not.toBeChecked();
+    await keeps.click();
+    await expect(keeps).toBeChecked();
+    await isSeen("toggle_mouse_guard", "Kept off", true);
+    await keeps.click();
+    await expect(keeps).not.toBeChecked();
+    await isSeen("toggle_mouse_guard", "Mouse", false);
+    await settings.getByRole("button", { name: "Buttons", exact: true }).click();
+    await settings.waitForSelector(".editor");
+
+    // The settings go over the panel: they are taken off it to press there, and come back to undo.
+    await minimize(await settingsWindow(plinth.child.pid));
+    const lock = await centerOf(page, "Page lock");
+    await click(lock.x, lock.y);
+    await locks(true);
+    await shot(page, "panel-lock-on");
+    const other = await centerOf(page, "Locked");
+    await click(other.x, other.y);
+    await locks(false);
+
+    await toFront(await settingsWindow(plinth.child.pid));
+    const undo = settings.getByRole("button", { name: "Undo", exact: true });
+    for (let turn = 0; turn < 6; turn += 1) await undo.click();
+    await expect(undo).toBeDisabled();
+    await save(settings).click();
+    await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+    await expect.poll(written, { ...TAKEN, message: "the file is the one there was" }).toBe(TURNS);
+    // Without a look of its own it is still seen on, and is called as the button.
+    await settings.getByRole("button", { name: "Panel", exact: true }).click();
+    await keeps.click();
+    await expect(keeps).toBeChecked();
+    await expect(onPanel("toggle_mouse_guard", "Mouse")).toHaveAttribute("aria-pressed", "true", TAKEN);
+    await expect.poll(() => behind(onPanel("toggle_mouse_guard", "Mouse")), TAKEN).not.toBe("rgb(27, 77, 62)");
+  } finally {
+    await plinth?.stop();
+  }
+});

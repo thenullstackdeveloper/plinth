@@ -1072,6 +1072,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
              клавиши",
             whose(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "у состояния {} есть своё действие по касанию, а оно всегда одно и то же",
+            whose(at)
+        ),
         InvalidCode::InState { state, code } => format!("{} (состояние {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{} (язык `{language}`)", inner(code))

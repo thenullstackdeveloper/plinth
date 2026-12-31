@@ -7,9 +7,11 @@
 use std::collections::BTreeMap;
 
 use plinth_domain::{
-    ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid, UnsupportedImage,
+    AppAction, ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid,
+    UnsupportedImage,
 };
 
+use crate::dto::ThemeVar;
 use crate::template_error::TemplateError;
 
 /// Where a button is: a page of the root, a page of a folder, or the sidebar.
@@ -117,6 +119,19 @@ pub struct EditFace {
     pub look: Look,
 }
 
+impl EditFace {
+    /// How a button is while it is on, with nothing of its own yet.
+    fn on() -> Self {
+        Self {
+            value: "on".into(),
+            label: None,
+            label_language: None,
+            tap: None,
+            look: Look::default(),
+        }
+    }
+}
+
 /// Whether the panel shows a button of its template.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum OnPanel {
@@ -164,6 +179,34 @@ impl EditButton {
             EditGesture::LongPress => self.long_press.as_ref(),
             EditGesture::DoubleTap => self.double_tap.as_ref(),
         }
+    }
+
+    /// Whether a tap on it turns the lock or the mouse guard, as
+    /// [`Component::panel_toggle`](plinth_domain::Component::panel_toggle).
+    pub fn is_panel_toggle(&self) -> bool {
+        let names = [AppAction::ToggleLock, AppAction::ToggleMouseGuard];
+        matches!(&self.tap, Some(EditAction::App(action))
+            if names.iter().any(|one| one.reserved_name() == action))
+    }
+
+    /// Whether its state `face`, or the button itself, is how it is seen while what it turns is on, as
+    /// [`Component::is_on_with`](plinth_domain::Component::is_on_with). One without states is asked for
+    /// the first one, which it does not have yet.
+    pub fn is_on_in(&self, face: Option<usize>) -> bool {
+        let has = |value: &str| self.faces.iter().any(|face| face.value == value);
+        self.is_panel_toggle()
+            && match face {
+                None => has("off") && !has("on"),
+                Some(at) => match self.faces.get(at) {
+                    Some(face) => face.value == "on",
+                    None => self.faces.is_empty() && at == 0,
+                },
+            }
+    }
+
+    /// The first of its states for being off, if it writes one.
+    pub fn off_face(&self) -> Option<usize> {
+        self.faces.iter().position(|face| face.value == "off")
     }
 }
 
@@ -247,6 +290,11 @@ pub enum Change {
         token: String,
         colour: Option<String>,
     },
+    /// Whether a button that turns the lock or the mouse guard has a state of its own for being on.
+    States {
+        id: String,
+        on: bool,
+    },
     /// The image of a button, or of the state `face` of it; `None` takes it away.
     Image {
         id: String,
@@ -288,6 +336,49 @@ pub fn tells(look: &Look, failure: &ContrastFailure) -> bool {
     }
     let is_second = foreground.starts_with("color.button.secondary.");
     !look.hide_label && (!is_second || look.sublabel.is_some())
+}
+
+/// How a button looks in a state, to know whether two are told apart.
+pub struct Seen<'a> {
+    pub look: &'a Look,
+    pub label: &'a str,
+    pub vars: &'a [ThemeVar],
+}
+
+/// Whether nobody would tell `on` from `off`, two states of a button with an image.
+/// Its image covers what is behind it: a colour only counts where something is painted with it. How it
+/// is touched does not count, as what is on does not change then.
+pub fn seem_the_same(off: &Seen, on: &Seen) -> bool {
+    if off.look.image.is_none() || on.look.image.is_none() {
+        return false;
+    }
+    let is_same = |token: &str| {
+        let of = |seen: &Seen| {
+            let mut vars = seen.vars.iter();
+            vars.find(|var| var.name.strip_prefix("--plinth-color-button-") == Some(token))
+                .map(|var| var.value.clone())
+        };
+        of(off) == of(on)
+    };
+    let pictures = |seen: &Seen| (seen.look.image.clone(), seen.look.icon.clone());
+    if pictures(off) != pictures(on) || !["border", "halo-rest", "shadow"].into_iter().all(is_same)
+    {
+        return false;
+    }
+    let icon = &off.look.icon;
+    // The name of a state is hidden with that of the button.
+    let named = off.look.hide_label
+        || (off.label == on.label
+            && off.look.sublabel == on.look.sublabel
+            && is_same("text-rest")
+            // Without an icon it goes over a strip of the colour of the key.
+            && (icon.is_some() || is_same("background-rest")));
+    let drawn = match icon {
+        Some(Picture::Named(_)) => is_same("icon-rest") && is_same("chip-background-rest"),
+        Some(_) => is_same("chip-background-rest"),
+        None => true,
+    };
+    named && drawn
 }
 
 /// What makes `to` of `from`: first what is copied, while all of it is there,
@@ -342,6 +433,14 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 });
             }
         }
+        // Its states are written before what each one has, and go all at once.
+        let on = states_change(old, new);
+        if let Some(on) = on {
+            all.push(Change::States {
+                id: new.id.clone(),
+                on,
+            });
+        }
         if old.label != new.label {
             all.push(Change::Label {
                 id: new.id.clone(),
@@ -372,7 +471,12 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             });
         }
         all.extend(colour_changes(&new.id, None, &old.look, &new.look));
-        for (face, (was, now)) in old.faces.iter().zip(&new.faces).enumerate() {
+        let bare = [EditFace::on()];
+        let was = match on {
+            Some(true) => &bare[..],
+            _ => &old.faces,
+        };
+        for (face, (was, now)) in was.iter().zip(&new.faces).enumerate() {
             if was.tap != now.tap {
                 all.push(Change::Action {
                     id: new.id.clone(),
@@ -434,6 +538,16 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             }),
     );
     all
+}
+
+/// Whether how `new`, that turns the lock or the mouse guard, is while it is on is written now, or goes
+/// with all it had. Of any other button the states are only what its file has: nothing makes them, and one
+/// that is asked for is told as what could not be written.
+fn states_change(old: &EditButton, new: &EditButton) -> Option<bool> {
+    if new.is_panel_toggle() && old.faces.is_empty() && !new.faces.is_empty() {
+        return Some(true);
+    }
+    (old.is_panel_toggle() && old.shows && !new.shows).then_some(false)
 }
 
 /// What changes of the tone and the colours of the button `id`, or of its state

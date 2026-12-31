@@ -48,6 +48,7 @@ function showing(components: ComponentDto[], rows: number, cols: number, grid = 
       canSwipe
       transitionMs={200}
       motion="always"
+      locked={false}
       mouseGuard
     />,
   );
@@ -308,7 +309,8 @@ test("on a page too, a Quit without a name is called so in the language of Plint
         canSwipe
         transitionMs={200}
         motion="always"
-        mouseGuard
+        locked={false}
+      mouseGuard
         language="en"
       />
     </TextsProvider>,

@@ -850,8 +850,9 @@ A button can show a value Plinth reads itself, written into its label where the 
 - **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
   that is a panel action:
   `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
-  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button, the
-  lock toggle and the mouse button never show a source.
+  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button never shows
+  one, and [the lock and the mouse button](#a-button-of-two-states) only show whether they
+  are on, with `self.toggle`.
 - **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
   and `system.memory` with `when`, and for `self.toggle` with `value` (see
   [A button of two states](#a-button-of-two-states)):
@@ -928,6 +929,39 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 - **It needs a tap and is never read:**
   `` `mode` shows `self.toggle` and has no tap to switch it `` and
   `` `mode` gives `every_ms` to `self.toggle`, which changes on a tap ``.
+
+**The lock and the mouse button** take it too. The button of the lock (`app.toggle_lock`) and the
+one that keeps the mouse off the panel (`app.toggle_mouse_guard`) can have another look while they are on, on a page and in the sidebar:
+
+```yaml
+- id: lock
+  position: { row: 0, col: 0 }
+  action: "app.toggle_lock"
+  label: { en: "Lock", es: "Bloquear" }
+  icon: "lucide:lock-open"
+  tone: info
+  show:
+    source: self.toggle
+    states:
+      - value: on
+        icon: "lucide:lock"
+        tone: warning
+```
+
+- **Their taps are not counted.** `on` is while the panel is locked, or while the mouse is kept off
+  it, however that came to be: with this button, with another one or in Plinth settings.
+- **What the state does not say is the button's**, its colours too. Its `style` and its `tone` are
+  written with the same tokens as any other, and go on what is on. While it is on, the background
+  does not change as it is touched, so `color.button.background.pressed` does nothing there.
+- **Without `show`, what is on has the look of the theme**, its `.toggled` colours
+  ([Theming a template](theming.md#per-button-style)). Of the button's own colours it keeps the
+  border and the shadow.
+- **A state changes how it looks, never what it does.** One with `keys`, `action` or `steps` is
+  refused:
+  `` `lock` has a state with a tap of its own; its tap is always the same (state 1) ``. So is any
+  other `source`: `` `lock` cannot `show` a source: its tap is a panel action ``.
+- **Make on and off easy to tell apart**, with another image or another icon and not by the colour
+  alone. A screen reader says which one it is by itself.
 
 ### `style`
 
@@ -1134,8 +1168,9 @@ closes it, in that question, is always red. `Quit` in the tray menu closes at on
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
 button takes no `long_press` or `double_tap` either. Neither does the mouse button
-(`app.toggle_mouse_guard`), which goes on any button that takes a panel action (not one with
-`show`) and which `disabled_when_locked: true` stops while the panel is locked.
+(`app.toggle_mouse_guard`), which goes on any button that takes a panel action and which
+`disabled_when_locked: true` stops while the panel is locked. Of `show`, both take only
+[`self.toggle`](#a-button-of-two-states).
 
 ## Folders
 

@@ -18,6 +18,7 @@ import {
   type TemplateChoice,
 } from "../adapters/panelApi";
 import { duplicated, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
+import { isPanelToggle } from "../buttonStates";
 import { NO_LOOK, settled } from "../look";
 
 /** A place as a text, to compare it. */
@@ -201,6 +202,10 @@ type EditorState = {
   pictures: Record<string, EditorImage>;
   /** How the buttons of the draft look, as Rust said last. */
   looks: LooksDto | null;
+  /** The draft `looks` is of: with another one, what is changed may look otherwise. */
+  looksOf: EditTemplate | null;
+  /** Whether the last time it was asked how they look it could not be said: `looks` is what there was before. */
+  looksFailed: boolean;
   canUndo: boolean;
   canRedo: boolean;
   /** The template on the panel now. */
@@ -251,6 +256,8 @@ type EditorState = {
    * `""` if it was empty, null if it was that of the button, and undefined if it always had one.
    */
   lastEmptyName(button: EditButton, face: number): string | null | undefined;
+  /** `button`, or the one it is a copy of, in the text the draft is made of; none for a new one. */
+  inText(button: EditButton): EditButton | undefined;
   /** Goes back to before the last change, with what was chosen then. */
   undo(): void;
   redo(): void;
@@ -287,11 +294,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   let accepting: ((yes: boolean) => void) | null = null;
   /** Whether what is opened next is what was just saved here, whose changes can still be undone. */
   let isMine = false;
+  /** Each text the draft can be made of, by its number, as it was opened. */
+  const texts = new Map<number, EditTemplate>();
 
   const forget = () => {
     past = [];
     next = [];
     joining = undefined;
+    texts.clear();
     stopChecking();
   };
   const stopChecking = () => {
@@ -440,6 +450,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     copied: null,
     pictures: {},
     looks: null,
+    looksOf: null,
+    looksFailed: false,
     ...UNTOUCHED,
 
     async open() {
@@ -464,6 +476,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const isWhatIDid = isSame && isMine && draft !== null && saysTheSame(draft, template);
         if (!goesOn || (!isAsItWas && !isWhatIDid)) forget();
         isMine = false;
+        texts.set(editor.revision, template);
         const pages = pageTabs(template);
         const kept = isSame && pages.some(({ key }) => key === page) ? page : (pages[0]?.key ?? "");
         const stays = isSame && template.buttons.some(({ id }) => id === chosen);
@@ -481,7 +494,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           canRedo: next.length > 0,
           justSaved: isSame || justSaved?.away === true ? justSaved : null,
           // Those of another template say nothing of this one.
-          ...(!isSame && { looks: null }),
+          ...(!isSame && { looks: null, looksOf: null, looksFailed: false }),
         });
       } catch (e) {
         if (turn === opening) set({ error: reasonOf(e) });
@@ -608,14 +621,24 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       changeTo(changeButton(result.template, newId, (copy) => ({ ...copy, copyOf })), newId, pageOf(button));
     },
 
-    lastEmptyName({ id, copyOf }, face) {
+    lastEmptyName(now, face) {
+      // How the lock is while it is on goes with the last thing it has: its name was that of the button.
+      const isGone = (one: EditButton) => isPanelToggle(one.tap) && one.faces[face] === undefined;
+      if (isGone(now)) return null;
+      const { id, copyOf } = now;
       for (const { before } of [...past].reverse()) {
         const { buttons } = before.template;
         const button = buttons.find((one) => one.id === id) ?? buttons.find((one) => one.id === copyOf);
+        if (button !== undefined && isGone(button)) return null;
         const label = button?.faces[face]?.label;
         if (label === "" || label === null) return label;
       }
       return undefined;
+    },
+
+    inText({ id, copyOf }) {
+      const buttons = texts.get(get().base)?.buttons;
+      return buttons?.find((one) => one.id === id) ?? buttons?.find((one) => one.id === copyOf);
     },
 
     undo() {
@@ -755,8 +778,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 /** The last time it was asked how the buttons look, and the last one whose answer is shown. */
 let asked = 0;
 let answered = 0;
+/** The last one that failed. */
+let failed = 0;
 // They are asked of each draft. One that comes after the answer to a newer one is not shown, and one that
-// fails leaves what there was.
+// fails leaves what there was, and it is said.
 useEditorStore.subscribe(({ template, editor }, before) => {
   if (template === before.template) return;
   const turn = ++asked;
@@ -768,15 +793,27 @@ useEditorStore.subscribe(({ template, editor }, before) => {
     .then((looks) => {
       if (turn <= answered) return;
       answered = turn;
-      useEditorStore.setState({ looks });
+      useEditorStore.setState({ looks, looksOf: template, looksFailed: failed > turn });
     })
-    .catch(() => {});
+    .catch(() => {
+      if (turn <= answered) return;
+      failed = Math.max(failed, turn);
+      useEditorStore.setState({ looksFailed: true });
+    });
 });
 
 // Closing, quitting and another template ask first while there is something to save.
 useEditorStore.subscribe(({ dirty }, before) => {
   if (dirty !== before.dirty) void panelApi.editorUnsaved(dirty).catch(() => {});
 });
+
+/** Whether how `button` looks is of before the last change, and what it looks like now is still to come. */
+export function isLookPending({ looksOf, looksFailed, template }: Pick<EditorState, "looksOf" | "looksFailed" | "template">, button: EditButton): boolean {
+  if (looksOf === null || looksFailed || looksOf === template) return false;
+  const colours = ({ tap, look, shows, faces }: EditButton) => [tap, look, shows, faces];
+  const before = looksOf.buttons.find(({ id }) => id === button.id);
+  return before === undefined || !same(colours(before), colours(button));
+}
 
 /** Whether the panel shows another template than the one that is changed. */
 export const isElsewhere = ({ editor, onPanel }: Pick<EditorState, "editor" | "onPanel">): boolean =>

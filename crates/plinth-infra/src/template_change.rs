@@ -291,6 +291,8 @@ pub(crate) fn plan(
             .map(|edit| vec![edit]),
         Change::Icon { id, face, icon } => picture_edits(doc, id, *face, "icon", icon.as_ref()),
         Change::Image { id, face, image } => picture_edits(doc, id, *face, "image", image.as_ref()),
+        Change::States { id, on } => button_of(doc, id)
+            .map(|(_, path)| field_edits(doc, path, "show", on.then(|| on_value(json!({}))))),
         Change::HideLabel { id, hidden } => button_of(doc, id)
             .map(|(_, path)| field_edits(doc, path, "hide_label", hidden.then(|| json!(true)))),
         Change::Tone { id, face, tone } => holder_of(doc, id, *face).map(|holder| {
@@ -661,11 +663,23 @@ fn without_label(doc: &Value, holder: Path) -> Vec<Edit> {
 }
 
 /// Whether [`button_value`] writes all that `button` has: one the editor made
-/// has no second text, states or languages.
+/// has no second text or languages, and no states but how the lock or the
+/// mouse guard is while it is on.
 fn is_new(button: &EditButton) -> bool {
+    let its_states = match &button.faces[..] {
+        [] => !button.shows,
+        [on] => {
+            button.shows
+                && button.is_panel_toggle()
+                && on.value == "on"
+                && on.tap.is_none()
+                && on.label_language.is_none()
+                && on.look.sublabel.is_none()
+        }
+        _ => false,
+    };
     button.look.sublabel.is_none()
-        && !button.shows
-        && button.faces.is_empty()
+        && its_states
         && button.label_language.is_none()
         && button.keys_language.is_none()
         && !button.changes_every_language
@@ -700,6 +714,42 @@ fn button_value(button: &EditButton) -> Option<Value> {
         "position": position_value(button.cell),
         "label": button.label,
     });
+    look_value(&mut value, &button.look)?;
+    if let Some((field, action)) = button.tap.as_ref().map(write_action) {
+        value[field] = action;
+    }
+    for (field, gesture) in [
+        ("long_press", &button.long_press),
+        ("double_tap", &button.double_tap),
+    ] {
+        if let Some((action, does)) = gesture.as_ref().map(write_action) {
+            value[field] = json!({ action: does });
+        }
+    }
+    if let [on] = &button.faces[..] {
+        let mut own = json!({});
+        if let Some(label) = &on.label {
+            own["label"] = json!(label);
+        }
+        look_value(&mut own, &on.look)?;
+        value["show"] = on_value(own);
+    }
+    Some(value)
+}
+
+/// What a button that turns the lock or the mouse guard shows, with `own` for
+/// while it is on.
+fn on_value(own: Value) -> Value {
+    let mut on = json!({ "value": "on" });
+    if let (Some(on), Value::Object(own)) = (on.as_object_mut(), own) {
+        on.extend(own);
+    }
+    json!({ "source": "self.toggle", "states": [on] })
+}
+
+/// Writes in `value`, a button or a state of it, how it looks; `None` if it has
+/// a picture that cannot be written.
+fn look_value(value: &mut Value, look: &Look) -> Option<()> {
     let Look {
         icon,
         image,
@@ -707,7 +757,7 @@ fn button_value(button: &EditButton) -> Option<Value> {
         tone,
         style,
         sublabel: _,
-    } = &button.look;
+    } = look;
     for (field, picture) in [("icon", icon), ("image", image)] {
         if let Some(picture) = picture {
             value[field] = json!(written(picture)?);
@@ -722,18 +772,7 @@ fn button_value(button: &EditButton) -> Option<Value> {
     if !style.is_empty() {
         value["style"] = json!(style);
     }
-    if let Some((field, action)) = button.tap.as_ref().map(write_action) {
-        value[field] = action;
-    }
-    for (field, gesture) in [
-        ("long_press", &button.long_press),
-        ("double_tap", &button.double_tap),
-    ] {
-        if let Some((action, does)) = gesture.as_ref().map(write_action) {
-            value[field] = json!({ action: does });
-        }
-    }
-    Some(value)
+    Some(())
 }
 
 /// `keys` as a template writes them: a text for one, a list for several.

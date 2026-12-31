@@ -1080,6 +1080,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
              aber nur Tasten",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} hat einen Zustand mit eigener Aktion fürs Tippen, sie ist aber immer dieselbe",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{} (Zustand {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{} (Sprache `{language}`)", inner(code))

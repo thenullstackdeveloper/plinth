@@ -1,0 +1,35 @@
+# The buttons that turn the lock and the mouse guard, as the settings window edits them in its tests: some
+# that write nothing of how they are while they are on, one that writes it, and one that writes both.
+schema_version: "1"
+metadata: { game: "Demo", version: "toggles", author: "thenullstackdeveloper" }
+pages:
+  - id: main
+    name: "Main"
+    components:
+      - id: map
+        position: { row: 0, col: 0 }
+        label: "Map"
+        icon: "lucide:map"
+        keys: "m"
+      - id: page_lock
+        position: { row: 0, col: 1 }
+        label: "Lock the page"
+        icon: "lucide:lock-open"
+        tone: danger
+        style: { color.button.border: "#8899aa", color.button.background.pressed: "#552222" }
+        action: "app.toggle_lock"   # in sight
+      - id: both
+        position: { row: 1, col: 0 }
+        label: "Both"
+        action: "app.toggle_mouse_guard"
+        show:
+          source: self.toggle
+          states:
+            # Nothing comes in.
+            - { value: on, label: "Kept off", icon: "lucide:mouse-off", tone: warning }
+            - { value: off, icon: "lucide:mouse" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }  # the way in
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", show: { source: self.toggle, states: [{ value: on, tone: info }] } }

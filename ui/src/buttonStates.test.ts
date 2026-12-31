@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { EditAction, EditButton, EditFace, Look } from "./adapters/panelApi";
-import { changedFace, shownFace, stateCalled, statesOf } from "./buttonStates";
+import { changedFace, faceOf, isPanelToggle, shownFace, stateCalled, statesOf, withTap } from "./buttonStates";
 import { NO_LOOK } from "./look";
 import { CATALOGUES } from "./texts";
 
@@ -171,5 +171,152 @@ describe("a change of a state", () => {
     changedFace(two, null, { label: "Torch" });
     shownFace(two, 0);
     expect(two).toEqual(before);
+  });
+});
+
+// --- The lock and the mouse button ---
+
+const app = (action: string): EditAction => ({ kind: "app", action });
+const TOGGLES = [app("app.toggle_lock"), app("app.toggle_mouse_guard")];
+/** One of the two, that writes `faces`; with none, nothing of how it is while it is on. */
+const toggle = (tap: EditAction, faces: EditFace[] = [], its: Partial<EditButton> = {}): EditButton =>
+  button(faces, { tap, longPress: null, shows: faces.length > 0, ...its });
+const named = (one: EditButton) => statesOf(one, say).map(({ face, name }) => [name.toLowerCase(), face]);
+const looking = (its: Partial<Look>): Partial<EditFace> => ({ look: { ...NO_LOOK, ...its } });
+
+describe("a button that turns the lock or the mouse guard", () => {
+  test("only those two are", () => {
+    for (const tap of TOGGLES) expect(isPanelToggle(tap)).toBe(true);
+    const others = [null, key("l"), app("app.quit"), app("app.switch_sidebar"), app("app.next_page")];
+    for (const other of [...others, { kind: "other", action: "app.toggle_lock" } as const]) expect(isPanelToggle(other)).toBe(false);
+  });
+
+  test("the_lock_has_both_though_it_writes_none", () => {
+    for (const tap of TOGGLES) {
+      expect(named(toggle(tap))).toEqual([["off", null], ["on", 0]]);
+      // The one it does not write yet is called as it will be.
+      expect(stateCalled(toggle(tap), 0, say)?.toLowerCase()).toBe("on");
+      expect(named(toggle(tap, [face("on")])), "and the same once it is written").toEqual([["off", null], ["on", 0]]);
+      for (const [tag, { editor }] of Object.entries(CATALOGUES)) {
+        const names = statesOf(toggle(tap), { ...editor, labels: {} }).map(({ name }) => name);
+        expect(new Set(names).size, `${tag}: ${names.join(", ")}`).toBe(2);
+      }
+    }
+    // Any other that writes none has none to choose.
+    for (const tap of [key("l"), app("app.quit"), app("app.next_page"), null]) expect(named(toggle(tap as EditAction))).toEqual([]);
+  });
+
+  test("off_written_alone_leaves_on_to_the_button", () => {
+    for (const tap of TOGGLES) {
+      expect(named(toggle(tap, [face("off")]))).toEqual([["off", 0], ["on", null]]);
+      expect(named(toggle(tap, [face("on"), face("off")]))).toEqual([["in both", null], ["off", 1], ["on", 0]]);
+      // Those written twice are told apart by their number.
+      expect(named(toggle(tap, [face("on"), face("on")]))).toEqual([["off", null], ["on", 0], ["on (2)", 1]]);
+      expect(named(toggle(tap, [face("off"), face("off")]))).toEqual([["off", 0], ["off (2)", 1], ["on", null]]);
+    }
+  });
+
+  test("a state it does not write has nothing of its own, and is seen as the button", () => {
+    for (const tap of TOGGLES) {
+      const one = toggle(tap);
+      expect(faceOf(one, 0)).toEqual(face("on"));
+      expect(shownFace(one, 0)).toEqual(one);
+      const lit = face("on", { label: "Lit" });
+      expect(faceOf(toggle(tap, [face("off"), lit]), 1)).toEqual(lit);
+    }
+  });
+
+  /** Each thing a state can have, alone. */
+  const THINGS: [string, Partial<EditFace>][] = [
+    ["a name", { label: "Locked" }],
+    ["a name that is empty", { label: "" }],
+    ["an icon", looking({ icon: icon("lucide:lock") })],
+    ["an image", looking({ image: { kind: "new", id: 7 } })],
+    ["a tone", looking({ tone: "warning" })],
+    ["a colour", looking({ style: { "color.button.border": "#ffffff" } })],
+    ["a second text", looking({ sublabel: "On" })],
+  ];
+
+  test.each(THINGS)("%s put in on writes it, and taking_the_last_thing_away_leaves_nothing", (_, its) => {
+    for (const tap of TOGGLES) {
+      const bare = toggle(tap);
+      const put = changedFace(bare, 0, its);
+      expect(put).toEqual({ ...bare, shows: true, faces: [face("on", its)] });
+      const nothing: Partial<EditFace> = its.look === undefined ? { label: null } : { look: NO_LOOK };
+      expect(changedFace(put, 0, nothing), "it is as if it had never been").toEqual(bare);
+    }
+  });
+
+  test("it stays while it has something", () => {
+    const [tap] = TOGGLES;
+    const full = toggle(tap, [face("on", { label: "Locked", ...looking({ tone: "warning", icon: icon("lucide:lock") }) })]);
+    const nameless = changedFace(full, 0, { label: null });
+    expect(nameless).toMatchObject({ shows: true, faces: [{ label: null, look: { tone: "warning" } }] });
+    const toneless = changedFace(nameless, 0, looking({ icon: icon("lucide:lock") }));
+    expect(toneless.faces).toHaveLength(1);
+    // The language of a name that is no longer there is nothing of its own.
+    const once = toggle(tap, [face("on", { label: "Locked", labelLanguage: "es" })]);
+    expect(changedFace(once, 0, { label: null })).toMatchObject({ shows: false, faces: [] });
+    // What changes nothing writes nothing.
+    expect(changedFace(toggle(tap), 0, { label: null })).toEqual(toggle(tap));
+    expect(changedFace(toggle(tap), 0, { look: NO_LOOK })).toEqual(toggle(tap));
+  });
+
+  test("with another beside it, or when it is of off, it is not taken away", () => {
+    const [tap] = TOGGLES;
+    const own = looking({ tone: "warning" });
+    for (const faces of [[face("on", own), face("off")], [face("on", own), face("on")], [face("off", own)]]) {
+      const left = changedFace(toggle(tap, faces), 0, { look: NO_LOOK });
+      expect(left).toMatchObject({ shows: true });
+      expect(left.faces).toEqual([face(faces[0].value), ...faces.slice(1)]);
+    }
+    // Nor in one that counts its taps: which there are is changed by hand.
+    const counts = button([face("on", own)]);
+    expect(changedFace(counts, 0, { look: NO_LOOK })).toEqual({ ...counts, faces: [face("on")] });
+  });
+
+  test("what is changed of the button leaves how it is while it is on", () => {
+    const [tap] = TOGGLES;
+    const one = toggle(tap, [face("on", { label: "Locked" })]);
+    expect(changedFace(one, null, { label: "Lock it" })).toEqual({ ...one, label: "Lock it" });
+    expect(changedFace(toggle(tap), null, { label: "Lock it" })).toEqual({ ...toggle(tap), label: "Lock it" });
+  });
+});
+
+describe("another tap", () => {
+  const own = [face("on", { label: "Locked" })];
+
+  test("another_action_takes_its_on_state_away", () => {
+    for (const tap of TOGGLES) {
+      for (const other of [key("k"), app("app.quit"), app("app.next_page"), null]) {
+        const one = toggle(tap, own);
+        expect(withTap(one, other)).toEqual({ ...one, tap: other, shows: false, faces: [] });
+        expect(withTap(toggle(tap), other)).toEqual({ ...toggle(tap), tap: other });
+        const both = toggle(tap, [...own, face("off")]);
+        expect(withTap(both, other)).toMatchObject({ shows: false, faces: [] });
+      }
+    }
+  });
+
+  test("from the lock to the mouse it stays, and in one that shows something else too", () => {
+    const [lock, mouse] = TOGGLES;
+    expect(withTap(toggle(lock, own), mouse)).toEqual(toggle(mouse, own));
+    expect(withTap(toggle(mouse, own), lock)).toEqual(toggle(lock, own));
+    expect(withTap(toggle(lock, own), lock)).toEqual(toggle(lock, own));
+    const counts = button(own);
+    expect(withTap(counts, key("k"))).toEqual({ ...counts, tap: key("k") });
+    expect(withTap(counts, lock)).toEqual({ ...counts, tap: lock });
+    const reads = button([face("above 80")], { tap: null });
+    expect(withTap(reads, key("k"))).toEqual({ ...reads, tap: key("k") });
+    expect(withTap(button([]), key("k"))).toEqual(button([], { tap: key("k") }));
+  });
+
+  test("the draft there was is not touched", () => {
+    const one = toggle(TOGGLES[0], own);
+    const before = structuredClone(one);
+    withTap(one, key("k"));
+    changedFace(one, 0, { label: null });
+    changedFace(toggle(TOGGLES[0]), 0, { label: "Locked" });
+    expect(one).toEqual(before);
   });
 });

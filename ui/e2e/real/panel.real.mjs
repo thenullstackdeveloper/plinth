@@ -30,6 +30,8 @@ const LAUNCHERS = { launchers: [{ name: "music", target: "no-such-plinth.exe" }]
 
 /** How long to wait before saying that something did not happen, and between two looks at a picture. */
 const QUIET_MS = 700;
+/** The question about closing takes no answer for the time of a double tap. */
+const LISTENS_MS = 400;
 /** The limit of what types, which takes well under a second to do. */
 const TYPED = { timeout: 5_000 };
 
@@ -283,6 +285,7 @@ test("quit_asks_and_cancel_stays", async ({ plinth: { page, exited } }) => {
   if ((await dialog.count()) === 0) await press(page, "Quit");
 
   await expect(dialog).toBeVisible();
+  await pause(LISTENS_MS);
   await press(dialog, "Cancel");
   await expect(dialog).toHaveCount(0);
   await staysOpen("it was cancelled");
@@ -307,6 +310,7 @@ test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   await expect(button(dialog, "Quit")).toBeVisible();
   await shot(page, "quit");
   // It only asks: Plinth is still there, and stays if the answer is no.
+  await pause(LISTENS_MS);
   await press(dialog, "Cancel");
   await expect(dialog).toHaveCount(0);
   await pause(QUIET_MS);
@@ -315,6 +319,7 @@ test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   await press(page, "Quit");
   await expect(dialog).toBeVisible();
   // The dialog's own Quit, not the sidebar's. A real click: one of Playwright's would wait for a page that is gone.
+  await pause(LISTENS_MS);
   await press(dialog, "Quit");
   await expect.poll(() => ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
 });
@@ -368,6 +373,7 @@ for (const [language, tag] of [
       await test.step("the question before Plinth closes", async () => {
         await press(page, "Quit");
         await look(dialog, 2, "fits-quit");
+        await pause(LISTENS_MS);
         // The first is the one that stays.
         await dialog.getByRole("button").first().click();
         await expect(dialog).toHaveCount(0);

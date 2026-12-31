@@ -9,7 +9,7 @@ import { paintedEditorImages } from "../../image";
 import { drawingOf } from "../../look";
 import { isReduced } from "../../motion";
 import { usePointerDrag } from "../../pointerDrag";
-import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
+import { changeButton, isLookPending, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
@@ -223,6 +223,7 @@ export function ButtonsView() {
             template={template}
             images={images}
             looks={state.looks}
+            isPending={(button) => isLookPending(state, button)}
             pressed={touched}
             launchers={editor.launchers}
             saved={editor.template}
@@ -280,6 +281,7 @@ export function ButtonsView() {
               images={images}
               launchers={editor.launchers}
               saved={editor.template}
+              before={state.inText(chosen)}
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
               copied={state.copied}
@@ -287,6 +289,7 @@ export function ButtonsView() {
               refused={state.refused}
               onPicture={state.keepPicture}
               looks={state.looks}
+              looksFailed={state.looksFailed}
               onTouched={(isTouched) => setTouched(isTouched ? chosen.id : null)}
               onRemove={() => void remove(chosen.id)}
               onDuplicate={() => duplicate(chosen.id)}

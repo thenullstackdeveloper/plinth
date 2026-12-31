@@ -112,6 +112,7 @@ named! {
         ConditionNotForSource,
         StateAddsATap,
         PanelActionInState,
+        TapInPanelToggle,
         InState,
         InLanguage,
         UnsupportedFormat,

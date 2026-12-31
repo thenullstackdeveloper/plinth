@@ -1880,6 +1880,12 @@ main:has(> .panel) {
   user-select: none;
 }
 
+/* What it looks like now is still to come. It almost always comes before this is seen. */
+.editor-panel__button[aria-busy="true"] {
+  opacity: 0.4;
+  transition: opacity 0s 150ms;
+}
+
 .editor-panel__button[data-dragged] {
   opacity: 0.3;
 }
@@ -2061,6 +2067,7 @@ main:has(> .panel) {
 }
 
 .editor-card__does,
+.editor-card__said,
 .editor__hint,
 .editor__note,
 .editor__empty {
@@ -2072,6 +2079,7 @@ main:has(> .panel) {
   position: absolute;
 }
 
+.editor-card__said,
 .editor__hint {
   color: var(--plinth-color-button-secondary-text-rest);
   font-size: var(--settings-hint);

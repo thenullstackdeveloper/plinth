@@ -246,7 +246,9 @@ pub fn chip_failures(
 ///   chip.
 /// - Then each button and each of its faces, with the tone it shows (the
 ///   face's, or else the button's) and its `style` over that tone, and both
-///   over the red of Quit if it quits ([`Theme::button_style`]): the
+///   over the red of Quit if it quits ([`Theme::button_style`]), and as they
+///   go on what is on where it is how the lock or the mouse guard is seen
+///   then ([`ThemeOverrides::as_toggled`]): the
 ///   pairs those colours take part in, at rest, pressed and toggled, and its
 ///   border on what is behind it; and its icon on its chip where those colours
 ///   touch the chip, the icon or the key under them. Behind a button of a page
@@ -265,10 +267,20 @@ pub fn contrast_failures(template: &Template) -> Vec<ContrastFailure> {
         };
         for component in container.components() {
             let faces = component.show.as_ref().map_or(0, |show| show.faces.len());
-            let shown = std::iter::once(component.clone())
-                .chain((0..faces).map(|index| component.with_face(index)));
-            for button in shown {
+            // With states and none written, the button itself is both.
+            let itself_too =
+                component.panel_toggle().is_some() && component.show.is_some() && faces == 0;
+            let shown = std::iter::once((component.clone(), component.is_on_with(None)))
+                .chain(itself_too.then(|| (component.clone(), true)))
+                .chain((0..faces).map(|index| {
+                    (
+                        component.with_face(index),
+                        component.is_on_with(Some(index)),
+                    )
+                }));
+            for (button, is_on) in shown {
                 let own = theme.button_style(button.quits(), button.tone, &button.style);
+                let own = if is_on { own.as_toggled() } else { own };
                 for failure in button_failures(theme, button.tone, &own, ground) {
                     let failure = ContrastFailure {
                         component: Some(button.id.clone()),
@@ -699,6 +711,100 @@ mod tests {
                 "dim -: color.button.text.rest on color.button.background.pressed needs 4.5",
             ]
         );
+    }
+
+    /// A button that turns the lock, whose faces are of `on` or of `off`.
+    fn lock_with(faces: Vec<(bool, ThemeOverrides, Option<Tone>)>) -> crate::Component {
+        let faces = faces.into_iter().map(|(on, style, tone)| Face {
+            condition: Condition::Value(on),
+            ..face(style, tone)
+        });
+        let mut lock = ComponentBuilder::button("lock")
+            .tap(Action::App(AppAction::ToggleLock))
+            .build();
+        lock.show = Some(Show {
+            source: Source::SelfToggle,
+            ..cpu(faces.collect())
+        });
+        lock
+    }
+
+    #[test]
+    fn the_on_state_is_measured_with_its_colours() {
+        const TEXT_ON: &str = "color.button.text.toggled";
+        const KEY_ON: &str = "color.button.background.toggled";
+        let none = ThemeOverrides::default;
+        let told = |lock: crate::Component| {
+            let failures = contrast_failures(&template(theme(&[]), vec![lock]));
+            pairs(&failures)
+        };
+        let bad =
+            |on: &str, behind: &str, least: &str| format!("lock -: {on} on {behind} needs {least}");
+
+        // Its text at rest reads well on what is behind it at rest, and not on what it has on, which
+        // is the theme's while the state gives none.
+        let light = style(&[(TEXT, "#e6e8f0")]);
+        // Nothing follows it here: a style does that as it is read.
+        assert_eq!(
+            told(lock_with(vec![(true, light.clone(), None)])),
+            [bad(TEXT_ON, KEY_ON, "4.5")]
+        );
+        // The same is said of the button itself, when it only writes how it is while off…
+        let mut only_off = lock_with(vec![(false, none(), None)]);
+        only_off.style = light.clone();
+        assert!(
+            told(only_off).contains(&bad(TEXT_ON, KEY_ON, "4.5")),
+            "the button itself is the one that is on"
+        );
+        // …and not of the state of off, nor of one that writes none, which is on as the theme says.
+        assert_eq!(told(lock_with(vec![(false, light.clone(), None)])), [""; 0]);
+        let mut plain = lock_with(vec![]);
+        (plain.show, plain.style) = (None, light.clone());
+        assert_eq!(told(plain), [""; 0]);
+
+        // With both its own, they are measured together, and what it has while it is touched is not:
+        // it does not change.
+        let both = style(&[
+            (TEXT, "#8a8a8a"),
+            (BACKGROUND, "#808080"),
+            (PRESSED, "#8a8a8a"),
+        ]);
+        let on = told(lock_with(vec![(true, both, None)]));
+        assert!(on.contains(&bad(TEXT_ON, KEY_ON, "4.5")), "{on:?}");
+        assert!(!on.iter().any(|one| one.contains(PRESSED)), "{on:?}");
+        assert!(!on.iter().any(|one| one.contains(BACKGROUND)), "{on:?}");
+
+        // A border has no other one: it is the one it writes, on what is behind the button.
+        let border = style(&[(BORDER, "#16171f")]);
+        assert_eq!(
+            told(lock_with(vec![(true, border, None)])),
+            [bad(BORDER, PANEL, "3")]
+        );
+        // One that counts its taps is never painted as on.
+        let mut counts = lock_with(vec![(true, light, None)]);
+        counts.action = Some(Action::Keys(
+            crate::KeyMacro::new(vec![crate::KeyChord::single(crate::ScanCode(50))]).unwrap(),
+        ));
+        assert_eq!(told(counts), [""; 0]);
+    }
+
+    /// One that shows itself in no state is seen on with its own colours too.
+    #[test]
+    fn a_lock_with_no_states_is_measured_on_and_off() {
+        let mut lock = lock_with(vec![]);
+        lock.style = style(&[(TEXT, "#8a8a8a"), (BACKGROUND, "#808080")]);
+        let failures = contrast_failures(&template(theme(&[]), vec![lock]));
+        let told = pairs(&failures);
+        for (text, key) in [
+            (TEXT, BACKGROUND),
+            (
+                "color.button.text.toggled",
+                "color.button.background.toggled",
+            ),
+        ] {
+            let one = format!("lock -: {text} on {key} needs 4.5");
+            assert!(told.contains(&one), "{one}: {told:?}");
+        }
     }
 
     #[test]

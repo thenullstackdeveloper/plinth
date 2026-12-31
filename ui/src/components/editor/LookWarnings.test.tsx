@@ -56,3 +56,23 @@ test("in English each thing goes with its own figures", () => {
     expect(saidBadly(text), text).toEqual(some.map((at) => [names[at], Number(FIGURES[at]), FOUR[at].required]));
   }
 });
+
+test("that on will not be noticed is said first, and with the rest", () => {
+  const image = { ...NO_LOOK, image: { kind: "new", id: 7 } as const, hideLabel: true };
+  const text = (sameWhenOn: boolean | undefined, failures: ContrastFailure[] = []) => {
+    const { container, unmount } = render(
+      <TextsProvider language="en">
+        <LookWarnings look={image} failures={failures} sameWhenOn={sameWhenOn} />
+      </TextsProvider>,
+    );
+    const said = container.textContent ?? "";
+    unmount();
+    return said;
+  };
+  const same = "On looks the same as off, so nobody will see when it is on. Change its image or its icon.";
+  expect(text(true)).toContain(same);
+  expect(text(true, [FOUR[3]])).toContain(same);
+  expect(text(true, [FOUR[3]]), "and the others are said too").toMatch(/border/);
+  expect(text(false)).not.toContain(same);
+  expect(text(undefined)).not.toContain(same);
+});

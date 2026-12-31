@@ -50,6 +50,7 @@ components/ImportView.stories.tsx#NoContrastSectionWhenAllIsReadable
 components/PageView.stories.tsx#PressSendsTheComponent
 components/PageView.stories.tsx#MouseKeptOff
 components/PageView.stories.tsx#MouseLetIn
+components/PageView.stories.tsx#ALockOnAPageShowsOn
 components/PageView.stories.tsx#LabelFallsBackToId
 components/PageView.stories.tsx#Locked
 components/PageView.stories.tsx#Unlocked
@@ -216,6 +217,8 @@ components/Sidebar.stories.tsx#AnUnavailableSidebarKeyIsDimmed
 components/Sidebar.stories.tsx#IconOnly
 components/Sidebar.stories.tsx#ANamedIconTakesTheToggledTextColour
 components/Sidebar.stories.tsx#AnAnimatedIconStandsStillWithReducedMotion
+components/Sidebar.stories.tsx#LockedWithALookOfItsOwn
+components/Sidebar.stories.tsx#MouseKeptOffWithALookOfItsOwn
 components/SidebarIndicator.stories.tsx#ThreePagesOnTheSecond
 components/SidebarIndicator.stories.tsx#OnePageShowsNothing
 components/SidebarIndicator.stories.tsx#NinePagesShowDots

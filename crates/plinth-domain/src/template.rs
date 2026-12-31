@@ -15,7 +15,7 @@ use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualPr
 use crate::language::{choose, decimal_mark, LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
-use crate::show::{Face, Reading, Show, Source};
+use crate::show::{Condition, Face, Reading, Show, Source};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeName, ThemeOverrides, Tone, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
 
@@ -61,6 +61,13 @@ pub struct ImportedFrom {
 pub enum ImportApp {
     /// Elgato's Stream Deck (`streamdeck`).
     StreamDeck,
+}
+
+/// What a tap on a button turns on and off in the panel itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelToggle {
+    Lock,
+    MouseGuard,
 }
 
 /// An actionable panel component.
@@ -149,6 +156,32 @@ impl Component {
     /// Whether a tap on it closes Plinth.
     pub fn quits(&self) -> bool {
         matches!(self.action, Some(Action::App(AppAction::Quit)))
+    }
+
+    /// What a tap on it turns on and off in the panel: the lock, or the mouse kept off it.
+    pub fn panel_toggle(&self) -> Option<PanelToggle> {
+        match self.action {
+            Some(Action::App(AppAction::ToggleLock)) => Some(PanelToggle::Lock),
+            Some(Action::App(AppAction::ToggleMouseGuard)) => Some(PanelToggle::MouseGuard),
+            _ => None,
+        }
+    }
+
+    /// Whether with the face `face`, or with none, it is as it looks while what it turns is on.
+    /// Never for one that writes no states: then it is on as the theme says.
+    pub fn is_on_with(&self, face: Option<usize>) -> bool {
+        if self.panel_toggle().is_none() {
+            return false;
+        }
+        let is = |face: &Face, on: bool| face.condition == Condition::Value(on);
+        let faces = faces(self);
+        match face {
+            Some(index) => faces.get(index).is_some_and(|face| is(face, true)),
+            // The button itself is what is seen on when only how it is off is written.
+            None => {
+                faces.iter().any(|face| is(face, false)) && !faces.iter().any(|face| is(face, true))
+            }
+        }
     }
 
     /// What `gesture` fires on this button: the tap's action for a tap,
@@ -1082,7 +1115,7 @@ impl TemplateBuilder {
     /// check of step 8 of [`TemplateBuilder::build`] over every button, in
     /// order, before the next.
     fn check_shows(&self) -> Result<(), TemplateInvalid> {
-        let checks: [fn(&Component) -> Option<InvalidCode>; 11] = [
+        let checks: [fn(&Component) -> Option<InvalidCode>; 12] = [
             show_with_running_action,
             show_on_panel_action,
             nothing_to_do_or_show,
@@ -1094,6 +1127,7 @@ impl TemplateBuilder {
             state_adds_a_tap,
             panel_action_in_state,
             language_adds_a_tap,
+            tap_in_panel_toggle,
         ];
         for check in checks {
             for component in containers(&self.pages, &self.folders, &self.sidebar)
@@ -2034,10 +2068,13 @@ fn show_with_running_action(component: &Component) -> Option<InvalidCode> {
 }
 
 /// A button that shows a source cannot have a panel action as its tap:
-/// quitting, the lock, navigation, the sidebar or a launcher.
+/// quitting, the lock, navigation, the sidebar or a launcher. The lock and
+/// the mouse guard only show whether they are on.
 fn show_on_panel_action(component: &Component) -> Option<InvalidCode> {
+    let show = component.show.as_ref()?;
     let panel = matches!(component.action, Some(Action::App(_)));
-    (component.show.is_some() && panel).then_some(InvalidCode::ShowOnPanelAction)
+    let shows_itself = component.panel_toggle().is_some() && show.source == Source::SelfToggle;
+    (panel && !shows_itself).then_some(InvalidCode::ShowOnPanelAction)
 }
 
 /// A button has a tap, a source to show, or both.
@@ -2137,6 +2174,19 @@ fn language_adds_a_tap(component: &Component) -> Option<InvalidCode> {
         .find(|(_, entry)| entry.action.is_some())
         .map(|(language, _)| InvalidCode::LanguageAddsATap {
             language: language.as_str().to_string(),
+        })
+}
+
+/// The lock and the mouse guard do the same whether they are on or off: no
+/// face changes their tap. The first face that does is told by its number.
+fn tap_in_panel_toggle(component: &Component) -> Option<InvalidCode> {
+    component.panel_toggle()?;
+    faces(component)
+        .iter()
+        .position(|face| face.tap.is_some())
+        .map(|at| InvalidCode::InState {
+            state: at + 1,
+            code: Box::new(InvalidCode::TapInPanelToggle),
         })
 }
 
@@ -3200,6 +3250,196 @@ mod tests {
         assert_eq!(on.action, Some(ctrl(1)));
         let back = button.faced(Some(&Reading::Toggle(false)));
         assert_eq!(back.visual.label.as_deref(), Some("Full screen off"));
+    }
+
+    /// The two buttons that turn something of the panel on and off.
+    const PANEL_TOGGLES: [(AppAction, PanelToggle); 2] = [
+        (AppAction::ToggleLock, PanelToggle::Lock),
+        (AppAction::ToggleMouseGuard, PanelToggle::MouseGuard),
+    ];
+
+    /// A face with all the look a button of the sidebar may have.
+    fn dressed_face(on: bool) -> Face {
+        Face {
+            label: Some("Another name".into()),
+            icon: Some(ImageRef(0)),
+            image: Some(ImageRef(1)),
+            tone: Some(Tone::Warning),
+            style: red_background(),
+            ..face(Condition::Value(on))
+        }
+    }
+
+    #[test]
+    fn the_lock_and_the_mouse_button_show_themselves() {
+        for (action, toggle) in PANEL_TOGGLES {
+            let plain = || ComponentBuilder::button("x").tap(Action::App(action.clone()));
+            assert_eq!(plain().build().panel_toggle(), Some(toggle));
+            for faces in [
+                vec![],
+                vec![dressed_face(true)],
+                vec![dressed_face(false)],
+                vec![dressed_face(true), dressed_face(false)],
+            ] {
+                let one = || plain().show(toggle_show(None, faces.clone())).build();
+                assert_eq!(one().panel_toggle(), Some(toggle));
+                let in_sidebar = dressing(vec![], vec![one()]);
+                assert_eq!(in_sidebar.map(|_| ()), Ok(()), "{toggle:?}: {faces:?}");
+                let on_page = dressing(vec![one()], vec![]);
+                assert_eq!(on_page.map(|_| ()), Ok(()), "{toggle:?}: {faces:?}");
+            }
+        }
+        for action in [
+            keys_m(),
+            Action::App(AppAction::Quit),
+            Action::App(AppAction::SwitchSidebarSide),
+        ] {
+            let other = ComponentBuilder::button("x").tap(action).build();
+            assert_eq!(other.panel_toggle(), None, "{other:?}");
+        }
+        let shows = ComponentBuilder::button("x").no_tap().show(clock_show());
+        assert_eq!(shows.build().panel_toggle(), None);
+    }
+
+    /// Which of its faces, or the button itself, is what is seen while it is on.
+    #[test]
+    fn what_is_seen_on_is_the_face_of_on_or_the_button_without_the_one_of_off() {
+        let of = |action: Action, values: &[bool]| {
+            let faces = values.iter().map(|on| face(Condition::Value(*on)));
+            let show = toggle_show(None, faces.collect());
+            let button = ComponentBuilder::button("x").tap(action).show(show).build();
+            let faces = (0..values.len()).map(|at| button.is_on_with(Some(at)));
+            (button.is_on_with(None), faces.collect::<Vec<_>>())
+        };
+        for (action, _) in PANEL_TOGGLES {
+            let tap = || Action::App(action.clone());
+            // Without states of its own it is on as the theme says, and this is of none of them.
+            let plain = ComponentBuilder::button("x").tap(tap()).build();
+            assert!(!plain.is_on_with(None), "{action:?}");
+            assert!(!plain.is_on_with(Some(0)), "{action:?}");
+
+            assert_eq!(of(tap(), &[true]), (false, vec![true]));
+            assert_eq!(of(tap(), &[false]), (true, vec![false]));
+            assert_eq!(of(tap(), &[true, false]), (false, vec![true, false]));
+            assert_eq!(of(tap(), &[false, true]), (false, vec![false, true]));
+            // One it does not have.
+            let one = toggle_show(None, vec![face(Condition::Value(true))]);
+            let one = ComponentBuilder::button("x").tap(tap()).show(one).build();
+            assert!(!one.is_on_with(Some(1)), "{action:?}");
+        }
+        // One that counts its taps is never painted as on.
+        assert_eq!(of(keys_m(), &[true]), (false, vec![false]));
+        assert_eq!(of(keys_m(), &[false]), (false, vec![false]));
+    }
+
+    #[test]
+    fn no_other_panel_action_shows_anything() {
+        use crate::testing::launch;
+        let shows = [
+            toggle_show(None, vec![]),
+            toggle_show(None, vec![face(Condition::Value(true))]),
+            clock_show(),
+            cpu_show(vec![face(Condition::Above(80))]),
+        ];
+        for action in [
+            Action::App(AppAction::Quit),
+            Action::App(AppAction::SwitchSidebarSide),
+            Action::App(AppAction::Navigate(NavIntent::NextPage)),
+            Action::App(AppAction::Navigate(NavIntent::Home)),
+            launch("x"),
+        ] {
+            for show in &shows {
+                let button = ComponentBuilder::button("x")
+                    .tap(action.clone())
+                    .show(show.clone());
+                assert_eq!(
+                    only(button).unwrap_err(),
+                    on_button("x", InvalidCode::ShowOnPanelAction),
+                    "{action:?}, {show:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_lock_shows_no_other_source() {
+        use crate::show::{MemoryUnit, Source};
+        let memory = |unit| Show {
+            source: Source::SystemMemory(unit),
+            ..cpu_show(vec![])
+        };
+        for (action, _) in PANEL_TOGGLES {
+            for show in [
+                clock_show(),
+                cpu_show(vec![]),
+                cpu_show(vec![face(Condition::Above(80))]),
+                memory(MemoryUnit::Percent),
+                memory(MemoryUnit::Gb),
+            ] {
+                let button = ComponentBuilder::button("x").tap(Action::App(action.clone()));
+                assert_eq!(
+                    only(button.show(show.clone())).unwrap_err(),
+                    on_button("x", InvalidCode::ShowOnPanelAction),
+                    "{action:?}, {show:?}"
+                );
+            }
+            // Its own state keeps the rules of any other button that shows it.
+            let button = || ComponentBuilder::button("x").tap(Action::App(action.clone()));
+            assert_eq!(
+                only(button().show(toggle_show(Some(1000), vec![]))).unwrap_err(),
+                on_button("x", InvalidCode::RefreshNotForSource)
+            );
+            let over = toggle_show(None, vec![face(Condition::Above(80))]);
+            assert_eq!(
+                only(button().show(over)).unwrap_err(),
+                on_button(
+                    "x",
+                    InvalidCode::ConditionNotForSource {
+                        condition: "when",
+                        source_name: "self.toggle"
+                    }
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_state_of_the_lock_has_no_tap() {
+        let tapping = |on: bool, tap: Action| Face {
+            tap: Some(tap),
+            ..face(Condition::Value(on))
+        };
+        let ends = |action: &AppAction, faces: Vec<Face>| {
+            let button = ComponentBuilder::button("x").tap(Action::App(action.clone()));
+            only(button.show(toggle_show(None, faces))).unwrap_err()
+        };
+        for (action, _) in PANEL_TOGGLES {
+            for tap in [keys_m(), q_then_m(100)] {
+                assert_eq!(
+                    ends(&action, vec![tapping(true, tap.clone())]),
+                    in_state(1, "x", InvalidCode::TapInPanelToggle)
+                );
+                // It says which one.
+                assert_eq!(
+                    ends(
+                        &action,
+                        vec![face(Condition::Value(true)), tapping(false, tap)]
+                    ),
+                    in_state(2, "x", InvalidCode::TapInPanelToggle)
+                );
+            }
+            // A panel action is still what is wrong with it first.
+            assert_eq!(
+                ends(
+                    &action,
+                    vec![tapping(true, Action::App(AppAction::ToggleLock))]
+                ),
+                in_state(1, "x", InvalidCode::PanelActionInState)
+            );
+        }
+        // A button that counts its taps sends other keys in each state, as before.
+        let counts = toggle_show(None, vec![tapping(true, ctrl(1))]);
+        assert!(only(ComponentBuilder::button("x").tap(keys_m()).show(counts)).is_ok());
     }
 
     #[test]

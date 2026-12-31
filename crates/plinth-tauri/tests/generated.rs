@@ -62,7 +62,8 @@ use plinth_application::testing::{
 };
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{
-    changes, EditAction, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs, ThemeVar,
+    changes, EditAction, EditButton, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs,
+    ThemeVar,
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
@@ -676,7 +677,7 @@ fn editor() -> Vec<(String, String)> {
 }
 
 /// Buttons of every shape that changes what their gestures take: what each one writes after its place.
-const SHAPES: [&str; 20] = [
+const SHAPES: [&str; 26] = [
     r#"keys: "m""#,
     r#"keys: "m", icon: "lucide:map""#,
     r#"keys: "m", long_press: { keys: "n" }"#,
@@ -697,6 +698,13 @@ const SHAPES: [&str; 20] = [
     r#"keys: "m", show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
     r#"keys: "m", show: { source: system.cpu, states: [{ when: { above: 80 }, keys: "n" }] }"#,
     r#"show: { source: system.cpu, states: [{ when: { above: 80 }, label: "Hot" }] }"#,
+    // The lock and the mouse, with how they are while they are on, off, or both; and what may be one of them.
+    r#"action: "app.toggle_lock", show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
+    r#"action: "app.toggle_lock", show: { source: self.toggle }"#,
+    r#"action: "app.toggle_mouse_guard", show: { source: self.toggle, states: [{ value: off, label: "Off" }] }"#,
+    r#"action: "app.toggle_mouse_guard", show: { source: self.toggle, states: [{ value: on, tone: info }, { value: off, label: "Off" }] }"#,
+    r#"keys: "m", show: { source: self.toggle, states: [{ value: on, keys: "n" }, { value: off, label: "Off" }] }"#,
+    r#"keys: "m", long_press: { keys: "n" }, show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
 ];
 
 /// `doc` with what `gesture` of the state `face` of the button `it` does written as `action` is in a
@@ -858,6 +866,21 @@ fn state_rules(source: &FsTemplateSource) -> Vec<Value> {
     rows
 }
 
+/// Takes away how `now` is while it is on if it turned the lock or the mouse guard, as `was`, and no
+/// longer does: the window does it with the change of its tap (`withTap` in `ui/src/buttonStates.ts`).
+fn without_on(was: &EditButton, now: &mut EditButton) {
+    let turns = |button: &EditButton| match &button.tap {
+        Some(EditAction::App(action)) => {
+            ["app.toggle_lock", "app.toggle_mouse_guard"].contains(&action.as_str())
+        }
+        _ => false,
+    };
+    if turns(was) && !turns(now) {
+        now.shows = false;
+        now.faces.clear();
+    }
+}
+
 fn editor_rules() -> Vec<(String, String)> {
     let catalog = StaticKeybindProvider::none().catalog();
     let source = FsTemplateSource::new(catalog).unwrap();
@@ -881,6 +904,7 @@ fn editor_rules() -> Vec<(String, String)> {
                     EditGesture::DoubleTap => ("doubleTap", &mut button.double_tap),
                 };
                 of.clone_from(&action);
+                without_on(&template.buttons[at], button);
                 let yaml = edited(&revision, &changes(&template, &draft), &languages).unwrap();
                 rows.push(json!({
                     "button": buttons[at],

@@ -796,6 +796,8 @@ export type ButtonLookDto = {
   failures: ContrastFailure[];
   /** Whether what is behind it is a picture and something of it cannot be measured for that. */
   overImage: boolean;
+  /** Whether nobody would tell it from how the button is while it is off: only of what is on, with an image. */
+  sameWhenOn: boolean;
 };
 
 /** How the buttons of a draft look: the colours of the template, those of each tone by its name, and those of each button. */

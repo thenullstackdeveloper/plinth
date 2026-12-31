@@ -623,6 +623,21 @@ impl ThemeOverrides {
         ThemeOverrides(merged)
     }
 
+    /// These colours as they go on a toggle that is on: each one in its `.toggled`, but for the
+    /// border and the shadow, which have none, and the one it has while it is touched, which goes.
+    pub fn as_toggled(&self) -> ThemeOverrides {
+        self.iter()
+            .filter(|(path, _)| !path.as_str().ends_with(".pressed"))
+            .map(|(path, value)| {
+                let on = path.as_str().strip_suffix(".rest").map(|part| {
+                    TokenPath::new(&format!("{part}.toggled"))
+                        .expect("the pair of a token is a valid path")
+                });
+                (on.unwrap_or_else(|| path.clone()), value.clone())
+            })
+            .collect()
+    }
+
     /// These tokens with the icon and the sublabel following the text:
     /// where they give `color.button.text.rest` and not
     /// `color.button.icon.rest`, the icon takes the text's value, right
@@ -1509,6 +1524,58 @@ mod tests {
             theme.button_style(false, Some(Tone::Danger), &own),
             theme.tone_style(Tone::Danger).merged(&own)
         );
+    }
+
+    /// The border and the shadow have no other one for on, and what is on does not change as it is
+    /// touched.
+    #[test]
+    fn as_toggled_moves_each_colour_to_its_pair() {
+        let all: Vec<(&str, u8)> = STYLE_TOKENS
+            .into_iter()
+            .chain(["color.button.secondary.text.rest"])
+            .zip(1..)
+            .collect();
+        let style: ThemeOverrides = all
+            .iter()
+            .map(|(token, n)| (path(token), colour(*n, *n, *n)))
+            .collect();
+        let of = |token: &str| {
+            let (_, n) = all.iter().find(|(one, _)| *one == token).unwrap();
+            colour(*n, *n, *n)
+        };
+        let wanted = BTreeMap::from([
+            (
+                "color.button.background.toggled",
+                of("color.button.background.rest"),
+            ),
+            ("color.button.text.toggled", of("color.button.text.rest")),
+            (
+                "color.button.secondary.text.toggled",
+                of("color.button.secondary.text.rest"),
+            ),
+            ("color.button.icon.toggled", of("color.button.icon.rest")),
+            ("color.button.halo.toggled", of("color.button.halo.rest")),
+            (
+                "color.button.chip.background.toggled",
+                of("color.button.chip.background.rest"),
+            ),
+            ("color.button.border", of("color.button.border")),
+            ("color.button.shadow", of("color.button.shadow")),
+        ]);
+        assert_eq!(by_name(&style.as_toggled()), wanted);
+
+        // Only what is there: the rest is the theme's.
+        assert!(ThemeOverrides::default().as_toggled().is_empty());
+        let text = ThemeOverrides(vec![(path(BUTTON_TEXT), colour(9, 9, 9))]);
+        assert_eq!(
+            by_name(&text.as_toggled()),
+            BTreeMap::from([("color.button.text.toggled", colour(9, 9, 9))])
+        );
+        let pressed = ThemeOverrides(vec![(
+            path("color.button.background.pressed"),
+            colour(9, 9, 9),
+        )]);
+        assert!(pressed.as_toggled().is_empty());
     }
 
     #[test]

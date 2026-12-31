@@ -217,9 +217,33 @@ test.each([
   expect(presses()).toEqual([]);
 });
 
+/** Until the question takes an answer: it takes none for the time of a double tap. */
+const untilItListens = () => act(() => new Promise<void>((done) => setTimeout(done, 340)));
+
+test("the question takes no answer while the tap that asked it may be a double one", async () => {
+  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  await userEvent.click(sidebarQuit());
+  for (const name of ["Quit", "Cancel"]) await userEvent.click(within(dialog()).getByRole("button", { name }));
+  const layer = dialog().parentElement!;
+  fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([]);
+  await untilItListens();
+  expect(presses(), "nor is it kept for later").toEqual([]);
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  // Asked again, it is another question.
+  await userEvent.click(sidebarQuit());
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
+  expect(presses()).toEqual([]);
+});
+
 test("confirming in the dialog sends the press", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
   await userEvent.click(sidebarQuit());
+  await untilItListens();
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
 
@@ -230,11 +254,13 @@ test("confirming in the dialog sends the press", async () => {
 test("Cancel and a tap outside close it", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
   await userEvent.click(sidebarQuit());
+  await untilItListens();
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
   await userEvent.click(sidebarQuit());
+  await untilItListens();
   // A pointer that goes down and up on the dimmed layer itself, around the box.
   const layer = dialog().parentElement!;
   fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
@@ -316,9 +342,13 @@ test("just unlocked, Quit closes nothing until the panel is drawn again", async 
   const drawn = (locked: boolean) =>
     viewWith([[component("volume_up")]], { sidebar: [appComponent("lock", "Lock", "toggle_lock"), { ...quit, enabled: !locked }], locked });
   showing(drawn(true));
-  // Rust has let the lock go, and its answer is still on its way.
-  let answer!: (view: RenderView) => void;
-  invokeMock.mockImplementation((cmd) => (cmd === "press" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null)));
+  // Rust has let the lock go, and its answer is still on its way; and so is the view that Quit asks for.
+  const waiting: ((view: RenderView) => void)[] = [];
+  let isAnswered = false;
+  invokeMock.mockImplementation((cmd) => {
+    if (cmd !== "press" && cmd !== "render_state") return Promise.resolve(null);
+    return isAnswered ? Promise.resolve(drawn(false)) : new Promise((resolve) => waiting.push(resolve));
+  });
   await userEvent.click(screen.getByRole("button", { name: "Lock" }));
   const unlocking = ["press", { componentId: "lock", viewKey: "root/p0" }];
   expect(presses()).toEqual([unlocking]);
@@ -328,7 +358,10 @@ test("just unlocked, Quit closes nothing until the panel is drawn again", async 
   expect(presses()).toEqual([unlocking]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
-  await act(async () => answer(drawn(false)));
+  await act(async () => {
+    isAnswered = true;
+    for (const answer of waiting) answer(drawn(false));
+  });
   expect(presses(), "what was pressed before is not remembered").toEqual([unlocking]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
   await userEvent.click(sidebarQuit());

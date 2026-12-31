@@ -7,6 +7,7 @@ import { usePanelStore } from "../store/panelStore";
 import sliceTheme from "../testing/fixtures/slice-theme.json";
 import defaultTheme from "../testing/fixtures/themes/default.json";
 import { PanelFrame } from "../testing/PanelFrame";
+import { asToggled } from "../../e2e/fakeBackend";
 import { appComponent, component, hidingLabel, viewWith, withIcon, withImage } from "../testing/views";
 import { Sidebar } from "./Sidebar";
 
@@ -481,5 +482,52 @@ export const AReadoutKeepsItsHeight: Story = {
     await expect(icons.map(({ width }) => Math.round(width))).toEqual([24, 40]);
     const [first, second] = ["Lock", "Quit"].map((name) => canvas.getByRole("button", { name }).getBoundingClientRect().height);
     await expect(first).toBeCloseTo(second, 1);
+  },
+};
+
+/** What Rust sends of a button whose state for being on has an image, a tone and a border of its own. */
+const wornOn = (button: ComponentDto): ComponentDto => ({
+  ...withIcon(withImage(button, "t1i0"), "t1i1"),
+  iconMask: true,
+  style: { ...asToggled(defaultTheme.tones.success), "--plinth-color-button-border": "#f2c14e" },
+});
+
+/** Checks that the button `name` is painted with what it has of its own for being on, and says that it is on. */
+async function isWornOn(canvasElement: HTMLElement, name: string): Promise<void> {
+  await atRest(canvasElement);
+  const button = [...canvasElement.querySelectorAll<HTMLElement>("button")].find((one) => one.textContent === name);
+  if (!button) throw new Error(`no button ${name}`);
+  // Not only by its colour: a screen reader is told too.
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  // The tone `success`, and not the colours the theme gives to what is on.
+  await expect(coloursOf(canvasElement, name)).toEqual({ background: "rgb(29, 73, 44)", text: "rgb(227, 247, 234)" });
+  await expect(getComputedStyle(button).borderTopColor).toBe("rgb(242, 193, 78)");
+  await expect(getComputedStyle(button.querySelector(".plinth-button__icon--mask")!).backgroundColor).toBe("rgb(227, 247, 234)");
+  await expect(button.querySelector("img.plinth-button__image")).toBeVisible();
+}
+
+export const LockedWithALookOfItsOwn: Story = {
+  name: "Lock on, dressed",
+  args: { components: [wornOn({ ...lock, label: "Locked" }), mouse, quit], locked: true, mouseGuard: false },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: NAMED_ICON } });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await isWornOn(canvasElement, "Locked");
+    // The mouse is another thing, and is not on.
+    await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
+    await expect(coloursOf(canvasElement, "Mouse").background).toBe("rgb(38, 42, 59)");
+  },
+};
+
+export const MouseKeptOffWithALookOfItsOwn: Story = {
+  name: "Mouse on, dressed",
+  args: { components: [lock, wornOn({ ...mouse, label: "Kept off" }), quit], locked: false, mouseGuard: true },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: NAMED_ICON } });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await isWornOn(canvasElement, "Kept off");
+    await expect(canvas.getByRole("button", { name: "Lock" })).toHaveAttribute("aria-pressed", "false");
   },
 };

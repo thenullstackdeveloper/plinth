@@ -1038,6 +1038,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
              klawisze",
             who(at)
         ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} ma stan z własnym stuknięciem, a ono zawsze robi to samo",
+            who(at)
+        ),
         InvalidCode::InState { state, code } => format!("{} (stan {state})", inner(code)),
         InvalidCode::InLanguage { language, code } => {
             format!("{} (język `{language}`)", inner(code))
