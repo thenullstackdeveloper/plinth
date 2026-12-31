@@ -225,18 +225,10 @@ fn reference_fixtures() -> Vec<(String, String)> {
         .filter_map(|name| {
             let theme = name.strip_prefix("theme-")?.strip_suffix('/')?.to_string();
             let panel = reference_panel(&name, &reference_package(&dir, &name));
-            let fixture = json!({ "view": panel.render(), "images": images_of(&panel) });
+            let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
             Some(reference_file(&theme, &fixture))
         })
         .collect()
-}
-
-/// The images of `panel` without the slowed one of each that moves, its `-balanced`: it is as heavy
-/// as the picture it comes from, and no story nor test of the interface paints it.
-fn images_of(panel: &ReferencePanel) -> BTreeMap<String, String> {
-    let mut images = panel.template_images();
-    images.retain(|id, _| !id.ends_with("-balanced"));
-    images
 }
 
 /// `niebla/` with its fixture, as `reference_fixtures` gives those of the themes, but for its
@@ -256,7 +248,7 @@ fn without_moving_pictures(name: &str, package: &TemplatePackage, panel: &Refere
         .load_package(package)
         .unwrap_or_else(|e| panic!("{name} does not load: {}", e));
 
-    let mut images = images_of(panel);
+    let mut images = panel.template_images();
     let mut files = BTreeMap::new();
     for (index, image) in template.images().iter().enumerate() {
         let ImageOrigin::File(path) = &image.origin else {

@@ -7118,6 +7118,33 @@ test("what is chosen in Moving pictures is seen in the small panel, with changes
   await expect(save(page), "the change is still there").toBeEnabled();
 });
 
+test("the pictures of the small panel are slowed only when they are drawn so, and until then they stay", async ({ page }) => {
+  const { editor } = moving();
+  const { templates } = inFolder();
+  await openButtons(page, { templates, editor: { ...editor, picks: [{ ...FLAME, name: "own.svg", uri: svgOf("#103080"), balanced: svgOf("#208010") }] }, hold: ["slowed_pictures"] });
+  await putImage(page, "Raid");
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", svgOf("#103080"));
+  const choose = async (name: string) => {
+    await menu(page).getByRole("button", { name: "Panel", exact: true }).click();
+    await page.getByRole("combobox", { name: "Moving pictures" }).selectOption(name);
+    await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
+  };
+  await choose("performance");
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", FLAME.still!);
+  // They are as heavy as the pictures.
+  expect(await argsOf(page, "slowed_pictures")).toEqual([]);
+
+  await choose("balanced");
+  await expect.poll(async () => (await argsOf(page, "slowed_pictures")).length).toBe(1);
+  await isPainted(page);
+  await expect(smallImage(page, "Raid"), "as it is, and not a gap").toHaveAttribute("src", svgOf("#103080"));
+  await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.uri);
+  await letAnswerGo(page, "slowed_pictures", 0);
+  await expect(smallImage(page, "Raid"), "one that is not saved").toHaveAttribute("src", svgOf("#208010"));
+  await expect(smallImage(page, "Map"), "one of the template").toHaveAttribute("src", FLAME.balanced!);
+  expect(await argsOf(page, "slowed_pictures"), "once").toHaveLength(1);
+});
+
 test("without a picture chosen nothing changes", async ({ page }) => {
   await openButtons(page, inFolder(null, null));
   await openLook(page, "Raid");

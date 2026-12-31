@@ -13,7 +13,7 @@ test("a picture is called as the template writes it", () => {
 test("the drawing of a picture just chosen has its copies, if it moves", () => {
   const picked = { id: 7, name: "a.gif", uri: "moving", width: 8, height: 8, was: null };
   expect(drawingOfPicked(picked)).toEqual({ uri: "moving", mask: false });
-  const copies = { still: "still", balanced: "slowed" };
+  const copies = { still: "still" };
   expect(drawingOfPicked({ ...picked, ...copies })).toEqual({ uri: "moving", mask: false, ...copies });
 });
 

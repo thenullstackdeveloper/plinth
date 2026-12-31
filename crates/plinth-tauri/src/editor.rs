@@ -16,8 +16,8 @@ use plinth_application::{
 use plinth_domain::theme::Tone;
 use plinth_domain::{
     button_failures, needs_the_ground, Action, AppAction, ComponentId, DeckId, Ground, ImageKind,
-    ImageOrigin, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, PanelSize, Template,
-    Theme, ThemeOverrides, TokenPath, STYLE_TOKENS,
+    ImageOrigin, ImagePath, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, PanelSize,
+    Template, Theme, ThemeOverrides, TokenPath, STYLE_TOKENS,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -509,15 +509,14 @@ pub struct EditorImageDto {
     pub copies: CopiesDto,
 }
 
-/// The copies of an image that moves, which the page draws in its place when
-/// the user chose so, as the panel does: standing still, and slowed. One that
-/// does not move, or cannot be so, has none.
+/// The copy of an image that moves, standing still, which the page draws in its
+/// place when the user chose so, as the panel does. One that does not move, or
+/// cannot be so, has none. The slowed one is as heavy as the image, so the page
+/// asks for it only when it draws it ([`slowed_pictures`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct CopiesDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub still: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub balanced: Option<String>,
 }
 
 impl CopiesDto {
@@ -527,7 +526,6 @@ impl CopiesDto {
         }
         Self {
             still: data_uri::still_of(kind, bytes),
-            balanced: data_uri::slowed_of(kind, bytes),
         }
     }
 }
@@ -1754,6 +1752,45 @@ fn with_copies(picture: NewPicture) -> (NewPicture, CopiesDto) {
     (picture, copies)
 }
 
+/// The pictures the page calls `pictures` as Balanced draws them: those of the
+/// template of number `revision`, and those that are not saved yet. One that
+/// cannot be slowed, or is not there any more, is left out.
+#[tauri::command]
+pub async fn slowed_pictures(
+    key: Option<String>,
+    revision: u64,
+    pictures: Vec<String>,
+    app: AppHandle,
+) -> Result<BTreeMap<String, String>, String> {
+    let opened = app
+        .state::<OpenedTemplates>()
+        .get(key.as_deref(), revision, revision)
+        .map_err(|error| error.to_string())?;
+    let chosen = app.state::<NewPictures>().all();
+    Ok(slowed_ones(&opened.assets, &chosen, pictures))
+}
+
+/// Those of `pictures` that can be slowed, as `data:` URIs: `new:` and its
+/// number for one of `chosen`, and its path for one of `assets`.
+fn slowed_ones(
+    assets: &TemplateAssets,
+    chosen: &BTreeMap<u64, Arc<NewPicture>>,
+    pictures: Vec<String>,
+) -> BTreeMap<String, String> {
+    // The most that an image of a template can have.
+    let most = ImageUse::Background.limits().max_bytes;
+    let slowed = |name: &str| {
+        if let Some(id) = name.strip_prefix("new:") {
+            let picture = chosen.get(&id.parse().ok()?)?;
+            return data_uri::slowed_of(picture.kind, &picture.bytes);
+        }
+        let path = ImagePath::parse(name).ok()?;
+        data_uri::slowed_of(path.kind(), &assets.read(&path, most).ok()?)
+    };
+    let slowed = |name: String| slowed(&name).map(|uri| (name, uri));
+    pictures.into_iter().filter_map(slowed).collect()
+}
+
 /// Saves `draft`, made of the template `opened`. One of the user's is written
 /// where it is, if its file is as it was. One of Plinth is never written: it
 /// goes to a copy, which takes its place on the panel, as the user's choice and
@@ -2044,6 +2081,7 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    use plinth_application::ports::MovingPictures;
     use plinth_application::testing::{
         FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
     };
@@ -2051,6 +2089,7 @@ mod tests {
 
     use super::*;
     use super::{check as check_with, save_on as save_with};
+    use crate::panel::{slow_pictures, PicturesToSlow};
 
     /// [`super::check`] of a draft without pictures that are new.
     fn check(
@@ -5623,15 +5662,25 @@ sidebar:
         images.iter().filter_map(copy_of).collect()
     }
 
+    /// The images of the panel with Balanced chosen, and with those it slows.
+    fn balanced_on_panel(bench: &Bench) -> BTreeMap<String, String> {
+        let chosen = MovingPictures::Balanced;
+        bench.panel.lock().unwrap().set_moving_pictures(chosen);
+        slow_pictures(&bench.panel, PicturesToSlow::make);
+        bench.panel.lock().unwrap().template_images()
+    }
+
     /// The small panel of the settings can stand still and be slowed as the panel does.
     #[test]
     fn the_page_has_the_copies_of_each_picture_that_moves() {
         let bench = desktop_on_panel("moving-copies");
-        let (dto, _) = bench.open_shown();
+        let on_panel = balanced_on_panel(&bench);
+        let (dto, opened) = bench.open_shown();
         assert_eq!(dto.read_only, None);
-        let on_panel = bench.panel.lock().unwrap().template_images();
         let stills = copies_on_panel(&on_panel, "-still");
         let slowed = copies_on_panel(&on_panel, "-balanced");
+        let all = dto.images.keys().cloned().collect();
+        let asked = slowed_ones(&opened.assets, &BTreeMap::new(), all);
 
         let mut moving = Vec::new();
         for (path, image) in &dto.images {
@@ -5639,12 +5688,9 @@ sidebar:
                 image.copies.still.as_ref() == stills.get(&image.uri),
                 "{path}"
             );
-            assert!(
-                image.copies.balanced.as_ref() == slowed.get(&image.uri),
-                "{path}"
-            );
+            assert!(asked.get(path) == slowed.get(&image.uri), "{path}");
             if image.copies.still.is_some() {
-                moving.push((path.as_str(), image.copies.balanced.is_some()));
+                moving.push((path.as_str(), asked.contains_key(path)));
             }
         }
         // The background is of no button.
@@ -5657,29 +5703,70 @@ sidebar:
                 ("images/windows.webp", false),
             ]
         );
-        // One that does not move says nothing more.
-        let still = serde_json::to_value(&dto.images["images/bone.webp"]).unwrap();
-        assert_eq!(still.as_object().unwrap().len(), 2);
+        // One that does not move says nothing more, and one that does only how it stands still: what
+        // it is slowed is asked for apart, even with Balanced.
+        let said = |path: &str| {
+            let image = serde_json::to_value(&dto.images[path]).unwrap();
+            let names: Vec<String> = image.as_object().unwrap().keys().cloned().collect();
+            names
+        };
+        assert_eq!(said("images/bone.webp"), ["mask", "uri"]);
+        assert_eq!(said("images/media.webp"), ["mask", "still", "uri"]);
+    }
+
+    #[test]
+    fn only_the_pictures_asked_for_are_slowed() {
+        let bench = desktop_on_panel("asked-slowed");
+        let (_, opened) = bench.open_shown();
+        let ask = |pictures: &[&str]| {
+            let pictures = pictures.iter().map(|one| one.to_string()).collect();
+            let slowed = slowed_ones(&opened.assets, &chosen(7, tape()), pictures);
+            slowed.into_keys().collect::<Vec<_>>()
+        };
+        assert_eq!(ask(&[]), Vec::<String>::new());
+        assert_eq!(ask(&["new:7"]), ["new:7"]);
+        // One that is gone, an icon, one that is not there and one outside take nothing from the rest.
+        let odd = ["new:8", "lucide:lock", "images/none.webp", "../media.webp"];
+        assert_eq!(ask(&odd), Vec::<String>::new());
+        let all = [&odd[..], &["images/media.webp", "new:7"]].concat();
+        assert_eq!(ask(&all), ["images/media.webp", "new:7"]);
+    }
+
+    /// The interface asks for them by these names.
+    #[test]
+    fn the_window_can_ask_for_the_slowed_pictures() {
+        assert!(include_str!("lib.rs").contains("editor::slowed_pictures,"));
+        let call = r#"("slowed_pictures", { key, revision, pictures }"#;
+        let api = include_str!("../../../ui/src/adapters/panelApi.ts");
+        assert!(api.contains(call), "no `{call}` in panelApi.ts");
     }
 
     #[test]
     fn a_picture_of_the_user_that_moves_has_its_copies_before_it_is_saved_and_after() {
         let (picture, copies) = with_copies(tape());
         let sent = serde_json::to_value(PickedDto::of(7, &picture, copies.clone())).unwrap();
-        assert!(copies.still.is_some() && copies.balanced.is_some());
+        assert!(copies.still.is_some());
         assert!(sent["still"] == serde_json::json!(copies.still));
-        assert!(sent["balanced"] == serde_json::json!(copies.balanced));
+        assert_eq!(sent.get("balanced"), None);
 
         let bench = dressed("picture-moves", "user");
         let (_, opened) = bench.open_shown();
+        let slowed = |opened: &Opened, name: &str| {
+            let asked = vec![name.to_string()];
+            slowed_ones(&opened.assets, &chosen(7, tape()), asked).remove(name)
+        };
+        let before = slowed(&opened, "new:7").expect("the tape can be slowed");
         let draft = with_image(&opened, "skull");
         bench
             .save_pictured(&opened, &draft, &chosen(7, tape()), None)
             .unwrap();
-        let image = &bench.open_shown().0.images["images/tape.webp"];
+        let (dto, opened) = bench.open_shown();
+        let image = &dto.images["images/tape.webp"];
         assert!(image.copies == copies, "the small panel has others");
-        let on_panel = bench.panel.lock().unwrap().template_images();
-        for (suffix, copy) in [("-still", copies.still), ("-balanced", copies.balanced)] {
+        let after = slowed(&opened, "images/tape.webp").expect("it is the same tape");
+        assert!(after == before, "it is slowed as another");
+        let on_panel = balanced_on_panel(&bench);
+        for (suffix, copy) in [("-still", copies.still), ("-balanced", Some(after))] {
             let there = copies_on_panel(&on_panel, suffix);
             assert!(there.get(&image.uri) == copy.as_ref(), "no {suffix}");
         }

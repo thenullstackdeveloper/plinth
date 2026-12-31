@@ -362,12 +362,15 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   asks `ImagePolicy` for every use of it.
 - `image_rate` — `slowed` gives an animated GIF, APNG or WebP at about ten frames a second: its own file
   without the frames nothing painted after them needs. It walks the container and decodes no pixel, and an
-  image that cannot be slowed, or breaks a rule of its format, gives `None`. The panel sends it with the
-  others as `<id>-balanced`, next to `<id>-still`, whatever the user chose in **Moving pictures**: so
-  `set_moving_pictures` tells the UI with `panel-readings`, which asks for the view and not for the images,
-  and the UI picks which of the three it paints (`paintedImages`). Those of the editor, and a picture just
-  chosen, carry the same two copies with them (`CopiesDto`), for its small panel to do as the panel does
-  (`paintedEditorImages`).
+  image that cannot be slowed, or breaks a rule of its format, gives `None`. It is nearly as heavy as the
+  image, so the panel makes it and sends it, as `<id>-balanced` next to `<id>-still`, only while **Moving
+  pictures** is Balanced: a template that comes up then brings it with its images. `set_moving_pictures` tells
+  the UI with `panel-readings`, which asks for the view and not for the images, and the UI picks which it
+  paints (`paintedImages`). Then, with Balanced, `slow_pictures` makes them with the panel let go, and leaves
+  out those that come late, when the template or the choice is another one; once they are there
+  `panel-changed` asks for the images again, and until then the UI paints the ones it had. Those of the
+  editor, and a picture just chosen, carry only their still one (`CopiesDto`); its small panel asks for the
+  slowed ones (`slowed_pictures`) when it draws them (`useSlowed`, `paintedEditorImages`).
 - `design_tokens` — embeds `design/tokens.json` and reads its DTCG subset into the
   `ThemeCatalog`; `theme_scalars` parses a template's theme values, one strict format per kind.
 - `cursor` — `WindowsCursorKeeper` → `CursorKeeper` impl, on Windows only. Its own thread,

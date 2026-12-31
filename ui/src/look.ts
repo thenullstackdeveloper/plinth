@@ -19,8 +19,8 @@ export function newPicture({ id, name }: Picked): Picture {
 }
 
 /** The drawing of a picture that was just chosen, with what is drawn in its place if it moves. */
-export function drawingOfPicked({ uri, still, balanced }: Picked): EditorImage {
-  return { uri, mask: false, ...(still !== undefined && { still }), ...(balanced !== undefined && { balanced }) };
+export function drawingOfPicked({ uri, still }: Picked): EditorImage {
+  return { uri, mask: false, ...(still !== undefined && { still }) };
 }
 
 /** What a picture is called for people: the name of its file, or that of an icon of Plinth. */

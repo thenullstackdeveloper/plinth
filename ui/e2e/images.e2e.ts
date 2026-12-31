@@ -743,7 +743,7 @@ const imagesAsked = async (page: Page): Promise<number> =>
   (await calls(page)).filter(({ cmd }) => cmd === "template_images").length;
 
 for (const { place, template, painter } of PLACES) {
-  test(`the pictures change at once, and none is asked for again: ${place}`, async ({ page }) => {
+  test(`the pictures change at once, and only the slowed ones are asked for: ${place}`, async ({ page }) => {
     expect(BALANCED_GIF).not.toBe(ANIMATED_GIF);
     const still = await drawnPng(page, 4);
     await installFakeBackend(page, {
@@ -753,13 +753,16 @@ for (const { place, template, painter } of PLACES) {
     await page.goto("/");
     // As it is drawn, until another thing is chosen.
     await expect.poll(() => paintedBy(painter(page))).toBe(ANIMATED_GIF);
-    const asked = await imagesAsked(page);
+    let asked = await imagesAsked(page);
     const drawn = await painter(page).elementHandle();
 
-    for (const [moving, uri] of [
-      ["balanced", BALANCED_GIF],
-      ["performance", still],
-      ["quality", ANIMATED_GIF],
+    for (const [moving, uri, more] of [
+      ["performance", still, 0],
+      ["quality", ANIMATED_GIF, 0],
+      ["balanced", BALANCED_GIF, 1],
+      ["performance", still, 0],
+      ["balanced", BALANCED_GIF, 1],
+      ["quality", ANIMATED_GIF, 0],
     ] as const) {
       await setMovingPictures(page, moving);
       await expect.poll(() => paintedBy(painter(page)), moving).toBe(uri);
@@ -767,8 +770,10 @@ for (const { place, template, painter } of PLACES) {
       await expect(page.locator(".panel")).toHaveAttribute("data-motion", "always");
       // The template is not loaded again: what painted it is still there.
       expect(await drawn!.evaluate((element) => element.isConnected), moving).toBe(true);
+      // They are megabytes: only those that were not there bring them again.
+      asked += more;
+      await expect.poll(() => imagesAsked(page), moving).toBe(asked);
     }
-    expect(await imagesAsked(page)).toBe(asked);
   });
 
   test(`what cannot be slowed moves with Balanced, and stands still with Performance: ${place}`, async ({ page }) => {

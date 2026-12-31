@@ -191,16 +191,25 @@ test("the moving pictures change on the panel at once, and are still so when Pli
   await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/webp/);
   await expect(pictures(plinth)).toHaveValue("quality");
   const drawn = await background(plinth);
+  /** How many slowed ones the panel sends: megabytes that only Balanced paints. */
+  const slowedOnes = ({ page }) =>
+    page.evaluate(async () => {
+      const images = await window.__TAURI_INTERNALS__.invoke("template_images");
+      return Object.keys(images).filter((id) => id.endsWith("-balanced")).length;
+    });
+  expect(await slowedOnes(plinth)).toBe(0);
 
   await pictures(plinth).selectOption({ label: "Balanced" });
   await expect.poll(() => background(plinth), DONE).not.toBe(drawn);
   const slowed = await background(plinth);
   expect(slowed).toMatch(/^url\("data:image\/webp/);
   expect(slowed.length).toBeLessThan(drawn.length);
+  expect(await slowedOnes(plinth)).toBeGreaterThan(0);
   expect(saved(plinth)).toBe("balanced");
 
   await pictures(plinth).selectOption({ label: "Performance" });
   await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/png/);
+  expect(await slowedOnes(plinth)).toBe(0);
   expect(saved(plinth)).toBe("performance");
 
   const again = await plinth.restart();

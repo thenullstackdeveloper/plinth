@@ -695,8 +695,11 @@ export type EditTemplate = {
   doubleTapMs: number;
 };
 
-/** What is drawn in the place of an image that moves: standing still, or slowed. One that cannot be so has none. */
-export type ImageCopies = { still?: string; balanced?: string };
+/**
+ * What is drawn in the place of an image that moves when it stands still. One that cannot be so has none. Slowed, it is
+ * asked for apart (`slowedPictures`).
+ */
+export type ImageCopies = { still?: string };
 
 /** The image of a button; `mask` says it is drawn in the colour of the text. */
 export type EditorImage = { uri: string; mask: boolean } & ImageCopies;
@@ -768,6 +771,14 @@ export type Picked = { id: number; name: string; uri: string; width: number; hei
 /** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
 export function pickPicture(use: "icon" | "image"): Promise<Picked | null> {
   return invoke<Picked | null>("pick_picture", { use });
+}
+
+/**
+ * Those of `pictures`, by their `pictureKey`, that can be slowed, as `balanced` draws them: of the template opened as
+ * `revision`, and of those that are not saved yet. They are as heavy as the pictures: only what is drawn is asked for.
+ */
+export function slowedPictures(key: string | null, revision: number, pictures: string[]): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>("slowed_pictures", { key, revision, pictures });
 }
 
 /** The template on the panel, to edit it. */

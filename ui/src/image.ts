@@ -40,14 +40,16 @@ export function paintedImages(images: TemplateImages, reduced: boolean, moving: 
 
 /**
  * The images of the small panel of the settings as the panel paints its own (`paintedImages`): each has its
- * copies with it.
+ * still one with it, and its slowed one, if there is any yet, is in `slowed`, by its own URI.
  */
 export function paintedEditorImages(
   images: Record<string, EditorImage>,
   reduced: boolean,
   moving: MovingPictures,
+  slowed: ReadonlyMap<string, string>,
 ): Record<string, EditorImage> {
   if (!reduced && moving === "quality") return images;
-  const copy = reduced || moving === "performance" ? "still" : "balanced";
-  return Object.fromEntries(Object.entries(images).map(([key, image]) => [key, { ...image, uri: image[copy] ?? image.uri }]));
+  const isStill = reduced || moving === "performance";
+  const copyOf = (image: EditorImage) => (isStill ? image.still : slowed.get(image.uri));
+  return Object.fromEntries(Object.entries(images).map(([key, image]) => [key, { ...image, uri: copyOf(image) ?? image.uri }]));
 }

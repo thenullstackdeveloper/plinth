@@ -11,6 +11,7 @@ import type {
   DisplaySettings,
   EditProblem,
   Editor,
+  EditorImage,
   FoundIcons,
   ImageCopies,
   EditTemplate,
@@ -192,7 +193,7 @@ export type FakeOptions = {
   theme?: ThemeVars;
   /** A component whose press the backend refuses with this error text. */
   failPress?: { componentId: string; error: string };
-  /** What `template_images` answers: image id → `data:` URI. None when absent. */
+  /** What `template_images` answers: image id → `data:` URI, each `-balanced` only while that is chosen. None when absent. */
   images?: TemplateImages;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
@@ -336,6 +337,7 @@ export type HeldCommand =
   | "set_application"
   | "remove_application"
   | "open_editor"
+  | "slowed_pictures"
   | "find_icons"
   | "look_edit"
   | "pick_picture"
@@ -707,7 +709,7 @@ export type FakeEditor = {
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
   /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
-  images?: Editor["images"];
+  images?: Record<string, EditorImage & FakeSlowed>;
   /** The theme of the template, one of `src/testing/fixtures/themes`; Plinth's default one when absent. */
   theme?: FakeTheme;
   /**
@@ -737,7 +739,10 @@ export type FakeTheme = {
 };
 
 /** A picture of the user: `uri` tells it apart from others. */
-export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] } & ImageCopies;
+export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] } & ImageCopies & FakeSlowed;
+
+/** What `slowed_pictures` answers of a picture; nothing else says it. */
+export type FakeSlowed = { balanced?: string };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -825,8 +830,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * kept off it, on at first too, is only of the settings. With the panel off this computer
  * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
  * at once, as the user's own. On again, the template of the application in use comes back.
- * `set_moving_pictures` does as those, but fires `panel-readings`: with the same images, only the view
- * is asked for again. `options.movingPictures` is the one at first, and a name Rust does not know is refused.
+ * `set_moving_pictures` does as those, but fires `panel-readings`: only the view is asked for again. With
+ * `balanced`, and an image that has a slowed one, it then fires `panel-changed`, as Rust once it is made. `options.movingPictures` is the one at first, and a name Rust does not know is refused.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -1060,6 +1065,11 @@ export function fakeWindow(
     };
     editors.set(key, opened);
     return opened;
+  };
+  /** `editor` as Rust says it: how a picture is slowed is asked for apart. */
+  const withoutSlowed = (editor: Editor): Editor => {
+    const images = Object.entries(editor.images as Record<string, EditorImage & FakeSlowed>);
+    return { ...editor, images: Object.fromEntries(images.map(([name, { balanced: _, ...image }]) => [name, image])) };
   };
   /** How many times icons were asked for. */
   let iconsAsked = 0;
@@ -1587,7 +1597,9 @@ export function fakeWindow(
         case "startup_errors":
           return setup.startupErrors.splice(0);
         case "template_images":
-          return data.images;
+          return Object.fromEntries(
+            Object.entries(data.images).filter(([id]) => state.movingPictures === "balanced" || !id.endsWith("-balanced")),
+          );
         case "navigate": {
           const intent = args.intent as NavIntent;
           switch (intent.kind) {
@@ -1752,9 +1764,13 @@ export function fakeWindow(
           if (!["quality", "balanced", "performance"].includes(movingPictures)) {
             throw `unknown moving pictures \`${movingPictures}\``;
           }
+          const isNew = movingPictures !== state.movingPictures;
           state.movingPictures = movingPictures;
-          // The template and its images are the same: only the view is asked for again.
+          // The template is the same: only the view is asked for again, and the images if there are slowed ones now.
           emit("panel-readings", null);
+          if (isNew && movingPictures === "balanced" && Object.keys(data.images).some((id) => id.endsWith("-balanced"))) {
+            emit("panel-changed", null);
+          }
           return settingsNow();
         }
         case "set_keep_mouse_off":
@@ -1843,7 +1859,18 @@ export function fakeWindow(
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
-          return structuredClone(editorNow());
+          return withoutSlowed(structuredClone(editorNow()));
+        case "slowed_pictures": {
+          const { key, revision, pictures } = args as { key: string | null; revision: number; pictures: string[] };
+          await whileHeld(cmd);
+          const opened = editors.get(key);
+          if (opened?.revision !== revision) throw "the template was opened again";
+          const slowed = (name: string): string | undefined =>
+            name.startsWith("new:")
+              ? picked[Number(name.slice("new:".length)) - 1]?.balanced
+              : (opened.images[name] as FakeSlowed | undefined)?.balanced;
+          return Object.fromEntries(pictures.flatMap((name) => (slowed(name) === undefined ? [] : [[name, slowed(name)]])));
+        }
         case "key_labels":
           return setup.keyLabels;
         case "find_icons": {
@@ -1996,7 +2023,8 @@ export function fakeWindow(
           if ("refuse" in pick) throw pick.refuse;
           const known = picked.findIndex(({ uri }) => uri === pick.uri);
           const id = known === -1 ? picked.push(pick) : known + 1;
-          return { ...pick, id, was: pick.was ?? null } satisfies Picked;
+          const { balanced: _, ...said } = pick;
+          return { ...said, id, was: pick.was ?? null } satisfies Picked;
         }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;

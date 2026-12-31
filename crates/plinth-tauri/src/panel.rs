@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::ports::KeyStateReader;
@@ -22,9 +22,9 @@ use plinth_application::{
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect, NavIntent,
-    NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide,
-    Template, ViewKey,
+    ImageAsset, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect,
+    NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState,
+    SidebarSide, Template, ViewKey,
 };
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
@@ -675,7 +675,7 @@ where
     /// is part of every image id, so an id never outlives its template.
     generation: u64,
     /// Image id → `data:` URI of the template on screen, encoded once when it
-    /// loads.
+    /// loads; the slowed ones, when they are chosen.
     images: BTreeMap<String, String>,
     provider: P,
     input: I,
@@ -749,7 +749,7 @@ where
         let language = saved.as_ref().and_then(|prefs| prefs.language.clone());
         let last_template = saved.and_then(|prefs| prefs.last_template);
         let generation = 1;
-        let images = encode_images(&template, generation);
+        let images = encode_images(&template, generation, moving_pictures);
         let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
         let languages = Vec::new();
         let own_language = LanguageTag::english();
@@ -1069,7 +1069,7 @@ where
         self.seen = false;
         self.schedule.clear();
         self.generation += 1;
-        self.images = encode_images(&template, self.generation);
+        self.images = encode_images(&template, self.generation, self.moving_pictures);
         (self.template, self.spoken) = shown_with(
             &template,
             &self.languages,
@@ -1202,10 +1202,35 @@ where
     }
 
     /// Takes `to` as how much the pictures move and saves it with the other
-    /// preferences.
+    /// preferences. With another choice the slowed ones go; those that
+    /// Balanced needs are made apart ([`slow_pictures`]).
     pub fn set_moving_pictures(&mut self, to: MovingPictures) {
         self.moving_pictures = to;
+        if to != MovingPictures::Balanced {
+            self.images.retain(|id, _| !id.ends_with(SLOWED));
+        }
         self.save_prefs();
+    }
+
+    /// The pictures to slow for what is chosen now, or `None` if none is
+    /// needed or they are there.
+    pub fn pictures_to_slow(&self) -> Option<PicturesToSlow> {
+        let has_them = self.images.keys().any(|id| id.ends_with(SLOWED));
+        (self.moving_pictures == MovingPictures::Balanced && !has_them)
+            .then(|| PicturesToSlow::of(&self.full_template, self.generation))
+    }
+
+    /// Takes `slowed` among the images, and says whether there is any more
+    /// now. Those of a template that is gone, or that are not wanted any
+    /// more, are left out.
+    pub fn put_slowed(&mut self, slowed: SlowedPictures) -> bool {
+        if slowed.generation != self.generation || self.moving_pictures != MovingPictures::Balanced
+        {
+            return false;
+        }
+        let before = self.images.len();
+        self.images.extend(slowed.images);
+        self.images.len() > before
     }
 
     /// Whether the mouse is kept off the panel, as last chosen.
@@ -1666,7 +1691,8 @@ where
     }
 
     /// Image id → `data:` URI of every image of the template on screen. The
-    /// UI asks for it once per template; `render` only carries the ids.
+    /// UI asks for it once per template, and again when they are slowed;
+    /// `render` only carries the ids.
     pub fn template_images(&self) -> BTreeMap<String, String> {
         self.images.clone()
     }
@@ -1855,24 +1881,88 @@ fn shown_with(
     (shown, spoken)
 }
 
+/// What the id of an image has after it for its slowed one.
+const SLOWED: &str = "-balanced";
+
+/// The animated images of a template, to be slowed with the panel let go.
+pub struct PicturesToSlow {
+    generation: u64,
+    /// Each with the id of its slowed one.
+    images: Vec<(String, ImageAsset)>,
+}
+
+/// Those that could be slowed, as `data:` URIs by their ids.
+pub struct SlowedPictures {
+    generation: u64,
+    images: BTreeMap<String, String>,
+}
+
+impl PicturesToSlow {
+    fn of(template: &Template, generation: u64) -> Self {
+        let images = template.images().iter().enumerate();
+        let images = images
+            .filter(|(_, asset)| asset.animated)
+            .map(|(index, asset)| {
+                let id = image_id(generation, ImageRef(index));
+                (format!("{id}{SLOWED}"), asset.clone())
+            })
+            .collect();
+        Self { generation, images }
+    }
+
+    pub fn make(self) -> SlowedPictures {
+        let slowed = |(id, asset): (String, ImageAsset)| {
+            Some((id, data_uri::slowed_of(asset.kind, &asset.bytes)?))
+        };
+        SlowedPictures {
+            generation: self.generation,
+            images: self.images.into_iter().filter_map(slowed).collect(),
+        }
+    }
+}
+
+/// Has the pictures of `panel` slowed by `make`, if what is chosen needs it,
+/// and says whether the UI has to ask for the images again. The panel is let go
+/// meanwhile, and answers with those it had.
+pub fn slow_pictures<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    make: impl FnOnce(PicturesToSlow) -> SlowedPictures,
+) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let lock = || panel.lock().unwrap_or_else(PoisonError::into_inner);
+    let to_slow = lock().pictures_to_slow();
+    let slowed = to_slow.map(make);
+    slowed.is_some_and(|slowed| lock().put_slowed(slowed))
+}
+
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
 /// An animated one also has a still one, by its id and `-still`: what the UI
 /// paints in its place when the user reduces motion. It is the first frame of
 /// a GIF, an APNG or a WebP, as a PNG, and an SVG held at its first instant.
-/// One whose frames cannot be read has none, and stays animated. One that can
-/// be slowed also has a slowed one, by its id and `-balanced`. They are made
-/// for every choice of the user, so another choice loads nothing again.
-fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, String> {
+/// One whose frames cannot be read has none, and stays animated. With Balanced
+/// as how much they are `moving`, one that can be slowed also has a slowed one,
+/// by its id and `-balanced`: as heavy as itself, so no other choice has it.
+fn encode_images(
+    template: &Template,
+    generation: u64,
+    moving: MovingPictures,
+) -> BTreeMap<String, String> {
     let mut images = BTreeMap::new();
     for (index, asset) in template.images().iter().enumerate() {
         let id = image_id(generation, ImageRef(index));
         if asset.animated {
             let still = data_uri::still_of(asset.kind, &asset.bytes);
-            let slowed = data_uri::slowed_of(asset.kind, &asset.bytes);
             images.extend(still.map(|uri| (format!("{id}-still"), uri)));
-            images.extend(slowed.map(|uri| (format!("{id}-balanced"), uri)));
         }
         images.insert(id, data_uri::of(asset));
+    }
+    if moving == MovingPictures::Balanced {
+        images.extend(PicturesToSlow::of(template, generation).make().images);
     }
     images
 }
@@ -4774,27 +4864,53 @@ sidebar:
         assert_eq!(said(&panel), "performance");
     }
 
+    /// The tape of Night Shift, of fifteen frames a second, and one that is as slow as it can be.
+    fn tape_and_fire(name: &str) -> PathBuf {
+        let tape = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
+        let fire = include_bytes!("../tests/reference/full/images/fire.gif").to_vec();
+        image_folder(name, &[("tape.webp", tape), ("fire.gif", fire)])
+    }
+
+    /// The ids of the slowed pictures the panel has.
+    fn slowed_ids<S: ConfigStore>(panel: &TestPanel<S>) -> Vec<String> {
+        let ids = panel.template_images().into_keys();
+        ids.filter(|id| id.ends_with("-balanced")).collect()
+    }
+
     #[test]
-    fn other_moving_pictures_stop_nothing_and_load_nothing() {
+    fn other_moving_pictures_stop_nothing_and_only_balanced_makes_some() {
         let yaml = HOLD_TEMPLATE.replace(
             r#"{ id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }"#,
-            r#"{ id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }"#,
+            r#"{ id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm", image: "tape.webp" }"#,
         );
+        assert!(yaml.contains("tape.webp"));
+        let folder = tape_and_fire("moving-stops-nothing");
         let background = Arc::new(RecordingBackground::new());
-        let mut panel = panel_with(&yaml);
+        let mut panel = panel_of(&folder_package(&folder, yaml), small_keys());
         panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
         press_here(&mut panel, "run").unwrap();
         press_here(&mut panel, "farm").unwrap();
         let down = [KeyEvent::down(SHIFT), KeyEvent::down(W)];
         assert_eq!(panel.input().recorded(), down);
         let (generation, images) = (panel.render().generation, panel.template_images());
+        assert_eq!(slowed_ids(&panel), Vec::<String>::new());
 
-        for to in [
-            MovingPictures::Balanced,
-            MovingPictures::Performance,
-            MovingPictures::Quality,
+        for (to, slowed) in [
+            (MovingPictures::Balanced, vec!["t1i0-balanced"]),
+            (MovingPictures::Performance, vec![]),
+            (MovingPictures::Balanced, vec!["t1i0-balanced"]),
+            (MovingPictures::Quality, vec![]),
         ] {
             panel.set_moving_pictures(to);
+            let to_slow = panel.pictures_to_slow();
+            assert_eq!(to_slow.is_some(), !slowed.is_empty(), "{to:?}");
+            // Until they are made the panel has all it had.
+            let mut there = panel.template_images();
+            assert!(there == images, "{to:?}");
+            if let Some(to_slow) = to_slow {
+                assert!(panel.put_slowed(to_slow.make()), "{to:?}");
+                assert!(panel.pictures_to_slow().is_none(), "made twice");
+            }
 
             assert_eq!(panel.input().recorded(), down, "{to:?}");
             assert_eq!(background.started().len(), 1, "{to:?}");
@@ -4802,11 +4918,84 @@ sidebar:
             for id in ["run", "farm"] {
                 assert_ne!(button_of(&panel, id).get("active"), None, "{id}, {to:?}");
             }
-            // The same template, with the same pictures: the UI asks for them
-            // again only with another generation.
+            // The same template, with the same pictures and those of the choice.
             assert_eq!(panel.render().generation, generation, "{to:?}");
-            assert_eq!(panel.template_images(), images, "{to:?}");
+            assert_eq!(slowed_ids(&panel), slowed, "{to:?}");
+            there = panel.template_images();
+            there.retain(|id, _| !id.ends_with("-balanced"));
+            assert!(there == images, "{to:?}");
         }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// A panel with a picture that can be slowed, and Balanced just chosen.
+    fn just_balanced(
+        name: &str,
+    ) -> (
+        PathBuf,
+        TemplatePackage,
+        Mutex<TestPanel<InMemoryConfigStore>>,
+    ) {
+        let folder = tape_and_fire(name);
+        let package = folder_package(&folder, image_template(&[("one", "tape.webp")]));
+        let mut panel = panel_of(&package, small_keys());
+        panel.set_moving_pictures(MovingPictures::Balanced);
+        (folder, package, Mutex::new(panel))
+    }
+
+    #[test]
+    fn the_pictures_are_slowed_with_the_panel_let_go() {
+        let (folder, _, panel) = just_balanced("slowed-apart");
+        let mut was_free = false;
+        assert!(slow_pictures(&panel, |to_slow| {
+            was_free = panel.try_lock().is_ok();
+            to_slow.make()
+        }));
+        assert!(was_free, "nobody could press meanwhile");
+        assert_eq!(slowed_ids(&panel.lock().unwrap()), ["t1i0-balanced"]);
+        // They are there: nothing is made, nor sent, again.
+        assert!(!slow_pictures(&panel, |_| panic!("made again")));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn pictures_slowed_too_late_are_left_out() {
+        let (folder, package, panel) = just_balanced("slowed-late");
+        // Another choice, meanwhile.
+        assert!(!slow_pictures(&panel, |to_slow| {
+            // Held, this would wait for ever.
+            let mut panel = panel.try_lock().expect("the panel is let go");
+            panel.set_moving_pictures(MovingPictures::Quality);
+            to_slow.make()
+        }));
+        assert_eq!(slowed_ids(&panel.lock().unwrap()), Vec::<String>::new());
+        // Another template: it came with its own.
+        panel
+            .lock()
+            .unwrap()
+            .set_moving_pictures(MovingPictures::Balanced);
+        assert!(!slow_pictures(&panel, |to_slow| {
+            // Held, this would wait for ever.
+            let mut panel = panel.try_lock().expect("the panel is let go");
+            panel.switch_template("again/", &package).unwrap();
+            to_slow.make()
+        }));
+        assert_eq!(slowed_ids(&panel.lock().unwrap()), ["t2i0-balanced"]);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn with_nothing_to_slow_there_is_nothing_to_tell() {
+        let folder = tape_and_fire("nothing-to-slow");
+        let package = folder_package(&folder, image_template(&[("one", "fire.gif")]));
+        let panel = Mutex::new(panel_of(&package, small_keys()));
+        // With another choice nothing is even looked at.
+        assert!(!slow_pictures(&panel, |_| panic!("made with Quality")));
+        let mut chosen = panel.lock().unwrap();
+        chosen.set_moving_pictures(MovingPictures::Balanced);
+        drop(chosen);
+        assert!(!slow_pictures(&panel, PicturesToSlow::make));
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -5709,7 +5898,7 @@ sidebar:
     }
 
     #[test]
-    fn an_animated_image_has_a_balanced_one() {
+    fn an_animated_image_has_a_balanced_one_only_with_balanced() {
         // The tape of Night Shift, of fifteen frames a second.
         let tape = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
         // Two that cannot be slowed: a GIF of two slow frames, and an SVG.
@@ -5733,7 +5922,27 @@ sidebar:
                 ("four", "plain.png"),
             ]),
         );
-        let images = panel_of(&package, small_keys()).template_images();
+        let with = |moving_pictures: MovingPictures| {
+            let prefs = Prefs {
+                moving_pictures,
+                ..small_keys().load().unwrap()
+            };
+            panel_of(&package, InMemoryConfigStore::new(prefs))
+        };
+        // Megabytes that nothing paints: they are not made with another choice, when Plinth starts nor
+        // when the template changes.
+        for moving in [MovingPictures::Quality, MovingPictures::Performance] {
+            let mut panel = with(moving);
+            assert_eq!(slowed_ids(&panel), Vec::<String>::new(), "{moving:?}");
+            panel.switch_template("again/", &package).unwrap();
+            assert_eq!(slowed_ids(&panel), Vec::<String>::new(), "{moving:?}");
+            assert_eq!(panel.template_images().len(), 7, "{moving:?}");
+        }
+        let mut panel = with(MovingPictures::Balanced);
+        let images = panel.template_images();
+        assert!(panel.pictures_to_slow().is_none(), "they came with it");
+        panel.switch_template("again/", &package).unwrap();
+        assert_eq!(slowed_ids(&panel), ["t2i0-balanced"]);
         let _ = std::fs::remove_dir_all(folder);
 
         assert_eq!(

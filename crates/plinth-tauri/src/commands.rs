@@ -41,8 +41,8 @@ use crate::import::{
     ImportSummaryDto,
 };
 use crate::panel::{
-    layout_name, motion_name, moving_pictures_name, Answer, GestureDto, NavIntentDto, Panel,
-    RenderView,
+    layout_name, motion_name, moving_pictures_name, slow_pictures, Answer, GestureDto,
+    NavIntentDto, Panel, PicturesToSlow, RenderView,
 };
 use crate::press_gate::PressGate;
 use crate::readings::READINGS_CHANGED_EVENT;
@@ -922,7 +922,9 @@ pub async fn set_motion(
 
 /// Takes how much the user wants the pictures to move, `"quality"`,
 /// `"balanced"` or `"performance"`, saves it and tells the panel to ask for
-/// its view again, without its images: they are the same, and megabytes. It is
+/// its view again, without its images, which are megabytes. Only the slowed ones
+/// that `"balanced"` needs are made then, with the panel let go, and once they
+/// are there it asks for all of them: until then it paints those it had. It is
 /// never refused. Answers with the settings as saved.
 #[tauri::command]
 pub async fn set_moving_pictures(
@@ -940,6 +942,11 @@ pub async fn set_moving_pictures(
     };
     if let Err(e) = app.emit(READINGS_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI how much the pictures move: {e}");
+    }
+    if slow_pictures(&panel, PicturesToSlow::make) {
+        if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+            eprintln!("plinth: could not tell the UI its pictures are slowed: {e}");
+        }
     }
     Ok(saved)
 }
@@ -2545,15 +2552,17 @@ sidebar:
         // Tauri reads `moving_pictures` from `movingPictures`.
         assert!(include_str!("commands.rs").contains("    moving_pictures: String,\n"));
         // Told that the panel changed, the UI asks for all the images again, which
-        // are megabytes and the same.
+        // are megabytes: only if there are others, and once the view has the choice.
         let (_, body) = include_str!("commands.rs")
             .split_once("pub async fn set_moving_pictures(")
             .unwrap();
         let (body, _) = body.split_once("#[tauri::command]").unwrap();
-        assert!(
-            !body.contains("PANEL_CHANGED_EVENT, ()"),
-            "it asks for the images"
-        );
+        let (first, then) = body
+            .split_once("if slow_pictures(&panel, PicturesToSlow::make) {")
+            .expect("the pictures are never slowed");
+        assert!(first.contains("READINGS_CHANGED_EVENT, ()"));
+        assert!(!first.contains("PANEL_CHANGED_EVENT, ()"));
+        assert!(then.contains("PANEL_CHANGED_EVENT, ()"));
         let call = r#"("set_moving_pictures", { movingPictures"#;
         assert!(
             include_str!("../../../ui/src/adapters/panelApi.ts").contains(call),

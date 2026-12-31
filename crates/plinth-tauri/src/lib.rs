@@ -493,6 +493,7 @@ pub fn run() {
             editor::open_editor,
             editor::find_icons,
             editor::look_edit,
+            editor::slowed_pictures,
             editor::pick_picture,
             editor::key_labels,
             editor::check_edit,

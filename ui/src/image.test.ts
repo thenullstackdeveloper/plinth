@@ -52,6 +52,7 @@ const STILL = "data:image/png;base64,iVBORw0KGgo=";
 const PNG = "data:image/png;base64,ab+/";
 
 const SLOWED = "data:image/gif;base64,R0lGODlhAQ==";
+const OTHER = "data:image/gif;base64,R0lGODlhAg==";
 
 /** `t1i0` moves and can be slowed, `t1i1` moves and cannot, and `t1i2` never moves. */
 const IMAGES = { t1i0: GIF, "t1i0-still": STILL, "t1i0-balanced": SLOWED, t1i1: GIF, "t1i1-still": STILL, t1i2: PNG };
@@ -89,17 +90,22 @@ test("an image without a still copy, or without a slowed one, is painted as it i
 
 test("the images of the editor are painted as those of the panel, each with its own copies", () => {
   const editor = {
-    slowed: { uri: GIF, mask: false, still: STILL, balanced: SLOWED },
-    moving: { uri: GIF, mask: false, still: STILL },
+    slowed: { uri: GIF, mask: false, still: STILL },
+    moving: { uri: OTHER, mask: false, still: STILL },
     plain: { uri: PNG, mask: true },
   };
   for (const moving of ["quality", "balanced", "performance"] as const) {
     for (const reduced of [false, true]) {
-      const onPanel = paintedImages(IMAGES, reduced, moving);
-      const { slowed, moving: other, plain } = paintedEditorImages(editor, reduced, moving);
+      const onPanel = paintedImages({ ...IMAGES, t1i1: OTHER }, reduced, moving);
+      const { slowed, moving: other, plain } = paintedEditorImages(editor, reduced, moving, new Map([[GIF, SLOWED]]));
       const said = `${moving}, reduced ${reduced}`;
       expect([slowed.uri, other.uri, plain.uri], said).toEqual([onPanel.t1i0, onPanel.t1i1, onPanel.t1i2]);
       expect(plain.mask, said).toBe(true);
     }
   }
+});
+
+test("until it is slowed, an image of the editor is painted as it is", () => {
+  const editor = { slowed: { uri: GIF, mask: false, still: STILL } };
+  expect(paintedEditorImages(editor, false, "balanced", new Map()).slowed.uri).toBe(GIF);
 });

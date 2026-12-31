@@ -18,6 +18,7 @@ import { ButtonList } from "./ButtonList";
 import { EditorPanel, spotKey, spotOf } from "./EditorPanel";
 import { PageSize } from "./PageSize";
 import { SaveBar } from "./SaveBar";
+import { useSlowed } from "./slowed";
 
 /** The letter of a shortcut: the one the key writes, or the one of its place on a keyboard that writes no Latin ones. */
 const letterOf = ({ key, code }: KeyboardEvent): string =>
@@ -68,6 +69,11 @@ export function ButtonsView() {
   }, []);
   // The system's `null` before its preference is known: as if not reduced.
   const isStill = isReduced(moves?.motion ?? "reduced", useReducedMotion() ?? false);
+
+  const moving = moves?.movingPictures ?? "quality";
+  // What was just read goes before what was kept of when it was chosen.
+  const drawings = { ...state.pictures, ...editor?.images };
+  const slowed = useSlowed(editor, drawings, !isStill && moving === "balanced");
 
   // Another keyboard may be in use when the window comes back.
   useEffect(() => {
@@ -184,8 +190,7 @@ export function ButtonsView() {
       </p>
     );
   }
-  // What was just read goes before what was kept of when it was chosen.
-  const images = paintedEditorImages({ ...state.pictures, ...editor.images }, isStill, moves?.movingPictures ?? "quality");
+  const images = paintedEditorImages(drawings, isStill, moving, slowed);
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   // Another button begins with its first one, and a file read again may have fewer.
   const states = chosen === undefined ? [] : statesOf(chosen, labelled);
