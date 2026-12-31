@@ -1,0 +1,84 @@
+# What goes with a page: one or more of its buttons lead to each other page and to each folder, with
+# every gesture and in macros, from the pages, from inside the folders and from the sidebar.
+schema_version: "1"
+metadata: { game: "Demo", version: "pages", author: "thenullstackdeveloper" }
+pages:
+  - id: main
+    name: "Main"
+    components:
+      - { id: tap, position: { row: 0, col: 0 }, action: "app.go_to_page:maps", long_press: { keys: "n" }, double_tap: { keys: "p" }, label: "Tap" }
+      - { id: long, position: { row: 0, col: 1 }, keys: "m", long_press: { action: "app.go_to_page:maps" }, double_tap: { keys: "p" }, label: "Long" }
+      - { id: double, position: { row: 0, col: 2 }, keys: "m", long_press: { keys: "n" }, double_tap: { action: "app.go_to_page:maps" }, label: "Double" }
+      - { id: both, position: { row: 0, col: 3 }, keys: "m", long_press: { action: "app.go_to_page:maps" }, double_tap: { steps: [{ action: "app.go_to_page:maps" }] }, label: "Both" }
+      - { id: camp_and_bag, position: { row: 0, col: 4 }, action: "app.go_to_page:camp", long_press: { action: "app.open_folder:bag" }, label: "Camp and bag" }
+      # A macro in each gesture: at its start, in its middle, at its end after a wait, and twice.
+      - { id: starts, position: { row: 1, col: 0 }, steps: [{ action: "app.go_to_page:maps" }, { wait_ms: 100 }, { keys: "x" }], label: "Starts" }
+      - { id: middle, position: { row: 1, col: 1 }, keys: "m", long_press: { steps: [{ keys: "x" }, { action: "app.go_to_page:maps" }, { wait_ms: 100 }, { keys: "y" }] }, label: "Middle" }
+      - { id: ends, position: { row: 1, col: 2 }, keys: "m", double_tap: { steps: [{ keys: "x" }, { wait_ms: 100 }, { wait_ms: 200 }, { action: "app.go_to_page:maps" }] }, label: "Ends" }
+      - { id: only, position: { row: 1, col: 3 }, steps: [{ wait_ms: 100 }, { action: "app.go_to_page:maps" }, { wait_ms: 100 }, { action: "app.go_to_page:maps" }], long_press: { keys: "n" }, label: "Only" }
+      - { id: several, position: { row: 1, col: 4 }, steps: [{ action: "app.go_to_page:maps" }, { action: "app.go_to_page:camp" }, { keys: "x" }], label: "Several" }
+  - id: maps
+    name: "Maps"
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: open_bag, position: { row: 0, col: 1 }, action: "app.open_folder:bag", label: "Bag" }
+      # Nothing else opens `raid`, and from inside only `deep` does.
+      - { id: open_raid, position: { row: 0, col: 2 }, keys: "r", long_press: { steps: [{ keys: "x" }, { action: "app.open_folder:raid" }] }, label: "Raid" }
+      - { id: open_tools, position: { row: 0, col: 3 }, action: "app.open_folder:tools", label: "Tools" }
+  - id: camp
+    components:
+      - { id: to_maps, position: { row: 0, col: 0 }, action: "app.go_to_page:maps", label: "To maps" }
+      - { id: tent, position: { row: 0, col: 1 }, keys: "t", label: "Tent" }
+      # Without this page `shop` is inside `bag`.
+      - { id: camp_shop, position: { row: 0, col: 2 }, action: "app.open_folder:shop", label: "Shop" }
+  - id: gate
+    components:
+      # Alone here: without it the page has no buttons.
+      - { id: to_camp, position: { row: 0, col: 0 }, action: "app.go_to_page:camp", label: "To the camp" }
+folders:
+  - id: deep
+    name: "Deep"
+    pages:
+      - id: main
+        components:
+          - { id: deep_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
+          - { id: deep_raid, position: { row: 0, col: 1 }, action: "app.open_folder:raid", label: "Raid" }
+  - id: raid
+    name: "Raid"
+    pages:
+      - id: main
+        components:
+          - { id: raid_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: raid_deep, position: { row: 0, col: 1 }, keys: "d", double_tap: { action: "app.open_folder:deep" }, label: "Deep" }
+          - { id: raid_tools, position: { row: 0, col: 2 }, keys: "t", long_press: { action: "app.open_folder:tools" }, label: "Tools" }
+  - id: bag
+    pages:
+      # Called as one of the root: nothing goes to it by its name.
+      - id: maps
+        components:
+          - { id: bag_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: bag_maps, position: { row: 0, col: 1 }, action: "app.go_to_page:maps", label: "Maps" }
+      - id: second
+        components:
+          - { id: second_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: bag_shop, position: { row: 0, col: 1 }, action: "app.open_folder:shop", label: "Shop" }
+  - id: shop
+    name: "Shop"
+    pages:
+      - id: main
+        components:
+          - { id: shop_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+  - id: tools
+    name: "Tools"
+    pages:
+      - id: main
+        components:
+          # The only way out is a page, once the one of the sidebar has gone with it.
+          - { id: tools_maps, position: { row: 0, col: 0 }, action: "app.go_to_page:maps", label: "Maps" }
+          - { id: hammer, position: { row: 0, col: 1 }, keys: "h", label: "Hammer" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: side_tools, position: { row: 1, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
+    - { id: side_long, position: { row: 2, col: 0 }, keys: "b", long_press: { action: "app.go_to_page:maps" }, label: "Maps" }

@@ -407,7 +407,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "패널이 잠겨 있는데 잠금을 해제할 버튼이 없어요.".into(),
         EditError::NoWayIn(which) => format!("`{which}` 폴더를 열 방법이 없어져요."),
         EditError::NoWayOut(which) => format!("`{which}` 폴더에서 돌아올 방법이 없어져요."),
-        EditError::EmptyPage(which) => format!("`{which}` 페이지에 버튼이 하나도 없게 돼요."),
+        EditError::EmptyPage { name: which, .. } => format!("`{which}` 페이지에 버튼이 하나도 없게 돼요."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("이미지를 넣으려면 템플릿이 `{folder}` 폴더여야 해요. 아무것도 저장하지 않았어요."),

@@ -36,8 +36,8 @@ const plain = (id: string, col: number): EditButton => ({
 
 const EVERY_KIND: EditTemplate = {
   pages: [
-    { place: { kind: "page", folder: null, page: "main" }, name: "Main", rows: 2, cols: 6, minRows: 1, minCols: 6 },
-    { place: { kind: "page", folder: "raid", page: "marks" }, name: null, rows: 1, cols: 1, minRows: 0, minCols: 0 },
+    { place: { kind: "page", folder: null, page: "main" }, name: "Main", nameLanguage: "en", rows: 2, cols: 6, minRows: 1, minCols: 6 },
+    { place: { kind: "page", folder: "raid", page: "marks" }, name: null, nameLanguage: null, rows: 1, cols: 1, minRows: 0, minCols: 0 },
   ],
   folders: [{ id: "raid", name: "Raid", parent: "outer" }],
   buttons: [

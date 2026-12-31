@@ -40,7 +40,7 @@ export function Question({ className, title: text, onCancel, children }: Questio
       onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         // From the last button the focus would leave the page: it goes round.
-        const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>("button:enabled")];
+        const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]')];
         const at = buttons.indexOf(document.activeElement as HTMLElement);
         const next = at + (event.shiftKey ? -1 : 1);
         event.preventDefault();

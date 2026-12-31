@@ -424,7 +424,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "パネルはロック中で、ロックを解除できるボタンがありません。".into(),
         EditError::NoWayIn(which) => format!("フォルダー `{which}` を開くものがなくなります。"),
         EditError::NoWayOut(which) => format!("フォルダー `{which}` から戻る方法がなくなります。"),
-        EditError::EmptyPage(which) => format!("ページ `{which}` のボタンがなくなります。"),
+        EditError::EmptyPage { name: which, .. } => format!("ページ `{which}` のボタンがなくなります。"),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("画像を入れるには、テンプレートをフォルダー `{folder}` にする必要があります。何も保存していません。"),

@@ -436,7 +436,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "Панель заблокирована, и ни одна кнопка её не разблокирует.".into(),
         EditError::NoWayIn(which) => format!("Папку `{which}` ничто бы не открывало."),
         EditError::NoWayOut(which) => format!("Из папки `{which}` не было бы пути назад."),
-        EditError::EmptyPage(which) => format!("Страница `{which}` осталась бы без кнопок."),
+        EditError::EmptyPage { name: which, .. } => format!("Страница `{which}` осталась бы без кнопок."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("Чтобы в шаблоне были изображения, он должен быть папкой `{folder}`. Ничего не сохранено."),

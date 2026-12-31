@@ -16,7 +16,8 @@ use plinth_application::{
 use plinth_domain::theme::Tone;
 use plinth_domain::{
     button_failures, Action, AppAction, ComponentId, DeckId, ImageOrigin, ImagePath, ImageUse,
-    InvalidCode, LanguageTag, Location, NamedIcon, PanelSize, Template, Theme, ThemeOverrides,
+    InvalidCode, LanguageTag, Location, NamedIcon, NamedPart, PanelSize, Template, Theme,
+    ThemeOverrides,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -193,6 +194,7 @@ pub struct EditButtonDto {
 pub struct EditPageDto {
     pub place: PlaceDto,
     pub name: Option<String>,
+    pub name_language: Option<String>,
     pub rows: u16,
     pub cols: u16,
     pub min_rows: u16,
@@ -441,6 +443,7 @@ impl From<EditTemplate> for EditTemplateDto {
                 .map(|page| EditPageDto {
                     place: page.place.into(),
                     name: page.name,
+                    name_language: page.name_language.map(|tag| tag.as_str().to_string()),
                     rows: page.rows,
                     cols: page.cols,
                     min_rows: page.min_rows,
@@ -472,6 +475,9 @@ impl From<EditTemplateDto> for EditTemplate {
                 .map(|page| EditPage {
                     place: page.place.into(),
                     name: page.name,
+                    name_language: page
+                        .name_language
+                        .and_then(|tag| LanguageTag::parse(&tag).ok()),
                     rows: page.rows,
                     cols: page.cols,
                     min_rows: page.min_rows,
@@ -552,6 +558,10 @@ pub struct ProblemDto {
     pub button: Option<String>,
     pub gesture: Option<&'static str>,
     pub step: Option<usize>,
+    /// The page it is of.
+    pub place: Option<PlaceDto>,
+    /// The folder it is of, by its id.
+    pub folder: Option<String>,
 }
 
 /// What was saved: the template is that one now.
@@ -979,8 +989,8 @@ pub fn check(
     situation: &Situation,
     pictures: &BTreeMap<u64, Arc<NewPicture>>,
 ) -> Result<Checked, EditError> {
-    if let Some(name) = emptied_page(draft) {
-        return Err(EditError::EmptyPage(name));
+    if let Some((place, name)) = emptied_page(draft) {
+        return Err(EditError::EmptyPage { place, name });
     }
     named_and_with_an_action(&opened.template, draft)?;
     let Resolved {
@@ -1038,15 +1048,18 @@ fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
     })
 }
 
-/// The page of `draft` left without buttons, which no template can have, by its
+/// The page of `draft` left without buttons, which no template can have, and its
 /// name.
-fn emptied_page(draft: &EditTemplate) -> Option<String> {
+fn emptied_page(draft: &EditTemplate) -> Option<(Place, String)> {
     draft.pages.iter().find_map(|page| {
         let Place::Page { page: id, .. } = &page.place else {
             return None;
         };
         let has_some = draft.buttons.iter().any(|one| one.place == page.place);
-        (!has_some).then(|| page.name.clone().unwrap_or_else(|| id.clone()))
+        (!has_some).then(|| {
+            let name = page.name.clone().unwrap_or_else(|| id.clone());
+            (page.place.clone(), name)
+        })
     })
 }
 
@@ -1303,7 +1316,7 @@ pub async fn find_icons(query: String, from: usize) -> FoundIconsDto {
     }
 }
 
-/// `error` as the page gets it, with the button it is of.
+/// `error` as the page gets it, with the button, the page or the folder it is of.
 fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto {
     let (button, step) = match error {
         EditError::NoName(id) | EditError::NoAction(id) => (Some(id.clone()), None),
@@ -1317,9 +1330,14 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::NoUnlock
         | EditError::NoWayIn(_)
         | EditError::NoWayOut(_)
-        | EditError::EmptyPage(_)
+        | EditError::EmptyPage { .. }
         | EditError::NeedsFolder(_)
         | EditError::System(_) => (None, None),
+    };
+    let (place, folder) = match error {
+        EditError::EmptyPage { place, .. } => (Some(place.clone().into()), None),
+        EditError::Template(error) => part_of(error),
+        _ => (None, None),
     };
     let ReasonDto { message, original } = language.reason(&Failure::Edit { name, error });
     ProblemDto {
@@ -1334,7 +1352,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::NoUnlock => "no-unlock",
             EditError::NoWayIn(_) => "no-way-in",
             EditError::NoWayOut(_) => "no-way-out",
-            EditError::EmptyPage(_) => "empty-page",
+            EditError::EmptyPage { .. } => "empty-page",
             EditError::NeedsFolder(_) => "needs-folder",
             EditError::Template(_) => "template",
             EditError::DoesNotFit(_) => "does-not-fit",
@@ -1345,6 +1363,29 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         button,
         gesture: None,
         step,
+        place,
+        folder,
+    }
+}
+
+/// The page or the folder `error` is of.
+fn part_of(error: &TemplateError) -> (Option<PlaceDto>, Option<String>) {
+    match error {
+        TemplateError::InLanguage { error, .. } => part_of(error),
+        TemplateError::Invalid(invalid) => match &invalid.at {
+            Location::Named(part) => match &**part {
+                NamedPart::Page { id, folder } => {
+                    let place = PlaceDto::Page {
+                        folder: folder.as_ref().map(|folder| folder.as_str().to_string()),
+                        page: id.as_str().to_string(),
+                    };
+                    (Some(place), None)
+                }
+                NamedPart::Folder(id) => (None, Some(id.as_str().to_string())),
+            },
+            _ => (None, None),
+        },
+        _ => (None, None),
     }
 }
 
@@ -2241,6 +2282,7 @@ mod tests {
                 EditPage {
                     place: page(None, "main"),
                     name: Some("Main".into()),
+                    name_language: LanguageTag::parse("en").ok(),
                     rows: 2,
                     cols: 6,
                     min_rows: 1,
@@ -2249,6 +2291,7 @@ mod tests {
                 EditPage {
                     place: page(Some("raid"), "marks"),
                     name: None,
+                    name_language: None,
                     rows: 1,
                     cols: 1,
                     min_rows: 0,
@@ -3349,6 +3392,20 @@ mod tests {
         }
     }
 
+    fn page_in(folder: &str, page: &str) -> Place {
+        Place::Page {
+            folder: Some(folder.into()),
+            page: page.into(),
+        }
+    }
+
+    fn emptied(place: Place, name: &str) -> EditError {
+        EditError::EmptyPage {
+            place,
+            name: name.into(),
+        }
+    }
+
     fn without(template: &EditTemplate, ids: &[&str]) -> EditTemplate {
         let mut draft = template.clone();
         draft
@@ -3474,32 +3531,31 @@ mod tests {
     fn the_last_button_of_a_page_stays() {
         let bench = Bench::new("last-button", TEMPLATE);
         let (_, opened) = bench.open();
-        let empty = |page: &str| Err::<(), _>(EditError::EmptyPage(page.into()));
+        // It says where the page is too, which is how the window finds it: its name can be that of another.
+        let combat = || emptied(root_page("combat"), "Combat");
 
         let draft = without(&opened.template, &["attack"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), empty("Combat"));
-        assert_eq!(
-            bench.save(&opened, &draft).unwrap_err(),
-            EditError::EmptyPage("Combat".into())
-        );
+        assert_eq!(judge(&bench, &opened, &draft, false), Err(combat()));
+        assert_eq!(bench.save(&opened, &draft).unwrap_err(), combat());
         assert_eq!(bench.file(), TEMPLATE);
 
         // It is said before anything else that is wrong too.
         let mut unnamed = draft.clone();
         button(&mut unnamed, "map").label = String::new();
-        assert_eq!(judge(&bench, &opened, &unnamed, false), empty("Combat"));
+        assert_eq!(judge(&bench, &opened, &unnamed, false), Err(combat()));
         // The folder has no way back either.
         let draft = without(&opened.template, &["wolf", "back"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), empty("Marks"));
+        let marks = emptied(page_in("raid", "marks"), "Marks");
+        assert_eq!(judge(&bench, &opened, &draft, false), Err(marks));
         // Taken to another page, it leaves its own as empty.
         let mut moved = opened.template.clone();
         let attack = button(&mut moved, "attack");
         attack.place = root_page("menus");
         attack.cell.col = 2;
-        assert_eq!(judge(&bench, &opened, &moved, false), empty("Combat"));
+        assert_eq!(judge(&bench, &opened, &moved, false), Err(combat()));
 
         assert_eq!(
-            told(&EditError::EmptyPage("Combat".into())),
+            told(&combat()),
             (
                 "empty-page",
                 "The page `Combat` would have no buttons.".into()
@@ -3521,7 +3577,7 @@ mod tests {
                 &without(&opened.template, &["attack"]),
                 false
             ),
-            Err(EditError::EmptyPage("combat".into()))
+            Err(emptied(root_page("combat"), "combat"))
         );
     }
 
@@ -5964,5 +6020,613 @@ sidebar:
         assert_eq!(bench.file(), TEMPLATE);
         let copy = bench.folders.read("mine 2/").unwrap().yaml;
         is_pictured_over(&copy, &retitled(TEMPLATE, "mine 2").unwrap());
+    }
+
+    // --- Pages ---
+
+    /// A draft as the page sends it: what comes of `draft` after going there and back.
+    fn as_sent(draft: &EditTemplate) -> EditTemplate {
+        let sent = serde_json::to_string(&EditTemplateDto::from(draft.clone())).unwrap();
+        let sent: EditTemplateDto = serde_json::from_str(&sent).unwrap();
+        sent.into()
+    }
+
+    /// `template` without the page `place` and what is on it. What leads there stays.
+    fn without_page(template: &EditTemplate, place: &Place) -> EditTemplate {
+        let mut draft = template.clone();
+        draft.pages.retain(|page| page.place != *place);
+        draft.buttons.retain(|button| button.place != *place);
+        assert_eq!(draft.pages.len() + 1, template.pages.len());
+        draft
+    }
+
+    /// A page without buttons, as the page makes a new one.
+    fn new_page(place: Place, rows: u16, cols: u16) -> EditPage {
+        EditPage {
+            place,
+            name: None,
+            name_language: None,
+            rows,
+            cols,
+            min_rows: 0,
+            min_cols: 0,
+        }
+    }
+
+    #[test]
+    fn an_empty_page_says_which() {
+        let bench = Bench::new("page-empty", TEMPLATE);
+        let (_, opened) = bench.open();
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let problem = |draft: &EditTemplate| {
+            let error = check(&opened, &as_sent(draft), &situation).unwrap_err();
+            let problem = problem_of(&error, "mine", UiLanguage::English);
+            assert_eq!((problem.button.as_ref(), problem.step), (None, None));
+            (problem.reason, problem.place, problem.folder)
+        };
+        // Two pages can be called the same, and one in a folder as one of the root: the name does not tell it.
+        for place in [
+            root_page("page_1"),
+            page_in("raid", "page_1"),
+            page_in("raid", "menus"),
+        ] {
+            let mut draft = opened.template.clone();
+            let new = new_page(place.clone(), 2, 3);
+            draft.pages.push(EditPage {
+                name: Some("Menus".into()),
+                ..new
+            });
+            assert_eq!(
+                problem(&draft),
+                ("empty-page", Some(place.into()), None),
+                "{:?}",
+                draft.pages.last()
+            );
+            assert_eq!(bench.save(&opened, &draft).err().map(|_| ()), Some(()));
+            assert_eq!(bench.file(), TEMPLATE);
+        }
+        // One that is left empty too.
+        let draft = without(&opened.template, &["attack"]);
+        let combat = PlaceDto::from(root_page("combat"));
+        assert_eq!(problem(&draft), ("empty-page", Some(combat), None));
+        // What is wrong with a button is of no page.
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").label = String::new();
+        let error = check(&opened, &draft, &situation).unwrap_err();
+        let of_button = problem_of(&error, "mine", UiLanguage::English);
+        assert_eq!((of_button.place, of_button.folder), (None, None));
+    }
+
+    /// A name holds 24 characters, which are not bytes, and is not blank.
+    #[test]
+    fn a_name_that_cannot_be_says_of_which_page() {
+        let bench = Bench::new("page-name", TEMPLATE);
+        let (_, opened) = bench.open();
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let named = |place: &Place, name: &str| {
+            let mut draft = opened.template.clone();
+            let mut pages = draft.pages.iter_mut();
+            let page = pages.find(|page| page.place == *place).unwrap();
+            page.name = Some(name.into());
+            check(&opened, &as_sent(&draft), &situation)
+        };
+        for place in [root_page("combat"), page_in("raid", "marks")] {
+            let longest = "ñ".repeat(24);
+            let checked = named(&place, &longest).unwrap();
+            assert!(checked.package.yaml.contains(&longest));
+            for name in ["ñ".repeat(25), "  ".into()] {
+                let error = named(&place, &name).unwrap_err();
+                let problem = problem_of(&error, "mine", UiLanguage::English);
+                assert_eq!(problem.reason, "template", "{name:?}");
+                assert_eq!(problem.place, Some(place.clone().into()), "{name:?}");
+                assert_eq!((problem.folder, problem.button), (None, None));
+            }
+        }
+        // That of a folder says it is of the folder.
+        let of_raid = TemplateError::from(plinth_domain::TemplateInvalid {
+            at: Location::Named(Box::new(plinth_domain::NamedPart::Folder(
+                plinth_domain::FolderId::new("raid").unwrap(),
+            ))),
+            code: InvalidCode::InvalidName {
+                reason: plinth_domain::NameProblem::Empty,
+            },
+        });
+        // Also in one of its languages.
+        let in_spanish = TemplateError::InLanguage {
+            language: "es".into(),
+            error: Box::new(of_raid.clone()),
+        };
+        for error in [of_raid, in_spanish] {
+            let problem = problem_of(&EditError::Template(error), "mine", UiLanguage::English);
+            assert_eq!(problem.folder.as_deref(), Some("raid"));
+            assert_eq!(problem.place, None);
+        }
+    }
+
+    /// [`DRESSED`] with two pages more, nothing leading to them: all that a button of theirs has is only in
+    /// the file. The picture is of its folder.
+    fn with_art() -> String {
+        with(
+            DRESSED,
+            "folders:\n",
+            r##"  # Of the trip.
+  - id: art   # drawn by hand
+    name: { en: 'Art', es: "Arte" }
+    # As wide as the others.
+    grid: { rows: 2, cols: 4 }
+    components:
+      # The first one of here.
+      - id: sword
+        position: { row: 0, col: 0 }
+        image: 'img/sword.svg'   # not an icon
+        label: { en: "Sword", es: "Espada" }
+        keys:   { en: "s", es: "e" }
+        style: { color.button.border: "#80808080" }
+      - id: light
+        position: { row: 1, col: 2, col_span: 2 }
+        label: "Light"
+        keys: "f14"
+        show:
+          source: self.toggle
+          states:
+            # Lit.
+            - { value: on, icon: "img/sword.svg", tone: danger, label: { en: "Lit", es: "Encendida" } }
+            - { value: off, icon: "lucide:mic" }   # out
+
+  - { id: plain, components: [{ id: one, position: { row: 0, col: 0 }, keys: 'o', label: "One" }] }   # in a line
+folders:
+"##,
+        )
+    }
+
+    /// [`dressed`], with those pages.
+    fn with_art_on_panel(test: &str, source: &str) -> Bench {
+        let mut bench = dressed(test, source);
+        let folder = bench.root.join(source).join("dressed");
+        std::fs::write(folder.join("template.yaml"), with_art()).unwrap();
+        let key = bench.shown().unwrap();
+        let panel = Panel::new(
+            &read(&bench.folders, Some(&key)).unwrap(),
+            StaticKeybindProvider::none(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        );
+        bench.panel = Mutex::new(panel.expect("it loads").named(Some(key)));
+        bench
+    }
+
+    #[test]
+    fn a_page_that_goes_and_comes_back_is_whole() {
+        let bench = with_art_on_panel("page-undo", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let (art, plain) = (root_page("art"), root_page("plain"));
+        let gone = |places: &[&Place]| {
+            let mut draft = first.1.clone();
+            for place in places {
+                draft = without_page(&draft, place);
+            }
+            (first.0, as_sent(&draft))
+        };
+        for places in [&[&art][..], &[&plain], &[&art, &plain]] {
+            let gone = gone(places);
+            desk.save(&gone).unwrap();
+            let after = desk.text();
+            for comment in ["# Of the trip.", "# As wide as the others.", "# Lit."] {
+                assert!(after.contains(comment), "{places:?}: {comment}\n{after}");
+            }
+            for _ in 0..3 {
+                desk.save(&first).unwrap();
+                assert_eq!(desk.text(), with_art(), "{places:?}");
+                desk.save(&gone).unwrap();
+                assert_eq!(desk.text(), after, "{places:?}");
+            }
+            desk.save(&first).unwrap();
+        }
+
+        // With other changes saved in between, and one more once it is back.
+        desk.save(&gone(&[&art])).unwrap();
+        let second = desk.moment();
+        desk.save(&of(&second, |draft| button(draft, "chat").tap = key("t")))
+            .unwrap();
+        desk.save(&of(&first, |draft| button(draft, "light").tap = key("f15")))
+            .unwrap();
+        assert_eq!(desk.text(), with(&with_art(), "\"f14\"", "\"f15\""));
+    }
+
+    /// The first page goes with the folder that is only opened from it.
+    #[test]
+    fn a_folder_that_goes_with_a_page_comes_back_with_it() {
+        let bench = with_art_on_panel("page-folder", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let mut draft = without_page(&first.1, &root_page("main"));
+        draft = without_page(&draft, &page_in("raid", "marks"));
+        draft.folders.clear();
+        let gone = (first.0, as_sent(&draft));
+        desk.save(&gone).unwrap();
+        let text = desk.text();
+        assert_eq!(said(&text).get("folders"), None);
+        assert_eq!(said(&text)["pages"][0]["id"], "art");
+        assert!(text.contains("# Only in a raid."), "{text}");
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), with_art());
+    }
+
+    #[test]
+    fn a_page_that_goes_comes_back_in_a_copy() {
+        for (source, copy) in [("builtin", false), ("user", true)] {
+            let bench = with_art_on_panel(&format!("page-copy-{source}"), source);
+            let mut desk = Desk::new(&bench);
+            let from = desk.now.key.clone();
+            let first = desk.moment();
+            let gone = (first.0, without_page(&first.1, &root_page("art")));
+            desk.save_as(&gone, copy).unwrap();
+            assert_ne!(desk.now.key, from);
+            desk.save(&first).unwrap();
+            let titled = with(&with_art(), r#""Dressed""#, r#""Dressed 2""#);
+            assert_eq!(desk.text(), titled);
+            // It draws its pictures from its own folder.
+            let images = desk.now.images.keys().filter(|key| *key == "img/sword.svg");
+            assert_eq!(images.count(), 1, "{source}");
+            let from = read(&bench.folders, from.as_deref()).unwrap();
+            assert_eq!(from.yaml, with_art());
+        }
+    }
+
+    /// A file alone that is a folder from that save on, for the picture that is put in it: the page that went in
+    /// the same save comes back, and so does one with that picture.
+    #[test]
+    fn a_page_comes_back_in_what_is_a_folder_since() {
+        let states = r##"  - id: art
+    # With its states.
+    components:
+      - id: light
+        position: { row: 0, col: 0 }
+        label: 'Light'
+        icon: "lucide:mic"
+        keys: "f14"
+        show: { source: self.toggle, states: [{ value: on, tone: danger, label: { en: "Lit", es: "Encendida" } }] }
+folders:
+"##;
+        let yaml = with(TEMPLATE, "folders:\n", states);
+        let bench = Bench::new("page-becomes", &yaml);
+        let (dto, opened) = bench.open_shown();
+        let first = dto.revision;
+        let draft = without_page(&with_image(&opened, "attack"), &root_page("art"));
+        let pictures = chosen(7, fire());
+        let asked = bench.save_pictured(&opened, &draft, &pictures, None);
+        assert_eq!(asked.err(), Some(EditError::NeedsFolder("mine".into())));
+        assert_eq!(bench.file(), yaml);
+
+        let saved = bench.save_pictured(&opened, &draft, &pictures, Some("mine"));
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        let text = bench.folders.read("mine/").unwrap().yaml;
+        assert_eq!(said(&text)["pages"].as_array().unwrap().len(), 2);
+        assert!(text.contains("# With its states."), "{text}");
+        let number = keep_saved(&bench.all, first, &opened, saved.checked, "mine/", None);
+
+        // Undone: all of it, without the picture.
+        let undone = bench.all.get(Some("mine/"), number, first).unwrap();
+        let back = as_sent(&opened.template);
+        let saved = bench.save_pictured(&undone, &back, &BTreeMap::new(), None);
+        let saved = saved.unwrap();
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, yaml);
+        assert_eq!(bench.mine(), ["mine/"]);
+        let number = keep_saved(&bench.all, number, &undone, saved.checked, "mine/", None);
+
+        // The page of the picture goes, and comes back with the file it is by now.
+        let opened = bench.all.get(Some("mine/"), number, number).unwrap();
+        let mut pictured = opened.template.clone();
+        button(&mut pictured, "attack").look.image = Some(Picture::File(FIRE.into()));
+        let saved = bench.save_pictured(&opened, &pictured, &BTreeMap::new(), None);
+        let with_it = bench.folders.read("mine/").unwrap().yaml;
+        let number = keep_saved(
+            &bench.all,
+            number,
+            &opened,
+            saved.unwrap().checked,
+            "mine/",
+            None,
+        );
+        let opened = bench.all.get(Some("mine/"), number, number).unwrap();
+        let gone = without_page(&opened.template, &root_page("combat"));
+        let saved = bench.save_pictured(&opened, &gone, &BTreeMap::new(), None);
+        let after = keep_saved(
+            &bench.all,
+            number,
+            &opened,
+            saved.unwrap().checked,
+            "mine/",
+            None,
+        );
+        let undone = bench.all.get(Some("mine/"), after, number).unwrap();
+        bench
+            .save_pictured(&undone, &opened.template, &BTreeMap::new(), None)
+            .unwrap();
+        assert_eq!(bench.folders.read("mine/").unwrap().yaml, with_it);
+        let picture = bench.root.join("user/mine").join(FIRE);
+        assert_eq!(std::fs::read(picture).unwrap(), *fire().bytes);
+    }
+
+    /// Whatever page of whatever template is taken away and saved, undoing it and saving again leaves the file
+    /// as it was. One that something leads to stays: what goes with it is of the page.
+    #[test]
+    fn every_page_of_every_template_comes_back() {
+        let templates = every_template();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let came_back = std::sync::atomic::AtomicUsize::new(0);
+        let situation = Situation {
+            on_panel: None,
+            size: PANEL_SIZE,
+            locked: false,
+        };
+        let work = || {
+            while let Some((path, package)) = templates.get(next.fetch_add(1, Ordering::SeqCst)) {
+                let languages = EditLanguages {
+                    texts: LanguageTag::parse("es").ok(),
+                    keys: LanguageTag::parse("es").ok(),
+                };
+                let theme = load(package).unwrap().theme().clone();
+                let on_disk = |yaml: &str| {
+                    let package = TemplatePackage {
+                        yaml: yaml.to_string(),
+                        assets: package.assets.clone(),
+                    };
+                    let opened = open(&package, &languages).unwrap();
+                    Opened {
+                        key: Some("mine.yaml".into()),
+                        base: opened.revision.clone(),
+                        revision: opened.revision,
+                        assets: package.assets,
+                        languages: languages.clone(),
+                        template: opened.template,
+                        theme: theme.clone(),
+                    }
+                };
+                if open(package, &languages).unwrap().read_only.is_some() {
+                    continue;
+                }
+                let as_it_was = on_disk(&package.yaml);
+                for page in &as_it_was.template.pages {
+                    let all = OpenedTemplates::default();
+                    let first = all.read(as_it_was.clone());
+                    let opened = all.get(Some("mine.yaml"), first, first).unwrap();
+                    let draft = without_page(&opened.template, &page.place);
+                    let Ok(checked) = check(&opened, &draft, &situation) else {
+                        continue;
+                    };
+                    let saved = checked.package.yaml.clone();
+                    let number = keep_saved(&all, first, &opened, checked, "mine.yaml", None);
+                    assert_eq!(all.read(on_disk(&saved)), number);
+                    let undone = all.get(Some("mine.yaml"), number, first).unwrap();
+                    let back = check(&undone, &opened.template, &situation).unwrap();
+                    let name = path.display();
+                    assert!(
+                        back.package.yaml == package.yaml,
+                        "{name}: {:?}",
+                        page.place
+                    );
+                    came_back.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+                scope.spawn(work);
+            }
+        });
+        let came_back = came_back.into_inner();
+        assert!(came_back > 20, "{came_back}");
+    }
+
+    #[test]
+    fn the_panel_goes_to_the_first_page_when_its_own_is_gone() {
+        use crate::panel::NavIntentDto;
+        let to = |page: &str| NavIntentDto::GoToPage { page: page.into() };
+        let into = |folder: &str| NavIntentDto::OpenFolder {
+            folder: folder.into(),
+        };
+        let pages = include_str!("../tests/fixtures/templates/pages.yaml");
+        let gate = root_page("gate");
+        for (moves, place, view) in [
+            // The one it shows; another one; and one of the folder that is open.
+            (vec![to("gate")], &gate, "root/main"),
+            (vec![to("camp")], &gate, "root/camp"),
+            (
+                vec![into("bag"), NavIntentDto::NextPage],
+                &page_in("bag", "second"),
+                "root/main",
+            ),
+            (vec![into("bag")], &gate, "bag/maps"),
+        ] {
+            let bench = Bench::new("page-shown", pages);
+            for one in &moves {
+                bench.panel.lock().unwrap().navigate(one).unwrap();
+            }
+            let was = bench.panel.lock().unwrap().render().view.key;
+            assert_ne!(was, "root/main", "{moves:?}");
+            let (_, opened) = bench.open();
+            let draft = without_page(&opened.template, place);
+            let saved = bench.save(&opened, &as_sent(&draft)).unwrap();
+            assert_eq!(saved.not_shown, None);
+            let now = bench.panel.lock().unwrap().render().view.key;
+            assert_eq!(now, view, "{moves:?} without {place:?}");
+        }
+        // Put first, a page is the one that opens, and the panel stays where it is.
+        let bench = Bench::new("page-first", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        draft.pages.swap(0, 1);
+        bench.save(&opened, &as_sent(&draft)).unwrap();
+        let view = bench.panel.lock().unwrap().render().view.key;
+        assert_eq!(view, "root/menus");
+        let started = Bench::new("page-started", &bench.file());
+        let view = started.panel.lock().unwrap().render().view.key;
+        assert_eq!(view, "root/combat");
+    }
+
+    /// The drafts the page sends for each thing that is done to a page of the template of the tests, what is
+    /// wrong with each, and how the template is once it is saved. `ui/src/store/editorStorePages.test.ts` does
+    /// the same in the page, and checks that it sends that; its backend answers what is there.
+    #[test]
+    fn what_the_page_sends_of_its_pages_is_answered() {
+        // Not a `Value`: the page compares templates with their fields in the order they come in.
+        #[derive(Serialize)]
+        struct Answer {
+            name: &'static str,
+            draft: EditTemplateDto,
+            problem: Option<ProblemDto>,
+            after: Option<EditTemplateDto>,
+        }
+        let page = |draft: &mut EditTemplate, id: &str| {
+            let at = draft.pages.iter().position(|p| p.place == root_page(id));
+            at.unwrap()
+        };
+        let in_root = |draft: &mut EditTemplate| {
+            draft.pages.insert(2, new_page(root_page("page_1"), 2, 3));
+        };
+        type Edit<'a> = &'a dyn Fn(&mut EditTemplate);
+        let edits: [(&'static str, Edit<'_>); 9] = [
+            ("a page more", &in_root),
+            ("a page more with a button", &|draft| {
+                in_root(draft);
+                let new = new_button("button_1", root_page("page_1"), 0, 0);
+                draft.buttons.push(new);
+            }),
+            ("a page more in a folder", &|draft| {
+                let place = page_in("raid", "page_1");
+                draft.pages.push(new_page(place.clone(), 1, 2));
+                let mut back = new_button("button_1", place, 0, 0);
+                back.label = "Back".into();
+                back.tap = Some(EditAction::App("app.back".into()));
+                draft.buttons.push(back);
+            }),
+            ("a page less", &|draft| {
+                *draft = without_page(draft, &root_page("combat"));
+            }),
+            ("a page and its folder less", &|draft| {
+                *draft = without_page(draft, &root_page("menus"));
+                *draft = without_page(draft, &page_in("raid", "marks"));
+                draft.folders.clear();
+            }),
+            ("a page put first", &|draft| draft.pages.swap(0, 1)),
+            ("a page with another name", &|draft| {
+                let at = page(draft, "combat");
+                draft.pages[at].name = Some("Fights".into());
+            }),
+            ("a page without a name", &|draft| {
+                let at = page(draft, "combat");
+                draft.pages[at].name = None;
+            }),
+            ("the only button of a page less", &|draft| {
+                draft.buttons.retain(|button| button.id != "attack");
+            }),
+        ];
+        let mut answers = Vec::new();
+        for (name, edit) in edits {
+            let bench = Bench::new("page-sent", TEMPLATE);
+            let (_, opened) = bench.open();
+            let mut draft = opened.template.clone();
+            edit(&mut draft);
+            let sent = EditTemplateDto::from(draft);
+            let situation = Situation::of(&*bench.panel.lock().unwrap());
+            let checked = check(&opened, &sent.clone().into(), &situation);
+            let problem = checked
+                .err()
+                .map(|error| problem_of(&error, "editor", UiLanguage::English));
+            let saved = bench.save(&opened, &sent.clone().into());
+            assert_eq!(saved.is_ok(), problem.is_none(), "{name}");
+            let after = saved.ok().map(|_| bench.open().0.template);
+            answers.push(Answer {
+                name,
+                draft: sent,
+                problem,
+                after,
+            });
+        }
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ui/src/testing/fixtures/page-edits.json"
+        );
+        let answers = serde_json::to_string_pretty(&answers).unwrap() + "\n";
+        if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, &answers).unwrap();
+        }
+        // Git may have given it the ends of line of Windows.
+        let shared = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        assert!(answers == shared, "run it with PLINTH_UPDATE_FIXTURES=1");
+    }
+
+    /// What the page takes away with each page and folder of some templates, as Rust says it has to be, can be
+    /// saved, and it is all there is to it. `leaving.json` has it, and the page reads the same.
+    #[test]
+    fn what_is_left_without_a_page_is_saved() {
+        #[derive(Deserialize)]
+        struct Left {
+            name: String,
+            cases: Vec<Case>,
+        }
+        #[derive(Deserialize)]
+        struct Case {
+            target: serde_json::Value,
+            refused: Option<String>,
+            after: Option<EditTemplateDto>,
+        }
+        let all = include_str!("../../../ui/src/testing/fixtures/leaving.json");
+        let all: Vec<Left> = serde_json::from_str(all).unwrap();
+        let mut reasons = BTreeMap::<Option<&str>, usize>::new();
+        for Left { name, cases } in &all {
+            let yaml = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/fixtures/templates/{name}.yaml"));
+            let yaml = std::fs::read_to_string(yaml).unwrap();
+            for Case {
+                target,
+                refused,
+                after,
+            } in cases
+            {
+                *reasons.entry(refused.as_deref()).or_default() += 1;
+                let Some(after) = after else { continue };
+                let bench = Bench::new("page-left", &yaml);
+                let (_, opened) = bench.open();
+                let draft = EditTemplate::from(after.clone());
+                let what = format!("{name} without {target}");
+                let saved = match (bench.save(&opened, &draft), refused) {
+                    (Err(error), Some(refused)) => {
+                        let problem = problem_of(&error, "mine", UiLanguage::English);
+                        assert_eq!(problem.reason, refused, "{what}");
+                        assert_eq!(bench.file(), yaml, "{what}");
+                        continue;
+                    }
+                    (saved, None) => saved.unwrap_or_else(|error| panic!("{what}: {error:?}")),
+                    (Ok(_), Some(_)) => panic!("{what} is saved"),
+                };
+                // Read again it is the draft: the page has nothing to save, also after it is undone and redone.
+                let read = &saved.template;
+                assert_eq!(read.folders, draft.folders, "{what}");
+                assert_eq!(read.buttons.len(), draft.buttons.len(), "{what}");
+                let comments = |text: &str| -> Vec<String> {
+                    let lines = text.lines().map(str::trim);
+                    let lines = lines.filter(|line| line.starts_with('#'));
+                    let mut all: Vec<String> = lines.map(str::to_string).collect();
+                    all.sort();
+                    all
+                };
+                assert_eq!(comments(&bench.file()), comments(&yaml), "{what}");
+                bench.save(&bench.open().1, &draft).unwrap();
+            }
+        }
+        for why in [
+            None,
+            Some("only-page"),
+            Some("empty-page"),
+            Some("no-way-out"),
+        ] {
+            assert!(reasons.contains_key(&why), "{why:?} of {reasons:?}");
+        }
     }
 }

@@ -17,6 +17,7 @@ const INSIDE: EditPlace = { kind: "page", folder: "box", page: "main" };
 const pageOf = (place: EditPlace, rows: number, cols: number): EditPage => ({
   place,
   name: null,
+  nameLanguage: null,
   rows,
   cols,
   minRows: 0,

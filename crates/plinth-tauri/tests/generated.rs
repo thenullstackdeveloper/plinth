@@ -30,6 +30,10 @@
 //!   offer only what does;
 //! - `ui/src/testing/fixtures/editor-says.json`: some of what Rust says of a draft, in each
 //!   language, to measure that there is room for it;
+//! - `ui/src/testing/fixtures/leaving.json`: what is left of a template without each of its pages
+//!   and its folders, once all Rust refuses with them gone goes too, as
+//!   `[{ name, template, cases: [{ target, refused, after, links }] }]`, for the UI to take away
+//!   the same and to say it before it does;
 //! - `ui/src/testing/fixtures/macro-times.json`: how long macros of every kind of step take, as
 //!   `[{ steps, ms }]`, for the UI to count it as Rust does;
 //! - `ui/src/testing/fixtures/key-names.json`: the name of every key a template can have, for the
@@ -58,7 +62,8 @@ use plinth_application::testing::{
 };
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{
-    changes, EditAction, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs, ThemeVar,
+    changes, EditAction, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs,
+    TemplateError, ThemeVar,
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
@@ -70,12 +75,13 @@ use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::key_names::KEY_NAMES;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{default_launchers, LaunchTarget, TableLaunchers};
+use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, Opened};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_infra::template_text::EditLanguages;
 use plinth_tauri_lib::editor::{
-    open_on, EditActionDto, EditStepDto, EditTemplateDto, OpenedTemplates,
+    open_on, EditActionDto, EditStepDto, EditTemplateDto, OpenedTemplates, PlaceDto,
 };
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Failure, Label, UiLanguage};
@@ -127,6 +133,9 @@ const EDITOR_RULES: &str = "../../ui/src/testing/fixtures/editor-rules.json";
 
 /// What Rust says of a draft in each language, relative to this crate.
 const EDITOR_SAYS: &str = "../../ui/src/testing/fixtures/editor-says.json";
+
+/// What goes with each page and folder, relative to this crate.
+const LEAVING: &str = "../../ui/src/testing/fixtures/leaving.json";
 
 /// How long some macros take, relative to this crate.
 const MACRO_TIMES: &str = "../../ui/src/testing/fixtures/macro-times.json";
@@ -773,6 +782,264 @@ sidebar: {{ default_side: right, components: [] }}
     )]
 }
 
+// --- What goes with a page ---
+
+/// The templates whose pages and folders are taken away one by one.
+const LEFT: [&str; 2] = ["pages", "folders"];
+
+/// The fields of a button that say what a gesture does, by the name of the gesture in the UI.
+const GESTURES: [(&str, Option<&str>); 3] = [
+    ("longPress", Some("long_press")),
+    ("doubleTap", Some("double_tap")),
+    ("tap", None),
+];
+
+/// What a page that is left empty is given for a moment.
+const FILLER: &str = "filler";
+
+/// Every list of buttons of `doc`, that of the sidebar at the end.
+fn lists_of(doc: &mut Value) -> Vec<&mut Vec<Value>> {
+    let Value::Object(root) = doc else {
+        panic!("a template is a map");
+    };
+    let (mut holders, mut sidebar): (Vec<&mut Value>, _) = (Vec::new(), None);
+    for (key, value) in root.iter_mut() {
+        match key.as_str() {
+            "pages" => holders.extend(value.as_array_mut().unwrap()),
+            "folders" => {
+                for folder in value.as_array_mut().unwrap() {
+                    holders.extend(folder["pages"].as_array_mut().unwrap());
+                }
+            }
+            "sidebar" => sidebar = Some(value),
+            _ => {}
+        }
+    }
+    let lists = holders.into_iter().chain(sidebar);
+    lists
+        .map(|holder| holder["components"].as_array_mut().unwrap())
+        .collect()
+}
+
+/// Takes `action` away from `gesture`, the part of a button that says what it does: true if there is
+/// nothing left of it. Of a macro go its steps, and the waits that are its last ones then.
+fn without_action(gesture: &mut Value, action: &str) -> bool {
+    if gesture["action"] == action {
+        return true;
+    }
+    let Some(steps) = gesture.get_mut("steps").and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let before = steps.len();
+    steps.retain(|step| step["action"] != action);
+    if steps.len() == before {
+        return false;
+    }
+    while steps
+        .last()
+        .is_some_and(|step| step.get("wait_ms").is_some())
+    {
+        steps.pop();
+    }
+    steps.is_empty()
+}
+
+/// Takes `action`, which Rust refuses, away from every button of `doc`: a gesture goes alone, and with
+/// the tap goes the whole button, whose other gestures cannot be without it.
+fn without_it(doc: &mut Value, action: &str) {
+    for list in lists_of(doc) {
+        list.retain_mut(|button| {
+            for (_, field) in GESTURES {
+                let Some(field) = field else {
+                    return !without_action(button, action);
+                };
+                if button.get(field).is_some() && without_action(&mut button[field], action) {
+                    button.as_object_mut().unwrap().remove(field);
+                }
+            }
+            true
+        });
+    }
+}
+
+/// `doc`, which has lost a page or a folder, without what Rust refuses for it, one refusal after
+/// another; and why it still refuses it when what is wrong is none of what leads there.
+fn left_of(mut doc: Value, source: &FsTemplateSource) -> (Value, Option<&'static str>) {
+    let mut why = None;
+    loop {
+        let package = TemplatePackage::single_file(doc.to_string());
+        let error = match source.load_package(&package) {
+            Ok(_) => break,
+            Err(TemplateError::Invalid(error)) => error,
+            // The schema does not let a page be empty: with something in it, the rest is seen.
+            Err(error) => {
+                why = Some("empty-page");
+                let mut lists = lists_of(&mut doc);
+                // The last one is the sidebar, which can be.
+                lists.pop();
+                let empty = lists.into_iter().find(|list| list.is_empty());
+                let filler =
+                    json!({ "id": FILLER, "position": { "row": 0, "col": 0 }, "keys": "a" });
+                empty
+                    .unwrap_or_else(|| panic!("nobody expected {error}"))
+                    .push(filler);
+                continue;
+            }
+        };
+        match &error.code {
+            InvalidCode::InvalidPageReference(id) => {
+                without_it(&mut doc, &format!("app.go_to_page:{id}"));
+            }
+            InvalidCode::InvalidFolderReference(id) => {
+                without_it(&mut doc, &format!("app.open_folder:{id}"));
+            }
+            InvalidCode::FolderUnreachable(id) => {
+                without_folder(&mut doc, id.as_str());
+            }
+            InvalidCode::FolderWithoutExit(_) => {
+                why = why.or(Some("no-way-out"));
+                break;
+            }
+            other => panic!("nobody expected {other}"),
+        }
+    }
+    for list in lists_of(&mut doc) {
+        list.retain(|button| button["id"] != FILLER);
+    }
+    (doc, why)
+}
+
+fn without_folder(doc: &mut Value, id: &str) {
+    let folders = doc["folders"].as_array_mut().unwrap();
+    folders.retain(|folder| folder["id"] != id);
+    if folders.is_empty() {
+        doc.as_object_mut().unwrap().remove("folders");
+    }
+}
+
+/// The buttons of `after` that are not as in `before`, though their page is still there, and what of
+/// each has gone.
+fn links_between(before: &EditTemplateDto, after: &EditTemplateDto) -> Vec<Value> {
+    let mut links = Vec::new();
+    for was in &before.buttons {
+        let stays = match &was.place {
+            PlaceDto::Sidebar => true,
+            place => after.pages.iter().any(|page| page.place == *place),
+        };
+        if !stays {
+            continue;
+        }
+        let mut say = |what: &str| links.push(json!({ "button": was.id, "what": what }));
+        let Some(is) = after.buttons.iter().find(|button| button.id == was.id) else {
+            say("all");
+            continue;
+        };
+        for (what, was, is) in [
+            ("tap", &was.tap, &is.tap),
+            ("longPress", &was.long_press, &is.long_press),
+            ("doubleTap", &was.double_tap, &is.double_tap),
+        ] {
+            match is {
+                _ if was == is => {}
+                Some(_) => say("step"),
+                None => say(what),
+            }
+        }
+    }
+    links
+}
+
+fn leaving() -> Vec<(String, String)> {
+    let catalog = StaticKeybindProvider::none().catalog();
+    let source = FsTemplateSource::new(catalog).unwrap();
+    let languages = EditLanguages::default();
+    let read = |doc: &Value| -> EditTemplateDto {
+        let package = TemplatePackage::single_file(doc.to_string());
+        open(&package, &languages).unwrap().template.into()
+    };
+    let mut templates = Vec::new();
+    for name in LEFT {
+        let yaml = at(&format!("tests/fixtures/templates/{name}.yaml"));
+        let yaml = std::fs::read_to_string(yaml).unwrap();
+        source
+            .load_package(&TemplatePackage::single_file(&yaml))
+            .unwrap();
+        let doc = strict_yaml::from_str(&yaml).unwrap();
+        let before = read(&doc);
+        let mut cases = Vec::new();
+        for page in &before.pages {
+            let PlaceDto::Page { folder, page: id } = &page.place else {
+                panic!("the sidebar is no page");
+            };
+            let mut doc = doc.clone();
+            let deck = match folder {
+                None => &mut doc["pages"],
+                Some(folder) => {
+                    let mut folders = doc["folders"].as_array_mut().unwrap().iter_mut();
+                    &mut folders.find(|one| one["id"] == **folder).unwrap()["pages"]
+                }
+            };
+            let deck = deck.as_array_mut().unwrap();
+            deck.retain(|page| page["id"] != **id);
+            let target = json!({ "page": page.place });
+            if deck.is_empty() {
+                let package = TemplatePackage::single_file(doc.to_string());
+                assert!(source.load_package(&package).is_err(), "{id} is alone");
+                let why =
+                    json!({ "target": target, "refused": "only-page", "after": null, "links": [] });
+                cases.push(why);
+                continue;
+            }
+            cases.push(case_of(target, &before, left_of(doc, &source), &read));
+        }
+        for folder in &before.folders {
+            let mut doc = doc.clone();
+            without_folder(&mut doc, &folder.id);
+            let target = json!({ "folder": folder.id });
+            cases.push(case_of(target, &before, left_of(doc, &source), &read));
+        }
+        templates.push(json!({ "name": name, "template": before, "cases": cases }));
+    }
+    // A line for each case: there are many, and each is long.
+    let lines: Vec<String> = templates
+        .iter()
+        .map(|one| {
+            let cases = one["cases"].as_array().unwrap().iter();
+            let cases: Vec<String> = cases.map(|case| format!("    {case}")).collect();
+            format!(
+                "  {{\"name\": {}, \"template\": {}, \"cases\": [\n{}\n  ]}}",
+                one["name"],
+                one["template"],
+                cases.join(",\n")
+            )
+        })
+        .collect();
+    vec![(
+        LEAVING.to_string(),
+        format!("[\n{}\n]\n", lines.join(",\n")),
+    )]
+}
+
+fn case_of(
+    target: Value,
+    before: &EditTemplateDto,
+    (doc, refused): (Value, Option<&str>),
+    read: &dyn Fn(&Value) -> EditTemplateDto,
+) -> Value {
+    let mut after = read(&doc);
+    // What goes changes no size: the draft keeps the one each page had.
+    for page in &mut after.pages {
+        let was = before.pages.iter().find(|was| was.place == page.place);
+        page.clone_from(was.unwrap());
+    }
+    json!({
+        "target": target,
+        "refused": refused,
+        "links": links_between(before, &after),
+        "after": after,
+    })
+}
+
 /// Macros with each kind of step alone, in twos and in a row, as a template writes their steps.
 const MACROS: [&str; 22] = [
     r#"{ keys: "c" }"#,
@@ -1044,7 +1311,7 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 14] = [
+    let groups: [GeneratedFiles; 15] = [
         catalog_files,
         svg_stills,
         host_texts,
@@ -1052,6 +1319,7 @@ fn generated_files_are_up_to_date() {
         editor,
         editor_rules,
         editor_says,
+        leaving,
         macro_times,
         key_names,
         reference_fixtures,

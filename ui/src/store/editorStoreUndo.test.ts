@@ -327,6 +327,8 @@ test("without the text that had it, it says so and nothing is saved", async () =
     button: null,
     gesture: null,
     step: null,
+    place: null,
+    folder: null,
   };
   check = ({ revision, base }) => (base === revision ? null : gone);
   store().undo();

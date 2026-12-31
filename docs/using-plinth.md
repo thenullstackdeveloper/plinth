@@ -325,6 +325,20 @@ or moves the panel.
   yours; another kind of action changes them in every language, and it says so first.
 - Under the small page, **Rows** and **Columns**, up to those that fit your panel with small keys. The last one
   goes only if it is empty. If the page no longer fits the window of 900×300 it says so, and it can be saved.
+- **Pages**, beside the tabs, shows every page and folder in place of the button, each folder under the page that
+  opens it; those the sidebar opens go apart. Choose one to see it in small, also with the arrows and `Enter`. A
+  button you press, or the `✕`, brings the button back.
+  - **Add a page** puts one after the others, without buttons and of the size of the one you see. It is not saved
+    until it has a button, and the foot says which page it is. **Add a page inside**, with a folder chosen, puts it
+    in the folder, with a `Back` button.
+  - **Name of the page** takes up to 24 characters, and changes in the language you see it in. Without one, the page
+    is called by its number, in every language. The buttons that lead to it say the new name.
+  - The arrows beside a page put it before or after the next one of its place. The first one is the one that opens.
+  - **Delete the page** says first all that goes: its buttons, the folders there is no other way to, and what leads
+    there from other pages. A button whose tap leads there goes whole; of a long press or a double tap, only that;
+    and a macro loses that step, with the waits left at its end. One undo brings it all back.
+  - The only page of the template or of a folder is not deleted, nor one that would leave another page empty or a
+    folder with no way in or out, and it says why.
 - **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
   page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
   fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.

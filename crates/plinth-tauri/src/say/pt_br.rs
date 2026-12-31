@@ -439,7 +439,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "O painel está bloqueado e nenhum botão o desbloquearia.".into(),
         EditError::NoWayIn(which) => format!("Nada abriria a pasta `{which}`."),
         EditError::NoWayOut(which) => format!("Não haveria como voltar da pasta `{which}`."),
-        EditError::EmptyPage(which) => format!("A página `{which}` ficaria sem botões."),
+        EditError::EmptyPage { name: which, .. } => format!("A página `{which}` ficaria sem botões."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("Para ter imagens, o modelo precisa ser uma pasta, `{folder}`. Nada foi salvo."),

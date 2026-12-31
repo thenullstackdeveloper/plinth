@@ -242,6 +242,36 @@ export const editor = {
   sidebarFull: "There is no room for another button in the sidebar.",
   quitSize: "The quit button always looks the same: only its size changes.",
   quitSame: "The quit button always looks the same.",
+  /** The pages and the folders, in place of the card of a button. A folder is called so beside its name. */
+  pagesAndFolders: "Pages and folders",
+  backToButton: "Back to the button",
+  fromSidebar: "From the sidebar",
+  addPage: "Add a page",
+  addPageInside: "Add a page inside",
+  pageNumber: (n: number): string => `Page ${n}`,
+  buttonsOn: (n: number): string => plural("en", n, { one: `${n} button`, other: `${n} buttons` }),
+  aFolder: "folder",
+  movePageUp: (name: string): string => `Move ${name} up`,
+  movePageDown: (name: string): string => `Move ${name} down`,
+  /** A page: its name, and taking it away. */
+  nameOfPage: "Name of the page",
+  noPageName: "Without a name, it is called by its number",
+  deletePage: "Delete the page",
+  deletePageAsk: (name: string): string => `Delete the page \`${name}\`?`,
+  /** What goes with a page: what led there from `where`, which is `onPage` or `onSidebar`. */
+  goesToo: "What leads there goes too:",
+  goesButton: (button: string, where: string): string => `\`${button}\`, ${where}`,
+  goesLongPress: (button: string, where: string): string => `The long press of \`${button}\`, ${where}`,
+  goesDoubleTap: (button: string, where: string): string => `The double tap of \`${button}\`, ${where}`,
+  goesStep: (button: string, where: string): string => `A step of the macro of \`${button}\`, ${where}`,
+  onPage: (page: string): string => `on the page \`${page}\``,
+  onSidebar: "in the sidebar",
+  canUndo: "You can undo it, and the panel does not change until you save.",
+  /** Why a page is not taken away. */
+  onlyPage: "It is the only page of the template.",
+  onlyPageOfFolder: "It is the only page of its folder.",
+  /** The name of the button that is put in a new page of a folder. */
+  backButton: "Back",
   /** What a gesture does, copied to another place. */
   copy: "Copy",
   paste: "Paste",

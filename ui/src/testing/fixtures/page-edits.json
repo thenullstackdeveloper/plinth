@@ -1,0 +1,5510 @@
+[
+  {
+    "name": "a page more",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "page_1"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": {
+      "reason": "empty-page",
+      "message": "The page `page_1` would have no buttons.",
+      "original": null,
+      "button": null,
+      "gesture": null,
+      "step": null,
+      "place": {
+        "kind": "page",
+        "folder": null,
+        "page": "page_1"
+      },
+      "folder": null
+    },
+    "after": null
+  },
+  {
+    "name": "a page more with a button",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "page_1"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "button_1",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "page_1"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Fishing",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "n"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "page_1"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 2,
+          "minCols": 3
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "button_1",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "page_1"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Fishing",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "n"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "a page more in a folder",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "page_1"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "button_1",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "page_1"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "page_1"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 1,
+          "minCols": 2
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "button_1",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "page_1"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "a page less",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "a page and its folder less",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [],
+      "buttons": [
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [],
+      "buttons": [
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "a page put first",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "a page with another name",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Fights",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Fights",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "a page without a name",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": null,
+    "after": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": null,
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "attack",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Attack",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "q"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:sword"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    }
+  },
+  {
+    "name": "the only button of a page less",
+    "draft": {
+      "pages": [
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "name": "Menus",
+          "nameLanguage": null,
+          "rows": 2,
+          "cols": 3,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "combat"
+          },
+          "name": "Combat",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 1,
+          "minRows": 0,
+          "minCols": 0
+        },
+        {
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "name": "Marks",
+          "nameLanguage": null,
+          "rows": 1,
+          "cols": 2,
+          "minRows": 0,
+          "minCols": 0
+        }
+      ],
+      "folders": [
+        {
+          "id": "raid",
+          "name": "Raid",
+          "parent": null
+        }
+      ],
+      "buttons": [
+        {
+          "id": "map",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Map",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "m"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:map"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "build",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Build",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "b"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:hammer"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "heal",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Heal",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+7"
+            ]
+          },
+          "longPress": {
+            "kind": "keys",
+            "keys": [
+              "shift+8"
+            ]
+          },
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:heart-pulse"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "open_raid",
+          "place": {
+            "kind": "page",
+            "folder": null,
+            "page": "menus"
+          },
+          "row": 1,
+          "col": 2,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Raid",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.open_folder:raid"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "wolf",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Wolf",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "keys",
+            "keys": [
+              "shift+1"
+            ]
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "back",
+          "place": {
+            "kind": "page",
+            "folder": "raid",
+            "page": "marks"
+          },
+          "row": 0,
+          "col": 1,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Back",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.back"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": null,
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        },
+        {
+          "id": "lock",
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "col": 0,
+          "rowSpan": 1,
+          "colSpan": 1,
+          "label": "Lock",
+          "labelLanguage": null,
+          "tap": {
+            "kind": "app",
+            "action": "app.toggle_lock"
+          },
+          "longPress": null,
+          "doubleTap": null,
+          "faces": [],
+          "shows": false,
+          "look": {
+            "icon": {
+              "kind": "named",
+              "name": "lucide:lock"
+            },
+            "image": null,
+            "hideLabel": false,
+            "tone": null,
+            "style": {},
+            "sublabel": null
+          },
+          "copyOf": null,
+          "keysLanguage": null,
+          "changesEveryLanguage": false,
+          "onPanel": {
+            "kind": "shown"
+          }
+        }
+      ],
+      "longPressMs": 400,
+      "doubleTapMs": 300
+    },
+    "problem": {
+      "reason": "empty-page",
+      "message": "The page `Combat` would have no buttons.",
+      "original": null,
+      "button": null,
+      "gesture": null,
+      "step": null,
+      "place": {
+        "kind": "page",
+        "folder": null,
+        "page": "combat"
+      },
+      "folder": null
+    },
+    "after": null
+  }
+]

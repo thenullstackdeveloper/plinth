@@ -423,7 +423,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "Panel jest zablokowany i żaden przycisk by go nie odblokował.".into(),
         EditError::NoWayIn(which) => format!("Nic nie otwierałoby folderu `{which}`."),
         EditError::NoWayOut(which) => format!("Z folderu `{which}` nie byłoby powrotu."),
-        EditError::EmptyPage(which) => format!("Strona `{which}` zostałaby bez przycisków."),
+        EditError::EmptyPage { name: which, .. } => format!("Strona `{which}` zostałaby bez przycisków."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("Aby mieć obrazy, szablon musi być folderem `{folder}`. Nic nie zapisano."),

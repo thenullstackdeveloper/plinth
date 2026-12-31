@@ -5,6 +5,7 @@ import {
   type EditAction,
   type EditButton,
   type EditFolder,
+  type EditPage,
   type EditPlace,
   type Editor,
   type EditorImage,
@@ -19,11 +20,15 @@ import {
 } from "../adapters/panelApi";
 import { duplicated, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
 import { NO_LOOK, settled } from "../look";
+import { freshPlaceId, leaving } from "../pagePlaces";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
   return place.kind === "sidebar" ? "sidebar" : `${place.folder ?? ""}/${place.page}`;
 }
+
+/** Whether a place is a page of `folder`, null for the root. */
+const inDeck = (place: EditPlace, folder: string | null): boolean => place.kind === "page" && place.folder === folder;
 
 const nameOf = (folder: EditFolder) => folder.name ?? folder.id;
 
@@ -62,6 +67,18 @@ export function pageTabs(template: EditTemplate): { key: string; name: string }[
   });
 }
 
+/**
+ * `reason` with the page it is of by the name its tab has, which is all that people know of it: Rust says a page
+ * without a name by its id. Of a page without buttons it says nothing else between accents.
+ */
+export function asSeen(template: EditTemplate, reason: Reason & Partial<Pick<EditProblem, "reason" | "place">>): Reason {
+  const { place } = reason;
+  const tab = place == null ? undefined : pageTabs(template).find(({ key }) => key === placeKey(place));
+  if (tab === undefined) return reason;
+  if (reason.reason === "empty-page") return { ...reason, message: reason.message.replace(/`.*`/, () => `\`${tab.name}\``) };
+  return { ...reason, message: `\`${tab.name}\`: ${reason.message}` };
+}
+
 /** The buttons in the order they are read: page by page, row by row, and the sidebar at the end. */
 export function inOrder(template: EditTemplate): EditButton[] {
   const pages = [...template.pages.map(({ place }) => placeKey(place)), "sidebar"];
@@ -92,9 +109,33 @@ function whereItGoes(action: EditAction | null): EditAction | null {
   return steps.length === 0 ? A_KEY : { kind: "steps", steps };
 }
 
+/** A button there, without a name or an action. */
+function newButton(id: string, place: EditPlace, row: number, col: number): EditButton {
+  return {
+    id,
+    place,
+    row,
+    col,
+    rowSpan: 1,
+    colSpan: 1,
+    label: "",
+    labelLanguage: null,
+    tap: null,
+    longPress: null,
+    doubleTap: null,
+    faces: [],
+    shows: false,
+    look: NO_LOOK,
+    copyOf: null,
+    keysLanguage: null,
+    changesEveryLanguage: false,
+    onPanel: { kind: "shown" },
+  };
+}
+
 /**
- * `template` with what its new buttons lack and without what may be wrong with the macros that are not as in
- * `saved`, so that a folder cut off is not hidden behind them.
+ * `template` with what its new buttons lack, with something in its new pages and without what may be wrong with
+ * the macros that are not as in `saved`, so that a folder cut off is not hidden behind them.
  */
 function finished(template: EditTemplate, saved: EditTemplate | null): EditTemplate {
   const old = new Map(saved?.buttons.map((button) => [button.id, JSON.stringify(button)]));
@@ -108,6 +149,13 @@ function finished(template: EditTemplate, saved: EditTemplate | null): EditTempl
       doubleTap: whereItGoes(button.doubleTap),
     };
   });
+  const isIn = (one: EditTemplate, key: string) => one.pages.some(({ place }) => placeKey(place) === key);
+  for (const { place } of template.pages) {
+    const key = placeKey(place);
+    if ((saved !== null && isIn(saved, key)) || buttons.some((button) => placeKey(button.place) === key)) continue;
+    const id = freshId({ ...template, buttons }, saved);
+    buttons.push({ ...newButton(id, place, 0, 0), label: id, tap: A_KEY });
+  }
   return { ...template, buttons };
 }
 
@@ -183,6 +231,8 @@ type EditorState = {
   chosen: string | null;
   /** The page shown, by its `placeKey`. */
   page: string;
+  /** What is beside the small panel: the card of the button chosen, or the pages. */
+  pane: "button" | "pages";
   /** Whether the draft has something to save. */
   dirty: boolean;
   /** What is wrong with the draft, as Rust said last. */
@@ -229,6 +279,18 @@ type EditorState = {
   add(place: EditPlace, row: number, col: number): void;
   /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
   remove(id: string): Promise<void>;
+  showPane(pane: "button" | "pages"): void;
+  /**
+   * Adds a page at the end of those of the root or of `folder`, as large as the one shown, and shows it. In a folder it
+   * has a way back, called as `words` says.
+   */
+  addPage(folder: string | null, words: { back: string }): void;
+  /** Takes a page away with all that leads to it, unless something else is cut off without it. The only one stays. */
+  removePage(place: EditPlace): Promise<void>;
+  /** Puts a page before or after the one beside it. */
+  movePage(place: EditPlace, by: -1 | 1): void;
+  /** Calls a page so; with nothing, it has no name. */
+  renamePage(place: EditPlace, name: string): void;
   copy(action: EditAction): void;
   /** Keeps the drawing of a picture that was just chosen. */
   keepPicture(key: string, image: EditorImage): void;
@@ -264,6 +326,9 @@ type EditorState = {
   answerFolder(yes: boolean): void;
 };
 
+/** The card of the button chosen is what is seen beside the small panel. */
+const CARD = { pane: "button" } as const;
+
 /** What the draft is without a template, and right after opening one. */
 const UNTOUCHED = { dirty: false, problem: null, refused: null, canUndo: false, canRedo: false, changedOutside: false, error: null };
 
@@ -283,10 +348,18 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   let became: { from: string | null; to: string } | null = null;
   /** What waits for whether the template can be a folder. */
   let accepting: ((yes: boolean) => void) | null = null;
+  /**
+   * Each draft that was saved, with the text it was made of and how Rust reads it back (`read`): with another order of
+   * its buttons, or with a least size its pages did not say. None of that is a change: done again, it is what was saved.
+   */
+  let sent: (Pick<Moment, "template" | "base"> & { read: EditTemplate })[] = [];
   /** Whether what is opened next is what was just saved here, whose changes can still be undone. */
   let isMine = false;
 
+  /** What there was before each change: what is taken away can come back, with its id. */
+  const undoable = () => past.map(({ before }) => before.template);
   const forget = () => {
+    sent = [];
     past = [];
     next = [];
     joining = undefined;
@@ -316,7 +389,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   /** Shows `moment` as the draft. */
   const show = (moment: Moment) => {
     const { saved, changedOutside, error } = get();
-    const dirty = saved !== null && !sameTemplate(moment.template, saved);
+    const isSaved = (now: EditTemplate) =>
+      sameTemplate(moment.template, now) ||
+      sent.some(({ template, base, read }) => base === moment.base && sameTemplate(moment.template, template) && sameTemplate(read, now));
+    const dirty = saved !== null && !isSaved(saved);
     set({
       ...moment,
       dirty,
@@ -366,13 +442,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     const { template } = get();
     const button = template?.buttons.find((one) => one.id === id);
     if (template === null || button === undefined) return;
-    if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
+    if ("why" in result) return set({ ...CARD, refused: result, chosen: id, ...pageOf(button) });
     if (sameTemplate(result.template, template)) return;
     if (await holdsTogether(result.template)) {
       const now = result.template.buttons.find((one) => one.id === id) ?? button;
       changeTo(result.template, id, pageOf(now));
+      set(CARD);
     } else if (get().template === template) {
-      set({ chosen: id, ...pageOf(button) });
+      set({ ...CARD, chosen: id, ...pageOf(button) });
     }
   };
   /** Makes `template` the draft, with `chosen` as its button, and `more` if they change: a step to undo. */
@@ -447,6 +524,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     written: new Set(),
     chosen: null,
     page: "",
+    pane: "button",
     onPanel: null,
     asking: false,
     askingFolder: null,
@@ -482,6 +560,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         // What was done can still be undone, if it is what it was done to.
         const isWhatIDid = isSame && isMine && draft !== null && saysTheSame(draft, template);
         if (!goesOn || (!isAsItWas && !isWhatIDid)) forget();
+        else sent = sent.map((one) => (one.read === saved ? { ...one, read: template } : one));
         isMine = false;
         const pages = pageTabs(template);
         const kept = isSame && pages.some(({ key }) => key === page) ? page : (pages[0]?.key ?? "");
@@ -511,7 +590,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const button = get().template?.buttons.find((one) => one.id === id);
       if (button === undefined) return;
       joining = undefined;
-      set({ chosen: id, refused: null, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
+      set({ ...CARD, chosen: id, refused: null, ...(button.place.kind === "page" && { page: placeKey(button.place) }) });
     },
 
     showPage(key) {
@@ -535,27 +614,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     add(place, row, col) {
       const { template, saved } = get();
       if (template === null) return;
-      const button: EditButton = {
-        id: freshId(template, saved, ...past.map(({ before }) => before.template)),
-        place,
-        row,
-        col,
-        rowSpan: 1,
-        colSpan: 1,
-        label: "",
-        labelLanguage: null,
-        tap: null,
-        longPress: null,
-        doubleTap: null,
-        faces: [],
-        shows: false,
-        look: NO_LOOK,
-        copyOf: null,
-        keysLanguage: null,
-        changesEveryLanguage: false,
-        onPanel: { kind: "shown" },
-      };
+      const button = newButton(freshId(template, saved, ...undoable()), place, row, col);
       changeTo({ ...template, buttons: [...template.buttons, button] }, button.id);
+      set(CARD);
     },
 
     async remove(id) {
@@ -568,6 +629,74 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const left = inOrder(without).filter((button) => placeKey(button.place) === place);
       const next = left.find(({ row, col }) => row > gone.row || (row === gone.row && col > gone.col)) ?? left.at(-1);
       changeTo(without, next?.id ?? inOrder(without)[0]?.id ?? null);
+    },
+
+    showPane(pane) {
+      set({ pane, refused: null });
+    },
+
+    addPage(folder, { back }) {
+      const { template, saved, page: shown } = get();
+      const like = template?.pages.find(({ place }) => placeKey(place) === shown) ?? template?.pages[0];
+      if (template === null || like === undefined) return;
+      const id = freshPlaceId("page", template, saved, ...undoable());
+      const place: EditPlace = { kind: "page", folder, page: id };
+      const page: EditPage = { place, name: null, nameLanguage: null, rows: like.rows, cols: like.cols, minRows: 0, minCols: 0 };
+      const last = template.pages.map((one) => inDeck(one.place, folder)).lastIndexOf(true);
+      const pages = [...template.pages.slice(0, last + 1), page, ...template.pages.slice(last + 1)];
+      const wayBack: EditButton[] =
+        folder === null
+          ? []
+          : [{ ...newButton(freshId(template, saved, ...undoable()), place, 0, 0), label: back, tap: { kind: "app", action: "app.back" } }];
+      changeTo({ ...template, pages, buttons: [...template.buttons, ...wayBack] }, wayBack[0]?.id ?? null, { page: placeKey(place) });
+      set({ pane: "pages" });
+    },
+
+    async removePage(place) {
+      const { template } = get();
+      const key = placeKey(place);
+      const at = template?.pages.findIndex((page) => placeKey(page.place) === key) ?? -1;
+      if (template === null || at === -1) return;
+      const result = leaving(template, { page: place });
+      if ("why" in result || !(await holdsTogether(result.template))) return;
+      const left = result.template;
+      const { page: shown, chosen } = get();
+      const isLeft = (one: string | undefined) => left.pages.some((page) => placeKey(page.place) === one);
+      // The one after it among those of its place, or the one before.
+      const folder = place.kind === "page" ? place.folder : null;
+      const beside = left.pages.filter((page) => inDeck(page.place, folder)).map((page) => placeKey(page.place));
+      const before = template.pages.slice(0, at).filter((page) => inDeck(page.place, folder)).length;
+      const page = [shown, beside[before], beside.at(-1), placeKey(left.pages[0].place)].find(isLeft) ?? "";
+      const stays = left.buttons.some(({ id }) => id === chosen);
+      const first = inOrder(left).find((button) => placeKey(button.place) === page);
+      changeTo(left, stays ? chosen : (first?.id ?? null), { page });
+    },
+
+    movePage(place, by) {
+      const key = placeKey(place);
+      get().change((template) => {
+        const folder = place.kind === "page" ? place.folder : null;
+        // Where those of its place are among all the pages.
+        const deck = template.pages.flatMap((page, at) => (inDeck(page.place, folder) ? [at] : []));
+        const at = deck.findIndex((index) => placeKey(template.pages[index].place) === key);
+        const [from, to] = [deck[at], deck[at + by]];
+        if (from === undefined || to === undefined) return template;
+        const pages = [...template.pages];
+        [pages[from], pages[to]] = [pages[to], pages[from]];
+        return { ...template, pages };
+      });
+    },
+
+    renamePage(place, name) {
+      const key = placeKey(place);
+      const written = name.trim() === "" ? null : name;
+      get().change(
+        (template) => ({
+          ...template,
+          pages: template.pages.map((page) => (placeKey(page.place) === key ? { ...page, name: written } : page)),
+        }),
+        { join: `page-name:${key}` },
+      );
     },
 
     copy(action) {
@@ -604,21 +733,25 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const button = template?.buttons.find((one) => one.id === id);
       if (template === null || button === undefined) return;
       const result = resized(template, id, size);
-      if ("why" in result) set({ refused: result, chosen: id, ...pageOf(button) });
+      if ("why" in result) set({ ...CARD, refused: result, chosen: id, ...pageOf(button) });
       else if (sameTemplate(result.template, template)) get().choose(id);
-      else changeTo(result.template, id, pageOf(button));
+      else {
+        changeTo(result.template, id, pageOf(button));
+        set(CARD);
+      }
     },
 
     duplicate(id) {
       const { editor, template, saved, written } = get();
       const button = template?.buttons.find((one) => one.id === id);
       if (editor === null || template === null || button === undefined) return;
-      const newId = freshId(template, saved, ...past.map(({ before }) => before.template));
+      const newId = freshId(template, saved, ...undoable());
       const result = duplicated(template, id, newId, editor.maxSidebar);
-      if ("why" in result) return set({ refused: result, chosen: id, ...pageOf(button) });
+      if ("why" in result) return set({ ...CARD, refused: result, chosen: id, ...pageOf(button) });
       // It is written from the text the draft is made of: with neither of the two there, it is a new one.
       const copyOf = [id, button.copyOf].find((one) => one !== null && written.has(one)) ?? null;
       changeTo(changeButton(result.template, newId, (copy) => ({ ...copy, copyOf })), newId, pageOf(button));
+      set(CARD);
     },
 
     undo() {
@@ -641,8 +774,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const { saved, editor, template, chosen, page } = get();
       if (saved === null || editor === null || template === null || sameTemplate(saved, template)) return;
       const stays = saved.buttons.some(({ id }) => id === chosen);
-      const first = inOrder(saved).find(({ place }) => placeKey(place) === page);
-      changeTo(saved, stays ? chosen : (first?.id ?? null), { base: editor.revision, written: idsOf(saved) });
+      // The page shown may be a new one.
+      const pages = saved.pages.map(({ place }) => placeKey(place));
+      const shown = pages.includes(page) ? page : (pages[0] ?? "");
+      const first = inOrder(saved).find(({ place }) => placeKey(place) === shown);
+      changeTo(saved, stays ? chosen : (first?.id ?? null), { page: shown, base: editor.revision, written: idsOf(saved) });
     },
 
     async readAgain() {
@@ -676,6 +812,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         settle(pictures);
         const { onPanel, template: now, pictures: drawings } = get();
         const saved = settled(template, pictures);
+        sent.push({ template: saved, base, read: saved });
         const draft = now && settled(now, pictures);
         const files = Object.entries(pictures).flatMap(([id, path]) => {
           const drawing = drawings[`new:${id}`];

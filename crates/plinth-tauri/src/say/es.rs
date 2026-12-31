@@ -414,7 +414,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "El panel está bloqueado y ningún botón lo desbloquearía.".into(),
         EditError::NoWayIn(which) => format!("Nada abriría la carpeta `{which}`."),
         EditError::NoWayOut(which) => format!("No habría forma de volver de la carpeta `{which}`."),
-        EditError::EmptyPage(which) => format!("La página `{which}` se quedaría sin botones."),
+        EditError::EmptyPage { name: which, .. } => format!("La página `{which}` se quedaría sin botones."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("Para llevar imágenes, la plantilla tiene que ser una carpeta, `{folder}`. No se ha guardado nada."),

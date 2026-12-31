@@ -12,6 +12,7 @@
           "page": "menus"
         },
         "name": "Menus",
+        "nameLanguage": null,
         "rows": 2,
         "cols": 3,
         "minRows": 0,
@@ -24,6 +25,7 @@
           "page": "combat"
         },
         "name": "Combat",
+        "nameLanguage": null,
         "rows": 1,
         "cols": 1,
         "minRows": 0,
@@ -36,6 +38,7 @@
           "page": "marks"
         },
         "name": "Marks",
+        "nameLanguage": null,
         "rows": 1,
         "cols": 2,
         "minRows": 0,

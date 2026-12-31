@@ -29,6 +29,8 @@ const problemOf = (reason: string): EditProblem => ({
   button: null,
   gesture: null,
   step: null,
+  place: null,
+  folder: null,
 });
 
 /** The template the panel has. */

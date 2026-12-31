@@ -11,6 +11,8 @@ export function drawnWrong(): string[] {
     ".step-list": "down",
     ".key-picker__groups": "down",
     ".icon-picker__icons": "down",
+    ".page-tree": "down",
+    ".gone-dialog__list": "down",
   };
   const CONTROLS = 'button, input, select, textarea, [role="tab"]';
   const wrong: string[] = [];

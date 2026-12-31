@@ -118,6 +118,8 @@ const NO_NAME = {
   button: "map",
   gesture: null,
   step: null,
+  place: null,
+  folder: null,
 };
 
 export const WithAProblem: Story = {

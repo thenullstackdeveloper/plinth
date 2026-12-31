@@ -207,7 +207,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "The panel is locked, and no button would unlock it.".into(),
         EditError::NoWayIn(which) => format!("Nothing would open the folder `{which}`."),
         EditError::NoWayOut(which) => format!("There would be no way back from the folder `{which}`."),
-        EditError::EmptyPage(which) => format!("The page `{which}` would have no buttons."),
+        EditError::EmptyPage { name: which, .. } => format!("The page `{which}` would have no buttons."),
         EditError::Template(error) => error.to_string(),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("To have pictures the template has to be a folder, `{folder}`. Nothing was saved."),

@@ -25,6 +25,8 @@ const problem = (reason: string, message: string, button: string | null = null):
   button,
   gesture: null,
   step: null,
+  place: null,
+  folder: null,
 });
 const NO_WAY_IN = problem("no-way-in", "Nothing would open the folder `Raid`.");
 const NO_WAY_OUT = problem("no-way-out", "There would be no way back from the folder `Raid`.");
@@ -502,4 +504,78 @@ test("a copy that is saved is one like the others", async () => {
   expect(store()).toMatchObject({ chosen: "button_1", dirty: false, canUndo: true });
   store().duplicate("button_1");
   expect(buttonOf("button_2")).toMatchObject({ row: 1, col: 1, copyOf: "button_1" });
+});
+
+// --- Pages: the rest is in `editorStorePages.test.ts` ---
+
+const NEW_PAGE: EditPlace = { kind: "page", folder: null, page: "page_1" };
+const WORDS = { back: "Back" };
+
+/** What Rust says of the first page of `draft` without buttons, which goes before anything else that is wrong. */
+const emptyPage = (draft: EditTemplate): EditProblem | null => {
+  const empty = draft.pages.find(({ place }) => !draft.buttons.some((button) => placeKey(button.place) === placeKey(place)));
+  return empty === undefined ? null : { ...EMPTY_PAGE, place: empty.place };
+};
+
+test("a_new_empty_page_does_not_hide_a_folder_cut_off", async () => {
+  check = (sent) => emptyPage(sent) ?? (buttonOf("open_raid", sent) === undefined ? NO_WAY_IN : null);
+  store().addPage(null, WORDS);
+  store().addPage(null, WORDS);
+  await pass(CHECK_MS);
+  expect(store().problem, "it cannot be saved so").toMatchObject({ reason: "empty-page", place: NEW_PAGE });
+  const before = structuredClone(draft());
+
+  invokeMock.mockClear();
+  await store().remove("open_raid");
+  expect(store().template).toEqual(before);
+  expect(store().refused).toMatchObject({ message: NO_WAY_IN.message });
+  // What is asked has something in each of the two, inside of them, and each with an id of its own.
+  const [asked] = checked();
+  const put = asked.draft.buttons.filter(({ place }) => place.kind === "page" && place.page.startsWith("page_"));
+  expect(put.map(({ place, row, col }) => [placeKey(place), row, col])).toEqual([
+    ["/page_1", 0, 0],
+    ["/page_2", 0, 0],
+  ]);
+  expect(new Set(ids(asked.draft)).size, "no id twice").toBe(asked.draft.buttons.length);
+
+  // What can go goes, and nothing was put in the draft.
+  await store().remove("build");
+  expect(ids()).toEqual(ids(EDITOR.template).filter((id) => id !== "build"));
+  expect(store().refused).toBeNull();
+});
+
+test("a page that was there already and is left empty is still said", async () => {
+  check = emptyPage;
+  store().addPage(null, WORDS);
+  await store().remove("attack");
+  expect(ids()).toContain("attack");
+  expect(store().refused).toMatchObject({ reason: "empty-page", place: { page: "combat" } });
+});
+
+test("a_page_id_is_not_used_again_while_it_can_be_undone", async () => {
+  const pages = () => draft().pages.map(({ place }) => placeKey(place));
+  store().addPage(null, WORDS);
+  expect(pages()).toContain("/page_1");
+  await store().removePage(NEW_PAGE);
+  expect(pages()).not.toContain("/page_1");
+  store().addPage(null, WORDS);
+  expect(pages(), "the first one can come back").toContain("/page_2");
+  // Nor one the file still has.
+  const place: EditPlace = { ...NEW_PAGE, page: "page_1" };
+  const [first] = EDITOR.template.pages;
+  await start({
+    ...EDITOR,
+    template: {
+      ...EDITOR.template,
+      pages: [first, { ...first, place }, ...EDITOR.template.pages.slice(1)],
+      buttons: [...EDITOR.template.buttons, { ...EDITOR.template.buttons[0], id: "there", place }],
+    },
+  });
+  await store().removePage(place);
+  store().addPage("raid", WORDS);
+  expect(pages()).toContain("raid/page_2");
+  // Undone, there is none any more.
+  store().undo();
+  store().undo();
+  expect(pages()).toContain("/page_1");
 });

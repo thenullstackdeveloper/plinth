@@ -169,6 +169,9 @@ impl EditButton {
 pub struct EditPage {
     pub place: Place,
     pub name: Option<String>,
+    /// The language `name` is written in, when the page has it in several: the
+    /// one that changes. `None` for a page that is called the same in all.
+    pub name_language: Option<LanguageTag>,
     pub rows: u16,
     pub cols: u16,
     pub min_rows: u16,
@@ -257,6 +260,28 @@ pub enum Change {
     Remove {
         id: String,
     },
+    /// A page more, at the end of those of its place, without buttons.
+    AddPage(EditPage),
+    /// A page goes, with its buttons.
+    RemovePage {
+        place: Place,
+    },
+    /// A folder goes, with its pages and their buttons.
+    RemoveFolder {
+        id: String,
+    },
+    /// The pages of the root or of `folder` go in this order.
+    OrderPages {
+        folder: Option<String>,
+        pages: Vec<String>,
+    },
+    /// The name of a page, in `language` if it has it in several; without
+    /// `text` it has none, in any language.
+    PageName {
+        place: Place,
+        text: Option<String>,
+        language: Option<LanguageTag>,
+    },
     /// The size of a page.
     Grid {
         place: Place,
@@ -292,10 +317,12 @@ pub fn tells(look: &Look, failure: &ContrastFailure) -> bool {
     !look.hide_label && (!is_second || look.sublabel.is_some())
 }
 
-/// What makes `to` of `from`: first what is copied, while all of it is there,
-/// and what goes; then what changes, what moves, what is new and the size of the
-/// pages. A button is the same one while it keeps its id. A copy is made of what
-/// `from` has, and what it has of its own is a change of it.
+/// What makes `to` of `from`: first the new pages, what is copied, while all of
+/// it is there, and what goes; then what changes, what moves and what is new; and
+/// last, once nothing is taken from them, the pages that go, with the order, the
+/// name and the size of the others. A button is the same one while it keeps its
+/// id. A copy is made of what `from` has, and what it has of its own is a change
+/// of it.
 pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     let before = by_id(from);
     let after = by_id(to);
@@ -317,18 +344,21 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             .iter()
             .filter_map(|button| Some((copied(button)?, button)))
     };
-    let mut all: Vec<Change> = copies()
-        .map(|(first, button)| Change::Copy {
-            from: first.id.clone(),
-            id: button.id.clone(),
-            place: button.place.clone(),
-            cell: button.cell,
-        })
-        .collect();
+    let is_new = |page: &&EditPage| page_at(from, &page.place).is_none();
+    let new_pages = to.pages.iter().filter(is_new);
+    let mut all: Vec<Change> = new_pages.cloned().map(Change::AddPage).collect();
+    all.extend(copies().map(|(first, button)| Change::Copy {
+        from: first.id.clone(),
+        id: button.id.clone(),
+        place: button.place.clone(),
+        cell: button.cell,
+    }));
+    // Those of a page that goes, go with it.
+    let goes = |place: &Place| page_at(from, place).is_some() && page_at(to, place).is_none();
     all.extend(
         from.buttons
             .iter()
-            .filter(|button| !after.contains_key(button.id.as_str()))
+            .filter(|button| !after.contains_key(button.id.as_str()) && !goes(&button.place))
             .map(|button| Change::Remove {
                 id: button.id.clone(),
             }),
@@ -406,10 +436,11 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             .cloned()
             .map(Change::Add),
     );
+    all.extend(page_changes(from, to));
     all.extend(
         to.pages
             .iter()
-            .filter(|page| natural_size(page, from, to) != (page.rows, page.cols))
+            .filter(|page| !is_new(page) && natural_size(page, from, to) != (page.rows, page.cols))
             .map(|page| Change::Grid {
                 place: page.place.clone(),
                 rows: page.rows,
@@ -417,6 +448,82 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             }),
     );
     all
+}
+
+fn page_at<'a>(template: &'a EditTemplate, place: &Place) -> Option<&'a EditPage> {
+    template.pages.iter().find(|page| page.place == *place)
+}
+
+/// The pages and the folders of `from` that are not in `to`, and the order and
+/// the names of those that are.
+fn page_changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
+    let has_folder = |id: &str| to.folders.iter().any(|folder| folder.id == id);
+    let gone_folders: Vec<&str> = from
+        .folders
+        .iter()
+        .map(|folder| folder.id.as_str())
+        .filter(|id| !has_folder(id))
+        .collect();
+    let mut all = Vec::new();
+    for page in &from.pages {
+        // Those of a folder that goes, go with it.
+        let with_folder = matches!(
+            &page.place,
+            Place::Page { folder: Some(folder), .. } if gone_folders.contains(&folder.as_str())
+        );
+        if !with_folder && page_at(to, &page.place).is_none() {
+            all.push(Change::RemovePage {
+                place: page.place.clone(),
+            });
+        }
+    }
+    all.extend(gone_folders.iter().map(|id| Change::RemoveFolder {
+        id: (*id).to_string(),
+    }));
+
+    let mut decks: Vec<Option<&str>> = Vec::new();
+    for (deck, _) in to.pages.iter().filter_map(|page| in_deck(&page.place)) {
+        if !decks.contains(&deck) {
+            decks.push(deck);
+        }
+    }
+    for deck in decks {
+        let of = |template: &'_ EditTemplate| -> Vec<String> {
+            let pages = template.pages.iter();
+            let pages = pages.filter_map(|page| in_deck(&page.place));
+            let mine = pages.filter(|(of, _)| *of == deck);
+            mine.map(|(_, id)| id.to_string()).collect()
+        };
+        let (was, is) = (of(from), of(to));
+        // As they are once the others are gone and the new ones are at the end.
+        let kept = was.iter().filter(|id| is.contains(id));
+        let new = is.iter().filter(|id| !was.contains(id));
+        if !kept.chain(new).eq(is.iter()) {
+            all.push(Change::OrderPages {
+                folder: deck.map(str::to_string),
+                pages: is,
+            });
+        }
+    }
+
+    for page in &to.pages {
+        if page_at(from, &page.place).is_some_and(|was| was.name != page.name) {
+            all.push(Change::PageName {
+                place: page.place.clone(),
+                text: page.name.clone(),
+                language: page.name_language.clone(),
+            });
+        }
+    }
+    all
+}
+
+/// The folder of the page at `place`, none for one of the root, and its id.
+fn in_deck(place: &Place) -> Option<(Option<&str>, &str)> {
+    match place {
+        Place::Page { folder, page } => Some((folder.as_deref(), page)),
+        Place::Sidebar => None,
+    }
 }
 
 /// What changes of the tone and the colours of the button `id`, or of its state
@@ -543,8 +650,8 @@ pub enum EditError {
     #[error("there would be no way back from the folder `{0}`")]
     NoWayOut(String),
     /// The page is left without buttons, by its name, or its id without one.
-    #[error("the page `{0}` would have no buttons")]
-    EmptyPage(String),
+    #[error("the page `{name}` would have no buttons")]
+    EmptyPage { place: Place, name: String },
     /// It does not load.
     #[error("{0}")]
     Template(TemplateError),
@@ -610,6 +717,7 @@ mod tests {
             pages: vec![EditPage {
                 place: menus(),
                 name: Some("Menus".into()),
+                name_language: None,
                 rows: 2,
                 cols: 3,
                 min_rows: 0,

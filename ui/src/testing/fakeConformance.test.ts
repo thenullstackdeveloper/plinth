@@ -11,6 +11,8 @@ import {
   LOCK_RULES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
+import type { EditProblem, EditTemplate } from "../adapters/panelApi";
+import pageEdits from "./fixtures/page-edits.json";
 import contract from "./fixtures/view-contract.json";
 import defaultTheme from "./fixtures/themes/default.json";
 
@@ -67,6 +69,20 @@ describe("the e2e fake backend", () => {
       }
     },
   );
+
+  // `what_the_page_sends_of_its_pages_is_answered` of crates/plinth-tauri/src/editor.rs writes them, with the same template.
+  const answers = pageEdits as { name: string; draft: EditTemplate; problem: EditProblem | null; after: EditTemplate | null }[];
+  test.each(answers.map((one) => [one.name, one] as const))("the fake answers to %s as Rust does", async (_, { draft, problem, after }) => {
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup({}), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    const { key, revision } = (await invoke("open_editor", {})) as { key: string; revision: number };
+    const sent = { key, revision, base: revision, draft };
+    expect(await invoke("check_edit", sent)).toEqual(problem);
+    if (after === null) return;
+    await invoke("save_edit", { ...sent, asCopy: false, folder: null });
+    expect(await invoke("open_editor", {})).toMatchObject({ template: after });
+  });
 
   /** `count` keys in a row. */
   const inARow = (count: number) => Array.from({ length: count }, (_, col) => game(`k${col}`, `K${col}`, 0, col));

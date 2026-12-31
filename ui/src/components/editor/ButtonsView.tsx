@@ -13,7 +13,9 @@ import { ButtonCard } from "./ButtonCard";
 import { ButtonList } from "./ButtonList";
 import { EditorPanel, spotKey, spotOf } from "./EditorPanel";
 import { PageSize } from "./PageSize";
+import { PagesPane } from "./PagesPane";
 import { SaveBar } from "./SaveBar";
+import { Sign } from "./Signs";
 
 /** The letter of a shortcut: the one the key writes, or the one of its place on a keyboard that writes no Latin ones. */
 const letterOf = ({ key, code }: KeyboardEvent): string =>
@@ -34,7 +36,7 @@ const SCROLL_MS = 40;
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, change, add, remove, move, nudge, resize, resizeButton, duplicate, error } = state;
+  const { editor, template, open, choose, showPage, pane, showPane, change, add, remove, move, nudge, resize, resizeButton, duplicate, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -76,6 +78,15 @@ export function ButtonsView() {
   useEffect(() => {
     tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [state.page]);
+
+  // What closed the pages went with them: the focus goes to what opens them.
+  const pagesButton = useRef<HTMLButtonElement>(null);
+  const wasPane = useRef(pane);
+  useEffect(() => {
+    const isClosed = wasPane.current === "pages" && pane === "button";
+    wasPane.current = pane;
+    if (isClosed && document.activeElement === document.body) pagesButton.current?.focus();
+  }, [pane]);
 
   /** The tab a button is held over, whose page is shown in a moment. */
   const waiting = useRef<{ tab: string; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -153,20 +164,36 @@ export function ButtonsView() {
     <div className="editor">
       <div className="editor__columns">
         <div className="editor__side" {...drag.props}>
-          <div ref={tabs} className="editor__tabs" role="tablist" aria-label={say.pages}>
-            {pageTabs(template).map(({ key, name }) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                className="editor__tab"
-                data-tab={key}
-                aria-selected={key === state.page}
-                onClick={() => showPage(key)}
-              >
-                {name}
-              </button>
-            ))}
+          <div className="editor__top">
+            <div ref={tabs} className="editor__tabs" role="tablist" aria-label={say.pages}>
+              {pageTabs(template).map(({ key, name }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  className="editor__tab"
+                  data-tab={key}
+                  aria-selected={key === state.page}
+                  onClick={() => {
+                    showPage(key);
+                    // Why another page did not go is not said of this one.
+                    if (pane === "pages") showPane(pane);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <button
+              ref={pagesButton}
+              type="button"
+              className="settings-window__button editor__pages"
+              aria-pressed={pane === "pages"}
+              onClick={() => showPane(pane === "pages" ? "button" : "pages")}
+            >
+              <Sign name="pages" />
+              {say.pages}
+            </button>
           </div>
           <EditorPanel
             template={template}
@@ -216,7 +243,8 @@ export function ButtonsView() {
           />
         </div>
         <div className="editor__main">
-          {chosen !== undefined && (
+          {pane === "pages" && <PagesPane />}
+          {pane === "button" && chosen !== undefined && (
             <ButtonCard
               key={chosen.id}
               template={template}

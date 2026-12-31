@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, EditTemplate,
-    Look, OnPanel, Picture, Place,
+    changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditPage, EditStep,
+    EditTemplate, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
 use plinth_infra::strict_yaml;
@@ -660,11 +660,108 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
             let pointer = pointer_of(root, place);
             root.pointer_mut(&pointer).unwrap()["grid"] = json!({ "rows": rows, "cols": cols });
         }
+        Change::AddPage(new) => {
+            let mut added = json!({
+                "id": page_id(&new.place),
+                "grid": { "rows": new.rows, "cols": new.cols },
+                "components": [],
+            });
+            if let Some(name) = &new.name {
+                added["name"] = json!(name);
+            }
+            deck_of(root, folder_of(&new.place)).push(added);
+        }
+        Change::RemovePage { place } => {
+            let id = page_id(place).to_string();
+            deck_of(root, folder_of(place)).retain(|page| page["id"] != id);
+        }
+        Change::RemoveFolder { id } => {
+            let folders = root["folders"].as_array_mut().unwrap();
+            folders.retain(|folder| folder["id"] != *id);
+            if folders.is_empty() {
+                root.as_object_mut().unwrap().remove("folders");
+            }
+        }
+        Change::OrderPages { folder, pages } => {
+            let place = |page: &Value| pages.iter().position(|id| page["id"] == *id).unwrap();
+            deck_of(root, folder.as_deref()).sort_by_key(place);
+        }
+        Change::PageName {
+            place,
+            text,
+            language,
+        } => {
+            let id = page_id(place).to_string();
+            let deck = deck_of(root, folder_of(place));
+            let page = deck.iter_mut().find(|page| page["id"] == id).unwrap();
+            name_page(
+                page.as_object_mut().unwrap(),
+                text.as_deref(),
+                language.as_ref(),
+            );
+        }
         Change::Title { text, language } => match language {
             None => root["metadata"]["name"] = json!(text),
             Some(tag) => root["metadata"]["name"][tag.as_str()] = json!(text),
         },
         Change::Game(game) => root["metadata"]["game"] = json!(game),
+    }
+}
+
+fn page_id(place: &Place) -> &str {
+    match place {
+        Place::Page { page, .. } => page,
+        Place::Sidebar => panic!("the sidebar is no page"),
+    }
+}
+
+fn folder_of(place: &Place) -> Option<&str> {
+    match place {
+        Place::Page { folder, .. } => folder.as_deref(),
+        Place::Sidebar => None,
+    }
+}
+
+/// The pages of the root, or of `folder`.
+fn deck_of<'a>(root: &'a mut Value, folder: Option<&str>) -> &'a mut Vec<Value> {
+    let holder = match folder {
+        None => root,
+        Some(id) => {
+            let folders = root["folders"].as_array_mut().unwrap();
+            let folder = folders.iter_mut().find(|folder| folder["id"] == id);
+            folder.unwrap()
+        }
+    };
+    holder["pages"].as_array_mut().unwrap()
+}
+
+/// Calls `page` so, where it says it in `language`; without `text`, nowhere.
+fn name_page(page: &mut Map<String, Value>, text: Option<&str>, language: Option<&LanguageTag>) {
+    let Some(text) = text else {
+        page.remove("name");
+        if let Some(languages) = page.get_mut("languages").and_then(Value::as_object_mut) {
+            for entry in languages.values_mut() {
+                entry.as_object_mut().unwrap().remove("name");
+            }
+            languages.retain(|_, entry| *entry != json!({}));
+            if languages.is_empty() {
+                page.remove("languages");
+            }
+        }
+        return;
+    };
+    let Some(tag) = language.map(LanguageTag::as_str) else {
+        page.insert("name".into(), json!(text));
+        return;
+    };
+    if page.get("name").is_some_and(Value::is_object) {
+        page["name"][tag] = json!(text);
+    } else if page["languages"].get(tag).is_some() {
+        page["languages"][tag]["name"] = json!(text);
+    } else {
+        // Its own is the English one.
+        assert_eq!(tag, "en");
+        page.insert("name".into(), json!(text));
     }
 }
 
@@ -920,6 +1017,7 @@ fn change_of(
 /// The order `changes` gives them in.
 fn rank(change: &Change) -> usize {
     match change {
+        Change::AddPage(_) => 0,
         Change::Copy { .. } => 0,
         Change::Remove { .. } => 1,
         Change::Action { .. }
@@ -929,6 +1027,8 @@ fn rank(change: &Change) -> usize {
         Change::HideLabel { .. } | Change::Tone { .. } | Change::Colour { .. } => 2,
         Change::Cell { .. } => 3,
         Change::Add(_) => 4,
+        Change::RemovePage { .. } | Change::RemoveFolder { .. } => 5,
+        Change::OrderPages { .. } | Change::PageName { .. } => 5,
         Change::Grid { .. } => 5,
         // Of the whole template: never in the changes of a draft.
         Change::Title { .. } | Change::Game(_) => 6,
@@ -948,6 +1048,11 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::Remove { id } => Some(id),
         // What is copied stays as it is, with its comments.
         Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
+        Change::AddPage(_)
+        | Change::RemovePage { .. }
+        | Change::RemoveFolder { .. }
+        | Change::OrderPages { .. }
+        | Change::PageName { .. } => None,
         Change::Title { .. } | Change::Game(_) => None,
     }
 }
@@ -3189,4 +3294,839 @@ fn an_image_that_cannot_be_written_is_told() {
         let why = edited(&Revision::new(ICONS), &[change], &languages).err();
         assert_eq!(why, Some(EditError::NotWhatWasAsked));
     }
+}
+
+// --- Pages ---
+
+/// Everything a page can have around it: comments over it, in it, beside it and
+/// after its last button, blank lines, both kinds of quotes, and its name in one
+/// language, beside its others or in entries of their own.
+const PAGED: &str = r##"schema_version: "1"
+# Made by hand.
+metadata: { game: "Game", version: "1", author: "me" }   # the game
+grid: { rows: 2, cols: 5 }
+pages:
+  # The one that opens.
+  - id: main
+    name: 'Main'   # as people say it
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys:   "m", label: 'Map' }  # as in the game
+      - { id: to_more, position: { row: 0, col: 1 }, action: "app.go_to_page:more", label: "More" }
+
+  # Rarely.
+  - id: more  # the second
+    # Small.
+    grid: { rows: 1, cols: 2 }
+    name: { en: "More", es: 'Más' }  # in two
+    components:
+      # It runs.
+      - id: run
+        position: { row: 0, col: 0 }  # top left
+        hold: "w"
+        label: { en: "Run", es: "Correr" }
+      # Not used yet.
+  - id: last
+    name: "Last"
+    languages:
+      # Of the south.
+      es: { name: "Última" }
+      fr: { name: "Dernière" }
+    components:
+      - { id: jump, position: { row: 0, col: 0 }, keys: "space", label: "Jump" }
+folders:
+  # With the hammer.
+  - id: tools
+    name: "Tools"
+    pages:
+      - id: main
+        components:
+          - { id: hammer, position: { row: 0, col: 0 }, keys: "h", label: "Hammer" }  # the hammer
+          - { id: out, position: { row: 0, col: 1 }, action: "app.back", label: "Out" }
+      - { id: more, components: [{ id: home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }] }
+  - id: bags
+    pages:
+      - id: main
+        components:
+          # The way out.
+          - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: open_tools, position: { row: 0, col: 0 }, action: "app.open_folder:tools", label: "Tools" }  # to work
+    - { id: open_bags, position: { row: 1, col: 0 }, action: "app.open_folder:bags", label: "Bags" }
+"##;
+
+/// A page without buttons at `place`, as the settings make it.
+fn new_page(place: Place, name: Option<&str>, rows: u16, cols: u16) -> EditPage {
+    EditPage {
+        place,
+        name: name.map(str::to_string),
+        name_language: None,
+        rows,
+        cols,
+        min_rows: 0,
+        min_cols: 0,
+    }
+}
+
+/// A button with a key, as the settings make a new one.
+fn small_button(id: &str, place: Place, cell: Cell) -> EditButton {
+    EditButton {
+        cell,
+        label: "Fishing".into(),
+        tap: Some(keys("n")),
+        ..new_button(id, place)
+    }
+}
+
+fn remove_page(place: Place) -> Change {
+    Change::RemovePage { place }
+}
+
+fn remove_folder(id: &str) -> Change {
+    Change::RemoveFolder { id: id.into() }
+}
+
+fn order(folder: Option<&str>, pages: &[&str]) -> Change {
+    Change::OrderPages {
+        folder: folder.map(str::to_string),
+        pages: owned(pages),
+    }
+}
+
+fn page_name(place: Place, text: Option<&str>, language: Option<&str>) -> Change {
+    Change::PageName {
+        place,
+        text: text.map(str::to_string),
+        language: language.map(tag),
+    }
+}
+
+/// `yaml` once the settings, in `language`, have done `edit` to it: opened,
+/// changed and written, and read again as the draft it was.
+fn after(yaml: &str, language: &str, edit: impl FnOnce(&mut EditTemplate)) -> String {
+    let from = opened_in(yaml, language);
+    let mut draft = from.clone();
+    edit(&mut draft);
+    let text = changed(yaml, &changes(&from, &draft), Some(language));
+    let left = changes(&opened_in(&text, language), &draft);
+    assert_eq!(left, [], "it is not the draft yet:\n{text}");
+    text
+}
+
+/// `yaml` with `to` in place of the lines from the one with `first` to the one
+/// before the next with `next`, both there once in all.
+fn with_lines(yaml: &str, first: &str, next: &str, to: &str) -> String {
+    for mark in [first, next] {
+        assert_eq!(yaml.matches(mark).count(), 1, "`{mark}`");
+    }
+    let start = yaml.find(first).unwrap();
+    let end = yaml.find(next).unwrap();
+    assert!(start < end, "`{first}` goes before `{next}`");
+    format!("{}{to}{}", &yaml[..start], &yaml[end..])
+}
+
+/// Checks that `text` is `wanted`, whole, showing where it is not.
+fn is_whole(text: &str, wanted: &str, what: &str) {
+    if let Some((n, (a, b))) = text
+        .split('\n')
+        .zip(wanted.split('\n'))
+        .enumerate()
+        .find(|(_, (a, b))| a != b)
+    {
+        panic!("{what}: line {} is {a:?} and not {b:?}\n{text}", n + 1);
+    }
+    assert_eq!(text, wanted, "{what}");
+}
+
+/// [`PAGED`] with each end of line, and what `wanted`, written with `\n`, is
+/// with it.
+fn paged_ends(wanted: &str) -> [(&'static str, String, String); 2] {
+    let [(lf, a), (crlf, b)] = both_ends(PAGED);
+    [
+        (lf, a, wanted.to_string()),
+        (crlf, b, wanted.replace('\n', "\r\n")),
+    ]
+}
+
+#[test]
+fn a_new_page_has_a_button_in_each_line() {
+    // At the end of the root: before the folders, and after what there is.
+    let place = page(None, "page_1");
+    let mut wide = small_button("button_2", place.clone(), cell(0, 1));
+    wide.cell.col_span = 2;
+    let all = [
+        Change::AddPage(new_page(place.clone(), None, 2, 5)),
+        Change::Add(small_button("button_1", place.clone(), cell(0, 0))),
+        Change::Add(wide),
+    ];
+    let new = r#"  - id: "page_1"
+    grid: { rows: 2, cols: 5 }
+    components:
+      - { id: "button_1", position: { row: 0, col: 0 }, keys: "n", label: "Fishing" }
+      - { id: "button_2", position: { row: 0, col: 1, col_span: 2 }, keys: "n", label: "Fishing" }
+folders:
+"#;
+    for (end, yaml, wanted) in paged_ends(&once(PAGED, "folders:\n", new)) {
+        is_whole(&changed(&yaml, &all, None), &wanted, end);
+    }
+
+    // In a folder, as far in as its pages, and with a name.
+    let place = page(Some("bags"), "page_1");
+    let all = [
+        Change::AddPage(new_page(place.clone(), Some(HARD_TEXT), 1, 2)),
+        Change::Add(small_button("button_1", place, cell(0, 0))),
+    ];
+    let new = format!(
+        r#"      - id: "page_1"
+        name: {}
+        grid: {{ rows: 1, cols: 2 }}
+        components:
+          - {{ id: "button_1", position: {{ row: 0, col: 0 }}, keys: "n", label: "Fishing" }}
+sidebar:
+"#,
+        json!(HARD_TEXT)
+    );
+    for (end, yaml, wanted) in paged_ends(&once(PAGED, "sidebar:\n", &new)) {
+        is_whole(&changed(&yaml, &all, None), &wanted, end);
+    }
+}
+
+/// One without buttons is never saved, but what is written of it is a page:
+/// `components` says it has none.
+#[test]
+fn a_new_page_can_be_the_last_thing_of_the_file() {
+    let bare = "schema_version: \"1\"\nsidebar: { default_side: right, components: [] }\npages:\n  - id: main\n    components:\n      - { id: map, position: { row: 0, col: 0 }, keys: \"m\", label: \"Map\" }";
+    let place = page(None, "page_1");
+    let all = [
+        Change::AddPage(new_page(place.clone(), None, 1, 1)),
+        Change::Add(small_button("button_1", place.clone(), cell(0, 0))),
+    ];
+    let new = "\n  - id: \"page_1\"\n    grid: { rows: 1, cols: 1 }\n    components:\n      - { id: \"button_1\", position: { row: 0, col: 0 }, keys: \"n\", label: \"Fishing\" }";
+    for last in ["", "\n", "\n# The end.\n"] {
+        for (end, yaml) in both_ends(&format!("{bare}{last}")) {
+            let [_, (_, crlf)] = both_ends(&format!("{bare}{new}{last}"));
+            let wanted = match end {
+                "LF" => format!("{bare}{new}{last}"),
+                _ => crlf,
+            };
+            let text = changed(&yaml, &all, None);
+            is_whole(&text, &wanted, &format!("{end}, ending in {last:?}"));
+            // And it goes away as it came.
+            let gone = changed(&text, &[remove_page(place.clone())], None);
+            let kept = gone.trim_end_matches(['\r', '\n']);
+            assert_eq!(kept, yaml.trim_end_matches(['\r', '\n']), "{end}");
+        }
+    }
+}
+
+#[test]
+fn a_page_smaller_than_the_grid_keeps_its_size() {
+    // Those of the general one, less, more, and one side of each.
+    for (rows, cols) in [(1, 2), (2, 5), (3, 6), (1, 6), (3, 2)] {
+        for folder in [None, Some("bags")] {
+            let place = page(folder, "page_1");
+            let text = after(PAGED, "en", |draft| {
+                draft.pages.push(new_page(place.clone(), None, rows, cols));
+                draft
+                    .buttons
+                    .push(small_button("button_1", place.clone(), cell(0, 0)));
+            });
+            let read = opened_in(&text, "en");
+            let new = read.pages.iter().find(|page| page.place == place).unwrap();
+            assert_eq!((new.rows, new.cols), (rows, cols), "{place:?}");
+            // The one of all stays, and so do the sizes of the others.
+            for old in opened_in(PAGED, "en").pages {
+                assert!(read.pages.contains(&old), "{old:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_page_that_goes_takes_its_lines_and_no_other() {
+    // Between two others, with what is over it and after its last button.
+    let wanted = with_lines(
+        PAGED,
+        "  - id: more  # the second\n",
+        "      # Not used yet.\n",
+        "    # Small.\n      # It runs.\n",
+    );
+    for (end, yaml, wanted) in paged_ends(&wanted) {
+        let text = changed(&yaml, &[remove_page(page(None, "more"))], None);
+        is_whole(&text, &wanted, end);
+    }
+    // The first one: the next is the one that opens.
+    let wanted = with_lines(
+        PAGED,
+        "  - id: main\n    name: 'Main'",
+        "\n  # Rarely.\n",
+        "",
+    );
+    for (end, yaml, wanted) in paged_ends(&wanted) {
+        let text = changed(&yaml, &[remove_page(page(None, "main"))], None);
+        is_whole(&text, &wanted, end);
+        assert_eq!(read(&text)["pages"][0]["id"], "more");
+    }
+    // One of a folder, called as one of the root, written in a line.
+    let wanted = without_lines(PAGED, &["{ id: more, components:"]);
+    for (end, yaml, wanted) in paged_ends(&wanted) {
+        let text = changed(&yaml, &[remove_page(page(Some("tools"), "more"))], None);
+        is_whole(&text, &wanted, end);
+    }
+}
+
+#[test]
+fn the_comments_of_a_page_that_goes_stay() {
+    for (_, yaml) in both_ends(PAGED) {
+        for place in opened_in(PAGED, "en").pages.into_iter().map(|p| p.place) {
+            let name = format!("{place:?}");
+            let text = changed(&yaml, &[remove_page(place)], None);
+            assert_eq!(
+                texts(&comments(&text), true),
+                texts(&comments(PAGED), true),
+                "{name}"
+            );
+        }
+        // So do those of a folder.
+        for id in ["tools", "bags"] {
+            let text = changed(&yaml, &[remove_folder(id)], None);
+            assert_eq!(
+                texts(&comments(&text), true),
+                texts(&comments(PAGED), true),
+                "{id}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_last_folder_takes_the_field_with_it() {
+    // With another one left, the field stays.
+    let one_left = with_lines(
+        PAGED,
+        "  - id: bags\n",
+        "sidebar:\n",
+        "          # The way out.\n",
+    );
+    for (end, yaml, wanted) in paged_ends(&one_left) {
+        is_whole(
+            &changed(&yaml, &[remove_folder("bags")], None),
+            &wanted,
+            end,
+        );
+    }
+    let none_left = with_lines(
+        PAGED,
+        "folders:\n",
+        "sidebar:\n",
+        "  # With the hammer.\n          # The way out.\n",
+    );
+    for (end, yaml, wanted) in paged_ends(&none_left) {
+        for all in [["tools", "bags"], ["bags", "tools"]] {
+            let gone = all.map(remove_folder);
+            let text = changed(&yaml, &gone, None);
+            let root = read(&text);
+            assert_eq!(root.get("folders"), None, "{end}: it cannot be empty");
+            // Whatever the order, the comments of both are there.
+            assert_eq!(
+                sorted(text.lines().map(str::to_string).collect()),
+                sorted(wanted.lines().map(str::to_string).collect()),
+                "{end}"
+            );
+        }
+    }
+}
+
+/// The page `place` as `yaml` has it, by who reads in `language`.
+fn page_read(yaml: &str, language: &str, place: &Place) -> EditPage {
+    let mut pages = opened_in(yaml, language).pages.into_iter();
+    pages.find(|page| page.place == *place).unwrap()
+}
+
+#[test]
+fn a_page_says_the_language_of_its_name() {
+    for (id, language, name, of) in [
+        ("main", "en", Some("Main"), None),
+        ("main", "es", Some("Main"), None),
+        ("more", "en", Some("More"), Some("en")),
+        ("more", "es", Some("Más"), Some("es")),
+        // There is none in French: it is the English one that is shown.
+        ("more", "fr", Some("More"), Some("en")),
+        ("last", "en", Some("Last"), Some("en")),
+        ("last", "es", Some("Última"), Some("es")),
+        ("last", "de", Some("Last"), Some("en")),
+    ] {
+        let page = page_read(PAGED, language, &page(None, id));
+        assert_eq!(
+            (page.name.as_deref(), page.name_language),
+            (name, of.map(tag)),
+            "{id} in {language}"
+        );
+    }
+    let unnamed = page_read(PAGED, "es", &page(Some("bags"), "main"));
+    assert_eq!((unnamed.name, unnamed.name_language), (None, None));
+}
+
+#[test]
+fn a_page_is_named_where_its_name_is() {
+    for (id, language, from, to) in [
+        ("main", "es", "name: 'Main'  ", "name: \"New\"  "),
+        ("more", "es", "'Más'", "\"New\""),
+        ("more", "en", "en: \"More\"", "en: \"New\""),
+        ("more", "fr", "en: \"More\"", "en: \"New\""),
+        ("last", "es", "\"Última\"", "\"New\""),
+        ("last", "en", "name: \"Last\"", "name: \"New\""),
+        ("last", "de", "name: \"Last\"", "name: \"New\""),
+    ] {
+        for (end, yaml, wanted) in paged_ends(&once(PAGED, from, to)) {
+            let text = after(&yaml, language, |draft| {
+                let named = draft.pages.iter_mut().find(|p| p.place == page(None, id));
+                named.unwrap().name = Some("New".into());
+            });
+            is_whole(&text, &wanted, &format!("{id} in {language}, {end}"));
+        }
+    }
+    // One without a name gets one that is the same in all.
+    for place in [page(Some("bags"), "main"), page(Some("tools"), "more")] {
+        for (end, yaml) in both_ends(PAGED) {
+            let text = after(&yaml, "es", |draft| {
+                let named = draft.pages.iter_mut().find(|p| p.place == place);
+                named.unwrap().name = Some("New".into());
+            });
+            let mut expected = read(PAGED);
+            let deck = deck_of(&mut expected, folder_of(&place));
+            let named = deck.iter_mut().find(|page| page["id"] == page_id(&place));
+            named.unwrap()["name"] = json!("New");
+            assert_eq!(read(&text), expected, "{place:?}, {end}");
+            let lines = |text: &str| text.lines().count();
+            assert!(lines(&text) <= lines(PAGED) + 1, "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_name_taken_away_goes_in_every_language() {
+    let unnamed = |yaml: &str, language: &str, id: &str| {
+        after(yaml, language, |draft| {
+            let named = draft.pages.iter_mut().find(|p| p.place == page(None, id));
+            named.unwrap().name = None;
+        })
+    };
+    let last = with_lines(
+        PAGED,
+        "    name: \"Last\"\n",
+        "    components:\n      - { id: jump,",
+        "      # Of the south.\n",
+    );
+    for (id, wanted) in [
+        ("main", without_lines(PAGED, &["name: 'Main'"])),
+        ("more", without_lines(PAGED, &["en: \"More\""])),
+        ("last", last),
+    ] {
+        for language in ["en", "es", "fr", "de"] {
+            for (end, yaml, wanted) in paged_ends(&wanted) {
+                let text = unnamed(&yaml, language, id);
+                is_whole(&text, &wanted, &format!("{id} in {language}, {end}"));
+                // For nobody is there one left.
+                for other in ["en", "es", "fr", "ja"] {
+                    let page = page_read(&text, other, &page(None, id));
+                    assert_eq!((page.name, page.name_language), (None, None), "{other}");
+                }
+            }
+        }
+    }
+    // Only in some languages, and with nothing of its own.
+    let yaml = once(PAGED, "    name: \"Last\"\n", "");
+    let text = unnamed(&yaml, "es", "last");
+    assert_eq!(read(&text)["pages"][2].get("languages"), None);
+}
+
+/// The lines of the page `id` of the root of [`PAGED`], from its dash to its last button.
+fn lines_of_page(id: &str) -> Vec<&'static str> {
+    let lines: Vec<&str> = PAGED.lines().collect();
+    let dash = format!("  - id: {id}");
+    let is_first = |line: &&str| line.split("  #").next().unwrap().trim_end() == dash;
+    let start = lines.iter().position(is_first).unwrap();
+    let is_next = |line: &&str| indent_of(line) <= 2 && !line.trim().is_empty();
+    let next = lines[start + 1..].iter().position(is_next).unwrap();
+    let mut mine = &lines[start..start + 1 + next];
+    while says_nothing(mine.last().unwrap()) {
+        mine = &mine[..mine.len() - 1];
+    }
+    mine.to_vec()
+}
+
+/// Every order there is of three: each page goes whole, with its comments in it.
+#[test]
+fn the_pages_go_in_their_order_and_whole() {
+    let all = ["main", "more", "last"];
+    for wanted in [
+        ["main", "last", "more"],
+        ["more", "main", "last"],
+        ["more", "last", "main"],
+        ["last", "main", "more"],
+        ["last", "more", "main"],
+    ] {
+        for (end, yaml) in both_ends(PAGED) {
+            let text = changed(&yaml, &[order(None, &wanted)], None);
+            let mut expected = read(PAGED);
+            deck_of(&mut expected, None).sort_by_key(|page| {
+                let id = page["id"].as_str().unwrap();
+                wanted.iter().position(|one| *one == id)
+            });
+            assert_eq!(read(&text), expected, "{wanted:?}, {end}");
+            let lines: Vec<&str> = text.lines().collect();
+            for id in all {
+                let mine = lines_of_page(id);
+                assert!(mine.len() > 3, "{mine:?}");
+                assert!(
+                    lines.windows(mine.len()).any(|some| some == mine),
+                    "{wanted:?}, {end}: `{id}` is not as it was:\n{text}"
+                );
+            }
+            assert_eq!(
+                sorted(lines.iter().map(|line| line.to_string()).collect()),
+                sorted(PAGED.lines().map(str::to_string).collect()),
+                "{wanted:?}, {end}: not a line more or less"
+            );
+            assert_eq!(text.contains("\r\n"), end == "CRLF");
+            assert_eq!(text.matches('\n').count(), yaml.matches('\n').count());
+        }
+    }
+    // One written in a line with one in several.
+    let text = changed(PAGED, &[order(Some("tools"), &["more", "main"])], None);
+    let mut expected = read(PAGED);
+    deck_of(&mut expected, Some("tools")).reverse();
+    assert_eq!(read(&text), expected);
+    assert_eq!(text.matches("# the hammer").count(), 1);
+}
+
+/// Everything a page can be asked, one by one, for the pages of `root` that are
+/// alone with their id in their deck.
+fn page_changes(root: &Value) -> Vec<(&'static str, Change)> {
+    let mut all = Vec::new();
+    let decks = |root: &Value| -> Vec<Option<String>> {
+        let folders = root["folders"].as_array().cloned().unwrap_or_default();
+        let ids = folders.iter().map(|folder| folder["id"].as_str());
+        let ids: Vec<&str> = ids.flatten().collect();
+        let alone = |id: &&str| ids.iter().filter(|one| *one == id).count() == 1;
+        let ids = ids.iter().copied().filter(alone);
+        std::iter::once(None)
+            .chain(ids.map(|id| Some(id.to_string())))
+            .collect()
+    };
+    for folder in decks(root) {
+        let deck = match &folder {
+            None => &root["pages"],
+            Some(id) => {
+                let mut folders = root["folders"].as_array().unwrap().iter();
+                &folders.find(|folder| folder["id"] == *id).unwrap()["pages"]
+            }
+        };
+        let Some(deck) = deck.as_array() else {
+            continue;
+        };
+        let ids: Vec<&str> = deck.iter().filter_map(|page| page["id"].as_str()).collect();
+        let distinct: BTreeSet<&&str> = ids.iter().collect();
+        let folder = folder.as_deref();
+        if ids.is_empty() || distinct.len() != deck.len() {
+            continue;
+        }
+        for name in [None, Some(HARD_TEXT)] {
+            let new = new_page(page(folder, "page_new"), name, 3, 4);
+            all.push(("add", Change::AddPage(new)));
+        }
+        for (n, id) in ids.iter().enumerate() {
+            let place = page(folder, id);
+            let is_map = deck[n].is_object();
+            if !is_map {
+                continue;
+            }
+            all.push(("no name", page_name(place.clone(), None, None)));
+            let by_language = match deck[n].get("name") {
+                Some(Value::Object(names)) => names.keys().next().map(String::as_str),
+                _ => None,
+            };
+            if deck[n]
+                .get("name")
+                .is_none_or(|name| name.is_string() || by_language.is_some())
+            {
+                all.push((
+                    "name",
+                    page_name(place.clone(), Some(HARD_TEXT), by_language),
+                ));
+            }
+            if ids.len() > 1 {
+                all.push(("remove", remove_page(place)));
+                // It to the end, and one up.
+                let mut last = ids.clone();
+                let one = last.remove(n);
+                last.push(one);
+                all.push(("order", order(folder, &last)));
+                if n > 0 {
+                    let mut up = ids.clone();
+                    up.swap(n - 1, n);
+                    all.push(("order", order(folder, &up)));
+                }
+            }
+        }
+        if let Some(id) = folder {
+            all.push(("folder", remove_folder(id)));
+        }
+    }
+    all
+}
+
+/// What `kind` of change may do to the lines, `yaml` being written in lines: a page
+/// more is some lines more, all together; one less, some less, but for the
+/// comments; and an order, the same lines.
+fn check_lines(kind: &str, yaml: &str, text: &str) -> Result<(), String> {
+    let was: Vec<&str> = yaml.lines().collect();
+    let is: Vec<&str> = text.lines().collect();
+    let least = was.len().min(is.len());
+    let start = was.iter().zip(&is).take_while(|(a, b)| a == b).count();
+    let end = was
+        .iter()
+        .rev()
+        .zip(is.iter().rev())
+        .take(least - start)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let gone = &was[start..was.len() - end];
+    let new = &is[start..is.len() - end];
+    let whole = |lines: &[&str]| -> Vec<String> {
+        let comments = lines.iter().filter(|line| line.trim().starts_with('#'));
+        comments.map(|line| line.trim().to_string()).collect()
+    };
+    let fine = match kind {
+        "add" => gone.is_empty() && !new.is_empty(),
+        "remove" | "folder" => {
+            new.iter().all(|line| line.trim().starts_with('#')) && whole(gone) == whole(new)
+        }
+        "order" => {
+            let sort = |lines: &[&str]| sorted(lines.iter().map(|line| line.to_string()).collect());
+            sort(gone) == sort(new)
+        }
+        _ => {
+            new.iter()
+                .filter(|line| !line.trim().starts_with('#'))
+                .count()
+                <= 1
+        }
+    };
+    match fine {
+        true => Ok(()),
+        false => Err(format!(
+            "these lines:\n{}\nare now:\n{}",
+            gone.join("\n"),
+            new.join("\n")
+        )),
+    }
+}
+
+/// The plan for the pages was made on what this looks at: each change of a page
+/// alone, on every template there is that can be edited, commented or not.
+#[test]
+fn every_change_of_pages_reads_back() {
+    let done = Mutex::new(BTreeMap::<&str, usize>::new());
+    on_every(&readable(), |(found, root)| {
+        if TemplateText::parse(&found.yaml).is_err() {
+            return Ok(());
+        }
+        // Between brackets a page has no lines of its own.
+        let in_lines = !found.yaml.contains("pages: [") && !found.yaml.contains("folders: [");
+        for (kind, change) in page_changes(root) {
+            for (how, yaml) in [
+                ("", found.yaml.clone()),
+                (" commented", commented(&found.yaml)),
+            ] {
+                for (end, yaml) in both_ends(&yaml) {
+                    let name = format!("{}{how} ({end}), {change:?}", found.name());
+                    let one = std::slice::from_ref(&change);
+                    let languages = EditLanguages::default();
+                    let text = edited(&Revision::new(&yaml), one, &languages)
+                        .map_err(|error| format!("{name}: {error:?}"))?;
+                    let read = strict_yaml::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+                    let mut expected = root.clone();
+                    expect(&mut expected, &change, None);
+                    if let Some(why) = difference("", &expected, &read) {
+                        return Err(format!("{name}: {why}"));
+                    }
+                    let whole = |text: &str| sorted(texts(&comments(text), true));
+                    if whole(&yaml) != whole(&text) {
+                        return Err(format!("{name}: a comment is lost or new\n{text}"));
+                    }
+                    let bare = text.replace("\r\n", "");
+                    if bare.contains('\r') || (end == "CRLF" && bare.contains('\n')) {
+                        return Err(format!("{name}: the ends of line are mixed"));
+                    }
+                    if in_lines {
+                        check_lines(kind, &yaml, &text).map_err(|why| format!("{name}: {why}"))?;
+                    }
+                    *done.lock().unwrap().entry(kind).or_default() += 1;
+                }
+            }
+        }
+        Ok(())
+    });
+    let done = done.into_inner().unwrap();
+    for (kind, least) in [
+        ("add", 1500),
+        ("name", 800),
+        ("no name", 800),
+        ("remove", 140),
+        ("order", 240),
+        ("folder", 100),
+    ] {
+        let times = done.get(kind).copied().unwrap_or_default();
+        assert!(times >= least, "{kind}: only {times} of {done:?}");
+    }
+}
+
+/// A page is made, filled, named and put first, others go and are named, and a
+/// folder goes with one, all in one save: over [`PAGED`], whole.
+#[test]
+fn several_at_once_read_back() {
+    let new = page(None, "page_1");
+    let wanted = with_lines(
+        &with_lines(
+            PAGED,
+            "  - id: main\n    name: 'Main'",
+            "\n  # Rarely.\n",
+            r#"  - id: "page_1"
+    name: "Fishing"
+    grid: { rows: 1, cols: 3 }
+    components:
+      - { id: map, position: { row: 0, col: 1 }, keys:   "m", label: 'Map' }  # as in the game
+      - { id: "button_1", position: { row: 0, col: 0 }, keys: "n", label: "Fishing" }
+"#,
+        ),
+        "  - id: bags\n",
+        "sidebar:\n",
+        "          # The way out.\n",
+    );
+    let wanted = once(&wanted, "'Más'", "\"Otra\"");
+    let wanted = without_lines(&wanted, &["id: open_bags"]);
+    for (end, yaml, wanted) in paged_ends(&wanted) {
+        let text = after(&yaml, "es", |draft| {
+            let mut made = new_page(new.clone(), Some("Fishing"), 1, 3);
+            made.name_language = None;
+            draft.pages.insert(0, made);
+            let new_one = small_button("button_1", new.clone(), cell(0, 0));
+            let map = draft.buttons.iter_mut().find(|b| b.id == "map").unwrap();
+            (map.place, map.cell.col) = (new.clone(), 1);
+            draft.buttons.push(new_one);
+            draft
+                .pages
+                .retain(|p| p.place != page(None, "main") && folder_of(&p.place) != Some("bags"));
+            draft.folders.retain(|folder| folder.id != "bags");
+            draft
+                .buttons
+                .retain(|b| !["to_more", "back", "open_bags"].contains(&b.id.as_str()));
+            let more = draft
+                .pages
+                .iter_mut()
+                .find(|p| p.place == page(None, "more"));
+            more.unwrap().name = Some("Otra".into());
+        });
+        // Where the comments of what went are is not looked at here: they are all there.
+        let bare = |text: &str| -> String {
+            let lines = text.lines().filter(|line| !says_nothing(line));
+            lines.map(|line| format!("{line}\n")).collect()
+        };
+        let in_order =
+            |text: &str| -> Vec<Value> { read(text)["pages"].as_array().unwrap().clone() };
+        assert_eq!(in_order(&text), in_order(&wanted), "{end}");
+        assert_eq!(read(&text), read(&wanted), "{end}");
+        assert_eq!(
+            sorted(bare(&text).lines().map(str::to_string).collect()),
+            sorted(bare(&wanted).lines().map(str::to_string).collect()),
+            "{end}: a line that nobody touched changed\n{text}"
+        );
+        assert_eq!(
+            sorted(texts(&comments(&text), true)),
+            sorted(texts(&comments(PAGED), true)),
+            "{end}"
+        );
+    }
+}
+
+/// The same in a file between brackets, where a page is part of a line.
+#[test]
+fn the_pages_between_brackets_change_too() {
+    let yaml = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages: [{ id: main, components: [{ id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }] }, { id: more, name: "More", components: [{ id: run, position: { row: 0, col: 0 }, keys: "r", label: "Run" }] }]
+folders: [
+  { id: bags, pages: [{ id: main, components: [{ id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }] }] },  # to look in
+]
+sidebar: { default_side: right, components: [{ id: open, position: { row: 0, col: 0 }, action: "app.open_folder:bags", label: "Bags" }] }
+"##;
+    let root = read(yaml);
+    let new = page(None, "page_1");
+    let filled = vec![
+        Change::AddPage(new_page(new.clone(), Some("Fishing"), 1, 1)),
+        Change::Add(small_button("button_1", new.clone(), cell(0, 0))),
+        remove_page(page(None, "main")),
+        order(None, &["page_1", "more"]),
+    ];
+    let mut all: Vec<Vec<Change>> = page_changes(&root)
+        .into_iter()
+        .map(|(_, change)| vec![change])
+        .collect();
+    assert!(all.len() > 10, "{}", all.len());
+    all.push(filled);
+    for (end, yaml) in both_ends(yaml) {
+        for changes in &all {
+            let text = changed(&yaml, changes, None);
+            let mut expected = root.clone();
+            for change in changes {
+                expect(&mut expected, change, None);
+            }
+            let why = difference("", &plain(expected), &plain(read(&text)));
+            assert_eq!(why, None, "{end}: {changes:?}\n{text}");
+        }
+    }
+}
+
+/// What is not there cannot go, be named or be put in order, and nothing is written.
+#[test]
+fn a_change_of_a_page_that_is_not_there_is_told() {
+    for change in [
+        remove_page(page(None, "nowhere")),
+        remove_page(page(Some("nowhere"), "main")),
+        remove_page(Place::Sidebar),
+        remove_folder("nowhere"),
+        page_name(page(None, "nowhere"), Some("New"), None),
+        Change::AddPage(new_page(page(Some("nowhere"), "page_1"), None, 1, 1)),
+        order(Some("nowhere"), &["main"]),
+        order(None, &["main", "nowhere", "more", "last"]),
+        // One that is not said would have no place.
+        order(None, &["last", "main"]),
+    ] {
+        let languages = EditLanguages::default();
+        assert_eq!(
+            edited(
+                &Revision::new(PAGED),
+                std::slice::from_ref(&change),
+                &languages
+            ),
+            Err(EditError::NotWhatWasAsked),
+            "{change:?}"
+        );
+    }
+}
+
+/// The other names of a page that comes from another text are not in the draft: they would be lost in silence.
+#[test]
+fn a_new_page_with_a_name_in_several_languages_is_told() {
+    let mut new = new_page(page(None, "page_1"), Some("Pesca"), 1, 1);
+    let write = |page: &EditPage| {
+        let add = [Change::AddPage(page.clone())];
+        edited(&Revision::new(PAGED), &add, &EditLanguages::default())
+    };
+    assert!(write(&new).is_ok());
+    new.name_language = Some(tag("es"));
+    assert_eq!(write(&new), Err(EditError::OriginalGone));
 }

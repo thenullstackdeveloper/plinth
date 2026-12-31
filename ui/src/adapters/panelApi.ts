@@ -703,10 +703,11 @@ export type EditButton = {
   onPanel: EditOnPanel;
 };
 
-/** A page, its size now and the least one its template asks for. */
+/** A page, its size now and the least one its template asks for. `nameLanguage` says which one its name is in, when it has it in several. */
 export type EditPage = {
   place: EditPlace;
   name: string | null;
+  nameLanguage: string | null;
   rows: number;
   cols: number;
   minRows: number;
@@ -755,12 +756,14 @@ export type Editor = {
   readOnly: Reason | null;
 };
 
-/** What is wrong with a draft: `reason` names it, and the rest says where, when it is of a button. */
+/** What is wrong with a draft: `reason` names it, and the rest says where, when it is of a button, of a page (`place`) or of a folder. */
 export type EditProblem = Reason & {
   reason: string;
   button: string | null;
   gesture: "tap" | "longPress" | "doubleTap" | null;
   step: number | null;
+  place: EditPlace | null;
+  folder: string | null;
 };
 
 /**

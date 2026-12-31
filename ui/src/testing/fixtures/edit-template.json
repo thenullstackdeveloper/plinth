@@ -387,6 +387,7 @@
       "minCols": 6,
       "minRows": 1,
       "name": "Main",
+      "nameLanguage": "en",
       "place": {
         "folder": null,
         "kind": "page",
@@ -399,6 +400,7 @@
       "minCols": 0,
       "minRows": 0,
       "name": null,
+      "nameLanguage": null,
       "place": {
         "folder": "raid",
         "kind": "page",

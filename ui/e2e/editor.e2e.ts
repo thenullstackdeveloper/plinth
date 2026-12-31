@@ -707,6 +707,8 @@ const BAD_KEY = {
   button: "map",
   gesture: "tap" as const,
   step: null,
+  place: null,
+  folder: null,
 };
 const marked = (page: Page): Locator =>
   page.getByRole("list", { name: "Buttons of the page", exact: true }).locator("[data-problem]");
@@ -2883,6 +2885,8 @@ const problemOf = (reason: string, message: string) => ({
   button: null,
   gesture: null,
   step: null,
+  place: null,
+  folder: null,
 });
 
 // --- The name ---
@@ -4930,6 +4934,60 @@ const OWN_FIRE: FakePick = { name: "fire.svg", uri: svgOf("#c03010"), width: 8, 
 const WATER: FakePick = { name: "water.svg", uri: svgOf("#1030c0"), width: 8, height: 8 };
 const LARGE: FakePick = { name: "photo.jpg", uri: svgOf("#10c030"), width: 1024, height: 683, was: [3000, 2000] };
 
+/** What is chosen in the tree of the pages, by its place in it, whatever the language. */
+const treeAt = (page: Page, index: number): Locator => page.locator("[role=treeitem]").nth(index);
+
+/** Opens the pages, in place of the card of the button. */
+async function reachPages(page: Page): Promise<void> {
+  await page.locator(".editor__pages").click();
+  await expect(page.locator(".pages-pane [role=tree]")).toBeVisible();
+}
+
+/**
+ * Twelve pages with names as long as they can be, each with four buttons that lead to the first one, with their tap, each of
+ * the other gestures and a macro. The first one has a folder inside, with a page, and the sidebar has another.
+ */
+const MANY_PAGES: FakeOptions & { editor: FakeEditor } = (() => {
+  const { template } = DEFAULT_EDITOR;
+  const [first] = template.pages;
+  const [any] = template.buttons;
+  const place = (page: string, folder: string | null = null) => ({ kind: "page" as const, folder, page });
+  const goes = { kind: "app" as const, action: "app.go_to_page:p0" };
+  const key = { kind: "keys" as const, keys: ["m"] };
+  const name = (n: number) => `Weapons and armour ${String(n).padStart(2, "0")} WW`;
+  const of = (n: number): EditButton[] =>
+    [
+      { tap: goes },
+      { tap: key, longPress: goes },
+      { tap: key, doubleTap: goes },
+      { tap: { kind: "steps" as const, steps: [{ ...key, holdMs: null }, goes] } },
+    ].map((its, col) => ({ ...any, id: `b${n}_${col}`, label: `Travelling between the camps ${col}`, place: place(`p${n}`), row: 0, col, ...its }));
+  const open = (id: string, folder: string) => ({ ...any, id, label: id, tap: { kind: "app" as const, action: `app.open_folder:${folder}` } });
+  return {
+    editor: {
+      template: {
+        ...template,
+        pages: [
+          ...Array.from({ length: 13 }, (_, n) => ({ ...first, place: place(`p${n}`), name: name(n) })),
+          { ...first, place: place("in", "inside"), name: null },
+          { ...first, place: place("in", "aside"), name: null },
+        ],
+        folders: [
+          { id: "inside", name: name(90), parent: null },
+          { id: "aside", name: name(91), parent: null },
+        ],
+        buttons: [
+          { ...open("p0", "inside"), place: place("p0"), row: 0, col: 0 },
+          ...Array.from({ length: 12 }, (_, n) => of(n + 1)).flat(),
+          { ...any, id: "i", place: place("in", "inside"), row: 0, col: 0 },
+          { ...any, id: "a", place: place("in", "aside"), row: 0, col: 0 },
+          { ...open("s", "aside"), place: { kind: "sidebar" as const }, row: 0, col: 0 },
+        ],
+      },
+    },
+  };
+})();
+
 /** What there is to look at in the section of the buttons. */
 const LOOKS: Look[] = [
   {
@@ -5336,6 +5394,62 @@ const LOOKS: Look[] = [
       await expect(page.locator(".editor__save")).toBeEnabled();
       await page.locator(".editor__save").click();
       await expect(page.locator(".folder-dialog[open]")).toBeVisible();
+    },
+  },
+  {
+    name: "the pages and the folders, with a page chosen",
+    options: () => MANY_PAGES,
+    reach: async (page) => {
+      await reachPages(page);
+      await treeAt(page, 0).click();
+      await expect(page.locator(".page-card input")).toBeVisible();
+    },
+  },
+  {
+    name: "a folder chosen among the pages",
+    options: () => MANY_PAGES,
+    reach: async (page) => {
+      await reachPages(page);
+      await treeAt(page, 1).click();
+      await expect(treeAt(page, 1)).toHaveAttribute("aria-selected", "true");
+    },
+  },
+  {
+    name: "a page without buttons, which cannot be saved",
+    options: () => MANY_PAGES,
+    reach: async (page) => {
+      await reachPages(page);
+      // The first button of the pane is what closes it.
+      await page.locator(".pages-pane .settings-window__buttons button").first().click();
+      await page.locator(".page-card input").fill("Wwwwwwwwwwwwwwwwwwwwwwww");
+      await expect(page.locator(".editor__foot [role=alert]")).toContainText("Wwwwwwwwwwwwwwwwwwwwwwww");
+    },
+  },
+  {
+    name: "a page that cannot go, and why",
+    options: (tag) => ({
+      editor: { ...MANY_PAGES.editor, without: [{ id: "p0", problem: problemOf("no-way-in", rustSays[tag].noWayIn) }] },
+    }),
+    reach: async (page) => {
+      await reachPages(page);
+      await treeAt(page, 0).click();
+      await page.locator(".page-card button").last().click();
+      await page.locator(".gone-dialog__yes").click();
+      await expect(page.locator(".pages-pane [role=alert]")).toBeVisible();
+    },
+  },
+  {
+    name: "the question of what goes with a page, as long as it can be",
+    options: () => MANY_PAGES,
+    reach: async (page) => {
+      await reachPages(page);
+      await treeAt(page, 0).click();
+      await page.locator(".page-card button").last().click();
+      const list = page.locator(".gone-dialog[open] .gone-dialog__list");
+      await expect(list.locator("li")).toHaveCount(1 + 1 + 4 * 12);
+      // It scrolls itself, and what answers is always in sight.
+      expect(await list.evaluate((one) => one.scrollHeight > one.clientHeight)).toBe(true);
+      await expect(page.locator(".gone-dialog__yes")).toBeInViewport({ ratio: 1 });
     },
   },
 ];
@@ -6947,4 +7061,564 @@ test("everything_with_the_keyboard", async ({ page }) => {
     expect(of("Fishing")).toMatchObject({ row: 0, col: 1, tap: { kind: "keys", keys: ["x"] } });
     expect(of("Heal")).toMatchObject({ tap: { kind: "keys", keys: ["shift+7"] } });
   });
+});
+
+// --- Pages ---
+
+const pagesButton = (page: Page): Locator => page.getByRole("button", { name: "Pages", exact: true });
+const pagesPane = (page: Page): Locator => page.getByRole("region", { name: "Pages and folders", exact: true });
+const pageTree = (page: Page): Locator => page.getByRole("tree", { name: "Pages and folders", exact: true });
+const branches = (page: Page): Locator => pageTree(page).getByRole("treeitem");
+/** The page or the folder `name` in the tree, whatever else it says of it. */
+const branch = (page: Page, name: string): Locator =>
+  pageTree(page).getByRole("treeitem", { name: new RegExp(`^${name}\\b`) });
+const pageUp = (page: Page, name: string): Locator => branch(page, name).getByRole("button", { name: `Move ${name} up`, exact: true });
+const pageDown = (page: Page, name: string): Locator =>
+  branch(page, name).getByRole("button", { name: `Move ${name} down`, exact: true });
+const addPage = (page: Page): Locator => pagesPane(page).getByRole("button", { name: "Add a page", exact: true });
+const addPageInside = (page: Page): Locator => pagesPane(page).getByRole("button", { name: "Add a page inside", exact: true });
+const pageNameField = (page: Page): Locator => pagesPane(page).getByRole("textbox", { name: "Name of the page", exact: true });
+const deletePage = (page: Page): Locator => pagesPane(page).getByRole("button", { name: "Delete the page", exact: true });
+/** What is asked before a page goes. */
+const goneAsked = (page: Page): Locator => page.getByRole("dialog", { name: /^Delete the page .*\?$/ });
+const sayYes = (page: Page): Promise<void> => goneAsked(page).getByRole("button", { name: "Delete", exact: true }).click();
+const paneAlert = (page: Page): Locator => pagesPane(page).getByRole("alert");
+
+/** Opens the buttons, and the pages in place of the card. */
+async function openPages(page: Page, options: FakeOptions = {}): Promise<void> {
+  await openButtons(page, options);
+  await pagesButton(page).click();
+  await expect(pagesPane(page)).toBeVisible();
+}
+
+/** What is in the tree, in its order: how far in, and what it is called. */
+async function expectTree(page: Page, wanted: [level: number, name: string][]): Promise<void> {
+  await expect(branches(page)).toHaveCount(wanted.length);
+  for (const [index, [level, name]] of wanted.entries()) {
+    await expect(branches(page).nth(index)).toHaveAccessibleName(new RegExp(`^${name}\\b`));
+    await expect(branches(page).nth(index)).toHaveAttribute("aria-level", String(level));
+  }
+}
+
+/** The one chosen in the tree, and its page in the small panel and in the tabs. */
+async function expectPageShown(page: Page, name: string, asTab = name): Promise<void> {
+  await expect(branch(page, name)).toHaveAttribute("aria-selected", "true");
+  await expect(pageTree(page).locator('[aria-selected="true"]')).toHaveCount(1);
+  await expect(tab(page, asTab)).toHaveAttribute("aria-selected", "true");
+}
+
+const goToCombat: EditAction = { kind: "app", action: "app.go_to_page:combat" };
+
+test("the pages take the place of the card, until a button is chosen", async ({ page }) => {
+  await openButtons(page);
+  await onPanel(page, "Map").click();
+  await expect(pagesButton(page)).toHaveAttribute("aria-pressed", "false");
+  await pagesButton(page).click();
+  await expect(pagesButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(anyCard(page)).toHaveCount(0);
+  await expectTree(page, [
+    [1, "Menus"],
+    [2, "Raid"],
+    [3, "Marks"],
+    [1, "Combat"],
+  ]);
+  await onPanel(page, "Build").click();
+  await expect(card(page, "Build")).toBeVisible();
+  await expect(pagesPane(page)).toHaveCount(0);
+  await expect(pagesButton(page)).toHaveAttribute("aria-pressed", "false");
+  // From the list too, and with what closes it.
+  await pagesButton(page).click();
+  await row(page, "Map").click();
+  await expect(card(page, "Map")).toBeVisible();
+  await pagesButton(page).click();
+  await pagesPane(page).getByRole("button", { name: "Back to the button", exact: true }).click();
+  await expect(card(page, "Map")).toBeVisible();
+  expect(await saved(page)).toEqual([]);
+});
+
+test("the_tree_shows_the_page_chosen", async ({ page }) => {
+  await openPages(page);
+  await expectPageShown(page, "Menus");
+  await branch(page, "Combat").click();
+  await expectPageShown(page, "Combat");
+  await expect(onPanel(page, "Attack")).toBeVisible();
+  await expect(onPanel(page, "Map")).toHaveCount(0);
+  await branch(page, "Marks").click();
+  await expectPageShown(page, "Marks", "Raid › Marks");
+  await expect(onPanel(page, "Wolf")).toBeVisible();
+  // The other way round: a tab chooses it in the tree, which stays.
+  await tab(page, "Menus").click();
+  await expectPageShown(page, "Menus");
+  await expect(pageNameField(page)).toHaveValue("Menus");
+  await expect(undoButton(page), "looking changes nothing").toBeDisabled();
+});
+
+test("the folders of the sidebar are apart, and one opened from two places is there once", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const open: EditAction = { kind: "app", action: "app.open_folder:raid" };
+  // From another page too.
+  await openPages(page, withButtons({ attack: { longPress: open } }));
+  await expect(branch(page, "Raid")).toHaveCount(1);
+  await expect(pageTree(page).getByRole("group", { name: "From the sidebar", exact: true })).toHaveCount(0);
+
+  const side: EditButton = { ...template.buttons[0], id: "side", label: "Side", tap: open, place: { kind: "sidebar" }, row: 1, col: 0 };
+  const other = await page.context().newPage();
+  await openPages(other, withTemplate({ buttons: [...template.buttons, side] }));
+  const apart = pageTree(other).getByRole("group", { name: "From the sidebar", exact: true });
+  await expect(apart.getByRole("treeitem")).toHaveCount(2);
+  await expect(apart.getByRole("treeitem").first()).toHaveAccessibleName(/^Raid/);
+  await expect(branches(other)).toHaveCount(4);
+});
+
+test("a_page_is_added_filled_and_saved", async ({ page }) => {
+  await openPages(page);
+  await addPage(page).click();
+  await expectPageShown(page, "Page 3", "3");
+  await expect(pageNameField(page), "its name is asked for first").toBeFocused();
+  await page.keyboard.type("Fishing");
+  await expectPageShown(page, "Fishing");
+  await expect(save(page)).toBeDisabled();
+  await pageGaps(page).first().click();
+  await expect(pagesPane(page), "a button that is added has its card").toHaveCount(0);
+  await anyCard(page).getByRole("textbox", { name: "Name", exact: true }).fill("Rod");
+  await giveKey(page, "Rod", "x");
+
+  const sent = await savedTemplate(page);
+  const place = { kind: "page", folder: null, page: "page_1" };
+  const made = sent.pages.find((one) => JSON.stringify(one.place) === JSON.stringify(place));
+  expect(made).toEqual({ place, name: "Fishing", nameLanguage: null, rows: 2, cols: 3, minRows: 0, minCols: 0 });
+  expect(sent.pages.map(({ name }) => name)).toEqual(["Menus", "Combat", "Fishing", "Marks"]);
+  expect(find(sent, "button_1")).toMatchObject({ place, row: 0, col: 0, label: "Rod", tap: { kind: "keys", keys: ["x"] } });
+  expect(sent.buttons.filter(({ id }) => id !== "button_1")).toEqual(DEFAULT_EDITOR.template.buttons);
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+
+  // Undone and done again, there is nothing to save.
+  while (await undoButton(page).isEnabled()) await undoButton(page).click();
+  await expect(tabs(page)).toHaveText(["Menus", "Combat", "Raid › Marks"]);
+  while (await redoButton(page).isEnabled()) await redoButton(page).click();
+  await expect(tabs(page)).toHaveText(["Menus", "Combat", "Fishing", "Raid › Marks"]);
+  await expect(save(page)).toBeDisabled();
+});
+
+test("it_has_the_size_of_the_one_in_sight", async ({ page }) => {
+  await openPages(page);
+  for (const [name, rowsThere, colsThere, number] of [
+    ["Combat", 1, 1, 3],
+    ["Marks", 1, 2, 4],
+    ["Menus", 2, 3, 5],
+  ] as const) {
+    await branch(page, name).click();
+    await addPage(page).click();
+    await expectPageShown(page, `Page ${number}`, String(number));
+    await expect(pageGaps(page)).toHaveCount(rowsThere * colsThere);
+    await expectSize(page, rowsThere, colsThere);
+  }
+});
+
+test("an_empty_page_is_not_saved_and_is_named", async ({ page }) => {
+  await openPages(page);
+  await addPage(page).click();
+  await expect(foot(page)).toHaveAttribute("role", "alert");
+  // By what is seen of it, and not by the id nobody gave it.
+  await expect(foot(page)).toContainText("3");
+  await expect(foot(page)).not.toContainText("page_1");
+  await expect(save(page)).toBeDisabled();
+  const isMarked = (name: string) => branch(page, name).getAttribute("data-problem");
+  expect(await isMarked("Page 3")).not.toBeNull();
+  expect(await isMarked("Menus")).toBeNull();
+  await pageNameField(page).fill("Fishing");
+  await expect(foot(page)).toContainText("Fishing");
+
+  // Without it there is nothing wrong, nor anything to save.
+  await deletePage(page).click();
+  await expect(goneAsked(page)).toContainText(/Fishing.*\b0 buttons/);
+  await sayYes(page);
+  await expect(foot(page)).toHaveText("Everything is saved.");
+  expect(await saved(page)).toEqual([]);
+});
+
+test("a page that is empty in a folder is said with its path, and is the only one marked", async ({ page }) => {
+  // Another one is called the same.
+  const { template } = DEFAULT_EDITOR;
+  const place = { kind: "page" as const, folder: "raid", page: "extra" };
+  await openPages(page, withTemplate({ pages: [...template.pages, { ...template.pages[2], place, name: "Combat" }] }));
+  await tab(page, "Menus").click();
+  await pageNameField(page).fill("Start");
+  await expect(foot(page)).toContainText("Raid › Combat");
+  await expect(pageTree(page).locator("[data-problem]")).toHaveCount(1);
+  await expect(branches(page).nth(3)).toHaveAttribute("data-problem");
+  await expect(branches(page).nth(3)).toHaveAccessibleName(/^Combat/);
+});
+
+test("a_page_of_a_folder_has_its_way_back", async ({ page }) => {
+  await openPages(page);
+  await branch(page, "Raid").click();
+  await expect(branch(page, "Raid")).toHaveAttribute("aria-selected", "true");
+  await addPageInside(page).click();
+  await expectTree(page, [
+    [1, "Menus"],
+    [2, "Raid"],
+    [3, "Marks"],
+    [3, "Page 2"],
+    [1, "Combat"],
+  ]);
+  await expectPageShown(page, "Page 2", "Raid › 2");
+  await expect(onPanel(page, "Back")).toBeVisible();
+  const sent = await savedTemplate(page);
+  const place = { kind: "page", folder: "raid", page: "page_1" };
+  expect(sent.buttons.filter((one) => JSON.stringify(one.place) === JSON.stringify(place))).toEqual([
+    expect.objectContaining({ label: "Back", tap: { kind: "app", action: "app.back" }, row: 0, col: 0 }),
+  ]);
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+});
+
+test("the_buttons_say_the_new_name", async ({ page }) => {
+  await openPages(page, withButtons({ build: { tap: goToCombat }, attack: { longPress: goToCombat } }));
+  await expect(row(page, "Build")).toContainText("Go to: page Combat");
+  await branch(page, "Combat").click();
+  await pageNameField(page).fill("Fights");
+  await expect(tabs(page)).toHaveText(["Menus", "Fights", "Raid › Marks"]);
+  await expect(branch(page, "Fights")).toBeVisible();
+  await expect(row(page, "Attack")).toContainText("Go to: page Fights");
+  await tab(page, "Menus").click();
+  await expect(row(page, "Build")).toContainText("Go to: page Fights");
+  // Without one, by its number.
+  await tab(page, "Fights").click();
+  await pageNameField(page).fill("");
+  await expect(tabs(page)).toHaveText(["Menus", "2", "Raid › Marks"]);
+  await expect(row(page, "Attack")).toContainText("Go to: page 2");
+  const sent = await savedTemplate(page);
+  expect(sent.pages[1]).toMatchObject({ name: null });
+  expect(sent.buttons.find(({ id }) => id === "build")?.tap, "what it does is the same").toEqual(goToCombat);
+});
+
+test("a name has up to twenty-four letters, whatever they take", async ({ page }) => {
+  await openPages(page);
+  await branch(page, "Combat").click();
+  for (const letter of ["a", "ñ", "가", "🗡"]) {
+    await pageNameField(page).fill(letter.repeat(24));
+    await expect(pageNameField(page), letter).toHaveValue(letter.repeat(24));
+    await pageNameField(page).pressSequentially(letter);
+    await expect(pageNameField(page), `${letter}, one more`).toHaveValue(letter.repeat(24));
+    await pageNameField(page).fill(letter.repeat(30));
+    const { length } = [...(await pageNameField(page).inputValue())];
+    expect(length, `${letter}, pasted`).toBeLessThanOrEqual(24);
+    await pageNameField(page).fill("");
+  }
+});
+
+/** What goes with `Combat`: a button by its tap, a long press, a double tap, two macros and one of the sidebar. */
+const LEADING = withButtons({
+  map: { tap: goToCombat, longPress: { kind: "keys", keys: ["n"] } },
+  build: { longPress: goToCombat },
+  heal: { doubleTap: goToCombat },
+  wolf: { tap: { kind: "steps", steps: [tapOne("k"), waitFor(200), { kind: "app", action: "app.go_to_page:combat" }] } },
+  lock: { tap: { kind: "steps", steps: [{ kind: "app", action: "app.go_to_page:combat" }] } },
+});
+
+test("the_question_lists_what_goes", async ({ page }) => {
+  await openPages(page, LEADING);
+  await branch(page, "Combat").click();
+  await deletePage(page).click();
+  const asked = goneAsked(page);
+  await expect(asked).toHaveAccessibleName(/Combat/);
+  const lines = asked.getByRole("listitem");
+  await expect(lines).toHaveCount(6);
+  await expect(lines.first()).toContainText(/Combat.*\b1 button(?!s)/);
+  for (const [name, where, what] of [
+    ["Map", "Menus", null],
+    ["Build", "Menus", /long press/i],
+    ["Heal", "Menus", /double tap/i],
+    ["Wolf", "Raid › Marks", /step/i],
+    ["Lock", "sidebar", null],
+  ] as const) {
+    const line = lines.filter({ hasText: new RegExp(`\\b${name}\\b`) });
+    await expect(line, name).toHaveCount(1);
+    await expect(line).toContainText(where);
+    if (what === null) await expect(line, "all of it goes").not.toContainText(/press|tap|step/i);
+    else await expect(line).toContainText(what);
+  }
+  expect((await calls(page)).filter(({ cmd }) => cmd === "save_edit")).toEqual([]);
+
+  // Enter, pressed without reading, deletes nothing; nor does Escape.
+  await expect(asked.getByRole("button", { name: "Delete", exact: true })).not.toBeFocused();
+  await asked.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(branch(page, "Combat")).toBeVisible();
+  await deletePage(page).click();
+  await expect(asked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+  await expect(deletePage(page), "the focus is where it was").toBeFocused();
+  await expect(undoButton(page)).toBeDisabled();
+
+  // The first page has a folder that is only opened from it.
+  await branch(page, "Menus").click();
+  await deletePage(page).click();
+  await expect(goneAsked(page)).toContainText("Raid › Marks");
+  await expect(goneAsked(page)).toContainText(/Menus.*\b4 buttons/);
+  await expect(goneAsked(page)).toContainText(/Marks.*\b2 buttons/);
+});
+
+test("one_undo_brings_it_all_back", async ({ page }) => {
+  await openPages(page, LEADING);
+  await branch(page, "Combat").click();
+  await deletePage(page).click();
+  await sayYes(page);
+  await expect(branch(page, "Combat")).toHaveCount(0);
+  await expect(pagesPane(page), "the pages stay").toBeVisible();
+  await expect(pageTree(page).locator('[aria-selected="true"]')).toBeFocused();
+  await tab(page, "Menus").click();
+  await expect(onPanel(page, "Map")).toHaveCount(0);
+  await expect(onPanel(page, "Lock")).toHaveCount(0);
+  await expect(row(page, "Build")).not.toContainText("Long press");
+  await expect(row(page, "Heal")).not.toContainText("Double tap");
+  await tab(page, "Raid › Marks").click();
+  await expect(row(page, "Wolf")).toContainText("1 step: K");
+
+  await undoButton(page).click();
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+  await expect(tabs(page)).toHaveText(["Menus", "Combat", "Raid › Marks"]);
+  await tab(page, "Menus").click();
+  await expect(row(page, "Map")).toContainText("Go to: page Combat");
+  await expect(row(page, "Build")).toContainText("Long press: Go to: page Combat");
+  await redoButton(page).click();
+  const sent = await savedTemplate(page);
+  const { template } = LEADING.editor ?? {};
+  expect(sent.pages.map(({ name }) => name)).toEqual(["Menus", "Marks"]);
+  expect(find(sent, "wolf")?.tap).toEqual({ kind: "steps", steps: [tapOne("k")] });
+  expect(find(sent, "build")).toEqual({ ...(template && find(template, "build")), longPress: null });
+  expect(sent.buttons.map(({ id }) => id)).toEqual(["build", "heal", "open_raid", "wolf", "back"]);
+});
+
+test("undoing_after_saving_brings_icons_and_colours_back", async ({ page }) => {
+  const look: ButtonLook = {
+    ...NO_LOOK,
+    image: { kind: "file", path: "images/fire.svg" },
+    tone: "danger",
+    style: { "color.button.border": "#336699" },
+  };
+  const { editor } = withButtons({ attack: { look, shows: true, faces: [{ value: "on", label: "On", tap: null, look: { ...NO_LOOK, tone: "info" } }] } });
+  await openPages(page, { editor: { ...editor, images: { "images/fire.svg": { uri: OWN_FIRE.uri, mask: false } } } });
+  await branch(page, "Combat").click();
+  const drawn = await onPanel(page, "Attack").evaluate((one) => [one.outerHTML, getComputedStyle(one).borderTopColor]);
+  await expect(smallImage(page, "Attack")).toHaveAttribute("src", OWN_FIRE.uri);
+  await deletePage(page).click();
+  await sayYes(page);
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+
+  await undoButton(page).click();
+  await tab(page, "Combat").click();
+  await expect
+    .poll(() => onPanel(page, "Attack").evaluate((one) => [one.outerHTML, getComputedStyle(one).borderTopColor]))
+    .toEqual(drawn);
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  const [gone, back] = await saved(page);
+  expect(back.revision).toBeGreaterThan(gone.revision);
+  expect(back.base, "it is made of the text that had it").toBe(gone.base);
+  expect((back as unknown as { draft: unknown }).draft).toEqual(editor?.template);
+});
+
+test("what_cannot_go_says_why", async ({ page }) => {
+  // The only one of its folder: nothing is asked.
+  await openPages(page, { editor: { without: [{ id: "attack", problem: problemOf("no-way-out", "There would be no way back from the folder `Raid`.") }] } });
+  await branch(page, "Marks").click();
+  await expect(paneAlert(page)).toHaveCount(0);
+  await deletePage(page).click();
+  await expect(goneAsked(page)).toHaveCount(0);
+  await expect(paneAlert(page)).toContainText(/\bonly page\b.*\bfolder\b/);
+  // It is said until something else is done.
+  await branch(page, "Combat").click();
+  await expect(paneAlert(page)).toHaveCount(0);
+
+  // What Rust does not let go, once it is accepted.
+  await deletePage(page).click();
+  await sayYes(page);
+  await expect(goneAsked(page)).toHaveCount(0);
+  await expect(paneAlert(page)).toHaveText("There would be no way back from the folder Raid.");
+  await expect(branch(page, "Combat")).toBeVisible();
+  await expect(undoButton(page)).toBeDisabled();
+
+  // The only one of the template.
+  const { template } = DEFAULT_EDITOR;
+  const other = await page.context().newPage();
+  await openPages(other, withTemplate({ pages: [template.pages[0]], folders: [], buttons: template.buttons.filter(({ id }) => id === "map" || id === "lock") }));
+  await deletePage(other).click();
+  await expect(goneAsked(other)).toHaveCount(0);
+  await expect(paneAlert(other)).toContainText(/\bonly page\b.*\btemplate\b/);
+  await expect(branches(other)).toHaveCount(1);
+});
+
+test("a page whose going empties another one stays, and it is said which", async ({ page }) => {
+  await openPages(page, withButtons({ attack: { tap: { kind: "app", action: "app.go_to_page:menus" } } }));
+  await deletePage(page).click();
+  await sayYes(page);
+  await expect(paneAlert(page)).toHaveText("The page Combat would have no buttons.");
+  await expect(branches(page)).toHaveCount(4);
+  await expect(save(page)).toBeDisabled();
+});
+
+test("a page without a name that would be left empty is said by its number", async ({ page }) => {
+  const { template } = DEFAULT_EDITOR;
+  const pages = template.pages.map((one) => ({ ...one, name: null }));
+  const buttons = template.buttons.map((one) => (one.id === "attack" ? { ...one, tap: { kind: "app" as const, action: "app.go_to_page:menus" } } : one));
+  await openPages(page, withTemplate({ pages, buttons }));
+  await deletePage(page).click();
+  await sayYes(page);
+  await expect(paneAlert(page)).toHaveText("The page 2 would have no buttons.");
+});
+
+test("what goes with a page is read with the keyboard, and only that is asked", async ({ page }) => {
+  await installFakeBackend(page, MANY_PAGES);
+  await page.goto("/#settings");
+  await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
+  await pagesButton(page).click();
+  await deletePage(page).click();
+  const list = page.locator(".gone-dialog__list");
+  await expect(goneAsked(page).getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(list).toBeFocused();
+  await page.keyboard.press("End");
+  await expect.poll(() => list.evaluate((one) => one.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(goneAsked(page).getByRole("button", { name: "Delete", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(list, "it goes round").toBeFocused();
+});
+
+test("why a page stays is not said of the one of another tab", async ({ page }) => {
+  const problem = problemOf("no-way-out", "There would be no way back from the folder `Raid`.");
+  await openPages(page, { editor: { without: [{ id: "attack", problem }] } });
+  await branch(page, "Combat").click();
+  await deletePage(page).click();
+  await sayYes(page);
+  await expect(paneAlert(page)).toBeVisible();
+  await tab(page, "Menus").click();
+  await expect(paneAlert(page)).toHaveCount(0);
+});
+
+test("what closes the pages gives the focus to what opens them", async ({ page }) => {
+  await openPages(page);
+  await pagesPane(page).getByRole("button", { name: "Back to the button", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(pagesPane(page)).toHaveCount(0);
+  await expect(pagesButton(page)).toBeFocused();
+});
+
+test("the_order_changes_with_the_keyboard", async ({ page }) => {
+  await openPages(page, withButtons({ build: { tap: goToCombat } }));
+  await expect(pageUp(page, "Menus")).toBeDisabled();
+  await expect(pageDown(page, "Combat")).toBeDisabled();
+  await expect(branch(page, "Marks").getByRole("button"), "alone in its folder").toHaveCount(0);
+  await pageUp(page, "Combat").focus();
+  await page.keyboard.press("Enter");
+  await expectTree(page, [
+    [1, "Combat"],
+    [1, "Menus"],
+    [2, "Raid"],
+    [3, "Marks"],
+  ]);
+  await expect(tabs(page)).toHaveText(["Combat", "Menus", "Raid › Marks"]);
+  // What was pressed cannot be any more: the focus is not lost, and is still on that page.
+  const isIn = () => branch(page, "Combat").evaluate((one) => one.contains(document.activeElement));
+  await expect.poll(isIn).toBe(true);
+  await expect(tab(page, "Menus"), "the page shown is the same").toHaveAttribute("aria-selected", "true");
+  await expect(row(page, "Build")).toContainText("Go to: page Combat");
+  const sent = await savedTemplate(page);
+  expect(sent.pages.map(({ name }) => name)).toEqual(["Combat", "Menus", "Marks"]);
+  expect(sent.buttons.map(({ id }) => id)).toEqual(DEFAULT_EDITOR.template.buttons.map(({ id }) => id));
+  await pageDown(page, "Combat").focus();
+  await page.keyboard.press("Space");
+  await expect(tabs(page)).toHaveText(["Menus", "Combat", "Raid › Marks"]);
+  await expect.poll(isIn).toBe(true);
+});
+
+test("the tree is walked with the arrows, and Enter chooses", async ({ page }) => {
+  await openPages(page);
+  const at = async (name: string) => expect(branch(page, name)).toBeFocused();
+  await branch(page, "Menus").focus();
+  // One of them is reached with Tab, and only one.
+  await expect(pageTree(page).locator('[role=treeitem][tabindex="0"]')).toHaveCount(1);
+  for (const [key, name] of [
+    ["ArrowUp", "Menus"],
+    ["ArrowDown", "Raid"],
+    ["ArrowDown", "Marks"],
+    ["ArrowDown", "Combat"],
+    ["ArrowDown", "Combat"],
+    ["ArrowUp", "Marks"],
+    ["Home", "Menus"],
+    ["End", "Combat"],
+    ["Home", "Menus"],
+    // Into what it has, and back to what has it.
+    ["ArrowRight", "Raid"],
+    ["ArrowRight", "Marks"],
+    ["ArrowLeft", "Raid"],
+    ["ArrowLeft", "Menus"],
+    ["ArrowLeft", "Menus"],
+    ["End", "Combat"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await at(name);
+  }
+  await page.keyboard.press("Enter");
+  await expectPageShown(page, "Combat");
+  await at("Combat");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expectPageShown(page, "Marks", "Raid › Marks");
+  expect(await page.evaluate(() => document.documentElement.scrollTop + document.body.scrollTop)).toBe(0);
+  await expect(undoButton(page)).toBeDisabled();
+});
+
+test("the focus is not lost when a page is added, taken away or undone", async ({ page }) => {
+  await openPages(page);
+  await addPage(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(pageNameField(page)).toBeFocused();
+  await page.keyboard.type("Fishing");
+  await deletePage(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(goneAsked(page)).toBeVisible();
+  await goneAsked(page).getByRole("button", { name: "Delete", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(goneAsked(page)).toHaveCount(0);
+  await expect(branch(page, "Fishing")).toHaveCount(0);
+  const chosen = pageTree(page).locator('[role=treeitem][aria-selected="true"]');
+  await expect(chosen).toBeFocused();
+  // From there everything goes on with the keyboard.
+  await page.keyboard.press("Home");
+  await expect(branch(page, "Menus")).toBeFocused();
+  await page.keyboard.press("Control+KeyZ");
+  await expect(branch(page, "Fishing")).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+});
+
+test("the tree brings what is chosen in sight, and only it scrolls", async ({ page }) => {
+  await installFakeBackend(page, MANY_PAGES);
+  await page.goto("/#settings");
+  await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
+  await pagesButton(page).click();
+  const last = branches(page).nth(14);
+  await expect(branches(page)).toHaveCount(17);
+  await expect(last).not.toBeInViewport({ ratio: 0.9 });
+  await tabs(page).nth(12).click();
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await expect(last).toBeInViewport({ ratio: 0.9 });
+  await expect(deletePage(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("the pages of a template that is only to be read are seen, and not changed", async ({ page }) => {
+  await openPages(page, { editor: { readOnly: true } });
+  await branch(page, "Combat").click();
+  await expectPageShown(page, "Combat");
+  await expect(pageNameField(page)).toBeDisabled();
+  await expect(deletePage(page)).toBeDisabled();
+  await expect(addPage(page)).toBeDisabled();
+  for (const button of await branches(page).getByRole("button").all()) await expect(button).toBeDisabled();
+  await branch(page, "Raid").click();
+  await expect(addPageInside(page)).toBeDisabled();
 });

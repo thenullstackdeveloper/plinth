@@ -1253,6 +1253,72 @@ test("a_copy_is_on_the_panel", async ({ editor }) => {
   }
 });
 
+test("the_panel_has_the_new_page_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const small = settings.locator(".editor-panel");
+  const said = settings.locator(".editor__status");
+  const button = (name) => settings.getByRole("button", { name, exact: true });
+  const pane = settings.getByRole("region", { name: "Pages and folders", exact: true });
+  const saveIt = async () => {
+    await save(settings).click();
+    await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  };
+  // The settings go over the panel, so it is asked as its page does.
+  const ask = (cmd, args) => page.evaluate(([cmd, args]) => window.__TAURI_INTERNALS__.invoke(cmd, args), [cmd, args]);
+  const viewKey = async () => (await ask("render_state")).view.key;
+
+  await button("Pages").click();
+  await pane.getByRole("button", { name: "Add a page", exact: true }).click();
+  await pane.getByRole("textbox", { name: "Name of the page", exact: true }).fill("Fishing");
+  await expect(save(settings), "it has no buttons").toBeDisabled(TAKEN);
+  await small.locator(".editor-panel__page").getByRole("button", { name: "Add a button here", exact: true }).first().click();
+  await settings.getByRole("textbox", { name: "Name", exact: true }).fill("Rod");
+  await settings
+    .getByRole("group", { name: "What it does", exact: true })
+    .getByRole("button", { name: "Key", exact: true })
+    .click();
+  // It may be waiting already: pressed again, it would stop.
+  if ((await key(settings).textContent()) !== "Press the key…") await key(settings).click();
+  await expect(key(settings)).toHaveText("Press the key…");
+  await chord(X);
+  await expect(key(settings)).toHaveText("X", TAKEN);
+  await shot(settings, "editor-new-page");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await saveIt();
+
+  // What there was is as it was, and the page is some lines more, all together after those of the root.
+  const after = text(plinth);
+  const start = after.indexOf("  - id: \"page_1\"");
+  const end = after.indexOf("folders:");
+  expect(start).toBeGreaterThan(after.indexOf("id: other"));
+  expect(after.slice(0, start) + after.slice(end)).toBe(before);
+  expect(after.slice(start, end)).toMatch(/name: "Fishing"\r?\n +grid: \{ rows: 2, cols: 5 \}\r?\n +components:\r?\n +- \{ id: "button_1".*\r?\n$/);
+  await ask("navigate", { intent: { kind: "goToPage", page: "page_1" } });
+  expect(await viewKey()).toBe("root/page_1");
+  // It is answered to whoever asks, which here is not what draws the panel: it is told to read it again.
+  await ask("plugin:event|emit", { event: "panel-changed", payload: null });
+  await expect(page.getByRole("button", { name: "Rod", exact: true })).toBeVisible(TAKEN);
+
+  // It goes while the panel is on it, which goes back to the first one; and undone it is there again.
+  await button("Pages").click();
+  await pane.getByRole("treeitem", { name: /^Fishing/ }).click();
+  await pane.getByRole("button", { name: "Delete the page", exact: true }).click();
+  await settings
+    .getByRole("dialog", { name: /^Delete the page .*Fishing/ })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(pane.getByRole("treeitem", { name: /^Fishing/ })).toHaveCount(0, TAKEN);
+  await saveIt();
+  expect(text(plinth)).toBe(before);
+  expect(await viewKey()).toBe("root/first");
+  await expect(page.getByRole("button", { name: "Key", exact: true })).toBeVisible();
+  await button("Undo").click();
+  await saveIt();
+  expect(text(plinth)).toBe(after);
+});
+
 /** A macro of sixteen steps of every kind, one on a loop, and a button of two states with its name and its keys in two languages. */
 const WHOLE = `schema_version: "1.0"
 metadata: { game: "Desktop", version: "real-panel", author: "plinth" }

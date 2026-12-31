@@ -11,7 +11,7 @@ use std::ops::Range;
 use plinth_application::{Change, EditError};
 use plinth_domain::LanguageTag;
 use saphyr_parser::{Event, Parser, ScalarStyle};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::template_change::{at as value_at, left_over, plan, Edit, Seg};
 
@@ -765,8 +765,9 @@ impl Item<'_> {
 
     /// It in lines of its own, starting in `column`, with the comment at its end.
     fn in_lines(&self, lines: &Lines<'_>, column: usize) -> String {
-        let Self::Written { node, .. } = self else {
-            return self.inline(lines);
+        let node = match self {
+            Self::Written { node, .. } => node,
+            Self::Value(value) => return item_in_lines(value, column, lines.ending()),
         };
         let was = lines.column(node.start);
         // What follows it in its line is a comment, or it is in a list
@@ -840,10 +841,27 @@ fn insert(
     }
 }
 
-/// Whether `key` goes in lines of its own where it can: a list of steps or of
-/// buttons.
+/// Whether `key` goes in lines of its own where it can: a list of steps, of
+/// buttons, of pages or of folders.
 fn is_list_of_lines(key: &str, value: &Value) -> bool {
-    matches!(key, "steps" | "components") && value.as_array().is_some_and(|items| !items.is_empty())
+    matches!(key, "steps" | "components" | "pages" | "folders")
+        && value.as_array().is_some_and(|items| !items.is_empty())
+}
+
+/// A new item of a list in lines, which starts in `column`: a page or a folder
+/// with each field in its line, and anything else in one.
+fn item_in_lines(value: &Value, column: usize, ending: &str) -> String {
+    let parts = value
+        .as_object()
+        .filter(|map| map.contains_key("components") || map.contains_key("pages"));
+    let Some(map) = parts else {
+        return inline(value);
+    };
+    let fields: Vec<String> = in_order(map)
+        .into_iter()
+        .map(|(key, value)| field(key, value, Some(column), ending))
+        .collect();
+    fields.join(&format!("{ending}{}", " ".repeat(column)))
 }
 
 /// A field, in lines from the column `indent` or all in one.
@@ -854,7 +872,7 @@ fn field(key: &str, value: &Value, indent: Option<usize>, ending: &str) -> Strin
             let dash = format!("{ending}{}- ", " ".repeat(indent + 2));
             let items: String = items
                 .iter()
-                .map(|item| format!("{dash}{}", inline(item)))
+                .map(|item| format!("{dash}{}", item_in_lines(item, indent + 4, ending)))
                 .collect();
             format!("{key}:{items}")
         }
@@ -863,8 +881,10 @@ fn field(key: &str, value: &Value, indent: Option<usize>, ending: &str) -> Strin
 }
 
 /// The order the fields Plinth writes go in.
-const ORDER: [&str; 21] = [
+const ORDER: [&str; 23] = [
     "id",
+    "name",
+    "grid",
     "position",
     "row",
     "col",
@@ -887,18 +907,23 @@ const ORDER: [&str; 21] = [
     "languages",
 ];
 
+/// The fields of `map` in that order.
+fn in_order(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut fields: Vec<_> = map.iter().collect();
+    fields.sort_by_key(|(key, _)| {
+        let place = ORDER.iter().position(|known| known == key);
+        place.unwrap_or(ORDER.len())
+    });
+    fields
+}
+
 /// `value` in one line. A text goes between double quotes, as JSON writes it,
 /// which YAML reads the same.
 fn inline(value: &Value) -> String {
     match value {
         Value::Object(map) if map.is_empty() => "{}".to_string(),
         Value::Object(map) => {
-            let mut fields: Vec<_> = map.iter().collect();
-            fields.sort_by_key(|(key, _)| {
-                let place = ORDER.iter().position(|known| known == key);
-                place.unwrap_or(ORDER.len())
-            });
-            let fields: Vec<String> = fields
+            let fields: Vec<String> = in_order(map)
                 .into_iter()
                 .map(|(key, value)| format!("{key}: {}", inline(value)))
                 .collect();

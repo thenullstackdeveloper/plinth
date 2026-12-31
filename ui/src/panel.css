@@ -1692,10 +1692,32 @@ main:has(> .panel) {
   overflow: auto;
 }
 
+.editor__top {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.editor__pages {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+}
+
+/* Beside the tabs, it is not filled as the one of the page shown. */
+.editor__pages[aria-pressed="true"] {
+  border-color: var(--plinth-color-surface-accent);
+  box-shadow: 0 0 0 1px var(--plinth-color-surface-accent);
+}
+
 /* All the pages in a row, which scrolls when they do not fit. */
 .editor__tabs {
   display: flex;
-  flex: none;
+  flex: 1;
+  min-width: 0;
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -2084,6 +2106,124 @@ main:has(> .panel) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The pages in place of the card: only the tree scrolls, in the room the rest leaves. */
+.pages-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.pages-pane > * {
+  flex-shrink: 0;
+}
+
+.pages-pane__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pages-pane__top > h2 {
+  margin: 0;
+  font-size: var(--settings-title);
+  line-height: 20px;
+}
+
+.page-tree {
+  flex-shrink: 1;
+  min-height: 98px;
+  padding: 4px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.page-tree__one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.page-tree__one > .editor__sign {
+  flex: none;
+}
+
+.page-tree__one[aria-selected="true"] {
+  background-color: var(--plinth-color-button-background-rest);
+  box-shadow: inset 3px 0 0 var(--plinth-color-surface-accent);
+}
+
+.page-tree__one[data-problem] {
+  box-shadow: inset 3px 0 0 var(--plinth-color-tone-warning-icon);
+}
+
+.page-tree__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-tree__more {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+}
+
+.page-tree__one[data-problem] > .page-tree__more {
+  color: var(--plinth-color-tone-warning-icon);
+}
+
+.page-tree__more + .step-row__tool {
+  margin-inline-start: -4px;
+}
+
+.page-tree__from {
+  margin: 8px 8px 2px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.page-card > label {
+  font-weight: 600;
+}
+
+.page-card > .editor__name {
+  flex: none;
+  width: 100%;
+  max-width: none;
+}
+
+.pages-pane__add,
+.page-card__delete {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-card__delete {
+  margin-top: 6px;
+}
+
+.page-card__delete:enabled {
+  border-color: var(--plinth-color-tone-danger-border);
 }
 
 .editor-card {
@@ -3062,6 +3202,57 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* What goes with a page: only its list scrolls, and what answers is always in sight. */
+.gone-dialog[open] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 480px;
+  max-width: calc(100% - 48px);
+  max-height: calc(100% - 48px);
+}
+
+.gone-dialog > * {
+  flex: none;
+}
+
+.gone-dialog > .unsaved-dialog__title {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.gone-dialog > .gone-dialog__list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.gone-dialog__list > ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.gone-dialog__list > p {
+  margin: 12px 0 6px;
+}
+
+.gone-dialog__undo {
+  margin: 14px 0 16px;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+}
+
+.gone-dialog > .settings-window__buttons {
+  justify-content: flex-end;
+}
+
+.gone-dialog__yes:enabled,
 .delete-template__yes:enabled {
   border-color: var(--plinth-color-tone-danger-border);
   background-color: var(--plinth-color-tone-danger-background-rest);
@@ -3085,6 +3276,8 @@ main:has(> .panel) {
 }
 
 .editor__tab:focus-visible,
+.page-tree__one:focus-visible,
+.gone-dialog__list:focus-visible,
 .editor-gestures__one:focus-visible,
 .editor-choices__one:focus-visible,
 .editor__number:focus-visible,

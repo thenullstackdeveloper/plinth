@@ -820,7 +820,13 @@ mod tests {
     fn why_a_button_cannot_go_is_said_in_each_language() {
         let no_way_in = EditError::NoWayIn("Raid".into());
         let no_way_out = EditError::NoWayOut("Raid".into());
-        let empty_page = EditError::EmptyPage("Combat".into());
+        let empty_page = EditError::EmptyPage {
+            place: plinth_application::Place::Page {
+                folder: None,
+                page: "combat".into(),
+            },
+            name: "Combat".into(),
+        };
         let edit = |error| Failure::Edit {
             name: "mine",
             error,

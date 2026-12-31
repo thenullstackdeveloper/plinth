@@ -443,7 +443,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "Le panneau est verrouillé et aucun bouton ne le déverrouillerait.".into(),
         EditError::NoWayIn(which) => format!("Plus rien n’ouvrirait le dossier `{which}`."),
         EditError::NoWayOut(which) => format!("Il n’y aurait aucun moyen de revenir du dossier `{which}`."),
-        EditError::EmptyPage(which) => format!("La page `{which}` n’aurait plus de boutons."),
+        EditError::EmptyPage { name: which, .. } => format!("La page `{which}` n’aurait plus de boutons."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("Pour contenir des images, le modèle doit être un dossier, `{folder}`. Rien n’a été enregistré."),

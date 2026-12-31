@@ -454,7 +454,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoUnlock => "Das Panel ist gesperrt, und kein Button würde es entsperren.".into(),
         EditError::NoWayIn(which) => format!("Nichts würde den Ordner `{which}` öffnen."),
         EditError::NoWayOut(which) => format!("Aus dem Ordner `{which}` gäbe es keinen Weg zurück."),
-        EditError::EmptyPage(which) => format!("Die Seite `{which}` hätte keine Buttons mehr."),
+        EditError::EmptyPage { name: which, .. } => format!("Die Seite `{which}` hätte keine Buttons mehr."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
         EditError::NeedsFolder(folder) => format!("Um Bilder zu enthalten, muss die Vorlage ein Ordner sein: `{folder}`. Es wurde nichts gespeichert."),

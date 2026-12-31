@@ -4,7 +4,8 @@
 //! against the other.
 
 use plinth_application::{
-    Cell, Change, EditAction, EditButton, EditError, EditGesture, EditStep, Look, Picture, Place,
+    Cell, Change, EditAction, EditButton, EditError, EditGesture, EditPage, EditStep, Look,
+    Picture, Place,
 };
 use plinth_domain::LanguageTag;
 use serde_json::{json, Map, Value};
@@ -176,6 +177,34 @@ fn list_of(doc: &Value, place: &Place) -> Option<Path> {
         .find_map(|(of, path)| (of == *place).then_some(path))
 }
 
+/// Where the page `place` is; the sidebar is none.
+fn page_of(doc: &Value, place: &Place) -> Option<Path> {
+    if *place == Place::Sidebar {
+        return None;
+    }
+    let mut path = list_of(doc, place)?;
+    path.pop();
+    Some(path)
+}
+
+/// Where the folder `id` is.
+fn folder_of(doc: &Value, id: &str) -> Option<Path> {
+    let mut folders = items(doc, "folders").iter();
+    let index = folders.position(|folder| text(folder, "id").as_deref() == Some(id))?;
+    Some(vec![Seg::from("folders"), index.into()])
+}
+
+/// Where the list of the pages of the root, or of `folder`, is.
+fn pages_of(doc: &Value, folder: Option<&str>) -> Option<Path> {
+    let holder = match folder {
+        Some(id) => folder_of(doc, id)?,
+        None => Vec::new(),
+    };
+    let pages = join(&holder, &["pages"]);
+    at(doc, &pages)?.as_array()?;
+    Some(pages)
+}
+
 fn button_of(doc: &Value, id: &str) -> Option<(Place, Path)> {
     button_lists(doc).into_iter().find_map(|(place, mut path)| {
         let index = at(doc, &path)?
@@ -252,7 +281,8 @@ pub(crate) fn plan(
             )
         }),
         Change::Label { id, text, language } => {
-            button_of(doc, id).map(|(_, path)| label_edits(doc, &path, text, language.as_ref()))
+            let button = button_of(doc, id);
+            button.map(|(_, path)| text_edits(doc, &path, "label", text, language.as_ref()))
         }
         Change::Cell { id, place, cell } => button_of(doc, id).and_then(|(from, path)| {
             let mut edits = Vec::new();
@@ -314,15 +344,76 @@ pub(crate) fn plan(
             })
         }
         Change::Remove { id } => button_of(doc, id).map(|(_, path)| vec![Edit::Remove(path)]),
-        Change::Grid { place, rows, cols } => list_of(doc, place).map(|mut page| {
-            page.pop();
+        Change::Grid { place, rows, cols } => page_of(doc, place).map(|page| {
             let grid = json!({ "rows": rows, "cols": cols });
             set_value(doc, join(&page, &["grid"]), grid)
+        }),
+        // Its name in other languages is not here to be written.
+        Change::AddPage(page) if page.name_language.is_some() => {
+            return Err(EditError::OriginalGone)
+        }
+        Change::AddPage(page) => page_value(page).and_then(|(folder, value)| {
+            let pages = pages_of(doc, folder)?;
+            let count = at(doc, &pages)?.as_array()?.len();
+            Some(vec![Edit::Insert(pages, count, value)])
+        }),
+        Change::RemovePage { place } => page_of(doc, place).map(|page| vec![Edit::Remove(page)]),
+        Change::RemoveFolder { id } => folder_of(doc, id).map(|folder| {
+            // The field cannot be empty: the last one takes it with it.
+            vec![Edit::Remove(match items(doc, "folders") {
+                [_] => vec![Seg::from("folders")],
+                _ => folder,
+            })]
+        }),
+        Change::OrderPages { folder, pages } => order_edits(doc, folder.as_deref(), pages),
+        Change::PageName {
+            place,
+            text,
+            language,
+        } => page_of(doc, place).map(|page| match text {
+            Some(text) => text_edits(doc, &page, "name", text, language.as_ref()),
+            None => {
+                let mut edits = field_edits(doc, page.clone(), "name", None);
+                edits.extend(without_in_languages(doc, &page, &["name"]));
+                edits
+            }
         }),
         Change::Title { text, language } => metadata_edits(doc, "name", text, language.as_ref()),
         Change::Game(game) => metadata_edits(doc, "game", game, None),
     };
     edits.ok_or(EditError::NotWhatWasAsked)
+}
+
+/// The edits that leave the pages of the root, or of `folder`, in the order of
+/// `pages`, which has to have them all. The first ones that already go in it stay,
+/// and the others go to the end one after another.
+fn order_edits(doc: &Value, folder: Option<&str>, pages: &[String]) -> Option<Vec<Edit>> {
+    let list = pages_of(doc, folder)?;
+    let ids = at(doc, &list)?.as_array()?.iter();
+    let mut left: Vec<String> = ids.map(|page| text(page, "id")).collect::<Option<_>>()?;
+    let sorted = |ids: &[String]| {
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids
+    };
+    if sorted(&left) != sorted(pages) {
+        return None;
+    }
+    let mut rest = left.iter();
+    let stay = pages
+        .iter()
+        .take_while(|id| rest.any(|one| one == *id))
+        .count();
+    let mut edits = Vec::new();
+    for id in &pages[stay..] {
+        let index = left.iter().position(|one| one == id)?;
+        let moved = left.remove(index);
+        left.push(moved);
+        let mut from = list.clone();
+        from.push(index.into());
+        edits.push(Edit::Move(from, list.clone()));
+    }
+    Some(edits)
 }
 
 /// The edits that leave `text` in the `field` of the metadata, in its entry for
@@ -609,15 +700,21 @@ fn action_edits(
 /// The edits that take the keys of every entry of `languages` away, with the
 /// entries they leave empty.
 fn without_keys_apart(doc: &Value, button: &Path) -> Vec<Edit> {
-    let languages = join(button, &["languages"]);
+    without_in_languages(doc, button, &LANGUAGE_FIELDS)
+}
+
+/// The edits that take `gone` out of every entry of the `languages` of `holder`,
+/// with the entries they leave empty.
+fn without_in_languages(doc: &Value, holder: &Path, gone: &[&str]) -> Vec<Edit> {
+    let languages = join(holder, &["languages"]);
     let Some(entries) = at(doc, &languages).and_then(Value::as_object) else {
         return Vec::new();
     };
-    let is_keys = |field: &String| LANGUAGE_FIELDS.contains(&field.as_str());
+    let is_gone = |field: &String| gone.contains(&field.as_str());
     let goes = |entry: &Value| {
         entry
             .as_object()
-            .is_some_and(|fields| !fields.is_empty() && fields.keys().all(is_keys))
+            .is_some_and(|fields| !fields.is_empty() && fields.keys().all(is_gone))
     };
     if entries.values().all(goes) {
         return vec![Edit::Remove(languages)];
@@ -632,20 +729,23 @@ fn without_keys_apart(doc: &Value, button: &Path) -> Vec<Edit> {
         let fields = entry.as_object().into_iter().flat_map(Map::keys);
         edits.extend(
             fields
-                .filter(|field| is_keys(field))
+                .filter(|field| is_gone(field))
                 .map(|field| Edit::Remove(join(&path, &[field.as_str()]))),
         );
     }
     edits
 }
 
-fn label_edits(
+/// The edits that leave `text` in the `field` of `holder`, a button or a page:
+/// where it says it in `language`.
+fn text_edits(
     doc: &Value,
-    button: &Path,
+    holder: &Path,
+    field: &str,
     text: &str,
     language: Option<&LanguageTag>,
 ) -> Vec<Edit> {
-    let own = join(button, &["label"]);
+    let own = join(holder, &[field]);
     let path = match (at(doc, &own), language) {
         (Some(Value::Object(map)), _) => {
             let entry = match language {
@@ -654,13 +754,13 @@ fn label_edits(
             };
             entry.map(|entry| join(&own, &[entry.as_str()]))
         }
-        (_, Some(language)) if at(doc, &join(button, &["languages"])).is_some() => {
-            let entry = join(button, &["languages", language.as_str()]);
+        (_, Some(language)) if at(doc, &join(holder, &["languages"])).is_some() => {
+            let entry = join(holder, &["languages", language.as_str()]);
             match at(doc, &entry) {
-                Some(_) => Some(join(&entry, &["label"])),
-                // The button's own is the English one.
+                Some(_) => Some(join(&entry, &[field])),
+                // Its own is the English one.
                 None if language.is_english() => Some(own),
-                None => return vec![Edit::Set(entry, json!({ "label": text }))],
+                None => return vec![Edit::Set(entry, json!({ field: text }))],
             }
         }
         _ => Some(own),
@@ -743,6 +843,23 @@ fn button_value(button: &EditButton) -> Option<Value> {
         }
     }
     Some(value)
+}
+
+/// A new page, as it goes in the file, without buttons, and the folder it is of.
+/// It says its size: the one of all the pages can be another.
+fn page_value(page: &EditPage) -> Option<(Option<&str>, Value)> {
+    let Place::Page { folder, page: id } = &page.place else {
+        return None;
+    };
+    let mut value = json!({
+        "id": id,
+        "grid": { "rows": page.rows, "cols": page.cols },
+        "components": [],
+    });
+    if let Some(name) = &page.name {
+        value["name"] = json!(name);
+    }
+    Some((folder.as_deref(), value))
 }
 
 /// `keys` as a template writes them: a text for one, a list for several.

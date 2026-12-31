@@ -32,6 +32,8 @@ const NO_KEY: EditProblem = {
   button: "map",
   gesture: "tap",
   step: null,
+  place: null,
+  folder: null,
 };
 
 /** The template the panel has, as its file is now. */

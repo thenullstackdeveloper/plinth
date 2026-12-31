@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { isElsewhere, nameOfTemplate, useEditorStore } from "../../store/editorStore";
+import { asSeen, isElsewhere, nameOfTemplate, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
@@ -35,7 +35,7 @@ export function SaveBar() {
       return (
         <>
           {faulty !== undefined && `${calledAs(faulty, say)}: `}
-          <ReasonText reason={problem} />
+          <ReasonText reason={asSeen(template, problem)} />
         </>
       );
     }

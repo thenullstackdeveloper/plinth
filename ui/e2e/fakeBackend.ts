@@ -9,6 +9,7 @@ import type {
   LanguageCheck,
   Display,
   DisplaySettings,
+  EditPlace,
   EditProblem,
   Editor,
   FoundIcons,
@@ -722,7 +723,7 @@ const BLANK_PAGE = { kind: "page", folder: null, page: "page_1" } as const;
 /** What the section of the buttons opens for a blank template, as `blank_template.rs` writes it, in English. */
 export const BLANK_EDITOR: EditTemplate = {
   ...DEFAULT_EDITOR.template,
-  pages: [{ place: BLANK_PAGE, name: "Home", rows: 2, cols: 5, minRows: 2, minCols: 5 }],
+  pages: [{ place: BLANK_PAGE, name: "Home", nameLanguage: null, rows: 2, cols: 5, minRows: 2, minCols: 5 }],
   folders: [],
   buttons: [
     blankButton({ id: "clock", place: BLANK_PAGE, label: "{value}", tap: null, shows: true, look: NO_LOOK }),
@@ -854,6 +855,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * name `options.editor.folders` says is accepted.
  * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
+ * A page of a draft without buttons is always wrong, as it is for Rust.
  * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
@@ -955,6 +957,8 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       button: null,
       gesture: null,
       step: null,
+      place: null,
+      folder: null,
     },
     editorChangedSays: typeof options.editor?.changed === "string" ? { ...CHANGED, message: options.editor.changed } : CHANGED,
     keyLabels: options.keyLabels ?? {},
@@ -1045,6 +1049,35 @@ export function fakeWindow(
   /** How many times icons were asked for. */
   let iconsAsked = 0;
   /** What is chosen the next times, and the pictures there are, each with its number less one. */
+  const isSamePlace = (a: EditPlace, b: EditPlace) =>
+    a.kind === "page" && b.kind === "page" ? a.folder === b.folder && a.page === b.page : a.kind === b.kind;
+  /**
+   * `draft`, made of `was`, as Rust reads it once it is in its file: a page that is new or of another size says its
+   * own, the buttons come page by page, and a folder is in the first one that opens it, or in none if the root does.
+   */
+  const readAgain = (draft: EditTemplate, was: EditTemplate): EditTemplate => {
+    const pages = draft.pages.map((page) => {
+      const old = was.pages.find(({ place }) => isSamePlace(place, page.place));
+      const { rows, cols } = page;
+      return old?.rows === rows && old.cols === cols ? page : { ...page, minRows: rows, minCols: cols };
+    });
+    const places: EditPlace[] = [...pages.map(({ place }) => place), { kind: "sidebar" }];
+    const buttons = places.flatMap((place) => draft.buttons.filter((button) => isSamePlace(button.place, place)));
+    const opens = ({ tap, longPress, doubleTap }: EditTemplate["buttons"][number], id: string) =>
+      [tap, longPress, doubleTap].some((action) => {
+        const wanted = `app.open_folder:${id}`;
+        if (action?.kind === "steps") return action.steps.some((step) => step.kind === "app" && step.action === wanted);
+        return action?.kind === "app" && action.action === wanted;
+      });
+    const folders = draft.folders.map((folder) => {
+      const from = buttons
+        .filter((button) => opens(button, folder.id))
+        .map(({ place }) => (place.kind === "page" ? place.folder : null))
+        .filter((one) => one !== folder.id);
+      return { ...folder, parent: from.includes(null) ? null : (from.at(0) ?? null) };
+    });
+    return { ...draft, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
+  };
   const picks = [...setup.editorSays.picks];
   const picked: FakePick[] = [];
   /** What the folder is called the next times it is said. */
@@ -2040,7 +2073,24 @@ export function fakeWindow(
             button: id,
             gesture: null,
             step: null,
+            place: null,
+            folder: null,
           });
+          // A page with nothing on it goes before anything else that is wrong.
+          const isOn = (place: EditPlace) => draft.buttons.some((button) => isSamePlace(button.place, place));
+          const empty = draft.pages.find(({ place }) => !isOn(place));
+          if (empty?.place.kind === "page") {
+            return {
+              reason: "empty-page",
+              message: `The page \`${empty.name ?? empty.place.page}\` would have no buttons.`,
+              original: null,
+              button: null,
+              gesture: null,
+              step: null,
+              place: empty.place,
+              folder: null,
+            } satisfies EditProblem;
+          }
           const isNew = (id: string) => !opened.template.buttons.some((button) => button.id === id);
           for (const button of draft.buttons) {
             if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
@@ -2102,7 +2152,7 @@ export function fakeWindow(
               ...Object.fromEntries(files),
             },
             // A copy is a button like any other once it is written.
-            template: { ...draft, buttons: draft.buttons.map((button) => ({ ...button, copyOf: null })) },
+            template: readAgain(draft, before.template),
             revision: revisions,
             bases: [...before.bases, revisions],
             ...(isCopy && { own: true, copyName: null, key: "editor 2/", label: "editor 2" }),

@@ -155,9 +155,12 @@ fn page_of(
     let end = |of: fn(&Cell) -> u16| buttons.iter().map(|button| of(&button.cell)).max();
     let rows = end(|cell| cell.row.saturating_add(cell.row_span));
     let cols = end(|cell| cell.col.saturating_add(cell.col_span));
+    let name = text_in(node, "name", languages.texts.as_ref());
+    let (name, name_language) = name.map_or((None, None), |(name, tag)| (Some(name), tag));
     EditPage {
         place,
-        name: text_in(node, "name", languages.texts.as_ref()).map(|(name, _)| name),
+        name,
+        name_language,
         rows: rows.unwrap_or(0).max(min_rows),
         cols: cols.unwrap_or(0).max(min_cols),
         min_rows,

@@ -50,6 +50,7 @@ fn sized(place: Place, rows: u16, cols: u16) -> EditPage {
     EditPage {
         place,
         name: None,
+        name_language: None,
         rows,
         cols,
         min_rows: 1,
@@ -606,6 +607,333 @@ fn an_image_is_one_change() {
         [
             copy("map", "one", page("main"), cell(0, 2)),
             image("one", None, Some(Picture::New(7))),
+        ]
+    );
+}
+
+// --- Pages ---
+
+/// A page without buttons, as the settings make it: of the size of another one.
+fn new_page(id: &str, folder: Option<&str>) -> EditPage {
+    EditPage {
+        min_rows: 0,
+        min_cols: 0,
+        ..sized(page_in(folder, id), 2, 5)
+    }
+}
+
+fn page_in(folder: Option<&str>, id: &str) -> Place {
+    Place::Page {
+        folder: folder.map(str::to_string),
+        page: id.into(),
+    }
+}
+
+/// `first`, `second` and `third`, each with a button called as it is, and the
+/// folder `tools` with its pages `one` and `two`.
+fn five_pages() -> EditTemplate {
+    let places = [
+        page("first"),
+        page("second"),
+        page("third"),
+        page_in(Some("tools"), "one"),
+        page_in(Some("tools"), "two"),
+    ];
+    let buttons = ["a", "b", "c", "d", "e"];
+    EditTemplate {
+        pages: places
+            .iter()
+            .map(|place| sized(place.clone(), 1, 1))
+            .collect(),
+        buttons: buttons
+            .iter()
+            .zip(&places)
+            .map(|(id, place)| button(id, place.clone(), cell(0, 0), "k"))
+            .collect(),
+        ..template()
+    }
+}
+
+fn after(edit: impl FnOnce(&mut EditTemplate)) -> Vec<Change> {
+    let from = five_pages();
+    let mut to = from.clone();
+    edit(&mut to);
+    changes(&from, &to)
+}
+
+/// Takes the page `place` and what is on it away.
+fn take_away(to: &mut EditTemplate, place: &Place) {
+    to.pages.retain(|page| page.place != *place);
+    to.buttons.retain(|button| button.place != *place);
+}
+
+fn order(folder: Option<&str>, pages: &[&str]) -> Change {
+    Change::OrderPages {
+        folder: folder.map(str::to_string),
+        pages: pages.iter().map(|id| id.to_string()).collect(),
+    }
+}
+
+#[test]
+fn a_new_page_comes_before_its_buttons() {
+    let new = new_page("page_1", None);
+    let fishing = button("button_1", page("page_1"), cell(0, 0), "n");
+    let twin = copied(&template(), 0, "button_2", page("page_1"), cell(0, 1));
+    // One that is copied there, one that is taken there and a new one.
+    let all = made_by(|to| {
+        to.buttons.extend([fishing.clone(), twin.clone()]);
+        to.buttons[1].place = page("page_1");
+        to.buttons[1].cell = cell(1, 0);
+        to.pages[0].cols = 1;
+        to.pages.insert(2, new.clone());
+    });
+    assert_eq!(
+        all,
+        [
+            Change::AddPage(new),
+            copy("map", "button_2", page("page_1"), cell(0, 1)),
+            Change::Cell {
+                id: "bag".into(),
+                place: page("page_1"),
+                cell: cell(1, 0),
+            },
+            Change::Add(fishing),
+        ]
+    );
+}
+
+/// It writes its own already, whatever its buttons take.
+#[test]
+fn a_new_page_has_no_change_of_size() {
+    for (rows, cols) in [(2, 5), (1, 1), (4, 9)] {
+        let new = EditPage {
+            rows,
+            cols,
+            ..new_page("page_1", None)
+        };
+        let fishing = button("button_1", page("page_1"), cell(0, 0), "n");
+        let all = made_by(|to| {
+            to.pages.insert(2, new.clone());
+            to.buttons.push(fishing.clone());
+        });
+        assert_eq!(all, [Change::AddPage(new), Change::Add(fishing)]);
+    }
+}
+
+/// Its name goes with it, and is no change apart.
+#[test]
+fn a_new_page_with_a_name_is_one_change() {
+    let new = EditPage {
+        name: Some("Fishing".into()),
+        ..new_page("page_1", Some("tools"))
+    };
+    let all = after(|to| to.pages.push(new.clone()));
+    assert_eq!(all, [Change::AddPage(new)]);
+}
+
+#[test]
+fn the_buttons_of_a_page_that_goes_are_one_change() {
+    let gone = page("main");
+    assert_eq!(
+        made_by(|to| take_away(to, &gone)),
+        [Change::RemovePage {
+            place: gone.clone()
+        }]
+    );
+    // One that goes from a page that stays is told, and before.
+    assert_eq!(
+        after(|to| {
+            take_away(to, &page("second"));
+            to.buttons.retain(|button| button.id != "c");
+        }),
+        [
+            Change::Remove { id: "c".into() },
+            Change::RemovePage {
+                place: page("second"),
+            },
+        ]
+    );
+}
+
+/// The pages of the root and of a folder can be called the same.
+#[test]
+fn the_page_that_goes_is_the_one_of_its_place() {
+    let from = {
+        let mut from = five_pages();
+        from.pages
+            .push(sized(page_in(Some("tools"), "first"), 1, 1));
+        let twin = page_in(Some("tools"), "first");
+        from.buttons.push(button("f", twin, cell(0, 0), "k"));
+        from
+    };
+    for place in [page("first"), page_in(Some("tools"), "first")] {
+        let mut to = from.clone();
+        take_away(&mut to, &place);
+        assert_eq!(changes(&from, &to), [Change::RemovePage { place }]);
+    }
+}
+
+#[test]
+fn a_button_moved_out_of_a_page_that_goes_stays() {
+    let gone = page("second");
+    let all = after(|to| {
+        to.buttons[1].place = page("first");
+        to.buttons[1].cell = cell(0, 1);
+        to.pages[0].cols = 2;
+        take_away(to, &gone);
+    });
+    assert_eq!(
+        all,
+        [
+            Change::Cell {
+                id: "b".into(),
+                place: page("first"),
+                cell: cell(0, 1),
+            },
+            Change::RemovePage { place: gone },
+        ]
+    );
+    // So does a copy of one that goes: it is made while it is there.
+    let copied = copied(&five_pages(), 1, "button_1", page("first"), cell(0, 1));
+    let gone = page("second");
+    let all = after(|to| {
+        to.buttons.push(copied);
+        to.pages[0].cols = 2;
+        take_away(to, &gone);
+    });
+    assert_eq!(
+        all,
+        [
+            copy("b", "button_1", page("first"), cell(0, 1)),
+            Change::RemovePage { place: gone },
+        ]
+    );
+}
+
+/// With a page goes a folder that is only opened from it, whose pages are not
+/// told one by one.
+#[test]
+fn a_folder_that_goes_with_a_page_is_one_change() {
+    let all = after(|to| {
+        for page in [
+            page("first"),
+            page_in(Some("tools"), "one"),
+            page_in(Some("tools"), "two"),
+        ] {
+            take_away(to, &page);
+        }
+        to.folders.clear();
+    });
+    assert_eq!(
+        all,
+        [
+            Change::RemovePage {
+                place: page("first"),
+            },
+            Change::RemoveFolder { id: "tools".into() },
+        ]
+    );
+}
+
+/// Only what is left counts: what goes or is added at the end changes no order.
+#[test]
+fn the_order_of_the_pages_is_a_change_of_its_deck() {
+    let swapped = |to: &mut EditTemplate| to.pages.swap(0, 1);
+    assert_eq!(after(swapped), [order(None, &["second", "first", "third"])]);
+    let inside = |to: &mut EditTemplate| to.pages.swap(3, 4);
+    assert_eq!(after(inside), [order(Some("tools"), &["two", "one"])]);
+
+    // The one between them goes, and the others are as they were.
+    assert_eq!(
+        after(|to| take_away(to, &page("second"))),
+        [Change::RemovePage {
+            place: page("second"),
+        }]
+    );
+    let new = new_page("page_1", None);
+    assert_eq!(
+        after(|to| to.pages.insert(3, new.clone())),
+        [Change::AddPage(new.clone())]
+    );
+    // Not at the end, it does.
+    assert_eq!(
+        after(|to| to.pages.insert(1, new.clone())),
+        [
+            Change::AddPage(new),
+            order(None, &["first", "page_1", "second", "third"]),
+        ]
+    );
+}
+
+#[test]
+fn the_name_of_a_page_is_one_change() {
+    let named = |text: Option<&str>, language: Option<&str>| Change::PageName {
+        place: page("second"),
+        text: text.map(str::to_string),
+        language: language.and_then(|tag| LanguageTag::parse(tag).ok()),
+    };
+    let from = |name: Option<&str>, language: Option<&str>| {
+        let mut from = five_pages();
+        from.pages[1].name = name.map(str::to_string);
+        from.pages[1].name_language = language.and_then(|tag| LanguageTag::parse(tag).ok());
+        from
+    };
+    for (was, language, is) in [
+        (None, None, Some("Second")),
+        (Some("Second"), None, Some("Combat")),
+        (Some("Segunda"), Some("es"), Some("Combate")),
+        (Some("Second"), None, None),
+        (Some("Segunda"), Some("es"), None),
+    ] {
+        let mut to = from(was, language);
+        to.pages[1].name = is.map(str::to_string);
+        assert_eq!(
+            changes(&from(was, language), &to),
+            [named(is, language)],
+            "{was:?} in {language:?} is now {is:?}"
+        );
+    }
+}
+
+/// All at once, whatever the order of the draft: first what is made, then what
+/// changes, and what goes once nothing is taken from it.
+#[test]
+fn what_is_done_to_the_pages_goes_in_its_order() {
+    let new = new_page("page_1", None);
+    let fishing = button("button_1", page("page_1"), cell(0, 0), "n");
+    let all = after(|to| {
+        to.pages[2].rows = 3;
+        to.pages[2].name = Some("Third".into());
+        to.pages.insert(0, new.clone());
+        to.buttons.insert(0, fishing.clone());
+        to.buttons[3].tap = Some(keys("h"));
+        take_away(to, &page("first"));
+        for id in ["one", "two"] {
+            take_away(to, &page_in(Some("tools"), id));
+        }
+        to.folders.clear();
+    });
+    assert_eq!(
+        all,
+        [
+            Change::AddPage(new),
+            action("c", EditGesture::Tap, Some(keys("h"))),
+            Change::Add(fishing),
+            Change::RemovePage {
+                place: page("first"),
+            },
+            Change::RemoveFolder { id: "tools".into() },
+            order(None, &["page_1", "second", "third"]),
+            Change::PageName {
+                place: page("third"),
+                text: Some("Third".into()),
+                language: None,
+            },
+            Change::Grid {
+                place: page("third"),
+                rows: 3,
+                cols: 1,
+            },
         ]
     );
 }
