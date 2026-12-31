@@ -2119,7 +2119,7 @@ main:has(> .panel) {
   display: grid;
   flex: none;
   place-items: center;
-  --editor-icon: clamp(16px, 36cqmin, 48px);
+  --editor-icon: clamp(16px, 36cqmin, max(48px, var(--editor-px) * 160));
   width: min(var(--editor-icon), 80cqw);
   height: min(var(--editor-icon), 80cqh);
   color: var(--plinth-color-button-icon-rest);

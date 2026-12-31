@@ -294,6 +294,25 @@ test("the foot of the letters of a name is seen in the small panel, over a pictu
   }
 });
 
+test("the icons of the small panel grow with their buttons, up to the same as in the real one", async ({ page }) => {
+  const template = shaped(2, 8, [["Up", 0, 0, 2, 1], ["Down", 0, 1]], 0);
+  const [{ look }] = DEFAULT_EDITOR.template.buttons;
+  await giveWindow(page);
+  await open(page, { ...template, buttons: template.buttons.map((one) => ({ ...one, look: { ...one.look, icon: look.icon } })) });
+  const icon = (id: string) => box(small(page).locator(`[data-button="${id}"] .editor-panel__icon`));
+  // The whole of a display of 5120 × 1440: the small panel is larger than the real one, of 1920.
+  await resizeByHand(page, { width: 5120, height: 1369 });
+  const scale = (await box(small(page))).width / 1920;
+  expect(scale).toBeGreaterThan(1.5);
+  for (const id of ["Up", "Down"]) {
+    const button = await box(small(page).locator(`[data-button="${id}"]`));
+    const side = Math.min(button.width, button.height);
+    const { width } = await icon(id);
+    expect(width / side, id).toBeGreaterThan(0.3);
+    expect(width, id).toBeLessThanOrEqual(160 * scale + 1);
+  }
+});
+
 test("the sidebar is measured by the small panel, and not by its column", async ({ page }) => {
   await installFakeBackend(page, {
     displays: THREE_DISPLAYS.map((one, at) => (at === 2 ? { ...one, width: 480, height: 1920 } : one)),
