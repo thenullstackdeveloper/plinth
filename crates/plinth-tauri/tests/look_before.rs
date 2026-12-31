@@ -5,7 +5,9 @@
 //!
 //! Of each button: the eight colours it is painted with, what a tap does, whether it is `enabled`,
 //! its icon, its picture and its name. Quit's colour while it is pressed is left out: it changed on
-//! purpose.
+//! purpose. So are the colours, the icon and the picture of the sidebar of `desktop/` alone, which is
+//! the controls of a ship since then ([`IS_ANOTHER`]): what each does, whether it is `enabled` and its
+//! name are still compared, and so is all of the rest of that template.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes. A change of colours is not a reason to rewrite it: it is what it is here to stop.
@@ -41,6 +43,10 @@ const FOLDERS: [(&str, &str); 3] = [
     ("embedded", "templates"),
     ("reference", "tests/reference"),
 ];
+
+/// The template whose sidebar has another look on purpose: a picture for each of its four buttons,
+/// and another one for two of them while they are on.
+const IS_ANOTHER: &str = "bundled/desktop/";
 
 /// The rule of panel.css that painted Quit whatever its theme said, as it was before Quit could
 /// have a look of its own. While panel.css has it, it is what is seen; without it, Quit is painted
@@ -136,13 +142,14 @@ fn colours(view: &RenderView, button: &ComponentDto, css_paints_quit: bool) -> V
     Value::Object(seen.collect())
 }
 
-/// How each button of `view` looks, by its id: those of the page and then the sidebar's.
-fn looks(view: &RenderView, css_paints_quit: bool) -> Vec<(String, Value)> {
+/// How each button of `view`, of the template `of`, looks, by its id: those of the page and then the
+/// sidebar's.
+fn looks(of: &str, view: &RenderView, css_paints_quit: bool) -> Vec<(String, Value)> {
     let page = view.view.page.components.iter().map(|b| ("page", b));
     let sidebar = view.sidebar.iter().map(|b| ("sidebar", b));
     page.chain(sidebar)
         .map(|(place, button)| {
-            let look = json!({
+            let mut look = json!({
                 "colours": colours(view, button, css_paints_quit),
                 "does": button.app_action.unwrap_or(button.action_kind),
                 "enabled": button.enabled,
@@ -150,6 +157,10 @@ fn looks(view: &RenderView, css_paints_quit: bool) -> Vec<(String, Value)> {
                 "image": button.image_id,
                 "name": button.label,
             });
+            if of == IS_ANOTHER && place == "sidebar" {
+                let look = look.as_object_mut().expect("a look is an object");
+                look.retain(|what, _| !["colours", "icon", "image"].contains(&what.as_str()));
+            }
             (format!("{place}/{}", button.id), look)
         })
         .collect()
@@ -183,7 +194,7 @@ fn locked(name: &str, panel: &mut TestPanel) -> Option<RenderView> {
 }
 
 /// Every view of one template, by its key.
-fn views_of(folder: &str, name: &str, css_paints_quit: bool) -> Value {
+fn views_of(of: &str, folder: &str, name: &str, css_paints_quit: bool) -> Value {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
         .unwrap_or_else(|e| panic!("{name} cannot be read: {e}"));
@@ -199,9 +210,9 @@ fn views_of(folder: &str, name: &str, css_paints_quit: bool) -> Value {
         loop {
             let at = || panel_at(name, &opened.package, deck, page);
             let view = at().render();
-            let rest = looks(&view, css_paints_quit);
+            let rest = looks(of, &view, css_paints_quit);
             let with_the_lock = locked(name, &mut at()).map_or(Value::Null, |view| {
-                changed(&rest, looks(&view, css_paints_quit))
+                changed(&rest, looks(of, &view, css_paints_quit))
             });
             let mut free = at();
             free.set_keep_mouse_off(false);
@@ -212,7 +223,7 @@ fn views_of(folder: &str, name: &str, css_paints_quit: bool) -> Value {
                 json!({
                     "rest": Value::Object(rest.iter().cloned().collect()),
                     "locked": with_the_lock,
-                    "mouse_free": changed(&rest, looks(&free, css_paints_quit)),
+                    "mouse_free": changed(&rest, looks(of, &free, css_paints_quit)),
                 }),
             );
             page += 1;
@@ -231,8 +242,9 @@ fn record() -> BTreeMap<String, Value> {
     for (prefix, folder) in FOLDERS {
         let names = TemplateDir::new(manifest_dir().join(folder)).list();
         for name in names.expect("the templates are readable") {
-            let views = views_of(folder, &name, css_paints_quit);
-            templates.insert(format!("{prefix}/{name}"), views);
+            let of = format!("{prefix}/{name}");
+            let views = views_of(&of, folder, &name, css_paints_quit);
+            templates.insert(of, views);
         }
     }
     templates
@@ -315,4 +327,33 @@ fn the_record_has_what_can_change() {
     assert_eq!(colours["halo.rest"], "#00000000");
     let locked = &templates["bundled/features.yaml"]["root/keys"]["locked"];
     assert_eq!(locked["sidebar/quit"]["enabled"], false);
+
+    // Only the look of the sidebar of one template is left out, and nothing else of anything.
+    let whole = ["colours", "does", "enabled", "icon", "image", "name"];
+    for (name, views) in templates {
+        for (key, view) in views.as_object().unwrap() {
+            for (button, look) in view["rest"].as_object().unwrap() {
+                let has: Vec<&str> = look.as_object().unwrap().keys().map(|k| &**k).collect();
+                let is_left = name == IS_ANOTHER && button.starts_with("sidebar/");
+                let wanted = if is_left {
+                    &["does", "enabled", "name"][..]
+                } else {
+                    &whole
+                };
+                assert_eq!(has, wanted, "{name}, {key}: {button}");
+            }
+        }
+    }
+    let home = &templates[IS_ANOTHER]["root/home"];
+    let bar = home["rest"].as_object().unwrap().keys();
+    let bar: Vec<&String> = bar.filter(|id| id.starts_with("sidebar/")).collect();
+    assert_eq!(
+        bar,
+        [
+            "sidebar/back",
+            "sidebar/lock",
+            "sidebar/mouse",
+            "sidebar/quit"
+        ]
+    );
 }

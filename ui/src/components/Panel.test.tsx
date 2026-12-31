@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { RenderView, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -217,33 +217,47 @@ test.each([
   expect(presses()).toEqual([]);
 });
 
-/** Until the question takes an answer: it takes none for the time of a double tap. */
-const untilItListens = () => act(() => new Promise<void>((done) => setTimeout(done, 340)));
+/** How long the question takes no answer: the time of a double tap. */
+const DEAF_MS = 300;
+let now = 1_000;
+/** From here on the time is `now`, and only the test moves it: on a slow machine a tap comes too late to be a second one. */
+const stopTheClock = () => vi.spyOn(performance, "now").mockImplementation(() => now);
+afterEach(() => vi.restoreAllMocks());
+/** Until the question takes an answer. */
+const untilItListens = () => (now += DEAF_MS);
 
 test("the question takes no answer while the tap that asked it may be a double one", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  stopTheClock();
   await userEvent.click(sidebarQuit());
+  now += DEAF_MS - 1;
   for (const name of ["Quit", "Cancel"]) await userEvent.click(within(dialog()).getByRole("button", { name }));
   const layer = dialog().parentElement!;
   fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
   fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
   expect(dialog()).toBeTruthy();
   expect(presses()).toEqual([]);
-  await untilItListens();
+  now += 1;
+  await act(() => new Promise<void>((done) => setTimeout(done, 0)));
   expect(presses(), "nor is it kept for later").toEqual([]);
   await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
   // Asked again, it is another question.
   await userEvent.click(sidebarQuit());
+  now += DEAF_MS - 1;
   await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
   expect(presses()).toEqual([]);
+  now += 1;
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
+  expect(presses()).toHaveLength(1);
 });
 
 test("confirming in the dialog sends the press", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  stopTheClock();
   await userEvent.click(sidebarQuit());
-  await untilItListens();
+  untilItListens();
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
 
@@ -253,14 +267,15 @@ test("confirming in the dialog sends the press", async () => {
 
 test("Cancel and a tap outside close it", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  stopTheClock();
   await userEvent.click(sidebarQuit());
-  await untilItListens();
+  untilItListens();
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
   await userEvent.click(sidebarQuit());
-  await untilItListens();
+  untilItListens();
   // A pointer that goes down and up on the dimmed layer itself, around the box.
   const layer = dialog().parentElement!;
   fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });

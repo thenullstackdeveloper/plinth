@@ -797,6 +797,41 @@ fn weight(folder: &Path) -> u64 {
         .sum()
 }
 
+/// The pictures of the sidebar: a push button, a key and a lever, each of the two as it is off and
+/// on, and a lid. They are drawn at three times the key of a panel of 1920 × 480.
+#[test]
+fn the_controls_of_the_bar_are_light_and_still() {
+    let names = [
+        "bar-back",
+        "bar-lock-off",
+        "bar-lock-on",
+        "bar-mouse-off",
+        "bar-mouse-on",
+        "bar-quit",
+    ];
+    let mut wrong = Vec::new();
+    for name in names {
+        let path = night_shift().join(format!("images/{name}.webp"));
+        let Ok(file) = std::fs::read(&path) else {
+            wrong.push(format!("{name} is not there"));
+            continue;
+        };
+        match plinth_infra::image_check::describe(&file) {
+            Ok(facts) => {
+                let is = (facts.kind, facts.width, facts.height, facts.animated);
+                if is != (ImageKind::Webp, 246, 297, false) {
+                    wrong.push(format!("{name} is {is:?}"));
+                }
+            }
+            Err(why) => wrong.push(format!("{name}: {why}")),
+        }
+        if file.len() >= 6_000 {
+            wrong.push(format!("{name}: {} bytes, not under 6,000", file.len()));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The installer carries the folder, whose pictures it can hardly compress.
 #[test]
 fn the_desktop_folder_is_light() {

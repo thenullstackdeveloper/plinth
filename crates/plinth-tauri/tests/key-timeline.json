@@ -1271,8 +1271,22 @@
       "timeline": []
     },
     {
+      "component": "lock",
+      "page": "sidebar",
+      "press": 2,
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
       "component": "mouse",
       "page": "sidebar",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "press": 2,
       "template": "bundled/desktop/",
       "timeline": []
     },

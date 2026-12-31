@@ -267,14 +267,26 @@ folders:
               style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
               keys: "mute", label: { en: "Mute", es: "Silenciar", pt-BR: "Silenciar", fr: "Couper le son", de: "Stumm", pl: "Wycisz",
               ru: "Без звука", zh-Hans: "静音", ja: "ミュート", ko: "음소거" }, icon: "lucide:volume-x" }
+# The controls of the ship: a push button, a key, a lever and a lid. Their pictures have round corners, so
+# each has its own dark behind, in place of the orange of what is on and the red of the one that quits.
 sidebar:
   default_side: right
   components:
-    - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
-        ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, icon: "lucide:arrow-left", hide_label: true }
-    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
-        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "lucide:lock", hide_label: true }
-    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
-        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, icon: "lucide:mouse-pointer-ban", hide_label: true }
-    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
-        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }
+    - { id: back, position: { row: 0, col: 0 }, action: "app.back", image: "images/bar-back.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603" },
+        label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+        ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, hide_label: true }
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", image: "images/bar-lock-off.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603", color.button.text.rest: "#fff0d2", color.button.icon.rest: "#ffb95e" },
+        label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, hide_label: true,
+        show: { source: self.toggle, states: [{ value: on, image: "images/bar-lock-on.webp" }] } }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", image: "images/bar-mouse-off.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603", color.button.text.rest: "#fff0d2", color.button.icon.rest: "#ffb95e" },
+        label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, hide_label: true,
+        show: { source: self.toggle, states: [{ value: on, image: "images/bar-mouse-on.webp" }] } }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", image: "images/bar-quit.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603", color.button.shadow: "#000000b3" },
+        label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" }, hide_label: true }

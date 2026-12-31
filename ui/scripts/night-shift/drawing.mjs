@@ -946,6 +946,86 @@ const timer = svg(420, 444, `<rect width="420" height="444" fill="#170c03"/>
 <path d="M0 0H260Q110 90 60 444H0Z" fill="#fff" opacity=".045"/>
 <path d="M0 3H420" stroke="#000" stroke-width="12" opacity=".5"/>`, rg("c", [[0, "#7a430c", 0.9], [1, "#7a430c", 0]]));
 
+// The controls of the sidebar: 246 × 297, three times what is seen on a key of a panel of 1920 × 480
+
+const CONTROL = { w: 246, h: 297 };
+/** The metal of the wall they are on. */
+const PLATE = material("mt", { b: 1.6, s: 3, k: 0.22, st: 0.6, sf: ".012 .02", so: 4, sp: 0.3, seed: 8 });
+
+/**
+ * What each does, as a sign around (0, 0) of some 80 px, all of one colour: `INK` is where it fills. The
+ * lock and the mouse button have another one while they are `on`. In the 900 × 300 window a key shows only
+ * from y = 68 to y = 229 of its picture, so they go in the middle.
+ */
+const SIGNS = {
+  back: () => `<path d="M37 0H-34M-6-31L-37 0L-6 31"/>`,
+  lock: (on) => on
+    ? `<path d="M-20-6V-20a20 20 0 0 1 40 0V-6"/><path fill="INK" d="M-31-5h62v42h-62z"/>`
+    : `<path d="M-20-6V-24a20 20 0 0 1 38-9"/><path d="M-31-5h62v42h-62z"/><path d="M0 12v8"/>`,
+  mouse: (on) => on
+    ? `<path fill="INK" stroke-width="6" d="M-36-37L-19 10L-11-10L9-19Z"/><circle cx="17" cy="17" r="21"/><path d="M2 2L32 32"/>`
+    : `<path fill="INK" stroke-width="7" d="M-25-34L-3 30L8 3L34-9Z"/>`,
+  quit: () => `<path d="M11-20V-37H-33V37H11V20"/><path fill="INK" stroke-width="5" d="M-33-37L-10-26V46L-33 37Z"/><path d="M6 0H42M27-16L43 0L27 16"/>`,
+};
+/** The sign of `name` in the colour `c`, its middle at (`x`, `y`). */
+const sign = (name, on, x, y, c, s = 1) => `<g class="sign" transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${c}" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">${SIGNS[name](on).replaceAll("INK", c)}</g>`;
+/** The sign cut into what it is on: its shadow is under it. */
+const cut = (name, on, x, y, c, s = 1) => `<g opacity=".7">${sign(name, on, x - 1.5, y - 2.5, "#000", s)}</g>${sign(name, on, x, y, c, s)}`;
+/** The sign with a light behind. */
+const lit = (name, on, x, y, c, s = 1) => `<g opacity=".38" filter="url(#gl)">${sign(name, on, x, y, "#ff8a1f", s)}</g>${sign(name, on, x, y, c, s)}`;
+
+/** A strip of slanted stripes, for what is not to be pressed by mistake. */
+const hazard = (x, y, w, h, id) => `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/></clipPath>
+<g clip-path="url(#${id})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#130a05"/><path d="${rep(Math.ceil(w / 22) + 2, (i) => `M${x - 14 + i * 22} ${y + h}l${h} ${-h}h11l${-h} ${h}z`)}" fill="#b98a32"/></g>`;
+
+/** The small window beside a key or a lever, with its sign: dark, or with its light on. */
+const lamp = (name, on) => `<rect x="131" y="101" width="100" height="95" rx="13" fill="#0a0502"/><path d="M144 197.500H219" stroke="#fff3d0" stroke-width="2" opacity=".5"/>
+<rect x="136" y="106" width="90" height="85" rx="9" fill="${on ? "url(#wo)" : "#1d1209"}"/>${on ? lit(name, on, 181, 148, "#ffcb74", 0.8) : sign(name, on, 181, 148, "#b09a74", 0.8)}
+<path d="M141 111H196Q160 124 148 172L141 184Z" fill="#fff" opacity=".07"/>`;
+
+/** What is on the plate of each. */
+const CONTROLS = {
+  /** A wide push button, with its light in it. */
+  back: () => `<rect x="22" y="88" width="202" height="126" rx="22" fill="#000" opacity=".5" filter="url(#s2)"/>
+<rect x="24" y="84" width="198" height="126" rx="20" fill="url(#ch)" stroke="#1a0f07" stroke-width="2.500"/>
+<rect x="35" y="95" width="176" height="104" rx="12" fill="#0a0502"/><rect x="40" y="100" width="166" height="94" rx="9" fill="url(#wo)"/>
+${lit("back", true, 123, 147, "#ffcb74", 1.02)}
+<path d="M46 105H150Q90 120 66 168L46 186Z" fill="#fff" opacity=".07"/>`,
+  /** A key in its lock, upright or turned. */
+  lock: (on) => `<circle cx="73" cy="153" r="52" fill="#000" opacity=".45" filter="url(#s2)"/>
+<circle cx="71" cy="148" r="49" fill="url(#ch)"/><circle cx="71" cy="148" r="49" fill="none" stroke="#1a0f07" stroke-width="2.500"/>
+<circle cx="71" cy="148" r="38" fill="#2b1c10"/><circle cx="71" cy="148" r="34" fill="url(#br)"/>
+<path d="M71 99v9M120 148h-9" stroke="#1a0f07" stroke-width="5"/>
+<g transform="rotate(${on ? 90 : 0} 71 148)"><rect x="60" y="107" width="27" height="86" rx="11" fill="#000" opacity=".5"/><rect x="58" y="103" width="26" height="88" rx="11" fill="url(#ky)" stroke="#3a2208" stroke-width="2"/>
+<path d="M64 112V180" stroke="#fff3c8" stroke-width="3.500" stroke-linecap="round" opacity=".75"/><circle cx="72" cy="118" r="5.500" fill="#2a1806"/></g>${lamp("lock", on)}`,
+  /** A lever on its nut, up or down. */
+  mouse: (on) => `<circle cx="73" cy="152" r="37" fill="#000" opacity=".45" filter="url(#s2)"/>
+<path d="M71 111L103 129.500V166.500L71 185L39 166.500V129.500Z" fill="url(#ch)" stroke="#1a0f07" stroke-width="2.500"/>
+<circle cx="71" cy="148" r="22" fill="#120a05"/><circle cx="71" cy="148" r="22" fill="none" stroke="#fff3d0" stroke-width="2" opacity=".45"/>
+<g transform="translate(71 148) scale(1 ${on ? 1 : -1})"><path d="M-3 6L8-60L26-56L14 8Z" fill="#000" opacity=".4" filter="url(#s2)"/>
+<path d="M-9 4L-14-52Q-14-68 0-68T14-52L9 4Q0 12-9 4Z" fill="url(#lv)" stroke="#1a0f07" stroke-width="2.500"/><path d="M-6-4L-8-52" stroke="#fff" stroke-width="3.500" stroke-linecap="round" opacity=".8"/></g>${lamp("mouse", on)}`,
+  /** A red lid on its hinges. */
+  quit: () => `<rect x="24" y="82" width="202" height="142" rx="14" fill="#000" opacity=".55" filter="url(#s2)"/>
+<path d="M44 78h38v18H44zM164 78h38v18h-38z" fill="url(#ch)" stroke="#1a0f07" stroke-width="2"/><path d="M36 87H210" stroke="#1a0f07" stroke-width="5"/>
+<g filter="url(#pl)"><path d="M35 91H211Q221 91 221 101V203Q221 215 209 215H37Q25 215 25 203V101Q25 91 35 91Z" fill="url(#rd)"/></g>
+<path d="M42 98H190" stroke="#ffd9b8" stroke-width="3" stroke-linecap="round" opacity=".55"/><path d="M92 214Q123 200 154 214" fill="#3a0f07"/><path d="M40 205H84M162 205H206" stroke="#2a0a04" stroke-width="3" opacity=".5"/>
+${cut("quit", false, 119, 149, "#f6dcb4", 0.98)}`,
+};
+
+/** A control on its plate of the wall, with its light if it is `on`; the plate says something in `letters`, or warns. */
+const control = (name, on, letters) => svg(CONTROL.w, CONTROL.h, `<rect width="246" height="297" fill="#0b0603"/>
+<g filter="url(#mt)"><rect x="4" y="4" width="238" height="289" rx="18" fill="url(#p)"/></g>
+<rect x="4" y="4" width="238" height="289" rx="18" fill="none" stroke="#f6e6c0" stroke-width="1.800" opacity=".35"/>
+${screw(26, 28, 7, 20)}${screw(220, 28, 7, 100)}${screw(26, 269, 7, 65)}${screw(220, 269, 7, 5)}
+${letters === undefined
+  ? hazard(52, 20, 142, 17, "h1") + hazard(52, 260, 142, 17, "h2")
+  : `<g stroke="#2a1a0c" stroke-width="3" fill="none" opacity=".75">${writing(80, 262, 13, 5, letters)}</g><path d="M52 29H194" stroke="#1a0f07" stroke-width="4" stroke-dasharray="14 8" stroke-linecap="round" opacity=".55"/>`}
+${on ? `<rect width="246" height="297" fill="url(#w)"/>` : ""}${CONTROLS[name](on)}`,
+  lg("p", [[0, "#77745d"], [0.5, "#66614b"], [1, "#4d4633"]]) + PLATE + PL + glow("gl", 7) + soft("s2", 5) +
+  lg("ch", [[0, "#efe3c6"], [0.45, "#a8977a"], [0.55, "#6b5a42"], [1, "#b8a583"]], "d") + lg("lv", [[0, "#f3e8cd"], [0.5, "#a08e70"], [1, "#4a3a28"]], "h") +
+  lg("br", [[0, "#8a6a35"], [1, "#4a3212"]], "d") + lg("ky", [[0, "#f0c870"], [1, "#a8742a"]], "h") + lg("rd", [[0, "#a8402a"], [0.6, "#8f3220"], [1, "#6d2214"]]) +
+  rg("wo", [[0, "#5a2c08"], [1, "#2a1405"]]) + rg("w", [[0, "#ff9a2e", 0.32], [1, "#ff9a2e", 0]], `gradientUnits="userSpaceOnUse" cx="${name === "back" ? 123 : 181}" cy="148" r="110"`));
+
 /** Each picture by the name of its file. */
 export const PICTURES = {
   cabin,
@@ -966,6 +1046,12 @@ export const PICTURES = {
   green,
   red,
   timer,
+  "bar-back": control("back", true, 15),
+  "bar-lock-off": control("lock", false, 27),
+  "bar-lock-on": control("lock", true, 27),
+  "bar-mouse-off": control("mouse", false, 63),
+  "bar-mouse-on": control("mouse", true, 63),
+  "bar-quit": control("quit", false),
 };
 
 /** How many seconds the loop of each picture that moves lasts. */

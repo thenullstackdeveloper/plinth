@@ -17,25 +17,43 @@ const DEAF_MS = 300;
 
 /**
  * Whether what presses now began once the question had been there for `DEAF_MS`: with a pointer or a key, as it
- * went down, so that neither one that is held nor a slow second tap counts.
+ * went down, so that neither one that is held nor a slow second tap counts. Each finger and each key has its own
+ * time, whatever the others do meanwhile.
  */
 function useListening(): () => boolean {
   const [shownAt] = useState(() => performance.now());
-  /** When the pointer or the key that is down went down. */
-  const downAt = useRef<number | null>(null);
+  /** When what is pressing now went down. Every press comes with a lift or with a click, which say it first. */
+  const wentDownAt = useRef(shownAt);
   useEffect(() => {
-    const down = (event: Event) => {
-      const isHeld = event instanceof KeyboardEvent && event.repeat;
-      // One that was down before the question is as old as it.
-      downAt.current = isHeld ? (downAt.current ?? shownAt) : performance.now();
+    /** When each pointer that is down went down, by its id, and each key, by its name. */
+    const [pointers, keys] = [new Map<number, number>(), new Map<string, number>()];
+    /** The last key that went down or was let go: the one a click with no pointer is of. */
+    let key = "";
+    const pointerDown = (event: PointerEvent) => pointers.set(event.pointerId, performance.now());
+    // One that was down before the question is as old as it.
+    const pointerUp = (event: PointerEvent) => {
+      wentDownAt.current = pointers.get(event.pointerId) ?? shownAt;
+      pointers.delete(event.pointerId);
     };
-    // What it presses comes with its lift or right after it.
-    const up = () => window.setTimeout(() => (downAt.current = null), 0);
-    const all = [["pointerdown", down], ["keydown", down], ["pointerup", up], ["pointercancel", up], ["keyup", up]] as const;
+    const keyDown = (event: KeyboardEvent) => {
+      key = event.key;
+      if (!event.repeat) keys.set(key, performance.now());
+      else if (!keys.has(key)) keys.set(key, shownAt);
+    };
+    const keyUp = (event: KeyboardEvent) => {
+      const was = event.key;
+      const since = keys.get(was);
+      key = was;
+      // Space presses right after it is let go. It may be down again by then.
+      window.setTimeout(() => keys.get(was) === since && keys.delete(was), 0);
+    };
+    // What has neither, as a screen reader, presses at once.
+    const click = () => (wentDownAt.current = keys.get(key) ?? performance.now());
+    const all = [["pointerdown", pointerDown], ["pointerup", pointerUp], ["pointercancel", pointerUp], ["keydown", keyDown], ["keyup", keyUp], ["click", click]] as [string, EventListener][];
     all.forEach(([name, on]) => window.addEventListener(name, on, true));
     return () => all.forEach(([name, on]) => window.removeEventListener(name, on, true));
   }, [shownAt]);
-  return () => (downAt.current ?? performance.now()) - shownAt >= DEAF_MS;
+  return () => wentDownAt.current - shownAt >= DEAF_MS;
 }
 
 /** What a `QuitDialog` answers to. */

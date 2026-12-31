@@ -12,8 +12,8 @@
     "page/launch_spotify": {"colours":{"background.pressed":"#6b3a18","background.rest":"#412a19","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"launch","enabled":false,"icon":"t1i27","image":"t1i25","name":"Spotify"},
     "page/launch_telegram": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":false,"icon":"t1i23","image":"t1i15","name":"Telegram"},
     "page/launch_whatsapp": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":false,"icon":"t1i24","image":"t1i17","name":"WhatsApp"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":false,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":false,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":false,"name":"Back"},
+    "sidebar/quit": {"does":"quit","enabled":false,"name":"Quit"}
    },
    "mouse_free": {},
    "rest": {
@@ -27,16 +27,16 @@
     "page/launch_spotify": {"colours":{"background.pressed":"#6b3a18","background.rest":"#412a19","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"launch","enabled":true,"icon":"t1i27","image":"t1i25","name":"Spotify"},
     "page/launch_telegram": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":true,"icon":"t1i23","image":"t1i15","name":"Telegram"},
     "page/launch_whatsapp": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":true,"icon":"t1i24","image":"t1i17","name":"WhatsApp"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":true,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/lock": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_lock","enabled":true,"icon":"t1i59","image":null,"name":"Lock"},
-    "sidebar/mouse": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_mouse_guard","enabled":true,"icon":"t1i60","image":null,"name":"Mouse"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":true,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":true,"name":"Back"},
+    "sidebar/lock": {"does":"toggle_lock","enabled":true,"name":"Lock"},
+    "sidebar/mouse": {"does":"toggle_mouse_guard","enabled":true,"name":"Mouse"},
+    "sidebar/quit": {"does":"quit","enabled":true,"name":"Quit"}
    }
   },
   "browser/main": {
    "locked": {
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":false,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":false,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":false,"name":"Back"},
+    "sidebar/quit": {"does":"quit","enabled":false,"name":"Quit"}
    },
    "mouse_free": {},
    "rest": {
@@ -50,10 +50,10 @@
     "page/previous_tab": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i35","image":"t1i19","name":"Previous tab"},
     "page/reload": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i37","image":"t1i17","name":"Reload"},
     "page/reopen_tab": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i34","image":"t1i17","name":"Reopen tab"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":true,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/lock": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_lock","enabled":true,"icon":"t1i59","image":null,"name":"Lock"},
-    "sidebar/mouse": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_mouse_guard","enabled":true,"icon":"t1i60","image":null,"name":"Mouse"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":true,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":true,"name":"Back"},
+    "sidebar/lock": {"does":"toggle_lock","enabled":true,"name":"Lock"},
+    "sidebar/mouse": {"does":"toggle_mouse_guard","enabled":true,"name":"Mouse"},
+    "sidebar/quit": {"does":"quit","enabled":true,"name":"Quit"}
    }
   },
   "games/main": {
@@ -61,24 +61,24 @@
     "page/launch_battlenet": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":false,"icon":"t1i30","image":"t1i28","name":"Battle.net"},
     "page/launch_razer": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":false,"icon":"t1i31","image":"t1i28","name":"Razer"},
     "page/launch_steam": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":false,"icon":"t1i29","image":"t1i28","name":"Steam"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":false,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":false,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":false,"name":"Back"},
+    "sidebar/quit": {"does":"quit","enabled":false,"name":"Quit"}
    },
    "mouse_free": {},
    "rest": {
     "page/launch_battlenet": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":true,"icon":"t1i30","image":"t1i28","name":"Battle.net"},
     "page/launch_razer": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":true,"icon":"t1i31","image":"t1i28","name":"Razer"},
     "page/launch_steam": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"launch","enabled":true,"icon":"t1i29","image":"t1i28","name":"Steam"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":true,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/lock": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_lock","enabled":true,"icon":"t1i59","image":null,"name":"Lock"},
-    "sidebar/mouse": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_mouse_guard","enabled":true,"icon":"t1i60","image":null,"name":"Mouse"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":true,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":true,"name":"Back"},
+    "sidebar/lock": {"does":"toggle_lock","enabled":true,"name":"Lock"},
+    "sidebar/mouse": {"does":"toggle_mouse_guard","enabled":true,"name":"Mouse"},
+    "sidebar/quit": {"does":"quit","enabled":true,"name":"Quit"}
    }
   },
   "media/main": {
    "locked": {
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":false,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":false,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":false,"name":"Back"},
+    "sidebar/quit": {"does":"quit","enabled":false,"name":"Quit"}
    },
    "mouse_free": {},
    "rest": {
@@ -87,10 +87,10 @@
     "page/play_pause": {"colours":{"background.pressed":"#ffa56a","background.rest":"#df7238","border":"#b8582a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#2a1004","shadow":"#000000b3","text.rest":"#200c02"},"does":"keys","enabled":true,"icon":"t1i54","image":"t1i53","name":"Play/Pause"},
     "page/prev_track": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i52","image":"t1i28","name":"Previous"},
     "page/stop_media": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i56","image":"t1i15","name":"Stop"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":true,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/lock": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_lock","enabled":true,"icon":"t1i59","image":null,"name":"Lock"},
-    "sidebar/mouse": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_mouse_guard","enabled":true,"icon":"t1i60","image":null,"name":"Mouse"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":true,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":true,"name":"Back"},
+    "sidebar/lock": {"does":"toggle_lock","enabled":true,"name":"Lock"},
+    "sidebar/mouse": {"does":"toggle_mouse_guard","enabled":true,"name":"Mouse"},
+    "sidebar/quit": {"does":"quit","enabled":true,"name":"Quit"}
    }
   },
   "root/home": {
@@ -100,7 +100,7 @@
     "page/open_games": {"colours":{"background.pressed":"#6b3a18","background.rest":"#1c1108e6","border":"#cdb88c","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"open_folder","enabled":false,"icon":null,"image":"t1i9","name":"Games"},
     "page/open_media": {"colours":{"background.pressed":"#6b3a18","background.rest":"#1c1108e6","border":"#cdb88c","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"open_folder","enabled":false,"icon":null,"image":"t1i12","name":"Media"},
     "page/open_windows": {"colours":{"background.pressed":"#6b3a18","background.rest":"#1c1108e6","border":"#cdb88c","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"open_folder","enabled":false,"icon":null,"image":"t1i11","name":"Windows"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":false,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/quit": {"does":"quit","enabled":false,"name":"Quit"}
    },
    "mouse_free": {},
    "rest": {
@@ -114,16 +114,16 @@
     "page/open_windows": {"colours":{"background.pressed":"#6b3a18","background.rest":"#1c1108e6","border":"#cdb88c","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"open_folder","enabled":true,"icon":null,"image":"t1i11","name":"Windows"},
     "page/volume_down": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i5","image":"t1i4","name":"Volume down"},
     "page/volume_up": {"colours":{"background.pressed":"#ffa56a","background.rest":"#df7238","border":"#b8582a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#2a1004","shadow":"#000000b3","text.rest":"#200c02"},"does":"keys","enabled":true,"icon":"t1i7","image":"t1i6","name":"Volume up"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":false,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/lock": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_lock","enabled":true,"icon":"t1i59","image":null,"name":"Lock"},
-    "sidebar/mouse": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_mouse_guard","enabled":true,"icon":"t1i60","image":null,"name":"Mouse"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":true,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":false,"name":"Back"},
+    "sidebar/lock": {"does":"toggle_lock","enabled":true,"name":"Lock"},
+    "sidebar/mouse": {"does":"toggle_mouse_guard","enabled":true,"name":"Mouse"},
+    "sidebar/quit": {"does":"quit","enabled":true,"name":"Quit"}
    }
   },
   "windows/main": {
    "locked": {
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":false,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":false,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":false,"name":"Back"},
+    "sidebar/quit": {"does":"quit","enabled":false,"name":"Quit"}
    },
    "mouse_free": {},
    "rest": {
@@ -137,10 +137,10 @@
     "page/show_desktop": {"colours":{"background.pressed":"#6b3a18","background.rest":"#412a19","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"keys","enabled":true,"icon":"t1i50","image":"t1i25","name":"Show desktop"},
     "page/task_manager": {"colours":{"background.pressed":"#6b3a18","background.rest":"#412a19","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"keys","enabled":true,"icon":"t1i49","image":"t1i25","name":"Task Manager"},
     "page/undo": {"colours":{"background.pressed":"#fff4d8","background.rest":"#dfcda3","border":"#8f7750","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#8a3210","shadow":"#000000b3","text.rest":"#2a1608"},"does":"keys","enabled":true,"icon":"t1i45","image":"t1i19","name":"Undo"},
-    "sidebar/back": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"back","enabled":true,"icon":"t1i58","image":null,"name":"Back"},
-    "sidebar/lock": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_lock","enabled":true,"icon":"t1i59","image":null,"name":"Lock"},
-    "sidebar/mouse": {"colours":{"background.pressed":"#6b3a18","background.rest":"#24160cf0","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffb95e","shadow":"#000000b3","text.rest":"#fff0d2"},"does":"toggle_mouse_guard","enabled":true,"icon":"t1i60","image":null,"name":"Mouse"},
-    "sidebar/quit": {"colours":{"background.rest":"#b23a48","border":"#a5865a","chip.background.rest":"#00000000","halo.rest":"#00000000","icon.rest":"#ffffff","shadow":"#00000000","text.rest":"#ffffff"},"does":"quit","enabled":true,"icon":null,"image":null,"name":"Quit"}
+    "sidebar/back": {"does":"back","enabled":true,"name":"Back"},
+    "sidebar/lock": {"does":"toggle_lock","enabled":true,"name":"Lock"},
+    "sidebar/mouse": {"does":"toggle_mouse_guard","enabled":true,"name":"Mouse"},
+    "sidebar/quit": {"does":"quit","enabled":true,"name":"Quit"}
    }
   }
  },

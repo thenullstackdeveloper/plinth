@@ -158,7 +158,15 @@ const turns = {
   waiting: 0,
   running: 0,
   isMixed: false,
+  /**
+   * The images, whose ids start again with each template: they come with the view of a load and are shown with it
+   * or not at all. `isLacking` while those of the last load were left out: the view then comes with them again.
+   */
+  images: { asked: 0, shown: 0, isLacking: false },
 };
+
+/** The images a load asked for, and its turn. */
+type Loaded = { images: TemplateImages; turn: number };
 
 /** What was asked of Rust and has no answer yet, that brings a view: the presses, their releases and the changes of page. */
 const asked = new Set<Promise<void>>();
@@ -190,33 +198,57 @@ export const usePanelStore = create<PanelState>()((set, get) => {
       }
     }
   };
-  /** The view of a command: `ask` gives it, or null for none. It is shown unless a newer one is, and then `more` too. */
-  const command = async (ask: () => Promise<RenderView | null>, more: Partial<PanelState> = {}): Promise<void> => {
+  /**
+   * What is put of the images `loaded` before a view `since` generations newer than the one shown: none if they are
+   * of an older template, or of a load before the one whose images are shown.
+   */
+  const imagesOf = (loaded: Loaded | null, since: number): Partial<PanelState> => {
+    if (loaded === null) return {};
+    if (since < 0) {
+      if (loaded.turn >= turns.images.shown) turns.images.isLacking = true;
+      return {};
+    }
+    if (!isNewer(turns.images, loaded.turn)) return {};
+    turns.images.isLacking = false;
+    return { images: loaded.images };
+  };
+  /**
+   * The view of a command: `ask` gives it, or null for none. It is shown unless a newer one is, with the images
+   * that were `loaded` for it (`imagesOf`), and `more` is put either way.
+   */
+  const command = async (ask: () => Promise<RenderView | null>, more: Partial<PanelState> = {}, loaded: Loaded | null = null): Promise<void> => {
     const turn = ++turns.commands.asked;
     await inTurn(true, async () => {
       const view = await ask();
       if (view === null) return;
       // Of another template, whichever was loaded last is the newer.
       const since = view.generation - (get().view?.generation ?? view.generation);
-      if (since < 0 || (!isNewer(turns.commands, turn) && since === 0)) return set(more);
+      const images = imagesOf(loaded, since);
+      if (since < 0 || (!isNewer(turns.commands, turn) && since === 0)) return set({ ...more, ...images });
       turns.answers += 1;
-      set({ view, ...more });
+      set({ view, ...more, ...images });
     });
   };
-  /** The view once more, whatever its page: with nothing else on its way it is what there is. */
+  /** The images, with their turn. */
+  const loadImages = async (): Promise<Loaded> => {
+    const turn = ++turns.images.asked;
+    return { images: await fetchSafeImages(), turn };
+  };
+  /** The view once more, whatever its page, and its images if they are lacking: with nothing else on its way it is what there is. */
   const settle = async (): Promise<void> => {
     try {
-      await reread((view) => view.generation === get().view?.generation);
+      const loaded = turns.images.isLacking ? await loadImages() : null;
+      await reread((view) => view.generation === get().view?.generation, loaded);
     } catch {
       // It was a doubt, and what is shown came from Rust.
     }
   };
   /** Asks for the view, and shows it if it `isOfThis` panel still and nothing newer is shown. */
-  const reread = async (isOfThis: (view: RenderView) => boolean): Promise<void> => {
+  const reread = async (isOfThis: (view: RenderView) => boolean, loaded: Loaded | null = null): Promise<void> => {
     const [turn, answers] = [++turns.refreshes.asked, turns.answers];
     await inTurn(false, async () => {
       const view = await panelApi.renderState(get().view?.generation);
-      if (answers === turns.answers && isOfThis(view) && isNewer(turns.refreshes, turn)) set({ view });
+      if (answers === turns.answers && isOfThis(view) && isNewer(turns.refreshes, turn)) set({ view, ...imagesOf(loaded, 0) });
     });
   };
 
@@ -230,9 +262,9 @@ export const usePanelStore = create<PanelState>()((set, get) => {
 
     // The images first, so the view never names an image the table does not have yet.
     load: async () => {
-      const images = await fetchSafeImages();
+      const loaded = await loadImages();
       try {
-        await command(() => panelApi.renderState(), { images, error: null });
+        await command(() => panelApi.renderState(), { error: null }, loaded);
       } catch (reason) {
         set({ error: { failed: { what: "load" }, reason: String(reason) } });
       }

@@ -108,7 +108,7 @@ export const editor: Texts["editor"] = {
   emptyName: "Vide : rien ne s’affiche",
   sendsAsButton: "Il envoie la même chose que le bouton. Votre choix ici ne vaut que pour cet état.",
   lookOfState: "La taille et l’affichage du nom sont ceux du bouton, comme ce que vous retirez.",
-  onOfTemplate: "Il a les couleurs que le modèle donne à ce qui est activé. Le reste est celui du bouton.",
+  onOfTemplate: "Il a les couleurs que le modèle donne à ce qui est activé. La bordure, l’ombre et le reste sont ceux du bouton.",
   restAsOff: "Le reste est comme dans « Désactivé ».",
   onNotPressed: "Tant qu’il est activé, le fond ne change pas au toucher.",
   losesOn: "Son apparence activée a été retirée. Vous pouvez annuler.",

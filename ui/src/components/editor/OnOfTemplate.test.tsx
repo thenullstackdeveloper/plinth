@@ -50,3 +50,15 @@ test.each(Object.keys(CATALOGUES) as UiLanguage[])("in %s it says whose colours 
     expect(said(tag, written, 0)).not.toContain(say.onOfTemplate);
   }
 });
+
+/** `text` in small letters, and only its letters. */
+const letters = (text: string) => text.toLocaleLowerCase().replace(/[^\p{L}]/gu, "");
+/** What is said of a word that has another ending in the sentence: its start. */
+const start = (word: string) => letters(word).slice(0, Math.max(2, letters(word).length - 1));
+
+// Its colours are those of the template, but for the two that have no pair for what is on: they are the button's own.
+test.each(Object.keys(CATALOGUES) as UiLanguage[])("in %s it says that the border and the shadow of the button stay", (tag) => {
+  const { editor: say } = CATALOGUES[tag];
+  for (const part of ["border", "shadow"] as const) expect(letters(say.onOfTemplate)).toContain(start(say.colourNames[part]));
+  expect(letters(say.onOfTemplate)).toContain(start(say.colours));
+});

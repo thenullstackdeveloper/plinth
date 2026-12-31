@@ -122,7 +122,7 @@ export const editor = {
   sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
   lookOfState: "Size and hiding the name are the same in all. What is not set is the button’s.",
   /** How the lock or the mouse button is while it is on, until it has something of its own. */
-  onOfTemplate: "It has the colours the template gives to what is on. The rest is the button’s.",
+  onOfTemplate: "It has the colours the template gives to what is on. The border, the shadow and the rest are the button’s.",
   /** How the lock or the mouse button is while it is on, once it has something of its own. */
   restAsOff: "The rest looks as in “Off”.",
   /** Under its colours. */

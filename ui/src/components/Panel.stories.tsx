@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, mocked, waitFor, within } from "storybook/test";
 
-import type { RenderView } from "../adapters/panelApi";
+import type { ComponentDto, RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import arte from "../testing/fixtures/reference/arte.json";
 import continuo from "../testing/fixtures/reference/continuo.json";
@@ -95,6 +95,56 @@ export const DesktopStandsStill: Story = {
   play: async (context) => {
     await playDesktop(context);
     await playDesktopStandsStill(context);
+  },
+};
+
+/** What loads each picture of the sidebar of `desktop/`, by its path: nothing for a file that is not there. */
+const CONTROLS = import.meta.glob<string>("../../../crates/plinth-tauri/bundled-templates/desktop/images/bar-*.webp", {
+  query: "?inline",
+  import: "default",
+});
+const controlPicture = async (name: string): Promise<string | undefined> =>
+  CONTROLS[`../../../crates/plinth-tauri/bundled-templates/desktop/images/bar-${name}.webp`]?.();
+
+/**
+ * The sidebar of the built-in `desktop/`, the controls of a ship, with the panel locked and the mouse kept off: the
+ * key is turned and the lever is up. Back and Quit are dimmed, as the lock leaves them.
+ */
+export const NightShiftControls: Story = {
+  name: "Night Shift controls",
+  beforeEach: async () => {
+    const { view, images } = await desktopPanel();
+    // The fixture has the panel unlocked: the lock is as it is on, like the mouse button.
+    const onStyle = view.sidebar.find(({ id }) => id === "mouse")?.style;
+    const seen: Record<string, Partial<ComponentDto>> = {
+      back: { enabled: false },
+      lock: { imageId: "lock-on", style: onStyle },
+      quit: { enabled: false },
+    };
+    const turned = await controlPicture("lock-on");
+    usePanelStore.setState({
+      view: { ...view, locked: true, mouseGuard: true, sidebar: view.sidebar.map((button) => ({ ...button, ...seen[button.id] })) },
+      images: { ...images, ...(turned !== undefined && { "lock-on": turned }) },
+    });
+  },
+  play: async ({ canvas }) => {
+    const sidebar = within(canvas.getByRole("complementary", { name: "Sidebar" }));
+    const controls = sidebar.getAllByRole("button");
+    // Nothing is read on them, and a screen reader says each by its name, in the order they always had.
+    await expect(controls).toHaveLength(4);
+    for (const [at, [name, picture]] of [["Back", "back"], ["Lock", "lock-on"], ["Mouse", "mouse-on"], ["Quit", "quit"]].entries()) {
+      const button = controls[at];
+      await expect(button).toHaveAccessibleName(name);
+      await expect(button.querySelector(".plinth-button__label"), name).toBeNull();
+      await expect(button.querySelector(".plinth-button__icon"), name).toBeNull();
+      const image = button.querySelector<HTMLImageElement>("img.plinth-button__image");
+      const its = await controlPicture(picture);
+      await expect(its, `bar-${picture}.webp is there`).toBeDefined();
+      await expect(image?.src === its, `${name} has its picture`).toBe(true);
+      await image!.decode();
+      await expect([image!.naturalWidth, image!.naturalHeight]).toEqual([246, 297]);
+    }
+    await expect(controls.map((button) => button.getAttribute("aria-pressed"))).toEqual([null, "true", "true", null]);
   },
 };
 

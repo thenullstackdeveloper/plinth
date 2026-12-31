@@ -36,8 +36,11 @@ screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending wi
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
 next, stop and mute). The large key opens `browser`, and held, the browser itself (see
 [`long_press`](#long_press)). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
-`Mouse`, under the lock, keeps the mouse off the panel or lets it in
-(`app.toggle_mouse_guard`).
+`Mouse`, under `Lock`, keeps the mouse off the panel or lets it in
+(`app.toggle_mouse_guard`). The four, with `Quit`, are the controls of the ship: a push button, a
+key, a lever and a red lid. Each is a picture with no icon and its name hidden, which a screen
+reader says all the same. While the panel is locked the key is turned, and while the mouse is kept
+off the lever is up: each is another picture (see [`show`](#show)).
 It is a good example of a template with pictures, named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
 game-icons.net and Lucide named the same way (`game:lorc/castle`), stays in **Built-in**, and so

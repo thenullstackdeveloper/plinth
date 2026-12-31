@@ -174,14 +174,16 @@ fn sidebar_of(template: &Template) -> Vec<(&str, &str, Option<String>, bool)> {
         .collect()
 }
 
-/// `back`, `lock`, `mouse` and `home` show only their icon in every template
-/// that is installed, and keep the label a screen reader says; `quit` shows
-/// its text. The fallback exists to need no icon, so it shows all in text.
+/// Every button of the sidebars says what it is, though it is not read: `back`,
+/// `lock`, `mouse` and `home` show only their icon in the templates that are
+/// installed, and `quit` its text, but for `desktop/`, whose four have a
+/// picture and no icon. The fallback exists to need neither, so it shows all in text.
 #[test]
-fn the_built_in_sidebars_are_icons_but_quit() {
+fn the_built_in_sidebars_say_what_each_button_is() {
     let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
     let icon = |id, label, icon: &str| (id, label, Some(icon.to_string()), true);
     let text = |id, label| (id, label, None, false);
+    let picture = |id, label| (id, label, None, true);
     let back = icon("back", "Back", "lucide:arrow-left");
     let lock = icon("lock", "Lock", "lucide:lock");
     let mouse = icon("mouse", "Mouse", "lucide:mouse-pointer-ban");
@@ -189,7 +191,12 @@ fn the_built_in_sidebars_are_icons_but_quit() {
     let expected = [
         (
             "desktop/",
-            vec![back.clone(), lock.clone(), mouse.clone(), quit.clone()],
+            vec![
+                picture("back", "Back"),
+                picture("lock", "Lock"),
+                picture("mouse", "Mouse"),
+                picture("quit", "Quit"),
+            ],
         ),
         (
             "features.yaml",

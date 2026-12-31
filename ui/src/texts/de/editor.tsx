@@ -108,7 +108,7 @@ export const editor: Texts["editor"] = {
   emptyName: "Leer: nichts zu lesen",
   sendsAsButton: "Er sendet dasselbe wie der Button. Was du hier wählst, gilt nur für diesen Zustand.",
   lookOfState: "Größe und Namensanzeige sind wie beim Button. Entferntes ebenso.",
-  onOfTemplate: "Die Farben für „An“ gibt die Vorlage vor. Der Rest ist wie beim Button.",
+  onOfTemplate: "Die Farben für „An“ gibt die Vorlage vor. Rahmen, Schatten und der Rest sind wie beim Button.",
   restAsOff: "Der Rest sieht aus wie in „Aus“.",
   onNotPressed: "Solange er an ist, ändert sich der Hintergrund beim Berühren nicht.",
   losesOn: "Sein Aussehen für „An“ ist weg. Du kannst es rückgängig machen.",

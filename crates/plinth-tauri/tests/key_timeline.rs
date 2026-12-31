@@ -483,7 +483,9 @@ fn every_bundled_key_keeps_its_timeline() {
 }
 
 /// Each button of `desktop/` sends what it sent before its drawing, as `desktop-simple.yaml` keeps
-/// it, and only two things are new: the tap of `cpu` and the long press of `open_browser`.
+/// it, and only two things are new: the tap of `cpu` and the long press of `open_browser`. The lock
+/// and the mouse button are tapped twice here, as they look otherwise while they are on; neither tap
+/// sends anything, as before.
 #[test]
 fn the_desktop_sends_what_it_sent_before() {
     let sent = |template: &str| -> BTreeMap<String, Value> {
@@ -505,6 +507,18 @@ fn the_desktop_sends_what_it_sent_before() {
     };
     let before = sent("reference/desktop-simple.yaml");
     let mut now = sent("bundled/desktop/");
+    let mut again = Vec::new();
+    now.retain(|_, entry| {
+        let is_again = entry["press"] == 2 && entry["page"] == "sidebar";
+        if is_again {
+            again.push((entry["component"].clone(), entry["timeline"].clone()));
+        }
+        !is_again
+    });
+    assert_eq!(
+        again,
+        [(json!("lock"), json!([])), (json!("mouse"), json!([]))]
+    );
     let new: Vec<(Value, Value)> = now
         .iter()
         .filter(|(what, _)| !before.contains_key(*what))

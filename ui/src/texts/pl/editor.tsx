@@ -108,7 +108,7 @@ export const editor: Texts["editor"] = {
   emptyName: "Pusta: nic nie widać",
   sendsAsButton: "Wysyła to samo co przycisk. To, co tu wybierzesz, dotyczy tylko tego stanu.",
   lookOfState: "Rozmiar i widoczność nazwy są takie jak w przycisku, tak samo to, co usuniesz.",
-  onOfTemplate: "Ma kolory, które szablon nadaje temu, co włączone. Reszta jest jak w przycisku.",
+  onOfTemplate: "Ma kolory, które szablon nadaje temu, co włączone. Ramka, cień i reszta są jak w przycisku.",
   restAsOff: "Reszta wygląda jak w „Wyłączone”.",
   onNotPressed: "Gdy jest włączony, tło nie zmienia się przy dotknięciu.",
   losesOn: "Usunięto jego wygląd po włączeniu. Możesz to cofnąć.",

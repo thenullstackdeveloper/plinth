@@ -107,7 +107,7 @@ export const editor: Texts["editor"] = {
   emptyName: "空：不显示名称",
   sendsAsButton: "发送的内容与按钮相同。在这里选择的只用于此状态。",
   lookOfState: "大小和是否显示名称始终与按钮相同；在这里移除的内容也会恢复为按钮的。",
-  onOfTemplate: "颜色由模板为“开”指定，其余与按钮相同。",
+  onOfTemplate: "颜色由模板为“开”指定，边框、阴影和其余部分与按钮相同。",
   restAsOff: "其余部分与“关”相同。",
   onNotPressed: "处于“开”时，触摸它，背景不会变化。",
   losesOn: "它在“开”时的外观已移除。你可以撤销。",

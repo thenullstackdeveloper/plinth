@@ -108,7 +108,7 @@ export const editor: Texts["editor"] = {
   emptyName: "Vazio: não se lê nada",
   sendsAsButton: "Envia o mesmo que o botão. O que você escolher aqui vale só para este estado.",
   lookOfState: "O tamanho e a exibição do nome são os do botão, como o que você remover.",
-  onOfTemplate: "Tem as cores que o modelo dá ao que está ligado. O resto é do botão.",
+  onOfTemplate: "Tem as cores que o modelo dá ao que está ligado. A borda, a sombra e o resto são do botão.",
   restAsOff: "O resto fica como em “Desligado”.",
   onNotPressed: "Enquanto está ligado, o fundo não muda ao toque.",
   losesOn: "A aparência de ligado foi removida. Você pode desfazer.",

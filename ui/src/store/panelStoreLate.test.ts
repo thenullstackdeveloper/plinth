@@ -75,3 +75,90 @@ test("one thing at a time asks for nothing more", async () => {
   await taken();
   expect([label(), asked]).toEqual(["read", []]);
 });
+
+// The ids of the images start again with each template that is loaded: those of one say nothing of another's.
+
+const [BEFORE, NEWER] = ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"];
+const imageOnScreen = () => store().images.t1i0;
+
+/** Rust with a template of its own images on the panel, and what `render_state` is asked, to be answered by hand. */
+function withImages() {
+  const rust = { image: BEFORE };
+  vi.mocked(invoke).mockImplementation((cmd: string) =>
+    cmd === "template_images" ? Promise.resolve({ t1i0: rust.image }) : new Promise((answer) => asked.push({ cmd, answer: answer as Asked["answer"] })),
+  );
+  return rust;
+}
+
+test("of two templates loaded one after the other, the images are those of the one that stays", async () => {
+  for (const isLastFirst of [true, false]) {
+    asked = [];
+    usePanelStore.setState({ view: saying("before"), images: {} });
+    const rust = withImages();
+    void store().load();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    rust.image = NEWER;
+    void store().load();
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    const [first, last] = asked.splice(0);
+    const answers = [() => last.answer(saying("newer", 3)), () => first.answer(saying("older", 2))];
+    for (const answer of isLastFirst ? answers : answers.reverse()) {
+      answer();
+      await taken();
+    }
+    expect([label(), imageOnScreen()], `the last one is answered ${isLastFirst ? "first" : "last"}`).toEqual(["newer", NEWER]);
+    await rest(saying("newer", 3));
+    expect([label(), imageOnScreen()]).toEqual(["newer", NEWER]);
+  }
+});
+
+test("a view that is asked for again after two loads comes with its images", async () => {
+  const rust = withImages();
+  // The template changes between the images of the first load and its view, which is then of the newer one.
+  void store().load();
+  await vi.waitFor(() => expect(asked).toHaveLength(1));
+  rust.image = NEWER;
+  void store().load();
+  await vi.waitFor(() => expect(asked).toHaveLength(2));
+  const [first, last] = asked.splice(0);
+  last.answer(saying("newer", 2));
+  await taken();
+  first.answer(saying("newer", 2));
+  await taken();
+  await rest(saying("newer", 2));
+  expect([label(), imageOnScreen()]).toEqual(["newer", NEWER]);
+});
+
+test("a load whose view is not shown, for that of a press after it, still leaves its images", async () => {
+  const rust = withImages();
+  rust.image = NEWER;
+  usePanelStore.setState({ images: { t1i0: BEFORE } });
+  void store().load();
+  await vi.waitFor(() => expect(asked).toHaveLength(1));
+  void store().press("a", "root/p0");
+  const [load, press] = asked.splice(0);
+  press.answer(saying("pressed", 2));
+  await taken();
+  load.answer(saying("loaded", 2));
+  await taken();
+  await rest(saying("pressed", 2));
+  expect([label(), imageOnScreen()]).toEqual(["pressed", NEWER]);
+});
+
+test("the images of a load that is late are left out with its view, and come with the one asked for after", async () => {
+  const rust = withImages();
+  usePanelStore.setState({ view: saying("before"), images: {} });
+  void store().load();
+  await vi.waitFor(() => expect(asked).toHaveLength(1));
+  void store().press("a", "root/p0");
+  const [load, press] = asked.splice(0);
+  // The template changed after that load, and the press is answered with the newer one.
+  rust.image = NEWER;
+  press.answer(saying("newer", 3));
+  await taken();
+  load.answer(saying("older", 2));
+  await taken();
+  expect([label(), imageOnScreen()], "neither of the older one").toEqual(["newer", undefined]);
+  await rest(saying("newer", 3));
+  expect([label(), imageOnScreen()]).toEqual(["newer", NEWER]);
+});

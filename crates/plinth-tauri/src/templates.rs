@@ -1459,8 +1459,9 @@ mod tests {
 
     /// Each button of `desktop/` that had an icon of its own, `icons/<x>.png`,
     /// and the Lucide icon it names now, `lucide:<x>`: the same picture. The five
-    /// that open a folder had one too, and no longer do: their image is the picture.
-    const DESKTOP_ICONS: [(&str, &str); 43] = [
+    /// that open a folder had one too, and so had three of the sidebar, and no
+    /// longer do: their image is the picture.
+    const DESKTOP_ICONS: [(&str, &str); 40] = [
         ("volume_down", "lucide:volume-1"),
         ("volume_up", "lucide:volume-2"),
         ("launch_browser", "lucide:globe"),
@@ -1501,9 +1502,6 @@ mod tests {
         ("next_track", "lucide:skip-forward"),
         ("stop_media", "lucide:square"),
         ("mute", "lucide:volume-x"),
-        ("back", "lucide:arrow-left"),
-        ("lock", "lucide:lock"),
-        ("mouse", "lucide:mouse-pointer-ban"),
     ];
 
     #[test]
@@ -1533,8 +1531,14 @@ mod tests {
     }
 
     /// The pictures of `desktop/`, files of its own.
-    const DESKTOP_IMAGES: [&str; 18] = [
+    const DESKTOP_IMAGES: [&str; 24] = [
         "images/apps.webp",
+        "images/bar-back.webp",
+        "images/bar-lock-off.webp",
+        "images/bar-lock-on.webp",
+        "images/bar-mouse-off.webp",
+        "images/bar-mouse-on.webp",
+        "images/bar-quit.webp",
         "images/bone-old.webp",
         "images/bone-sun.webp",
         "images/bone-tall.webp",
@@ -1972,22 +1976,24 @@ sidebar:
         only_icon.sort();
         assert_eq!(only_icon, ["volume_down", "volume_up"]);
 
-        // The sidebar: `back`, dimmed on the home page, then as before.
+        // The sidebar: `back`, dimmed on the home page, then as before. Each has a picture and no
+        // icon, and those that turn something another one while it is on
+        // (`the_desktop_bar_is_the_controls_of_a_ship`).
         let sidebar = &template.sidebar().components;
         let app = |action: AppAction| Some(Action::App(action));
         let sidebar_buttons = desktop_buttons(&template, sidebar);
-        let side =
-            |id: &str, row: u16, action, labels: (&str, &str), icon: &str| -> DesktopButton {
-                (
-                    id.to_string(),
-                    (row, 0, 1, 1),
-                    app(action),
-                    None,
-                    labels.0.to_string(),
-                    labels.1.to_string(),
-                    icon.to_string(),
-                )
-            };
+        let side = |id: &str, row: u16, action, labels: (&str, &str)| -> DesktopButton {
+            let turns = matches!(action, AppAction::ToggleLock | AppAction::ToggleMouseGuard);
+            (
+                id.to_string(),
+                (row, 0, 1, 1),
+                app(action),
+                turns.then(shows_while_on),
+                labels.0.to_string(),
+                labels.1.to_string(),
+                String::new(),
+            )
+        };
         assert_eq!(
             sidebar_buttons,
             by_id(vec![
@@ -1996,23 +2002,10 @@ sidebar:
                     0,
                     AppAction::Navigate(NavIntent::Back),
                     ("Back", "Atrás"),
-                    "lucide:arrow-left"
                 ),
-                side(
-                    "lock",
-                    1,
-                    AppAction::ToggleLock,
-                    ("Lock", "Bloquear"),
-                    "lucide:lock"
-                ),
-                side(
-                    "mouse",
-                    2,
-                    AppAction::ToggleMouseGuard,
-                    ("Mouse", "Ratón"),
-                    "lucide:mouse-pointer-ban"
-                ),
-                side("quit", 3, AppAction::Quit, ("Quit", "Salir"), ""),
+                side("lock", 1, AppAction::ToggleLock, ("Lock", "Bloquear")),
+                side("mouse", 2, AppAction::ToggleMouseGuard, ("Mouse", "Ratón")),
+                side("quit", 3, AppAction::Quit, ("Quit", "Salir")),
             ])
         );
         let hidden: Vec<(&str, bool)> = sidebar
@@ -2025,9 +2018,190 @@ sidebar:
                 ("back", true),
                 ("lock", true),
                 ("mouse", true),
-                ("quit", false)
+                ("quit", true)
             ]
         );
+    }
+
+    /// The `show` of a button that turns something of the panel, with one state, while it is on, and
+    /// nothing in it but its picture, which is looked at apart.
+    fn shows_while_on() -> plinth_domain::Show {
+        let button = desktop_button(
+            "x",
+            (0, 0, 1, 1),
+            r#"action: "app.toggle_lock", show: { source: self.toggle, states: [{ value: on }] }"#,
+            ("", ""),
+            "",
+        );
+        button.3.expect("it shows whether it is on")
+    }
+
+    /// What each button of the sidebar of `desktop/` is called, by `UiLanguage::ALL`: what they
+    /// said before they had a picture.
+    const BAR_NAMES: [(&str, [&str; 4]); 10] = [
+        ("en", ["Back", "Lock", "Mouse", "Quit"]),
+        ("es", ["Atrás", "Bloquear", "Ratón", "Salir"]),
+        ("pt-BR", ["Voltar", "Bloquear", "Mouse", "Sair"]),
+        ("fr", ["Retour", "Verrou", "Souris", "Quitter"]),
+        ("de", ["Zurück", "Sperren", "Maus", "Beenden"]),
+        ("pl", ["Wstecz", "Blokada", "Mysz", "Wyjdź"]),
+        ("ru", ["Назад", "Блокировка", "Мышь", "Выход"]),
+        ("zh-Hans", ["返回", "锁定", "鼠标", "退出"]),
+        ("ja", ["戻る", "ロック", "マウス", "終了"]),
+        ("ko", ["뒤로", "잠금", "마우스", "종료"]),
+    ];
+
+    /// The sidebar of `desktop/` is four controls of the ship: a push button, a key, a lever and a
+    /// lid. They do what they did, in the order they were and with the names they had, which are not
+    /// read on them but said by a screen reader.
+    #[test]
+    fn the_desktop_bar_is_the_controls_of_a_ship() {
+        let template = load_desktop();
+        let file = |image: Option<plinth_domain::ImageRef>| {
+            image.map(|image| template.images()[image.0].origin.to_string())
+        };
+        let bar: Vec<_> = template
+            .sidebar()
+            .components
+            .iter()
+            .map(|c| {
+                let faces = c.show.iter().flat_map(|show| &show.faces);
+                (
+                    c.id.as_str(),
+                    c.action.clone(),
+                    file(c.visual.image),
+                    faces.map(|face| file(face.image)).collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        let control = |id, action, image: &str, on: Option<&str>| {
+            let picture = |name: &str| Some(format!("images/bar-{name}.webp"));
+            let on: Vec<_> = on.into_iter().map(picture).collect();
+            (id, Some(Action::App(action)), picture(image), on)
+        };
+        assert_eq!(
+            bar,
+            [
+                control("back", AppAction::Navigate(NavIntent::Back), "back", None),
+                control("lock", AppAction::ToggleLock, "lock-off", Some("lock-on")),
+                control(
+                    "mouse",
+                    AppAction::ToggleMouseGuard,
+                    "mouse-off",
+                    Some("mouse-on")
+                ),
+                control("quit", AppAction::Quit, "quit", None),
+            ]
+        );
+        for button in &template.sidebar().components {
+            let id = button.id.as_str();
+            assert_eq!(
+                button.visual.icon, None,
+                "{id}: it would be over the picture"
+            );
+            assert!(button.visual.hide_label, "{id}");
+            for face in button.show.iter().flat_map(|show| &show.faces) {
+                assert_eq!(face.icon, None, "{id}: it would be over the picture");
+            }
+        }
+
+        assert_eq!(BAR_NAMES.len(), UiLanguage::ALL.len());
+        for (language, names) in BAR_NAMES {
+            let spoken = template.in_language(Some(&LanguageTag::parse(language).unwrap()), None);
+            let said: Vec<&str> = spoken
+                .sidebar()
+                .components
+                .iter()
+                .map(|c| c.visual.label.as_deref().unwrap_or_default())
+                .collect();
+            assert_eq!(said, names, "{language}");
+        }
+    }
+
+    /// The key turns and the lever changes sides as soon as there is something to tell, however it
+    /// was turned on, and `back` is the same one, dimmed, with nowhere to go back to.
+    #[test]
+    fn each_control_changes_with_its_switch() {
+        let package = shipped_dir().read("desktop/").unwrap();
+        let mut panel = Panel::new(
+            &package,
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .unwrap();
+        type Shown = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
+        let template = load_desktop();
+        // Each button of the sidebar: its picture, by its file, and whether it can be pressed.
+        let bar = |panel: &Shown| -> BTreeMap<String, (String, bool)> {
+            let view = panel.render();
+            let buttons = view.sidebar.iter().map(|button| {
+                let image = button.image_id.as_deref().and_then(|id| id.split_once('i'));
+                let file = image.map_or("no picture".to_string(), |(_, index)| {
+                    let image = &template.images()[index.parse::<usize>().unwrap()];
+                    image.origin.to_string()
+                });
+                (button.id.clone(), (file, button.enabled))
+            });
+            buttons.collect()
+        };
+        let seen = |name: &str, enabled| (format!("images/bar-{name}.webp"), enabled);
+        let is = |lock: &str, mouse: &str, back, quit| -> BTreeMap<String, (String, bool)> {
+            [
+                ("back", seen("back", back)),
+                ("lock", seen(lock, true)),
+                ("mouse", seen(mouse, true)),
+                ("quit", seen("quit", quit)),
+            ]
+            .map(|(id, seen)| (id.to_string(), seen))
+            .into()
+        };
+        let tap = |panel: &mut Shown, id: &str| {
+            let key = panel.render().view.key;
+            panel
+                .answer_press(id, &key, false, plinth_domain::Gesture::Tap)
+                .unwrap_or_else(|e| panic!("{id}: {e}"));
+        };
+
+        // The mouse is kept off to begin with, and on the first page there is nowhere to go back to.
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", false, true));
+        tap(&mut panel, "mouse");
+        assert_eq!(bar(&panel), is("lock-off", "mouse-off", false, true));
+        tap(&mut panel, "lock");
+        assert_eq!(bar(&panel), is("lock-on", "mouse-off", false, false));
+        // From the settings.
+        panel.set_keep_mouse_off(true);
+        assert_eq!(bar(&panel), is("lock-on", "mouse-on", false, false));
+        // Behind each picture, whose corners are round, there is the dark of the wall, on or off: the
+        // theme has orange for what is on and red for `quit`. It has the shadow of the others too.
+        let view = serde_json::to_value(panel.render()).unwrap();
+        for button in view["sidebar"].as_array().unwrap() {
+            let id = button["id"].as_str().unwrap();
+            let state = if ["lock", "mouse"].contains(&id) {
+                "toggled"
+            } else {
+                "rest"
+            };
+            let own =
+                |token: &str| button["style"][format!("--plinth-color-button-{token}")].clone();
+            assert_eq!(own(&format!("background-{state}")), "#24160c", "{id}");
+            assert_eq!(own("border"), "#0b0603", "{id}");
+            if id == "quit" {
+                assert_eq!(own("shadow"), "#000000b3");
+            }
+        }
+        tap(&mut panel, "lock");
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", false, true));
+
+        let folder = "windows".to_string();
+        panel
+            .navigate(&crate::panel::NavIntentDto::OpenFolder { folder })
+            .unwrap();
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", true, true));
+        tap(&mut panel, "back");
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", false, true));
     }
 
     /// Each folder of `desktop/` holds, on its one page `main`, the buttons
@@ -3251,6 +3425,17 @@ sidebar:
         said
     }
 
+    /// Takes from `said`, what `desktop/` says, that its lock and its mouse button have a look of
+    /// their own while they are on: it is another picture, and a template with no pictures has no
+    /// other look to give them. Nothing else in that state may differ.
+    fn without_the_look_of_what_is_on(said: &mut Said) {
+        for id in ["lock", "mouse"] {
+            for (what, is) in [("source", "SelfToggle"), ("state 1: limit", "Value(true)")] {
+                except(said, ("sidebar", id), what, Some(is), None);
+            }
+        }
+    }
+
     #[test]
     fn same_buttons_tells_what_differs() {
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
@@ -3386,6 +3571,14 @@ sidebar:
         ] {
             except(&mut said, ("root", id), "icon", None, Some(icon));
         }
+        for (id, icon) in [
+            ("back", "lucide:arrow-left"),
+            ("lock", "lucide:lock"),
+            ("mouse", "lucide:mouse-pointer-ban"),
+        ] {
+            except(&mut said, ("sidebar", id), "icon", None, Some(icon));
+        }
+        without_the_look_of_what_is_on(&mut said);
         assert_eq!(same_said(&said_by(&simple), &said), Ok(()));
 
         let home = simple.pages()[0].grid_size();
@@ -3407,7 +3600,8 @@ sidebar:
     /// Each template Plinth brings has the mouse button in its sidebar,
     /// where the one that switched the side was: `mouse`, labelled "Mouse"
     /// ("Ratón" where the template speaks Spanish), with the Lucide icon of
-    /// a barred pointer except in the fallback, which has no icons.
+    /// a barred pointer except in `desktop/`, where it is a picture, and in the
+    /// fallback, which has no icons.
     #[test]
     fn the_plinth_templates_have_the_mouse_button_in_their_sidebar() {
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
@@ -3417,7 +3611,7 @@ sidebar:
         };
         let icon = "lucide:mouse-pointer-ban";
         let templates = [
-            ("desktop/", load_desktop(), Some("Ratón"), Some(icon)),
+            ("desktop/", load_desktop(), Some("Ratón"), None),
             (
                 "v-rising/",
                 load_bundled("v-rising/"),
@@ -3463,8 +3657,9 @@ sidebar:
     }
 
     /// The fallback was `desktop/` without its icons, cell by cell. It keeps its own two rows of
-    /// five now, and what it has the same is its buttons: all but the tap of `cpu`, and the icons,
-    /// which a single file could name but its panel does without.
+    /// five now, and what it has the same is its buttons: all but the tap of `cpu`, the icons,
+    /// which a single file could name but its panel does without, and how the lock and the mouse
+    /// button are while they are on, which without pictures is as the theme says.
     #[test]
     fn the_fallback_has_the_buttons_of_the_desktop() {
         let fallback = load_fallback();
@@ -3477,6 +3672,7 @@ sidebar:
         for has in said.values_mut() {
             has.remove("icon");
         }
+        without_the_look_of_what_is_on(&mut said);
         assert_eq!(same_said(&said_by(&fallback), &said), Ok(()));
 
         let pages = |template: &Template| -> Vec<PageId> {

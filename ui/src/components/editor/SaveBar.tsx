@@ -39,7 +39,7 @@ export function SaveBar() {
     if (problem !== null) {
       return (
         <>
-          {faulty !== undefined && `${calledAs(faulty, say)}${state === null ? "" : ` (${state})`}: `}
+          {faulty !== undefined && `${calledAs(faulty, labelled)}${state === null ? "" : ` (${state})`}: `}
           <ReasonText reason={problem} />
         </>
       );
