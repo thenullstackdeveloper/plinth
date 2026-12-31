@@ -100,10 +100,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "ここでの変更はすべての状態に反映されます。個別に設定したものは変わりません。",
   likeTheButton: "ボタンと同じ",
   backToButton: "ボタンのものに戻す",
+  backToItsName: "ボタンの名前に戻す",
   backToItsKeys: "ボタンのキーに戻す",
   backToItsColours: "ボタンの色に戻す",
+  emptyName: "空: 何も表示しません",
   sendsAsButton: "ボタンと同じものを送ります。ここで選んだものは、この状態だけで使われます。",
-  lookOfState: "サイズと、名前を表示するかどうかは、すべての状態で同じです。アイコン、画像、トーンを削除すると、ボタンのものに戻ります。",
+  lookOfState: "サイズと名前の表示はボタンと同じで、削除したものも同じになります。",
   stateOn: "オン",
   stateOff: "オフ",
   stateAbove: (value) => `${value} より上`,
@@ -186,15 +188,12 @@ export const editor: Texts["editor"] = {
   colour: "色",
   colourCode: "コード",
   opacity: "不透明度",
-  readsBadly: {
-    name: (now, least) =>
-      `名前が読みにくいです。コントラスト ${now}、必要 ${least}。`,
-    second: (now, least) =>
-      `2 つ目の文字が読みにくいです。コントラスト ${now}、必要 ${least}。`,
-    icon: (now, least) =>
-      `アイコンが見えにくいです。コントラスト ${now}、必要 ${least}。`,
-    border: (now, least) =>
-      `枠線がパネルの上でほとんど見えません。コントラスト ${now}、必要 ${least}。`,
+  readsBadly: (things) => `コントラスト不足で見えにくいもの: ${things.join("、")}。`,
+  badThings: {
+    name: (now, least) => `名前 ${now} (必要: ${least})`,
+    second: (now, least) => `2 つ目の文字 ${now} (必要: ${least})`,
+    icon: (now, least) => `アイコン ${now} (必要: ${least})`,
+    border: (now, least) => `枠線 ${now} (必要: ${least})`,
   },
   notOverImage: "画像の上では、読みやすいかどうかを Plinth が測れません。",
   blankKey: "キーには何も表示されません。名前が非表示で、アイコンも画像もありません。",

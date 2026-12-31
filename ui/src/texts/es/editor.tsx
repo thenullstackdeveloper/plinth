@@ -98,13 +98,15 @@ export const editor: Texts["editor"] = {
   stateNormal: "Normal",
   stateBoth: "En los dos",
   alsoChanges: (state) => `Cambias también «${state}», salvo lo que tenga propio.`,
-  alsoChangesAll: "Cambias todos los estados, salvo lo propio de cada uno.",
+  alsoChangesAll: "Cambias todos, salvo lo propio.",
   likeTheButton: "Como el botón",
   backToButton: "Volver a lo del botón",
+  backToItsName: "Volver al del botón",
   backToItsKeys: "Volver a las del botón",
   backToItsColours: "Volver a los del botón",
+  emptyName: "Vacío: no se lee nada",
   sendsAsButton: "Envía lo mismo que el botón. Lo que elijas aquí es solo para este estado.",
-  lookOfState: "El tamaño, y si se ve el nombre, son los mismos en todos los estados. Quitar su icono, su imagen o su tono es volver a los del botón.",
+  lookOfState: "El tamaño y si se ve el nombre son los del botón, igual que lo que quites.",
   stateOn: "encendido",
   stateOff: "apagado",
   stateAbove: (value) => `por encima de ${value}`,
@@ -187,15 +189,12 @@ export const editor: Texts["editor"] = {
   colour: "Color",
   colourCode: "Código",
   opacity: "Opacidad",
-  readsBadly: {
-    name: (now, least) =>
-      `El nombre se lee mal: contraste ${now}, hace falta ${least}.`,
-    second: (now, least) =>
-      `El segundo texto se lee mal: contraste ${now}, hace falta ${least}.`,
-    icon: (now, least) =>
-      `El icono se ve mal: contraste ${now}, hace falta ${least}.`,
-    border: (now, least) =>
-      `El borde casi no se ve sobre el panel: contraste ${now}, hace falta ${least}.`,
+  readsBadly: (things) => `Falta contraste para ver bien: ${things.join(", ")}.`,
+  badThings: {
+    name: (now, least) => `nombre ${now} (necesita ${least})`,
+    second: (now, least) => `segundo texto ${now} (necesita ${least})`,
+    icon: (now, least) => `icono ${now} (necesita ${least})`,
+    border: (now, least) => `borde ${now} (necesita ${least})`,
   },
   notOverImage: "Sobre una imagen Plinth no puede medir si algo se lee.",
   blankKey: "La tecla queda en blanco: el nombre está escondido y no hay icono ni imagen.",

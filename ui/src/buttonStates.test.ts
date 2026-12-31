@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { EditAction, EditButton, EditFace, Look } from "./adapters/panelApi";
-import { changedFace, shownFace, statesOf } from "./buttonStates";
+import { changedFace, shownFace, stateCalled, statesOf } from "./buttonStates";
 import { NO_LOOK } from "./look";
 import { CATALOGUES } from "./texts";
 
@@ -74,6 +74,27 @@ describe("the states there are to choose", () => {
       ["above 80", 1],
       ["above 60", 2],
     ]);
+  });
+
+  // The format takes them. The panel shows the first one, and the other is in the file all the same.
+  test.each([
+    [["on", "on"]],
+    [["off", "off"]],
+    [["on", "off", "on"]],
+    [["above 80", "above 80"]],
+    [["above 80", "below 10", "above 80", "above 80"]],
+  ])("of %j each one can be chosen, by a name of its own", (values) => {
+    const one = button(values.map((value) => face(value)));
+    for (const [tag, { editor }] of Object.entries(CATALOGUES)) {
+      const said = { ...editor, labels: {} };
+      const all = statesOf(one, said);
+      const faces = all.flatMap(({ face }) => (face === null ? [] : [face]));
+      expect(faces.sort(), tag).toEqual(values.map((_, at) => at));
+      const names = all.map(({ name }) => name);
+      expect(new Set(names).size, `${tag}: ${names.join(", ")}`).toBe(names.length);
+      // What is wrong with one of them is said with that name too.
+      for (const { face, name } of all) if (face !== null) expect(stateCalled(one, face, said), tag).toBe(name);
+    }
   });
 
   test("a button that writes none has none to choose", () => {

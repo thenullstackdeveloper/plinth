@@ -129,10 +129,11 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
             max: MOST_PIXELS,
         });
     }
+    // That it ends before it should was looked at already, with its header.
     let whole = Whole::read(&bytes, &facts)
         .ok()
         .flatten()
-        .ok_or_else(|| broken(UnsupportedImage::Truncated))?;
+        .ok_or_else(|| broken(UnsupportedImage::Undecodable))?;
     // One that fits is read too: without its pixels, the panel would draw nothing.
     if too_large.is_none() {
         return Ok(as_it_is(bytes));
@@ -141,7 +142,7 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
     drop(bytes);
     let small = whole
         .smaller(limits)
-        .map_err(|_| broken(UnsupportedImage::Truncated))?;
+        .map_err(|_| broken(UnsupportedImage::Undecodable))?;
     let was = whole.seen();
     Ok(NewPicture {
         name: file.to_string(),
@@ -1261,6 +1262,51 @@ mod tests {
         broken("a.jpg", jpeg(0xC0, 8, 1500, 1000));
         let photo = as_opaque_png(&scene(1500, 1000));
         broken("a.png", photo[..photo.len() / 2].to_vec());
+    }
+
+    /// Nothing is missing in these: they are read to their end, and what is in them is
+    /// no image. That they are incomplete would send the user to look for another copy.
+    #[test]
+    fn one_that_is_whole_and_cannot_be_read_is_not_said_to_be_incomplete() {
+        let nonsense = png_from(&[
+            ihdr(10, 10),
+            chunk(b"IDAT", b"nothing that can be read"),
+            chunk(b"IEND", &[]),
+        ]);
+        let large = png_from(&[
+            ihdr(1500, 1000),
+            chunk(b"IDAT", b"nothing that can be read"),
+            chunk(b"IEND", &[]),
+        ]);
+        for (file, bytes) in [
+            ("a.png", nonsense),
+            ("large.png", large),
+            ("two sizes.jpg", of_two_sizes(0xD0, 100, 100)),
+        ] {
+            let why = fitted(file, bytes, ImageUse::ButtonImage).map(|_| "it is put");
+            let Err(PictureProblem::Broken { file: said, reason }) = why else {
+                panic!("{file}: {why:?}");
+            };
+            assert_eq!(said, file);
+            assert_ne!(reason, UnsupportedImage::Truncated, "{file}");
+        }
+    }
+
+    /// The end of the file is what was missed.
+    #[test]
+    fn one_whose_file_ends_half_way_is_said_to_be_incomplete() {
+        for (width, height) in [(200, 100), (1500, 1000)] {
+            let photo = as_opaque_png(&scene(width, height));
+            let half = photo[..photo.len() / 2].to_vec();
+            let why = fitted("a.png", half, ImageUse::ButtonImage).map(|_| "it is put");
+            assert_eq!(
+                why,
+                Err(PictureProblem::Broken {
+                    file: "a.png".into(),
+                    reason: UnsupportedImage::Truncated,
+                })
+            );
+        }
     }
 
     #[test]

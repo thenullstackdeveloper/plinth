@@ -19,8 +19,8 @@ export function StateTabs({ states, chosen, onChoose }: StateTabsProps) {
     const at = states.findIndex(({ face }) => face === chosen);
     return (
       <SelectField name={say.state} value={String(at)} onPick={(at) => onChoose(states[Number(at)].face)}>
-        {states.map(({ name }, at) => (
-          <option key={name} value={at}>
+        {states.map(({ face, name }, at) => (
+          <option key={face} value={at}>
             {name}
           </option>
         ))}

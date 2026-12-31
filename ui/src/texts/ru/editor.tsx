@@ -101,10 +101,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "Меняешь все состояния, кроме отличий.",
   likeTheButton: "Как у кнопки",
   backToButton: "Вернуть как у кнопки",
+  backToItsName: "Вернуть название кнопки",
   backToItsKeys: "Вернуть клавиши кнопки",
   backToItsColours: "Вернуть цвета кнопки",
+  emptyName: "Пусто: ничего не видно",
   sendsAsButton: "Отправляет то же, что и кнопка. Выбранное здесь — только для этого состояния.",
-  lookOfState: "Размер и показ названия одинаковы во всех состояниях. Если убрать свой значок, картинку или тон, вернутся те, что у кнопки.",
+  lookOfState: "Размер и показ названия — как у кнопки, и всё, что уберёшь, тоже.",
   stateOn: "включено",
   stateOff: "выключено",
   stateAbove: (value) => `выше ${value}`,
@@ -187,22 +189,19 @@ export const editor: Texts["editor"] = {
   colour: "Цвет",
   colourCode: "Код",
   opacity: "Непрозрачность",
-  readsBadly: {
-    name: (now, least) =>
-      `Название плохо читается: контраст ${now}, нужно ${least}.`,
-    second: (now, least) =>
-      `Второй текст плохо читается: контраст ${now}, нужно ${least}.`,
-    icon: (now, least) =>
-      `Значок плохо видно: контраст ${now}, нужно ${least}.`,
-    border: (now, least) =>
-      `Рамку почти не видно на панели: контраст ${now}, нужно ${least}.`,
+  readsBadly: (things) => `Мало контраста, видно плохо: ${things.join(", ")}.`,
+  badThings: {
+    name: (now, least) => `название ${now} (нужно ${least})`,
+    second: (now, least) => `второй текст ${now} (нужно ${least})`,
+    icon: (now, least) => `значок ${now} (нужно ${least})`,
+    border: (now, least) => `рамка ${now} (нужно ${least})`,
   },
   notOverImage: "На картинке Plinth не может измерить, читается ли что-нибудь.",
   blankKey: "Клавиша будет пустой: название скрыто, а значка и картинки нет.",
   onlyInPages: "На боковой панели у кнопки есть только значок и название: картинку, тон, цвета и размер задать нельзя.",
   icon: "Значок",
   noIcon: "Без значка",
-  chooseIt: "Выбрать…",
+  chooseIt: "Выбор…",
   removeIcon: "Убрать значок",
   image: "Картинка",
   noImage: "Без картинки",

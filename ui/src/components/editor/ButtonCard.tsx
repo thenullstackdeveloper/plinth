@@ -64,6 +64,12 @@ function whyNotDone({ why, by }: NotDone, { buttons }: EditTemplate, say: Say): 
   return text(other === undefined ? "" : calledAs(other, say));
 }
 
+/** What the state `face` of `button` has for a name once it is empty, by the file: `""` if it was so there, or null. */
+function savedName(saved: EditTemplate | null | undefined, { id, copyOf }: EditButton, face: number): string | null {
+  const before = saved?.buttons.find((one) => one.id === (copyOf ?? id));
+  return before?.faces[face]?.label === "" ? "" : null;
+}
+
 /**
  * A button, with what each of its gestures does and how, and how it looks, to change it. One with states has them
  * over that, and what is seen and changed is of the one that is chosen.
@@ -116,8 +122,26 @@ export function ButtonCard({
   /** The states that go on with the button. */
   const others = states.filter((one) => one.face !== null);
   const tabs = useRef<HTMLElement>(null);
+  /** Two changes go on with each other only in the same gesture and the same state. */
   const put = (gesture: Gesture, action: EditAction | null, join?: string) =>
-    onChange(face === null ? { ...button, [gesture]: action } : changedFace(button, face, { tap: action }), join);
+    onChange(
+      face === null ? { ...button, [gesture]: action } : changedFace(button, face, { tap: action }),
+      join && `${button.id}/${face ?? ""}/${gesture}/${join}`,
+    );
+  /** What the empty name of each state was before it was written in: `""`, or null for that of the button. */
+  const emptied = useRef(new Map<number, string | null>());
+  const writeName = (value: string) => {
+    let label: string | null = value;
+    if (own !== null && face !== null) {
+      if (!own.label) emptied.current.set(face, own.label);
+      // Without a name of its own, a state has that of the button; one that is empty in the file goes on so.
+      if (value.trim() === "") {
+        const before = emptied.current.get(face);
+        label = before === undefined ? savedName(saved, button, face) : before;
+      }
+    }
+    onChange(changedFace(button, face, { label }), `name:${button.id}:${face ?? ""}`);
+  };
   /** What Rust says has only the number of the state. */
   const faultyState = stateCalled(button, problem?.face ?? null, say);
   const absent = whyAbsent(button, launchers, say, saved);
@@ -132,14 +156,27 @@ export function ButtonCard({
           type="text"
           className="editor__name"
           value={own === null ? button.label : (own.label ?? "")}
-          placeholder={own === null ? undefined : button.label}
+          placeholder={own === null ? undefined : own.label === null ? button.label : say.emptyName}
           disabled={readOnly}
           aria-describedby={hasValue ? `${id}-value` : undefined}
-          onChange={({ target: { value } }) =>
-            // Without a name of its own, a state has that of the button.
-            onChange(changedFace(button, face, { label: own !== null && value.trim() === "" ? null : value }), `name:${button.id}:${face ?? ""}`)
-          }
+          onChange={(event) => writeName(event.target.value)}
         />
+        {own !== null && (
+          <button
+            type="button"
+            className="settings-window__button editor-card__tool"
+            aria-label={say.backToItsName}
+            title={say.backToItsName}
+            disabled={readOnly || own.label === null}
+            onClick={() => {
+              // With nothing left to go back from it is off, and the focus would be nowhere.
+              field.current?.focus();
+              onChange(changedFace(button, face, { label: null }));
+            }}
+          >
+            <Sign name="back" />
+          </button>
+        )}
         <span className="editor-card__tools">
           <button
             type="button"

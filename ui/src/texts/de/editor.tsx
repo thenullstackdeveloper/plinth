@@ -101,10 +101,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "Was du hier änderst, ändert alle Zustände, außer was jeder eigen hat.",
   likeTheButton: "Wie der Button",
   backToButton: "Wieder wie der Button",
+  backToItsName: "Zurück zu dem des Buttons",
   backToItsKeys: "Zurück zu denen des Buttons",
   backToItsColours: "Zurück zu denen des Buttons",
+  emptyName: "Leer: nichts zu lesen",
   sendsAsButton: "Er sendet dasselbe wie der Button. Was du hier wählst, gilt nur für diesen Zustand.",
-  lookOfState: "Die Größe, und ob der Name zu sehen ist, sind in allen Zuständen gleich. Ohne eigenes Symbol, Bild oder eigenen Farbton gilt wieder das des Buttons.",
+  lookOfState: "Größe und Namensanzeige sind wie beim Button. Entferntes ebenso.",
   stateOn: "an",
   stateOff: "aus",
   stateAbove: (value) => `über ${value}`,
@@ -187,22 +189,19 @@ export const editor: Texts["editor"] = {
   colour: "Farbe",
   colourCode: "Code",
   opacity: "Deckkraft",
-  readsBadly: {
-    name: (now, least) =>
-      `Der Name ist schlecht lesbar: Kontrast ${now}, nötig ${least}.`,
-    second: (now, least) =>
-      `Der zweite Text ist schlecht lesbar: Kontrast ${now}, nötig ${least}.`,
-    icon: (now, least) =>
-      `Das Symbol ist schlecht zu sehen: Kontrast ${now}, nötig ${least}.`,
-    border: (now, least) =>
-      `Der Rahmen ist auf dem Panel kaum zu sehen: Kontrast ${now}, nötig ${least}.`,
+  readsBadly: (things) => `Zu wenig Kontrast, um es gut zu sehen: ${things.join(", ")}.`,
+  badThings: {
+    name: (now, least) => `Name ${now} (nötig: ${least})`,
+    second: (now, least) => `zweiter Text ${now} (nötig: ${least})`,
+    icon: (now, least) => `Symbol ${now} (nötig: ${least})`,
+    border: (now, least) => `Rahmen ${now} (nötig: ${least})`,
   },
   notOverImage: "Auf einem Bild kann Plinth nicht messen, ob etwas lesbar ist.",
   blankKey: "Die Taste bleibt leer: Der Name ist verborgen, und es gibt weder Symbol noch Bild.",
   onlyInPages: "In der Seitenleiste hat ein Button nur Symbol und Namen: kein Bild, keinen Farbton, keine Farben und keine Größe.",
   icon: "Symbol",
   noIcon: "Kein Symbol",
-  chooseIt: "Auswählen…",
+  chooseIt: "Wählen…",
   removeIcon: "Symbol entfernen",
   image: "Bild",
   noImage: "Kein Bild",

@@ -2009,6 +2009,7 @@ main:has(> .panel) {
   box-sizing: border-box;
   display: grid;
   flex: none;
+  position: relative;
   place-items: center;
   width: 32px;
   height: 32px;
@@ -2031,23 +2032,35 @@ main:has(> .panel) {
   object-fit: cover;
 }
 
-.look-panel__told {
+/* That of the button, seen in a state without one of its own. */
+.look-panel__tile[data-of-button] {
+  border-style: dashed;
+}
+
+/* The icon and the image share a row, and under them goes what there is to say of either. */
+.look-panel__pictures {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) max-content;
   align-self: stretch;
+  gap: 8px 16px;
+}
+
+/* The one of the icon is as wide as those under it, if the image leaves room. */
+.look-panel__pictures .look-panel__label {
+  flex: 0 1 84px;
+  width: auto;
+  min-width: max-content;
+}
+
+.look-panel__image > .look-panel__label {
+  flex: none;
+}
+
+.look-panel__told {
+  grid-column: 1 / -1;
+  order: 1;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.look-panel__what {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--plinth-color-button-secondary-text-rest);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.look-panel__like {
-  flex: none;
 }
 
 .look-panel__row > .page-size__side + .page-size__side {
@@ -2236,14 +2249,8 @@ main:has(> .panel) {
   width: 96px;
 }
 
-/* One after another, as what is read in a line. */
 .look-warnings {
   align-self: stretch;
-}
-
-.look-warnings > .look-warnings__one {
-  padding: 0;
-  border: 0;
 }
 
 .look-warnings:not(:empty),

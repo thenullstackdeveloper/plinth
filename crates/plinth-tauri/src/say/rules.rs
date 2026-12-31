@@ -133,6 +133,7 @@ named! {
         UnsupportedJpeg,
         UnknownBlock,
         NoSvgNamespace,
+        Undecodable,
     }
     ImageMeasure { Pixels, Bytes }
     ImageUse { ButtonImage, Icon, Background }
@@ -142,8 +143,9 @@ named! {
     ByLanguage { Text, Keys }
 }
 
-/// What no template can have: it is of a view as the transport writes it.
-const NOT_OF_A_TEMPLATE: [&str; 1] = ["IdProblem::NoDeck"];
+/// What no template can have: one is of a view as the transport writes it, and the
+/// other, of a picture the user chooses, which `failures` says.
+const NOT_OF_A_TEMPLATE: [&str; 2] = ["IdProblem::NoDeck", "UnsupportedImage::Undecodable"];
 
 /// The names of `code` and of what it holds.
 fn names_of(code: &InvalidCode) -> Vec<&'static str> {

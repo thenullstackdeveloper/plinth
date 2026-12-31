@@ -771,9 +771,12 @@ test.each<[string, unknown, Reason]>([
 
 // In another language.
 
-/** What a template's colours fall short of: a ratio that is rounded, and others that are whole. */
+/**
+ * What a template's colours fall short of: a ratio that is cut, as in the card of a button, and others that are
+ * whole. It was rounded, and one of 4.49 was said as the 4.5 it takes.
+ */
 const SHORT = [
-  { component: "danger_key", tone: "danger", foreground: "text", background: "key", ratio: 2.08, required: 4.5 },
+  { component: "danger_key", tone: "danger", foreground: "text", background: "key", ratio: 4.49, required: 4.5 },
   { component: null, tone: null, foreground: "border", background: "panel", ratio: 2, required: 3 },
   { component: "slot", tone: null, foreground: "text", background: "key", ratio: 12.34, required: 14.5 },
 ];
@@ -802,7 +805,7 @@ test.each(Object.keys(CATALOGUES) as UiLanguage[])("a contrast is written with t
   // The ratio, always with one decimal, and the one it needs, with those it has.
   const mark = DECIMAL_MARKS[language];
   expect(lines.map((line) => line.match(/[\d.,]*\d/g))).toEqual([
-    [`2${mark}1`, "1", `4${mark}5`, "1"],
+    [`4${mark}4`, "1", `4${mark}5`, "1"],
     [`2${mark}0`, "1", "3", "1"],
     [`12${mark}3`, "1", `14${mark}5`, "1"],
   ]);
@@ -862,7 +865,7 @@ test("a contrast that falls short is a whole sentence in Spanish", () => {
     </TextsProvider>,
   );
   expect(screen.getAllByRole("listitem").map((line) => line.textContent)).toEqual([
-    "danger_key · text sobre key · 2,1:1 (necesita 4,5:1)",
+    "danger_key · text sobre key · 4,4:1 (necesita 4,5:1)",
     "tema · border sobre panel · 2,0:1 (necesita 3:1)",
     "slot · text sobre key · 12,3:1 (necesita 14,5:1)",
   ]);

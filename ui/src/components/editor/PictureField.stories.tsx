@@ -87,5 +87,7 @@ export const ChoosingOneGivesItsDrawing: Story = {
     await expect(mocked(invoke).mock.calls).toEqual([["pick_picture", { use: "image" }]]);
     await expect(mocked(args.onPicture).mock.calls).toEqual([["new:7", FIRE]]);
     await expect(mocked(args.onImage).mock.calls).toEqual([[{ kind: "new", id: 7 }]]);
+    const [[drawing], [image]] = [mocked(args.onPicture), mocked(args.onImage)].map((one) => one.mock.invocationCallOrder);
+    await expect(drawing).toBeLessThan(image);
   },
 };

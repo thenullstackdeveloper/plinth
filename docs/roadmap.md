@@ -225,8 +225,8 @@ What each phase proves:
 > Where the months go to die. Documented so it isn't lost, but **not** MVP.
 
 - **Visual template editor** (GameGlass "Forge" style). The first part is done (2026-12-30): what each button
-  does, its name and its place, in [Plinth settings](using-plinth.md#buttons-1). To come: how a button looks,
-  and pages and folders.
+  does, its name and its place, and since 2026-12-31 how it looks, also in each of its states, in
+  [Plinth settings](using-plinth.md#buttons-1). To come: pages and folders.
 - **In-app template browser / marketplace**.
 - **Semantic binding for WoW**: resolving WoW actions from its keybind files (format unverified).
 - **macOS support** for the input layer (`CGEventPost` would need the Accessibility permission).

@@ -2441,11 +2441,11 @@ sidebar: {{ default_side: right, components: [] }}
             ),
             (
                 "keys: \"m\"\n        show: { source: system.cpu, states: [{ when: { above: 80 }, action: \"app.home\" }] }",
-                "`btn` has a state whose tap is a panel action; a state only sends keys",
+                "`btn` has a state whose tap is a panel action; a state only sends keys (state 1)",
             ),
             (
                 "keys: \"m\"\n        show: { source: system.cpu, states: [{ when: { above: 80 }, steps: [{ keys: \"m\" }, { action: \"app.next_page\" }] }] }",
-                "`btn` has a state whose tap is a panel action; a state only sends keys",
+                "`btn` has a state whose tap is a panel action; a state only sends keys (state 1)",
             ),
             (
                 "keys: \"m\"\n        show: { source: system.memory, states: [{ when: { above: 80 } }, { when: { below: 5 }, steps: [{ keys: \"q\", hold_ms: 3000 }, { keys: \"m\" }] }] }",

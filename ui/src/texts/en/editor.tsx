@@ -112,10 +112,13 @@ export const editor = {
   /** What a state does not have of its own, and going back to it. */
   likeTheButton: "Like the button",
   backToButton: "Back to the button’s",
+  backToItsName: "Back to the button’s name",
   backToItsKeys: "Back to the button’s",
   backToItsColours: "Back to the button’s",
+  /** Where a state has an empty name of its own, instead of the one of the button. */
+  emptyName: "Empty: nothing is read",
   sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
-  lookOfState: "The size, and whether the name is seen, are the same in every state. Taking away its icon, its image or its tone goes back to the button’s.",
+  lookOfState: "Size and hiding the name are the same in all. What you remove is the button’s.",
   stateOn: "on",
   stateOff: "off",
   stateAbove: (value: string): string => `above ${value}`,
@@ -207,16 +210,14 @@ export const editor = {
   colour: "Colour",
   colourCode: "Code",
   opacity: "Opacity",
-  /** What reads badly, with the contrast there is and the one it takes. */
-  readsBadly: {
-    name: (now: string, least: string): string =>
-      `The name is hard to read: a contrast of ${now}, and it takes ${least}.`,
-    second: (now: string, least: string): string =>
-      `The second text is hard to read: a contrast of ${now}, and it takes ${least}.`,
-    icon: (now: string, least: string): string =>
-      `The icon is hard to see: a contrast of ${now}, and it takes ${least}.`,
-    border: (now: string, least: string): string =>
-      `The border is hard to see on the panel: a contrast of ${now}, and it takes ${least}.`,
+  /** What reads badly, all in one sentence: each thing with the contrast there is and the one it takes. */
+  readsBadly: (things: string[]): string => `Too little contrast to see well: ${things.join(", ")}.`,
+  /** Each of those things, as it goes in that sentence. */
+  badThings: {
+    name: (now: string, least: string): string => `name ${now} (needs ${least})`,
+    second: (now: string, least: string): string => `second text ${now} (needs ${least})`,
+    icon: (now: string, least: string): string => `icon ${now} (needs ${least})`,
+    border: (now: string, least: string): string => `border ${now} (needs ${least})`,
   },
   notOverImage: "Over an image Plinth cannot measure whether something can be read.",
   blankKey: "The key will be blank: its name is hidden, and it has no icon or image.",

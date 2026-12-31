@@ -101,10 +101,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "Zmieniasz tu wszystkie stany, oprócz tego, co mają własne.",
   likeTheButton: "Jak przycisk",
   backToButton: "Wróć do tego z przycisku",
+  backToItsName: "Wróć do nazwy przycisku",
   backToItsKeys: "Wróć do klawiszy przycisku",
   backToItsColours: "Wróć do kolorów przycisku",
+  emptyName: "Pusta: nic nie widać",
   sendsAsButton: "Wysyła to samo co przycisk. To, co tu wybierzesz, dotyczy tylko tego stanu.",
-  lookOfState: "Rozmiar i to, czy widać nazwę, są takie same we wszystkich stanach. Usunięcie ikony, obrazu lub tonu przywraca te z przycisku.",
+  lookOfState: "Rozmiar i widoczność nazwy są takie jak w przycisku, tak samo to, co usuniesz.",
   stateOn: "włączone",
   stateOff: "wyłączone",
   stateAbove: (value) => `powyżej ${value}`,
@@ -187,15 +189,12 @@ export const editor: Texts["editor"] = {
   colour: "Kolor",
   colourCode: "Kod",
   opacity: "Krycie",
-  readsBadly: {
-    name: (now, least) =>
-      `Nazwa jest słabo czytelna: kontrast ${now}, potrzeba ${least}.`,
-    second: (now, least) =>
-      `Drugi tekst jest słabo czytelny: kontrast ${now}, potrzeba ${least}.`,
-    icon: (now, least) =>
-      `Ikona jest słabo widoczna: kontrast ${now}, potrzeba ${least}.`,
-    border: (now, least) =>
-      `Ramka jest prawie niewidoczna na panelu: kontrast ${now}, potrzeba ${least}.`,
+  readsBadly: (things) => `Za mały kontrast, by dobrze widzieć: ${things.join(", ")}.`,
+  badThings: {
+    name: (now, least) => `nazwa ${now} (wymagane ${least})`,
+    second: (now, least) => `drugi tekst ${now} (wymagane ${least})`,
+    icon: (now, least) => `ikona ${now} (wymagane ${least})`,
+    border: (now, least) => `ramka ${now} (wymagane ${least})`,
   },
   notOverImage: "Na obrazie Plinth nie może zmierzyć, czy coś da się odczytać.",
   blankKey: "Klawisz będzie pusty: nazwa jest ukryta, a nie ma ikony ani obrazu.",

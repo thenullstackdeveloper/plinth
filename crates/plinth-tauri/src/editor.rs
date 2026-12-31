@@ -2352,11 +2352,25 @@ mod tests {
             };
             assert_eq!(problem(&too_slow), ("template", of(id), Some(face)));
         }
-        // A panel action, which the page does not offer but a paste could bring.
-        let goes = |draft: &mut EditTemplate| {
-            button(draft, "door").faces[1].tap = Some(EditAction::App("app.toggle_lock".into()));
+        // A panel action, which the page does not offer but a paste could bring; and a
+        // macro with one, which the button can have: changing it in a state that has it
+        // from the button makes it of the state.
+        let home = || EditAction::App("app.home".into());
+        let goes_home = || {
+            let step = |keys: &str| EditStep::Keys {
+                keys: vec![keys.into()],
+                hold_ms: None,
+            };
+            EditAction::Steps(vec![step("m"), EditStep::App("app.home".into())])
         };
-        assert_eq!(problem(&goes).1, of("door"));
+        for (id, face) in [("light", 0), ("door", 0), ("door", 1), ("heat", 0)] {
+            for tap in [home(), goes_home()] {
+                let goes = |draft: &mut EditTemplate| {
+                    button(draft, id).faces[face].tap = Some(tap.clone());
+                };
+                assert_eq!(problem(&goes), ("template", of(id), Some(face)), "{tap:?}");
+            }
+        }
         // What is wrong with the button itself is of none of them.
         let in_the_button = |draft: &mut EditTemplate| {
             button(draft, "door").tap = Some(too_slow());

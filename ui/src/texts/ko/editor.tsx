@@ -100,10 +100,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "여기서 바꾸면 모든 상태가 바뀌어요. 따로 정한 것은 그대로예요.",
   likeTheButton: "버튼과 같음",
   backToButton: "버튼의 것으로 되돌리기",
+  backToItsName: "버튼의 이름으로 되돌리기",
   backToItsKeys: "버튼의 키로 되돌리기",
   backToItsColours: "버튼의 색으로 되돌리기",
+  emptyName: "비어 있음: 이름 없음",
   sendsAsButton: "버튼과 같은 것을 보내요. 여기서 고른 것은 이 상태에만 적용돼요.",
-  lookOfState: "크기와 이름 표시 여부는 모든 상태에서 같아요. 아이콘, 이미지, 톤을 제거하면 버튼의 것으로 돌아가요.",
+  lookOfState: "크기와 이름 표시는 버튼과 같아요. 여기서 제거한 것도 버튼의 것으로 돌아가요.",
   stateOn: "켜짐",
   stateOff: "꺼짐",
   stateAbove: (value) => `${value} 초과`,
@@ -186,15 +188,12 @@ export const editor: Texts["editor"] = {
   colour: "색",
   colourCode: "코드",
   opacity: "불투명도",
-  readsBadly: {
-    name: (now, least) =>
-      `이름이 잘 읽히지 않아요. 대비가 ${now}인데 ${least}이 필요해요.`,
-    second: (now, least) =>
-      `두 번째 글자가 잘 읽히지 않아요. 대비가 ${now}인데 ${least}이 필요해요.`,
-    icon: (now, least) =>
-      `아이콘이 잘 보이지 않아요. 대비가 ${now}인데 ${least}이 필요해요.`,
-    border: (now, least) =>
-      `테두리가 패널에서 거의 보이지 않아요. 대비가 ${now}인데 ${least}이 필요해요.`,
+  readsBadly: (things) => `대비가 부족해서 잘 보이지 않아요: ${things.join(", ")}.`,
+  badThings: {
+    name: (now, least) => `이름 ${now}(${least} 필요)`,
+    second: (now, least) => `두 번째 글자 ${now}(${least} 필요)`,
+    icon: (now, least) => `아이콘 ${now}(${least} 필요)`,
+    border: (now, least) => `테두리 ${now}(${least} 필요)`,
   },
   notOverImage: "이미지 위에서는 잘 읽히는지 Plinth가 잴 수 없어요.",
   blankKey: "키가 비어 보여요. 이름을 숨겼고 아이콘도 이미지도 없어요.",

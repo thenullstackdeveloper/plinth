@@ -686,7 +686,7 @@ mod tests {
             width: side,
             height: side,
         };
-        let problems: [(PictureProblem, &[&str]); 9] = [
+        let problems: [(PictureProblem, &[&str]); 10] = [
             (
                 PictureProblem::NotAPicture { file: file() },
                 &["PNG", "WebP", "GIF", "SVG"],
@@ -695,6 +695,13 @@ mod tests {
                 PictureProblem::Broken {
                     file: file(),
                     reason: UnsupportedImage::Truncated,
+                },
+                &[],
+            ),
+            (
+                PictureProblem::Broken {
+                    file: file(),
+                    reason: UnsupportedImage::Undecodable,
                 },
                 &[],
             ),

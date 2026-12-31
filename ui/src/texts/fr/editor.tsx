@@ -101,10 +101,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "Vous changez tous les états, sauf ce qui leur est propre.",
   likeTheButton: "Comme le bouton",
   backToButton: "Revenir à celle du bouton",
+  backToItsName: "Revenir à celui du bouton",
   backToItsKeys: "Revenir à celles du bouton",
   backToItsColours: "Revenir à celles du bouton",
+  emptyName: "Vide : rien ne s’affiche",
   sendsAsButton: "Il envoie la même chose que le bouton. Votre choix ici ne vaut que pour cet état.",
-  lookOfState: "La taille et l’affichage du nom sont les mêmes dans tous les états. Retirer son icône, son image ou son ton, c’est revenir à ceux du bouton.",
+  lookOfState: "La taille et l’affichage du nom sont ceux du bouton, comme ce que vous retirez.",
   stateOn: "activé",
   stateOff: "désactivé",
   stateAbove: (value) => `au-dessus de ${value}`,
@@ -187,15 +189,12 @@ export const editor: Texts["editor"] = {
   colour: "Couleur",
   colourCode: "Code",
   opacity: "Opacité",
-  readsBadly: {
-    name: (now, least) =>
-      `Le nom se lit mal : contraste ${now}, il faut ${least}.`,
-    second: (now, least) =>
-      `Le second texte se lit mal : contraste ${now}, il faut ${least}.`,
-    icon: (now, least) =>
-      `L’icône se voit mal : contraste ${now}, il faut ${least}.`,
-    border: (now, least) =>
-      `La bordure se voit à peine sur le panneau : contraste ${now}, il faut ${least}.`,
+  readsBadly: (things) => `Trop peu de contraste pour bien voir : ${things.join(", ")}.`,
+  badThings: {
+    name: (now, least) => `nom ${now} (il faut ${least})`,
+    second: (now, least) => `second texte ${now} (il faut ${least})`,
+    icon: (now, least) => `icône ${now} (il faut ${least})`,
+    border: (now, least) => `bordure ${now} (il faut ${least})`,
   },
   notOverImage: "Sur une image, Plinth ne peut pas mesurer si quelque chose se lit.",
   blankKey: "La touche reste vide : le nom est masqué et il n’y a ni icône ni image.",

@@ -63,6 +63,33 @@ export function MadeSmaller({ picked }: { picked: Picked | null }) {
   );
 }
 
+export interface PictureTileProps {
+  /** The icon or the image there is. */
+  picture: Picture | null;
+  /** In a state, the one of the button, which is seen without one of its own. */
+  ofButton?: Picture | null;
+  /** What it says when there is none. */
+  none: string;
+  /** The images there are, by their `pictureKey`. */
+  images: Record<string, EditorImage>;
+  /** The colours it is seen in. */
+  vars?: Record<string, string>;
+}
+
+/** The icon or the image there is, in small. There is no room for what it is called: that is read by pointing at it, and by a screen reader. */
+export function PictureTile({ picture, ofButton = null, none, images, vars }: PictureTileProps) {
+  const say = useSay();
+  const seen = picture ?? ofButton;
+  const isOfButton = picture === null && seen !== null;
+  const name = seen === null ? none : isOfButton ? `${pictureName(seen)} · ${say.likeTheButton}` : pictureName(seen);
+  return (
+    <span className="look-panel__tile" title={name} data-of-button={isOfButton || undefined} style={vars}>
+      <ButtonIcon image={seen === null ? undefined : images[pictureKey(seen)]} />
+      <span className="plinth-visually-hidden">{name}</span>
+    </span>
+  );
+}
+
 export interface PictureFieldProps {
   /** The image there is. */
   image: Picture | null;
@@ -90,8 +117,6 @@ export function PictureField({ image, ofButton, images, readOnly, onImage, onPic
     onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
     onImage(picture);
   });
-  const seen = image ?? ofButton ?? null;
-  const name = seen === null ? say.noImage : pictureName(seen);
   const remove = ofButton === undefined ? say.removeImage : say.backToButton;
   return (
     <>
@@ -99,13 +124,7 @@ export function PictureField({ image, ofButton, images, readOnly, onImage, onPic
         <span id={id} className="look-panel__label">
           {say.image}
         </span>
-        <span className="look-panel__tile">
-          <ButtonIcon image={seen === null ? undefined : images[pictureKey(seen)]} />
-        </span>
-        <span className="look-panel__what" title={name}>
-          {name}
-        </span>
-        {image === null && seen !== null && <span className="editor__hint look-panel__like">{say.likeTheButton}</span>}
+        <PictureTile picture={image} ofButton={ofButton} none={say.noImage} images={images} />
         <button
           ref={choose}
           type="button"

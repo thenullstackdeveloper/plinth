@@ -134,7 +134,10 @@ export function EditorPanel(props: EditorPanelProps) {
     const drawing = icon === null ? undefined : images[pictureKey(icon)];
     const isInSidebar = button.place.kind === "sidebar";
     // Beside its icon there is only room for the name in a page of few buttons.
-    const isNamed = !hideLabel && (drawing === undefined || (!isDense && !isInSidebar));
+    // A state can have a name that is empty: nothing is read on the button, which is still called as it is.
+    const isEmpty = face !== null && written.faces[face]?.label === "";
+    const name = calledAs(isEmpty ? written : button, say);
+    const isNamed = !hideLabel && !isEmpty && (drawing === undefined || (!isDense && !isInSidebar));
     return (
       <button
         key={button.id}
@@ -144,7 +147,7 @@ export function EditorPanel(props: EditorPanelProps) {
           gridArea: `${button.row + 1} / ${button.col + 1} / span ${button.rowSpan} / span ${button.colSpan}`,
           ...lookOf(looks, button.id, face)?.vars,
         }}
-        aria-label={calledAs(button, say)}
+        aria-label={name}
         title={does.join("\n")}
         aria-pressed={button.id === chosen}
         {...target(button.place, button.row, button.col)}
@@ -171,7 +174,7 @@ export function EditorPanel(props: EditorPanelProps) {
             <ButtonIcon image={drawing} />
           </span>
         )}
-        {isNamed && <span className="editor-panel__name">{calledAs(button, say)}</span>}
+        {isNamed && <span className="editor-panel__name">{name}</span>}
         {onSize !== undefined && button.id === chosen && button.place.kind === "page" && (
           <span
             data-corner

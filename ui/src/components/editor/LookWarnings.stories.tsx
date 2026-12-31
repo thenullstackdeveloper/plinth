@@ -3,6 +3,7 @@ import { expect } from "storybook/test";
 
 import type { ContrastFailure } from "../../adapters/panelApi";
 import { NO_LOOK } from "../../look";
+import { saidBadly, sentencesIn } from "../../testing/readsBadly";
 import { LookWarnings } from "./LookWarnings";
 
 const failure = (foreground: string, background: string, ratio: number, required: number): ContrastFailure => ({
@@ -29,6 +30,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// Each thing had a sentence, and they did not fit: now all of them are in one. What is said of each is the same.
 /** Each thing once, by its worst, and never rounded up to enough. */
 export const FourThings: Story = {
   args: {
@@ -41,13 +43,14 @@ export const FourThings: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    const all = [...canvas.getByRole("status").children].map((one) => one.textContent);
-    await expect(all).toEqual([
-      "The name is hard to read: a contrast of 2.1, and it takes 4.5.",
-      "The second text is hard to read: a contrast of 4.4, and it takes 4.5.",
-      "The icon is hard to see: a contrast of 1, and it takes 3.",
-      "The border is hard to see on the panel: a contrast of 2.9, and it takes 3.",
+    const said = canvas.getByRole("status").textContent;
+    await expect(saidBadly(said)).toEqual([
+      ["name", 2.1, 4.5],
+      ["second text", 4.4, 4.5],
+      ["icon", 1, 3],
+      ["border", 2.9, 3],
     ]);
+    await expect(sentencesIn(said)).toBe(1);
   },
 };
 

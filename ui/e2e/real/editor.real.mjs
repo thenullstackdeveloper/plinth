@@ -1235,7 +1235,8 @@ test("each_state_sends_its_keys", async () => {
 
 /**
  * A macro of sixteen steps of every kind, one on a loop, a button of two states with its name and its
- * keys in two languages, and one with as many limits as there can be. Those two have everything hard to read.
+ * keys in two languages, and one with as many limits as there can be, whose value is in its name. Those two, and
+ * the one of two limits, have everything hard to read, in their states too.
  */
 const WHOLE = `schema_version: "1.0"
 metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
@@ -1275,6 +1276,7 @@ pages:
             - value: on
               label: { en: "Exit full screen", es: "Salir de pantalla completa" }
               keys: "ctrl+shift+f11"
+              tone: warning
             - value: off
       - id: looped
         position: { row: 1, col: 1 }
@@ -1302,7 +1304,7 @@ pages:
       - id: load
         position: { row: 0, col: 2 }
         keys: "f12"
-        label: { en: "Load", es: "Carga" }
+        label: { en: "Load {value} %", es: "Carga {value} %" }
         sublabel: "Of the computer"
         icon: "lucide:cpu"
         style: { color.button.text.rest: "#30323c", color.button.border: "#11121a" }
@@ -1317,6 +1319,18 @@ pages:
             - { when: { below: 30 }, tone: info }
             - { when: { below: 20 }, tone: success }
             - { when: { below: 10 }, tone: success }
+      - id: memory
+        position: { row: 1, col: 2 }
+        keys: "f13"
+        label: { en: "Memory {value} %", es: "Memoria {value} %" }
+        sublabel: "Of the computer"
+        icon: "lucide:cpu"
+        style: { color.button.text.rest: "#30323c", color.button.border: "#11121a" }
+        show:
+          source: system.memory
+          states:
+            - { when: { above: 80 }, tone: danger }
+            - { when: { below: 10 }, tone: info }
   - id: second
     components:
       - { id: other, position: { row: 0, col: 0 }, keys: "n", label: "Other" }
@@ -1373,22 +1387,34 @@ for (const [language, tag, title] of [
       await expect(settings.locator(".editor-card")).toBeVisible();
       // Opened at the panel, where all that is hard to read is listed, the window grew for it: it goes
       // back to the size it is made with, and one that the user gives stays.
+      // It can still grow by itself later, so each step looks at its size again.
+      const SIZE = { width: 1040, height: 660 };
       const inner = () => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-      await expect(async () => {
-        const [outer, { width, height }] = [await windowSize(hwnd), await inner()];
-        await resize(hwnd, outer.width + 1040 - width, outer.height + 660 - height);
-        await expect.poll(inner, { timeout: 1_000 }).toEqual({ width: 1040, height: 660 });
-      }).toPass(TAKEN);
+      const giveItsSize = () =>
+        expect(async () => {
+          const [outer, { width, height }] = [await windowSize(hwnd), await inner()];
+          if (width !== SIZE.width || height !== SIZE.height) {
+            await resize(hwnd, outer.width + SIZE.width - width, outer.height + SIZE.height - height);
+          }
+          await expect.poll(inner, { timeout: 1_000 }).toEqual(SIZE);
+        }).toPass(TAKEN);
+      await giveItsSize();
 
       const choose = (id) => settings.locator(`.editor-panel [data-button="${id}"]`).click();
       const look = async (state, name) => {
+        await giveItsSize();
         await settings.evaluate(async () => {
           await document.fonts.ready;
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         });
         await shot(settings, `editor-${tag}-${name}`);
         expect.soft(await settings.evaluate(drawnWrong), `${tag}: ${state}`).toEqual([]);
+        // In a larger one all would fit.
+        expect(await inner(), `${tag}: ${state}, in a window of its size`).toEqual(SIZE);
       };
+      /** How many things are said to read badly: the contrast of each is 1 or 1.1, and what they take, 3 and 4.5. */
+      const saidBadly = async () =>
+        ((await settings.locator(".look-warnings").innerText()).match(/(?<![\d.,])1(?:[.,]\d)?(?!\d)/g) ?? []).length;
 
       await test.step("a macro of sixteen steps with something wrong", async () => {
         await choose("combo");
@@ -1442,21 +1468,28 @@ for (const [language, tag, title] of [
       });
 
       // All a look can have at once: its states, and four things that Plinth says are hard to read.
-      for (const [id, name] of [
-        ["full_screen", "two states"],
-        ["load", "eight limits"],
+      for (const [id, name, many] of [
+        ["full_screen", "two states", 3],
+        ["memory", "two limits", 3],
+        ["load", "eight limits", 9],
       ]) {
         await test.step(`the whole look of a button of ${name}`, async () => {
           await choose(id);
           await settings.locator(".editor-gestures__one").nth(3).click();
           const states = settings.locator(".editor-card button[aria-pressed]:not(.editor-gestures__panel *)");
           const list = settings.locator(".editor-card select:not(.editor-gestures__panel *)");
-          await expect(id === "load" ? list : states.first()).toBeVisible();
-          await expect(settings.locator(".look-warnings__one")).toHaveCount(4, TAKEN);
+          // Beside each other or in a list, as there is room for them.
+          await expect(states.or(list).first()).toBeVisible();
+          const isList = (await list.count()) === 1;
+          await expect(isList ? list.locator("option") : states).toHaveCount(many);
+          await expect.poll(saidBadly, TAKEN).toBe(4);
           await look(`the whole look of a button of ${name}`, `whole-${id}`);
-          if (id === "load") await list.selectOption({ index: 1 });
-          else await states.last().click();
-          await expect(settings.locator(".look-warnings__one").first()).toBeVisible();
+          if (isList) await list.selectOption({ index: 1 });
+          else {
+            await states.last().click();
+            await expect(states.last()).toHaveAttribute("aria-pressed", "true");
+          }
+          await expect.poll(saidBadly, TAKEN).toBe(4);
           await look(`the whole look of a button of ${name}, in one of them`, `whole-${id}-state`);
         });
       }

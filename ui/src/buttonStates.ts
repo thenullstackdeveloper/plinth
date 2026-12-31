@@ -5,20 +5,25 @@ import type { Say } from "./keyNames";
 /** The states of `button` to choose among, by their names; `null` is the button itself. None, if it writes none. */
 export function statesOf({ faces }: EditButton, say: Say): { face: number | null; name: string }[] {
   if (faces.length === 0) return [];
-  const [on, off] = ["on", "off"].map((value) => {
-    const at = faces.findIndex((face) => face.value === value);
-    return at === -1 ? null : at;
-  });
-  const isOnOrOff = on !== null || off !== null;
+  const written = faces.map(({ value }, face) => ({ face, name: capital(stateName(value, say)), value }));
+  const [on, off] = ["on", "off"].map((value) => written.filter((one) => one.value === value));
+  const ofButton = (name: string) => [{ face: null, name: capital(name) }];
   // The one of the two that it does not write is the button itself. With both, the button is what they share.
-  const all = isOnOrOff
-    ? [
-        ...(on !== null && off !== null ? [{ face: null, name: say.stateBoth }] : []),
-        { face: off, name: say.stateOff },
-        { face: on, name: say.stateOn },
-      ]
-    : [{ face: null, name: say.stateNormal }, ...faces.map(({ value }, face) => ({ face, name: stateName(value, say) }))];
-  return all.map(({ face, name }) => ({ face, name: capital(name) }));
+  const all: { face: number | null; name: string }[] =
+    on.length === 0 && off.length === 0
+      ? [...ofButton(say.stateNormal), ...written]
+      : [
+          ...(on.length > 0 && off.length > 0 ? ofButton(say.stateBoth) : []),
+          ...(off.length > 0 ? off : ofButton(say.stateOff)),
+          ...(on.length > 0 ? on : ofButton(say.stateOn)),
+        ];
+  // One written again never comes on the panel, and is in the file all the same: it is told apart by its number.
+  const times = new Map<string, number>();
+  return all.map(({ face, name }) => {
+    const time = (times.get(name) ?? 0) + 1;
+    times.set(name, time);
+    return { face, name: time === 1 ? name : `${name} (${time})` };
+  });
 }
 
 /** What the state `face` of `button` is called: null for the button itself. */

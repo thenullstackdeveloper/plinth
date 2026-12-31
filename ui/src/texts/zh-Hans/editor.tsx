@@ -100,10 +100,12 @@ export const editor: Texts["editor"] = {
   alsoChangesAll: "在这里的更改会改变所有状态，各自单独设置的除外。",
   likeTheButton: "与按钮相同",
   backToButton: "恢复为按钮的",
+  backToItsName: "恢复为按钮的名称",
   backToItsKeys: "恢复为按钮的按键",
   backToItsColours: "恢复为按钮的颜色",
+  emptyName: "空：不显示名称",
   sendsAsButton: "发送的内容与按钮相同。在这里选择的只用于此状态。",
-  lookOfState: "大小和是否显示名称在所有状态下都一样。移除它的图标、图片或色调，就会恢复为按钮的。",
+  lookOfState: "大小和是否显示名称始终与按钮相同；在这里移除的内容也会恢复为按钮的。",
   stateOn: "开",
   stateOff: "关",
   stateAbove: (value) => `高于 ${value}`,
@@ -186,15 +188,12 @@ export const editor: Texts["editor"] = {
   colour: "颜色",
   colourCode: "代码",
   opacity: "不透明度",
-  readsBadly: {
-    name: (now, least) =>
-      `名称不易看清：对比度为 ${now}，需要 ${least}。`,
-    second: (now, least) =>
-      `第二行文字不易看清：对比度为 ${now}，需要 ${least}。`,
-    icon: (now, least) =>
-      `图标不易看清：对比度为 ${now}，需要 ${least}。`,
-    border: (now, least) =>
-      `边框在面板上几乎看不见：对比度为 ${now}，需要 ${least}。`,
+  readsBadly: (things) => `对比度不足，不易看清：${things.join("、")}。`,
+  badThings: {
+    name: (now, least) => `名称 ${now}（需要 ${least}）`,
+    second: (now, least) => `第二行文字 ${now}（需要 ${least}）`,
+    icon: (now, least) => `图标 ${now}（需要 ${least}）`,
+    border: (now, least) => `边框 ${now}（需要 ${least}）`,
   },
   notOverImage: "在图片上，Plinth 无法测量内容是否看得清。",
   blankKey: "按键会是空白的：名称已隐藏，也没有图标或图片。",

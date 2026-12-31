@@ -385,6 +385,7 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
         UnsupportedImage::UnsupportedJpeg => "지원하지 않는 종류의 JPEG예요",
         UnsupportedImage::UnknownBlock => "알 수 없는 블록이 있어요",
         UnsupportedImage::NoSvgNamespace => "SVG 네임스페이스가 없어요",
+        UnsupportedImage::Undecodable => "내용이 이미지가 아니거나 손상되었어요",
     }
 }
 

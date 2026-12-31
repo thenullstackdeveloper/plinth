@@ -79,6 +79,18 @@ export function ButtonsView() {
     tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [state.page]);
 
+  // What had the focus may go with a change, as the card of a button that is taken away or undone: then the button
+  // chosen has it, in the small panel, and the keyboard goes on from there.
+  const side = useRef<HTMLDivElement>(null);
+  const before = useRef<string | null>(null);
+  useEffect(() => {
+    const hadOne = before.current !== null;
+    before.current = state.chosen;
+    const now = document.activeElement;
+    if (!hadOne || (now !== null && now !== document.body && !now.matches(":disabled"))) return;
+    side.current?.querySelector<HTMLElement>('.editor-panel [aria-pressed="true"]')?.focus();
+  }, [template, state.chosen]);
+
   /** The tab a button is held over, whose page is shown in a moment. */
   const waiting = useRef<{ tab: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const scrolling = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -167,7 +179,7 @@ export function ButtonsView() {
   return (
     <div className="editor">
       <div className="editor__columns">
-        <div className="editor__side" {...drag.props}>
+        <div ref={side} className="editor__side" {...drag.props}>
           <div ref={tabs} className="editor__tabs" role="tablist" aria-label={say.pages}>
             {pageTabs(template).map(({ key, name }) => (
               <button

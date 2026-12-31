@@ -4,13 +4,12 @@ import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/pan
 import type { Size } from "../../buttonPlaces";
 import { changedFace, shownFace } from "../../buttonStates";
 import { useSay } from "../../keyNames";
-import { lookOf, newPicture, pictureKey, pictureName, PRESSED, withColour } from "../../look";
-import { ButtonIcon } from "./ButtonIcon";
+import { lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
 import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
 import { LookWarnings } from "./LookWarnings";
-import { MadeSmaller, PictureField, usePicked } from "./PictureField";
+import { MadeSmaller, PictureField, PictureTile, usePicked } from "./PictureField";
 import { Sign } from "./Signs";
 import { TonePicker } from "./TonePicker";
 
@@ -53,7 +52,6 @@ function IconRow({ look, ofButton, vars, images, readOnly, onLook, onPicture }: 
   const { icon } = look;
   const [picked, setPicked] = usePicked(icon);
   const seen = icon ?? ofButton?.icon ?? null;
-  const name = seen === null ? say.noIcon : pictureName(seen);
   const remove = ofButton === undefined ? say.removeIcon : say.backToButton;
   return (
     <>
@@ -61,13 +59,7 @@ function IconRow({ look, ofButton, vars, images, readOnly, onLook, onPicture }: 
         <span id={id} className="look-panel__label">
           {say.icon}
         </span>
-        <span className="look-panel__tile" style={vars}>
-          <ButtonIcon image={seen === null ? undefined : images[pictureKey(seen)]} />
-        </span>
-        <span className="look-panel__what" title={name}>
-          {name}
-        </span>
-        {icon === null && seen !== null && <span className="editor__hint look-panel__like">{say.likeTheButton}</span>}
+        <PictureTile picture={icon} ofButton={ofButton?.icon} none={say.noIcon} images={images} vars={vars} />
         <button
           ref={choose}
           type="button"
@@ -189,17 +181,19 @@ export function LookPanel(props: LookPanelProps) {
     <>
       {!quits && (
         <>
-          <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
-          {!isInSidebar && (
-            <PictureField
-              image={look.image}
-              ofButton={row.ofButton?.image}
-              images={images}
-              readOnly={readOnly}
-              onImage={(image) => onLook({ ...look, image })}
-              onPicture={onPicture}
-            />
-          )}
+          <div className="look-panel__pictures">
+            <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
+            {!isInSidebar && (
+              <PictureField
+                image={look.image}
+                ofButton={row.ofButton?.image}
+                images={images}
+                readOnly={readOnly}
+                onImage={(image) => onLook({ ...look, image })}
+                onPicture={onPicture}
+              />
+            )}
+          </div>
           {!isState && <NameRow {...row} />}
         </>
       )}

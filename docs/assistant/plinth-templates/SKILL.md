@@ -1054,8 +1054,8 @@ A button can show a value Plinth reads itself, written into its label where the 
     The tap goes the same way: the face's, if it gives one; else the language's; else the
     button's.
   - **A face keeps the rules of the button.** Its tap only sends keys: a game action, `keys` or
-    `steps` without a panel action:
-    `` `cpu` has a state whose tap is a panel action; a state only sends keys ``. A button
+    `steps` without a panel action. One that does not is told with its number, counting from 1:
+    `` `cpu` has a state whose tap is a panel action; a state only sends keys (state 2) ``. A button
     without a tap gets none from a face: `` `cpu` has a state with a tap and no tap of its own ``.
     `clock` shows text, so it has no faces: `` `clock` has `states` for `clock`, which shows text ``.
     Each source takes its own condition: `` `mode` has a state with `when` for `self.toggle`, which takes `value` ``

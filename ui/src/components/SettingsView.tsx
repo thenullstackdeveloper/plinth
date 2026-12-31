@@ -27,6 +27,7 @@ import {
   type LanguageCheck,
   type TemplateCheck,
 } from "../adapters/panelApi";
+import { contrastSaid } from "../contrast";
 import { mainDisplay } from "../displayMap";
 import { type Texts, useLanguageNames, useNumbers, useTexts } from "../texts";
 import { DisplayMap } from "./DisplayMap";
@@ -90,14 +91,14 @@ function useSettingsChanges(read: () => void) {
 
 /**
  * A pair that falls short as one line: the button, or the theme, the two
- * tokens, the ratio with one decimal and the one it needs:
- * `danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)`.
+ * tokens, the ratio with one decimal, as `contrastSaid` cuts it, and the one it needs:
+ * `danger_key · color.button.text.rest on color.button.background.rest · 2.0:1 (needs 4.5:1)`.
  */
 function ContrastLine({ failure }: { failure: ContrastFailure }) {
   const { check } = useTexts().settings;
   const number = useNumbers();
   const { component, foreground, background } = failure;
-  const [ratio, needed] = [number(failure.ratio, 1), number(failure.required)];
+  const [ratio, needed] = [number(contrastSaid(failure.ratio), 1), number(failure.required)];
   return component === null
     ? check.theme(foreground, background, ratio, needed)
     : check.button(component, foreground, background, ratio, needed);

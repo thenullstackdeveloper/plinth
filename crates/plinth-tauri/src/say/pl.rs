@@ -401,6 +401,7 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
         UnsupportedImage::UnsupportedJpeg => "ten rodzaj JPEG nie jest obsługiwany",
         UnsupportedImage::UnknownBlock => "zawiera nieznany blok",
         UnsupportedImage::NoSvgNamespace => "brakuje przestrzeni nazw SVG",
+        UnsupportedImage::Undecodable => "jego zawartość nie jest obrazem albo jest uszkodzona",
     }
 }
 
