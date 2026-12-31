@@ -2758,18 +2758,21 @@ fn every_look_change_on_every_template_reads_back() {
                         let put = |token: &str, hex: &str| colour(id, face, token, Some(hex));
                         match round {
                             0 => {
+                                all.push(image(id, face, file("images/fire.png")));
                                 all.push(tone(id, face, Some("group-4")));
                                 all.push(put(REST, "#102030"));
                                 all.push(put(BORDER, "#10203040"));
                             }
                             1 => {
                                 emptied.fetch_add(there.len().min(1), Ordering::SeqCst);
+                                all.push(image(id, face, None));
                                 all.push(tone(id, face, None));
                                 all.extend(there.iter().map(|one| colour(id, face, one, None)));
                                 // One that is not there is not taken away from anywhere.
                                 all.push(colour(id, face, "color.button.shadow", None));
                             }
                             _ => {
+                                all.push(image(id, face, named("lucide:swords")));
                                 all.push(tone(id, face, Some("danger")));
                                 all.extend(there.iter().map(|one| put(one, "#aabbcc")));
                             }
@@ -2785,6 +2788,56 @@ fn every_look_change_on_every_template_reads_back() {
     let (asked, emptied) = (asked.into_inner(), emptied.into_inner());
     assert!(asked > 5_000, "only {asked} changes were asked");
     assert!(emptied > 20, "only {emptied} styles were emptied");
+}
+
+/// The quit button of a sidebar and one of a page with all a look can have, written over a file that
+/// had none, and taken away.
+#[test]
+fn a_dressed_quit_loads() {
+    let yaml = COLOURED.replace(
+        "label: \"Lock\" }\n",
+        "label: \"Lock\" }\n    - { id: quit, position: { row: 1, col: 0 }, action: \"app.quit\", label: \"Quit\" }  # the way out\n",
+    );
+    let yaml = yaml.replace(
+        "      # The map.\n",
+        "      - { id: bye, position: { row: 1, col: 0 }, action: \"app.quit\" }\n      # The map.\n",
+    );
+    assert_eq!(loads(&yaml), Ok(()));
+    for (_, yaml) in both_ends(&yaml) {
+        for id in ["quit", "bye"] {
+            let all = [
+                icon(id, None, named("lucide:power")),
+                hide(id, true),
+                tone(id, None, Some("danger")),
+                colour(id, None, REST, Some("#102030")),
+                colour(id, None, BORDER, Some("#10203040")),
+            ];
+            let text = changed(&yaml, &all, None);
+            assert_eq!(loads(&text), Ok(()), "{text}");
+            let written = button(&mut read(&text), id).clone();
+            assert_eq!(written["icon"], "lucide:power");
+            assert_eq!(written["hide_label"], true);
+            assert_eq!(written["tone"], "danger");
+            let style = json!({ REST: "#102030", BORDER: "#10203040" });
+            assert_eq!(written["style"], style);
+            // Only its line is another one.
+            let others = |text: &str| -> Vec<String> {
+                let its = format!("id: {id},");
+                let lines = text.lines().filter(|line| !line.contains(&its));
+                lines.map(str::to_string).collect()
+            };
+            assert_eq!(others(&text), others(&yaml));
+
+            let bare = [
+                icon(id, None, None),
+                hide(id, false),
+                tone(id, None, None),
+                colour(id, None, REST, None),
+                colour(id, None, BORDER, None),
+            ];
+            assert_eq!(changed(&text, &bare, None), yaml);
+        }
+    }
 }
 
 /// Colours in each way they are written: in a line, one below the other with a
@@ -3124,6 +3177,7 @@ fn every_state_change_on_every_template_reads_back() {
     ];
     let asked = AtomicUsize::new(0);
     let taken_away = AtomicUsize::new(0);
+    let emptied = AtomicUsize::new(0);
     on_every(&readable(), |(found, root)| {
         let buttons = known(root);
         // With comments of its own too: those of what goes are the only ones that do.
@@ -3138,6 +3192,16 @@ fn every_state_change_on_every_template_reads_back() {
                                 let state = &button.fields["show"]["states"][at];
                                 let new = news[(n + at + round) % news.len()].clone();
                                 let is_named = (n + at + round) % 2 == 0;
+                                // A name may be empty: the button then shows none in that state.
+                                let name = if (n + at + round) % 4 == 0 {
+                                    ""
+                                } else {
+                                    HARD_TEXT
+                                };
+                                emptied.fetch_add(
+                                    usize::from(is_named && name.is_empty()),
+                                    Ordering::SeqCst,
+                                );
                                 let has = ["label", "keys", "steps", "action"];
                                 let goes = (new.is_none() || !is_named)
                                     && has.iter().any(|field| state.get(field).is_some());
@@ -3146,7 +3210,7 @@ fn every_state_change_on_every_template_reads_back() {
                                 all.push(state_called(
                                     &button.id,
                                     at,
-                                    is_named.then_some(HARD_TEXT),
+                                    is_named.then_some(name),
                                     language_of_name(state, language).filter(|_| is_named),
                                 ));
                             }
@@ -3162,6 +3226,8 @@ fn every_state_change_on_every_template_reads_back() {
     let (asked, taken_away) = (asked.into_inner(), taken_away.into_inner());
     assert!(asked > 1_000, "only {asked} changes were asked");
     assert!(taken_away > 50, "only {taken_away} took something away");
+    let emptied = emptied.into_inner();
+    assert!(emptied > 100, "only {emptied} names were emptied");
 }
 
 /// Buttons whose states have their name and their keys in each way they are

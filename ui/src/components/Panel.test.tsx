@@ -223,7 +223,7 @@ test("confirming in the dialog sends the press", async () => {
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
 
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  expect(presses()).toEqual([["press", { componentId: "quit", viewKey: "root/p0", confirmed: true }]]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
@@ -292,13 +292,48 @@ test("a refreshed view keeps it open", async () => {
   expect(presses()).toEqual([]);
 });
 
-test("a quit the lock refuses goes straight to Rust", async () => {
-  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, { ...quit, enabled: false }], locked: true }));
+// It went to Rust, which refused it. With the lock gone by then, Rust would have closed Plinth.
+test.each([
+  ["in the sidebar", { page: [component("volume_up")], sidebar: [...sidebar, { ...quit, enabled: false }] }, "Sidebar", "complementary"],
+  ["on a page", { page: [{ ...quit, enabled: false }], sidebar }, "Page", "region"],
+] as const)("a quit the lock stops sends nothing, %s", async (_, shown, name, role) => {
+  showing(viewWith([[...shown.page]], { sidebar: [...shown.sidebar], locked: true }));
+  const button = within(screen.getByRole(role, { name })).getByRole("button", { name: "Quit" });
+
+  await userEvent.click(button);
+  for (const pointerType of ["touch", "pen"]) {
+    fireEvent.pointerDown(button, { pointerId: 2, button: 0, pointerType });
+    fireEvent.pointerUp(button, { pointerId: 2, button: 0, pointerType });
+  }
+  // As Enter and Space press it.
+  fireEvent.click(button, { detail: 0 });
+
+  expect(presses()).toEqual([]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("just unlocked, Quit closes nothing until the panel is drawn again", async () => {
+  const drawn = (locked: boolean) =>
+    viewWith([[component("volume_up")]], { sidebar: [appComponent("lock", "Lock", "toggle_lock"), { ...quit, enabled: !locked }], locked });
+  showing(drawn(true));
+  // Rust has let the lock go, and its answer is still on its way.
+  let answer!: (view: RenderView) => void;
+  invokeMock.mockImplementation((cmd) => (cmd === "press" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null)));
+  await userEvent.click(screen.getByRole("button", { name: "Lock" }));
+  const unlocking = ["press", { componentId: "lock", viewKey: "root/p0" }];
+  expect(presses()).toEqual([unlocking]);
 
   await userEvent.click(sidebarQuit());
-
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  await userEvent.dblClick(sidebarQuit());
+  expect(presses()).toEqual([unlocking]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  await act(async () => answer(drawn(false)));
+  expect(presses(), "what was pressed before is not remembered").toEqual([unlocking]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await userEvent.click(sidebarQuit());
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([unlocking]);
 });
 
 const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "tools" };

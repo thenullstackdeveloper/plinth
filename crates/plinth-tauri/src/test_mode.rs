@@ -623,6 +623,7 @@ sidebar:
             view_key: &seen,
             touch: false,
             gesture,
+            confirmed: false,
         };
         let answer = answer_button(panel, &PressGate::new(), input, UiLanguage::English).unwrap();
         assert!(answer.is_some(), "the press on {id} is not dropped");

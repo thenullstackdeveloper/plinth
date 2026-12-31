@@ -211,6 +211,28 @@ test("removing a button asks first, and is one step to undo", async () => {
   expect(ids()).toEqual(left);
 });
 
+test("the page of the button that is chosen after a removal is the one shown", async () => {
+  // One of «Menus» is chosen and «Combat» is the page that is open.
+  store().choose("build");
+  store().showPage("/combat");
+  await store().remove("build");
+  const chosen = buttonOf(store().chosen ?? "");
+  expect(chosen && placeKey(chosen.place)).toBe("/menus");
+  expect(store().page).toBe("/menus");
+  // What was seen comes back with it.
+  store().undo();
+  expect(store()).toMatchObject({ chosen: "build", page: "/combat" });
+
+  // With the last one of the sidebar the first button of all is chosen, of another page.
+  store().showPage("/combat");
+  store().choose("lock");
+  expect(ids().filter((id) => buttonOf(id)?.place.kind === "sidebar")).toEqual(["lock"]);
+  await store().remove("lock");
+  const first = buttonOf(store().chosen ?? "");
+  expect(first?.place.kind).toBe("page");
+  expect(store().page).toBe(first && placeKey(first.place));
+});
+
 test("a new button that is removed leaves nothing to save", async () => {
   store().add(MENUS, 1, 1);
   await store().remove("button_1");

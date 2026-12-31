@@ -2,10 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, mocked, waitFor } from "storybook/test";
 
+import type { ComponentDto } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import sliceTheme from "../testing/fixtures/slice-theme.json";
+import defaultTheme from "../testing/fixtures/themes/default.json";
 import { PanelFrame } from "../testing/PanelFrame";
-import { appComponent, hidingLabel, viewWith, withIcon, withImage } from "../testing/views";
+import { appComponent, component, hidingLabel, viewWith, withIcon, withImage } from "../testing/views";
 import { Sidebar } from "./Sidebar";
 
 const lock = appComponent("lock", "Lock", "toggle_lock");
@@ -296,8 +298,7 @@ function drawnPng(): string {
 
 export const IconOnly: Story = {
   name: "Icon only",
-  // An image is never painted in the sidebar, even if one came.
-  args: { components: [hidingLabel(withIcon(lock, "t1i0")), withImage(switchSide, "t1i0"), quit], locked: true },
+  args: { components: [hidingLabel(withIcon(lock, "t1i0")), switchSide, quit], locked: true },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -312,7 +313,7 @@ export const IconOnly: Story = {
     if (!icon) throw new Error("no icon");
     await expect(icon.alt).toBe("");
     await waitFor(() => expect(icon.naturalWidth).toBe(4));
-    // A button without an icon keeps its label, and the sidebar paints no image.
+    // A button without an icon keeps its label, and nothing is painted on it.
     const switchButton = canvas.getByRole("button", { name: "Switch side" });
     await expect(switchButton.querySelector("img")).toBeNull();
     await expect(switchButton.querySelector(".plinth-button__label")).toBeVisible();
@@ -376,5 +377,109 @@ export const AnAnimatedIconStandsStillWithReducedMotion: Story = {
     if (view === null) throw new Error("no view");
     usePanelStore.setState({ view: { ...view, motion: "always" } });
     await waitFor(() => expect(icon.getAttribute("src")).toBe(ANIMATED_GIF));
+  },
+};
+
+/** What a reading has in the sidebar, as Rust sends it: it is never pressed. */
+const reading = (id: string, label: string): ComponentDto => ({ ...component(id, label), actionKind: "none", enabled: false });
+
+/** The `danger` tone as Rust sends it, and a border of the button's own over it. */
+const DRESSED = { ...defaultTheme.tones.danger, "--plinth-color-button-border": "#f2c14e" };
+
+export const WithImagesToneAndColours: Story = {
+  name: "Image, tone, colours",
+  args: {
+    components: [
+      { ...withImage(lock, "t1i0"), style: DRESSED },
+      { ...withIcon(withImage(switchSide, "t1i0"), "t1i1"), iconMask: true, style: { "--plinth-color-button-icon-rest": "#ffffff" } },
+      quit,
+    ],
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: NAMED_ICON } });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await atRest(canvasElement);
+    const button = canvas.getByRole("button", { name: "Lock" });
+    const image = button.querySelector<HTMLImageElement>("img.plinth-button__image");
+    if (!image) throw new Error("no image");
+    await waitFor(() => expect(image.naturalWidth).toBe(4));
+    // It fills the face, inside the border.
+    const [face, drawn] = [button, image].map((el) => el.getBoundingClientRect());
+    await expect(drawn.width).toBeCloseTo(face.width - 2, 0);
+    await expect(drawn.height).toBeCloseTo(face.height - 2, 0);
+    // The tone and, over it, what is the button's own; its neighbours keep the theme.
+    await expect(coloursOf(canvasElement, "Lock")).toEqual({ background: "rgb(73, 29, 32)", text: "rgb(247, 227, 229)" });
+    await expect(getComputedStyle(button).borderTopColor).toBe("rgb(242, 193, 78)");
+    await expect(coloursOf(canvasElement, "Switch side").background).toBe("rgb(38, 42, 59)");
+    // The name over an image is at the bottom, on its strip, as on a page; with an icon, over it all.
+    const label = canvas.getByText("Lock").getBoundingClientRect();
+    await expect(face.bottom - label.bottom).toBeLessThan(4);
+    const both = canvas.getByRole("button", { name: "Switch side" });
+    await expect(both.querySelector("img.plinth-button__image")).toBeVisible();
+    await expect(both.querySelector(".plinth-button__icon")).toBeVisible();
+    await expect(getComputedStyle(both.querySelector(".plinth-button__icon--mask")!).backgroundColor).toBe("rgb(255, 255, 255)");
+  },
+};
+
+export const QuitWithALookOfItsOwn: Story = {
+  name: "Quit, dressed",
+  args: {
+    components: [lock, { ...hidingLabel(withIcon(withImage(quit, "t1i0"), "t1i1")), style: { ...quit.style, "--plinth-color-button-background-rest": "#102030" } }],
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: drawnPng() } });
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await atRest(canvasElement);
+    // Its name is not seen, and it is still what it is called.
+    const button = canvas.getByRole("button", { name: "Quit" });
+    await expect(button.querySelector(".plinth-button__label")).toBeNull();
+    await expect(button.querySelector("img.plinth-button__image")).toBeVisible();
+    await expect(button.querySelector("img.plinth-button__icon")).toBeVisible();
+    await expect(getComputedStyle(button).backgroundColor).toBe("rgb(16, 32, 48)");
+    // However it looks, it asks.
+    await userEvent.click(button);
+    await expect(invoke).not.toHaveBeenCalledWith("press", expect.anything());
+    await expect(usePanelStore.getState().quitPrompt).toEqual({ componentId: "quit", viewKey: "root/p0", touch: false });
+  },
+};
+
+export const QuitWithoutALabel: Story = {
+  tags: ["!dev", "!autodocs"],
+  parameters: { language: "es" },
+  // The template is in English, and says nothing of these two.
+  args: {
+    language: "en",
+    components: [lock, { ...hidingLabel(withIcon(quit, "t1i0")), label: null }, { ...quit, id: "bye", label: " " }, { ...switchSide, label: null }],
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    // The word is Plinth's, in its language, and is not said to be in that of the template.
+    const words = canvas.getAllByRole("button", { name: "Salir" });
+    await expect(words).toHaveLength(2);
+    for (const word of words) await expect(word).not.toHaveAttribute("lang");
+    // The others are called as the template says, or by their id.
+    await expect(canvas.getByRole("button", { name: "Lock" })).toHaveAttribute("lang", "en");
+    await expect(canvas.getByRole("button", { name: "switch_side" })).toHaveAttribute("lang", "en");
+  },
+};
+
+export const AReadoutKeepsItsHeight: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { components: [lock, reading("clock", "12:30"), withIcon(reading("cpu", "20 %"), "t1i0"), hidingLabel(withIcon(reading("ram", "8 GB"), "t1i0")), quit] },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const heights = ["12:30", "20 %", "8 GB"].map((name) => canvas.getByRole("img", { name }).getBoundingClientRect().height);
+    // Its line or its icon and the border: 19.2, 24 and 40 pixels, and 2 more. The rest is for the buttons.
+    for (const [at, height] of [21.2, 26, 42].entries()) await expect(heights[at], String(at)).toBeCloseTo(height, 0);
+    const icons = ["20 %", "8 GB"].map((name) => canvas.getByRole("img", { name }).querySelector(".plinth-button__icon")!.getBoundingClientRect());
+    await expect(icons.map(({ width }) => Math.round(width))).toEqual([24, 40]);
+    const [first, second] = ["Lock", "Quit"].map((name) => canvas.getByRole("button", { name }).getBoundingClientRect().height);
+    await expect(first).toBeCloseTo(second, 1);
   },
 };

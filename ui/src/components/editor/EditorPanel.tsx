@@ -154,7 +154,6 @@ export function EditorPanel(props: EditorPanelProps) {
         data-button={button.id}
         data-dragged={button.id === dragged || undefined}
         data-touched={button.id === pressed || undefined}
-        data-quits={(button.tap?.kind === "app" && button.tap.action === "app.quit") || undefined}
         onKeyDown={(event) => {
           const [rows, cols] = ARROWS[event.key] ?? [0, 0];
           if (!event.ctrlKey || (rows === 0 && cols === 0)) return;

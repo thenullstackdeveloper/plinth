@@ -76,7 +76,7 @@
         },
         "press": {
           "enum": ["lighten", "sink", "none"],
-          "description": "How a button reacts while held down: 'lighten' (the default) takes color.button.background.pressed, 'sink' shrinks it a little and keeps its colour, 'none' shows nothing. Quit and a toggle that is on keep their colours with every one."
+          "description": "How a button reacts while held down: 'lighten' (the default) takes color.button.background.pressed, 'sink' shrinks it a little and keeps its colour, 'none' shows nothing. A toggle that is on keeps its colours with every one."
         },
         "long_press": {
           "enum": ["fill", "pulse", "none"],
@@ -130,13 +130,13 @@
         "color.button.border": { "description": "Border of a panel button; at least 3:1 against the panel and the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.chip.background.rest": { "description": "Chip behind the icon of a panel button at rest and pressed, on a page and in the sidebar: a circle 140 % of the icon's box, centred on it, under the icon; the icon at least 3:1 against it. Transparent, so none, unless a theme, a template's `theme`, a tone or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.chip.background.toggled": { "description": "Chip behind the icon of a toggle button that is on; the icon at least 3:1 against it. Transparent, so none, unless a theme or a template's `theme` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
-        "color.button.halo.rest": { "description": "Halo around a panel button at rest and pressed, on a page and in the sidebar but not on Quit, blurred over `size.button.halo`. Transparent, so none, unless a theme, a template's `theme`, a tone or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.halo.rest": { "description": "Halo around a panel button at rest and pressed, on a page and in the sidebar, blurred over `size.button.halo`. Transparent, so none, unless a theme, a template's `theme`, a tone or a `style` gives it a colour. Quit has none unless its tone or its `style` gives it.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.halo.toggled": { "description": "Halo around a toggle button that is on, blurred over `size.button.halo`. Transparent, so none, unless a theme or a template's `theme` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.icon.rest": { "description": "Icon Plinth brings, on a panel button at rest and pressed; at least 3:1 against both backgrounds. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.icon.toggled": { "description": "Icon Plinth brings, on a toggle button that is on; at least 3:1 against its background. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.secondary.text.rest": { "description": "Sublabel of a panel button, the smaller line under its label, at rest and pressed; at least 4.5:1 against both backgrounds. A layer that changes the text and not the sublabel changes the sublabel too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.secondary.text.toggled": { "description": "Sublabel of a toggle button that is on; at least 4.5:1 against its background. A layer that changes the text and not the sublabel changes the sublabel too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
-        "color.button.shadow": { "description": "Shadow a panel button casts, on a page and in the sidebar but not on Quit, 4px down and blurred over 12px. Transparent, so none, unless a theme, a template's `theme` or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.shadow": { "description": "Shadow a panel button casts, on a page and in the sidebar, 4px down and blurred over 12px. Transparent, so none, unless a theme, a template's `theme` or a `style` gives it a colour. Quit has none unless its `style` gives it.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.text.rest": { "description": "Label of a panel button, at rest and pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.text.toggled": { "description": "Label of a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.label.shadow": { "description": "Shadow under the label of a panel button and under its icon, 1px down and blurred over 3px. Transparent, so none, unless a theme or a template's `theme` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
@@ -153,7 +153,7 @@
         "font.sublabel.size": { "description": "Font size of a button's sublabel, the line under its label, on one line and cut with an ellipsis. With Fill screen it grows with the key, up to 30px.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "motion.page-transition.duration": { "description": "How long the change of page takes.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "motion.press-feedback.duration": { "description": "How long a button takes to show it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
-        "size.button.backdrop-blur": { "description": "How much a panel button, on a page and in the sidebar but not on Quit, blurs what is behind it, such as a background picture seen through a translucent `color.button.background.rest`. 0px, no blur, by default.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.button.backdrop-blur": { "description": "How much a panel button, on a page and in the sidebar, blurs what is behind it, such as a background picture seen through a translucent `color.button.background.rest`. 0px, no blur, by default.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.border-width": { "description": "Border width of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.halo": { "description": "How far the halo of a panel button reaches: the blur of `color.button.halo.rest` and `color.button.halo.toggled`.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.min": { "description": "Smallest width and height of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
@@ -447,7 +447,7 @@
         "label": { "$ref": "#/$defs/text" },
         "sublabel": {
           "$ref": "#/$defs/text",
-          "description": "A second line under the label, smaller and in color.button.secondary.text.rest, on one line and cut with an ellipsis: {value} is written in it as in the label, and it may have its languages beside it too. It is never the button's name: screen readers read it as its description. hide_label hides it too. Only on a page button: not in the sidebar and not on the quit button."
+          "description": "A second line under the label, smaller and in color.button.secondary.text.rest, on one line and cut with an ellipsis: {value} is written in it as in the label, and it may have its languages beside it too. It is never the button's name: screen readers read it as its description. hide_label hides it too. Only on a page button: not in the sidebar."
         },
         "show": {
           "type": "object",
@@ -526,15 +526,15 @@
                   },
                   "image": {
                     "$ref": "#/$defs/component/properties/image",
-                    "description": "The image while the face is shown, instead of the button's; an icon, on the face or on the button, is drawn over it. Not in the sidebar."
+                    "description": "The image while the face is shown, instead of the button's; an icon, on the face or on the button, is drawn over it."
                   },
                   "style": {
                     "$ref": "#/$defs/component/properties/style",
-                    "description": "The colours while the face is shown, over the button's own style, token by token. Not in the sidebar."
+                    "description": "The colours while the face is shown, over the button's own style, token by token."
                   },
                   "tone": {
                     "$ref": "#/$defs/component/properties/tone",
-                    "description": "The colour function while the face is shown, instead of the button's tone, under the face's style. Not in the sidebar."
+                    "description": "The colour function while the face is shown, instead of the button's tone, under the face's style."
                   },
                   "keys": {
                     "$ref": "#/$defs/keys",
@@ -605,11 +605,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A small picture next to the label, or alone with hide_label: one of the icons Plinth brings, by its name, 'lucide:<name>' (like 'lucide:swords') or 'game:<folder>/<name>' (like 'game:delapouite/backpack'), drawn in the colour of the button's text, in any template; or a PNG, WebP, JPEG, GIF or SVG, still or animated, at a path relative to the template's folder, like 'img/fire.png'. Only what starts with 'lucide:' or 'game:' is a name. With image as well, it is drawn over the image, above the label. Not on the quit button."
+          "description": "A small picture next to the label, or alone with hide_label: one of the icons Plinth brings, by its name, 'lucide:<name>' (like 'lucide:swords') or 'game:<folder>/<name>' (like 'game:delapouite/backpack'), drawn in the colour of the button's text, in any template; or a PNG, WebP, JPEG, GIF or SVG, still or animated, at a path relative to the template's folder, like 'img/fire.png'. Only what starts with 'lucide:' or 'game:' is a name. With image as well, it is drawn over the image, above the label."
         },
         "hide_label": {
           "type": "boolean",
-          "description": "Hides the label from view; it stays the button's accessible name. Not on the quit button."
+          "description": "Hides the label from view; it stays the button's accessible name."
         },
         "disabled_when_locked": {
           "type": "boolean",
@@ -625,7 +625,7 @@
         },
         "style": {
           "type": "object",
-          "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background.rest, color.button.text.rest, color.button.border, color.button.background.pressed, color.button.icon.rest, color.button.halo.rest, color.button.shadow and color.button.chip.background.rest, each checked like in theme. The icon follows the text when only the text is given. Only on a page button: not in the sidebar and not on the quit button.",
+          "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background.rest, color.button.text.rest, color.button.border, color.button.background.pressed, color.button.icon.rest, color.button.halo.rest, color.button.shadow and color.button.chip.background.rest, each checked like in theme. The icon follows the text when only the text is given. On the quit button they go over its red.",
           "minProperties": 1,
           "maxProperties": 8,
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4}$" },
@@ -635,8 +635,8 @@
             "color.button.border": { "description": "Border of a panel button; at least 3:1 against the panel and the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
             "color.button.background.pressed": { "description": "Background of a panel button while it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
             "color.button.icon.rest": { "description": "Icon Plinth brings, on a panel button at rest and pressed; at least 3:1 against both backgrounds. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
-            "color.button.halo.rest": { "description": "Halo around a panel button at rest and pressed, on a page and in the sidebar but not on Quit, blurred over `size.button.halo`. Transparent, so none, unless a theme, a template's `theme`, a tone or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
-            "color.button.shadow": { "description": "Shadow a panel button casts, on a page and in the sidebar but not on Quit, 4px down and blurred over 12px. Transparent, so none, unless a theme, a template's `theme` or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+            "color.button.halo.rest": { "description": "Halo around a panel button at rest and pressed, on a page and in the sidebar, blurred over `size.button.halo`. Transparent, so none, unless a theme, a template's `theme`, a tone or a `style` gives it a colour. Quit has none unless its tone or its `style` gives it.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+            "color.button.shadow": { "description": "Shadow a panel button casts, on a page and in the sidebar, 4px down and blurred over 12px. Transparent, so none, unless a theme, a template's `theme` or a `style` gives it a colour. Quit has none unless its `style` gives it.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
             "color.button.chip.background.rest": { "description": "Chip behind the icon of a panel button at rest and pressed, on a page and in the sidebar: a circle 140 % of the icon's box, centred on it, under the icon; the icon at least 3:1 against it. Transparent, so none, unless a theme, a template's `theme`, a tone or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] }
           },
           "additionalProperties": {
@@ -648,13 +648,13 @@
         },
         "tone": {
           "enum": ["accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6"],
-          "description": "The colour function of the button, whatever the theme: its background at rest and pressed, its text and its border come from the theme's colours for that tone, under the button's own style. Six of state, which keep their family of colour in every theme (accent, danger, warning, success, info, muted), and six groups (group-1 to group-6). Only on a page button: not in the sidebar and not on the quit button."
+          "description": "The colour function of the button, whatever the theme: its background at rest and pressed, its text and its border come from the theme's colours for that tone, under the button's own style. Six of state, which keep their family of colour in every theme (accent, danger, warning, success, info, muted), and six groups (group-1 to group-6). On the quit button it replaces its red."
         },
         "image": {
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A PNG, WebP, JPEG, GIF or SVG, still or animated, that fills the face of the button: a path relative to the template's folder, like 'img/fire.png'. Only a template in a folder (with a template.yaml) can reference images. An icon Plinth brings ('lucide:map') is refused here: it goes in icon. With icon as well, the icon and the label are drawn over it. Not in the sidebar and not on the quit button."
+          "description": "A PNG, WebP, JPEG, GIF or SVG, still or animated, that fills the face of the button: a path relative to the template's folder, like 'img/fire.png'. Only a template in a folder (with a template.yaml) can reference images. An icon Plinth brings ('lucide:map') is refused here: it goes in icon. With icon as well, the icon and the label are drawn over it."
         }
       }
     }

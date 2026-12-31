@@ -926,9 +926,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "изображения шаблона превышают предел в 64 файла или 16 МиБ".into()
         }
         InvalidCode::UnknownImage(index) => format!("в шаблоне нет изображения {index}"),
-        InvalidCode::NotAllowedOnQuit { field } => format!(
-            "у кнопки выхода не может быть `{field}`: она должна всегда выглядеть одинаково"
-        ),
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "кнопка не может менять токен `{token}`; в её `style` можно указать только \
              `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \

@@ -56,7 +56,9 @@ export function hidingLabel(component: ComponentDto): ComponentDto {
 
 /** An app component (sidebar button) for tests, in `row` of the sidebar. */
 export function appComponent(id: string, label: string, appAction: string, row = 0): ComponentDto {
-  return { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
+  const button: ComponentDto = { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
+  // Rust sends the one that quits in its red.
+  return appAction === "quit" ? { ...button, style: defaultTheme.quit } : button;
 }
 
 /** The components side by side in one row: `row` fixed and `col` 0, 1, 2… in order. */

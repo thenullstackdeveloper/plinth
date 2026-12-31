@@ -229,11 +229,10 @@ describe("`show`", () => {
 });
 
 describe("the quit button", () => {
-  const dressed = button({ look: { ...NO_LOOK, tone: "info" } });
+  const dressed = button({ look: { ...NO_LOOK, tone: "info", sublabel: "Of the world", hideLabel: true } });
   check([
-    ["it has no look of its own", dressed, "tap", quit, "quitLook"],
-    // The others can have it.
-    ...[lock, mouse, ...ANYWHERE].map(
+    // It had no look of its own, and now it takes the one of any other.
+    ...[quit, lock, mouse, ...ANYWHERE].map(
       (action): Row => [`one with a look can be ${called(action)}`, dressed, "tap", action, null],
     ),
   ]);
@@ -246,9 +245,9 @@ describe("with several reasons, the first one is said", () => {
     ["onlyTap before inTheTap", button({ tap: lock }), "longPress", mouse, "onlyTap"],
     ["onlyTap before repeatAlone", button({ tap: quit }), "doubleTap", repeat, "onlyTap"],
     ["inTheTap before repeatAlone", button({ tap: repeat }), "longPress", lock, "inTheTap"],
-    ["noGestures before quitLook", button({ look: { ...NO_LOOK, tone: "info" }, longPress: keys }), "tap", quit, "noGestures"],
+    ["noGestures, whatever its look", button({ look: { ...NO_LOOK, tone: "info" }, longPress: keys }), "tap", quit, "noGestures"],
     ["noGestures before showsPanel", button({ shows: true, doubleTap: keys }), "tap", lock, "noGestures"],
-    ["quitLook before showsPanel", button({ shows: true, look: { ...NO_LOOK, tone: "info" } }), "tap", quit, "quitLook"],
+    ["showsPanel, whatever its look", button({ shows: true, look: { ...NO_LOOK, tone: "info" } }), "tap", quit, "showsPanel"],
     ["showsRuns before repeatAlone", button({ shows: true, longPress: keys }), "tap", repeat, "showsRuns"],
     ["showsRuns before oneRuns", button({ shows: true, longPress: hold }), "tap", loop, "showsRuns"],
     ["repeatAlone before oneRuns, in the tap", button({ longPress: hold }), "tap", repeat, "repeatAlone"],

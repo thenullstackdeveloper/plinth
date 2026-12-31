@@ -15,8 +15,9 @@ use plinth_application::{
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    button_failures, Action, AppAction, ComponentId, DeckId, ImageKind, ImageOrigin, ImageUse,
-    InvalidCode, LanguageTag, Location, NamedIcon, PanelSize, Template, Theme, ThemeOverrides,
+    button_failures, needs_the_ground, Action, AppAction, ComponentId, DeckId, Ground, ImageKind,
+    ImageOrigin, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, PanelSize, Template,
+    Theme, ThemeOverrides,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -650,6 +651,8 @@ pub struct Opened {
     pub template: EditTemplate,
     /// The one its colours are of: no change here is of it.
     pub theme: Theme,
+    /// Whether it has a picture behind the whole panel, its sidebar too.
+    pub panel_image: bool,
 }
 
 /// A text a template had, with the languages it was shown in.
@@ -1139,35 +1142,39 @@ pub struct ButtonLookDto {
     pub face: Option<usize>,
     pub vars: BTreeMap<String, String>,
     pub failures: Vec<ContrastFailureDto>,
+    /// Whether what is behind it is a picture and something of it cannot be measured for that.
+    #[serde(rename = "overImage")]
+    pub over_image: bool,
 }
 
-/// How the buttons of `draft` look with the colours of `theme`; an error if one
-/// of them is written as no template can.
-pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String> {
-    let vars = |tone, style: &ThemeOverrides| by_name(button_vars(theme, tone, style));
-    let plain = ThemeOverrides::default();
+/// How the buttons of `draft` look with the colours of `theme`, and with a picture
+/// behind the whole panel if `panel_image`; an error if one of them is written as
+/// no template can.
+pub fn looks_of(
+    theme: &Theme,
+    panel_image: bool,
+    draft: &EditTemplate,
+) -> Result<LooksDto, String> {
     let mut buttons = Vec::new();
     for button in &draft.buttons {
+        // As `contrast_failures` has it: only the sidebar shows the picture of the whole panel.
+        let ground = match button.place {
+            Place::Sidebar if panel_image => Ground::Image,
+            Place::Sidebar => Ground::Sidebar,
+            _ => Ground::Page,
+        };
         for face in std::iter::once(None).chain((0..button.faces.len()).map(Some)) {
-            // The sidebar takes no tone and no colours.
-            let (vars, failures) = if button.place == Place::Sidebar {
-                (vars(None, &plain), Vec::new())
-            } else {
-                let look = shown(button, face);
-                let tone = look.tone.as_deref().map(tone_of).transpose()?;
-                let style = shown_style(button, face)?;
-                let failures = button_failures(theme, tone, &style);
-                let told = failures.iter().filter(|failure| tells(&look, failure));
-                (
-                    vars(tone, &style),
-                    told.map(ContrastFailureDto::from).collect(),
-                )
-            };
+            let look = shown(button, face);
+            let tone = look.tone.as_deref().map(tone_of).transpose()?;
+            let own = theme.button_style(quits(button), tone, &shown_style(button, face)?);
+            let failures = button_failures(theme, tone, &own, ground);
+            let told = failures.iter().filter(|failure| tells(&look, failure));
             buttons.push(ButtonLookDto {
                 button: button.id.clone(),
                 face,
-                vars,
-                failures,
+                vars: by_name(button_vars(theme, &own)),
+                failures: told.map(ContrastFailureDto::from).collect(),
+                over_image: ground == Ground::Image && needs_the_ground(theme, &own),
             });
         }
     }
@@ -1176,12 +1183,20 @@ pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String>
     panel.retain(|var| {
         var.name.starts_with("--plinth-color-") && !var.name.starts_with("--plinth-color-tone-")
     });
-    let tones = Tone::ALL.map(|tone| (tone.as_str().to_string(), vars(Some(tone), &plain)));
+    let tones = Tone::ALL.map(|tone| {
+        let vars = by_name(button_vars(theme, &theme.tone_style(tone)));
+        (tone.as_str().to_string(), vars)
+    });
     Ok(LooksDto {
         panel: by_name(panel),
         tones: tones.into(),
         buttons,
     })
+}
+
+/// Whether a tap on `button` closes Plinth, as [`Component::quits`](plinth_domain::Component::quits).
+fn quits(button: &EditButton) -> bool {
+    matches!(&button.tap, Some(EditAction::App(action)) if action == AppAction::Quit.reserved_name())
 }
 
 fn by_name(vars: Vec<ThemeVar>) -> BTreeMap<String, String> {
@@ -1235,7 +1250,7 @@ pub async fn look_edit(
         .state::<OpenedTemplates>()
         .get(key.as_deref(), revision, revision)
         .map_err(|error| error.to_string())?;
-    looks_of(&opened.theme, &draft.into())
+    looks_of(&opened.theme, opened.panel_image, &draft.into())
 }
 
 /// Some of the icons Plinth brings that were looked for, and how many there are
@@ -1425,6 +1440,7 @@ where
         languages,
         template,
         theme: loaded.theme().clone(),
+        panel_image: loaded.panel_background().is_some(),
     });
     Ok(EditorDto {
         label,
@@ -1933,6 +1949,7 @@ fn keep_saved(
         languages: opened.languages.clone(),
         template: checked.template,
         theme: opened.theme.clone(),
+        panel_image: opened.panel_image,
     };
     all.saved(from, saved)
 }
@@ -4324,9 +4341,9 @@ sidebar:
         assert_ne!(icon, own("light"));
     }
 
-    /// The page has to know of the second text: the button that quits cannot have it.
+    /// A button of a page keeps its second text when it is made to quit; one of the sidebar has none.
     #[test]
-    fn a_button_with_a_second_text_cannot_quit() {
+    fn a_button_with_a_second_text_can_quit() {
         let yaml = with(
             TEMPLATE,
             r#"label: "Wolf""#,
@@ -4337,28 +4354,15 @@ sidebar:
         let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
         let look = serde_json::to_value(&wolf.unwrap().look).unwrap();
         assert_eq!(look["sublabel"], "The first");
-        let quits = |id: &str| {
-            let mut draft = opened.template.clone();
-            button(&mut draft, id).tap = Some(EditAction::App("app.quit".into()));
-            judge(&bench, &opened, &draft, false)
-        };
-        let refused = quits("wolf");
-        assert!(
-            matches!(refused, Err(EditError::Template(_))),
-            "{refused:?}"
-        );
-        // The second text is why: without it, it can.
-        let plain = Bench::new("quit-plain", TEMPLATE);
-        let (_, opened) = plain.open();
         let mut draft = opened.template.clone();
         button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
-        assert_eq!(judge(&plain, &opened, &draft, false), Ok(()));
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
     }
 
-    /// The loader looks at the second text in every language, so the page has to
-    /// know of one that is only in another than its own.
+    /// The loader looks at the second text in every language, so one that is only in another than the
+    /// page's own does not stop it either.
     #[test]
-    fn a_second_text_only_in_another_language_does_not_let_it_quit() {
+    fn a_second_text_only_in_another_language_lets_it_quit() {
         let yaml = with(
             TEMPLATE,
             r#"label: "Wolf""#,
@@ -4368,11 +4372,7 @@ sidebar:
         let (dto, opened) = bench.open();
         let mut draft = opened.template.clone();
         button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
-        let refused = judge(&bench, &opened, &draft, false);
-        assert!(
-            matches!(refused, Err(EditError::Template(_))),
-            "{refused:?}"
-        );
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
         let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
         assert_eq!(wolf.unwrap().look.sublabel.as_deref(), Some(""));
     }
@@ -4531,7 +4531,9 @@ sidebar:
                     texts: LanguageTag::parse("es").ok(),
                     keys: LanguageTag::parse("es").ok(),
                 };
-                let theme = load(package).unwrap().theme().clone();
+                let loaded = load(package).unwrap();
+                let theme = loaded.theme().clone();
+                let panel_image = loaded.panel_background().is_some();
                 let on_disk = |yaml: String| {
                     let package = TemplatePackage {
                         yaml,
@@ -4546,6 +4548,7 @@ sidebar:
                         languages: languages.clone(),
                         template: opened.template,
                         theme: theme.clone(),
+                        panel_image,
                     }
                 };
                 // On another template, so that its size says nothing.
@@ -4651,7 +4654,7 @@ sidebar:
             let on = &mut mute.faces[0].look;
             on.style = BTreeMap::from([(BORDER.into(), "#77889980".into())]);
         }
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&opened.theme, opened.panel_image, &draft).unwrap();
         let tone = |name: &str| &looks.tones[name];
         let is = |face, token: &str| look(&looks, "mute", face).vars[&var(token)].clone();
 
@@ -4682,7 +4685,8 @@ sidebar:
             let name = path.display();
             let loaded = load(&package).unwrap();
             let opened = open(&package, &EditLanguages::default()).unwrap();
-            let looks = looks_of(loaded.theme(), &opened.template)
+            let is_pictured = loaded.panel_background().is_some();
+            let looks = looks_of(loaded.theme(), is_pictured, &opened.template)
                 .unwrap_or_else(|why| panic!("{name}: {why}"));
             let theme = by_name(theme_vars(loaded.theme()));
 
@@ -4711,8 +4715,9 @@ sidebar:
                 if let Some(face) = one.face {
                     shown = shown.with_face(face);
                 }
-                let tone = shown.tone.map(|tone| loaded.theme().tone_style(tone));
-                let own = tone.unwrap_or_default().merged(&shown.style);
+                let own = loaded
+                    .theme()
+                    .button_style(shown.quits(), shown.tone, &shown.style);
                 let mut wanted = theme.clone();
                 wanted.extend(by_name(override_vars(&own)));
                 assert_eq!(
@@ -4764,22 +4769,184 @@ sidebar:
         assert!(coloured > 20, "only {coloured} have colours of their own");
     }
 
+    /// [`TEMPLATE`] with a button that quits in the sidebar and one in a page, and `more` after it.
+    fn with_ways_out(more: &str) -> String {
+        let yaml = with(
+            TEMPLATE,
+            r#"      - { id: attack,"#,
+            "      - { id: bye, position: { row: 0, col: 1 }, action: \"app.quit\", label: \"Bye\" }\n      - { id: attack,",
+        );
+        format!(
+            "{yaml}    - {{ id: quit, position: {{ row: 1, col: 0 }}, action: \"app.quit\", label: \"Quit\" }}\n{more}"
+        )
+    }
+
     #[test]
-    fn a_button_of_the_sidebar_has_the_colours_of_the_template() {
-        // A border as dark as what is under it: the template's own fault.
-        let yaml = format!("{TEMPLATE}\ntheme: {{ color.button.border: \"#191b26\" }}\n");
-        let bench = Bench::new("looks-sidebar", &yaml);
+    fn a_button_of_the_sidebar_has_its_own_colours() {
+        let bench = Bench::new("looks-sidebar", &with_ways_out(""));
         let (_, opened) = bench.open();
+        let theme = eight(&by_name(theme_vars(&opened.theme)));
+        let looks = looks_of(&opened.theme, false, &opened.template).unwrap();
+        // With nothing of its own, the template's; and a button that quits, its red.
+        assert_eq!(look(&looks, "lock", None).vars, theme);
+        for id in ["quit", "bye"] {
+            let quit = look(&looks, id, None);
+            assert_eq!(quit.vars[&var(REST)], "#b23a48", "{id}");
+            assert_eq!(
+                quit.vars[&var("color.button.background.pressed")],
+                "#c64a58",
+                "{id}"
+            );
+            assert_eq!(quit.vars[&var("color.button.shadow")], "#00000000", "{id}");
+            assert_eq!(quit.vars[&var(BORDER)], theme[&var(BORDER)], "{id}");
+            assert_eq!(told_of(&looks, id), []);
+        }
+
         let mut draft = opened.template.clone();
-        // No template says so, but a button that is moved there keeps it in the draft.
-        button(&mut draft, "lock").look.tone = Some("danger".into());
-        set(&mut draft, "lock", TEXT, "#262a3b");
-        let looks = looks_of(&opened.theme, &draft).unwrap();
-        let lock = look(&looks, "lock", None);
-        assert_eq!(lock.vars, eight(&by_name(theme_vars(&opened.theme))));
-        assert_eq!(lock.failures, []);
-        // Nor is what is wrong with the template told of a button without colours.
-        assert_eq!(told_of(&looks, "map"), []);
+        for id in ["lock", "quit"] {
+            button(&mut draft, id).look.tone = Some("danger".into());
+            // It holds on the panel, and not on the sidebar.
+            set(&mut draft, id, BORDER, "#636363");
+        }
+        set(&mut draft, "attack", BORDER, "#636363");
+        let looks = looks_of(&opened.theme, false, &draft).unwrap();
+        for id in ["lock", "quit"] {
+            let vars = &look(&looks, id, None).vars;
+            assert_eq!(vars[&var(REST)], looks.tones["danger"][&var(REST)], "{id}");
+            assert_eq!(vars[&var(BORDER)], "#636363", "{id}");
+            let on_the_sidebar = (BORDER.to_string(), "color.sidebar.background".to_string());
+            assert_eq!(told_of(&looks, id), [on_the_sidebar], "{id}");
+        }
+        assert_eq!(told_of(&looks, "attack"), []);
+        // A text of its own on the red.
+        let mut draft = opened.template.clone();
+        set(&mut draft, "bye", TEXT, "#e08080");
+        let looks = looks_of(&opened.theme, false, &draft).unwrap();
+        let on_the_red = &look(&looks, "bye", None).failures[0];
+        assert_eq!(on_the_red.background, REST);
+        assert!(on_the_red.ratio < 2.5, "{on_the_red:?}");
+    }
+
+    /// What is wrong with the template is not told of a button that has nothing of its own.
+    #[test]
+    fn a_button_of_the_sidebar_is_not_told_what_is_wrong_with_the_template() {
+        let bench = Bench::new(
+            "looks-sidebar-theme",
+            &with_ways_out("theme: { color.button.border: \"#191b26\" }\n"),
+        );
+        let (_, opened) = bench.open();
+        let looks = looks_of(&opened.theme, false, &opened.template).unwrap();
+        for id in ["lock", "quit", "bye", "map"] {
+            assert_eq!(told_of(&looks, id), [], "{id}");
+        }
+    }
+
+    #[test]
+    fn behind_the_sidebar_an_image_is_told() {
+        let bench = Bench::new("looks-pictured", &with_ways_out(""));
+        let (_, opened) = bench.open();
+        assert!(!opened.panel_image);
+        let mut draft = opened.template.clone();
+        // A border that melts into any dark colour, and a key everything is seen through.
+        set(&mut draft, "lock", BORDER, "#16171f");
+        set(&mut draft, "quit", REST, "#b23a4833");
+        for id in ["map", "bye"] {
+            set(&mut draft, id, BORDER, "#16171f");
+        }
+        let over = |looks: &LooksDto| -> Vec<String> {
+            let over = looks.buttons.iter().filter(|one| one.over_image);
+            over.map(|one| one.button.clone()).collect()
+        };
+        let pictured = looks_of(&opened.theme, true, &draft).unwrap();
+        assert_eq!(over(&pictured), ["lock", "quit"]);
+        assert_eq!(told_of(&pictured, "lock"), []);
+        assert_eq!(told_of(&pictured, "quit"), []);
+        // Those of a page are measured on its colour, as ever.
+        assert_eq!(told_of(&pictured, "map").len(), 1);
+        // With nothing of its own there is nothing to say, nor with what does not depend on it.
+        let bare = looks_of(&opened.theme, true, &opened.template).unwrap();
+        assert_eq!(over(&bare), Vec::<String>::new());
+        let mut opaque = opened.template.clone();
+        set(&mut opaque, "lock", REST, "#303030");
+        set(&mut opaque, "lock", TEXT, "#30323c");
+        let opaque = looks_of(&opened.theme, true, &opaque).unwrap();
+        assert_eq!(over(&opaque), Vec::<String>::new());
+        assert!(!told_of(&opaque, "lock").is_empty());
+        // Without the picture, it is measured.
+        let plain = looks_of(&opened.theme, false, &draft).unwrap();
+        assert_eq!(over(&plain), Vec::<String>::new());
+        assert_eq!(told_of(&plain, "lock").len(), 1);
+        let sent = serde_json::to_value(&pictured).unwrap();
+        let of = |id: &str| {
+            let all = sent["buttons"].as_array().unwrap().iter();
+            all.clone().find(|one| one["button"] == id).unwrap()["overImage"].clone()
+        };
+        assert_eq!((of("lock"), of("map")), (true.into(), false.into()));
+    }
+
+    /// The template says whether there is one, as it is opened and once it is saved.
+    #[test]
+    fn a_template_opened_says_whether_its_panel_has_a_picture() {
+        let bench = dressed("looks-behind", "user");
+        let file = bench.root.join("user/dressed/template.yaml");
+        std::fs::write(
+            file,
+            format!("{DRESSED}panel_background: {{ image: \"img/sword.svg\" }}\n"),
+        )
+        .unwrap();
+        let mut desk = Desk::new(&bench);
+        let is_told = |desk: &Desk| {
+            let key = desk.now.key.as_deref();
+            let opened = bench.all.get(key, desk.now.revision, desk.now.revision);
+            opened.unwrap().panel_image
+        };
+        assert!(is_told(&desk));
+        let first = desk.moment();
+        desk.save(&of(&first, |draft| set(draft, "lock", BORDER, "#112233")))
+            .unwrap();
+        assert!(is_told(&desk));
+    }
+
+    #[test]
+    fn a_sidebar_button_is_dressed_saved_and_undone() {
+        let bench = dressed("look-sidebar", "user");
+        let quit = "    - { id: quit, position: { row: 2, col: 0 }, action: \"app.quit\", label: \"Quit\" }  # the way out\n";
+        let yaml = format!("{DRESSED}{quit}");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), &yaml).unwrap();
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&of(&first, |draft| {
+            for id in ["chat", "quit"] {
+                set(draft, id, REST, "#304050");
+                let look = &mut button(draft, id).look;
+                look.tone = Some("warning".into());
+                look.image = Some(Picture::File("img/sword.svg".into()));
+                look.hide_label = true;
+            }
+        }))
+        .unwrap();
+        let (was, now) = (said(&yaml), said(&desk.text()));
+        for at in [1, 2] {
+            let mut wanted = was["sidebar"]["components"][at].clone();
+            wanted["style"] = serde_json::json!({ REST: "#304050" });
+            wanted["tone"] = "warning".into();
+            wanted["image"] = "img/sword.svg".into();
+            wanted["hide_label"] = true.into();
+            assert_eq!(now["sidebar"]["components"][at], wanted);
+        }
+        // Nothing else of the file: up to them it is the same text, with its comments.
+        let kept = yaml.split("    - id: chat").next().unwrap();
+        assert!(desk.text().starts_with(kept));
+        assert!(desk.text().contains("# the bubble") && desk.text().contains("# the way out"));
+
+        // And the panel is sent them.
+        let panel = bench.panel.lock().unwrap().render();
+        let sent = panel.sidebar.iter().find(|one| one.id == "quit").unwrap();
+        assert_eq!(sent.style[&var(REST)], "#304050");
+        assert!(sent.image_id.is_some() && sent.hide_label);
+
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), yaml);
     }
 
     #[test]
@@ -4789,11 +4956,14 @@ sidebar:
         for wrong in ["#12345", "red", "", "#11223380"] {
             let mut draft = opened.template.clone();
             set(&mut draft, "map", TEXT, wrong);
-            assert!(looks_of(&opened.theme, &draft).is_err(), "{wrong}");
+            assert!(
+                looks_of(&opened.theme, opened.panel_image, &draft).is_err(),
+                "{wrong}"
+            );
         }
         let mut draft = opened.template.clone();
         button(&mut draft, "map").look.tone = Some("pink".into());
-        assert!(looks_of(&opened.theme, &draft).is_err());
+        assert!(looks_of(&opened.theme, opened.panel_image, &draft).is_err());
     }
 
     /// The loader looks at the second text in every language, and so does the
@@ -4817,7 +4987,7 @@ sidebar:
             let mut draft = opened.template.clone();
             // Dark on dark; the second text follows the name.
             set(&mut draft, "wolf", TEXT, "#30323c");
-            let looks = looks_of(&opened.theme, &draft).unwrap();
+            let looks = looks_of(&opened.theme, opened.panel_image, &draft).unwrap();
             let told = told_of(&looks, "wolf");
             assert!(
                 told.iter().any(|(text, _)| text == TEXT),
@@ -4836,7 +5006,7 @@ sidebar:
         let mut draft = opened.template.clone();
         set(&mut draft, "map", TEXT, "#30323c");
         set(&mut draft, "wolf", TEXT, "#30323c");
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&opened.theme, opened.panel_image, &draft).unwrap();
         assert_eq!(look(&looks, "map", None).vars[&var(icon)], "#30323c");
         let icons = |id: &str| {
             let told = told_of(&looks, id);
@@ -4846,8 +5016,8 @@ sidebar:
         assert_eq!(icons("wolf"), 0, "it has none");
     }
 
-    /// Each template of the themes as it is, and with every button of its pages in
-    /// colours that fall short. The domain cannot read them, so it is here.
+    /// Each template of the themes as it is, and with every button, those of the sidebar and the one
+    /// that quits too, in colours that fall short. The domain cannot read them, so it is here.
     #[test]
     fn the_card_says_nothing_the_settings_do_not() {
         let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
@@ -4869,6 +5039,7 @@ sidebar:
                 continue;
             }
             templates += 1;
+            let loaded = load(&package).unwrap();
             let opened = Opened {
                 key: Some("mine.yaml".into()),
                 base: read.revision.clone(),
@@ -4876,14 +5047,11 @@ sidebar:
                 assets: package.assets.clone(),
                 languages: languages.clone(),
                 template: read.template,
-                theme: load(&package).unwrap().theme().clone(),
+                theme: loaded.theme().clone(),
+                panel_image: loaded.panel_background().is_some(),
             };
-            let quits = Some(EditAction::App("app.quit".into()));
             let mut dim = opened.template.clone();
             for one in &mut dim.buttons {
-                if one.place == Place::Sidebar || one.tap == quits {
-                    continue;
-                }
                 // The icon and the second text go with the name.
                 let grey = [(REST, "#808080"), (TEXT, "#8a8a8a"), (BORDER, "#80808020")];
                 let grey = grey.map(|(token, hex)| (token.to_string(), hex.to_string()));
@@ -4893,7 +5061,7 @@ sidebar:
                 let checked =
                     check(&opened, draft, &situation).unwrap_or_else(|why| panic!("{name}: {why}"));
                 let in_settings = contrast_failures(&load(&checked.package).unwrap());
-                let looks = looks_of(&opened.theme, draft).unwrap();
+                let looks = looks_of(&opened.theme, opened.panel_image, draft).unwrap();
                 let same = |card: &ContrastFailureDto, other: &ContrastFailure| {
                     let other = ContrastFailureDto::from(other);
                     let component = card.component.clone();
@@ -4956,12 +5124,12 @@ sidebar:
         let load_ = button(&mut draft, "load");
         grey(&mut load_.faces[1].look, BORDER, "#11121a");
         // An image of Plinth is none a template can have: only the card is asked of it.
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&opened.theme, opened.panel_image, &draft).unwrap();
         let over_an_image = &look(&looks, "door", Some(1)).failures;
         assert_eq!(over_an_image, &[], "nothing can be measured over it");
         button(&mut draft, "door").faces[1].look.image = None;
 
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&opened.theme, opened.panel_image, &draft).unwrap();
         let pairs = |id: &str, face| -> Vec<String> {
             let failures = look(&looks, id, face).failures.iter();
             failures.map(|one| one.foreground.clone()).collect()
@@ -5070,7 +5238,9 @@ sidebar:
         let (_, opened) = bench.open();
         let mut draft = opened.template.clone();
         set(&mut draft, "map", BORDER, "#11121a");
-        let sent = serde_json::to_value(looks_of(&opened.theme, &draft).unwrap()).unwrap();
+        let sent =
+            serde_json::to_value(looks_of(&opened.theme, opened.panel_image, &draft).unwrap())
+                .unwrap();
         assert_eq!(sent["panel"][var("color.panel.background")], "#11121a");
         assert!(sent["tones"]["group-6"][var(REST)].is_string());
         let map = &sent["buttons"][0];
@@ -6029,7 +6199,7 @@ sidebar:
                         (None, BTreeMap::new(), Some(problem))
                     }
                 };
-                let mut looks = looks_of(&opened.theme, &draft).unwrap();
+                let mut looks = looks_of(&opened.theme, opened.panel_image, &draft).unwrap();
                 // As much as any computer agrees on.
                 for failure in looks.buttons.iter_mut().flat_map(|one| &mut one.failures) {
                     failure.ratio = (failure.ratio * 100.0).round() / 100.0;

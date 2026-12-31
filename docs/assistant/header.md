@@ -158,9 +158,8 @@ sidebar:
 - **`position`**: `row` and `col` count from 0, and two buttons of a page never share a cell.
   No page goes past R rows or C columns of the Settings line (2 × 5 without it), and `grid`
   is never larger than that either.
-- **The sidebar**: at most 5 buttons, one column (`col: 0`, `row` 0 to 4), with no `image`,
-  `style`, `row_span` or `col_span`. Keep `Lock` (`app.toggle_lock`) and `Quit` (`app.quit`);
-  the quit button takes no `icon`.
+- **The sidebar**: at most 5 buttons, one column (`col: 0`, `row` 0 to 4), with no
+  `sublabel`, `row_span` or `col_span`. Keep `Lock` (`app.toggle_lock`) and `Quit` (`app.quit`).
 - **`keys` or `action`, never both** on one button (nor `steps`, `hold`, `loop` or `repeat`
   with either).
 - **Quote every `keys`**: `keys: "1"`, `keys: "shift+2"`, `keys: ";"`. Unquoted, YAML reads

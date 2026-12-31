@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { NavIntent, RenderView, TemplateError, TemplateQuestion } from "../adapters/panelApi";
+import type { ComponentDto, NavIntent, RenderView, TemplateError, TemplateQuestion } from "../adapters/panelApi";
 import contract from "../testing/fixtures/view-contract.json";
-import { appComponent, component, hidingLabel, viewWith } from "../testing/views";
+import { appComponent, component, hidingLabel, holdComponent, viewWith } from "../testing/views";
 import { usePanelStore } from "./panelStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -180,8 +180,70 @@ test("confirming sends the press Quit would have sent", async () => {
 
   await usePanelStore.getState().confirmQuit();
 
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0", touch: true });
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0", touch: true, confirmed: true });
   expect(usePanelStore.getState().quitPrompt).toBeNull();
+});
+
+/** The presses sent so far, as the window sends them. */
+const presses = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "press").map(([, args]) => args as Record<string, unknown>);
+
+test("a Quit that is not enabled sends nothing and asks nothing", async () => {
+  usePanelStore.setState({ view: viewWith([[component("a")]], { locked: true }) });
+  const stopped = { ...appComponent("quit", "Quit", "quit"), enabled: false };
+
+  for (const touch of [true, false]) await usePanelStore.getState().pressButton(stopped, "root/p0", touch);
+
+  expect(presses()).toEqual([]);
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+});
+
+test("only the answer of the question carries the mark", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view });
+  invokeMock.mockResolvedValue(view);
+  const { press, pressButton, confirmQuit, cancelQuit, releasePress } = usePanelStore.getState();
+  const quit = appComponent("quit", "Quit", "quit");
+  const every: ComponentDto[] = [
+    component("a"),
+    { ...component("a"), actionKind: "keys" },
+    { ...component("a"), actionKind: "steps" },
+    { ...component("a"), actionKind: "keys", repeats: true },
+    holdComponent("a", "a", false),
+    ...["toggle_lock", "toggle_mouse_guard", "switch_sidebar", "next_page", "open_folder", "back", "home", "launch"].map((action) =>
+      appComponent("a", "a", action),
+    ),
+  ];
+  // Every way a button is pressed, one that is not enabled and Quit too, with the question open or not.
+  for (const quitPrompt of [null, { componentId: "quit", viewKey: "root/p0", touch: true }]) {
+    for (const enabled of [true, false]) {
+      for (const touch of [true, false]) {
+        for (const gesture of [undefined, "longPress", "doubleTap", "down"] as const) {
+          for (const button of [...every, quit]) {
+            usePanelStore.setState({ quitPrompt });
+            await pressButton({ ...button, enabled }, "root/p0", touch, gesture);
+          }
+        }
+      }
+    }
+  }
+  await press("quit", "root/p0");
+  await releasePress("quit");
+  // One that is cancelled leaves nothing for what comes after.
+  await pressButton(quit, "root/p0", true);
+  cancelQuit();
+  await confirmQuit();
+  await pressButton(component("a"), "root/p0", true);
+  expect(presses().length).toBe(2 * 2 * 2 * 4 * every.length + 2);
+  expect(presses().filter((args) => "confirmed" in args)).toEqual([]);
+
+  // Its answer does, once.
+  await pressButton(quit, "root/p0", true);
+  await confirmQuit();
+  await confirmQuit();
+  await pressButton(component("a"), "root/p0", true);
+  expect(presses().filter((args) => "confirmed" in args)).toEqual([
+    { componentId: "quit", viewKey: "root/p0", touch: true, confirmed: true },
+  ]);
 });
 
 test("confirming closes the prompt before the press answers", async () => {
@@ -192,10 +254,11 @@ test("confirming closes the prompt before the press answers", async () => {
 
   const confirming = usePanelStore.getState().confirmQuit();
   // The press is on its way and the question is already gone.
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
-  expect(usePanelStore.getState().quitPrompt).toBeNull();
+  const { quitPrompt } = usePanelStore.getState();
   answer(view);
   await confirming;
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0", confirmed: true });
+  expect(quitPrompt).toBeNull();
 });
 
 test("cancelQuit sends nothing", () => {

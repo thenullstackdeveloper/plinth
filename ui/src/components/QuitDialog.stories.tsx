@@ -216,3 +216,35 @@ export const LowWindow: Story = {
     }
   },
 };
+
+export const RedWhateverTheSidebarSays: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A theme that changes every colour of a button, and a halo and a shadow. Quit in the sidebar takes them all; the
+  // one of the question, none of them.
+  decorators: [
+    (Story) => (
+      <PanelFrame
+        theme={{
+          ...neon.vars,
+          "--plinth-color-button-background-rest": "#102030",
+          "--plinth-color-button-background-pressed": "#203040",
+          "--plinth-color-button-text-rest": "#ffe0a0",
+          "--plinth-color-button-halo-rest": "#39e3ff80",
+          "--plinth-color-button-shadow": "#00000073",
+        }}
+      >
+        <Story />
+      </PanelFrame>
+    ),
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    await atRest(canvasElement);
+    const quit = canvas.getByRole("button", { name: "Quit" });
+    await expect(coloursOf(quit)).toEqual({ background: "rgb(178, 58, 72)", text: "rgb(255, 255, 255)" });
+    await expect(getComputedStyle(quit).boxShadow).not.toMatch(/rgba?\((?!0, 0, 0, 0\))/);
+    // What it changes to when it is touched is Quit's too.
+    await expect(getComputedStyle(quit).getPropertyValue("--plinth-color-button-background-pressed").trim()).toBe("#c64a58");
+    const cancel = canvas.getByRole("button", { name: "Cancel" });
+    await expect(coloursOf(cancel).background).toBe("rgb(16, 32, 48)");
+  },
+};

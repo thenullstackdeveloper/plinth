@@ -30,6 +30,9 @@ const EDGE = 24;
 const SCROLLED = 12;
 const SCROLL_MS = 40;
 
+/** How the panel moves while the user has chosen nothing, as `Prefs::default` has it. */
+const NOTHING_CHOSEN: Pick<DisplaySettings, "motion" | "movingPictures"> = { motion: "always", movingPictures: "quality" };
+
 /**
  * The section of the settings window that changes what the buttons of the template on the panel do. What
  * is changed is a draft: the panel has it once it is saved. The draft is in its store, so another section
@@ -48,13 +51,16 @@ export function ButtonsView() {
     return () => stops.forEach((stop) => stop());
   }, [open]);
 
-  /** How the user chose that the panel moves, which is chosen in another section: until it is known, nothing does. */
+  /**
+   * How the user chose that the panel moves, which is chosen in another section: until it is known, nothing does. If
+   * it cannot be read, it moves as it does before anything is chosen.
+   */
   const [moves, setMoves] = useState<Pick<DisplaySettings, "motion" | "movingPictures"> | null>(null);
   useEffect(() => {
     let isGone = false;
     displaySettings().then(
       (settings) => !isGone && setMoves(settings),
-      () => {},
+      () => !isGone && setMoves(NOTHING_CHOSEN),
     );
     return () => {
       isGone = true;
@@ -269,6 +275,7 @@ export function ButtonsView() {
               button={chosen}
               face={face}
               onFace={(face) => setChosenState({ id: chosen.id, face })}
+              lastEmptyName={(face) => state.lastEmptyName(chosen, face)}
               image={drawingOf(images, shownFace(chosen, face).look)}
               images={images}
               launchers={editor.launchers}

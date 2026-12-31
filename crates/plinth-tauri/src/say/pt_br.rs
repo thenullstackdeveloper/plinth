@@ -907,12 +907,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "as imagens do modelo passam de 64 arquivos ou de 16 MiB".into()
         }
         InvalidCode::UnknownImage(index) => format!("o modelo não tem a imagem {index}"),
-        InvalidCode::NotAllowedOnQuit { field } => {
-            format!(
-                "o botão de sair não pode ter `{field}`: ele precisa ter sempre a mesma \
-                     aparência"
-            )
-        }
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "um botão não pode mudar o token `{token}`; o `style` dele só aceita \
              `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \

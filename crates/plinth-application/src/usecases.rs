@@ -683,12 +683,7 @@ pub fn query_render_state(
             icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
             image_id: c.visual.image.map(|image| image_id(generation, image)),
             hide_label: c.visual.hide_label,
-            style: override_vars(
-                &c.tone
-                    .map(|tone| template.theme().tone_style(tone))
-                    .unwrap_or_default()
-                    .merged(&c.style),
-            ),
+            style: override_vars(&template.theme().button_style(c.quits(), c.tone, &c.style)),
             action_kind: match c.action {
                 None => ActionKind::None,
                 Some(Action::App(_)) => ActionKind::App,
@@ -793,6 +788,7 @@ mod tests {
         limits, ActionCatalog, Activity, FolderId, KeyChord, KeyMacro, PageId, ScanCode, Sequence,
         SidebarSide, Step,
     };
+    use std::collections::BTreeMap;
 
     const M: u16 = 50;
     const Q: u16 = 16;
@@ -2739,6 +2735,82 @@ mod tests {
                 ("plain".to_string(), vec![]),
             ]
         );
+    }
+
+    /// `quit` in the sidebar and `bye` on the page, both of `tone`, drawn with the theme of
+    /// [`toned_catalog`] and Quit's colours: the colours each is sent with, by their name.
+    fn quits_sent(tone: Option<plinth_domain::theme::Tone>) -> [BTreeMap<String, String>; 2] {
+        use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+        let quits = |path: &str, (r, g, b): (u8, u8, u8)| TokenSpec {
+            path: TokenPath::new(path).unwrap(),
+            default: TokenValue::Color(Srgb8 { r, g, b }.into()),
+            themeable: false,
+            fixed: true,
+            rule: TokenRule::Any,
+            alias: None,
+        };
+        let mut specs = toned_catalog().specs().to_vec();
+        specs.extend([
+            quits("color.quit.background", (0xb2, 0x3a, 0x48)),
+            quits("color.quit.pressed", (0xc6, 0x4a, 0x58)),
+            quits("color.quit.text", (0xff, 0xff, 0xff)),
+        ]);
+        let button = |id: &str| {
+            let mut button = ComponentBuilder::button(id)
+                .tap(Action::App(AppAction::Quit))
+                .build();
+            button.tone = tone;
+            button
+        };
+        let template = TemplateFixture::new()
+            .page(vec![button("bye")])
+            .sidebar(vec![button("quit")])
+            .builder()
+            .theme(ThemeCatalog::new(specs).unwrap().defaults())
+            .build()
+            .unwrap();
+        let state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let sent = query_render_state(&template, &state, 1);
+        [&sent.sidebar[0], &sent.view.page.components[0]].map(|button| {
+            let vars = button.style.iter();
+            vars.map(|var| (var.name.clone(), var.value.clone()))
+                .collect()
+        })
+    }
+
+    #[test]
+    fn plain_quit_is_sent_red() {
+        let wanted = [
+            ("--plinth-color-button-background-pressed", "#c64a58"),
+            ("--plinth-color-button-background-rest", "#b23a48"),
+            ("--plinth-color-button-chip-background-rest", "#00000000"),
+            ("--plinth-color-button-halo-rest", "#00000000"),
+            ("--plinth-color-button-icon-rest", "#ffffff"),
+            ("--plinth-color-button-secondary-text-rest", "#ffffff"),
+            ("--plinth-color-button-shadow", "#00000000"),
+            ("--plinth-color-button-text-rest", "#ffffff"),
+        ];
+        let wanted: BTreeMap<String, String> = wanted
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .into();
+        assert_eq!(quits_sent(None), [wanted.clone(), wanted]);
+    }
+
+    #[test]
+    fn a_toned_quit_is_sent_in_its_tone() {
+        for sent in quits_sent(Some(plinth_domain::theme::Tone::Danger)) {
+            let of = |name: &str| sent.get(&format!("--plinth-color-button-{name}"));
+            let is = |name: &str, value: &str| {
+                assert_eq!(of(name).map(String::as_str), Some(value), "{name}")
+            };
+            is("background-rest", "#491d20");
+            is("background-pressed", "#63272c");
+            is("text-rest", "#f7e3e5");
+            is("icon-rest", "#f7e3e5");
+            is("border", "#e23645");
+            // A tone gives no shadow: Quit still has none.
+            is("shadow", "#00000000");
+        }
     }
 
     #[test]

@@ -24,6 +24,8 @@ export interface ButtonCardProps {
   /** The state of the button that is seen and changed, by its place; null for the button itself. */
   face?: number | null;
   onFace?: (face: number | null) => void;
+  /** What a state had for a name the last time it had none of its own since the template was opened, if it was so. */
+  lastEmptyName?: (face: number) => string | null | undefined;
   image: EditorImage | undefined;
   /** The images there are, by their `pictureKey`. */
   images?: Record<string, EditorImage>;
@@ -64,7 +66,7 @@ function whyNotDone({ why, by }: NotDone, { buttons }: EditTemplate, say: Say): 
   return text(other === undefined ? "" : calledAs(other, say));
 }
 
-/** What the state `face` of `button` has for a name once it is empty, by the file: `""` if it was so there, or null. */
+/** What the state `face` of `button` has for a name once it is empty, by `saved`: `""` if it was so there, or null. */
 function savedName(saved: EditTemplate | null | undefined, { id, copyOf }: EditButton, face: number): string | null {
   const before = saved?.buttons.find((one) => one.id === (copyOf ?? id));
   return before?.faces[face]?.label === "" ? "" : null;
@@ -79,6 +81,7 @@ export function ButtonCard({
   button,
   face = null,
   onFace = () => {},
+  lastEmptyName = () => undefined,
   image,
   images = {},
   launchers,
@@ -128,15 +131,12 @@ export function ButtonCard({
       face === null ? { ...button, [gesture]: action } : changedFace(button, face, { tap: action }),
       join && `${button.id}/${face ?? ""}/${gesture}/${join}`,
     );
-  /** What the empty name of each state was before it was written in: `""`, or null for that of the button. */
-  const emptied = useRef(new Map<number, string | null>());
   const writeName = (value: string) => {
     let label: string | null = value;
     if (own !== null && face !== null) {
-      if (!own.label) emptied.current.set(face, own.label);
       // Without a name of its own, a state has that of the button; one that is empty in the file goes on so.
       if (value.trim() === "") {
-        const before = emptied.current.get(face);
+        const before = lastEmptyName(face);
         label = before === undefined ? savedName(saved, button, face) : before;
       }
     }

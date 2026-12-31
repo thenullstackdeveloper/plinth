@@ -300,7 +300,7 @@ or moves the panel.
   page, and on the panel once you save. The button beside it takes the icon away. Point at the small icon to read
   what it is called. **Choose a file…**, in that list, puts a picture of yours in its place.
 - The **Image**, in the same row, fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
-  to the template when you save, and yours is only read. A button of the sidebar takes none.
+  to the template when you save, and yours is only read.
 - A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
   1 MB, or 256 × 256 and 256 KB for an icon. An animated one or an SVG over that is not put.
 - Nor is a photo of more than 32 MB or 50 megapixels, or a file in another format, such as the HEIC of some phones: it
@@ -314,11 +314,13 @@ or moves the panel.
   page has the colours of the template, and shows the one of the touch while you choose it.
 - If the name, the second text, the icon or the border is hard to see in those colours, it says so under them, in
   one sentence, with the contrast there is and the one each needs. It warns, and lets you save. Over an image it cannot be measured, and it
-  says that. A button of the sidebar only has its icon and its name, in the colours of the template.
+  says that. A button of the sidebar is measured on the colour of the sidebar; if the template has a picture behind
+  the whole panel, it says that it cannot be measured on it.
+- A button of the sidebar and the one that quits Plinth are changed as any other. The one that quits starts red. It
+  always asks before it closes Plinth, whatever it looks like, and the button that closes it there is always red.
 - **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
   corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
-  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that
-  quits Plinth always looks the same, so only its size changes.
+  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size.
 - **Duplicate**, the first sign beside the name, puts a copy of the button in the first gap of the page where it
   fits, or of one cell if there is only room for that, and chooses it. The copy has all the first one has and is on
   its own: change either, or take the first one away. With no gap, it says so.

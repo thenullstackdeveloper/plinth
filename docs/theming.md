@@ -234,8 +234,8 @@ Two more colours of a button are drawn around it, not on it, and both are transp
   theme's on the buttons with that tone, even when the tone's is transparent. A theme that wants
   a halo on every key gives one to each of its tones too; in the themes that give none, a key
   with a tone has no halo, whatever the theme's `color.button.halo.rest` says.
-- **Every button but Quit.** The buttons of a page and of the sidebar have them; `Quit` keeps
-  its fixed look, with neither.
+- **Every button.** The buttons of a page and of the sidebar have them. `Quit` starts with neither,
+  whatever the theme says, and takes those of its own `tone` and `style`.
 - **They take no room.** Both are painted outside the button and move nothing.
 - **The page clips them past its padding.** On the keys at the edge of a page, a halo wider than
   `size.page.padding` (8px by default, under the default 12px halo) is cut. Between keys a halo
@@ -264,7 +264,8 @@ every icon.
   buttons with that tone, even when the tone's is transparent. A theme that wants a chip on
   every key gives one to each of its tones too.
 - **Every button with an icon.** The buttons of a page, the buttons that only show a value, and
-  the sidebar's have it. `Quit` has no icon, so no chip.
+  the sidebar's have it. `Quit` with an icon starts without one, and takes that of its own `tone`
+  and `style`.
 - **It may be [translucent](#transparency)**, and usually is: a tint of the key, not a second
   key.
 - **It takes no room.** It is drawn under the icon and the label, and moves nothing: a button
@@ -281,7 +282,7 @@ every icon.
 
   It is not part of the test suite.
 - **It is measured.** The icon needs 3:1 against the chip as it looks: the chip over the key,
-  and the key, if translucent, over `color.panel.background` ([Contrast](#contrast)). A
+  and the key, if translucent, over what is behind it ([Contrast](#contrast)). A
   transparent chip is not measured, since the icon is measured against the key already.
 
 ### The backdrop blur
@@ -295,8 +296,8 @@ key of dark glass over a picture.
 - **Only through a translucent key.** The blur is under the button's background, so it shows only
   where `color.button.background.rest` (or `.pressed`, `.toggled`, or a tone's) is
   [translucent](#transparency). Over an opaque key it changes nothing you can see.
-- **Every button but Quit.** The buttons of a page and of the sidebar blur what is behind them;
-  `Quit` keeps its fixed look, with no blur.
+- **Every button.** The buttons of a page and of the sidebar blur what is behind them, `Quit` too:
+  behind its red, which is opaque, nothing of it is seen.
 - **Only in `theme`.** It is a measure, not a colour: a button's [`style`](#per-button-style) and
   its faces cannot change it.
 - **Not while the page changes.** During the change of page the page fades, and the browser
@@ -396,8 +397,8 @@ A colour may carry an alpha byte, `#rrggbbaa`: `00` is fully transparent and `ff
   surface colour translucent does not load.
 
 [Contrast](#contrast) is measured on the colour as it looks: a translucent key over
-`color.panel.background`, and a translucent border over the background it is measured
-against. A picture under the panel is not measured: Rust cannot know how light it is, and a
+`color.panel.background`, or in the sidebar over `color.sidebar.background`, and a translucent
+border over the background it is measured against. A picture under the panel is not measured: Rust cannot know how light it is, and a
 light photo under a key at 85 % lowers the real contrast of its label. A theme meant for photos
 keeps its keys nearly opaque, or gives the label a shadow.
 
@@ -406,12 +407,14 @@ Two colours of the panel are not tokens, on purpose: the dashed outline of an em
 button's own background at 75 %. Both are derived in `panel.css` from the button's colours, so
 they follow its tone and its `style`; as tokens of the theme they would lose that link.
 
-### The five fixed tokens
+### The six fixed tokens
 
 No template can change these; a theme that mentions one is rejected:
 
-- `color.quit.background` and `color.quit.text`: `Quit` always looks like `Quit`, so a theme
-  cannot disguise the way out.
+- `color.quit.background`, `color.quit.pressed` and `color.quit.text`: the red `Quit` starts from,
+  the same in every theme, and that of the button that closes Plinth in its question, which nothing
+  changes. The `Quit` of a template changes with its own
+  [`tone` and `style`](templates.md#the-quit-button).
 - `size.touch-target.min` (44px, WCAG 2.5.5 target size): no sidebar button shrinks below a finger.
 - `size.sidebar-indicator.height` (24px): the height of the strip at the top of the sidebar that shows
   where you are. Its text has a fixed size too, half the strip, so a theme cannot push it out.
@@ -547,8 +550,8 @@ The rules:
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
   the button's [`tone`](templates.md#tones), if it has one, or the template's `theme`, and its
   neighbours keep the whole theme. A face's `style` goes over the button's.
-- **Not everywhere.** A sidebar button cannot have a `style`, nor can the quit button, so it
-  always looks like `Quit`.
+- **On any button.** A button of a page and one of the sidebar take a `style`, and the quit button
+  too: its goes over the red it starts from.
 
 Rust writes those tokens as CSS from the parsed values, like the theme, and the UI sets them on
 the button itself, through the same `--plinth-…` filter as the theme.
@@ -588,6 +591,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.chip.background.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.label.shadow` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.quit.background` | `color` | `fixed` |
+| `color.quit.pressed` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
 | `color.tone.accent.background.rest` | `color` | `theme only` |
 | `color.tone.accent.background.pressed` | `color` | `theme only` |
@@ -701,8 +705,9 @@ The defaults are in `design/tokens.json`.
 Plinth checks contrast with the WCAG 2.x formula, against one table of pairs, `CONTRAST_PAIRS` in
 `crates/plinth-domain/src/contrast.rs`. Text needs 4.5:1 against its background, and an icon
 Plinth brings and a button's border 3:1 against what is around them, since neither is text. A translucent colour is measured as it looks, composited
-first: a key's background over `color.panel.background`, and a border over the background it is
-measured against. The formula is "source over" in sRGB, channel by channel,
+first: a key's background over `color.panel.background`, or over `color.sidebar.background` for a
+button of the sidebar with colours of its own, and a border over the background it is measured
+against. The formula is "source over" in sRGB, channel by channel,
 `round(fg × a / 255 + bg × (255 − a) / 255)`, so `#ffffff40` over `#11121a` is measured as
 `#4d4d53`. A picture under the panel is not measured ([Transparency](#transparency) says why):
 
@@ -718,12 +723,13 @@ measured against. The formula is "source over" in sRGB, channel by channel,
 | `color.button.secondary.text.rest` | `color.button.background.pressed` | 4.5:1 | the sublabel pressed |
 | `color.button.secondary.text.toggled` | `color.button.background.toggled` | 4.5:1 | the sublabel toggled |
 | `color.quit.text` | `color.quit.background` | 4.5:1 | `Quit` |
+| `color.quit.text` | `color.quit.pressed` | 4.5:1 | `Quit` pressed |
 | `color.button.border` | `color.panel.background` | 3:1 | on a page |
 | `color.button.border` | `color.sidebar.background` | 3:1 | in the sidebar |
 
 An icon on its [chip](#the-chip-behind-the-icon) is measured apart, by `chip_failures` in the
 same file, because it takes three layers: the chip over the key, and the key, if translucent,
-over `color.panel.background`. A transparent chip is not measured, since the icon is measured
+over what is behind it, `color.panel.background` or `color.sidebar.background`. A transparent chip is not measured, since the icon is measured
 against the key already:
 
 | foreground | on the chip | over the key | needs | when |
@@ -738,9 +744,13 @@ against the key already:
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](templates.md#tones) or a
   `style`, is checked in the pairs those colours take part in: its text, its icon and its
-  sublabel at rest and pressed, and its border on the panel; and its icon on its chip, where
+  sublabel at rest and pressed, and its border on what is behind it, the panel or the sidebar; and
+  its icon on its chip, where
   those colours give the chip, the icon or the key. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.
+- **Over the picture of the whole panel nothing is measured** of a button of the sidebar that
+  depends on it: its border, and what goes on a translucent key. The section **Buttons** of Plinth
+  settings says so. One of a page is still measured over `color.panel.background`.
 
 ## How a theme reaches the panel
 

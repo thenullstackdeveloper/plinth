@@ -247,6 +247,56 @@ test("reduce motion stops an animated picture, and always animate plays it again
   expect(await moves(picture), "it moves again").toBe(true);
 });
 
+test("quit_asks_and_cancel_stays", async ({ plinth: { page, exited } }) => {
+  let ended = null;
+  exited.then((code) => (ended = { code }));
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
+  /** A press on Quit as a panel would send it that asks nothing, seen on the view there is. */
+  const pressUnasked = () =>
+    page.evaluate(async () => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      const { view } = await invoke("render_state");
+      const after = await invoke("press", { componentId: "quit", viewKey: view.key });
+      return { before: view.key, after: after?.view.key };
+    });
+  const staysOpen = async (why) => {
+    await pause(QUIET_MS);
+    expect(ended, why).toBeNull();
+  };
+
+  // Rust closes nothing by itself: without the answer it gives the view, and it is no error.
+  const { before, after } = await pressUnasked();
+  expect(after).toBe(before);
+  await staysOpen("nobody was asked");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // With the lock on there is no question, and with it just off nothing closes either.
+  await press(page, "Lock");
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "true");
+  await press(page, "Quit");
+  await staysOpen("the lock is on");
+  await expect(dialog).toHaveCount(0);
+  await press(page, "Lock");
+  await press(page, "Quit");
+  await staysOpen("the lock has just gone");
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "false");
+  if ((await dialog.count()) === 0) await press(page, "Quit");
+
+  await expect(dialog).toBeVisible();
+  await press(dialog, "Cancel");
+  await expect(dialog).toHaveCount(0);
+  await staysOpen("it was cancelled");
+  await expect(button(page, "Key")).toBeVisible();
+});
+
+test("quitting in the tray asks nothing on the panel", async ({ plinth: { page, exited, pickInTray } }) => {
+  let ended = null;
+  exited.then((code) => (ended = { code }));
+  await expect(button(page, "Key")).toBeVisible();
+  pickInTray("quit");
+  await expect.poll(() => ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
+});
+
 test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   let ended = null;
   exited.then((code) => (ended = { code }));

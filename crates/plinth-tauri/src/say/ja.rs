@@ -907,12 +907,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "テンプレートの画像が 64 ファイルまたは 16 MiB を超えています".into()
         }
         InvalidCode::UnknownImage(index) => format!("画像 {index} はテンプレートにありません"),
-        InvalidCode::NotAllowedOnQuit { field } => {
-            format!(
-                "終了ボタンに `{field}` は使えません。常に同じ見た目に\
-                 する必要があります"
-            )
-        }
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "ボタンではトークン `{token}` を変更できません。\
              `style` で使えるのは `color.button.background.rest`、\

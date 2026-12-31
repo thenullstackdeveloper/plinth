@@ -7,22 +7,26 @@ import defaultTheme from "../src/testing/fixtures/themes/default.json" with { ty
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
 import { cutTextsIn, splitWordsIn } from "./cutTexts";
+import lookBefore from "./look-before.json" with { type: "json" };
 import {
   app,
   calls,
   emitInUse,
+  emitLocked,
   emitPanelChanged,
   emitTemplateError,
   emitTemplatePicked,
   type FakeOptions,
   type FakeTemplate,
   game,
+  hasQuit,
   HOLD_TEMPLATE,
   installFakeBackend,
   LAUNCH_TEMPLATE,
   launched,
   LOCK_RULES_TEMPLATE,
   LOOP_TEMPLATE,
+  readout,
   REPEAT_TEMPLATE,
   spanning,
   TEN_LANGUAGES,
@@ -963,9 +967,88 @@ test("confirming Quit sends its press", async ({ page }) => {
 
   await dialog.getByRole("button", { name: "Quit" }).click();
 
-  await expect.poll(() => quitPresses(page)).toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world" } }]);
+  await expect.poll(() => quitPresses(page)).toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", confirmed: true } }]);
+  expect(await hasQuit(page)).toEqual(["quit"]);
   await expect(dialog).toHaveCount(0);
 });
+
+/** What presses a button, each as whoever uses the panel does. */
+const PRESSES: Record<string, (page: Page, button: Locator) => Promise<void>> = {
+  "a finger": async (_, button) => {
+    const { x, y, width, height } = await box(button);
+    const at = { pointerType: "touch", pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: x + width / 2, clientY: y + height / 2 };
+    await button.dispatchEvent("pointerdown", at);
+    await button.dispatchEvent("pointerup", at);
+  },
+  // Playwright's own click waits for a button that is not `aria-disabled`.
+  "the mouse": async (page, button) => {
+    const { x, y, width, height } = await box(button);
+    await page.mouse.click(x + width / 2, y + height / 2);
+  },
+  Enter: (_, button) => button.press("Enter"),
+  Space: (_, button) => button.press("Space"),
+};
+
+/** One that quits with all a look can have: a picture, an icon, no name to be read and a tone. */
+const dressedQuit = (id: string, row: number, col = 0): ComponentDto => ({
+  ...app(id, "Leave", "quit", row, col),
+  iconId: "t1i0",
+  imageId: "t1i1",
+  hideLabel: true,
+  style: { ...defaultTheme.quit, ...defaultTheme.tones.success },
+});
+
+for (const [how, press] of Object.entries(PRESSES)) {
+  test(`a_dressed_quit_asks_first, with ${how}`, async ({ page }) => {
+    await installFakeBackend(page, {
+      images: { t1i0: SQUARE, t1i1: SQUARE },
+      pages: [[game("volume_up", "Volume up", 0, 0), dressedQuit("bye", 0, 1)]],
+      sidebar: [app("lock", "Lock", "toggle_lock", 0), dressedQuit("quit", 1)],
+    });
+    await page.goto("/");
+    const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+    for (const [region, id] of [
+      [page.getByRole("complementary", { name: "Sidebar" }), "quit"],
+      [page.getByRole("region", { name: "Page" }), "bye"],
+    ] as const) {
+      const quit = region.getByRole("button", { name: "Leave" });
+      await expect(quit.locator(".plinth-button__image")).toBeVisible();
+      await press(page, quit);
+      await expect(dialog).toBeVisible();
+      // The one that closes is as ever, whatever the other one is like.
+      const red = dialog.getByRole("button", { name: "Quit" });
+      expect(await backgroundOf(red)).toBe("rgb(178, 58, 72)");
+      expect((await calls(page)).filter(({ cmd }) => cmd === "press")).toEqual([]);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await hasQuit(page), id).toEqual([]);
+    }
+
+    await press(page, page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "Leave" }));
+    await dialog.getByRole("button", { name: "Quit" }).click();
+    await expect.poll(() => hasQuit(page)).toEqual(["quit"]);
+  });
+
+  test(`with the lock on Quit does nothing, with ${how}, and just off it asks`, async ({ page }) => {
+    await page.goto("/");
+    const lock = page.getByRole("button", { name: "Lock" });
+    await lock.click();
+    await expect(sidebarQuit(page)).toHaveAttribute("aria-disabled", "true");
+    await press(page, sidebarQuit(page));
+    await press(page, sidebarQuit(page));
+    const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+    await expect(dialog).toHaveCount(0);
+    expect(await quitPresses(page)).toEqual([]);
+
+    await lock.click();
+    await press(page, sidebarQuit(page));
+    await expect(sidebarQuit(page)).not.toHaveAttribute("aria-disabled");
+    expect(await hasQuit(page)).toEqual([]);
+    if ((await dialog.count()) === 0) await press(page, sidebarQuit(page));
+    await expect(dialog).toBeVisible();
+    expect(await quitPresses(page)).toEqual([]);
+  });
+}
 
 test("the open dialog covers the panel", async ({ page }) => {
   await page.goto("/");
@@ -1423,4 +1506,245 @@ test("a label cut after its second line, or a word that goes on in another, is f
   await expect(buttonsOf(page).first()).toHaveText(long);
   expect(await splitWords(page.locator(".panel"))).toContain(`${long} (${long})`);
   expect(await cutTexts(page.locator(".panel"))).toContain(lines);
+});
+
+/** Every template of the two files, by its name. */
+const TEMPLATES: Record<string, BundledInLanguages> = { ...BUNDLED, ...REFERENCE };
+
+/** The window, a screen between the two and the whole of a low touch screen. */
+const SIDEBAR_SIZES = [...PANEL_SIZES, { width: 1280, height: 400 }];
+
+/** `template` in the language `tag` with its first page, and with the strip of its sidebar if it has more. */
+function withItsSidebar(template: BundledInLanguages, tag = "en"): FakeOptions {
+  const [key, first] = Object.entries(template.pages)[0];
+  const { language, sidebar: texts } = template.texts[tag];
+  const sidebar = saying(template.sidebar, texts, 0);
+  const icons = [...first.components, ...sidebar].flatMap(({ iconId, imageId }) => [iconId, imageId]);
+  const ids = [key.split("/")[1], "another"];
+  const pages = [first.components, first.components];
+  const count = Object.keys(template.pages).length > 1 ? 2 : 1;
+  return {
+    pages: pages.slice(0, count),
+    pageIds: ids.slice(0, count),
+    sidebar,
+    images: Object.fromEntries(icons.filter((id) => id !== undefined).map((id) => [id, SQUARE])),
+    templateLanguage: language,
+    ...(template.theme !== undefined && { theme: template.theme }),
+  };
+}
+
+/** Puts the sidebar of `template` on a panel that is open, and waits until it is the one on screen. */
+async function showSidebarOf(page: Page, template: BundledInLanguages, tag = "en"): Promise<FakeOptions> {
+  const options = withItsSidebar(template, tag);
+  await emitPanelChanged(page, options);
+  await expect(sidebarKeys(page)).toHaveText(options.sidebar!.map(({ label }) => label ?? ""));
+  await settled(page);
+  return options;
+}
+
+/** What the sidebar has under its strip: its buttons, and what only shows a reading. */
+const sidebarKeys = (page: Page) => page.locator(".sidebar > .plinth-button");
+
+/** Waits for the colours that are on their way to another. */
+const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished)),
+  );
+
+/** The colours each button of the sidebar is painted with. A shadow that is transparent is none. */
+const paintedColours = (page: Page): Promise<string[]> =>
+  sidebarKeys(page).evaluateAll((all) =>
+    all.map((key) => {
+      const { backgroundColor, color, borderTopColor, boxShadow, opacity } = getComputedStyle(key);
+      const shadows = boxShadow.split(/, (?=rgba?\(|color\()/).filter((one) => !/^(none|rgba\(\d+, \d+, \d+, 0\))/.test(one));
+      return [backgroundColor, color, borderTopColor, shadows.join(", ") || "none", opacity].join(" | ");
+    }),
+  );
+
+/** The width and the height of each button of the sidebar, in pixels. */
+const keySizes = (page: Page): Promise<string[]> =>
+  sidebarKeys(page).evaluateAll((all) =>
+    all.map((key) => {
+      const { width, height } = key.getBoundingClientRect();
+      return `${Math.round(width * 100) / 100} × ${Math.round(height * 100) / 100}`;
+    }),
+  );
+
+declare const process: { env: Record<string, string | undefined> };
+
+/**
+ * How the sidebar of each template looked before its buttons could have a look of their own: its
+ * buttons by their id, with the colours at rest and with the lock on, and the size in each window.
+ */
+type LookBefore = Record<string, Record<string, Record<string, string>>>;
+
+// Written only with `PLINTH_UPDATE_FIXTURES=1`, before the change; a difference is what this is here to stop.
+test("no_template_changes_its_colours", async ({ page }) => {
+  test.slow();
+  const seen: LookBefore = {};
+  for (const size of SIDEBAR_SIZES) {
+    await openSized(page, "en", size);
+    for (const [name, template] of Object.entries(TEMPLATES)) {
+      const { sidebar } = await showSidebarOf(page, template);
+      const note = (what: string, values: string[]) =>
+        sidebar!.forEach(({ id }, at) => (((seen[name] ??= {})[id] ??= {})[what] = values[at]));
+      note(`${size.width}x${size.height}`, await keySizes(page));
+      if (size !== SIDEBAR_SIZES[0]) continue;
+      note("rest", await paintedColours(page));
+      await emitLocked(page, true);
+      await expect(page.locator(".panel")).toHaveAttribute("data-locked", "true");
+      await settled(page);
+      note("locked", await paintedColours(page));
+    }
+  }
+  expect(Object.keys(seen)).toHaveLength(11);
+  if (process.env.PLINTH_UPDATE_FIXTURES === "1") {
+    // @ts-expect-error The project has no types of Node, and nothing else here needs them.
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync("e2e/look-before.json", `${JSON.stringify(seen, null, 1)}\n`);
+    return;
+  }
+  // Each button of each template, as `look-before.json` has it from before the change.
+  expect(seen).toEqual(lookBefore);
+});
+
+/** How wide the icon of the sidebar was in each window of `ICON_WINDOWS`, whatever its height, and how wide it is now. */
+const ICONS: Record<string, [before: number, now: [number, number, number]]> = {
+  "features.yaml": [40, [59, 47, 40]],
+  "desktop/": [30, [42, 42, 31]],
+  "v-rising/": [40, [46, 40, 40]],
+  "niebla/": [35, [53, 53, 47]],
+  "theme-arte/": [24, [45, 40, 24]],
+  "theme-continuo/": [24, [44, 35, 24]],
+  "theme-cristal/": [24, [44, 39, 24]],
+  "theme-cristal-motion/": [24, [44, 39, 24]],
+  "theme-mosaico/": [24, [45, 45, 45]],
+  "theme-neon/": [24, [43, 38, 24]],
+};
+const ICON_WINDOWS = [
+  { width: 1920, height: 480 },
+  { width: 1280, height: 400 },
+  { width: 900, height: 300 },
+];
+
+test("the_icon_of_the_sidebar_grows", async ({ page }) => {
+  test.slow();
+  const wrong: string[] = [];
+  const without = Object.keys(TEMPLATES).filter((name) => TEMPLATES[name].sidebar.every(({ iconId }) => iconId === undefined));
+  expect([...Object.keys(ICONS), ...without].sort()).toEqual(Object.keys(TEMPLATES).sort());
+  for (const [index, size] of ICON_WINDOWS.entries()) {
+    await openSized(page, "en", size);
+    for (const [name, [before, now]] of Object.entries(ICONS)) {
+      const { sidebar } = await showSidebarOf(page, TEMPLATES[name]);
+      const boxes = await sidebarKeys(page).locator(".plinth-button__icon").evaluateAll((all) =>
+        all.map((icon) => {
+          const { width, height } = icon.getBoundingClientRect();
+          const key = icon.closest(".plinth-button")!.getBoundingClientRect();
+          return { width, height, isIn: width <= key.width && height <= key.height };
+        }),
+      );
+      expect(boxes.length, name).toBe(sidebar!.filter(({ iconId }) => iconId !== undefined).length);
+      for (const { width, height, isIn } of boxes) {
+        const where = `${name} at ${size.width} × ${size.height}: ${width} × ${height}`;
+        if (Math.abs(width - now[index]) > 1 || Math.abs(height - now[index]) > 1) wrong.push(`${where}, and not ${now[index]}`);
+        if (width < before - 0.5) wrong.push(`${where}, smaller than the ${before} it was`);
+        if (!isIn) wrong.push(`${where}, larger than its button`);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+// With a label that is large for its button, a part of the button would be less than the icon was.
+test("the icon of the sidebar is never smaller than its label asks for", async ({ page }) => {
+  await openSized(page, "en", { width: 1920, height: 480 });
+  const named = { ...app("lock", "Lock", "toggle_lock", 0), iconId: "t1i0" };
+  await emitPanelChanged(page, {
+    pages: [[game("volume_up", "Volume up", 0, 0)]],
+    images: { t1i0: SQUARE },
+    theme: { ...defaultTheme.vars, "--plinth-font-label-size": "36px" },
+    sidebar: [named, { ...named, id: "alone", row: 1, hideLabel: true }, app("side", "Side", "switch_sidebar", 2), app("quit", "Quit", "quit", 3)],
+  });
+  await expect(sidebarKeys(page)).toHaveCount(4);
+  const widths = await sidebarKeys(page).locator(".plinth-button__icon").evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
+  // 1.5 and 2.5 times the 36 px of the label.
+  expect(widths.map(Math.round)).toEqual([54, 90]);
+});
+
+/** The buttons of the sidebar whose name is cut, and would not be with its icon beside it as it was, of the least size. */
+const cutAnew = (page: Page): Promise<string[]> =>
+  sidebarKeys(page).evaluateAll((all) =>
+    all.flatMap((key) => {
+      const label = key.querySelector<HTMLElement>(".plinth-button__label");
+      if (label === null || label.scrollWidth <= label.clientWidth) return [];
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const { fontSize, borderLeftWidth, paddingLeft } = getComputedStyle(key);
+      const beside = key.querySelector(".plinth-button__icon") === null ? 0 : 2 * parseFloat(fontSize);
+      const room = key.getBoundingClientRect().width - 2 * (parseFloat(borderLeftWidth) + parseFloat(paddingLeft)) - beside;
+      return range.getBoundingClientRect().width <= room ? [label.textContent ?? ""] : [];
+    }),
+  );
+
+for (const { tag, name: language } of TEN_LANGUAGES) {
+  test(`no_name_of_the_sidebar_is_cut_anew in ${language}`, async ({ page }) => {
+    test.slow();
+    const wrong: string[] = [];
+    for (const size of ICON_WINDOWS) {
+      await openSized(page, tag, size);
+      for (const [name, template] of Object.entries(TEMPLATES)) {
+        await showSidebarOf(page, template, tag);
+        for (const text of await cutAnew(page)) wrong.push(`${name} at ${size.width} × ${size.height}: ${text}`);
+        // Nor does it go over the end of its button, under an icon that is larger.
+        const out = await sidebarKeys(page).evaluateAll((all) =>
+          all.flatMap((key) => {
+            const text = key.querySelector(".plinth-button__text")?.getBoundingClientRect();
+            const { top, bottom } = key.getBoundingClientRect();
+            return text !== undefined && (text.bottom > bottom + 0.5 || text.top < top - 0.5) ? [key.textContent ?? ""] : [];
+          }),
+        );
+        for (const text of out) wrong.push(`${name} at ${size.width} × ${size.height}: ${text} goes out`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+test("a long name that was cut beside its icon is whole under it, where there is height", async ({ page }) => {
+  await openSized(page, "es", { width: 1920, height: 480 });
+  for (const lock of ["Bloquear", "Блокировка"]) {
+    const named = { ...app("lock", lock, "toggle_lock", 0), iconId: "t1i0" };
+    await emitPanelChanged(page, {
+      pages: [[game("volume_up", "Volume up", 0, 0)]],
+      images: { t1i0: SQUARE },
+      sidebar: [named, app("side", "Lado", "switch_sidebar", 1), app("quit", "Salir", "quit", 2), app("mouse", "Ratón", "toggle_mouse_guard", 3)],
+    });
+    await expect(sidebarKeys(page).first()).toHaveText(lock);
+    const [icon, label] = await Promise.all([".plinth-button__icon", ".plinth-button__label"].map((part) => box(sidebarKeys(page).first().locator(part))));
+    expect(label.y, lock).toBeGreaterThanOrEqual(icon.y + icon.height - 1);
+    expect(await cutTexts(page.locator(".sidebar")), lock).toEqual([]);
+  }
+});
+
+// Only the buttons share the height: what shows a reading is as high as what it says.
+test("a_reading_in_the_sidebar_keeps_its_height", async ({ page }) => {
+  for (const size of ICON_WINDOWS) {
+    await openSized(page, "en", size);
+    await emitPanelChanged(page, {
+      images: { t1i0: SQUARE },
+      sidebar: [
+        app("lock", "Lock", "toggle_lock", 0),
+        readout("clock", "12:30", 1, 0),
+        { ...readout("cpu", "20 %", 2, 0), iconId: "t1i0" },
+        { ...readout("ram", "8 GB", 3, 0), iconId: "t1i0", hideLabel: true },
+        app("quit", "Quit", "quit", 4),
+      ],
+    });
+    const readings = page.locator(".sidebar > [data-readout]");
+    await expect(readings).toHaveCount(3);
+    const heights = await readings.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
+    const where = `${size.width} × ${size.height}: ${heights.join(", ")}`;
+    // The line of 16 px at 1.2, and the icons of 1.5 and 2.5 times it, with the border.
+    [21.2, 26, 42].forEach((height, at) => expect(Math.abs(heights[at] - height), where).toBeLessThanOrEqual(1));
+  }
 });

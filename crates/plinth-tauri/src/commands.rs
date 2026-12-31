@@ -239,6 +239,8 @@ pub enum ButtonInput<'a> {
         view_key: &'a str,
         touch: bool,
         gesture: Gesture,
+        /// Whether the panel asked and the user said yes.
+        confirmed: bool,
     },
     /// The pointer that went down on `component_id` lifted, left it or was
     /// cancelled.
@@ -252,7 +254,9 @@ pub enum ButtonInput<'a> {
 /// on the one before: it sends nothing and answers with the view there is. A
 /// press whose answer names a launcher opens it with [`Panel::launchers`] once the
 /// panel is let go, so the panel keeps answering while the application
-/// starts; a launcher that does not open is the press's error. A release
+/// starts; a launcher that does not open is the press's error. A press that
+/// quits answers so only if it is `confirmed`; otherwise it answers the view,
+/// and is no error. A release
 /// never asks the gate: it waits for the panel's lock, which such a press
 /// holds, and then stops the repeat, as [`Panel::answer_release`] does, so a
 /// repeat never goes on sending because its release came during a long
@@ -276,6 +280,7 @@ where
             view_key,
             touch,
             gesture,
+            confirmed,
         } => {
             let pressed = gate.run(
                 panel,
@@ -287,7 +292,11 @@ where
                         return Ok((Answer::unchanged(p.render()), p.launchers()));
                     }
                     p.answer_press(component_id, view_key, touch, gesture)
-                        .map(|answer| (answer, p.launchers()))
+                        .map(|answer| {
+                            // The panel asks by what it draws, which may no longer be what is here.
+                            let quit = answer.quit && confirmed;
+                            (Answer { quit, ..answer }, p.launchers())
+                        })
                 },
             )?;
             let Some(pressed) = pressed else {
@@ -311,7 +320,8 @@ where
 
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
-/// ends the app, and a press that changed the mouse guard or the sidebar's
+/// that is `confirmed` ends the app, and one that is not does nothing: the UI
+/// sends the mark only from the answer to its question. And a press that changed the mouse guard or the sidebar's
 /// side tells Plinth settings with [`SETTINGS_CHANGED_EVENT`]. `touch` says a finger made it, and then the pointer is put
 /// back before the keys; the UI sends it only when `true`. `gesture` says a
 /// long press, a double tap or, on a button that repeats, the pointer going
@@ -320,11 +330,13 @@ where
 /// [`PressGate`] drops this one: it sends nothing and answers `None` at
 /// once, and the UI keeps its view.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn press(
     component_id: String,
     view_key: String,
     touch: Option<bool>,
     gesture: Option<GestureDto>,
+    confirmed: Option<bool>,
     panel: State<'_, Mutex<AppPanel>>,
     gate: State<'_, PressGate>,
     app: AppHandle,
@@ -337,6 +349,7 @@ pub async fn press(
             view_key: &view_key,
             touch: touch.unwrap_or(false),
             gesture: gesture.map_or(Gesture::Tap, Gesture::from),
+            confirmed: confirmed.unwrap_or(false),
         },
         language_now(&app),
     )?;
@@ -1567,6 +1580,7 @@ sidebar:
                 view_key: &seen,
                 touch: false,
                 gesture: Gesture::Down,
+                confirmed: false,
             },
         )
         .unwrap()
@@ -1601,6 +1615,7 @@ sidebar:
                                 view_key: &seen,
                                 touch: false,
                                 gesture: Gesture::Tap,
+                                confirmed: false,
                             },
                         ),
                         answer_button(
@@ -1707,6 +1722,7 @@ sidebar:
                 view_key: &seen,
                 touch: false,
                 gesture: Gesture::Tap,
+                confirmed: false,
             },
         )
     }
@@ -1786,6 +1802,7 @@ sidebar:
             view_key: &seen,
             touch: false,
             gesture: Gesture::Tap,
+            confirmed: false,
         };
         let answer = super::answer_button(&panel, &PressGate::new(), input, UiLanguage::Spanish);
         assert_eq!(why(answer), "Windows no aceptó la tecla: emit 1 failed");
@@ -1826,6 +1843,7 @@ sidebar:
                 view_key: "root/gone",
                 touch: true,
                 gesture: Gesture::Tap,
+                confirmed: false,
             },
         );
         assert!(matches!(stale, Ok(Some(_))), "{stale:?}");
@@ -3894,6 +3912,7 @@ sidebar: { default_side: right, components: [] }
             view_key,
             touch: false,
             gesture,
+            confirmed: false,
         }
     }
 
@@ -3963,5 +3982,159 @@ sidebar: { default_side: right, components: [] }
         // So the press after it is still one on the old one.
         tap(&panel, "plain").unwrap();
         assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
+    }
+
+    // --- What closes Plinth from the panel ---
+
+    /// Every way a tap of the panel can quit, in a template in Spanish: `quit` in the sidebar, `bye`
+    /// on the page, `adios` only in Spanish, and `always` through the lock too. No other gesture and no
+    /// state can.
+    const QUIT_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: plain, position: { row: 0, col: 0 }, keys: "m", label: "Plain" }
+      - { id: bye, position: { row: 0, col: 1 }, action: "app.quit", label: "Bye" }
+      - { id: adios, position: { row: 0, col: 2 }, keys: "m", label: "Bye", languages: { es: { action: "app.quit" } } }
+      - { id: always, position: { row: 0, col: 3 }, action: "app.quit", label: "Bye", disabled_when_locked: false }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }
+"#;
+
+    fn quit_panel() -> RepeatPanel {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(QUIT_TEMPLATE),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let spanish = LanguageTag::parse("es").unwrap();
+        panel.set_languages(vec![spanish.clone()], Some(spanish));
+        Mutex::new(panel)
+    }
+
+    /// A tap on `id` seen on the view `seen`, with or without the answer to the question.
+    fn tap_seen(panel: &RepeatPanel, id: &str, seen: &str, confirmed: bool) -> Answer {
+        let input = ButtonInput::Press {
+            component_id: id,
+            view_key: seen,
+            touch: true,
+            gesture: Gesture::Tap,
+            confirmed,
+        };
+        answer_button(panel, &PressGate::new(), input)
+            .unwrap_or_else(|why| panic!("{id}: {why}"))
+            .expect("the gate is open")
+    }
+
+    #[test]
+    fn a_quit_without_its_answer_closes_nothing() {
+        for id in ["quit", "bye", "adios", "always"] {
+            let panel = quit_panel();
+            let seen = panel.lock().unwrap().render().view.key;
+            let before = serde_json::to_value(panel.lock().unwrap().render()).unwrap();
+            let sent = panel.lock().unwrap().input().recorded();
+
+            // It is no error: the view, as it was.
+            let answer = tap_seen(&panel, id, &seen, false);
+            assert!(!answer.quit, "{id} closes with no answer");
+            assert_eq!(serde_json::to_value(&answer.view).unwrap(), before, "{id}");
+            assert!(!answer.settings_changed && !answer.lock_changed, "{id}");
+            assert_eq!(answer.launch, None, "{id}");
+            assert_eq!(panel.lock().unwrap().input().recorded(), sent, "{id}");
+        }
+        for id in ["quit", "bye", "adios", "always"] {
+            let panel = quit_panel();
+            let seen = panel.lock().unwrap().render().view.key;
+            assert!(tap_seen(&panel, id, &seen, true).quit, "{id}");
+        }
+    }
+
+    /// The panel still draws the lock on and Rust has let it go: the view is of the same key, so the
+    /// press is taken as one made now.
+    #[test]
+    fn a_quit_drawn_with_the_lock_on_closes_nothing() {
+        let panel = quit_panel();
+        let seen = panel.lock().unwrap().render().view.key;
+        assert!(tap_seen(&panel, "lock", &seen, false).view.locked);
+        assert!(!tap_seen(&panel, "quit", &seen, false).quit);
+        assert!(!tap_seen(&panel, "lock", &seen, false).view.locked);
+        assert_eq!(panel.lock().unwrap().render().view.key, seen);
+
+        assert!(!tap_seen(&panel, "quit", &seen, false).quit);
+        assert!(tap_seen(&panel, "quit", &seen, true).quit);
+    }
+
+    #[test]
+    fn the_mark_does_not_open_the_lock() {
+        let panel = quit_panel();
+        let seen = panel.lock().unwrap().render().view.key;
+        // It marks no other press: the lock goes on as with a tap alone, and quits nothing.
+        let locked = tap_seen(&panel, "lock", &seen, true);
+        assert!(locked.view.locked && !locked.quit);
+        for id in ["quit", "bye", "adios"] {
+            assert!(!tap_seen(&panel, id, &seen, true).quit, "{id}");
+        }
+        assert!(panel.lock().unwrap().is_locked());
+        // One the template lets through the lock still quits, with its answer.
+        assert!(!tap_seen(&panel, "always", &seen, false).quit);
+        assert!(tap_seen(&panel, "always", &seen, true).quit);
+        // Nor does it make a key quit, or a view that has gone count.
+        assert!(!tap_seen(&panel, "plain", &seen, true).quit);
+        assert!(!tap_seen(&panel, "always", "root/gone", true).quit);
+        // Nor a press on a template that was not on screen.
+        let (panel, _) = unseen_panel();
+        assert!(!tap_seen(&panel, "quit", "root/main", true).quit);
+    }
+
+    /// What ends the process, by file: the panel only with its answer, the tray and the settings with
+    /// nothing left to save, and the end of a test. One more is a way out nobody has looked at.
+    #[test]
+    fn every_way_out_is_known() {
+        let exits = |source: &str| -> Vec<String> {
+            let lines: Vec<&str> = source.lines().map(str::trim).collect();
+            let product = lines.iter().position(|line| *line == "mod tests {");
+            let lines = &lines[..product.unwrap_or(lines.len())];
+            let ends = |line: &str| line.contains("app.exit(") || line.contains(".request_exit(");
+            (0..lines.len())
+                .filter(|&at| ends(lines[at]))
+                .map(|at| match (lines[at], lines[at - 1]) {
+                    ("app.exit(0);", before) if before.starts_with("if ") => before.to_string(),
+                    (line, _) => line.to_string(),
+                })
+                .collect()
+        };
+        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = BTreeMap::new();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "rs") {
+                let ways = exits(&std::fs::read_to_string(&path).unwrap());
+                if !ways.is_empty() {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    found.insert(name, ways);
+                }
+            }
+        }
+        let known = |name: &str, way: &str| (name.to_string(), vec![way.to_string()]);
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                known(
+                    "commands.rs",
+                    "if answer.quit && !asks_first(&app, AfterClose::Quit) {"
+                ),
+                known("editor.rs", "AfterClose::Quit => app.exit(0),"),
+                known("test_mode.rs", "app.exit(0);"),
+                known("tray.rs", "if !asks_first(app, AfterClose::Quit) {"),
+            ])
+        );
     }
 }

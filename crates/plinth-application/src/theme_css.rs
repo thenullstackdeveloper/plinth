@@ -2,7 +2,6 @@
 //! domain's typed values. Nothing a template wrote reaches the UI as text;
 //! only what is formatted here.
 
-use plinth_domain::theme::Tone;
 use plinth_domain::{Theme, ThemeOverrides, TokenPath, TokenValue, STYLE_TOKENS};
 
 use crate::dto::ThemeVar;
@@ -45,10 +44,8 @@ pub fn override_vars(overrides: &ThemeOverrides) -> Vec<ThemeVar> {
 }
 
 /// The colours a button may change, the eight of them, as CSS custom
-/// properties: its own over those of its tone, and the theme's for the rest.
-pub fn button_vars(theme: &Theme, tone: Option<Tone>, style: &ThemeOverrides) -> Vec<ThemeVar> {
-    let tone = tone.map(|tone| theme.tone_style(tone)).unwrap_or_default();
-    let own = tone.merged(style);
+/// properties: `own`, with what it takes from its tone, and the theme's for the rest.
+pub fn button_vars(theme: &Theme, own: &ThemeOverrides) -> Vec<ThemeVar> {
     let colours: ThemeOverrides = STYLE_TOKENS
         .iter()
         .filter_map(|token| {
@@ -102,6 +99,39 @@ mod tests {
             ]
         );
         assert_eq!(override_vars(&ThemeOverrides::default()), vec![]);
+    }
+
+    #[test]
+    fn button_vars_are_the_eight_a_button_may_change() {
+        let grey = |n| TokenValue::Color(Srgb8 { r: n, g: n, b: n }.into());
+        let spec = |path: &str, n: u8| TokenSpec {
+            path: TokenPath::new(path).unwrap(),
+            default: grey(n),
+            themeable: true,
+            fixed: false,
+            rule: TokenRule::Any,
+            alias: None,
+        };
+        let mut specs: Vec<TokenSpec> = STYLE_TOKENS.iter().map(|path| spec(path, 1)).collect();
+        specs.push(spec("color.panel.background", 1));
+        let catalog = ThemeCatalog::new(specs).unwrap();
+        let own = catalog
+            .resolve_partial(vec![("color.button.border".into(), grey(2))])
+            .unwrap();
+        let vars = button_vars(&catalog.defaults(), &own);
+        let wanted = STYLE_TOKENS.map(|token| {
+            let value = if token == "color.button.border" {
+                "#020202"
+            } else {
+                "#010101"
+            };
+            (
+                format!("--plinth-{}", token.replace('.', "-")),
+                value.to_string(),
+            )
+        });
+        let vars: Vec<(String, String)> = vars.into_iter().map(|v| (v.name, v.value)).collect();
+        assert_eq!(vars, wanted);
     }
 
     #[test]

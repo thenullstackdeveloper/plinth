@@ -289,11 +289,6 @@ pub enum InvalidCode {
     #[error("image {0} is not one of the template's images")]
     UnknownImage(usize),
 
-    /// The quit button with a look of its own (`icon`, `image`, `style`,
-    /// `hide_label`), which could disguise it.
-    #[error("the quit button cannot have `{field}`, so it always looks the same")]
-    NotAllowedOnQuit { field: &'static str },
-
     /// A button's `style` naming a token other than its eight colours
     /// (`STYLE_TOKENS`).
     #[error(
@@ -686,11 +681,11 @@ mod tests {
     fn a_component_names_the_button() {
         let sidebar = TemplateInvalid {
             at: Location::Component(ComponentId::new("lock")),
-            code: InvalidCode::NotAllowedInSidebar { field: "image" },
+            code: InvalidCode::NotAllowedInSidebar { field: "sublabel" },
         };
         assert_eq!(
             sidebar.to_string(),
-            "`lock` is in the sidebar, which does not allow `image`"
+            "`lock` is in the sidebar, which does not allow `sublabel`"
         );
     }
 

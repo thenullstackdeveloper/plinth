@@ -1,5 +1,4 @@
 import type { EditAction, EditButton, EditTemplate } from "./adapters/panelApi";
-import { hasLook } from "./look";
 
 /**
  * What the gestures of a button take, as the template format has it (`docs/templates.md`): for the window to
@@ -20,8 +19,6 @@ export type Why =
   | "inTheTap"
   /** One of those three as the tap of a button with more gestures. */
   | "noGestures"
-  /** Quitting on a button with a look of its own. */
-  | "quitLook"
   /** An action of the panel as the tap of a button that shows something. */
   | "showsPanel"
   /** A key held or repeated by the tap of a button that shows something. */
@@ -77,7 +74,6 @@ export function whyNot(button: EditButton, gesture: Gesture, action: EditAction 
   if (!isTap && isOnlyTap(button.tap)) return "onlyTap";
   if (!isTap && isOnlyTap(action)) return "inTheTap";
   if (isTap && isOnlyTap(action) && hasOthers) return "noGestures";
-  if (action.kind === "app" && action.action === "app.quit" && hasLook(button.look)) return "quitLook";
   if (isTap && button.shows && action.kind === "app") return "showsPanel";
   if (isTap && button.shows && runs(action)) return "showsRuns";
   if (action.kind === "repeat" ? !isTap || hasOthers : !isTap && button.tap?.kind === "repeat") return "repeatAlone";

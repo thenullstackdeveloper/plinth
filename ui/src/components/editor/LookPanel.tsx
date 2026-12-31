@@ -157,50 +157,42 @@ function ColourRows({ button, face = null, looks = null, readOnly, onChange, onT
         isOfState={face !== null}
         onOpen={(token) => onTouched?.(token === PRESSED)}
       />
-      <LookWarnings look={shownFace(button, face).look} failures={shown?.failures ?? []} />
+      <LookWarnings look={shownFace(button, face).look} failures={shown?.failures ?? []} overPanelImage={shown?.overImage} />
     </>
   );
 }
 
 /**
- * How a button looks, to change it: a row for each thing. What it cannot have is not there, and a line says why:
- * one of the sidebar has no image, size, tone or colours of its own, and the one that quits has nothing but its size.
+ * How a button looks, to change it: a row for each thing, the same for all of them but its size, which one of the
+ * sidebar does not have: a line says why.
  * A state has what it writes over that of the button, and neither a size nor whether its name is seen.
  */
 export function LookPanel(props: LookPanelProps) {
   const { button, face = null, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
   const say = useSay();
   const isInSidebar = button.place.kind === "sidebar";
-  const quits = button.tap?.kind === "app" && button.tap.action === "app.quit";
-  const why = quits ? (isInSidebar ? say.quitSame : say.quitSize) : isInSidebar ? say.onlyInPages : null;
   const isState = face !== null;
   const look = ownLook(button, face);
   const onLook = (look: Look) => onChange(changedFace(button, face, { look }));
   const row = { look, ofButton: isState ? button.look : undefined, readOnly, onLook };
   return (
     <>
-      {!quits && (
-        <>
-          <div className="look-panel__pictures">
-            <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
-            {!isInSidebar && (
-              <PictureField
-                image={look.image}
-                ofButton={row.ofButton?.image}
-                images={images}
-                readOnly={readOnly}
-                onImage={(image) => onLook({ ...look, image })}
-                onPicture={onPicture}
-              />
-            )}
-          </div>
-          {!isState && <NameRow {...row} />}
-        </>
-      )}
+      <div className="look-panel__pictures">
+        <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
+        <PictureField
+          image={look.image}
+          ofButton={row.ofButton?.image}
+          images={images}
+          readOnly={readOnly}
+          onImage={(image) => onLook({ ...look, image })}
+          onPicture={onPicture}
+        />
+      </div>
+      {!isState && <NameRow {...row} />}
       {!isInSidebar && !isState && <ButtonSize button={button} disabled={readOnly} onSize={onSize} />}
       {isState && <p className="editor__hint look-panel__why">{say.lookOfState}</p>}
-      {why !== null && <p className="editor__hint look-panel__why">{why}</p>}
-      {!quits && (isInSidebar ? <LookWarnings look={shownFace(button, face).look} failures={[]} /> : <ColourRows {...props} />)}
+      {isInSidebar && !isState && <p className="editor__hint look-panel__why">{say.onlyInPages}</p>}
+      <ColourRows {...props} />
     </>
   );
 }

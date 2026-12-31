@@ -79,7 +79,6 @@ named! {
         ImageFormatMismatch,
         TemplateAssetsTooLarge,
         UnknownImage,
-        NotAllowedOnQuit,
         StyleTokenNotAllowed,
         NotAllowedInSidebar,
         LockCannotBeDisabled,

@@ -167,7 +167,8 @@ fn vars_object(vars: Vec<ThemeVar>) -> Value {
     )
 }
 
-/// Each theme of the catalog with its fixture: `{ "vars": {…}, "tones": { "<tone>": {…} } }`.
+/// Each theme of the catalog with its fixture: `{ "vars": {…}, "tones": { "<tone>": {…} }, "quit": {…} }`,
+/// the last one the red a button that quits is sent with.
 fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
     catalog
         .theme_names()
@@ -183,7 +184,11 @@ fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
                     (tone.as_str().to_string(), style)
                 })
                 .collect();
-            let fixture = json!({ "vars": vars_object(theme_vars(&theme)), "tones": tones });
+            let fixture = json!({
+                "vars": vars_object(theme_vars(&theme)),
+                "tones": tones,
+                "quit": vars_object(override_vars(&theme.quit_style())),
+            });
             let text = serde_json::to_string_pretty(&fixture).unwrap();
             (format!("{THEMES_DIR}/{name}.json"), format!("{text}\n"))
         })

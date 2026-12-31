@@ -199,7 +199,7 @@ test("a finger answers the dialog", async ({ page }) => {
 
   await expect
     .poll(() => presses(page))
-    .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true, confirmed: true } }]);
   await expect(dialog).toHaveCount(0);
 });
 

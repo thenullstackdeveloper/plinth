@@ -246,6 +246,11 @@ type EditorState = {
   resizeButton(id: string, size: Size): void;
   /** Puts a copy of a button in the first gap for it, and chooses the copy. */
   duplicate(id: string): void;
+  /**
+   * What the state `face` of a button had for a name the last time it had none of its own in what was done:
+   * `""` if it was empty, null if it was that of the button, and undefined if it always had one.
+   */
+  lastEmptyName(button: EditButton, face: number): string | null | undefined;
   /** Goes back to before the last change, with what was chosen then. */
   undo(): void;
   redo(): void;
@@ -500,11 +505,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const template = fn(before.template);
       if (sameTemplate(template, before.template)) return;
       const after = { ...before, template };
+      const beforeIt = joining;
       const last = past.at(-1);
-      if (join !== undefined && join === joining && last !== undefined) last.after = after;
-      else past.push({ before, after });
       next = [];
       joining = join;
+      if (join === undefined || join !== beforeIt || last === undefined) past.push({ before, after });
+      else if (sameTemplate(last.before.template, template)) {
+        // Put back as it was, it is no change: what comes next is another one.
+        past.pop();
+        joining = undefined;
+      } else last.after = after;
       show(after);
     },
 
@@ -543,7 +553,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const place = placeKey(gone.place);
       const left = inOrder(without).filter((button) => placeKey(button.place) === place);
       const next = left.find(({ row, col }) => row > gone.row || (row === gone.row && col > gone.col)) ?? left.at(-1);
-      changeTo(without, next?.id ?? inOrder(without)[0]?.id ?? null);
+      const chosen = next ?? inOrder(without)[0];
+      changeTo(without, chosen?.id ?? null, chosen && pageOf(chosen));
     },
 
     copy(action) {
@@ -595,6 +606,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       // It is written from the text the draft is made of: with neither of the two there, it is a new one.
       const copyOf = [id, button.copyOf].find((one) => one !== null && written.has(one)) ?? null;
       changeTo(changeButton(result.template, newId, (copy) => ({ ...copy, copyOf })), newId, pageOf(button));
+    },
+
+    lastEmptyName({ id, copyOf }, face) {
+      for (const { before } of [...past].reverse()) {
+        const { buttons } = before.template;
+        const button = buttons.find((one) => one.id === id) ?? buttons.find((one) => one.id === copyOf);
+        const label = button?.faces[face]?.label;
+        if (label === "" || label === null) return label;
+      }
+      return undefined;
     },
 
     undo() {

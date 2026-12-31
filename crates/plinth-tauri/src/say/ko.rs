@@ -865,9 +865,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "템플릿의 이미지가 파일 64개 또는 16 MiB를 넘어요".into()
         }
         InvalidCode::UnknownImage(index) => format!("템플릿에 {index}번 이미지가 없어요"),
-        InvalidCode::NotAllowedOnQuit { field } => {
-            format!("종료 버튼은 항상 똑같이 보여야 해서 `{field}` 필드를 쓸 수 없어요")
-        }
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "버튼에서는 `{token}` 토큰을 바꿀 수 없어요. `style`에 쓸 수 있는 토큰: \
              `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \

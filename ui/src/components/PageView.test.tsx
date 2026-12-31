@@ -6,7 +6,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { ComponentDto, KeyGrid } from "../adapters/panelApi";
 import type { DragGuard } from "../dragGuard";
 import { usePanelStore } from "../store/panelStore";
-import { component, inRow, spanning } from "../testing/views";
+import { appComponent, component, inRow, spanning } from "../testing/views";
+import { TextsProvider } from "../texts";
 import { PageView } from "./PageView";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -291,4 +292,29 @@ test("a button with no tap never presses", () => {
   fireEvent.click(clock, { detail: 1 });
 
   expect(presses()).toEqual([]);
+});
+
+test("on a page too, a Quit without a name is called so in the language of Plinth", () => {
+  const quit = appComponent("bye", "", "quit");
+  const inPage = [{ ...quit, label: null, hideLabel: true }, { ...quit, id: "end", label: " " }, { ...component("map"), label: null }];
+  render(
+    <TextsProvider language="es">
+      <PageView
+        page={{ components: inRow(inPage), rows: 1, cols: 3 }}
+        viewKey="root/p0"
+        generation={1}
+        change="none"
+        grid={MEDIUM_GRID}
+        canSwipe
+        transitionMs={200}
+        motion="always"
+        mouseGuard
+        language="en"
+      />
+    </TextsProvider>,
+  );
+  const words = screen.getAllByRole("button", { name: "Salir" });
+  expect(words.map((word) => word.getAttribute("lang"))).toEqual([null, null]);
+  // Any other is called by its id, in the language of the template.
+  expect(screen.getByRole("button", { name: "map" }).getAttribute("lang")).toBe("en");
 });

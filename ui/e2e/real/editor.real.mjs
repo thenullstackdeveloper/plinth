@@ -306,6 +306,62 @@ test("a_colour_is_on_the_panel_after_saving", async ({ editor }) => {
   expect(text(plinth), "the file is as it was").toBe(before);
 });
 
+test("a_dressed_sidebar_is_on_the_panel_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const ended = endOf(plinth);
+  const sidebar = page.locator(".sidebar");
+  const onPanel = (name) => sidebar.getByRole("button", { name, exact: true });
+  const small = (name) => settings.locator(".editor-panel__sidebar").getByRole("button", { name, exact: true });
+  const asItWas = { Lock: await behind(onPanel("Lock")), Quit: await behind(onPanel("Quit")) };
+  expect(asItWas.Quit, "it starts red").toBe("rgb(178, 58, 72)");
+
+  for (const [name, colour] of [
+    ["Lock", "#1B4D3E"],
+    ["Quit", "#203050"],
+  ]) {
+    const field = await openColour(settings, name, "Background");
+    const code = field.getByRole("textbox", { name: "Code", exact: true });
+    await code.fill(colour);
+    await code.blur();
+    await closeColour(field);
+  }
+  const wanted = { Lock: "rgb(27, 77, 62)", Quit: "rgb(32, 48, 80)" };
+  for (const [name, colour] of Object.entries(wanted)) await expect.poll(() => behind(small(name)), name).toBe(colour);
+  await shot(settings, "editor-sidebar");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  expect(await behind(onPanel("Quit")), "nor does the panel change").toBe(asItWas.Quit);
+
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+  for (const [name, colour] of Object.entries(wanted)) await expect.poll(() => behind(onPanel(name)), { ...TAKEN, message: name }).toBe(colour);
+  await shot(page, "panel-sidebar");
+  // Only their lines have changed.
+  const [was, is] = [before.split("\n"), text(plinth).split("\n")];
+  expect(is.filter((line) => !was.includes(line))).toEqual([
+    expect.stringMatching(/id: lock,.*color\.button\.background\.rest"?: "#1b4d3e"/),
+    expect.stringMatching(/id: quit,.*color\.button\.background\.rest"?: "#203050"/),
+  ]);
+  expect(is).toHaveLength(was.length);
+
+  // However it looks, it asks, and the button that closes is as ever.
+  await onPanel("Quit").click();
+  const asked = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
+  await expect(asked).toBeVisible();
+  expect(await behind(asked.getByRole("button", { name: "Quit", exact: true }))).toBe(asItWas.Quit);
+  await asked.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(asked).toHaveCount(0);
+  expect(ended()).toBeNull();
+
+  const undo = settings.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await undo.click();
+  await save(settings).click();
+  for (const [name, colour] of Object.entries(asItWas)) await expect.poll(() => behind(onPanel(name)), { ...TAKEN, message: name }).toBe(colour);
+  expect(text(plinth), "the file is as it was").toBe(before);
+});
+
 test("the_colour_is_picked_with_the_keyboard", async ({ editor }) => {
   const [SPACE, ENTER, LEFT, DOWN] = [0x39, 0x1c, 0x14b, 0x150];
   const { settingsPage: settings } = await editor();

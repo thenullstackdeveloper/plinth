@@ -1,4 +1,14 @@
 {
+  "quit": {
+    "--plinth-color-button-background-pressed": "#c64a58",
+    "--plinth-color-button-background-rest": "#b23a48",
+    "--plinth-color-button-chip-background-rest": "#00000000",
+    "--plinth-color-button-halo-rest": "#00000000",
+    "--plinth-color-button-icon-rest": "#ffffff",
+    "--plinth-color-button-secondary-text-rest": "#ffffff",
+    "--plinth-color-button-shadow": "#00000000",
+    "--plinth-color-button-text-rest": "#ffffff"
+  },
   "tones": {
     "accent": {
       "--plinth-color-button-background-pressed": "#735300",
@@ -141,6 +151,7 @@
     "--plinth-color-label-shadow": "#00000000",
     "--plinth-color-panel-background": "#0e0f13",
     "--plinth-color-quit-background": "#b23a48",
+    "--plinth-color-quit-pressed": "#c64a58",
     "--plinth-color-quit-text": "#ffffff",
     "--plinth-color-sidebar-background": "#16181e",
     "--plinth-color-surface-accent": "#ffd54a",

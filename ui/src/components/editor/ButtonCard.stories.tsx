@@ -90,7 +90,8 @@ export const OfPlinth: Story = {
     await userEvent.click(canvas.getByRole("tab", { name: /^Long press/ }));
     await expect(canvas.getByText("This button only takes a tap.")).toBeVisible();
     await userEvent.click(canvas.getByRole("tab", { name: /^Tap/ }));
-    await expect(canvas.getByRole("option", { name: "Quit Plinth" })).toBeDisabled();
+    // It has an icon of its own, and quitting took none.
+    await expect(canvas.getByRole("option", { name: "Quit Plinth" })).toBeEnabled();
   },
 };
 

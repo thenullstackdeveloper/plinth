@@ -95,3 +95,13 @@ export const AStateGoesBackOneByOne: Story = {
     await expect(mocked(args.onChange).mock.calls[1][0]).toEqual(lit({ icon: { kind: "named", name: "lucide:lock" } }));
   },
 };
+
+/** It has every row of one of a page but its size, and says why. */
+export const InTheSidebar: Story = {
+  args: { button: { ...MAP, place: { kind: "sidebar" }, tap: { kind: "app", action: "app.quit" } } },
+  play: async ({ canvas }) => {
+    for (const name of ["Icon", "Image", "Name", "Tone", "Colours"]) await expect(canvas.getByRole("group", { name })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Size" })).toBeNull();
+    await expect(canvas.getByText("In the sidebar the size cannot be changed: its buttons share the height.")).toBeVisible();
+  },
+};

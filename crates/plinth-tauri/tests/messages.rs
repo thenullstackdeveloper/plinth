@@ -405,36 +405,6 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"el campo numérico `row` no es válido"##,
     ),
     (
-        "quit-hide-label.yaml",
-        r##"the quit button cannot have `hide_label`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `hide_label`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-icon/",
-        r##"the quit button cannot have `icon`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `icon`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-image/",
-        r##"the quit button cannot have `image`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `image`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-style.yaml",
-        r##"the quit button cannot have `style`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `style`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-sublabel.yaml",
-        r##"the quit button cannot have `sublabel`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `sublabel`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-tone.yaml",
-        r##"the quit button cannot have `tone`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `tone`: tiene que verse siempre igual"##,
-    ),
-    (
         "repeat-every-too-short.yaml",
         r##"`zoom` repeats every 5 ms; the least is 10 ms"##,
         r##"`zoom` se repite cada 5 ms, y el mínimo es de 10 ms"##,
@@ -595,29 +565,14 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"`lock` está en la barra lateral, que no admite `col_span`"##,
     ),
     (
-        "sidebar-image/",
-        r##"`lock` is in the sidebar, which does not allow `image`"##,
-        r##"`lock` está en la barra lateral, que no admite `image`"##,
-    ),
-    (
         "sidebar-row-span.yaml",
         r##"`lock` is in the sidebar, which does not allow `row_span`"##,
         r##"`lock` está en la barra lateral, que no admite `row_span`"##,
     ),
     (
-        "sidebar-style.yaml",
-        r##"`lock` is in the sidebar, which does not allow `style`"##,
-        r##"`lock` está en la barra lateral, que no admite `style`"##,
-    ),
-    (
         "sidebar-sublabel.yaml",
         r##"`lock` is in the sidebar, which does not allow `sublabel`"##,
         r##"`lock` está en la barra lateral, que no admite `sublabel`"##,
-    ),
-    (
-        "sidebar-tone.yaml",
-        r##"`lock` is in the sidebar, which does not allow `tone`"##,
-        r##"`lock` está en la barra lateral, que no admite `tone`"##,
     ),
     (
         "steps-ends-with-wait.yaml",

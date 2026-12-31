@@ -387,6 +387,52 @@ impl Theme {
         }
     }
 
+    /// The red Quit starts from, as a button's `style`: `color.quit.*` in its background, at rest and
+    /// pressed, and in its text, which its icon and its sublabel follow
+    /// ([`ThemeOverrides::with_icon_following_text`]); and no halo, no shadow and no chip. Its border
+    /// is the theme's. A token the theme lacks is left out.
+    pub fn quit_style(&self) -> ThemeOverrides {
+        let [background, text, _border, pressed, _icon, halo, shadow, chip] = STYLE_TOKENS;
+        let none = TokenValue::Color(Rgba8 {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        });
+        [
+            (background, self.get("color.quit.background")),
+            (pressed, self.get("color.quit.pressed")),
+            (text, self.get("color.quit.text")),
+            (halo, Some(&none)),
+            (shadow, Some(&none)),
+            (chip, Some(&none)),
+        ]
+        .into_iter()
+        .filter_map(|(token, value)| {
+            let path = TokenPath::new(token).expect("a style token is a valid path");
+            Some((path, value?.clone()))
+        })
+        .collect::<ThemeOverrides>()
+        .with_icon_following_text()
+    }
+
+    /// What a button changes of the theme: the red if it `quits`, its tone over it and its `style`
+    /// over both.
+    pub fn button_style(
+        &self,
+        quits: bool,
+        tone: Option<Tone>,
+        style: &ThemeOverrides,
+    ) -> ThemeOverrides {
+        let red = if quits {
+            self.quit_style()
+        } else {
+            ThemeOverrides::default()
+        };
+        let tone = tone.map(|tone| self.tone_style(tone)).unwrap_or_default();
+        red.merged(&tone).merged(style)
+    }
+
     /// The seven colours of `tone` in this theme as a button's style:
     /// `color.tone.<tone>.background.rest`, `.text`, `.border`,
     /// `.background.pressed`, `.icon`, `.halo` and `.chip.background` over
@@ -1371,6 +1417,98 @@ mod tests {
             ]
         );
         assert!(catalog.defaults().tone_style(Tone::Muted).is_empty());
+    }
+
+    /// A theme with Quit's three colours and, of the tone `danger`, its background, its text and its
+    /// icon.
+    fn theme_that_quits() -> Theme {
+        let paths = [
+            ("color.quit.background", 1),
+            ("color.quit.pressed", 2),
+            ("color.quit.text", 3),
+            ("color.tone.danger.background.rest", 4),
+            ("color.tone.danger.background.pressed", 5),
+            ("color.tone.danger.text", 6),
+            ("color.tone.danger.icon", 7),
+            (BUTTON_BACKGROUND, 8),
+        ];
+        let specs = paths.map(|(path, n)| fixed(path, colour(n, n, n)));
+        ThemeCatalog::new(specs.to_vec()).unwrap().defaults()
+    }
+
+    /// The tokens `style` gives, by their name.
+    fn by_name(style: &ThemeOverrides) -> BTreeMap<&str, TokenValue> {
+        style.iter().map(|(p, v)| (p.as_str(), v.clone())).collect()
+    }
+
+    fn transparent() -> TokenValue {
+        TokenValue::Color(rgba(0, 0, 0, 0))
+    }
+
+    #[test]
+    fn quit_starts_red_and_plain() {
+        // Its border is not here: it is the theme's.
+        let wanted = BTreeMap::from([
+            ("color.button.background.rest", colour(1, 1, 1)),
+            ("color.button.background.pressed", colour(2, 2, 2)),
+            ("color.button.text.rest", colour(3, 3, 3)),
+            ("color.button.secondary.text.rest", colour(3, 3, 3)),
+            ("color.button.icon.rest", colour(3, 3, 3)),
+            ("color.button.halo.rest", transparent()),
+            ("color.button.shadow", transparent()),
+            ("color.button.chip.background.rest", transparent()),
+        ]);
+        let theme = theme_that_quits();
+        assert_eq!(by_name(&theme.quit_style()), wanted);
+        let plain = theme.button_style(true, None, &ThemeOverrides::default());
+        assert_eq!(by_name(&plain), wanted);
+
+        // A token the theme lacks is left out, as a tone's.
+        let bare = ThemeCatalog::new(vec![fixed("color.quit.text", colour(3, 3, 3))]).unwrap();
+        let style = bare.defaults().quit_style();
+        assert_eq!(style.get("color.button.text.rest"), Some(&colour(3, 3, 3)));
+        assert_eq!(style.get("color.button.background.rest"), None);
+        assert_eq!(style.get("color.button.background.pressed"), None);
+    }
+
+    #[test]
+    fn a_tone_goes_over_the_red_and_a_colour_over_the_tone() {
+        let theme = theme_that_quits();
+        let own = ThemeOverrides(vec![(path(BUTTON_BACKGROUND), colour(9, 9, 9))]);
+        let style = theme.button_style(true, Some(Tone::Danger), &own);
+        let of = |token: &str| style.get(token).cloned();
+        assert_eq!(of("color.button.background.rest"), Some(colour(9, 9, 9)));
+        assert_eq!(of("color.button.background.pressed"), Some(colour(5, 5, 5)));
+        assert_eq!(of("color.button.text.rest"), Some(colour(6, 6, 6)));
+        assert_eq!(
+            of("color.button.secondary.text.rest"),
+            Some(colour(6, 6, 6))
+        );
+        assert_eq!(of("color.button.icon.rest"), Some(colour(7, 7, 7)));
+        // What neither gives is still Quit's.
+        assert_eq!(of("color.button.shadow"), Some(transparent()));
+
+        // Without a tone, its colour goes over the red.
+        let style = theme.button_style(true, None, &own);
+        assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(9, 9, 9)));
+        assert_eq!(style.get(BUTTON_TEXT), Some(&colour(3, 3, 3)));
+    }
+
+    #[test]
+    fn a_button_that_does_not_quit_has_no_red() {
+        let theme = theme_that_quits();
+        let none = ThemeOverrides::default();
+        assert!(theme.button_style(false, None, &none).is_empty());
+        assert_eq!(
+            theme.button_style(false, Some(Tone::Danger), &none),
+            theme.tone_style(Tone::Danger)
+        );
+        let own = ThemeOverrides(vec![(path(BUTTON_BACKGROUND), colour(9, 9, 9))]);
+        assert_eq!(theme.button_style(false, None, &own), own);
+        assert_eq!(
+            theme.button_style(false, Some(Tone::Danger), &own),
+            theme.tone_style(Tone::Danger).merged(&own)
+        );
     }
 
     #[test]

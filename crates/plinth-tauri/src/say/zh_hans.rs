@@ -817,9 +817,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::TemplateAssetsTooLarge { .. } => "模板的图片超过了 64 个文件或 16 MiB".into(),
         InvalidCode::UnknownImage(index) => format!("模板中没有图片 {index}"),
-        InvalidCode::NotAllowedOnQuit { field } => {
-            format!("退出按钮不能有 `{field}`：它的外观必须始终一致")
-        }
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "按钮不能更改 token `{token}`；它的 `style` 只接受 \
              `color.button.background.rest`、`color.button.text.rest`、`color.button.border`、\

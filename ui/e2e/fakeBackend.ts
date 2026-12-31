@@ -58,7 +58,9 @@ export function spanning(component: ComponentDto, rowSpan: number, colSpan: numb
 
 /** An app button in the cell `row`, `col`: column 0, the sidebar's, when absent. */
 export function app(id: string, label: string, appAction: string, row: number, col = 0): ComponentDto {
-  return { id, row, col, label, actionKind: "app", appAction, enabled: true };
+  const button: ComponentDto = { id, row, col, label, actionKind: "app", appAction, enabled: true };
+  // Rust sends the one that quits in its red.
+  return appAction === "quit" ? { ...button, style: defaultTheme.quit } : button;
 }
 
 /** A button of literal keys in the cell `row`, `col`. */
@@ -213,6 +215,8 @@ export type FakeOptions = {
   saved?: Partial<SavedSettings>;
   /** Which of the times icons are asked for fail, the first one being 1. */
   failIcons?: number[];
+  /** Whether `display_settings` always fails, as when what is saved cannot be read; it does not when absent. */
+  failSettings?: boolean;
   /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
   refuse?: string;
   /**
@@ -317,6 +321,7 @@ export const TEN_LANGUAGES: LanguageSettings["offered"] = [
 
 /** A command whose answers a test can keep until it lets each go. */
 export type HeldCommand =
+  | "display_settings"
   | "list_templates"
   | "set_template"
   | "list_applications"
@@ -672,6 +677,8 @@ export type FakeEditor = {
    * and leaves out what the button does not show.
    */
   badly?: { id: string; face?: number | null; style?: Record<string, string>; failures: ContrastFailure[] }[];
+  /** Whether the template has a picture behind its whole panel; it does not when absent. */
+  panelImage?: boolean;
   /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
   picks?: (FakePick | { refuse: Reason } | null)[];
   /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
@@ -680,8 +687,13 @@ export type FakeEditor = {
   left?: Reason;
 };
 
-/** A theme as its fixture has it: every colour, and those of each tone. */
-export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
+/** A theme as its fixture has it: every colour, those of each tone, and the red of a button that quits. */
+export type FakeTheme = {
+  vars: Record<string, string>;
+  tones: Record<string, Record<string, string>>;
+  /** What a button that quits has before anything of its own. */
+  quit: Record<string, string>;
+};
 
 /** A picture of the user: `uri` tells it apart from others. */
 export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] } & ImageCopies;
@@ -814,6 +826,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
  * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
+ * A press on a button that quits closes nothing without `confirmed`; with it, `hasQuit` gives its id.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -826,7 +839,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "movingPictures" | "refuse" | "locked" | "asked"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "movingPictures" | "refuse" | "locked" | "asked" | "failSettings"> & {
   data: TemplateData;
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
@@ -842,7 +855,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   language: LanguageSettings;
   editor: Editor;
   /** What the colours of a draft come from: the theme, its tones, and what is said that reads badly. */
-  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]> };
+  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]>; panelImage: boolean };
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left"> &
     Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
@@ -867,6 +880,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     refuse: options.refuse,
     locked: options.locked,
     asked: options.asked,
+    failSettings: options.failSettings,
     grid: options.grid,
     motion: options.motion ?? "always",
     movingPictures: options.movingPictures,
@@ -889,7 +903,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
-    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [] },
+    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [], panelImage: options.editor?.panelImage ?? false },
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -957,6 +971,8 @@ export function fakeWindow(
   const calls: { cmd: string; args: unknown }[] = [];
   /** The launchers Rust would open once a press answers, in order. */
   const launched: string[] = [];
+  /** The buttons that closed Plinth, in order: the page stays, to look at it. */
+  const quits: string[] = [];
   /** The side of a key of each size, in pixels, as Rust's `KeySize::px`. */
   const KEY_PX: Record<KeySize, number> = { small: 64, medium: 80, large: 96 };
   /**
@@ -1627,6 +1643,10 @@ export function fakeWindow(
             case "go_to_page":
               // The view does not say which page the button goes to.
               throw new Error("the fake cannot press go_to_page");
+            case "quit":
+              // Without the answer to the question Rust closes nothing, and says nothing of it.
+              if (args.confirmed === true) quits.push(pressed.id);
+              break;
             case "launch":
               // Rust answers the view unchanged and opens the launcher once the panel is let go.
               launched.push(data.launches[pressed.id] ?? "");
@@ -1649,6 +1669,8 @@ export function fakeWindow(
         case "list_displays":
           return displays;
         case "display_settings":
+          await whileHeld(cmd);
+          if (setup.failSettings) throw "the settings could not be read";
           return settingsNow();
         case "set_display_settings": {
           refuseIfTold();
@@ -1789,7 +1811,7 @@ export function fakeWindow(
         case "look_edit": {
           const { draft } = structuredClone(args) as { draft: EditTemplate };
           await whileHeld(cmd);
-          const { theme, badly } = setup.looks;
+          const { theme, badly, panelImage } = setup.looks;
           const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
           const tokens = [
             "color.button.background.rest",
@@ -1806,18 +1828,20 @@ export function fakeWindow(
             const text = style["color.button.text.rest"];
             return { ...(text !== undefined && { "color.button.icon.rest": text }), ...style };
           };
-          /** The eight colours of a button with `tone` and `style`. */
-          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+          /** The eight colours of a button with `tone` and `style`, over the red if it `quits`. */
+          const varsOf = (tone: string | null, style: Record<string, string>, quits = false): Record<string, string> => {
             const own = Object.entries(style);
             const all: Record<string, string> = {
               ...theme.vars,
+              ...(quits && theme.quit),
               ...(tone !== null && theme.tones[tone]),
               ...Object.fromEntries(own.map(([token, colour]) => [property(token), colour])),
             };
             return Object.fromEntries(tokens.map((token) => [token, all[token]]));
           };
           const buttons = draft.buttons.flatMap((button) => {
-            const isInSidebar = button.place.kind === "sidebar";
+            const isOverImage = panelImage && button.place.kind === "sidebar";
+            const quits = button.tap?.kind === "app" && button.tap.action === "app.quit";
             return [null, ...button.faces.keys()].map((face) => {
               const over = face === null ? null : button.faces[face].look;
               const style = { ...followed(button.look.style), ...(over && followed(over.style)) };
@@ -1827,11 +1851,25 @@ export function fakeWindow(
                   (one.face === undefined || one.face === face) &&
                   Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
               );
+              const tone = over?.tone ?? button.look.tone;
+              const vars = varsOf(tone, style, quits);
+              // As Rust: with something of its own, its border, or a background that lets things through.
+              const own: Record<string, string> = {
+                ...(quits && theme.quit),
+                ...(tone !== null && theme.tones[tone]),
+                ...Object.fromEntries(Object.entries(style).map(([token, colour]) => [property(token), colour])),
+              };
+              const grounds = ["color.button.background.rest", "color.button.background.pressed"].map(property);
+              const isClear = grounds.some((name) => vars[name].length === 9 && !vars[name].endsWith("ff"));
+              const needsTheGround = Object.keys(own).length > 0 && (property("color.button.border") in own || isClear);
+              const failures = bad.flatMap(({ failures }) => failures);
               return {
                 button: button.id,
                 face,
-                vars: isInSidebar ? varsOf(null, {}) : varsOf(over?.tone ?? button.look.tone, style),
-                failures: isInSidebar ? [] : bad.flatMap(({ failures }) => failures),
+                vars,
+                // Over a picture neither its border nor what goes on a background that is not whole is measured.
+                failures: isOverImage && isClear ? [] : failures.filter(({ foreground }) => !isOverImage || foreground !== "color.button.border"),
+                overImage: isOverImage && needsTheGround,
               };
             });
           });
@@ -1997,6 +2035,7 @@ export function fakeWindow(
   };
   w.__plinthCalls = calls;
   w.__plinthLaunched = launched;
+  w.__plinthQuits = quits;
   /** The key of the view the backend has on screen. */
   w.__plinthViewKey = () => key();
   /** A new template on the backend, a new generation on page 0 of the root and unlocked, announced like the tray does. */
@@ -2249,6 +2288,11 @@ export async function emitReadings(page: Page, labels: Record<string, string>): 
 /** The key of the view on screen, as the backend holds it (`root/world`, `tools/p0`). */
 export function viewKey(page: Page): Promise<string> {
   return page.evaluate(() => (window as unknown as { __plinthViewKey: () => string }).__plinthViewKey());
+}
+
+/** The buttons that closed Plinth, in order: none is one that only asked. */
+export function hasQuit(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __plinthQuits: string[] }).__plinthQuits);
 }
 
 /** The launchers the fake backend was asked to open, in order. */

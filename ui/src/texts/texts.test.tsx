@@ -184,3 +184,46 @@ describe("what is drawn", () => {
     expectDialog("Quit Plinth?", ["Cancel", "Quit"], /Salir/);
   });
 });
+
+describe("what is said of a button of the sidebar and of the one that quits", () => {
+  const tags = Object.keys(CATALOGUES) as UiLanguage[];
+  /** The text `key` of the editor in `tag`, nothing if there is none. */
+  const editor = (tag: UiLanguage, key: string): unknown => (CATALOGUES[tag].editor as unknown as Record<string, unknown>)[key];
+
+  test("in English and in Spanish it is as it was agreed", () => {
+    expect([editor("en", "onlyInPages"), editor("es", "onlyInPages")]).toEqual([
+      "In the sidebar the size cannot be changed: its buttons share the height.",
+      "En la barra lateral no se cambia el tamaño: los botones se reparten el alto.",
+    ]);
+    expect([editor("en", "overPanelImage"), editor("es", "overPanelImage")]).toEqual([
+      "There is an image behind the sidebar: Plinth cannot measure whether the button stands out on it.",
+      "Detrás de la barra hay una imagen: Plinth no puede medir si el botón se verá bien sobre ella.",
+    ]);
+  });
+
+  test("each language says it in its own way", () => {
+    for (const key of ["onlyInPages", "overPanelImage"]) {
+      const said = tags.map((tag) => editor(tag, key));
+      expect(said.filter((text) => typeof text !== "string" || text === ""), key).toEqual([]);
+      expect(new Set(said).size, key).toBe(tags.length);
+    }
+    // The name of Plinth is the same in all of them.
+    for (const tag of tags) expect(editor(tag, "overPanelImage"), tag).toContain("Plinth");
+  });
+
+  test.each(tags)("nobody says any more in %s that the one that quits looks always the same", (tag) => {
+    expect(["quitLook", "quitSame", "quitSize"].filter((key) => editor(tag, key) !== undefined)).toEqual([]);
+  });
+
+  test("what a state goes back to is not said as if it were taken from the button", () => {
+    const said = String(editor("en", "lookOfState"));
+    expect(said).not.toContain("What you remove is the button");
+    // It has to fit in one line, as the one there was.
+    expect(said.length).toBeLessThanOrEqual("Size and hiding the name are the same in all. What you remove is the button’s.".length);
+  });
+
+  // The noun: with the verb, the row of the icon and the image does not fit.
+  test("in Russian to choose is said in one form", () => {
+    expect([editor("ru", "chooseIt"), editor("ru", "chooseFile")]).toEqual(["Выбор…", "Выбор файла…"]);
+  });
+});

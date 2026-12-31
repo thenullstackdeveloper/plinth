@@ -1693,7 +1693,10 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_domain::{ActionId, AppAction, GameAction, LockRule, ScanCode, ViewKey};
+    use plinth_domain::theme::Tone;
+    use plinth_domain::{
+        ActionId, AppAction, Component, GameAction, LockRule, ScanCode, TokenValue, ViewKey,
+    };
 
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_eject")])
@@ -5325,29 +5328,65 @@ sidebar:
         with_component(&format!("action: \"app.quit\"\n        {extra}"))
     }
 
+    /// What each line of a button's look gives it: its icon, its image, whether its name is hidden, its
+    /// tone and its own colour of the background.
+    type Dress = (Option<ImageRef>, Option<ImageRef>, bool, Option<Tone>, bool);
+
+    fn dress_of(button: &Component) -> Dress {
+        let visual = &button.visual;
+        let is_black = |value: &TokenValue| value.to_string() == "#000000";
+        let own = button.style.get("color.button.background.rest");
+        (
+            visual.icon,
+            visual.image,
+            visual.hide_label,
+            button.tone,
+            own.is_some_and(is_black),
+        )
+    }
+
+    /// Each line of a look, with what it gives.
+    fn dresses() -> [(&'static str, Dress); 5] {
+        let picture = Some(ImageRef(0));
+        [
+            (r#"icon: "x.png""#, (picture, None, false, None, false)),
+            (r#"image: "x.png""#, (None, picture, false, None, false)),
+            (
+                r##"style: { color.button.background.rest: "#000000" }"##,
+                (None, None, false, None, true),
+            ),
+            ("hide_label: true", (None, None, true, None, false)),
+            (
+                "tone: danger",
+                (None, None, false, Some(Tone::Danger), false),
+            ),
+        ]
+    }
+
     #[test]
-    fn quit_rejects_icon_image_style_and_hide_label() {
+    fn quit_takes_icon_image_style_tone_and_hide_label() {
         let folder = image_folder("quit", &[("x.png", png_head(3, 2))]);
         // A plain quit button loads.
         assert!(load_in(&folder, quit_button(r#"label: "Quit""#)).is_ok());
 
-        for (extra, field) in [
-            (r#"icon: "x.png""#, "icon"),
-            (r#"image: "x.png""#, "image"),
-            (
-                r##"style: { color.button.background.rest: "#000000" }"##,
-                "style",
-            ),
-            ("hide_label: true", "hide_label"),
-        ] {
-            assert_eq!(
-                load_in(&folder, quit_button(extra)).err(),
-                Some(format!(
-                    "the quit button cannot have `{field}`, so it always looks the same"
-                )),
-                "{extra}"
-            );
+        for (extra, wanted) in dresses() {
+            let on_page =
+                load_in(&folder, quit_button(extra)).unwrap_or_else(|why| panic!("{extra}: {why}"));
+            let quit = &on_page.pages()[0].components()[0];
+            assert_eq!(dress_of(quit), wanted, "{extra}");
+            let in_sidebar = with_sidebar_lock(extra)
+                .replace("action: \"app.toggle_lock\"", "action: \"app.quit\"");
+            let in_sidebar =
+                load_in(&folder, in_sidebar).unwrap_or_else(|why| panic!("{extra}: {why}"));
+            let quit = &in_sidebar.sidebar().components[0];
+            assert_eq!(quit.action, Some(Action::App(AppAction::Quit)));
+            assert_eq!(dress_of(quit), wanted, "{extra}");
         }
+
+        // A second text, on a page.
+        let told = load_in(&folder, quit_button(r#"sublabel: "Bye""#)).unwrap();
+        let quit = &told.pages()[0].components()[0];
+        assert_eq!(quit.visual.sublabel.as_deref(), Some("Bye"));
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -5360,7 +5399,7 @@ sidebar:
     }
 
     #[test]
-    fn the_sidebar_rejects_image() {
+    fn the_sidebar_takes_image() {
         let folder = image_folder("sidebar", &[("x.png", png_head(3, 2))]);
 
         // An icon alone, with its label hidden, is fine in the sidebar.
@@ -5370,30 +5409,32 @@ sidebar:
         assert_eq!(lock.icon, Some(ImageRef(0)));
         assert!(lock.hide_label);
 
-        let image = with_sidebar_lock("image: \"x.png\"");
-        assert_eq!(
-            load_in(&folder, image).err().as_deref(),
-            Some("`lock` is in the sidebar, which does not allow `image`")
-        );
+        let image = load_in(&folder, with_sidebar_lock("image: \"x.png\"")).unwrap();
+        let lock = &image.sidebar().components[0].visual;
+        assert_eq!(lock.image, Some(ImageRef(0)));
         let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]
-    fn the_sidebar_rejects_style() {
-        let src = FsTemplateSource::new(catalog()).unwrap();
-        // The same look on a page button loads.
-        let on_page = keys_button(&[r##"style: { color.button.background.rest: "#000000" }"##]);
-        assert!(src.load_str(&on_page).is_ok());
-
-        let in_sidebar =
-            with_sidebar_lock(r##"style: { color.button.background.rest: "#000000" }"##);
+    fn the_sidebar_takes_style_and_tone() {
+        let folder = image_folder("sidebar-style", &[("x.png", png_head(3, 2))]);
+        for (extra, wanted) in dresses() {
+            let template = load_in(&folder, with_sidebar_lock(extra))
+                .unwrap_or_else(|why| panic!("{extra}: {why}"));
+            assert_eq!(
+                dress_of(&template.sidebar().components[0]),
+                wanted,
+                "{extra}"
+            );
+        }
+        // A second text still does not go there.
         assert_eq!(
-            src.load_str(&in_sidebar)
+            load_in(&folder, with_sidebar_lock(r#"sublabel: "Panel""#))
                 .err()
-                .map(|e| e.to_string())
                 .as_deref(),
-            Some("`lock` is in the sidebar, which does not allow `style`")
+            Some("`lock` is in the sidebar, which does not allow `sublabel`")
         );
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     // --- Page backgrounds ---
@@ -5666,19 +5707,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 130);
+        assert_eq!(tokens.specs().len(), 131);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 129 tokens are left out, not filled with their defaults.
+        // The other 130 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 129, "{left_out:?}");
+        assert_eq!(left_out.len(), 130, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,

@@ -223,7 +223,9 @@ export function fetchTemplateImages(): Promise<TemplateImages> {
  * if that view is no longer on screen. `touch` says a finger made it; it is
  * sent only when `true`, so a press with the mouse or the keyboard carries
  * just the component and the view. `gesture` says a long press or a double
- * tap made it; it is sent only then, so a tap carries none. `null` when Rust
+ * tap made it; it is sent only then, so a tap carries none. `confirmed` says
+ * the user was asked and said yes: Rust closes Plinth with nothing less, and
+ * only the answer of the question sends it. `null` when Rust
  * dropped the press because a press on a button that blocks the others
  * (`block_other_presses`) was still running: nothing was sent and the view
  * did not change.
@@ -233,12 +235,14 @@ export function press(
   viewKey: ViewKey,
   touch: boolean,
   gesture?: GestureKind,
+  confirmed?: boolean,
 ): Promise<RenderView | null> {
   return invoke<RenderView | null>("press", {
     componentId,
     viewKey,
     ...(touch && { touch: true }),
     ...(gesture !== undefined && { gesture }),
+    ...(confirmed === true && { confirmed: true }),
   });
 }
 
@@ -790,6 +794,8 @@ export type ButtonLookDto = {
   face: number | null;
   vars: Record<string, string>;
   failures: ContrastFailure[];
+  /** Whether what is behind it is a picture and something of it cannot be measured for that. */
+  overImage: boolean;
 };
 
 /** How the buttons of a draft look: the colours of the template, those of each tone by its name, and those of each button. */

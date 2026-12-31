@@ -25,8 +25,8 @@ pub mod view;
 pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
 pub use contrast::{
-    button_failures, chip_failures, contrast, contrast_failures, luminance, theme_failures,
-    ContrastFailure, Requirement, CONTRAST_PAIRS,
+    button_failures, chip_failures, contrast, contrast_failures, luminance, needs_the_ground,
+    theme_failures, ContrastFailure, Ground, Requirement, CONTRAST_PAIRS,
 };
 pub use error::{
     app_name, other_condition, ByLanguage, DomainError, FitArea, InvalidCode, Location, NamedPart,
@@ -786,13 +786,16 @@ mod tests {
 
     #[test]
     fn a_folder_button_is_checked_for_looks() {
-        let quit = ComponentBuilder::button("quit")
-            .tap(Action::App(AppAction::Quit))
-            .icon(ImageRef(0))
+        let lock = ComponentBuilder::button("lock")
+            .tap(Action::App(AppAction::ToggleLock))
+            .disabled_when_locked(true)
             .build();
         assert_eq!(
-            a_folder_of(vec![quit]).try_build(),
-            Err(InvalidCode::NotAllowedOnQuit { field: "icon" }.into())
+            a_folder_of(vec![lock]).try_build(),
+            Err(TemplateInvalid {
+                at: Location::Component(ComponentId::new("lock")),
+                code: InvalidCode::LockCannotBeDisabled,
+            })
         );
     }
 
@@ -1970,22 +1973,15 @@ mod tests {
     }
 
     #[test]
-    fn a_sublabel_is_refused_on_quit() {
+    fn a_sublabel_is_taken_by_quit_on_a_page() {
         let mut quit = ComponentBuilder::button("quit")
             .tap(Action::App(AppAction::Quit))
             .build();
         quit.visual.sublabel = Some("Bye".into());
-        let err = TemplateFixture::new()
-            .page(vec![quit])
-            .try_build()
-            .unwrap_err();
+        let built = TemplateFixture::new().page(vec![quit.clone()]).try_build();
         assert_eq!(
-            err.code,
-            InvalidCode::NotAllowedOnQuit { field: "sublabel" }
-        );
-        assert_eq!(
-            err.to_string(),
-            "the quit button cannot have `sublabel`, so it always looks the same"
+            built.map(|built| built.pages()[0].components().to_vec()),
+            Ok(vec![quit])
         );
     }
 

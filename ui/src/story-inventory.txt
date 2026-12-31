@@ -408,3 +408,10 @@ components/editor/SaveBar.stories.tsx#TheFileStaysToo
 components/editor/LookPanel.stories.tsx#InAState
 components/editor/LookPanel.stories.tsx#AStateGoesBackOneByOne
 components/editor/SaveBar.stories.tsx#WrongInAState
+components/Sidebar.stories.tsx#WithImagesToneAndColours
+components/Sidebar.stories.tsx#QuitWithALookOfItsOwn
+components/Sidebar.stories.tsx#QuitWithoutALabel
+components/Sidebar.stories.tsx#AReadoutKeepsItsHeight
+components/QuitDialog.stories.tsx#RedWhateverTheSidebarSays
+components/editor/LookWarnings.stories.tsx#OverAPictureBehindTheSidebar
+components/editor/LookPanel.stories.tsx#InTheSidebar

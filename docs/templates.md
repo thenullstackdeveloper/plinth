@@ -610,7 +610,7 @@ A button shows a label, an icon, an image, or a combination:
 | you write | the button shows |
 |---|---|
 | `label` | the text |
-| `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon next to the text |
+| `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon above the text and growing with the button, or beside it and of a fixed size on a button at least 1.5 times as wide as it is tall, with the text on one line |
 | `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
 | `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background.rest` at 75 %) so it reads on any picture |
 | `label` + `image` + `hide_label: true` | the image alone |
@@ -669,9 +669,8 @@ shortcut it sends, or the name of the reading it shows.
 - **`hide_label` hides both lines.** The label stays the name and the sublabel the description.
 - **`{value}`** is written into it as into the label, on a button with [`show`](#show). A face
   of `show` can give its own `sublabel`, and both can have their [languages](#languages) beside them.
-- **Only on a page button.** A sidebar button or the quit button with one is refused:
-  `` `lock` is in the sidebar, which does not allow `sublabel` `` and
-  ``the quit button cannot have `sublabel`, so it always looks the same``.
+- **Only on a page button**, the [quit button](#the-quit-button) too. A sidebar button with one is refused:
+  `` `lock` is in the sidebar, which does not allow `sublabel` ``.
 
 ### Languages
 
@@ -901,7 +900,7 @@ A button can show a value Plinth reads itself, written into its label where the 
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
     So a face can put an `icon` on a button with an `image`, or an `image` on a button with an
     `icon`, and the two are drawn stacked, as on a button with both; a face cannot take either
-    away, nor put an `image`, a `sublabel`, a `style` or a `tone` in the sidebar.
+    away, nor put a `sublabel` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -988,9 +987,8 @@ A page button can ask for a colour function with `tone`, and the theme decides i
   `style` gives `color.button.icon.rest` too.
 - **A face** of [`show`](#show) can have its own `tone`, which replaces the button's while it
   is shown; a face without one keeps the button's.
-- **Only on a page button**: not in the sidebar and not on the quit button, like `style`:
-  `` `lock` is in the sidebar, which does not allow `tone` `` and
-  ``the quit button cannot have `tone`, so it always looks the same``.
+- **On any button**, like `style`: on a page, in the sidebar, and on the
+  [quit button](#the-quit-button), whose red it replaces.
 - A template cannot change the colours of a tone with `theme`; only a theme of Plinth does. See
   [Theming a template](theming.md#the-tokens).
 
@@ -1087,32 +1085,42 @@ sidebar:
   start right below the sidebar's padding and the fit check reserves nothing for it. Whether there is a
   strip is decided on the template as written, not on the buttons your launchers leave on
   screen, so it is the same on every machine.
-- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `sublabel`,
-  `style`, `tone`, `row_span` or `col_span`**, not even a span of 1:
-  `` `lock` is in the sidebar, which does not allow `image` ``.
+- A sidebar button may have all that makes the look of a page button, its `label`, `icon`,
+  `image`, `hide_label`, `style` and `tone`, but **not `sublabel`, `row_span` or `col_span`**,
+  not even a span of 1: `` `lock` is in the sidebar, which does not allow `sublabel` ``. The
+  buttons share the height of the column, so all of them are of one size.
 
 ### The quit button
 
-A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
-out. It takes **no `icon`, `image`, `sublabel`, `style`, `tone` or `hide_label`**, on a page or
-in the sidebar: ``the quit button cannot have `icon`, so it always looks the same``. Its
-colours are the fixed `color.quit.*` tokens, at rest and pressed, with every press effect.
+A button with `action: app.quit` starts red, with no halo and no shadow: its colours are the
+fixed `color.quit.*` tokens, at rest and pressed, and its border is the theme's. Its look can
+be changed as that of any other button, on a page or in the sidebar: a `tone` replaces the red,
+and a `style` goes over both. It takes an `icon`, an `image` and `hide_label` too, and on a page a
+`sublabel`:
 
-The panel asks "Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. `Quit`
-in the tray menu closes at once.
+```yaml
+- { id: quit, position: { row: 2, col: 0 }, action: "app.quit", icon: "lucide:door-open", hide_label: true, style: { color.button.background.rest: "#1d2b3a" } }
+```
+
+Without a `label`, or with one that is blank, it is called `Quit` in the language of Plinth, and
+a screen reader says so when the name is hidden.
+
+What keeps Plinth from closing by accident is the question, not the look. The panel always asks
+"Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. The button that
+closes it, in that question, is always red. `Quit` in the tray menu closes at once.
 
 ### Where each field can be used
 
 | field | page button | sidebar button | quit button |
 |---|---|---|---|
 | `label` | yes | yes | yes |
-| `sublabel` | yes | no | no |
+| `sublabel` | yes | no | on a page, yes |
 | `languages` | yes | yes | yes |
-| `icon` | yes | yes | no |
-| `hide_label` | yes | yes | no |
-| `image` | yes | no | no |
-| `style` | yes | no | no |
-| `tone` | yes | no | no |
+| `icon` | yes | yes | yes |
+| `hide_label` | yes | yes | yes |
+| `image` | yes | yes | yes |
+| `style` | yes | yes | yes |
+| `tone` | yes | yes | yes |
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
@@ -1397,8 +1405,8 @@ From a closed catalogue, for every page and every button, the sidebar's too:
 
 All five are optional, and a missing one is its default. Their durations are the theme's
 `motion.page-transition.duration` and `motion.press-feedback.duration`, the template's
-[`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. `Quit` and a toggle that is on (the lock)
-keep their colours with every press effect. With **Reduce motion**, or the system's when Plinth
+[`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. A toggle that is on (the lock)
+keeps its colours with every press effect. With **Reduce motion**, or the system's when Plinth
 follows it, `fill` only flashes, as `pulse`, and a loop's `pulse` stays a fixed border.
 
 ## Gestures
