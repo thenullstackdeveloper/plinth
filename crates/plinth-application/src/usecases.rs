@@ -7,7 +7,7 @@ use std::time::Duration;
 use plinth_domain::{
     limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
     DomainError, Gesture, ImageRef, KeyChord, LauncherName, MemoryUnit, NavIntent, NavTransition,
-    Reading, Refusal, RuntimeState, Source, Template, ViewKey, Visible,
+    PanelToggle, Reading, Refusal, RuntimeState, Source, Template, ViewKey, Visible,
 };
 
 use crate::dto::{
@@ -134,7 +134,8 @@ pub struct Outcome {
 /// A button that shows `self.toggle` switches its state
 /// ([`RuntimeState::switch_toggle`]) only when its tap went out: not when
 /// the lock refuses it, a key fails to go out, it only stops what the
-/// button runs, or by another gesture.
+/// button runs, or by another gesture. The button of the lock and that of the
+/// mouse guard never do: what they show is what they turn ([`reading_now`]).
 // What was pressed, how and where, then the state and the four ports, each
 // by name: grouping them would only hide which one a caller passes.
 #[allow(clippy::too_many_arguments)]
@@ -242,7 +243,10 @@ where
     let was_locked = state.is_locked();
     let outcome = run_plan(&plan, state, template, input, clock)?;
     // A button of two states switches once its tap went out.
-    let toggles = matches!(&component.show, Some(show) if show.source == Source::SelfToggle);
+    // The lock and the mouse guard say themselves whether they are on: their
+    // taps are not counted.
+    let toggles = matches!(&component.show, Some(show) if show.source == Source::SelfToggle)
+        && component.panel_toggle().is_none();
     if gesture == Gesture::Tap && toggles {
         state.switch_toggle(&component.id);
     }
@@ -659,19 +663,45 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
     changed
 }
 
+/// ReadingNow — what `component` shows now: whether the lock or the mouse guard is on, for the button
+/// that turns it, and its last reading for any other.
+pub fn reading_now(
+    component: &Component,
+    state: &RuntimeState,
+    mouse_guard: bool,
+) -> Option<Reading> {
+    match component.panel_toggle() {
+        Some(PanelToggle::Lock) => Some(Reading::Toggle(state.is_locked())),
+        Some(PanelToggle::MouseGuard) => Some(Reading::Toggle(mouse_guard)),
+        None => state.reading(&component.id).cloned(),
+    }
+}
+
 /// QueryRenderState — projects the current state into a DTO for the UI.
 /// `generation` is the host's count of loaded templates, for the image ids.
-/// Each button is drawn as it shows for the last reading of its source
-/// ([`Component::faced`]). Its colours go theme, then its tone (the face's
+/// `mouse_guard` is whether the panel keeps the mouse off.
+/// Each button is drawn as it shows for what it reads now
+/// ([`reading_now`], [`Component::faced`]). Its colours go theme, then its tone (the face's
 /// if it gives one, else the button's), then its `style`, the face's over
-/// the button's: only the tone and the style are sent with the button.
+/// the button's: only the tone and the style are sent with the button. Those
+/// of the lock and of the mouse guard go in the `.toggled` colours while they
+/// are on, if they write how they are then ([`ThemeOverrides::as_toggled`]).
+///
+/// [`ThemeOverrides::as_toggled`]: plinth_domain::ThemeOverrides::as_toggled
 pub fn query_render_state(
     template: &Template,
     state: &RuntimeState,
     generation: u64,
+    mouse_guard: bool,
 ) -> RenderState {
     let to_view = |c: &Component| {
-        let c = &c.faced(state.reading(&c.id));
+        let reading = reading_now(c, state, mouse_guard);
+        let is_on = c.panel_toggle().is_some()
+            && c.show.is_some()
+            && reading == Some(Reading::Toggle(true));
+        let c = &c.faced(reading.as_ref());
+        let style = template.theme().button_style(c.quits(), c.tone, &c.style);
+        let style = if is_on { style.as_toggled() } else { style };
         ComponentView {
             id: c.id.as_str().to_string(),
             row: c.position.row,
@@ -683,12 +713,7 @@ pub fn query_render_state(
             icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
             image_id: c.visual.image.map(|image| image_id(generation, image)),
             hide_label: c.visual.hide_label,
-            style: override_vars(
-                &c.tone
-                    .map(|tone| template.theme().tone_style(tone))
-                    .unwrap_or_default()
-                    .merged(&c.style),
-            ),
+            style: override_vars(&style),
             action_kind: match c.action {
                 None => ActionKind::None,
                 Some(Action::App(_)) => ActionKind::App,
@@ -793,6 +818,7 @@ mod tests {
         limits, ActionCatalog, Activity, FolderId, KeyChord, KeyMacro, PageId, ScanCode, Sequence,
         SidebarSide, Step,
     };
+    use std::collections::BTreeMap;
 
     const M: u16 = 50;
     const Q: u16 = 16;
@@ -942,7 +968,7 @@ mod tests {
             if locked {
                 state.toggle_lock();
             }
-            query_render_state(&template, &state, 1)
+            query_render_state(&template, &state, 1, false)
                 .view
                 .page
                 .components
@@ -1086,7 +1112,7 @@ mod tests {
             if locked {
                 state.toggle_lock();
             }
-            query_render_state(&template, &state, 1)
+            query_render_state(&template, &state, 1, false)
                 .view
                 .page
                 .components
@@ -1183,7 +1209,7 @@ mod tests {
         let enabled = |n: usize| {
             let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
             navigate(&mut state, &template, &NavIntent::GoToPage(page_id(n))).unwrap();
-            query_render_state(&template, &state, 1)
+            query_render_state(&template, &state, 1, false)
                 .view
                 .page
                 .components
@@ -2294,7 +2320,7 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
         let readings = FakeReadings::new();
         let label = |state: &RuntimeState, id: &str| {
-            query_render_state(&template, state, 1)
+            query_render_state(&template, state, 1, false)
                 .view
                 .page
                 .components
@@ -2378,7 +2404,7 @@ mod tests {
         let template = with_clocks();
         let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
         let button = |state: &RuntimeState, id: &str| {
-            query_render_state(&template, state, 1)
+            query_render_state(&template, state, 1, false)
                 .view
                 .page
                 .components
@@ -2421,7 +2447,10 @@ mod tests {
         let template = TemplateFixture::new().page(vec![cpu]).build();
         let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
         let sublabel = |template: &Template, state: &RuntimeState| {
-            query_render_state(template, state, 1).view.page.components[0]
+            query_render_state(template, state, 1, false)
+                .view
+                .page
+                .components[0]
                 .sublabel
                 .clone()
         };
@@ -2639,7 +2668,7 @@ mod tests {
     /// The style each button of `template`'s first page is drawn with, as
     /// `name: value` pairs in the order the view gives them.
     fn styles(template: &Template, state: &RuntimeState) -> Vec<(String, Vec<String>)> {
-        query_render_state(template, state, 1)
+        query_render_state(template, state, 1, false)
             .view
             .page
             .components
@@ -2677,7 +2706,7 @@ mod tests {
             .images(vec![image("a.png"), image("b.png")]);
         let panel_background = |template: &Template| {
             let state = RuntimeState::new(SidebarSide::Right, template.home().clone());
-            query_render_state(template, &state, 3).panel_background_id
+            query_render_state(template, &state, 3, false).panel_background_id
         };
 
         let with = builder
@@ -2739,6 +2768,82 @@ mod tests {
                 ("plain".to_string(), vec![]),
             ]
         );
+    }
+
+    /// `quit` in the sidebar and `bye` on the page, both of `tone`, drawn with the theme of
+    /// [`toned_catalog`] and Quit's colours: the colours each is sent with, by their name.
+    fn quits_sent(tone: Option<plinth_domain::theme::Tone>) -> [BTreeMap<String, String>; 2] {
+        use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+        let quits = |path: &str, (r, g, b): (u8, u8, u8)| TokenSpec {
+            path: TokenPath::new(path).unwrap(),
+            default: TokenValue::Color(Srgb8 { r, g, b }.into()),
+            themeable: false,
+            fixed: true,
+            rule: TokenRule::Any,
+            alias: None,
+        };
+        let mut specs = toned_catalog().specs().to_vec();
+        specs.extend([
+            quits("color.quit.background", (0xb2, 0x3a, 0x48)),
+            quits("color.quit.pressed", (0xc6, 0x4a, 0x58)),
+            quits("color.quit.text", (0xff, 0xff, 0xff)),
+        ]);
+        let button = |id: &str| {
+            let mut button = ComponentBuilder::button(id)
+                .tap(Action::App(AppAction::Quit))
+                .build();
+            button.tone = tone;
+            button
+        };
+        let template = TemplateFixture::new()
+            .page(vec![button("bye")])
+            .sidebar(vec![button("quit")])
+            .builder()
+            .theme(ThemeCatalog::new(specs).unwrap().defaults())
+            .build()
+            .unwrap();
+        let state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let sent = query_render_state(&template, &state, 1, false);
+        [&sent.sidebar[0], &sent.view.page.components[0]].map(|button| {
+            let vars = button.style.iter();
+            vars.map(|var| (var.name.clone(), var.value.clone()))
+                .collect()
+        })
+    }
+
+    #[test]
+    fn plain_quit_is_sent_red() {
+        let wanted = [
+            ("--plinth-color-button-background-pressed", "#c64a58"),
+            ("--plinth-color-button-background-rest", "#b23a48"),
+            ("--plinth-color-button-chip-background-rest", "#00000000"),
+            ("--plinth-color-button-halo-rest", "#00000000"),
+            ("--plinth-color-button-icon-rest", "#ffffff"),
+            ("--plinth-color-button-secondary-text-rest", "#ffffff"),
+            ("--plinth-color-button-shadow", "#00000000"),
+            ("--plinth-color-button-text-rest", "#ffffff"),
+        ];
+        let wanted: BTreeMap<String, String> = wanted
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .into();
+        assert_eq!(quits_sent(None), [wanted.clone(), wanted]);
+    }
+
+    #[test]
+    fn a_toned_quit_is_sent_in_its_tone() {
+        for sent in quits_sent(Some(plinth_domain::theme::Tone::Danger)) {
+            let of = |name: &str| sent.get(&format!("--plinth-color-button-{name}"));
+            let is = |name: &str, value: &str| {
+                assert_eq!(of(name).map(String::as_str), Some(value), "{name}")
+            };
+            is("background-rest", "#491d20");
+            is("background-pressed", "#63272c");
+            is("text-rest", "#f7e3e5");
+            is("icon-rest", "#f7e3e5");
+            is("border", "#e23645");
+            // A tone gives no shadow: Quit still has none.
+            is("shadow", "#00000000");
+        }
     }
 
     #[test]
@@ -2816,7 +2921,7 @@ mod tests {
 
     /// The label `id` shows on the page on screen.
     fn label_of(template: &Template, state: &RuntimeState, id: &str) -> Option<String> {
-        query_render_state(template, state, 1)
+        query_render_state(template, state, 1, false)
             .view
             .page
             .components
@@ -3011,5 +3116,299 @@ mod tests {
             ),
             (0, 0, 0)
         );
+    }
+
+    // --- The lock and the mouse guard, while they are on ---
+
+    use plinth_domain::theme::Tone;
+
+    /// The two buttons that turn something of the panel on and off, on the page and in the sidebar, each
+    /// made by `make`.
+    fn with_panel_toggles(make: impl Fn(ComponentBuilder) -> Component) -> Template {
+        let one = |id: &str, row: u16, action: AppAction| {
+            make(
+                ComponentBuilder::button(id)
+                    .at(row, 0)
+                    .label("Its name")
+                    .tap(Action::App(action)),
+            )
+        };
+        TemplateFixture::new()
+            .page(vec![
+                one("lock", 0, AppAction::ToggleLock),
+                one("mouse", 1, AppAction::ToggleMouseGuard),
+            ])
+            .sidebar(vec![
+                one("side_lock", 0, AppAction::ToggleLock),
+                one("side_mouse", 1, AppAction::ToggleMouseGuard),
+            ])
+            .builder()
+            .theme(toned_catalog().defaults())
+            .images(["off", "on"].map(asset).to_vec())
+            .build()
+            .unwrap()
+    }
+
+    fn asset(name: &str) -> plinth_domain::ImageAsset {
+        use plinth_domain::{ImageAsset, ImageKind, ImageOrigin, ImagePath};
+        ImageAsset {
+            origin: ImageOrigin::File(ImagePath::parse(&format!("{name}.png")).unwrap()),
+            kind: ImageKind::Png,
+            animated: false,
+            width: 1,
+            height: 1,
+            bytes: Vec::new().into(),
+        }
+    }
+
+    /// The button `id` as it is seen, on the page or in the sidebar.
+    fn seen(template: &Template, state: &RuntimeState, mouse: bool, id: &str) -> ComponentView {
+        let view = query_render_state(template, state, 1, mouse);
+        let all = view.view.page.components.into_iter().chain(view.sidebar);
+        let mut found = all.filter(|c| c.id == id);
+        found.next().unwrap()
+    }
+
+    /// The colours it is sent with, by the end of their names: `background-toggled`.
+    fn colours_of(view: &ComponentView) -> BTreeMap<String, String> {
+        view.style
+            .iter()
+            .map(|var| {
+                let name = var.name.strip_prefix("--plinth-color-button-").unwrap();
+                (name.to_string(), var.value.clone())
+            })
+            .collect()
+    }
+
+    fn map(all: &[(&str, &str)]) -> BTreeMap<String, String> {
+        all.iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect()
+    }
+
+    /// Off, an icon and the tone `danger`. On, another icon, an image, a name, the tone `success` and a
+    /// background of its own.
+    fn with_both(builder: ComponentBuilder) -> Component {
+        let on = plinth_domain::show::Face {
+            label: Some("While it is on".into()),
+            icon: Some(ImageRef(1)),
+            image: Some(ImageRef(1)),
+            tone: Some(Tone::Success),
+            style: red_background(),
+            ..face_on(true)
+        };
+        let mut button = builder
+            .icon(ImageRef(0))
+            .show(toggle_with(vec![on]))
+            .build();
+        button.tone = Some(Tone::Danger);
+        button
+    }
+
+    /// The colours of `danger`, at rest, and those of `success` as they go on what is on.
+    const DANGER_OFF: [(&str, &str); 6] = [
+        ("background-rest", "#491d20"),
+        ("text-rest", "#f7e3e5"),
+        ("secondary-text-rest", "#f7e3e5"),
+        ("icon-rest", "#f7e3e5"),
+        ("border", "#e23645"),
+        ("background-pressed", "#63272c"),
+    ];
+    const SUCCESS_ON: [(&str, &str); 5] = [
+        ("background-toggled", "#7a1f1f"),
+        ("text-toggled", "#e3f7ea"),
+        ("secondary-text-toggled", "#e3f7ea"),
+        ("icon-toggled", "#e3f7ea"),
+        ("border", "#36e270"),
+    ];
+
+    fn assert_off(view: &ComponentView) {
+        assert_eq!(view.label.as_deref(), Some("Its name"), "{}", view.id);
+        assert_eq!(view.icon_id.as_deref(), Some("t1i0"), "{}", view.id);
+        assert_eq!(view.image_id, None, "{}", view.id);
+        assert_eq!(colours_of(view), map(&DANGER_OFF), "{}", view.id);
+    }
+
+    fn assert_on(view: &ComponentView) {
+        assert_eq!(view.label.as_deref(), Some("While it is on"), "{}", view.id);
+        assert_eq!(view.icon_id.as_deref(), Some("t1i1"), "{}", view.id);
+        assert_eq!(view.image_id.as_deref(), Some("t1i1"), "{}", view.id);
+        assert_eq!(colours_of(view), map(&SUCCESS_ON), "{}", view.id);
+        assert!(view.enabled, "{}", view.id);
+    }
+
+    #[test]
+    fn the_lock_shows_its_on_state_while_locked() {
+        let template = with_panel_toggles(with_both);
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let locks = |state: &RuntimeState| {
+            ["lock", "side_lock"].map(|id| seen(&template, state, false, id))
+        };
+        locks(&state).iter().for_each(assert_off);
+        // However it is turned on, by either of its buttons or by none, both are seen on.
+        let (result, _) = press_with(&template, &mut state, "lock", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert!(state.is_locked());
+        locks(&state).iter().for_each(assert_on);
+        let (result, _) = press_with(&template, &mut state, "side_lock", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        locks(&state).iter().for_each(assert_off);
+        toggle_lock(&mut state);
+        locks(&state).iter().for_each(assert_on);
+        // The mouse is another thing.
+        for id in ["mouse", "side_mouse"] {
+            assert_off(&seen(&template, &state, false, id));
+        }
+        // Another template starts with it off.
+        let state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        locks(&state).iter().for_each(assert_off);
+    }
+
+    #[test]
+    fn the_mouse_button_follows_the_setting() {
+        let template = with_panel_toggles(with_both);
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        for id in ["mouse", "side_mouse"] {
+            assert_off(&seen(&template, &state, false, id));
+            assert_on(&seen(&template, &state, true, id));
+        }
+        // It is the setting that says it, and not the tap, which leaves that to who calls.
+        let (result, _) = press_with(&template, &mut state, "mouse", Gesture::Tap);
+        assert!(result.unwrap().toggle_mouse_guard);
+        assert_off(&seen(&template, &state, false, "mouse"));
+        assert_on(&seen(&template, &state, true, "side_mouse"));
+        for id in ["lock", "side_lock"] {
+            assert_off(&seen(&template, &state, true, id));
+        }
+    }
+
+    #[test]
+    fn a_tap_does_not_count_on_the_lock() {
+        let template = with_panel_toggles(with_both);
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        for id in ["lock", "mouse", "side_lock", "side_mouse", "lock"] {
+            let (result, sent) = press_with(&template, &mut state, id, Gesture::Tap);
+            assert!(result.is_ok(), "{id}: {result:?}");
+            assert_eq!(sent, vec![], "{id}");
+            assert_eq!(state.reading(&ComponentId::new(id)), None, "{id}");
+        }
+        assert!(state.readings().is_empty());
+        assert!(state.is_locked(), "three taps are on, off and on");
+        assert_on(&seen(&template, &state, false, "lock"));
+
+        // Nor is what was kept of another button with its id: what it turns is what says it.
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        for id in ["lock", "mouse"] {
+            state.set_reading(ComponentId::new(id), Reading::Toggle(true));
+            assert_off(&seen(&template, &state, false, id));
+        }
+    }
+
+    #[test]
+    fn reading_now_is_what_the_panel_has() {
+        let template = with_panel_toggles(with_both);
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let of = |id: &str| template.find_component(&ComponentId::new(id)).unwrap();
+        let toggle = |on| Some(Reading::Toggle(on));
+        assert_eq!(reading_now(of("lock"), &state, true), toggle(false));
+        assert_eq!(reading_now(of("mouse"), &state, true), toggle(true));
+        assert_eq!(reading_now(of("mouse"), &state, false), toggle(false));
+        toggle_lock(&mut state);
+        assert_eq!(reading_now(of("lock"), &state, false), toggle(true));
+
+        // Any other has its own.
+        let other = full_screen().build();
+        assert_eq!(reading_now(&other, &state, true), None);
+        state.switch_toggle(&other.id);
+        assert_eq!(reading_now(&other, &state, false), toggle(true));
+    }
+
+    #[test]
+    fn what_on_does_not_say_is_of_off() {
+        let danger_on = |border: &str| {
+            map(&[
+                ("background-toggled", "#491d20"),
+                ("text-toggled", "#f7e3e5"),
+                ("secondary-text-toggled", "#f7e3e5"),
+                ("icon-toggled", "#f7e3e5"),
+                ("border", border),
+            ])
+        };
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        toggle_lock(&mut state);
+        // Only an image: the name, the icon and the colours are those it has while it is off.
+        let template = with_panel_toggles(|builder| {
+            let mut button = with_both(builder);
+            button.show = Some(toggle_with(vec![plinth_domain::show::Face {
+                image: Some(ImageRef(1)),
+                ..face_on(true)
+            }]));
+            button
+        });
+        for id in ["lock", "side_lock", "mouse", "side_mouse"] {
+            let on = seen(&template, &state, true, id);
+            assert_eq!(on.label.as_deref(), Some("Its name"), "{id}");
+            assert_eq!(on.icon_id.as_deref(), Some("t1i0"), "{id}");
+            assert_eq!(on.image_id.as_deref(), Some("t1i1"), "{id}");
+            assert_eq!(colours_of(&on), danger_on("#e23645"), "{id}");
+        }
+
+        // Written the other way round, only what it is off: the button itself is how it is on.
+        let template = with_panel_toggles(|builder| {
+            let mut button = with_both(builder);
+            button.show = Some(toggle_with(vec![plinth_domain::show::Face {
+                label: Some("While it is off".into()),
+                tone: Some(Tone::Success),
+                ..face_on(false)
+            }]));
+            button
+        });
+        let on = seen(&template, &state, false, "lock");
+        assert_eq!(on.label.as_deref(), Some("Its name"));
+        assert_eq!(colours_of(&on), danger_on("#e23645"));
+        let off = seen(&template, &state, false, "mouse");
+        assert_eq!(off.label.as_deref(), Some("While it is off"));
+        assert_eq!(colours_of(&off)["background-rest"], "#1d492c");
+        assert!(!colours_of(&off)
+            .keys()
+            .any(|name| name.ends_with("toggled")));
+    }
+
+    /// As any template before: its own colours are those of rest, and on it is the theme's.
+    #[test]
+    fn without_a_state_of_its_own_the_theme_says() {
+        let template = with_panel_toggles(|builder| {
+            let mut button = builder.build();
+            button.tone = Some(Tone::Danger);
+            button
+        });
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        for on in [false, true] {
+            if on {
+                toggle_lock(&mut state);
+            }
+            for id in ["lock", "side_lock", "mouse", "side_mouse"] {
+                let view = seen(&template, &state, on, id);
+                assert_eq!(colours_of(&view), map(&DANGER_OFF), "{id}, {on}");
+            }
+        }
+    }
+
+    /// One that counts its taps has its states as before, and is never painted as on.
+    #[test]
+    fn a_button_that_counts_its_taps_keeps_its_colours_at_rest() {
+        let mut counts = full_screen().build();
+        counts.tone = Some(Tone::Danger);
+        let template = TemplateFixture::new()
+            .page(vec![counts])
+            .builder()
+            .theme(toned_catalog().defaults())
+            .build()
+            .unwrap();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        state.switch_toggle(&ComponentId::new("full_screen"));
+        let on = seen(&template, &state, true, "full_screen");
+        assert_eq!(on.label.as_deref(), Some("Exit full screen"));
+        assert_eq!(colours_of(&on), map(&DANGER_OFF));
     }
 }

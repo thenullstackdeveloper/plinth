@@ -1,12 +1,15 @@
+import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
-import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
+import { type DisplaySettings, displaySettings, onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { shownFace, statesOf } from "../../buttonStates";
 import { useKeyLabels, useSay } from "../../keyNames";
+import { paintedEditorImages } from "../../image";
 import { drawingOf } from "../../look";
+import { isReduced } from "../../motion";
 import { usePointerDrag } from "../../pointerDrag";
-import { changeButton, isNoRoom, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
+import { changeButton, isLookPending, isNoRoom, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
@@ -17,6 +20,7 @@ import { PageSize } from "./PageSize";
 import { PagesPane } from "./PagesPane";
 import { SaveBar } from "./SaveBar";
 import { Sign } from "./Signs";
+import { useSlowed } from "./slowed";
 
 /** The letter of a shortcut: the one the key writes, or the one of its place on a keyboard that writes no Latin ones. */
 const letterOf = ({ key, code }: KeyboardEvent): string =>
@@ -28,6 +32,9 @@ const TAB_MS = 350;
 const EDGE = 24;
 const SCROLLED = 12;
 const SCROLL_MS = 40;
+
+/** How the panel moves while the user has chosen nothing, as `Prefs::default` has it. */
+const NOTHING_CHOSEN: Pick<DisplaySettings, "motion" | "movingPictures"> = { motion: "always", movingPictures: "quality" };
 
 /**
  * The section of the settings window that changes what the buttons of the template on the panel do. What
@@ -46,6 +53,29 @@ export function ButtonsView() {
     const stops = [subscription(onPanelChanged(again)), subscription(onSettingsChanged(again))];
     return () => stops.forEach((stop) => stop());
   }, [open]);
+
+  /**
+   * How the user chose that the panel moves, which is chosen in another section: until it is known, nothing does. If
+   * it cannot be read, it moves as it does before anything is chosen.
+   */
+  const [moves, setMoves] = useState<Pick<DisplaySettings, "motion" | "movingPictures"> | null>(null);
+  useEffect(() => {
+    let isGone = false;
+    displaySettings().then(
+      (settings) => !isGone && setMoves(settings),
+      () => !isGone && setMoves(NOTHING_CHOSEN),
+    );
+    return () => {
+      isGone = true;
+    };
+  }, []);
+  // The system's `null` before its preference is known: as if not reduced.
+  const isStill = isReduced(moves?.motion ?? "reduced", useReducedMotion() ?? false);
+
+  const moving = moves?.movingPictures ?? "quality";
+  // What was just read goes before what was kept of when it was chosen.
+  const drawings = { ...state.pictures, ...editor?.images };
+  const slowed = useSlowed(editor, drawings, !isStill && moving === "balanced");
 
   // Another keyboard may be in use when the window comes back.
   useEffect(() => {
@@ -180,8 +210,7 @@ export function ButtonsView() {
       </p>
     );
   }
-  // What was just read goes before what was kept of when it was chosen.
-  const images = { ...state.pictures, ...editor.images };
+  const images = paintedEditorImages(drawings, isStill, moving, slowed);
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   // Another button begins with its first one, and a file read again may have fewer.
   const states = chosen === undefined ? [] : statesOf(chosen, labelled);
@@ -235,6 +264,7 @@ export function ButtonsView() {
             template={template}
             images={images}
             looks={state.looks}
+            isPending={(button) => isLookPending(state, button)}
             pressed={touched}
             launchers={editor.launchers}
             saved={editor.template}
@@ -281,7 +311,7 @@ export function ButtonsView() {
         </div>
         <div className="editor__main">
           {/* What was being chosen in another template is not for this one, whose buttons and pages can be called the same. */}
-          {pane === "pages" && <PagesPane key={state.opened} />}
+          {pane === "pages" && <PagesPane key={state.opened} images={images} />}
           {pane === "button" && chosen === undefined && <p className="editor__hint">{say.chooseAButton}</p>}
           {pane === "button" && chosen !== undefined && (
             <ButtonCard
@@ -290,10 +320,12 @@ export function ButtonsView() {
               button={chosen}
               face={face}
               onFace={(face) => setChosenState({ id: chosen.id, face })}
+              lastEmptyName={(face) => state.lastEmptyName(chosen, face)}
               image={drawingOf(images, shownFace(chosen, face).look)}
               images={images}
               launchers={editor.launchers}
               saved={editor.template}
+              before={state.inText(chosen)}
               readOnly={readOnly}
               problem={state.problem?.button === chosen.id ? state.problem : null}
               copied={state.copied}
@@ -303,6 +335,7 @@ export function ButtonsView() {
               refused={isNoRoom(state.refused) ? null : state.refused}
               onPicture={state.keepPicture}
               looks={state.looks}
+              looksFailed={state.looksFailed}
               onTouched={(isTouched) => setTouched(isTouched ? chosen.id : null)}
               onRemove={() => void remove(chosen.id)}
               onRemoveFolder={(id) => void takeFolderAway(id)}

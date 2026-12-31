@@ -1,27 +1,38 @@
+// @ts-expect-error The project has no types of Node, and only what is read from the disk here needs them.
+import { existsSync, readFileSync } from "node:fs";
+
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+// @ts-expect-error It is a script, with no types: `PICTURES` has the SVG of each picture by its name.
+import { PICTURES } from "../scripts/night-shift/drawing.mjs";
 import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
 import referenceInLanguages from "../src/testing/fixtures/reference/in-languages.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
+import { cutTextsIn, splitWordsIn } from "./cutTexts";
+import lookBefore from "./look-before.json" with { type: "json" };
 import {
   app,
+  asToggled,
   calls,
   emitInUse,
+  emitLocked,
   emitPanelChanged,
   emitTemplateError,
   emitTemplatePicked,
   type FakeOptions,
   type FakeTemplate,
   game,
+  hasQuit,
   HOLD_TEMPLATE,
   installFakeBackend,
   LAUNCH_TEMPLATE,
   launched,
   LOCK_RULES_TEMPLATE,
   LOOP_TEMPLATE,
+  readout,
   REPEAT_TEMPLATE,
   spanning,
   TEN_LANGUAGES,
@@ -30,7 +41,7 @@ import {
 import { asRead } from "../src/testing/saying";
 import { CATALOGUES } from "../src/texts";
 import type { UiLanguage } from "../src/texts/languages";
-import { blankPoint, box, swipe } from "./gestures";
+import { blankPoint, box, openWithTheClockStopped, swipe } from "./gestures";
 
 const SWIPE_LEFT = -400;
 
@@ -363,7 +374,7 @@ async function pressesOf(page: Page) {
 
 test("a double click fires the double tap", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
-  await page.goto("/");
+  await openWithTheClockStopped(page);
 
   await page.getByRole("button", { name: "Volume up" }).dblclick();
 
@@ -371,24 +382,23 @@ test("a double click fires the double tap", async ({ page }) => {
     .poll(() => pressesOf(page))
     .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", gesture: "doubleTap" } }]);
   // Neither click is a tap of its own, after the window either.
-  await page.waitForTimeout(700);
+  await page.clock.runFor(700);
   expect(await pressesOf(page)).toHaveLength(1);
 });
 
 test("a single click on a double-tap button comes after the window", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
-  await page.goto("/");
+  await openWithTheClockStopped(page);
 
   await page.getByRole("button", { name: "Volume up" }).click();
-  const clicked = Date.now();
   // Still waiting for a second click.
-  await page.waitForTimeout(300);
+  await page.clock.runFor(499);
   expect(await pressesOf(page)).toEqual([]);
+  await page.clock.runFor(1);
 
   await expect
     .poll(() => pressesOf(page))
     .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world" } }]);
-  expect(Date.now() - clicked).toBeGreaterThanOrEqual(500);
   // A button without a double tap never waits.
   await page.getByRole("button", { name: "Volume down" }).click();
   expect((await pressesOf(page)).at(-1)).toEqual({ cmd: "press", args: { componentId: "volume_down", viewKey: "root/world" } });
@@ -396,7 +406,7 @@ test("a single click on a double-tap button comes after the window", async ({ pa
 
 test("a drag that starts in the window keeps the waiting tap", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
-  await page.goto("/");
+  await openWithTheClockStopped(page);
 
   // A tap on Volume up, then, inside its 500 ms window, a short drag over
   // Volume down held until the window is over: the drag sends nothing, and the
@@ -406,7 +416,7 @@ test("a drag that starts in the window keeps the waiting tap", async ({ page }) 
   await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
   await page.mouse.down();
   await page.mouse.move(c.x + c.width / 2 + 40, c.y + c.height / 2, { steps: 5 });
-  await page.waitForTimeout(700);
+  await page.clock.runFor(700);
   await page.mouse.up();
 
   await expect
@@ -416,17 +426,17 @@ test("a drag that starts in the window keeps the waiting tap", async ({ page }) 
 
 test("Enter on a double-tap button is a tap at once", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
-  await page.goto("/");
+  await openWithTheClockStopped(page);
 
   await page.getByRole("button", { name: "Volume up" }).focus();
   await page.keyboard.press("Enter");
 
-  // At once: well before the 500 ms a click would wait.
+  // At once: a click would wait for 500 ms of the clock, which has not moved.
   await expect
-    .poll(() => pressesOf(page), { timeout: 250 })
+    .poll(() => pressesOf(page))
     .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world" } }]);
   // Nothing more comes after the window.
-  await page.waitForTimeout(700);
+  await page.clock.runFor(700);
   expect(await pressesOf(page)).toHaveLength(1);
 });
 
@@ -571,6 +581,99 @@ test("the mouse button shows whether the mouse is kept off, and a tap flips it",
     { componentId: "lock", viewKey: "root/world" },
     { componentId: "mouse", viewKey: "root/world" },
   ]);
+});
+
+/** A square of `colour`, to tell one picture from another. */
+const pictureOf = (colour: string): string =>
+  `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${colour}"/></svg>`)}`;
+const [WHILE_OFF, WHILE_ON] = [pictureOf("#102030"), pictureOf("#f0a020")];
+/** The lock and the mouse button, on the page and in the sidebar, each with a picture, a name and a tone for being on. */
+const DRESSED_TOGGLES: FakeOptions = {
+  images: { t1i0: WHILE_OFF, t1i1: WHILE_ON },
+  pages: [[game("volume_up", "Volume up", 0, 0), ...(["toggle_lock", "toggle_mouse_guard"] as const).map((action, at) => ({ ...app(`page_${action}`, "Off here", action, 0, at + 1), imageId: "t1i0" }))]],
+  sidebar: (["toggle_lock", "toggle_mouse_guard"] as const).map((action, at) => ({ ...app(action, "Off", action, at), imageId: "t1i0" })),
+  on: Object.fromEntries(
+    ["toggle_lock", "toggle_mouse_guard", "page_toggle_lock", "page_toggle_mouse_guard"].map((id) => [
+      id,
+      { imageId: "t1i1", label: id.startsWith("page") ? "On here" : "On", style: asToggled(defaultTheme.tones.success) },
+    ]),
+  ),
+};
+/** The mouse is kept off the panel, or let in, from the settings. */
+const emitMouseKept = (page: Page, on: boolean): Promise<void> =>
+  page.evaluate(async (on) => {
+    const { __TAURI_INTERNALS__: rust } = window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } };
+    await rust.invoke("set_keep_mouse_off", { on });
+  }, on);
+const doing = (page: Page, action: string): Locator => page.locator(`.plinth-button[data-app-action="${action}"]`);
+/** Checks that the two buttons of `action`, on the page and in the sidebar, are seen on or off, all of each. */
+async function expectTurned(page: Page, action: string, isOn: boolean): Promise<void> {
+  const both = doing(page, action);
+  await expect(both).toHaveCount(2);
+  for (const [at, where] of [" here", ""].entries()) {
+    const one = both.nth(at);
+    await expect(one).toHaveAttribute("aria-pressed", String(isOn));
+    await expect(one).toHaveAccessibleName(`${isOn ? "On" : "Off"}${where}`);
+    await expect(one.locator("img.plinth-button__image")).toHaveAttribute("src", isOn ? WHILE_ON : WHILE_OFF);
+    // The tone it has of its own for being on, `success`, and not the colour the theme gives to it.
+    await expect.poll(() => backgroundOf(one)).toBe(isOn ? "rgb(29, 73, 44)" : "rgb(38, 42, 59)");
+  }
+}
+
+test("the_lock_changes_its_picture_at_once", async ({ page }) => {
+  await installFakeBackend(page, DRESSED_TOGGLES);
+  await page.goto("/");
+  await expectTurned(page, "toggle_lock", false);
+  await doing(page, "toggle_lock").nth(1).click();
+  await expectTurned(page, "toggle_lock", true);
+  // By the other one, and by nobody on the panel: what is seen is what there is.
+  await doing(page, "toggle_lock").nth(0).click();
+  await expectTurned(page, "toggle_lock", false);
+  await emitLocked(page, true);
+  await expectTurned(page, "toggle_lock", true);
+  await doing(page, "toggle_lock").nth(0).click();
+  await expectTurned(page, "toggle_lock", false);
+  await doing(page, "toggle_lock").nth(0).click();
+  await expectTurned(page, "toggle_lock", true);
+  // Another template comes with the panel unlocked.
+  await emitPanelChanged(page, DRESSED_TOGGLES);
+  await expectTurned(page, "toggle_lock", false);
+  await expectTurned(page, "toggle_mouse_guard", true);
+});
+
+test("the_mouse_button_changes_from_the_settings", async ({ page }) => {
+  await installFakeBackend(page, DRESSED_TOGGLES);
+  await page.goto("/");
+  await expectTurned(page, "toggle_mouse_guard", true);
+  await doing(page, "toggle_mouse_guard").nth(0).click();
+  await expectTurned(page, "toggle_mouse_guard", false);
+  // From the settings, whatever was tapped before; and with the panel locked.
+  await emitMouseKept(page, true);
+  await expectTurned(page, "toggle_mouse_guard", true);
+  await emitMouseKept(page, false);
+  await expectTurned(page, "toggle_mouse_guard", false);
+  await doing(page, "toggle_lock").nth(0).click();
+  await emitMouseKept(page, true);
+  await expectTurned(page, "toggle_mouse_guard", true);
+  await doing(page, "toggle_mouse_guard").nth(1).click();
+  await expectTurned(page, "toggle_mouse_guard", false);
+});
+
+test("without a look of its own a lock on a page is seen on as the one of the sidebar", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[game("volume_up", "Volume up", 0, 0), app("page_lock", "Here", "toggle_lock", 0, 1)]],
+    sidebar: [app("lock", "Lock", "toggle_lock", 0)],
+  });
+  await page.goto("/");
+  const both = doing(page, "toggle_lock");
+  for (const isOn of [false, true]) {
+    if (isOn) await both.nth(0).click();
+    for (const at of [0, 1]) {
+      await expect(both.nth(at)).toHaveAttribute("aria-pressed", String(isOn));
+      // `color.button.background.toggled` and `.rest` of the default theme.
+      await expect.poll(() => backgroundOf(both.nth(at))).toBe(isOn ? "rgb(224, 176, 92)" : "rgb(38, 42, 59)");
+    }
+  }
 });
 
 for (const side of ["left", "right"] as const) {
@@ -948,6 +1051,7 @@ test("Quit asks first and Cancel keeps Plinth open", async ({ page }) => {
   await expect(dialog).toContainText("The panel closes and stops sending keys.");
   expect(await quitPresses(page)).toEqual([]);
 
+  await untilItListens(page);
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await expect(dialog).toHaveCount(0);
@@ -959,12 +1063,182 @@ test("confirming Quit sends its press", async ({ page }) => {
   await page.goto("/");
   await sidebarQuit(page).click();
   const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await expect(dialog).toBeVisible();
+  await untilItListens(page);
 
   await dialog.getByRole("button", { name: "Quit" }).click();
 
-  await expect.poll(() => quitPresses(page)).toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world" } }]);
+  await expect.poll(() => quitPresses(page)).toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", confirmed: true } }]);
+  expect(await hasQuit(page)).toEqual(["quit"]);
   await expect(dialog).toHaveCount(0);
 });
+
+/** How long the question takes no answer: the time of a double tap. */
+const DEAF_MS = 300;
+/** Until the question takes an answer. */
+const untilItListens = (page: Page): Promise<void> => page.waitForTimeout(DEAF_MS + 60);
+
+// Measured: with a grid of any size there is a Quit under the button that closes, on the three panels.
+for (const size of [{ width: 900, height: 300 }, { width: 1280, height: 400 }, { width: 1920, height: 480 }]) {
+  test(`a double tap on a Quit in the middle does not close Plinth, at ${size.width} × ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await installFakeBackend(page, { pages: [[app("bye", "Leave", "quit", 0, 0)]], effects: { press: "none" } });
+    await openWithTheClockStopped(page);
+    const bye = page.getByRole("region", { name: "Page" }).getByRole("button", { name: "Leave" });
+    const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+    // Where each answer will be, to tap there both times.
+    await bye.click();
+    const spots = await Promise.all(["Quit", "Cancel"].map(async (name) => box(dialog.getByRole("button", { name }))));
+    const { x, y } = await box(dialog);
+    await page.clock.runFor(DEAF_MS);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const outside = { x: x - 40, y: y + 5, width: 4, height: 4 };
+    for (const spot of [...spots, outside]) {
+      const at = [spot.x + spot.width / 2, spot.y + spot.height / 2] as const;
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, at);
+      expect(under, "the first tap falls on it").toBe("Leave");
+      await page.mouse.click(...at);
+      await page.clock.runFor(DEAF_MS - 1);
+      await page.mouse.click(...at);
+      await expect(dialog, "it is still asked").toBeVisible();
+      expect(await hasQuit(page)).toEqual([]);
+      await page.clock.runFor(1);
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    // Once it listens, one tap is enough.
+    await bye.click();
+    await page.clock.runFor(DEAF_MS);
+    await dialog.getByRole("button", { name: "Quit" }).click();
+    await expect.poll(() => hasQuit(page)).toEqual(["bye"]);
+  });
+}
+
+/** An image that the browser cannot draw. */
+const BROKEN = "data:image/png;base64,AAAA";
+
+for (const [what, its, images] of [
+  ["nothing to be seen", {}, {}],
+  ["an image that is not there", { imageId: "t1i9" }, {}],
+  ["an image that cannot be drawn", { imageId: "t1i0" }, { t1i0: BROKEN }],
+  ["an icon that cannot be drawn", { iconId: "t1i0" }, { t1i0: BROKEN }],
+  ["an image and an icon that cannot be drawn", { imageId: "t1i0", iconId: "t1i1" }, { t1i0: BROKEN, t1i1: `${BROKEN}AAAA` }],
+] as [string, Partial<ComponentDto>, Record<string, string>][]) {
+  test(`a Quit with its name hidden and ${what} says its word`, async ({ page }) => {
+    const hidden = (id: string, label: string | null, row: number, col = 0): ComponentDto => ({ ...app(id, "", "quit", row, col), ...its, label, hideLabel: true });
+    await installFakeBackend(page, {
+      images,
+      pages: [[game("volume_up", "Volume up", 0, 0), hidden("bye", "Leave", 0, 1), hidden("out", null, 0, 2)]],
+      sidebar: [app("lock", "Lock", "toggle_lock", 0), hidden("quit", "Leave", 1), hidden("end", null, 2)],
+    });
+    await page.goto("/");
+    for (const region of [page.getByRole("complementary", { name: "Sidebar" }), page.getByRole("region", { name: "Page" })]) {
+      for (const word of ["Leave", "Quit"]) {
+        const quit = region.getByRole("button", { name: word, exact: true });
+        await expect(quit).toHaveCount(1);
+        const seen = quit.getByText(word, { exact: true });
+        await expect(seen).toBeVisible();
+        // To be read, and not only there for a screen reader.
+        await expect.poll(async () => (await box(seen)).width).toBeGreaterThan(20);
+      }
+    }
+  });
+}
+
+test("a Quit with its name hidden and a picture is seen by its picture alone", async ({ page }) => {
+  await installFakeBackend(page, {
+    images: { t1i0: SQUARE },
+    pages: [[game("volume_up", "Volume up", 0, 0), { ...app("bye", "Leave", "quit", 0, 1), imageId: "t1i0", hideLabel: true }]],
+    sidebar: [app("lock", "Lock", "toggle_lock", 0), { ...app("quit", "Leave", "quit", 1), iconId: "t1i0", hideLabel: true }],
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Leave" })).toHaveCount(2);
+  await expect(page.locator(".plinth-button__label", { hasText: "Leave" })).toHaveCount(0);
+});
+
+/** What presses a button, each as whoever uses the panel does. */
+const PRESSES: Record<string, (page: Page, button: Locator) => Promise<void>> = {
+  "a finger": async (_, button) => {
+    const { x, y, width, height } = await box(button);
+    const at = { pointerType: "touch", pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: x + width / 2, clientY: y + height / 2 };
+    await button.dispatchEvent("pointerdown", at);
+    await button.dispatchEvent("pointerup", at);
+  },
+  // Playwright's own click waits for a button that is not `aria-disabled`.
+  "the mouse": async (page, button) => {
+    const { x, y, width, height } = await box(button);
+    await page.mouse.click(x + width / 2, y + height / 2);
+  },
+  Enter: (_, button) => button.press("Enter"),
+  Space: (_, button) => button.press("Space"),
+};
+
+/** One that quits with all a look can have: a picture, an icon, no name to be read and a tone. */
+const dressedQuit = (id: string, row: number, col = 0): ComponentDto => ({
+  ...app(id, "Leave", "quit", row, col),
+  iconId: "t1i0",
+  imageId: "t1i1",
+  hideLabel: true,
+  style: { ...defaultTheme.quit, ...defaultTheme.tones.success },
+});
+
+for (const [how, press] of Object.entries(PRESSES)) {
+  test(`a_dressed_quit_asks_first, with ${how}`, async ({ page }) => {
+    await installFakeBackend(page, {
+      images: { t1i0: SQUARE, t1i1: SQUARE },
+      pages: [[game("volume_up", "Volume up", 0, 0), dressedQuit("bye", 0, 1)]],
+      sidebar: [app("lock", "Lock", "toggle_lock", 0), dressedQuit("quit", 1)],
+    });
+    await page.goto("/");
+    const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+    for (const [region, id] of [
+      [page.getByRole("complementary", { name: "Sidebar" }), "quit"],
+      [page.getByRole("region", { name: "Page" }), "bye"],
+    ] as const) {
+      const quit = region.getByRole("button", { name: "Leave" });
+      await expect(quit.locator(".plinth-button__image")).toBeVisible();
+      await press(page, quit);
+      await expect(dialog).toBeVisible();
+      // The one that closes is as ever, whatever the other one is like.
+      const red = dialog.getByRole("button", { name: "Quit" });
+      expect(await backgroundOf(red)).toBe("rgb(178, 58, 72)");
+      expect((await calls(page)).filter(({ cmd }) => cmd === "press")).toEqual([]);
+      await untilItListens(page);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await hasQuit(page), id).toEqual([]);
+    }
+
+    await press(page, page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "Leave" }));
+    await expect(dialog).toBeVisible();
+    await untilItListens(page);
+    await dialog.getByRole("button", { name: "Quit" }).click();
+    await expect.poll(() => hasQuit(page)).toEqual(["quit"]);
+  });
+
+  test(`with the lock on Quit does nothing, with ${how}, and just off it asks`, async ({ page }) => {
+    await page.goto("/");
+    const lock = page.getByRole("button", { name: "Lock" });
+    await lock.click();
+    await expect(sidebarQuit(page)).toHaveAttribute("aria-disabled", "true");
+    await press(page, sidebarQuit(page));
+    await press(page, sidebarQuit(page));
+    const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+    await expect(dialog).toHaveCount(0);
+    expect(await quitPresses(page)).toEqual([]);
+
+    await lock.click();
+    await press(page, sidebarQuit(page));
+    await expect(sidebarQuit(page)).not.toHaveAttribute("aria-disabled");
+    expect(await hasQuit(page)).toEqual([]);
+    if ((await dialog.count()) === 0) await press(page, sidebarQuit(page));
+    await expect(dialog).toBeVisible();
+    expect(await quitPresses(page)).toEqual([]);
+  });
+}
 
 test("the open dialog covers the panel", async ({ page }) => {
   await page.goto("/");
@@ -973,6 +1247,7 @@ test("the open dialog covers the panel", async ({ page }) => {
   const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
   await expect(dialog).toBeVisible();
 
+  await untilItListens(page);
   // A click where Volume up is lands on the dimmed layer, not on the button.
   await page.mouse.click(volumeUp.x + volumeUp.width / 2, volumeUp.y + volumeUp.height / 2);
 
@@ -1167,42 +1442,8 @@ test("the mouse button that was down before the question does not answer it", as
 
 // --- What the panel says fits in it, in each language ---
 
-/**
- * The texts under `scope` that are not whole on screen. The box of a `Range` is the one of all its
- * letters, also those that an ellipsis takes the place of, which `scrollWidth` may not count. The
- * label of a button that hides it is not on screen.
- */
-function cutTexts(scope: Locator): Promise<string[]> {
-  return scope.evaluate((root) => {
-    const cut: string[] = [];
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode;
-      if (text.textContent?.trim() === "") continue;
-      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const letters = range.getBoundingClientRect();
-      const limits = [new DOMRect(0, 0, window.innerWidth, window.innerHeight)];
-      for (let element = text.parentElement; element !== null; element = element.parentElement) {
-        if (getComputedStyle(element).overflow !== "visible") limits.push(element.getBoundingClientRect());
-      }
-      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters. It
-      // is also taller than its line in the font of Windows, and more so the larger the label is.
-      const inLine = parseFloat(getComputedStyle(text.parentElement!).lineHeight) || Infinity;
-      const down = 2 + Math.max(0, (range.getClientRects()[0].height - inLine) / 2);
-      const whole = limits.every(
-        (limit) =>
-          letters.left >= limit.left - 0.5 &&
-          letters.right <= limit.right + 0.5 &&
-          letters.top >= limit.top - down &&
-          letters.bottom <= limit.bottom + down,
-      );
-      if (!whole) cut.push(text.textContent ?? "");
-    }
-    return cut;
-  });
-}
+/** The texts under `scope` that are not whole on screen. */
+const cutTexts = (scope: Locator): Promise<string[]> => scope.evaluate(cutTextsIn);
 
 const REFUSED = "chrome could not be opened: The system cannot find the file specified. (0x80070002)";
 const UNREAD = "components `a` and `b` share a cell on page 0";
@@ -1240,16 +1481,27 @@ for (const { tag, name } of TEN_LANGUAGES) {
   };
 }
 
-/** The panel of `IN_ENSHROUDED` in the language `tag`, once it hears of what Rust tells it. */
-async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
+/** The size the panel's window opens with. */
+const OWN_WINDOW = { width: 900, height: 300 };
+
+/** The panel of `IN_ENSHROUDED` in the language `tag`, in a window of `size`, once it hears of what Rust tells it. */
+async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}, size = OWN_WINDOW): Promise<void> {
+  await page.setViewportSize(size);
   await installFakeBackend(page, { ...IN_ENSHROUDED, language: { offered: TEN_LANGUAGES, chosen: tag }, ...options });
   await page.goto(`/?lang=${tag}`);
   await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const heard = async () =>
     (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event);
   await expect.poll(heard).toEqual(expect.arrayContaining(["template-question", "template-error"]));
-  expect(page.viewportSize()).toEqual({ width: 900, height: 300 });
 }
+
+/** Where the dialogs are whole in every language: with the largest type a theme allows, and on a touch screen. */
+const DIALOG_WINDOWS: { where: string; options: FakeOptions; size: typeof OWN_WINDOW }[] = [
+  { where: "", options: {}, size: OWN_WINDOW },
+  { where: " with the max theme", options: { theme: maxTheme }, size: OWN_WINDOW },
+  { where: " on a touch screen", options: {}, size: { width: 1920, height: 480 } },
+  { where: " with the max theme on a touch screen", options: { theme: maxTheme }, size: { width: 1920, height: 480 } },
+];
 
 /** The lines of a dialog are `title`, `text` and its two buttons, and each is whole. */
 async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]): Promise<void> {
@@ -1261,18 +1513,20 @@ async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]
 }
 
 for (const [tag, said] of Object.entries(SAID)) {
-  test(`the quit dialog is whole in ${said.language}`, async ({ page }) => {
-    await openSpeaking(page, tag);
-    // The button of the sidebar is the template's.
-    await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
-    await expectWholeDialog(page, said.quit);
-  });
+  for (const { where, options, size } of DIALOG_WINDOWS) {
+    test(`the quit dialog is whole in ${said.language}${where}`, async ({ page }) => {
+      await openSpeaking(page, tag, options, size);
+      // The button of the sidebar is the template's.
+      await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
+      await expectWholeDialog(page, said.quit);
+    });
 
-  test(`the question about changing template is whole in ${said.language}`, async ({ page }) => {
-    await openSpeaking(page, tag);
-    await emitTemplatePicked(page, "raid.yaml");
-    await expectWholeDialog(page, said.question);
-  });
+    test(`the question about changing template is whole in ${said.language}${where}`, async ({ page }) => {
+      await openSpeaking(page, tag, options, size);
+      await emitTemplatePicked(page, "raid.yaml");
+      await expectWholeDialog(page, said.question);
+    });
+  }
 
   test(`the error strip is whole in ${said.language}`, async ({ page }) => {
     await openSpeaking(page, tag, { failPress: { componentId: "volume_up", error: REFUSED } });
@@ -1342,7 +1596,7 @@ const saying = (buttons: ComponentDto[], texts: Record<string, Faces>, face: num
 function* pagesIn(template: BundledInLanguages, tag: string) {
   const { sidebar, language, pages } = template.texts[tag];
   for (const [key, { folder, name, buttons }] of Object.entries(pages)) {
-    const { components } = template.pages[key];
+    const { components, rows, cols } = template.pages[key];
     const faces = Math.max(...Object.values(buttons).map((all) => all.length));
     for (let face = 0; face < faces; face++) {
       const page = saying(components, buttons, face);
@@ -1363,36 +1617,17 @@ function* pagesIn(template: BundledInLanguages, tag: string) {
               ...shared,
               pages: [[app("open_it", "Open it", "open_folder", 0, 0)]],
               opens: { open_it: deck },
-              folders: [{ id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name] }],
+              folders: [
+                { id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name], grids: [{ rows, cols }] },
+              ],
             };
       yield { key, face, folder, lines: page.map(({ label, sublabel }) => `${label ?? ""}${sublabel ?? ""}`), options };
     }
   }
 }
 
-/**
- * The words under `scope` that go on in another line. Only of the letters that are written with
- * spaces between words: Chinese, Japanese and Korean change line anywhere.
- */
-function splitWords(scope: Locator): Promise<string[]> {
-  return scope.evaluate((root) => {
-    const split: string[] = [];
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode as Text;
-      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
-      for (const { 0: word, index } of text.data.matchAll(/[\p{Script=Latin}\p{Script=Cyrillic}\p{M}]+/gu)) {
-        const range = document.createRange();
-        // The box of a soft hyphen that is drawn counts as one of the letter after it.
-        range.setStart(text, text.data[index - 1] === "\u00ad" ? index + 1 : index);
-        range.setEnd(text, index + word.length);
-        const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
-        if (lines.size > 1) split.push(`${word} (${text.data})`);
-      }
-    }
-    return split;
-  });
-}
+/** The words under `scope` that go on in another line. */
+const splitWords = (scope: Locator): Promise<string[]> => scope.evaluate(splitWordsIn);
 
 /** The window, and the whole of a low touch screen. */
 const PANEL_SIZES = [
@@ -1400,14 +1635,15 @@ const PANEL_SIZES = [
   { width: 1920, height: 480 },
 ];
 
-/** A Plinth in the language `tag` with its panel of `size`: the window, or the display of that size. */
-async function openSized(page: Page, tag: string, size: { width: number; height: number }): Promise<void> {
-  const display = { id: "touch", name: "touch", x: 0, y: 0, ...size, scale: 1, primary: true };
+/** A Plinth in the language `tag` with its panel of `size`: the window, or the display of that size, with the keys as `layout` has them. */
+async function openSized(page: Page, tag: string, size: { width: number; height: number }, layout: "fill" | "fixed" = "fill"): Promise<void> {
+  const { width, height } = size;
+  const display = { id: "touch", name: "touch", x: 0, y: 0, width, height, scale: 1, primary: true };
   const fullScreen = size.width !== 900;
-  await page.setViewportSize(size);
+  await page.setViewportSize({ width, height });
   await installFakeBackend(page, {
     displays: [display],
-    saved: { monitor: display.id, fullScreen },
+    saved: { monitor: display.id, fullScreen, layout },
     motion: "reduced",
     language: { offered: TEN_LANGUAGES, chosen: tag },
   });
@@ -1462,4 +1698,557 @@ test("a label cut after its second line, or a word that goes on in another, is f
   await expect(buttonsOf(page).first()).toHaveText(long);
   expect(await splitWords(page.locator(".panel"))).toContain(`${long} (${long})`);
   expect(await cutTexts(page.locator(".panel"))).toContain(lines);
+});
+
+/** Every template of the two files, by its name. */
+const TEMPLATES: Record<string, BundledInLanguages> = { ...BUNDLED, ...REFERENCE };
+
+/** The window, a screen between the two and the whole of a low touch screen. */
+const SIDEBAR_SIZES = [...PANEL_SIZES, { width: 1280, height: 400 }];
+
+/** `template` in the language `tag` with its first page, and with the strip of its sidebar if it has more. */
+function withItsSidebar(template: BundledInLanguages, tag = "en"): FakeOptions {
+  const [key, first] = Object.entries(template.pages)[0];
+  const { language, sidebar: texts } = template.texts[tag];
+  const sidebar = saying(template.sidebar, texts, 0);
+  const icons = [...first.components, ...sidebar].flatMap(({ iconId, imageId }) => [iconId, imageId]);
+  const ids = [key.split("/")[1], "another"];
+  const pages = [first.components, first.components];
+  const count = Object.keys(template.pages).length > 1 ? 2 : 1;
+  return {
+    pages: pages.slice(0, count),
+    pageIds: ids.slice(0, count),
+    sidebar,
+    images: Object.fromEntries(icons.filter((id) => id !== undefined).map((id) => [id, SQUARE])),
+    templateLanguage: language,
+    ...(template.theme !== undefined && { theme: template.theme }),
+  };
+}
+
+/** Puts the sidebar of `template` on a panel that is open, and waits until it is the one on screen. */
+async function showSidebarOf(page: Page, template: BundledInLanguages, tag = "en"): Promise<FakeOptions> {
+  const options = withItsSidebar(template, tag);
+  await emitPanelChanged(page, options);
+  await expect(sidebarKeys(page)).toHaveText(options.sidebar!.map(({ label }) => label ?? ""));
+  await settled(page);
+  return options;
+}
+
+/** What the sidebar has under its strip: its buttons, and what only shows a reading. */
+const sidebarKeys = (page: Page) => page.locator(".sidebar > .plinth-button");
+
+/** Waits for the colours that are on their way to another. */
+const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished)),
+  );
+
+/** The colours each button of the sidebar is painted with. A shadow that is transparent is none. */
+const paintedColours = (page: Page): Promise<string[]> =>
+  sidebarKeys(page).evaluateAll((all) =>
+    all.map((key) => {
+      const { backgroundColor, color, borderTopColor, boxShadow, opacity } = getComputedStyle(key);
+      const shadows = boxShadow.split(/, (?=rgba?\(|color\()/).filter((one) => !/^(none|rgba\(\d+, \d+, \d+, 0\))/.test(one));
+      return [backgroundColor, color, borderTopColor, shadows.join(", ") || "none", opacity].join(" | ");
+    }),
+  );
+
+/** The width and the height of each button of the sidebar, in pixels. */
+const keySizes = (page: Page): Promise<string[]> =>
+  sidebarKeys(page).evaluateAll((all) =>
+    all.map((key) => {
+      const { width, height } = key.getBoundingClientRect();
+      return `${Math.round(width * 100) / 100} × ${Math.round(height * 100) / 100}`;
+    }),
+  );
+
+declare const process: { env: Record<string, string | undefined> };
+
+/**
+ * How the sidebar of each template looked before its buttons could have a look of their own: its
+ * buttons by their id, with the colours at rest and with the lock on, and the size in each window.
+ */
+type LookBefore = Record<string, Record<string, Record<string, string>>>;
+
+// Written only with `PLINTH_UPDATE_FIXTURES=1`, before the change; a difference is what this is here to stop.
+test("no_template_changes_its_colours", async ({ page }) => {
+  test.slow();
+  const seen: LookBefore = {};
+  for (const size of SIDEBAR_SIZES) {
+    await openSized(page, "en", size);
+    for (const [name, template] of Object.entries(TEMPLATES)) {
+      const { sidebar } = await showSidebarOf(page, template);
+      const note = (what: string, values: string[]) =>
+        sidebar!.forEach(({ id }, at) => (((seen[name] ??= {})[id] ??= {})[what] = values[at]));
+      note(`${size.width}x${size.height}`, await keySizes(page));
+      if (size !== SIDEBAR_SIZES[0]) continue;
+      note("rest", await paintedColours(page));
+      await emitLocked(page, true);
+      await expect(page.locator(".panel")).toHaveAttribute("data-locked", "true");
+      await settled(page);
+      note("locked", await paintedColours(page));
+    }
+  }
+  expect(Object.keys(seen)).toHaveLength(11);
+  if (process.env.PLINTH_UPDATE_FIXTURES === "1") {
+    // @ts-expect-error As above.
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync("e2e/look-before.json", `${JSON.stringify(seen, null, 1)}\n`);
+    return;
+  }
+  // The sidebar of Night Shift has other colours on purpose since it is the controls of a ship: of it only the
+  // size of each key is still the one it was.
+  for (const id of ["back", "lock", "mouse", "quit"]) for (const what of ["rest", "locked"]) delete seen["desktop/"][id][what];
+  // Each button of each template, as `look-before.json` has it from before the change.
+  expect(seen).toEqual(lookBefore);
+});
+
+/**
+ * How wide the icon of the sidebar was in each window of `ICON_WINDOWS`, whatever its height, and how wide it is now.
+ * `desktop/` is not here: its sidebar has pictures and no icons.
+ */
+const ICONS: Record<string, [before: number, now: [number, number, number]]> = {
+  "features.yaml": [40, [59, 47, 40]],
+  "v-rising/": [40, [46, 40, 40]],
+  "niebla/": [35, [53, 53, 47]],
+  "theme-arte/": [24, [45, 40, 24]],
+  "theme-continuo/": [24, [44, 35, 24]],
+  "theme-cristal/": [24, [44, 39, 24]],
+  "theme-cristal-motion/": [24, [44, 39, 24]],
+  "theme-mosaico/": [24, [45, 45, 45]],
+  "theme-neon/": [24, [43, 38, 24]],
+};
+const ICON_WINDOWS = [
+  { width: 1920, height: 480 },
+  { width: 1280, height: 400 },
+  { width: 900, height: 300 },
+];
+
+test("the_icon_of_the_sidebar_grows", async ({ page }) => {
+  test.slow();
+  const wrong: string[] = [];
+  const without = Object.keys(TEMPLATES).filter((name) => TEMPLATES[name].sidebar.every(({ iconId }) => iconId === undefined));
+  expect([...Object.keys(ICONS), ...without].sort()).toEqual(Object.keys(TEMPLATES).sort());
+  for (const [index, size] of ICON_WINDOWS.entries()) {
+    await openSized(page, "en", size);
+    for (const [name, [before, now]] of Object.entries(ICONS)) {
+      const { sidebar } = await showSidebarOf(page, TEMPLATES[name]);
+      const boxes = await sidebarKeys(page).locator(".plinth-button__icon").evaluateAll((all) =>
+        all.map((icon) => {
+          const { width, height } = icon.getBoundingClientRect();
+          const key = icon.closest(".plinth-button")!.getBoundingClientRect();
+          return { width, height, isIn: width <= key.width && height <= key.height };
+        }),
+      );
+      expect(boxes.length, name).toBe(sidebar!.filter(({ iconId }) => iconId !== undefined).length);
+      for (const { width, height, isIn } of boxes) {
+        const where = `${name} at ${size.width} × ${size.height}: ${width} × ${height}`;
+        if (Math.abs(width - now[index]) > 1 || Math.abs(height - now[index]) > 1) wrong.push(`${where}, and not ${now[index]}`);
+        if (width < before - 0.5) wrong.push(`${where}, smaller than the ${before} it was`);
+        if (!isIn) wrong.push(`${where}, larger than its button`);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+// With a label that is large for its button, a part of the button would be less than the icon was.
+test("the icon of the sidebar is never smaller than its label asks for", async ({ page }) => {
+  await openSized(page, "en", { width: 1920, height: 480 });
+  const named = { ...app("lock", "Lock", "toggle_lock", 0), iconId: "t1i0" };
+  await emitPanelChanged(page, {
+    pages: [[game("volume_up", "Volume up", 0, 0)]],
+    images: { t1i0: SQUARE },
+    theme: { ...defaultTheme.vars, "--plinth-font-label-size": "36px" },
+    sidebar: [named, { ...named, id: "alone", row: 1, hideLabel: true }, app("side", "Side", "switch_sidebar", 2), app("quit", "Quit", "quit", 3)],
+  });
+  await expect(sidebarKeys(page)).toHaveCount(4);
+  const widths = await sidebarKeys(page).locator(".plinth-button__icon").evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
+  // 1.5 and 2.5 times the 36 px of the label.
+  expect(widths.map(Math.round)).toEqual([54, 90]);
+});
+
+/** The buttons of the sidebar whose name is cut, and would not be with its icon beside it as it was, of the least size. */
+const cutAnew = (page: Page): Promise<string[]> =>
+  sidebarKeys(page).evaluateAll((all) =>
+    all.flatMap((key) => {
+      const label = key.querySelector<HTMLElement>(".plinth-button__label");
+      if (label === null || label.scrollWidth <= label.clientWidth) return [];
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const { fontSize, borderLeftWidth, paddingLeft } = getComputedStyle(key);
+      const beside = key.querySelector(".plinth-button__icon") === null ? 0 : 2 * parseFloat(fontSize);
+      const room = key.getBoundingClientRect().width - 2 * (parseFloat(borderLeftWidth) + parseFloat(paddingLeft)) - beside;
+      return range.getBoundingClientRect().width <= room ? [label.textContent ?? ""] : [];
+    }),
+  );
+
+for (const { tag, name: language } of TEN_LANGUAGES) {
+  test(`no_name_of_the_sidebar_is_cut_anew in ${language}`, async ({ page }) => {
+    test.slow();
+    const wrong: string[] = [];
+    for (const size of ICON_WINDOWS) {
+      await openSized(page, tag, size);
+      for (const [name, template] of Object.entries(TEMPLATES)) {
+        await showSidebarOf(page, template, tag);
+        for (const text of await cutAnew(page)) wrong.push(`${name} at ${size.width} × ${size.height}: ${text}`);
+        // Nor does it go over the end of its button, under an icon that is larger.
+        const out = await sidebarKeys(page).evaluateAll((all) =>
+          all.flatMap((key) => {
+            const text = key.querySelector(".plinth-button__text")?.getBoundingClientRect();
+            const { top, bottom } = key.getBoundingClientRect();
+            return text !== undefined && (text.bottom > bottom + 0.5 || text.top < top - 0.5) ? [key.textContent ?? ""] : [];
+          }),
+        );
+        for (const text of out) wrong.push(`${name} at ${size.width} × ${size.height}: ${text} goes out`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+test("a long name that was cut beside its icon is whole under it, where there is height", async ({ page }) => {
+  await openSized(page, "es", { width: 1920, height: 480 });
+  for (const lock of ["Bloquear", "Блокировка"]) {
+    const named = { ...app("lock", lock, "toggle_lock", 0), iconId: "t1i0" };
+    await emitPanelChanged(page, {
+      pages: [[game("volume_up", "Volume up", 0, 0)]],
+      images: { t1i0: SQUARE },
+      sidebar: [named, app("side", "Lado", "switch_sidebar", 1), app("quit", "Salir", "quit", 2), app("mouse", "Ratón", "toggle_mouse_guard", 3)],
+    });
+    await expect(sidebarKeys(page).first()).toHaveText(lock);
+    const [icon, label] = await Promise.all([".plinth-button__icon", ".plinth-button__label"].map((part) => box(sidebarKeys(page).first().locator(part))));
+    expect(label.y, lock).toBeGreaterThanOrEqual(icon.y + icon.height - 1);
+    expect(await cutTexts(page.locator(".sidebar")), lock).toEqual([]);
+  }
+});
+
+// Only the buttons share the height: what shows a reading is as high as what it says.
+test("a_reading_in_the_sidebar_keeps_its_height", async ({ page }) => {
+  for (const size of ICON_WINDOWS) {
+    await openSized(page, "en", size);
+    await emitPanelChanged(page, {
+      images: { t1i0: SQUARE },
+      sidebar: [
+        app("lock", "Lock", "toggle_lock", 0),
+        readout("clock", "12:30", 1, 0),
+        { ...readout("cpu", "20 %", 2, 0), iconId: "t1i0" },
+        { ...readout("ram", "8 GB", 3, 0), iconId: "t1i0", hideLabel: true },
+        app("quit", "Quit", "quit", 4),
+      ],
+    });
+    const readings = page.locator(".sidebar > [data-readout]");
+    await expect(readings).toHaveCount(3);
+    const heights = await readings.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
+    const where = `${size.width} × ${size.height}: ${heights.join(", ")}`;
+    // The line of 16 px at 1.2, and the icons of 1.5 and 2.5 times it, with the border.
+    [21.2, 26, 42].forEach((height, at) => expect(Math.abs(heights[at] - height), where).toBeLessThanOrEqual(1));
+  }
+});
+
+// --- The controls of Night Shift ---
+
+/** The pictures of the sidebar of `desktop/`, by the name of their file. */
+const CONTROLS = ["bar-back", "bar-lock-off", "bar-lock-on", "bar-mouse-off", "bar-mouse-on", "bar-quit"] as const;
+type Control = (typeof CONTROLS)[number];
+type Pictures = Record<Control, string>;
+/** How large each is, in pixels. */
+const DRAWN = { width: 246, height: 297 };
+
+/** Each picture as the template has it. */
+function controlPictures(): Pictures {
+  const read = CONTROLS.map((name) => {
+    const file = new URL(`../../crates/plinth-tauri/bundled-templates/desktop/images/${name}.webp`, import.meta.url);
+    expect(existsSync(file), `${name}.webp is there`).toBe(true);
+    return [name, `data:image/webp;base64,${readFileSync(file).toString("base64")}`];
+  });
+  return Object.fromEntries(read) as Pictures;
+}
+
+/** What `page` shows, as the `data:` URI of a PNG. */
+const shotOf = async (page: Page, clip?: { x: number; y: number; width: number; height: number }): Promise<string> =>
+  `data:image/png;base64,${(await page.screenshot({ clip })).toString("base64")}`;
+
+/** Each picture as its drawing is, and its sign alone, in white on black, where it is in it. */
+async function drawnControls(page: Page): Promise<{ whole: Pictures; signs: Pictures }> {
+  const other = await page.context().newPage();
+  await other.setViewportSize(DRAWN);
+  const [whole, signs]: Partial<Pictures>[] = [{}, {}];
+  for (const name of CONTROLS) {
+    expect(PICTURES[name], `${name} is drawn`).toBeDefined();
+    await other.setContent(`<body style="margin:0">${PICTURES[name]}</body>`);
+    whole[name] = await shotOf(other);
+    // The last one: those before it are its shadow and its light.
+    await other.evaluate(() => {
+      const svg = document.querySelector("svg")!;
+      const sign = [...svg.querySelectorAll<SVGGElement>(".sign")].at(-1)!;
+      const { a, b, c, d, e, f } = sign.getCTM()!;
+      const alone = sign.cloneNode(true) as SVGGElement;
+      alone.setAttribute("transform", `matrix(${a} ${b} ${c} ${d} ${e} ${f})`);
+      for (const part of [alone, ...alone.querySelectorAll("*")]) {
+        for (const paint of ["stroke", "fill"]) if (![null, "none"].includes(part.getAttribute(paint))) part.setAttribute(paint, "#fff");
+      }
+      svg.replaceChildren(alone);
+      document.body.style.background = "#000";
+    });
+    signs[name] = await shotOf(other);
+  }
+  await other.close();
+  return { whole: whole as Pictures, signs: signs as Pictures };
+}
+
+/** `desktop/` in the language `tag` with `pictures` in its sidebar, those of the lock and of the mouse button as they are on or off. */
+function nightShift(pictures: Pictures, tag = "en"): FakeOptions {
+  const options = withItsSidebar(BUNDLED["desktop/"], tag);
+  const seen = options.sidebar!.map(({ id, imageId, iconId, hideLabel }) => ({ id, isPicture: imageId !== undefined, isIcon: iconId !== undefined, hideLabel }));
+  expect(seen, "the sidebar has a picture for each button, and nothing over it").toEqual(
+    ["back", "lock", "mouse", "quit"].map((id) => ({ id, isPicture: true, isIcon: false, hideLabel: true })),
+  );
+  // Rust draws the template with the mouse kept off: its colours are those of a button that is on.
+  const atRest = (style: ThemeVars = {}): ThemeVars =>
+    Object.fromEntries(Object.entries(style).map(([name, colour]) => [name.replace(/-toggled$/, "-rest"), colour])) as ThemeVars;
+  const turns = ["lock", "mouse"];
+  const sidebar = options.sidebar!.map((button) => ({
+    ...button,
+    imageId: `bar-${button.id}${turns.includes(button.id) ? "-off" : ""}`,
+    style: atRest(button.style),
+  }));
+  const on = sidebar.filter(({ id }) => turns.includes(id)).map(({ id, style }) => [id, { imageId: `bar-${id}-on`, style: asToggled(style) }]);
+  return { ...options, sidebar, images: { ...options.images, ...pictures }, on: Object.fromEntries(on) };
+}
+
+/**
+ * Puts the sidebar of Night Shift on a panel that is open, with the lock and the mouse button on or off, and waits
+ * until it is drawn. It is in a folder, for Back to have where to go back to: with nowhere it is dimmed.
+ */
+async function showControls(page: Page, pictures: Pictures, isOn: boolean): Promise<void> {
+  const options = nightShift(pictures);
+  await emitPanelChanged(page, {
+    ...options,
+    pages: [[app("open_it", "Open it", "open_folder", 0, 0)]],
+    pageIds: ["home"],
+    opens: { open_it: "apps" },
+    folders: [{ id: "apps", name: "Apps", afterPress: "stay", pages: [options.pages![0]], pageIds: ["main"] }],
+  });
+  await page.getByRole("button", { name: "Open it", exact: true }).click();
+  // Nothing is under the pointer, which would change the colour of a key.
+  await page.mouse.move(0, 0);
+  await expect.poll(() => viewKey(page)).toBe("apps/main");
+  await expect(control(page, "back")).not.toHaveAttribute("aria-disabled");
+  await emitMouseKept(page, isOn);
+  await emitLocked(page, isOn);
+  for (const id of ["lock", "mouse"] as const) {
+    const picture = control(page, id).locator("img.plinth-button__image");
+    await expect(picture).toHaveAttribute("src", pictures[`bar-${id}-${isOn ? "on" : "off"}`]);
+  }
+  await page.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
+  await settled(page);
+}
+
+const CONTROL_ACTIONS = { back: "back", lock: "toggle_lock", mouse: "toggle_mouse_guard", quit: "quit" };
+const control = (page: Page, id: keyof typeof CONTROL_ACTIONS): Locator => page.locator(`.sidebar > .plinth-button[data-app-action="${CONTROL_ACTIONS[id]}"]`);
+
+/** The sign of a control as the browser paints it on its key. */
+type SeenSign = {
+  /** How much of the sign is seen, of 1. */
+  share: number;
+  /** The pixels from the sign to the nearest edge of its key. */
+  margin: number;
+  /** The contrast of the sign with what is 4 px or less from it, but for the darkest and the lightest twentieth. */
+  contrast: number;
+};
+
+/**
+ * What is seen of a sign on its key: `painted` is the key, `sign` the same with only the sign in its picture, and
+ * `drawn` the sign as it is drawn, whole. It is measured on what the browser paints: a canvas makes a picture smaller
+ * in another way, and gives up to a fourth less.
+ */
+const seenSign = (page: Page, painted: string, sign: string, drawn: string): Promise<SeenSign> =>
+  page.evaluate(
+    async (uris) => {
+      const [key, mask, whole] = await Promise.all(
+        uris.map(async (uri) => {
+          const image = new Image();
+          image.src = uri;
+          await image.decode();
+          const { width, height } = image;
+          const context = new OffscreenCanvas(width, height).getContext("2d")!;
+          context.drawImage(image, 0, 0);
+          return { width, height, data: context.getImageData(0, 0, width, height).data };
+        }),
+      );
+      const { width, height } = key;
+      // Without what is almost black: around the picture there is the border of the key, and its shadow.
+      const weigh = ({ data }: { data: Uint8ClampedArray }) => data.reduce((sum, value, at) => (at % 4 === 0 && value > 32 ? sum + value : sum), 0);
+      // The picture covers what is inside the border of the key, of 1 px.
+      const scale = Math.max((width - 2) / whole.width, (height - 2) / whole.height);
+      const linear = (value: number) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+      const light = (at: number) => 0.2126 * linear(key.data[at]) + 0.7152 * linear(key.data[at + 1]) + 0.0722 * linear(key.data[at + 2]);
+      const [inside, around]: number[][] = [[], []];
+      let margin = Infinity;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const at = 4 * (y * width + x);
+          if (mask.data[at] > 128) margin = Math.min(margin, x, y, width - 1 - x, height - 1 - y);
+          if (mask.data[at] > 250) inside.push(light(at));
+          if (mask.data[at] >= 3) continue;
+          let isNear = false;
+          for (let row = Math.max(0, y - 4); row <= Math.min(height - 1, y + 4); row++) {
+            for (let col = Math.max(0, x - 4); col <= Math.min(width - 1, x + 4); col++) isNear ||= mask.data[4 * (row * width + col)] > 128;
+          }
+          if (isNear) around.push(light(at));
+        }
+      }
+      if (inside.length === 0 || around.length === 0) throw new Error("no sign is seen");
+      const mean = inside.reduce((sum, one) => sum + one, 0) / inside.length;
+      around.sort((one, other) => one - other);
+      const against = [0.05, 0.95].map((share) => {
+        const other = around[Math.floor(around.length * share)];
+        return (Math.max(mean, other) + 0.05) / (Math.min(mean, other) + 0.05);
+      });
+      return { share: weigh(mask) / (weigh(whole) * scale ** 2), margin, contrast: Math.min(...against) };
+    },
+    [painted, sign, drawn],
+  );
+
+/** The windows the controls are looked at in, with the size of their keys: they share the height of the sidebar whatever the keys of the page do. */
+const CONTROL_WINDOWS = [
+  { width: 1920, height: 480, layout: "fill", key: "84 × 101" },
+  { width: 1280, height: 400, layout: "fill", key: "84 × 81" },
+  { width: 900, height: 300, layout: "fill", key: "84 × 56" },
+  { width: 1920, height: 480, layout: "fixed", key: "84 × 101" },
+  { width: 1280, height: 400, layout: "fixed", key: "84 × 81" },
+  { width: 900, height: 300, layout: "fixed", key: "84 × 56" },
+] as const;
+
+/** Each control on a panel of `size`, by its picture, and Quit once more with the lock on, which dims it. */
+async function seenControls(page: Page, { layout, ...size }: (typeof CONTROL_WINDOWS)[number]): Promise<Record<Control | "bar-quit, dimmed", SeenSign>> {
+  const pictures = controlPictures();
+  const { signs } = await drawnControls(page);
+  await openSized(page, "en", size, layout);
+  const shots: Record<string, Record<"painted" | "sign", string>> = {};
+  for (const [what, shown] of [["painted", pictures], ["sign", signs]] as const) {
+    for (const isOn of [false, true]) {
+      await showControls(page, shown, isOn);
+      expect(await keySizes(page)).toEqual(Array(4).fill(size.key));
+      const names = isOn ? { lock: "bar-lock-on", mouse: "bar-mouse-on", quit: "bar-quit, dimmed" } : { back: "bar-back", lock: "bar-lock-off", mouse: "bar-mouse-off", quit: "bar-quit" };
+      for (const [id, name] of Object.entries(names)) {
+        (shots[name] ??= {} as (typeof shots)[string])[what] = await shotOf(page, await box(control(page, id as keyof typeof CONTROL_ACTIONS)));
+      }
+    }
+  }
+  const dimmed = shots["bar-quit, dimmed"];
+  // The sign is where it was: dimmed it is not white.
+  dimmed.sign = shots["bar-quit"].sign;
+  const seen: Record<string, SeenSign> = {};
+  for (const [name, { painted, sign }] of Object.entries(shots)) seen[name] = await seenSign(page, painted, sign, signs[name.split(",")[0] as Control]);
+  return seen as Record<Control | "bar-quit, dimmed", SeenSign>;
+}
+
+for (const size of CONTROL_WINDOWS) {
+  const where = `at ${size.width} × ${size.height}${size.layout === "fixed" ? " with fixed keys" : ""}`;
+  test(`the_controls_are_whole_in_the_window_and_in_full_screen, ${where}`, async ({ page }) => {
+    const wrong = Object.entries(await seenControls(page, size)).flatMap(([name, { share, margin }]) => [
+      ...(Math.abs(share - 1) > 0.05 ? [`${name}: ${(100 * share).toFixed(1)} % of its sign is seen`] : []),
+      ...(margin < 4 ? [`${name}: its sign is ${margin} px from the edge`] : []),
+    ]);
+    expect(wrong).toEqual([]);
+  });
+
+  test(`every_sign_stands_out, ${where}`, async ({ page }) => {
+    const { "bar-quit, dimmed": dimmed, ...seen } = await seenControls(page, size);
+    const said = Object.entries({ ...seen, dimmed }).map(([name, { contrast }]) => `${name} ${contrast.toFixed(2)}`);
+    test.info().annotations.push({ type: "contrast", description: said.join(", ") });
+    // Back with nowhere to go back to, and Quit with the lock on, are dimmed: they cannot be pressed.
+    const faint = Object.entries(seen).filter(([, { contrast }]) => contrast < 3);
+    expect(faint.map(([name, { contrast }]) => `${name}: ${contrast.toFixed(2)}`)).toEqual([]);
+    expect(dimmed.contrast).toBeLessThan(seen["bar-quit"].contrast);
+  });
+}
+
+test("each picture of the controls is the one its drawing gives", async ({ page }) => {
+  const pictures = controlPictures();
+  const { whole } = await drawnControls(page);
+  /** How much a channel of `one` differs from the same of `other`, in the mean. */
+  const apart = (one: string, other: string): Promise<number> =>
+    page.evaluate(
+      async (uris) => {
+        const [a, b] = await Promise.all(
+          uris.map(async (uri) => {
+            const image = new Image();
+            image.src = uri;
+            await image.decode();
+            const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, image.width, image.height).data;
+          }),
+        );
+        if (a.length !== b.length) return Infinity;
+        return a.reduce((sum, value, at) => sum + Math.abs(value - b[at]), 0) / a.length;
+      },
+      [one, other],
+    );
+  for (const name of CONTROLS) {
+    const each = await Promise.all(CONTROLS.map((other) => apart(pictures[name], whole[other])));
+    const own = each[CONTROLS.indexOf(name)];
+    expect(own, name).toBeLessThan(MOST_APART);
+    expect(Math.min(...each.filter((one) => one !== own)), `${name} is another one`).toBeGreaterThan(2 * own);
+  }
+});
+/** What the encoding of a picture changes a channel by, in the mean, and a little more. */
+const MOST_APART = 4;
+
+test("the_controls_do_what_they_did", async ({ page }) => {
+  const pictures = controlPictures();
+  await openSized(page, "en", { width: 1920, height: 480 });
+  await emitPanelChanged(page, nightShift(pictures));
+  const [lock, mouse, quit] = [control(page, "lock"), control(page, "mouse"), control(page, "quit")];
+  const isSeen = async (one: Locator, name: Control, isOn: boolean) => {
+    await expect(one.locator("img")).toHaveCount(1);
+    await expect(one.locator("img.plinth-button__image")).toHaveAttribute("src", pictures[name]);
+    await expect(one).toHaveAttribute("aria-pressed", String(isOn));
+  };
+  // Neither fades into the other.
+  const fades = () => page.evaluate(() => document.getAnimations().filter((one) => ((one.effect as KeyframeEffect).target as Element).matches(".sidebar img")).length);
+
+  await isSeen(lock, "bar-lock-off", false);
+  await isSeen(mouse, "bar-mouse-on", true);
+  // With a tap on each, from the settings, and by nobody on the panel.
+  await mouse.click();
+  await isSeen(mouse, "bar-mouse-off", false);
+  await emitMouseKept(page, true);
+  await isSeen(mouse, "bar-mouse-on", true);
+  await lock.click();
+  await isSeen(lock, "bar-lock-on", true);
+  expect(await fades()).toBe(0);
+  await expect(quit).toHaveAttribute("aria-disabled", "true");
+  await emitLocked(page, false);
+  await isSeen(lock, "bar-lock-off", false);
+  await emitLocked(page, true);
+  await isSeen(lock, "bar-lock-on", true);
+  await lock.click();
+  await isSeen(lock, "bar-lock-off", false);
+  await isSeen(mouse, "bar-mouse-on", true);
+
+  await quit.click();
+  await expect(page.getByRole("alertdialog", { name: "Quit Plinth?" })).toBeVisible();
+  expect(await hasQuit(page)).toEqual([]);
+});
+
+test("the_controls_are_said_by_their_name in every language", async ({ page }) => {
+  const pictures = controlPictures();
+  await openSized(page, "en", { width: 900, height: 300 });
+  for (const { tag } of TEN_LANGUAGES) {
+    const { sidebar } = BUNDLED["desktop/"].texts[tag];
+    const names = ["back", "lock", "mouse", "quit"].map((id) => sidebar[id][0][0]);
+    await emitPanelChanged(page, nightShift(pictures, tag));
+    const keys = page.locator(".sidebar").getByRole("button");
+    await expect(keys).toHaveText(names);
+    for (const [at, name] of names.entries()) {
+      await expect(keys.nth(at)).toHaveAccessibleName(name);
+      // It is not read: its picture says it.
+      const { width, height } = await box(keys.nth(at).getByText(name, { exact: true }));
+      expect(Math.max(width, height), `${tag}: ${name}`).toBeLessThanOrEqual(1);
+    }
+  }
 });

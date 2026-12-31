@@ -73,6 +73,10 @@ yours, and closes with the program that started it.
 session, so outside GitHub they only start if you say so. They also open Plinth as it is published, on your
 data: close yours first.
 
+The computer of GitHub has a single display, so `PLINTH_TEST_DISPLAYS` makes up two of it for what keeps the
+windows off the panel: `panel=0,0,1024,300;main=0,300,1024,468`, the corner, the width and the height of each.
+The panel counts as full screen on the first, wherever its window is.
+
 In PowerShell, from the root:
 
 ```powershell
@@ -98,6 +102,8 @@ It opens on the display and with the key size of your settings. To change that:
 
 - `--display` opens it on another display.
 - `--motion reduced` measures it with Reduce motion.
+- `--pictures balanced` or `--pictures performance` measures it with that choice of Moving pictures.
+- `--windows-off on` measures it while it keeps windows off the panel, which moves yours off that display.
 - `--hidden` minimizes it first, to see what it costs while nobody sees it. It takes no pictures.
 
 It prints the processor and graphics card it used and how much of the picture changes. The figures and two
@@ -164,6 +170,9 @@ The installer ends up in `target/release/bundle/nsis/`.
 
 What Plinth adds to the one Tauri makes is in `crates/plinth-tauri/windows/hooks.nsh`. Only Windows can run it:
 `scripts/windows/check-installer.ps1` tries it on GitHub.
+
+The same job shows what the folder of `desktop/` and the installer weigh. That folder is advised to weigh 5 MB at
+most, as its pictures hardly compress: over it the job warns, and does not fail.
 
 ### The third-party notices
 

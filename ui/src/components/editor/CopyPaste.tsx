@@ -14,6 +14,8 @@ export interface CopyPasteProps {
   gesture: Gesture;
   /** The state of the button that is chosen, or null for the button itself. */
   face?: number | null;
+  /** The button in the text the draft is made of, whose states may come back with another tap. */
+  before?: EditButton;
   /** What was copied last, null for nothing yet. */
   copied: EditAction | null;
   /** What each page and folder it leads to is called in the template it comes from, by the action that goes there; null for one of this template. */
@@ -26,14 +28,26 @@ export interface CopyPasteProps {
 }
 
 /** Takes what a gesture does to another one, of any button and any template. What is pasted is on its own. */
-export function CopyPaste({ template, button, gesture, face = null, copied, places = null, disabled, onCopy, onPaste, onBack }: CopyPasteProps) {
+export function CopyPaste({
+  template,
+  button,
+  gesture,
+  face = null,
+  before,
+  copied,
+  places = null,
+  disabled,
+  onCopy,
+  onPaste,
+  onBack,
+}: CopyPasteProps) {
   const say = useSay();
   const action = shownFace(button, face)[gesture];
   /** The button as it was when it was copied: another one, or a change, and it is no longer said. */
   const [from, setFrom] = useState<EditButton | null>(null);
   const reason = () => {
     if (copied === null) return null;
-    const why = whyNot(button, gesture, copied, face);
+    const why = whyNot(button, gesture, copied, face, before);
     if (why !== null) return say[why];
     const missing = missingTarget(copied, template);
     if (missing !== null) return isIdOfOurs(missing) ? say.folderNotHere : say.notInTemplate(missing);

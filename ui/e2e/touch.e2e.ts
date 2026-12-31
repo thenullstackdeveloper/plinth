@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
-import { calls, emitInUse, emitTemplatePicked, type FakeOptions, game, installFakeBackend, REPEAT_TEMPLATE } from "./fakeBackend";
-import { box } from "./gestures";
+import { app, calls, emitInUse, emitTemplatePicked, type FakeOptions, game, installFakeBackend, REPEAT_TEMPLATE } from "./fakeBackend";
+import { box, openWithTheClockStopped } from "./gestures";
 
 // A touch screen, as the panel's on Windows.
 test.use({ hasTouch: true });
@@ -104,7 +104,7 @@ test("two finger taps fire the double tap", async ({ page }) => {
     pages: [[{ ...game("volume_up", "Volume up", 0, 0), doubleTap: { enabled: true } }, game("volume_down", "Volume down", 0, 1)]],
     pageIds: ["world"],
   });
-  await page.goto("/");
+  await openWithTheClockStopped(page);
   await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const cdp = await touchScreen(page);
   await recordLifts(page);
@@ -121,7 +121,7 @@ test("two finger taps fire the double tap", async ({ page }) => {
     .poll(() => presses(page))
     .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", touch: true, gesture: "doubleTap" } }]);
   // No tap comes after the window.
-  await page.waitForTimeout(500);
+  await page.clock.runFor(500);
   expect(await presses(page)).toHaveLength(1);
 });
 
@@ -187,6 +187,8 @@ test("a finger answers the dialog", async ({ page }) => {
 
   await tap(cdp, await middleOf(sidebarQuit(page)));
   await expect(dialog).toBeVisible();
+  // It takes no answer for the time of a double tap.
+  await page.waitForTimeout(360);
   await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Cancel" })));
 
   await expect(dialog).toHaveCount(0);
@@ -195,12 +197,40 @@ test("a finger answers the dialog", async ({ page }) => {
 
   await tap(cdp, await middleOf(sidebarQuit(page)));
   await expect(dialog).toBeVisible();
+  // It takes no answer for the time of a double tap.
+  await page.waitForTimeout(360);
   await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Quit" })));
 
   await expect
     .poll(() => presses(page))
-    .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true, confirmed: true } }]);
   await expect(dialog).toHaveCount(0);
+});
+
+/** How long the question takes no answer: the time of a double tap. */
+const DEAF_MS = 300;
+
+test("two quick taps of a finger on a Quit in the middle leave the question open", async ({ page }) => {
+  await installFakeBackend(page, { pages: [[app("bye", "Leave", "quit", 0, 0)]] });
+  await openWithTheClockStopped(page);
+  const bye = page.getByRole("button", { name: "Leave" });
+  await expect(bye).toBeVisible();
+  const cdp = await touchScreen(page);
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await tap(cdp, await middleOf(bye));
+  const quit = await middleOf(dialog.getByRole("button", { name: "Quit" }));
+  await page.clock.runFor(DEAF_MS);
+  await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Cancel" })));
+  await expect(dialog).toHaveCount(0);
+
+  await tap(cdp, quit);
+  await expect(dialog).toBeVisible();
+  await page.clock.runFor(DEAF_MS - 1);
+  await tap(cdp, quit);
+  await expect(dialog).toBeVisible();
+  await page.clock.runFor(500);
+  await expect(dialog, "the second one is not kept for later").toBeVisible();
+  expect(await presses(page)).toEqual([]);
 });
 
 test("a finger held on a repeat button sends while held", async ({ page }) => {

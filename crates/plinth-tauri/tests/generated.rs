@@ -10,8 +10,8 @@
 //! - `ui/src/testing/fixtures/reference/niebla.json`: the same for `tests/reference/niebla/`, whose
 //!   moving pictures weigh megabytes: `images` leaves them out and `files` says which file of the
 //!   folder each one is, as `{ "<id>": "<path>" }`, for the UI to read it from there;
-//! - `ui/src/testing/fixtures/bundled/desktop.json`: the same for `bundled-templates/desktop/`, the
-//!   template Plinth opens with, with every launcher shown;
+//! - `ui/src/testing/fixtures/bundled/desktop.json`: the same, with its `files`, for
+//!   `bundled-templates/desktop/`, the template Plinth opens with, with every launcher shown;
 //! - `ui/src/testing/fixtures/bundled/in-languages.json`: every page of every template of
 //!   `bundled-templates/`, and of the embedded one, once, and what its buttons say in each language of Plinth, for the UI
 //!   to look at whether it fits: `BundledInLanguages` in `ui/e2e/panel.e2e.ts` says its shape;
@@ -52,17 +52,21 @@
 //! tokens a template may change. A name never leaves it, and a token in it stays one a template
 //! may change; a new name is added in the same change.
 
+mod stilled;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, StoreError, StoreProblem};
+use plinth_application::ports::{
+    DisplayPrefs, KeySize, Layout, Motion, MovingPictures, StoreError, StoreProblem,
+};
 use plinth_application::testing::{
     FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
 };
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{
-    changes, EditAction, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs,
+    changes, EditAction, EditButton, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs,
     TemplateError, ThemeVar,
 };
 use plinth_domain::theme::Tone;
@@ -88,6 +92,7 @@ use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PAN
 use plinth_tauri_lib::say::{Failure, Label, UiLanguage};
 use plinth_tauri_lib::templates::TemplateFolders;
 use serde_json::{json, Map, Value};
+use stilled::stilled;
 
 /// Set it to rewrite the generated files with what the catalog gives now.
 const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
@@ -172,7 +177,8 @@ fn vars_object(vars: Vec<ThemeVar>) -> Value {
     )
 }
 
-/// Each theme of the catalog with its fixture: `{ "vars": {…}, "tones": { "<tone>": {…} } }`.
+/// Each theme of the catalog with its fixture: `{ "vars": {…}, "tones": { "<tone>": {…} }, "quit": {…} }`,
+/// the last one the red a button that quits is sent with.
 fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
     catalog
         .theme_names()
@@ -188,7 +194,11 @@ fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
                     (tone.as_str().to_string(), style)
                 })
                 .collect();
-            let fixture = json!({ "vars": vars_object(theme_vars(&theme)), "tones": tones });
+            let fixture = json!({
+                "vars": vars_object(theme_vars(&theme)),
+                "tones": tones,
+                "quit": vars_object(override_vars(&theme.quit_style())),
+            });
             let text = serde_json::to_string_pretty(&fixture).unwrap();
             (format!("{THEMES_DIR}/{name}.json"), format!("{text}\n"))
         })
@@ -206,7 +216,10 @@ fn reference_prefs() -> Prefs {
         display: DisplayPrefs::default(),
         layout: Layout::default(),
         motion: Motion::default(),
+        moving_pictures: MovingPictures::default(),
         keep_mouse_off: true,
+        keep_windows_off: true,
+        panel_on_screen: true,
         language: None,
     }
 }
@@ -228,14 +241,21 @@ fn reference_fixtures() -> Vec<(String, String)> {
 }
 
 /// `niebla/` with its fixture, as `reference_fixtures` gives those of the themes, but for its
-/// moving pictures: `files` has the path of each in the folder, and `images` only its still one.
+/// moving pictures.
 fn niebla_fixture() -> Vec<(String, String)> {
     let package = reference_package(&TemplateDir::new(at(REFERENCE_DIR)), NIEBLA);
     let panel = reference_panel(NIEBLA, &package);
+    let fixture = without_moving_pictures(NIEBLA, &package, &panel);
+    vec![reference_file("niebla", &fixture)]
+}
+
+/// What `panel`, opened on `package`, draws, without copying its moving pictures: `files` has the
+/// path of each in the folder, and `images` only its still one.
+fn without_moving_pictures(name: &str, package: &TemplatePackage, panel: &ReferencePanel) -> Value {
     let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
     let template = source
-        .load_package(&package)
-        .unwrap_or_else(|e| panic!("{NIEBLA} does not load: {}", e));
+        .load_package(package)
+        .unwrap_or_else(|e| panic!("{name} does not load: {}", e));
 
     let mut images = panel.template_images();
     let mut files = BTreeMap::new();
@@ -251,8 +271,7 @@ fn niebla_fixture() -> Vec<(String, String)> {
             files.insert(id, path.as_str().to_string());
         }
     }
-    let fixture = json!({ "view": panel.render(), "images": images, "files": files });
-    vec![reference_file("niebla", &fixture)]
+    json!({ "view": panel.render(), "images": images, "files": files })
 }
 
 type ReferencePanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
@@ -275,12 +294,13 @@ fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
     .unwrap_or_else(|e| panic!("{name} does not open: {e}"))
 }
 
-/// The built-in `desktop/` with its fixture, in the window and with every launcher shown.
+/// The built-in `desktop/` with its fixture, in the window and with every launcher shown, but for its
+/// moving pictures.
 fn desktop_fixture() -> Vec<(String, String)> {
     let package = reference_package(&TemplateDir::new(at("bundled-templates")), "desktop/");
     let mut panel = reference_panel("desktop/", &package);
     panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
-    let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
+    let fixture = without_moving_pictures("desktop/", &package, &panel);
     let text = serde_json::to_string_pretty(&fixture).unwrap();
     vec![(DESKTOP_FIXTURE.to_string(), format!("{text}\n"))]
 }
@@ -418,6 +438,8 @@ fn in_languages(
         let template = source
             .load_package(&package)
             .unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+        // It is opened once for each folder in each language, and only what it says is looked at.
+        let opened = stilled(&package, &template);
         let mut pages = Map::new();
         let mut sidebar = Value::Null;
         let mut theme = Value::Null;
@@ -425,7 +447,7 @@ fn in_languages(
         for language in UiLanguage::ALL {
             let tag = language.language();
             let spoken = template.in_language(Some(&tag), None);
-            let views = every_view(&name, &package, &tag);
+            let views = every_view(&name, &opened.package, &tag);
             let mut said_on = Map::new();
             for seen in &views {
                 let location = &seen.view.location;
@@ -657,7 +679,7 @@ fn editor() -> Vec<(String, String)> {
 }
 
 /// Buttons of every shape that changes what their gestures take: what each one writes after its place.
-const SHAPES: [&str; 20] = [
+const SHAPES: [&str; 26] = [
     r#"keys: "m""#,
     r#"keys: "m", icon: "lucide:map""#,
     r#"keys: "m", long_press: { keys: "n" }"#,
@@ -678,6 +700,13 @@ const SHAPES: [&str; 20] = [
     r#"keys: "m", show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
     r#"keys: "m", show: { source: system.cpu, states: [{ when: { above: 80 }, keys: "n" }] }"#,
     r#"show: { source: system.cpu, states: [{ when: { above: 80 }, label: "Hot" }] }"#,
+    // The lock and the mouse, with how they are while they are on, off, or both; and what may be one of them.
+    r#"action: "app.toggle_lock", show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
+    r#"action: "app.toggle_lock", show: { source: self.toggle }"#,
+    r#"action: "app.toggle_mouse_guard", show: { source: self.toggle, states: [{ value: off, label: "Off" }] }"#,
+    r#"action: "app.toggle_mouse_guard", show: { source: self.toggle, states: [{ value: on, tone: info }, { value: off, label: "Off" }] }"#,
+    r#"keys: "m", show: { source: self.toggle, states: [{ value: on, keys: "n" }, { value: off, label: "Off" }] }"#,
+    r#"keys: "m", long_press: { keys: "n" }, show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
 ];
 
 /// `doc` with what `gesture` of the state `face` of the button `it` does written as `action` is in a
@@ -839,6 +868,21 @@ fn state_rules(source: &FsTemplateSource) -> Vec<Value> {
     rows
 }
 
+/// Takes away how `now` is while it is on if it turned the lock or the mouse guard, as `was`, and no
+/// longer does: the window does it with the change of its tap (`withTap` in `ui/src/buttonStates.ts`).
+fn without_on(was: &EditButton, now: &mut EditButton) {
+    let turns = |button: &EditButton| match &button.tap {
+        Some(EditAction::App(action)) => {
+            ["app.toggle_lock", "app.toggle_mouse_guard"].contains(&action.as_str())
+        }
+        _ => false,
+    };
+    if turns(was) && !turns(now) {
+        now.shows = false;
+        now.faces.clear();
+    }
+}
+
 fn editor_rules() -> Vec<(String, String)> {
     let catalog = StaticKeybindProvider::none().catalog();
     let source = FsTemplateSource::new(catalog).unwrap();
@@ -862,6 +906,7 @@ fn editor_rules() -> Vec<(String, String)> {
                     EditGesture::DoubleTap => ("doubleTap", &mut button.double_tap),
                 };
                 of.clone_from(&action);
+                without_on(&template.buttons[at], button);
                 let yaml = edited(&revision, &changes(&template, &draft), &languages).unwrap();
                 rows.push(json!({
                     "button": buttons[at],
@@ -1543,6 +1588,58 @@ fn the_moving_pictures_of_niebla_are_not_copied() {
         .collect();
     assert!(copied.is_empty(), "WebPs copied in {path}: {copied:?}");
     assert!(text.len() < 1_500_000, "{path} weighs {} bytes", text.len());
+}
+
+/// The five moving pictures of the built-in `desktop/`, over two megabytes, are in the repository
+/// once, as those of `niebla`: the one behind the panel and those of four of its folders.
+#[test]
+fn the_moving_pictures_of_the_desktop_are_not_copied() {
+    if updating() {
+        // `generated_files_are_up_to_date` may be writing it.
+        return;
+    }
+    let text = std::fs::read_to_string(at(DESKTOP_FIXTURE))
+        .unwrap_or_else(|e| panic!("{DESKTOP_FIXTURE} cannot be read: {e}; {UPDATE_HINT}"));
+    let fixture: Value = serde_json::from_str(&text).unwrap();
+    let view = &fixture["view"];
+    let keys = view["view"]["page"]["components"].as_array().unwrap();
+    let image_of = |id: &str| {
+        let key = keys.iter().find(|key| key["id"] == id);
+        key.unwrap_or_else(|| panic!("no key `{id}`"))["imageId"].clone()
+    };
+    let expected: BTreeMap<String, String> = [
+        (view["panelBackgroundId"].clone(), "cabin"),
+        (image_of("open_browser"), "scope"),
+        (image_of("open_games"), "games"),
+        (image_of("open_windows"), "windows"),
+        (image_of("open_media"), "media"),
+    ]
+    .into_iter()
+    .map(|(id, name)| {
+        let id = id.as_str().unwrap_or_else(|| panic!("no {name}"));
+        (id.to_string(), format!("images/{name}.webp"))
+    })
+    .collect();
+    assert_eq!(fixture["files"], json!(expected), "{DESKTOP_FIXTURE}");
+
+    let images = fixture["images"].as_object().expect("no `images`");
+    for (id, path) in &expected {
+        assert!(!images.contains_key(id), "{path} is copied");
+        let still = images
+            .get(&format!("{id}-still"))
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("no still image of {path}"));
+        assert!(
+            still.starts_with("data:image/png;base64,"),
+            "the still image of {path} is not a PNG"
+        );
+    }
+    // The PNGs of five drawings and the pictures that never move: far less than one that does.
+    assert!(
+        text.len() < 2_500_000,
+        "{DESKTOP_FIXTURE} weighs {} bytes",
+        text.len()
+    );
 }
 
 // --- The public names ---

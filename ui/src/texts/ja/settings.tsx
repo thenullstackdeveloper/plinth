@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `${name} でウィンドウ表示`,
     windowOnMain: "メインディスプレイでウィンドウ表示",
   },
+  onScreen: { title: "この PC にパネルを表示", hint: "オフにしても、Plinth は通知領域で動き続けます" },
   shownAs: { title: "表示方法", fullScreen: "全画面", window: "ウィンドウ" },
   sidebarSide: { title: "サイドバーの位置", left: "左", right: "右" },
   mouse: {
     title: "マウスをパネルに入れない",
     hint: "メイン以外のディスプレイで全画面表示のときのみ",
+  },
+  windows: {
+    title: "ウィンドウをパネルに入れない",
+    hint: "パネルが全画面のとき、メインディスプレイに移動します",
   },
   layout: { title: "レイアウト", fill: "画面いっぱい", fixed: "固定サイズ" },
   keySize: {
@@ -43,11 +48,11 @@ export const settings: Texts["settings"] = {
     byTemplate: "サイズはこのテンプレートが決めます",
     any: "すべてのボタンのサイズ",
     notLarge: "「大」は収まりません",
-    notLargeNow: "「大」は収まりません。収まれば「大」に戻ります",
+    notLargeNow: "「大」は収まりません。収まれば戻ります",
     onlySmall: "収まるのは「小」だけです",
-    notMediumNow: "収まるのは「小」だけ。収まれば「中」に戻ります",
-    notLargeNorMediumNow: "収まるのは「小」だけ。収まれば「大」に戻ります",
-    fits: (rows, cols) => `${rows} 行 × ${cols} ボタンまで収まります`,
+    notMediumNow: "「小」のみ。「中」は収まれば戻ります",
+    notLargeNorMediumNow: "「小」のみ。「大」は収まれば戻ります",
+    fits: (rows, cols) => `最大 ${rows} 行 × ${cols} ボタン`,
   },
   motion: {
     title: "アニメーション",
@@ -57,6 +62,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Windows の設定に関係なく、スライドやズームあり",
     systemHint: "Windows で動きを減らす設定のときは、スライドやズームなし",
     reducedHint: "スライドやズームの代わりにフェード",
+  },
+  movingPictures: {
+    title: "動く画像",
+    quality: "品質",
+    balanced: "バランス",
+    performance: "パフォーマンス",
+    qualityHint: "描かれたとおりに動きます",
+    balancedHint: "可能なら 1 秒に 10 コマ",
+    performanceHint: "静止します",
   },
   language: {
     title: "言語 · Language",

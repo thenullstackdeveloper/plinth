@@ -9,11 +9,13 @@ import {
   game,
   HOLD_TEMPLATE,
   LOCK_RULES_TEMPLATE,
+  TOGGLES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
-import type { EditProblem, EditTemplate, EditTheme, LooksDto, Room } from "../adapters/panelApi";
+import type { Editor, EditProblem, EditTemplate, EditTheme, LooksDto, Room } from "../adapters/panelApi";
 import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
+import togglesFixture from "./fixtures/editor-toggles.json";
 import pageEdits from "./fixtures/page-edits.json";
 import contract from "./fixtures/view-contract.json";
 import defaultTheme from "./fixtures/themes/default.json";
@@ -39,6 +41,7 @@ const TEMPLATES: Record<string, FakeOptions> = {
   folders: FOLDERS_TEMPLATE,
   "lock-rules": LOCK_RULES_TEMPLATE,
   hold: HOLD_TEMPLATE,
+  toggles: TOGGLES_TEMPLATE,
 };
 
 type CallStep = { call: string; args: Record<string, unknown>; answer: unknown };
@@ -228,6 +231,26 @@ describe("the e2e fake backend", () => {
       grid: DEFAULT_GRID,
     });
   });
+
+  /** What Rust answers to each draft with a lock or a mouse button the window makes. */
+  const toggles = togglesFixture as unknown as { opened: EditTemplate; asked: { name: string; draft: EditTemplate; looks: LooksDto; problem: EditProblem | null }[] };
+
+  test.each(toggles.asked.map((one) => [one.name, one] as const))(
+    "the fake says how a lock looks and what is wrong with it as Rust does: %s",
+    async (_, { draft, looks, problem }) => {
+      // It does not measure what reads badly: it is told.
+      const badly = looks.buttons.map(({ button, face, failures }) => ({ id: button, face, failures }));
+      const w: Record<string, unknown> = {};
+      fakeWindow(fakeSetup({ editor: { template: toggles.opened, badly } }), w);
+      const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+      const opened = (await invoke("open_editor", {})) as Editor;
+      const { key, revision } = opened;
+      const said = JSON.parse(JSON.stringify(await invoke("look_edit", { key, revision, base: revision, draft }))) as LooksDto;
+      for (const [at, one] of looks.buttons.entries()) expect(said.buttons[at], `${one.button}, ${one.face}`).toEqual(one);
+      expect(said.buttons).toHaveLength(looks.buttons.length);
+      expect(await invoke("check_edit", { key, revision, base: revision, draft })).toEqual(problem);
+    },
+  );
 
   test("the fixture is not empty and every template has its fake", () => {
     expect(sequences.length).toBeGreaterThanOrEqual(10);

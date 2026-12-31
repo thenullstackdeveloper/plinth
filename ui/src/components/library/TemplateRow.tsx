@@ -12,6 +12,8 @@ interface TemplateRowProps {
   own: boolean;
   /** Whether it is the one on the panel. */
   onPanel: boolean;
+  /** Whether the panel is off this computer, so nothing is seen on it. */
+  panelOff: boolean;
   /** Whether the panel is locked, so no other template goes on it. */
   locked: boolean;
   /** Whether it opens to be given a title, as a copy does once it is made. */
@@ -103,7 +105,7 @@ function TitleFields({ title, game, onDone, onLeave }: TitleFieldsProps) {
 
 /** A template of the list, and what can be done with it: one that cannot be on the panel is only deleted until it is mended. */
 export function TemplateRow(props: TemplateRowProps) {
-  const { template, own, onPanel, locked, renaming, onPut, onEdit, onDuplicate, onDelete, onRename } = props;
+  const { template, own, onPanel, panelOff, locked, renaming, onPut, onEdit, onDuplicate, onDelete, onRename } = props;
   const { library: texts } = useTexts();
   const { key, label, game, applications, problem } = template;
   const [isOpen, setIsOpen] = useState(renaming);
@@ -157,7 +159,7 @@ export function TemplateRow(props: TemplateRowProps) {
       </div>
       {onPanel && (
         <>
-          <span className="template-row__mark">{texts.onPanel}</span>
+          <span className="template-row__mark">{panelOff ? texts.ready : texts.onPanel}</span>
           <button type="button" className="settings-window__button" aria-label={texts.editOne(label)} onClick={onEdit}>
             {texts.edit}
           </button>

@@ -295,11 +295,6 @@ pub enum InvalidCode {
     #[error("image {0} is not one of the template's images")]
     UnknownImage(usize),
 
-    /// The quit button with a look of its own (`icon`, `image`, `style`,
-    /// `hide_label`), which could disguise it.
-    #[error("the quit button cannot have `{field}`, so it always looks the same")]
-    NotAllowedOnQuit { field: &'static str },
-
     /// A button's `style` naming a token other than its eight colours
     /// (`STYLE_TOKENS`).
     #[error(
@@ -506,6 +501,11 @@ pub enum InvalidCode {
     #[error("has a state whose tap is a panel action; a state only sends keys")]
     PanelActionInState,
 
+    /// A face with a tap on the button of the lock or of the mouse, whose tap
+    /// is always the same. The button is in `at`.
+    #[error("has a state with a tap of its own; its tap is always the same")]
+    TapInPanelToggle,
+
     /// What is wrong with the template with each button in its face
     /// `state`, counting from 1: the error `code` of the same checks, in the
     /// same place. Written as that error followed by ` (state 2)`.
@@ -607,7 +607,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::StatesNotForSource { .. }
                 | InvalidCode::ConditionNotForSource { .. }
                 | InvalidCode::StateAddsATap
-                | InvalidCode::PanelActionInState),
+                | InvalidCode::PanelActionInState
+                | InvalidCode::TapInPanelToggle),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, Location::Named(part)) => write!(f, "{part} {code}"),
@@ -692,11 +693,11 @@ mod tests {
     fn a_component_names_the_button() {
         let sidebar = TemplateInvalid {
             at: Location::Component(ComponentId::new("lock")),
-            code: InvalidCode::NotAllowedInSidebar { field: "image" },
+            code: InvalidCode::NotAllowedInSidebar { field: "sublabel" },
         };
         assert_eq!(
             sidebar.to_string(),
-            "`lock` is in the sidebar, which does not allow `image`"
+            "`lock` is in the sidebar, which does not allow `sublabel`"
         );
     }
 
@@ -884,6 +885,13 @@ mod tests {
             (
                 InvalidCode::PanelActionInState,
                 "`x` has a state whose tap is a panel action; a state only sends keys",
+            ),
+            (
+                InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::TapInPanelToggle),
+                },
+                "`x` has a state with a tap of its own; its tap is always the same (state 1)",
             ),
             (
                 InvalidCode::InState {

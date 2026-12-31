@@ -4,6 +4,7 @@ import { plural } from "../plural";
 export const library: Texts["library"] = {
   usedBy: (names) => `${plural("es", names.length, { one: "La usa", other: "La usan" })} ${names.join(", ")}`,
   onPanel: "En el panel",
+  ready: "Lista para el panel",
   put: "Poner en el panel",
   putOne: (name) => `Poner en el panel: ${name}`,
   edit: "Editar",
@@ -31,6 +32,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `¿Borrar \`${name}\`?`,
   deleteShown: (next) => `Está en el panel, que pasará a \`${next}\`.`,
   deleteShownOther: "Está en el panel, que pasará a otra plantilla.",
+  deleteReady: (next) => `Es la que está lista para el panel, que tendrá \`${next}\` en su lugar.`,
   deleteChosen: "Es la que tenías elegida. El panel no cambia ahora: cuando deje la que tiene, saldrá `Escritorio`.",
   deleteUsed: (names) => `Aplicaciones que la usan y se quedarán sin plantilla propia: ${names.join(", ")}.`,
   deleteChanges: "Tiene cambios sin guardar, que se perderán.",

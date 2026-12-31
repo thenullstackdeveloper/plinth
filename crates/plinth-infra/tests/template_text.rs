@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use plinth_application::editing::{
-    changes, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder,
-    EditGesture, EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
+    changes, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFace,
+    EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture,
+    Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, AfterPress, LanguageTag};
 use plinth_infra::design_tokens::embedded_catalog;
@@ -538,6 +539,13 @@ fn shown_by<'a>(root: &'a mut Value, id: &str, face: Option<usize>) -> &'a mut M
 
 fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
     match change {
+        Change::States { id, on: true } => {
+            let on = json!({ "source": "self.toggle", "states": [{ "value": "on" }] });
+            button(root, id).insert("show".into(), on);
+        }
+        Change::States { id, on: false } => {
+            button(root, id).remove("show");
+        }
         Change::Action {
             id,
             face: Some(_),
@@ -1153,7 +1161,8 @@ fn rank(change: &Change) -> usize {
         | Change::ActionIn { .. }
         | Change::Label { .. }
         | Change::Icon { .. }
-        | Change::Image { .. } => 2,
+        | Change::Image { .. }
+        | Change::States { .. } => 2,
         Change::HideLabel { .. } | Change::Tone { .. } | Change::Colour { .. } => 2,
         Change::Cell { .. } => 3,
         Change::Add(_) => 4,
@@ -1178,6 +1187,7 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::Tone { id, .. }
         | Change::Colour { id, .. }
         | Change::Image { id, .. }
+        | Change::States { id, .. }
         | Change::Remove { id } => Some(id),
         // What is copied stays as it is, with its comments.
         Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
@@ -1242,7 +1252,8 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
             Change::Label { text: None, .. }
             | Change::HideLabel { hidden: false, .. }
             | Change::Tone { tone: None, .. }
-            | Change::Colour { colour: None, .. } => may_go.extend(lines),
+            | Change::Colour { colour: None, .. }
+            | Change::States { on: false, .. } => may_go.extend(lines),
             _ => {}
         }
     }
@@ -3115,18 +3126,21 @@ fn every_look_change_on_every_template_reads_back() {
                         let put = |token: &str, hex: &str| colour(id, face, token, Some(hex));
                         match round {
                             0 => {
+                                all.push(image(id, face, file("images/fire.png")));
                                 all.push(tone(id, face, Some("group-4")));
                                 all.push(put(REST, "#102030"));
                                 all.push(put(BORDER, "#10203040"));
                             }
                             1 => {
                                 emptied.fetch_add(there.len().min(1), Ordering::SeqCst);
+                                all.push(image(id, face, None));
                                 all.push(tone(id, face, None));
                                 all.extend(there.iter().map(|one| colour(id, face, one, None)));
                                 // One that is not there is not taken away from anywhere.
                                 all.push(colour(id, face, "color.button.shadow", None));
                             }
                             _ => {
+                                all.push(image(id, face, named("lucide:swords")));
                                 all.push(tone(id, face, Some("danger")));
                                 all.extend(there.iter().map(|one| put(one, "#aabbcc")));
                             }
@@ -3142,6 +3156,56 @@ fn every_look_change_on_every_template_reads_back() {
     let (asked, emptied) = (asked.into_inner(), emptied.into_inner());
     assert!(asked > 5_000, "only {asked} changes were asked");
     assert!(emptied > 20, "only {emptied} styles were emptied");
+}
+
+/// The quit button of a sidebar and one of a page with all a look can have, written over a file that
+/// had none, and taken away.
+#[test]
+fn a_dressed_quit_loads() {
+    let yaml = COLOURED.replace(
+        "label: \"Lock\" }\n",
+        "label: \"Lock\" }\n    - { id: quit, position: { row: 1, col: 0 }, action: \"app.quit\", label: \"Quit\" }  # the way out\n",
+    );
+    let yaml = yaml.replace(
+        "      # The map.\n",
+        "      - { id: bye, position: { row: 1, col: 0 }, action: \"app.quit\" }\n      # The map.\n",
+    );
+    assert_eq!(loads(&yaml), Ok(()));
+    for (_, yaml) in both_ends(&yaml) {
+        for id in ["quit", "bye"] {
+            let all = [
+                icon(id, None, named("lucide:power")),
+                hide(id, true),
+                tone(id, None, Some("danger")),
+                colour(id, None, REST, Some("#102030")),
+                colour(id, None, BORDER, Some("#10203040")),
+            ];
+            let text = changed(&yaml, &all, None);
+            assert_eq!(loads(&text), Ok(()), "{text}");
+            let written = button(&mut read(&text), id).clone();
+            assert_eq!(written["icon"], "lucide:power");
+            assert_eq!(written["hide_label"], true);
+            assert_eq!(written["tone"], "danger");
+            let style = json!({ REST: "#102030", BORDER: "#10203040" });
+            assert_eq!(written["style"], style);
+            // Only its line is another one.
+            let others = |text: &str| -> Vec<String> {
+                let its = format!("id: {id},");
+                let lines = text.lines().filter(|line| !line.contains(&its));
+                lines.map(str::to_string).collect()
+            };
+            assert_eq!(others(&text), others(&yaml));
+
+            let bare = [
+                icon(id, None, None),
+                hide(id, false),
+                tone(id, None, None),
+                colour(id, None, REST, None),
+                colour(id, None, BORDER, None),
+            ];
+            assert_eq!(changed(&text, &bare, None), yaml);
+        }
+    }
 }
 
 /// Colours in each way they are written: in a line, one below the other with a
@@ -5195,6 +5259,7 @@ fn every_state_change_on_every_template_reads_back() {
     ];
     let asked = AtomicUsize::new(0);
     let taken_away = AtomicUsize::new(0);
+    let emptied = AtomicUsize::new(0);
     on_every(&readable(), |(found, root)| {
         let buttons = known(root);
         // With comments of its own too: those of what goes are the only ones that do.
@@ -5209,6 +5274,16 @@ fn every_state_change_on_every_template_reads_back() {
                                 let state = &button.fields["show"]["states"][at];
                                 let new = news[(n + at + round) % news.len()].clone();
                                 let is_named = (n + at + round) % 2 == 0;
+                                // A name may be empty: the button then shows none in that state.
+                                let name = if (n + at + round) % 4 == 0 {
+                                    ""
+                                } else {
+                                    HARD_TEXT
+                                };
+                                emptied.fetch_add(
+                                    usize::from(is_named && name.is_empty()),
+                                    Ordering::SeqCst,
+                                );
                                 let has = ["label", "keys", "steps", "action"];
                                 let goes = (new.is_none() || !is_named)
                                     && has.iter().any(|field| state.get(field).is_some());
@@ -5217,7 +5292,7 @@ fn every_state_change_on_every_template_reads_back() {
                                 all.push(state_called(
                                     &button.id,
                                     at,
-                                    is_named.then_some(HARD_TEXT),
+                                    is_named.then_some(name),
                                     language_of_name(state, language).filter(|_| is_named),
                                 ));
                             }
@@ -5233,6 +5308,8 @@ fn every_state_change_on_every_template_reads_back() {
     let (asked, taken_away) = (asked.into_inner(), taken_away.into_inner());
     assert!(asked > 1_000, "only {asked} changes were asked");
     assert!(taken_away > 50, "only {taken_away} took something away");
+    let emptied = emptied.into_inner();
+    assert!(emptied > 100, "only {emptied} names were emptied");
 }
 
 /// Buttons whose states have their name and their keys in each way they are
@@ -5775,6 +5852,213 @@ fn the_theme_it_is_on_writes_nothing() {
                     assert_eq!(on_theme(&yaml, base, false), yaml, "{lines} ({end})");
                 }
             }
+        }
+    }
+}
+
+// --- How the lock and the mouse button are while they are on ---
+
+fn states(id: &str, on: bool) -> Change {
+    Change::States { id: id.into(), on }
+}
+
+/// All that a state may have, in the only one of the button `id`.
+fn all_of_on(id: &str) -> Vec<Change> {
+    vec![
+        states(id, true),
+        state_called(id, 0, Some(HARD_TEXT), None),
+        tone(id, Some(0), Some("warning")),
+        colour(id, Some(0), BORDER, Some("#ffb04080")),
+        colour(id, Some(0), REST, Some("#102030")),
+        icon(id, Some(0), named("lucide:lock-open")),
+        image(id, Some(0), file("images/on.webp")),
+    ]
+}
+
+/// Whether a tap on `button` turns the lock or the mouse guard.
+fn is_panel_toggle(button: &Known) -> bool {
+    let action = button.fields.get("action").and_then(Value::as_str);
+    matches!(action, Some("app.toggle_lock" | "app.toggle_mouse_guard"))
+}
+
+/// It is written on every lock and every mouse button of every template, and on some of the others, since
+/// what is looked at is how each one is laid out; and once it goes, the file is the same one, byte by byte.
+#[test]
+fn the_on_state_on_every_template_reads_back_and_goes_away() {
+    let (put, toggles) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    on_every(&readable(), |(found, root)| {
+        let buttons: Vec<Known> = known(root)
+            .into_iter()
+            .filter(|button| !button.fields.contains_key("show"))
+            .enumerate()
+            // Each change reads the whole text again: a few are enough for the others.
+            .filter(|(n, button)| is_panel_toggle(button) || n % 9 == 0)
+            .map(|(_, button)| button)
+            .collect();
+        if buttons.is_empty() {
+            return Ok(());
+        }
+        for yaml in [found.yaml.clone(), commented(&found.yaml)] {
+            for (end, yaml) in both_ends(&yaml) {
+                let name = format!("{} ({end})", found.name());
+                let ids: Vec<&str> = buttons.iter().map(|button| button.id.as_str()).collect();
+                let all: Vec<Change> = ids.iter().flat_map(|id| all_of_on(id)).collect();
+                check_and_blame(&name, &yaml, root, &all, None)?;
+                let gone = |ids: &[&str]| -> Vec<Change> {
+                    ids.iter().map(|id| states(id, false)).collect()
+                };
+                let text = changed(&yaml, &all, None);
+                if changed(&text, &gone(&ids), None) != yaml {
+                    return Err(format!("{name}: all at once, it is not the same text"));
+                }
+                // Alone, with one thing or with all of them, and one after another.
+                for button in buttons.iter().filter(|button| is_panel_toggle(button)) {
+                    let id = button.id.as_str();
+                    toggles.fetch_add(1, Ordering::SeqCst);
+                    for many in [2, 4] {
+                        let text = changed(&yaml, &all_of_on(id)[..many], None);
+                        if changed(&text, &gone(&[id]), None) != yaml {
+                            return Err(format!("{name}: `{id}` with {many} is not the same text"));
+                        }
+                    }
+                }
+                put.fetch_add(ids.len(), Ordering::SeqCst);
+            }
+        }
+        Ok(())
+    });
+    let (put, toggles) = (put.into_inner(), toggles.into_inner());
+    assert!(put > 1_000, "only {put} buttons had it");
+    assert!(
+        toggles > 200,
+        "only {toggles} were of the lock or the mouse"
+    );
+}
+
+/// And with it each template goes on loading.
+#[test]
+fn a_template_with_an_on_state_loads() {
+    let asked = AtomicUsize::new(0);
+    let catalog = ActionCatalog::from_actions(
+        [
+            "demo.open_map",
+            "demo.open_bags",
+            "v_eject",
+            "v_toggle_shields",
+        ]
+        .map(ActionId::new),
+    );
+    let source = FsTemplateSource::new(catalog).unwrap();
+    on_every(&that_load(), |found| {
+        let root = strict_yaml::from_str(&found.yaml).unwrap();
+        let toggles: Vec<Known> = known(&root)
+            .into_iter()
+            .filter(|button| is_panel_toggle(button) && !button.fields.contains_key("show"))
+            .collect();
+        // Any image would have to be in its folder.
+        let all: Vec<Change> = toggles
+            .iter()
+            .flat_map(|button| all_of_on(&button.id))
+            .filter(|change| !matches!(change, Change::Image { .. }))
+            .collect();
+        asked.fetch_add(toggles.len(), Ordering::SeqCst);
+        for (end, yaml) in both_ends(&found.yaml) {
+            let package = found.package(changed(&yaml, &all, None));
+            source
+                .load_package(&package)
+                .map_err(|why| format!("{} ({end}): {why}", found.name()))?;
+        }
+        Ok(())
+    });
+    let asked = asked.into_inner();
+    assert!(asked >= LEAST_THAT_LOAD, "only {asked} buttons");
+}
+
+/// The lock and the mouse button in each way they are written: a field below the other with something
+/// after it, in a line with a comment beside it, in a line that takes several, and at the end of a text
+/// that has no end of line.
+const TOGGLED: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # The lock of the page.
+      - id: page_lock
+        position: { row: 0, col: 0 }
+        label: "Lock"   # its name
+        action: "app.toggle_lock"
+
+      # After it.
+      - { id: map, position: { row: 0, col: 1 }, keys: "m" }
+      - {
+          id: page_mouse,
+          position: { row: 0, col: 2 },
+          action: "app.toggle_mouse_guard"
+        }
+sidebar:
+  default_side: right
+  components:
+    - { id: mouse, position: { row: 0, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse" }  # the mouse
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: "Lock" }"##;
+
+#[test]
+fn the_on_state_touches_nothing_else_of_the_file() {
+    for (end, yaml) in both_ends(TOGGLED) {
+        for id in ["page_lock", "page_mouse", "mouse", "lock"] {
+            let its = match id {
+                // Its id is in a line of its own, inside of the braces.
+                "page_mouse" => {
+                    let start = yaml.lines().position(|line| line.trim() == "- {").unwrap();
+                    start..start + 5
+                }
+                _ => button_lines(&yaml, id).unwrap(),
+            };
+            let all = &all_of_on(id)[..6];
+            let text = changed(&yaml, all, None);
+            assert_eq!(loads(&text), Ok(()), "{text}");
+            // Above and below its lines every one is as it was, blank ones and comments too.
+            let (was, is): (Vec<&str>, Vec<&str>) =
+                (yaml.split('\n').collect(), text.split('\n').collect());
+            assert_eq!(is[..its.start], was[..its.start], "{id}, {end}");
+            let below = was.len() - its.end;
+            assert_eq!(
+                is[is.len() - below..],
+                was[its.end..],
+                "{id}, {end}: {text}"
+            );
+            for comment in ["# its name", "# After it.", "# the mouse"] {
+                assert!(text.contains(comment), "{id}, {end}: {text}");
+            }
+            let show = button(&mut read(&text), id)["show"].clone();
+            assert_eq!(
+                show,
+                json!({ "source": "self.toggle", "states": [{
+                    "value": "on",
+                    "label": HARD_TEXT,
+                    "tone": "warning",
+                    "style": { BORDER: "#ffb04080", REST: "#102030" },
+                    "icon": "lucide:lock-open",
+                }] })
+            );
+            assert_eq!(
+                changed(&text, &[states(id, false)], None),
+                yaml,
+                "{id}, {end}"
+            );
+            // Each thing taken away alone, and the state with the last one.
+            let one_by_one = [
+                state_called(id, 0, None, None),
+                tone(id, Some(0), None),
+                colour(id, Some(0), BORDER, None),
+                colour(id, Some(0), REST, None),
+                icon(id, Some(0), None),
+                states(id, false),
+            ];
+            let mut left = text;
+            for change in one_by_one {
+                left = changed(&left, &[change], None);
+            }
+            assert_eq!(left, yaml, "{id}, {end}");
         }
     }
 }
@@ -6416,5 +6700,162 @@ fn a_theme_with_a_comma_at_its_end_goes_whole() {
         let was = format!("theme: {{{own}\n  base: 'arte',{comment}\n}}");
         let is = was.replace("'arte'", "\"neon\"");
         becomes(&was, Some("neon"), true, &is);
+    }
+}
+
+/// The same where a line in braces ends with a comma, as a list of several lines often does.
+#[test]
+fn the_on_state_goes_away_from_a_button_that_ends_with_a_comma() {
+    let its = r#"action: "app.toggle_mouse_guard""#;
+    let yaml = once(TOGGLED, &format!("{its}\n"), &format!("{its},\n"));
+    let in_line = once(&yaml, r#"label: "Lock" }"#, r#"label: "Lock", }"#);
+    for (end, yaml) in both_ends(&in_line) {
+        for id in ["page_mouse", "lock"] {
+            let text = changed(&yaml, &all_of_on(id)[..6], None);
+            assert_eq!(loads(&text), Ok(()), "{text}");
+            assert_eq!(
+                changed(&text, &[states(id, false)], None),
+                yaml,
+                "{id}, {end}"
+            );
+        }
+    }
+}
+
+/// One written by hand that shows itself in no state yet has one, and it goes with all it had.
+#[test]
+fn a_lock_that_already_shows_itself_takes_the_state() {
+    let shows = r#"label: "Lock", show: { source: self.toggle } }"#;
+    let at_the_end = TOGGLED.rfind(r#"label: "Lock" }"#).unwrap();
+    let yaml = format!("{}{shows}\n", &TOGGLED[..at_the_end]);
+    assert_eq!(loads(&yaml), Ok(()));
+    for (_, yaml) in both_ends(&yaml) {
+        let text = changed(
+            &yaml,
+            &[states("lock", true), tone("lock", Some(0), Some("info"))],
+            None,
+        );
+        assert_eq!(loads(&text), Ok(()), "{text}");
+        assert_eq!(
+            button(&mut read(&text), "lock")["show"],
+            json!({ "source": "self.toggle", "states": [{ "value": "on", "tone": "info" }] })
+        );
+        let gone = changed(&text, &[states("lock", false)], None);
+        assert_eq!(button(&mut read(&gone), "lock").get("show"), None);
+        assert_eq!(loads(&gone), Ok(()), "{gone}");
+    }
+    let nowhere = edited(
+        &Revision::new(TOGGLED),
+        &[states("gone", true)],
+        &EditLanguages::default(),
+    );
+    assert_eq!(nowhere.err(), Some(EditError::NotWhatWasAsked));
+}
+
+/// A new one of the two can have how it is while it is on before it is saved, and nothing more of states.
+#[test]
+fn a_new_lock_is_written_with_its_on_state() {
+    let face = |value: &str| EditFace {
+        value: value.into(),
+        label: Some("Locked".into()),
+        label_language: None,
+        tap: None,
+        look: Look {
+            icon: named("lucide:lock"),
+            image: file("img/on.png"),
+            tone: Some("warning".into()),
+            style: BTreeMap::from([(BORDER.into(), "#80808080".into())]),
+            ..Look::default()
+        },
+    };
+    let new = |action: &str, faces: Vec<EditFace>| EditButton {
+        tap: Some(EditAction::App(action.into())),
+        shows: !faces.is_empty(),
+        faces,
+        ..new_button("button_1", page(None, "main"))
+    };
+    let languages = EditLanguages::default();
+    let added =
+        |button: EditButton| edited(&Revision::new(TOGGLED), &[Change::Add(button)], &languages);
+    for action in ["app.toggle_lock", "app.toggle_mouse_guard"] {
+        let text = added(new(action, vec![face("on")])).unwrap();
+        let written = button(&mut read(&text), "button_1").clone();
+        assert_eq!(written["action"], action);
+        assert_eq!(
+            written["show"],
+            json!({ "source": "self.toggle", "states": [{
+                "value": "on",
+                "label": "Locked",
+                "icon": "lucide:lock",
+                "image": "img/on.png",
+                "tone": "warning",
+                "style": { BORDER: "#80808080" },
+            }] }),
+            "{text}"
+        );
+        // An empty name is one of its own.
+        let mut mute = face("on");
+        mute.label = Some(String::new());
+        mute.look = Look::default();
+        let text = added(new(action, vec![mute])).unwrap();
+        assert_eq!(
+            button(&mut read(&text), "button_1")["show"]["states"][0],
+            json!({ "value": "on", "label": "" })
+        );
+        // Without one, nothing is said of it.
+        let text = added(new(action, vec![])).unwrap();
+        assert_eq!(button(&mut read(&text), "button_1").get("show"), None);
+        assert_eq!(loads(&text), Ok(()), "{text}");
+    }
+
+    let tapping = EditFace {
+        tap: Some(keys("x")),
+        ..face("on")
+    };
+    let told = EditFace {
+        label_language: Some(tag("es")),
+        ..face("on")
+    };
+    let lock = |faces| new("app.toggle_lock", faces);
+    let mut counts = lock(vec![face("on")]);
+    counts.tap = Some(keys("x"));
+    for (what, button) in [
+        ("off", lock(vec![face("off")])),
+        ("both", lock(vec![face("on"), face("off")])),
+        ("on twice", lock(vec![face("on"), face("on")])),
+        ("a tap in it", lock(vec![tapping])),
+        ("a name in a language", lock(vec![told])),
+        ("of a button that counts its taps", counts),
+        ("of one that quits", new("app.quit", vec![face("on")])),
+    ] {
+        assert_eq!(added(button).err(), Some(EditError::OriginalGone), "{what}");
+    }
+    // A picture that is no file yet.
+    let mut unsaved = face("on");
+    unsaved.look.image = Some(Picture::New(7));
+    assert_eq!(
+        added(lock(vec![unsaved])).err(),
+        Some(EditError::NotWhatWasAsked)
+    );
+}
+
+/// The last one of its line, before a comma that ends it: that comma stays, with what is beside it.
+#[test]
+fn a_field_that_ends_its_line_goes_without_leaving_a_space() {
+    let its = "action: \"app.toggle_mouse_guard\"\n";
+    let with = |end: &str| {
+        let written = format!("action: \"app.toggle_mouse_guard\", tone: info{end}\n");
+        let left = format!("action: \"app.toggle_mouse_guard\"{end}\n");
+        (once(TOGGLED, its, &written), once(TOGGLED, its, &left))
+    };
+    for end in ["", ",", ",  # beside it", "  # beside it"] {
+        let (yaml, wanted) = with(end);
+        for ((_, yaml), (_, wanted)) in both_ends(&yaml).into_iter().zip(both_ends(&wanted)) {
+            assert_eq!(
+                changed(&yaml, &[tone("page_mouse", None, None)], None),
+                wanted,
+                "{end:?}"
+            );
+        }
     }
 }

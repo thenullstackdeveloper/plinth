@@ -351,6 +351,31 @@ test("typing_a_name_is_one_step", () => {
   expect(labelOf("map")).toBe("New");
 });
 
+const setSize = (id: string, rowSpan: number, join: string) =>
+  store().change((template) => changeButton(template, id, (button) => ({ ...button, rowSpan })), { join });
+
+test("what is typed and put back as it was leaves nothing to undo", () => {
+  for (const typed of ["Mapa", "Mapas", "Mapa", "Map"]) setLabel("map", typed, "label map");
+  expect(store()).toMatchObject({ canUndo: false, dirty: false });
+  // A number too, over what was done before, which is what is undone then.
+  setKey("build", "j");
+  for (const rows of [2, 3, 1]) setSize("map", rows, "size map");
+  expect(store().canUndo).toBe(true);
+  store().undo();
+  expect(keysOf("build")).toEqual(["b"]);
+  expect(store()).toMatchObject({ canUndo: false, dirty: false });
+});
+
+test("what goes on being typed after it was as before is a step of its own", () => {
+  setKey("build", "j");
+  for (const typed of ["Ma", "Map", "Mapa", "Mapas"]) setLabel("map", typed, "label map");
+  store().undo();
+  expect(labelOf("map")).toBe("Map");
+  expect(keysOf("build"), "the one before is another").toEqual(["j"]);
+  store().redo();
+  expect(labelOf("map")).toBe("Mapas");
+});
+
 test("only what is typed in the same place is one step", () => {
   setLabel("map", "A", "label map");
   setLabel("build", "B", "label build");

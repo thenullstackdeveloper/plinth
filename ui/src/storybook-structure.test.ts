@@ -80,6 +80,18 @@ test("no story of the inventory disappears", () => {
 /** The path of a picture of the template `niebla`, as `import()` takes it: `?inline` gives a `data:` URI. */
 const nieblaPicture = (name: string) => String.raw`\/tests\/reference\/niebla\/images\/${name}\.webp\?inline`;
 
+/**
+ * What runs on loading a module that names `fixture`: `from "…"` and `import "…"`, and an `import()`
+ * a constant of the module runs.
+ */
+const onLoadingOf = (fixture: string) => [
+  new RegExp(String.raw`\b(?:from|import)\s*(?!\x60)${fixture}`),
+  new RegExp(String.raw`^(?:export\s+)?(?:const|let|var)\s[^=\n]*=\s*(?:await\s+)?import\(\s*${fixture}`, "m"),
+];
+
+/** An `import()` of `fixture`. A type, `typeof import("…")`, loads nothing. */
+const onDemandOf = (fixture: string) => new RegExp(String.raw`(?<!typeof\s+)\bimport\(\s*${fixture}`);
+
 /** What moves weighs from one megabyte to several, so only the story that shows it loads it. */
 test.each([
   ["cristal-motion.json", String.raw`cristal-motion\.json[^"'\x60\n]*`],
@@ -88,22 +100,34 @@ test.each([
   ["bonfire.webp?inline", nieblaPicture("bonfire")],
 ])("%s is only loaded by the story that shows it", (name, path) => {
   const fixture = String.raw`["'\x60][^"'\x60\n]*${path}["'\x60]`;
-  // `from "…"` and `import "…"`, and an `import()` a constant of the module runs on loading.
-  const onLoading = [
-    new RegExp(String.raw`\b(?:from|import)\s*(?!\x60)${fixture}`),
-    new RegExp(String.raw`^(?:export\s+)?(?:const|let|var)\s[^=\n]*=\s*(?:await\s+)?import\(\s*${fixture}`, "m"),
-  ];
+  const onLoading = onLoadingOf(fixture);
   const eager = sources
     .filter(([, source]) => onLoading.some((pattern) => pattern.test(source)))
     .map(([path]) => path);
   expect(eager, `modules that load ${name} whatever is shown`).toEqual([]);
 
-  // A type, `typeof import("…")`, loads nothing.
-  const onDemand = new RegExp(String.raw`(?<!typeof\s+)\bimport\(\s*${fixture}`);
+  const onDemand = onDemandOf(fixture);
   const stories = sources
     .filter(([path, source]) => path.endsWith(".stories.tsx") && onDemand.test(source))
     .map(([path]) => path);
   expect(stories, `no story loads ${name} with import()`).not.toEqual([]);
+});
+
+/**
+ * The moving pictures of the built-in `desktop/` are over two megabytes, and its fixture, which
+ * several stories take, only names them: they come from the folder of the template when one is shown.
+ */
+test.each(["cabin", "scope", "games", "windows", "media"])("%s.webp of desktop is only loaded when it is shown", (name) => {
+  const picture = (query: string) =>
+    String.raw`["'\x60][^"'\x60\n]*\/bundled-templates\/desktop\/images\/${name}\.webp${query}["'\x60]`;
+  const loads = (patterns: RegExp[]) =>
+    sources.filter(([, source]) => patterns.some((pattern) => pattern.test(source))).map(([path]) => path);
+  const eager = loads(onLoadingOf(picture(String.raw`[^"'\x60\n]*`)));
+  expect(eager, `modules that load ${name}.webp whatever is shown`).toEqual([]);
+  const byUrl = loads([onDemandOf(picture(""))]);
+  expect(byUrl, `without ?inline ${name}.webp is a URL, which the panel does not paint`).toEqual([]);
+  const onDemand = loads([onDemandOf(picture(String.raw`\?inline`))]);
+  expect(onDemand, `nothing loads ${name}.webp?inline with import()`).not.toEqual([]);
 });
 
 /** Without `?inline` a WebP comes as a URL, which the panel does not paint: it takes only `data:` images. */

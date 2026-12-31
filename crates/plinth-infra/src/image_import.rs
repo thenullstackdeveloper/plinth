@@ -22,7 +22,7 @@ use plinth_domain::{
     ImageFacts, ImageKind, ImageLimits, ImageMeasure, ImagePath, ImageUse, UnsupportedImage,
 };
 
-use crate::image_check::{describe, ImageError};
+use crate::image_check::{describe, png_chunks, ImageError};
 use crate::template_dir::{read_capped, CappedError, TemplateAssets};
 
 /// The most bytes of a file that are read.
@@ -52,6 +52,8 @@ pub struct NewPicture {
     pub kind: ImageKind,
     pub width: u32,
     pub height: u32,
+    /// Whether it moves.
+    pub animated: bool,
     /// The size it had, if it was made smaller.
     pub was: Option<(u32, u32)>,
     /// How many bytes it had, if it was written again to weigh less and is as
@@ -110,6 +112,7 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         kind: facts.kind,
         width: facts.width,
         height: facts.height,
+        animated: facts.animated,
         was: None,
         weighed: None,
         bytes: bytes.into(),
@@ -133,11 +136,14 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
             max: MOST_PIXELS,
         });
     }
-    // That it ends before it should was looked at already, with its header.
-    let whole = Whole::read(&bytes, &facts)
-        .ok()
-        .flatten()
-        .ok_or_else(|| broken(UnsupportedImage::Undecodable))?;
+    // Its header may be whole and its pixels not: the header says nothing of where it ends.
+    let whole = Whole::read(&bytes, &facts).ok().flatten().ok_or_else(|| {
+        broken(if ends_early(&bytes, facts.kind) {
+            UnsupportedImage::Truncated
+        } else {
+            UnsupportedImage::Undecodable
+        })
+    })?;
     // One that fits is read too: without its pixels, the panel would draw nothing.
     if too_large.is_none() {
         return Ok(as_it_is(bytes));
@@ -155,10 +161,56 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         kind: small.kind,
         width: small.width,
         height: small.height,
+        animated: false,
         was: (!is_as_large).then_some(was),
         weighed: is_as_large.then_some(weight),
         bytes: small.bytes.into(),
     })
+}
+
+/// Whether `bytes`, of a `kind` whose header is whole, end before the image does: a PNG without its last
+/// chunk, or a JPEG without its pixels; one cut in them is read all the same. A WebP says its length in its
+/// header, a GIF is looked at to its end with it, and an SVG has no pixels.
+fn ends_early(bytes: &[u8], kind: ImageKind) -> bool {
+    match kind {
+        ImageKind::Png => {
+            let after_signature = bytes.get(8..).unwrap_or_default();
+            !png_chunks(after_signature).any(|chunk| chunk.is_ok_and(|chunk| chunk.kind == b"IEND"))
+        }
+        ImageKind::Jpeg => jpeg_ends_before_its_scan(bytes),
+        ImageKind::Webp | ImageKind::Gif | ImageKind::Svg => false,
+    }
+}
+
+/// Whether a JPEG ends before its first scan, by its markers: not if there is something in them
+/// that is no marker.
+fn jpeg_ends_before_its_scan(bytes: &[u8]) -> bool {
+    let mut rest = bytes.get(2..).unwrap_or_default();
+    loop {
+        let Some((&first, after)) = rest.split_first() else {
+            return true;
+        };
+        if first != 0xFF {
+            return false;
+        }
+        let fill = after.iter().take_while(|&&byte| byte == 0xFF).count();
+        let Some((&code, after)) = after[fill..].split_first() else {
+            return true;
+        };
+        rest = match code {
+            // The scan, or the end of the image without one.
+            0xDA | 0xD9 => return false,
+            // A marker alone; every other one says how long it is, with its length counted.
+            0x01 | 0xD0..=0xD7 => after,
+            _ => {
+                // One that is cut short leaves nothing after it.
+                let length = after
+                    .first_chunk()
+                    .map_or(usize::MAX, |two| usize::from(u16::from_be_bytes(*two)));
+                after.get(length..).unwrap_or_default()
+            }
+        };
+    }
 }
 
 /// What an image is over, and how much there can be: its size first, and then
@@ -1110,7 +1162,9 @@ mod tests {
         ] {
             let limit = pixels(side.into(), side.into());
             let whole = gif(side, side, 2);
-            assert_kept(&fits("a.gif", &whole, use_), &whole, "one that fits");
+            let kept = fits("a.gif", &whole, use_);
+            assert_kept(&kept, &whole, "one that fits");
+            assert!(kept.animated, "it is said that it moves");
             for (width, height) in [(side + 1, 10), (10, side + 1)] {
                 let measured = pixels(width.into(), height.into());
                 assert_too_large("a.gif", gif(width, height, 2), use_, measured, limit);
@@ -1387,6 +1441,55 @@ mod tests {
         }
     }
 
+    /// `png` with its pixels in chunks of `each` bytes, as most programs write a large one.
+    fn in_pieces(png: &[u8], each: usize) -> Vec<u8> {
+        // The signature and the header, and then one chunk with all the pixels.
+        let (head, rest) = png.split_at(33);
+        assert_eq!(&rest[4..8], b"IDAT");
+        let len = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
+        let mut all = head.to_vec();
+        for piece in rest[8..8 + len].chunks(each) {
+            all.extend(chunk(b"IDAT", piece));
+        }
+        all.extend(chunk(b"IEND", &[]));
+        all
+    }
+
+    /// The header is whole in all of these, so only who reads the pixels finds that there are no more.
+    #[test]
+    fn one_cut_after_its_header_is_said_to_be_incomplete() {
+        let mut wrong = Vec::new();
+        for (width, height) in [(200, 100), (1500, 1000)] {
+            let image = scene(width, height);
+            let png = in_pieces(&as_opaque_png(&image), 100);
+            assert!(fitted("whole.png", png.clone(), ImageUse::ButtonImage).is_ok());
+            let jpeg = as_jpeg(&image, None);
+            let pieces = png.windows(4).filter(|four| four == b"IDAT").count();
+            assert!(pieces > 3, "{pieces}");
+            // What a photo says of its colours goes between its size and its pixels. Cut further on, the
+            // reader takes what there is.
+            let scan = jpeg.windows(2).position(|two| two == [0xFF, 0xDA]).unwrap();
+            // Each piece takes 12 bytes more than its pixels.
+            let between = 33 + 2 * 112;
+            for (what, file, bytes) in [
+                ("in a piece", "a.png", &png[..between + 50]),
+                ("between two", "a.png", &png[..between]),
+                ("without its end", "a.png", &png[..png.len() - 12]),
+                ("before its pixels", "a.jpg", &jpeg[..scan]),
+            ] {
+                let why = fitted(file, bytes.to_vec(), ImageUse::ButtonImage).map(|_| "it is put");
+                let incomplete = PictureProblem::Broken {
+                    file: file.into(),
+                    reason: UnsupportedImage::Truncated,
+                };
+                if why != Err(incomplete) {
+                    wrong.push(format!("{width} × {height}, {file} {what}: {why:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     #[test]
     fn a_webp_called_jpg_is_taken() {
         let bytes = as_still(10, ImageFormat::WebP);
@@ -1531,6 +1634,7 @@ mod tests {
             kind: ImageKind::Svg,
             width: 8,
             height: 8,
+            animated: false,
             was: None,
             weighed: None,
             bytes: format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><!--{what}--></svg>"#)

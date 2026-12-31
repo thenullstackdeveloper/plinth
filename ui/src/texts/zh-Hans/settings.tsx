@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `“${name}”上的窗口`,
     windowOnMain: "主显示器上的窗口",
   },
+  onScreen: { title: "在这台电脑上显示面板", hint: "关闭后，Plinth 仍在托盘中运行" },
   shownAs: { title: "显示方式", fullScreen: "全屏", window: "窗口" },
   sidebarSide: { title: "侧边栏位置", left: "左侧", right: "右侧" },
   mouse: {
     title: "不让鼠标进入面板",
     hint: "仅当面板在非主显示器上全屏显示时有效",
+  },
+  windows: {
+    title: "不让窗口进入面板",
+    hint: "面板全屏显示时，窗口会移到主显示器",
   },
   layout: { title: "布局", fill: "填满屏幕", fixed: "固定大小" },
   keySize: {
@@ -39,7 +44,7 @@ export const settings: Texts["settings"] = {
     small: "小",
     medium: "中",
     large: "大",
-    onlyFixed: "仅用于“固定大小”，“填满屏幕”会自动调整大小",
+    onlyFixed: "仅用于“固定大小”",
     byTemplate: "此模板已指定按钮大小",
     any: "所有按钮的大小",
     notLarge: "这里放不下“大”",
@@ -47,7 +52,7 @@ export const settings: Texts["settings"] = {
     onlySmall: "这里只放得下“小”",
     notMediumNow: "这里只放得下“小”，放得下时会恢复“中”",
     notLargeNorMediumNow: "这里只放得下“小”，放得下时会恢复“大”",
-    fits: (rows, cols) => `面板最多可放 ${rows} 行，每行 ${cols} 个按钮`,
+    fits: (rows, cols) => `最多 ${rows} 行 × ${cols} 个按钮`,
   },
   motion: {
     title: "动画",
@@ -57,6 +62,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "即使 Windows 要求减少动画，也会滑动和缩放",
     systemHint: "滑动和缩放，除非 Windows 要求减少动画",
     reducedHint: "用淡入淡出代替滑动和缩放",
+  },
+  movingPictures: {
+    title: "动态图像",
+    quality: "质量",
+    balanced: "平衡",
+    performance: "性能",
+    qualityHint: "按原样播放",
+    balancedHint: "可行时每秒 10 帧",
+    performanceHint: "静止不动",
   },
   language: {
     title: "语言 · Language",

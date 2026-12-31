@@ -80,7 +80,7 @@ mod tests {
     use crate::template_head::{head_of, Titles};
     use crate::template_text::EditLanguages;
 
-    /// The one Plinth starts with: the sidebar of a blank one is as its own.
+    /// The one Plinth starts with: the sidebar of a blank one has its buttons, without its pictures.
     const DESKTOP: &str =
         include_str!("../../plinth-tauri/bundled-templates/desktop/template.yaml");
 
@@ -113,13 +113,17 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error}\n{yaml}"))
     }
 
-    /// The sidebar of [`DESKTOP`], with its labels in `language` alone.
+    /// The sidebar of [`DESKTOP`], with its labels in `language` alone and nothing of how it looks: what
+    /// it is drawn with are pictures of its folder.
     fn desktop_sidebar(language: &str) -> Value {
         let mut sidebar = said(DESKTOP)["sidebar"].take();
         for button in sidebar["components"].as_array_mut().unwrap() {
             let label = button["label"][language].take();
             assert!(label.is_string(), "{language}: {button}");
             button["label"] = label;
+            for look in ["image", "style", "show", "hide_label"] {
+                button.as_object_mut().unwrap().remove(look);
+            }
         }
         sidebar
     }
@@ -154,8 +158,24 @@ mod tests {
                 "label": "{value}", "show": { "source": "clock" },
             }]);
             assert_eq!(pages[0]["components"], clock, "{language}");
-            // And its four buttons, with the same icons.
-            assert_eq!(said["sidebar"], sidebar, "{language}");
+            // And its four buttons: with an icon in place of the name, but the one that quits.
+            let mut own = said["sidebar"].clone();
+            let mut icons = Vec::new();
+            for button in own["components"].as_array_mut().unwrap() {
+                let button = button.as_object_mut().unwrap();
+                icons.push(button.remove("icon"));
+                let hidden = button.remove("hide_label");
+                assert_eq!(hidden.is_some(), icons.last().unwrap().is_some());
+            }
+            assert_eq!(own, sidebar, "{language}");
+            let lucide = |name: &str| Some(json!(format!("lucide:{name}")));
+            let wanted = [
+                lucide("arrow-left"),
+                lucide("lock"),
+                lucide("mouse-pointer-ban"),
+                None,
+            ];
+            assert_eq!(icons, wanted, "{language}");
         }
     }
 

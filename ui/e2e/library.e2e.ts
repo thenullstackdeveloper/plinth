@@ -1479,3 +1479,128 @@ test("everything_is_done_with_the_keyboard", async ({ page }) => {
     await expectFocus(page, "it is deleted");
   });
 });
+
+// --- The panel off this computer ---
+
+/** What the row of the one the panel will have says while it is off. */
+const READY = "Ready for the panel";
+
+/** Goes to the panel, turns it on, and comes back to the templates. */
+async function turnOn(page: Page): Promise<void> {
+  await section(page, "Panel").click();
+  const box = page.getByRole("checkbox", { name: "Show the panel on this PC", exact: true });
+  await expect(box).not.toBeChecked();
+  await box.click();
+  await expect(box).toBeChecked();
+  await goToLibrary(page);
+}
+
+/** `editor`, there for the application in use as the panel was taken off. */
+const OFF_IN_USE: FakeOptions = {
+  saved: { onScreen: false },
+  templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Desktop" } },
+  applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }], inUse: "enshrouded.exe" },
+};
+
+test("with the panel off one is put for when it is back, and nothing says that it is there", async ({ page }) => {
+  await openLibrary(page, OFF_IN_USE);
+  await expect(row(page, "My templates", "editor")).toContainText(READY);
+  await expect(library(page).getByText(MARK, { exact: true })).toHaveCount(0);
+  await expect(line(page), "no application changes it").toHaveCount(0);
+
+  await put(row(page, "My templates", "other/")).click();
+  await expect(row(page, "My templates", "other/")).toContainText(READY);
+  await expect(row(page, "My templates", "editor")).not.toContainText(READY);
+  await expect(library(page).getByText(MARK, { exact: true })).toHaveCount(0);
+  await expect(line(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await turnOn(page);
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+  await expect(library(page).getByText(READY, { exact: true })).toHaveCount(0);
+  await expect(line(page)).toHaveText("Enshrouded is in use. other/ comes back when you leave it.");
+});
+
+/** The panel asks nothing, so the new one takes the place of the changes at once: they are asked about first. */
+test("with the panel off a new one asks of the changes, whatever is in use", async ({ page }) => {
+  await openWithChanges(page, OFF_IN_USE);
+  await createOne(page, "Night Shift");
+  await expect(question(page)).toBeVisible();
+  expect(await argsOf(page, "create_template"), "it asks first").toEqual([]);
+  await question(page).getByRole("button", { name: "Discard", exact: true }).click();
+
+  await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
+  await expect(picker(page)).toHaveValue("Night Shift/");
+  await expect(onPanel(page, "Back")).toBeVisible();
+  await expect(line(page)).toHaveCount(0);
+  await goToLibrary(page);
+  await expect(row(page, "My templates", "Night Shift")).toContainText(READY);
+  await expect(library(page).getByText(MARK, { exact: true })).toHaveCount(0);
+
+  await turnOn(page);
+  await expect(row(page, "My templates", "editor")).toContainText(MARK);
+});
+
+test("with the panel off the one deleted gives way to the choice, and not to that of the application", async ({ page }) => {
+  const game = inGame("raid/");
+  await openLibrary(page, {
+    ...game,
+    saved: { onScreen: false },
+    templates: {
+      ...game.templates,
+      active: { key: "other/", label: "other/" },
+      app: "The game",
+      waiting: { key: "editor.yaml", label: "editor" },
+    },
+    applications: { ...game.applications, inUse: "game.exe", kept: { "game.exe": "other/" } },
+  });
+  for (const [label, name, next, group] of [
+    ["other/", "other", "editor", "My templates"],
+    ["editor", "editor", "Desktop", "Built-in"],
+  ] as const) {
+    await remove(row(page, "My templates", label)).click();
+    await expect(deleteDialog(page, name)).toContainText(`It is ready for the panel, which will have ${next} instead.`);
+    await expect(deleteDialog(page, name)).not.toContainText(/\bon the panel\b/i);
+    await confirmDelete(page, name).click();
+    await expect(row(page, "My templates", label)).toHaveCount(0);
+    await expect(row(page, group, next)).toContainText(READY);
+  }
+  await expect(row(page, "My templates", "Raid")).not.toContainText(READY);
+
+  await turnOn(page);
+  await expect(row(page, "My templates", "Raid")).toContainText(MARK);
+});
+
+test("with the panel off what is saved is said to wait for it", async ({ page }) => {
+  await openWithChanges(page, { ...TWO, saved: { onScreen: false } });
+  await section(page, "Buttons").click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".editor__status")).toHaveText("Saved. It is ready for the panel.");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+/** The application is no longer in use, and its template is still there: the choice is not refused, it waits. */
+test("with the panel off the choice that waits is not said to be refused", async ({ page }) => {
+  const waiting = { templates: { ...TWO.templates, waiting: { key: "builtin:desktop/", label: "Desktop" } } };
+  await openLibrary(page, { ...waiting, saved: { onScreen: false } });
+  await expect(row(page, "My templates", "editor")).toContainText(READY);
+  await expect(line(page)).toHaveCount(0);
+});
+
+for (const { tag } of LANGUAGES) {
+  test(`with the panel off the templates and what is asked are whole in ${tag}`, async ({ page }) => {
+    await installFakeBackend(page, { language: { system: tag, offered: LANGUAGES }, ...SIX, saved: { onScreen: false } });
+    await page.goto(`/?lang=${tag}#settings`);
+    await page.locator(".settings-window__menu button").nth(1).click();
+    await expect(page.locator(".template-row")).toHaveCount(6);
+    const { ready, onPanel: there, deleteOne: deletes } = CATALOGUES[tag].library;
+    await expect(page.getByText(ready, { exact: true })).toHaveCount(1);
+    await expect(page.getByText(there, { exact: true })).toHaveCount(0);
+    await widenLetters(page);
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+
+    await page.getByRole("button", { name: deletes("mist/"), exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText(CATALOGUES[tag].library.deleteReady("Desktop").replaceAll("`", ""));
+    expect(await page.evaluate(drawnWrong)).toEqual([]);
+  });
+}

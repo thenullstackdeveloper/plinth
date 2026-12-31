@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { EditorImage, EditTheme, Picture, ThemeSample } from "../../adapters/panelApi";
-import { newPicture, pictureKey } from "../../look";
+import { drawingOfPicked, newPicture, pictureKey } from "../../look";
 import { themeOf } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { BackgroundRow } from "./BackgroundChoice";
@@ -53,16 +53,22 @@ export function TemplateCard({
   const there = (["panel", "pages"] as const).filter((where) => behind[where] !== null);
   const isOnly = there.length < 2;
   const chosen = usePickedAmong([panelBackground, background]);
-  /** Where the one that was pressed is now; none, if there was nothing behind the panel then. */
-  const asked = useRef<"panel" | "pages" | "none">("none");
+  /**
+   * Where the one that was pressed is now; none, if there was nothing behind the panel then. Taken away it is what it was,
+   * by its key: it can come back, and what is in its place meanwhile is another one.
+   */
+  const asked = useRef<"panel" | "pages" | "none" | { gone: string }>("none");
   const keys = { panel: panelBackground && pictureKey(panelBackground), pages: background && pictureKey(background) };
   const before = useRef(keys);
   // Taken to the other place, it is still the same one; saved, it is too, where it was.
   useLayoutEffect(() => {
     const was = asked.current;
-    if (was !== "none" && keys[was] === null && before.current[was] !== null) {
+    if (typeof was === "object") {
+      asked.current = (["panel", "pages"] as const).find((where) => keys[where] === was.gone) ?? was;
+    } else if (was !== "none" && keys[was] === null && before.current[was] !== null) {
       const other = was === "panel" ? "pages" : "panel";
-      if (keys[other] === before.current[was] && before.current[other] === null) asked.current = other;
+      const isMoved = keys[other] === before.current[was] && before.current[other] === null;
+      asked.current = isMoved ? other : { gone: before.current[was] };
     }
     before.current = keys;
   }, [keys.panel, keys.pages]);
@@ -71,13 +77,13 @@ export function TemplateCard({
     "background",
     (picked) => {
       const picture = newPicture(picked);
-      const where = asked.current === "none" ? next : asked.current;
+      const where = typeof asked.current === "object" || asked.current === "none" ? next : asked.current;
       chosen.add(picked);
-      onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+      onPicture(pictureKey(picture), drawingOfPicked(picked));
       setNext(where);
       onBackground(where, picture);
     },
-    () => (asked.current === "none" ? there.length === 0 : behind[asked.current] !== null),
+    () => typeof asked.current !== "object" && (asked.current === "none" ? there.length === 0 : behind[asked.current] !== null),
   );
   const isAsked = (where: "panel" | "pages") => asked.current === (behind[where] === null ? "none" : where);
   return (

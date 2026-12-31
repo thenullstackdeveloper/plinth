@@ -14,6 +14,7 @@ const list = (more: Partial<TemplateList>): TemplateList => ({
   app: "The game",
   waiting: named("mist/", "Mist"),
   locked: false,
+  panelOff: false,
   question: null,
   builtin: [DESKTOP],
   user: [named("mist/", "Mist"), of("raid/", "Raid", "The game"), of("fog/", "Fog", "The chat")],
@@ -42,4 +43,13 @@ test("the one the user chose gives way to Desktop, and so does one that cannot b
 test("with two applications called the same nobody knows", () => {
   const user = [of("mist/", "Mist", "The game"), of("raid/", "Raid", "The game")];
   expect(nextOnPanel("raid/", list({ user }))).toBeNull();
+});
+
+test("with the panel off that of the application waits, and the one the user chose comes", () => {
+  const byHand = [named("mist/", "Mist"), named("raid/", "Raid"), of("fog/", "Fog", "The game")];
+  expect(nextOnPanel("raid/", list({ user: byHand, panelOff: true }))).toBe("Mist");
+  expect(nextOnPanel("raid/", list({ user: byHand, waiting: null, panelOff: true }))).toBe("Desktop");
+  // Nor does it matter that two applications are called the same.
+  const twice = [of("mist/", "Mist", "The game"), of("raid/", "Raid", "The game")];
+  expect(nextOnPanel("raid/", list({ user: twice, panelOff: true }))).toBe("Mist");
 });

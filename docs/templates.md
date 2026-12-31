@@ -25,24 +25,31 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
 **Desktop**, in the folder `desktop/`, is the template Plinth opens when none has been chosen yet, a template for everyday
-use with an icon of [Lucide](https://lucide.dev) on each key, named as `lucide:<name>` (see
-[Icons Plinth brings](#icons-plinth-brings)). It opens on
+use, drawn as the cabin of a loading station at night: a picture behind the panel, one on each key,
+and an icon of [Lucide](https://lucide.dev) on those of its folders and the volume, named as
+`lucide:<name>` (see [Icons Plinth brings](#icons-plinth-brings)). It opens on
 one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
-and the memory above 85 % (see [`show`](#show)), `Volume down` and `Volume up`, and a key for
+and the memory above 85 % (see [`show`](#show)), where a tap on the CPU opens the Task Manager,
+`Volume down` and `Volume up`, told by their icon alone, and a key for
 each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
 `games`, of launchers (see [Launchers](#launchers)); `browser`, Microsoft Edge shortcuts, whose
 `full_screen` key is a key of two states: it sends F11 and says `Exit full screen` while full
 screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
-next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
-`Mouse`, under the lock, keeps the mouse off the panel or lets it in
-(`app.toggle_mouse_guard`).
-It is a good example of a template with named icons and folders. `v-rising/`,
+next, stop and mute). The large key opens `browser`, and held, the browser itself (see
+[`long_press`](#long_press)). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
+`Mouse`, under `Lock`, keeps the mouse off the panel or lets it in
+(`app.toggle_mouse_guard`). The four, with `Quit`, are the controls of the ship: a push button, a
+key, a lever and a red lid. Each is a picture with no icon and its name hidden, which a screen
+reader says all the same. While the panel is locked the key is turned, and while the mouse is kept
+off the lever is up: each is another picture (see [`show`](#show)). Its keys and its controls sink a
+little while they are touched (`press: sink`, see [Effects](#effects)).
+It is a good example of a template with pictures, named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
 game-icons.net and Lucide named the same way (`game:lorc/castle`), stays in **Built-in**, and so
 does `features.yaml`, a page for each thing a button can do (see
-[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
-copy built into the program, so the panel always starts.
+[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons in
+two rows of five, without pictures or icons, a copy built into the program, so the panel always starts.
 
 The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
 `Reload templates` in the same menu to read both folders again; the panel keeps the template it
@@ -109,8 +116,11 @@ says:
 
 - **`desktop/`** is for everyday use: what is looked at and pressed most on its page `home`, and
   the rest one tap away in its folders. It only gains a key that is worth having every day. Its
-  icons are Lucide's, by name (`icon: "lucide:globe"`): the folder holds only its
-  `template.yaml`.
+  icons are Lucide's, by name (`icon: "lucide:globe"`), and its pictures are in its folder
+  `images`, drawn by `ui/scripts/night-shift/`. It fits a panel of 640×272 or more; how it was
+  before, which fits one of 496×248, is
+  [`desktop-simple.yaml`](https://github.com/thenullstackdeveloper/plinth/blob/main/crates/plinth-tauri/tests/reference/desktop-simple.yaml),
+  which is not installed.
 - **`features.yaml`** shows and tries every function of the format, one page each, without
   image files: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
   with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
@@ -630,7 +640,7 @@ A button shows a label, an icon, an image, or a combination:
 | you write | the button shows |
 |---|---|
 | `label` | the text |
-| `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon next to the text |
+| `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon above the text and growing with the button, or beside it and of a fixed size on a button at least 1.5 times as wide as it is tall, with the text on one line |
 | `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
 | `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background.rest` at 75 %) so it reads on any picture |
 | `label` + `image` + `hide_label: true` | the image alone |
@@ -689,9 +699,8 @@ shortcut it sends, or the name of the reading it shows.
 - **`hide_label` hides both lines.** The label stays the name and the sublabel the description.
 - **`{value}`** is written into it as into the label, on a button with [`show`](#show). A face
   of `show` can give its own `sublabel`, and both can have their [languages](#languages) beside them.
-- **Only on a page button.** A sidebar button or the quit button with one is refused:
-  `` `lock` is in the sidebar, which does not allow `sublabel` `` and
-  ``the quit button cannot have `sublabel`, so it always looks the same``.
+- **Only on a page button**, the [quit button](#the-quit-button) too. A sidebar button with one is refused:
+  `` `lock` is in the sidebar, which does not allow `sublabel` ``.
 
 ### Languages
 
@@ -872,8 +881,9 @@ A button can show a value Plinth reads itself, written into its label where the 
 - **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
   that is a panel action:
   `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
-  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button, the
-  lock toggle and the mouse button never show a source.
+  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button never shows
+  one, and [the lock and the mouse button](#a-button-of-two-states) only show whether they
+  are on, with `self.toggle`.
 - **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
   and `system.memory` with `when`, and for `self.toggle` with `value` (see
   [A button of two states](#a-button-of-two-states)):
@@ -922,7 +932,7 @@ A button can show a value Plinth reads itself, written into its label where the 
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
     So a face can put an `icon` on a button with an `image`, or an `image` on a button with an
     `icon`, and the two are drawn stacked, as on a button with both; a face cannot take either
-    away, nor put an `image`, a `sublabel`, a `style` or a `tone` in the sidebar.
+    away, nor put a `sublabel` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -950,6 +960,39 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 - **It needs a tap and is never read:**
   `` `mode` shows `self.toggle` and has no tap to switch it `` and
   `` `mode` gives `every_ms` to `self.toggle`, which changes on a tap ``.
+
+**The lock and the mouse button** take it too. The button of the lock (`app.toggle_lock`) and the
+one that keeps the mouse off the panel (`app.toggle_mouse_guard`) can have another look while they are on, on a page and in the sidebar:
+
+```yaml
+- id: lock
+  position: { row: 0, col: 0 }
+  action: "app.toggle_lock"
+  label: { en: "Lock", es: "Bloquear" }
+  icon: "lucide:lock-open"
+  tone: info
+  show:
+    source: self.toggle
+    states:
+      - value: on
+        icon: "lucide:lock"
+        tone: warning
+```
+
+- **Their taps are not counted.** `on` is while the panel is locked, or while the mouse is kept off
+  it, however that came to be: with this button, with another one or in Plinth settings.
+- **What the state does not say is the button's**, its colours too. Its `style` and its `tone` are
+  written with the same tokens as any other, and go on what is on. While it is on, the background
+  does not change as it is touched, so `color.button.background.pressed` does nothing there.
+- **Without `show`, what is on has the look of the theme**, its `.toggled` colours
+  ([Theming a template](theming.md#per-button-style)). Of the button's own colours it keeps the
+  border and the shadow.
+- **A state changes how it looks, never what it does.** One with `keys`, `action` or `steps` is
+  refused:
+  `` `lock` has a state with a tap of its own; its tap is always the same (state 1) ``. So is any
+  other `source`: `` `lock` cannot `show` a source: its tap is a panel action ``.
+- **Make on and off easy to tell apart**, with another image or another icon and not by the colour
+  alone. A screen reader says which one it is by itself.
 
 ### `style`
 
@@ -1009,9 +1052,8 @@ A page button can ask for a colour function with `tone`, and the theme decides i
   `style` gives `color.button.icon.rest` too.
 - **A face** of [`show`](#show) can have its own `tone`, which replaces the button's while it
   is shown; a face without one keeps the button's.
-- **Only on a page button**: not in the sidebar and not on the quit button, like `style`:
-  `` `lock` is in the sidebar, which does not allow `tone` `` and
-  ``the quit button cannot have `tone`, so it always looks the same``.
+- **On any button**, like `style`: on a page, in the sidebar, and on the
+  [quit button](#the-quit-button), whose red it replaces.
 - A template cannot change the colours of a tone with `theme`; only a theme of Plinth does. See
   [Theming a template](theming.md#the-tokens).
 
@@ -1108,32 +1150,42 @@ sidebar:
   start right below the sidebar's padding and the fit check reserves nothing for it. Whether there is a
   strip is decided on the template as written, not on the buttons your launchers leave on
   screen, so it is the same on every machine.
-- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `sublabel`,
-  `style`, `tone`, `row_span` or `col_span`**, not even a span of 1:
-  `` `lock` is in the sidebar, which does not allow `image` ``.
+- A sidebar button may have all that makes the look of a page button, its `label`, `icon`,
+  `image`, `hide_label`, `style` and `tone`, but **not `sublabel`, `row_span` or `col_span`**,
+  not even a span of 1: `` `lock` is in the sidebar, which does not allow `sublabel` ``. The
+  buttons share the height of the column, so all of them are of one size.
 
 ### The quit button
 
-A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
-out. It takes **no `icon`, `image`, `sublabel`, `style`, `tone` or `hide_label`**, on a page or
-in the sidebar: ``the quit button cannot have `icon`, so it always looks the same``. Its
-colours are the fixed `color.quit.*` tokens, at rest and pressed, with every press effect.
+A button with `action: app.quit` starts red, with no halo and no shadow: its colours are the
+fixed `color.quit.*` tokens, at rest and pressed, and its border is the theme's. Its look can
+be changed as that of any other button, on a page or in the sidebar: a `tone` replaces the red,
+and a `style` goes over both. It takes an `icon`, an `image` and `hide_label` too, and on a page a
+`sublabel`:
 
-The panel asks "Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. `Quit`
-in the tray menu closes at once.
+```yaml
+- { id: quit, position: { row: 2, col: 0 }, action: "app.quit", icon: "lucide:door-open", hide_label: true, style: { color.button.background.rest: "#1d2b3a" } }
+```
+
+Without a `label`, or with one that is blank, it is called `Quit` in the language of Plinth, and
+a screen reader says so when the name is hidden.
+
+What keeps Plinth from closing by accident is the question, not the look. The panel always asks
+"Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. The button that
+closes it, in that question, is always red. `Quit` in the tray menu closes at once.
 
 ### Where each field can be used
 
 | field | page button | sidebar button | quit button |
 |---|---|---|---|
 | `label` | yes | yes | yes |
-| `sublabel` | yes | no | no |
+| `sublabel` | yes | no | on a page, yes |
 | `languages` | yes | yes | yes |
-| `icon` | yes | yes | no |
-| `hide_label` | yes | yes | no |
-| `image` | yes | no | no |
-| `style` | yes | no | no |
-| `tone` | yes | no | no |
+| `icon` | yes | yes | yes |
+| `hide_label` | yes | yes | yes |
+| `image` | yes | yes | yes |
+| `style` | yes | yes | yes |
+| `tone` | yes | yes | yes |
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
@@ -1147,8 +1199,9 @@ in the tray menu closes at once.
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
 button takes no `long_press` or `double_tap` either. Neither does the mouse button
-(`app.toggle_mouse_guard`), which goes on any button that takes a panel action (not one with
-`show`) and which `disabled_when_locked: true` stops while the panel is locked.
+(`app.toggle_mouse_guard`), which goes on any button that takes a panel action and which
+`disabled_when_locked: true` stops while the panel is locked. Of `show`, both take only
+[`self.toggle`](#a-button-of-two-states).
 
 ## Folders
 
@@ -1418,8 +1471,8 @@ From a closed catalogue, for every page and every button, the sidebar's too:
 
 All five are optional, and a missing one is its default. Their durations are the theme's
 `motion.page-transition.duration` and `motion.press-feedback.duration`, the template's
-[`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. `Quit` and a toggle that is on (the lock)
-keep their colours with every press effect. With **Reduce motion**, or the system's when Plinth
+[`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. A toggle that is on (the lock)
+keeps its colours with every press effect. With **Reduce motion**, or the system's when Plinth
 follows it, `fill` only flashes, as `pulse`, and a loop's `pulse` stays a fixed border.
 
 ## Gestures
@@ -1565,6 +1618,24 @@ such as an icon that fades in, stands still empty: draw what has to be seen in i
 Some rare ones keep playing, such as an animated image whose frames Plinth cannot read (an APNG
 of 16 bits per channel, for one), and an SVG with `animation` or `animation-play-state` as
 `!important` in the `style` attribute of an element.
+
+**Moving pictures.** The user chooses in **Plinth settings** how much the images of any template
+move: **Quality** plays them as they are, **Performance** leaves them still as **Reduce motion** does, and
+**Balanced** shows about ten frames a second of a GIF, an APNG or a WebP that has more than twelve. Plinth
+leaves out of the file the frames that nothing needs and gives their time to the ones before them. It does
+not compress anything again, so it is as sharp, and the loop lasts the same.
+
+A frame can only be left out if the next one paints over all of it. Most tools save just what changes from
+one frame to the next, and then every frame is needed: with **Balanced** that image plays as it is, and so
+does an SVG. To save a WebP that can be slowed, write a whole frame every third one, with `img2webp`, which
+comes with [libwebp](https://developers.google.com/speed/webp/docs/img2webp):
+
+```sh
+img2webp -loop 0 -kmin 2 -kmax 3 -lossy -q 60 -d 67 frame-*.png -o moving.webp
+```
+
+`-d 67` is 67 ms a frame, 15 a second. The file is larger than without `-kmin` and `-kmax`, so check it is
+within the [limits](#limits).
 
 **A moving background.** An animated image of any of these formats can go behind a page or behind
 the whole [panel](#backgrounds), with any theme, but it is drawn all the time the panel is on screen, not
@@ -1869,6 +1940,8 @@ The reference templates are in
 fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
+- `desktop-simple.yaml`, the built-in `desktop/` as it was before its pictures: two rows of five keys
+  with an icon each;
 - `full/`, a folder template that uses every field of the format: a button image (an animated
   GIF), a WebP icon, a JPEG one and an SVG one, `hide_label`, a default and a page background,
   a `theme` with a `base` and tokens over it, a `style`, a `tone` on a button and on a face,

@@ -30,9 +30,13 @@ export const editor = {
   stay: "Stay here",
   saved: "Saved. The panel has it now.",
   savedCopy: (name: string): string => `Saved in \`${name}\`. The panel has it now.`,
+  /** The same two, with the panel off this computer. */
+  savedReady: "Saved. It is ready for the panel.",
+  savedCopyReady: (name: string): string => `Saved in \`${name}\`. It is ready for the panel.`,
   savedAway: (name: string): string => `Saved \`${name}\`. The panel shows it when its turn comes.`,
   savedNotShown: (name: string): string => `Saved \`${name}\`. The panel cannot show it now:`,
   elsewhere: (name: string, other: string): string => `You are changing \`${name}\`. The panel shows \`${other}\`.`,
+  elsewhereReady: (name: string, other: string): string => `You are changing \`${name}\`. The one for the panel is \`${other}\`.`,
   still: (applications: string): string => `These applications still have the original: ${applications}.`,
   readAgain: "Read it again, without my changes",
   saveInCopy: "Save mine in a copy",
@@ -111,6 +115,8 @@ export const editor = {
   /** Which states change with the button, one by its name or all. */
   alsoChanges: (state: string): string => `What you change here changes “${state}” too, but for what it has of its own.`,
   alsoChangesAll: "What you change here changes every state, but for what each has of its own.",
+  /** The same of the lock or the mouse button, while it writes nothing of how it is on. */
+  alsoButColours: (state: string): string => `What you change here changes “${state}” too, but for the colours the template gives it.`,
   /** What a state does not have of its own, and going back to it. */
   likeTheButton: "Like the button",
   backToButton: "Back to the button’s",
@@ -120,7 +126,15 @@ export const editor = {
   /** Where a state has an empty name of its own, instead of the one of the button. */
   emptyName: "Empty: nothing is read",
   sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
-  lookOfState: "Size and hiding the name are the same in all. What you remove is the button’s.",
+  lookOfState: "Size and hiding the name are the same in all. What is not set is the button’s.",
+  /** How the lock or the mouse button is while it is on, until it has something of its own. */
+  onOfTemplate: "It has the colours the template gives to what is on. The border, the shadow and the rest are the button’s.",
+  /** How the lock or the mouse button is while it is on, once it has something of its own. */
+  restAsOff: "The rest looks as in “Off”.",
+  /** Under its colours. */
+  onNotPressed: "While it is on, its background does not change when it is touched.",
+  /** It does something else now, and what it had for being on went with that. */
+  losesOn: "Its look when on is gone. You can undo it.",
   stateOn: "on",
   stateOff: "off",
   stateAbove: (value: string): string => `above ${value}`,
@@ -130,7 +144,6 @@ export const editor = {
   onlyTap: "This button only takes a tap.",
   inTheTap: "That can only go in the tap.",
   noGestures: "That does not go with a long press or a double tap.",
-  quitLook: "The quit button always looks the same, and this one has a look of its own.",
   showsPanel: "A button that shows something cannot do that with its tap.",
   showsRuns: "A button that shows something cannot leave a key held or repeating with its tap.",
   repeatAlone: "“While you touch” does not go with a long press or a double tap.",
@@ -140,6 +153,8 @@ export const editor = {
   stateKeys: "A state only sends keys: one at a time, or a macro.",
   stateNoTap: "This button has no tap, so its states send nothing.",
   stateGesture: "It is the same in every state.",
+  /** Of the buttons of the lock and of the mouse, while they are on. */
+  alwaysDoes: "On or off, this button does the same: its keys cannot be changed here.",
   /** Why a button is not moved. */
   sidebarApart: "A button does not go from the sidebar to a page, nor back.",
   severalUnder: "It does not fit here: there is more than one button under it.",
@@ -225,7 +240,12 @@ export const editor = {
   /** After what reads badly of a button with a picture behind it. */
   notOverBackground: "The background is not measured.",
   blankKey: "The key will be blank: its name is hidden, and it has no icon or image.",
-  onlyInPages: "In the sidebar a button only has an icon and a name: it takes no image, tone, colours or size.",
+  /** It has an image, and on is told from off by nothing that is seen. */
+  sameWhenOn: "On looks the same as off, so nobody will see when it is on. Change its image or its icon.",
+  onlyInPages: "In the sidebar the size cannot be changed: its buttons share the height.",
+  overPanelImage: "There is an image behind the sidebar: Plinth cannot measure whether the button stands out on it.",
+  /** The last time they were asked of Rust, it failed. */
+  looksFailed: "The colours of this button could not be worked out. Those of before are shown.",
   icon: "Icon",
   noIcon: "No icon",
   chooseIt: "Choose…",
@@ -266,8 +286,6 @@ export const editor = {
   sidebarSize: "The buttons of the sidebar are all of one size.",
   noGap: "There is no gap for a copy on this page.",
   sidebarFull: "There is no room for another button in the sidebar.",
-  quitSize: "The quit button always looks the same: only its size changes.",
-  quitSame: "The quit button always looks the same.",
   /** The pages and the folders, in place of the card of a button. A folder is called so beside its name. */
   pagesAndFolders: "Pages and folders",
   leavePages: "Back to the button",

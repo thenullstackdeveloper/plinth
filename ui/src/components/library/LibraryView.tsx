@@ -152,7 +152,7 @@ export function LibraryView(props: {
       setIsAsking(false);
       void create(newTitle, game, from === null ? null : now(from));
     };
-    if (list?.locked === false && list.app === null) useEditorStore.getState().leave(make);
+    if (list?.locked === false && (list.app === null || list.panelOff)) useEditorStore.getState().leave(make);
     else make((key) => key);
   };
   const rename = async (key: string, newTitle: string | null, game: string | null) => {
@@ -196,6 +196,7 @@ export function LibraryView(props: {
               template={template}
               own={own}
               onPanel={template.key === list?.active?.key}
+              panelOff={list?.panelOff === true}
               locked={list?.locked === true}
               // The changes of the buttons would be lost with the template.
               onPut={() => useEditorStore.getState().leave((now) => void put(now(template.key)))}
@@ -259,6 +260,7 @@ export function LibraryView(props: {
         <DeleteDialog
           template={asked}
           onPanel={list.active?.key === asked.key}
+          panelOff={list.panelOff}
           next={nextOnPanel(asked.key, list)}
           isChoice={list.waiting?.key === asked.key}
           hasChanges={dirty && editor?.key === asked.key}

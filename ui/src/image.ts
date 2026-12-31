@@ -1,4 +1,4 @@
-import type { TemplateImages } from "./adapters/panelApi";
+import type { EditorImage, MovingPictures, TemplateImages } from "./adapters/panelApi";
 
 /**
  * The only image sources the panel paints: a PNG, a WebP, a JPEG, a GIF or
@@ -20,17 +20,36 @@ export function safeImageSrc(uri: string | null | undefined): string | null {
 }
 
 /**
- * The images to paint: `images` as they are, or, with `reduced`, each id
- * that has a still one (its `-still`, which Rust adds for an animated image:
- * the first frame of a GIF, an APNG or a WebP, as a PNG, or an SVG held at its
- * first instant) mapped to it instead. Everything else stays.
+ * The images to paint: with motion `reduced`, or with `performance`, each id that
+ * has a still one (its `-still`, which Rust adds for an animated image: the first
+ * frame of a GIF, an APNG or a WebP, as a PNG, or an SVG held at its first
+ * instant) mapped to it; with `balanced`, each that has a slowed one (its
+ * `-balanced`, for those that can be slowed), to that one. Everything else
+ * stays, and with nothing to change it is `images` itself.
  */
-export function stillImages(images: TemplateImages, reduced: boolean): TemplateImages {
-  if (!reduced) return images;
+export function paintedImages(images: TemplateImages, reduced: boolean, moving: MovingPictures): TemplateImages {
+  if (!reduced && moving === "quality") return images;
+  const copy = reduced || moving === "performance" ? "still" : "balanced";
   const painted: TemplateImages = { ...images };
   for (const id of Object.keys(images)) {
-    const still = `${id}-still`;
-    if (Object.hasOwn(images, still)) painted[id] = images[still];
+    const other = `${id}-${copy}`;
+    if (Object.hasOwn(images, other)) painted[id] = images[other];
   }
   return painted;
+}
+
+/**
+ * The images of the small panel of the settings as the panel paints its own (`paintedImages`): each has its
+ * still one with it, and its slowed one, if there is any yet, is in `slowed`, by its own URI.
+ */
+export function paintedEditorImages(
+  images: Record<string, EditorImage>,
+  reduced: boolean,
+  moving: MovingPictures,
+  slowed: ReadonlyMap<string, string>,
+): Record<string, EditorImage> {
+  if (!reduced && moving === "quality") return images;
+  const isStill = reduced || moving === "performance";
+  const copyOf = (image: EditorImage) => (isStill ? image.still : slowed.get(image.uri));
+  return Object.fromEntries(Object.entries(images).map(([key, image]) => [key, { ...image, uri: copyOf(image) ?? image.uri }]));
 }

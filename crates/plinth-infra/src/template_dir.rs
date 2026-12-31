@@ -289,11 +289,18 @@ pub fn read_capped(reader: impl Read, max_bytes: u64) -> Result<Vec<u8>, CappedE
     Ok(bytes)
 }
 
+/// What a test does with a path.
+#[cfg(any(test, feature = "testing"))]
+type ActOnPath = Box<dyn Fn(&Path) + Send + Sync>;
+
 pub struct TemplateDir {
     root: PathBuf,
     /// What a test does right before the last look of a write.
     #[cfg(any(test, feature = "testing"))]
     before_last_look: Option<Box<dyn Fn() + Send + Sync>>,
+    /// What a test does right before what is new is written apart, with its path.
+    #[cfg(any(test, feature = "testing"))]
+    before_apart: Option<ActOnPath>,
 }
 
 impl TemplateDir {
@@ -302,6 +309,8 @@ impl TemplateDir {
             root,
             #[cfg(any(test, feature = "testing"))]
             before_last_look: None,
+            #[cfg(any(test, feature = "testing"))]
+            before_apart: None,
         }
     }
 
@@ -312,6 +321,13 @@ impl TemplateDir {
     #[cfg(any(test, feature = "testing"))]
     pub fn before_last_look(&mut self, act: impl Fn() + Send + Sync + 'static) {
         self.before_last_look = Some(Box::new(act));
+    }
+
+    /// Does `act` each time a template that is there is written over, once it is
+    /// known where what is new goes apart and right before it is written there.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn before_apart(&mut self, act: impl Fn(&Path) + Send + Sync + 'static) {
+        self.before_apart = Some(Box::new(act));
     }
 
     /// The user's templates in `data`.
@@ -440,10 +456,14 @@ impl TemplateDir {
             (None, false) => Err(TemplateError::Image(ImageProblem::SingleFile)),
         };
         let apart = self.free_apart(&file);
+        #[cfg(any(test, feature = "testing"))]
+        if let Some(act) = &self.before_apart {
+            act(&apart);
+        }
         let written = images.map_err(NotWritten::from).and_then(|()| {
-            write_new(&apart, yaml.as_bytes())
-                .map_err(|e| NotWritten::from(io_err(&file, e)))
-                .and_then(|()| self.last_look(&file, name, as_read))
+            // If it fails, what is there is of whoever made it meanwhile.
+            write_new(&apart, yaml.as_bytes()).map_err(|e| io_err(&file, e))?;
+            self.last_look(&file, name, as_read)
                 .and_then(|()| std::fs::rename(&apart, &file).map_err(|e| io_err(&file, e).into()))
                 .inspect_err(|_| {
                     let _ = std::fs::remove_file(&apart);
@@ -1210,6 +1230,26 @@ mod tests {
         assert_eq!(
             names_in(&folder),
             vec![FOLDER_TEMPLATE_FILE, "template.yaml.new"]
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Whoever takes that name right before Plinth writes it keeps their file: only
+    /// what Plinth wrote is taken away.
+    #[test]
+    fn a_file_somebody_makes_where_it_is_written_apart_stays() {
+        let (root, mut dir) = two_templates("apart-taken");
+        dir.before_apart(|apart| std::fs::write(apart, "theirs\n").unwrap());
+        let failed = dir.write_over("a.yaml", "a: 1\n", "a: 2\n", &BTreeMap::new());
+        assert!(
+            matches!(failed, Err(NotWritten::Template(TemplateError::Read(_)))),
+            "{failed:?}"
+        );
+        let theirs = std::fs::read_to_string(root.join("a.yaml.new"));
+        assert_eq!(theirs.unwrap(), "theirs\n");
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.yaml")).unwrap(),
+            "a: 1\n"
         );
         let _ = std::fs::remove_dir_all(root);
     }

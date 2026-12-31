@@ -530,9 +530,9 @@ mod tests {
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::ReadProblem;
     use plinth_domain::{
-        Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        GridSize, IconSet, ImageOrigin, InvalidCode, LanguageEntry, LanguageTag, Location,
-        NavIntent, PageId, SidebarSide, Template, ViewKey,
+        contrast_failures, Action, AfterPress, AppAction, ComponentId, DisplayName, FitArea,
+        FolderId, GridSize, IconSet, ImageOrigin, InvalidCode, LanguageTag, Location, NavIntent,
+        PageId, PressEffect, SidebarSide, Template, ViewKey,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -632,6 +632,61 @@ mod tests {
         });
         assert_eq!(picked.name.as_deref(), Some("first-keys.yaml"));
         assert_eq!(picked.package.yaml, FOLDERS_TEMPLATE);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `desktop/` was another drawing before: whoever had it chosen has its key saved, and gets
+    /// the one Plinth brings now, with its picture behind the panel.
+    #[test]
+    fn who_had_the_desktop_sees_the_new_one() {
+        let (root, folders) = folders("had-desktop", &[]);
+        let picked = pick_startup_template(&folders, Some("builtin:desktop/"), |package| {
+            check_template(package, PANEL_SIZE)
+        });
+        assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
+        assert_eq!(picked.refused, None);
+        assert_eq!(
+            picked.package.yaml,
+            std::fs::read_to_string(shipped_desktop().join("template.yaml")).unwrap()
+        );
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        let opened = source.load_package(&picked.package).unwrap();
+        assert_eq!(
+            opened
+                .panel_background()
+                .map(|image| opened.images()[image.0].origin.to_string())
+                .as_deref(),
+            Some("images/cabin.webp")
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A folder of the user's with the name of Plinth's own is another template: it opens as they
+    /// left it.
+    #[test]
+    fn a_copy_is_left_alone() {
+        let (root, folders) = folders("copy-of-desktop", &[]);
+        let copy = root.join("user").join("desktop");
+        std::fs::create_dir_all(&copy).unwrap();
+        std::fs::write(copy.join("template.yaml"), DESKTOP_FALLBACK_TEMPLATE).unwrap();
+        let picked = pick_startup_template(&folders, Some("desktop/"), |package| {
+            check_template(package, PANEL_SIZE)
+        });
+        assert_eq!(picked.name.as_deref(), Some("desktop/"));
+        assert_eq!(picked.refused, None);
+        assert_eq!(
+            picked.package,
+            TemplatePackage {
+                yaml: DESKTOP_FALLBACK_TEMPLATE.to_string(),
+                assets: TemplateAssets::Folder(copy.clone()),
+            }
+        );
+        // Nothing was written to it.
+        assert_eq!(
+            std::fs::read_to_string(copy.join("template.yaml")).unwrap(),
+            DESKTOP_FALLBACK_TEMPLATE
+        );
+        assert_eq!(std::fs::read_dir(&copy).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1452,7 +1507,7 @@ mod tests {
             .map(|c| c.id.clone())
             .collect();
         read_sources(&due, template, &mut state, &readings);
-        let labels = query_render_state(template, &state, 1)
+        let labels = query_render_state(template, &state, 1, false)
             .view
             .page
             .components
@@ -1471,28 +1526,100 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Right, PageId::declared("home").unwrap());
         let open = NavIntent::OpenFolder(FolderId::new(folder).unwrap());
         navigate(&mut state, template, &open).unwrap();
-        let page = query_render_state(template, &state, 1).view.page;
+        let page = query_render_state(template, &state, 1, false).view.page;
         (page.rows, page.cols)
     }
 
+    /// The five folders of `desktop/`, in order.
+    const DESKTOP_FOLDERS: [&str; 5] = ["apps", "games", "browser", "windows", "media"];
+
+    /// The template the panel opens when no other does.
+    fn load_fallback() -> Template {
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
+            Ok(template) => template,
+            Err(error) => panic!("the fallback must load as a single file: {}", error),
+        }
+    }
+
+    /// Only the fallback: `desktop/` was laid out like this too, and is now three rows of eight,
+    /// as `the_desktop_folders_are_three_rows_of_eight` says.
     #[test]
     fn the_desktop_folders_are_two_rows_of_five() {
-        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
-        let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
-        for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
+        let fallback = load_fallback();
+        for folder in DESKTOP_FOLDERS {
             // `games` has three buttons in one row and `media` five: both
             // keep the grid of the others, with keys of the same size.
-            for folder in ["apps", "games", "browser", "windows", "media"] {
-                assert_eq!(folder_grid(&template, folder), (2, 5), "{name}: {folder}");
+            assert_eq!(folder_grid(&fallback, folder), (2, 5), "{folder}");
+        }
+    }
+
+    #[test]
+    fn the_desktop_folders_are_three_rows_of_eight() {
+        let desktop = load_desktop();
+        for folder in DESKTOP_FOLDERS {
+            // `games` and `media` have fewer buttons: they keep the grid of the others.
+            assert_eq!(folder_grid(&desktop, folder), (3, 8), "{folder}");
+        }
+    }
+
+    /// The window of the cabin is seen in every folder: no key covers the row of the middle, nor
+    /// the one above but for its last two columns.
+    #[test]
+    fn the_desktop_folders_keep_the_window_free() {
+        let desktop = load_desktop();
+        let mut keys = 0;
+        for folder in desktop.folders() {
+            for button in folder.pages().iter().flat_map(|page| page.components()) {
+                let at = button.position;
+                let what = format!("`{}` of `{}`: {at:?}", button.id.as_str(), folder.id());
+                let rows = at.row..at.row + at.row_span;
+                assert!(!rows.contains(&1), "{what} covers the window");
+                assert!(
+                    !rows.contains(&0) || at.col >= 6,
+                    "{what} covers the window"
+                );
+                keys += 1;
             }
+        }
+        assert_eq!(keys, 38);
+    }
+
+    /// The picture of a key covers it, so on one twice as wide it would lose its edges: those of
+    /// the folders have one drawn for them, and only them.
+    #[test]
+    fn a_double_key_has_a_double_picture() {
+        let desktop = load_desktop();
+        let mut wrong = Vec::new();
+        let mut double = 0;
+        for folder in desktop.folders() {
+            for page in folder.pages() {
+                let images = images_of(&desktop, page.components());
+                for button in page.components() {
+                    let (id, cols) = (button.id.as_str(), button.position.col_span);
+                    let image = images.get(id).map_or("no picture", String::as_str);
+                    if image.ends_with("-wide.webp") != (cols == 2) {
+                        wrong.push(format!("{}/{id}, {cols} wide: {image}", folder.id()));
+                    }
+                    if cols == 2 {
+                        double += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(wrong, Vec::<String>::new());
+        assert_eq!(double, 6, "the three of Games and three of Media");
+
+        for name in ["bone-wide", "orange-wide"] {
+            let file = shipped_desktop().join(format!("images/{name}.webp"));
+            let facts = plinth_infra::image_check::describe(&std::fs::read(file).unwrap()).unwrap();
+            assert_eq!((facts.width, facts.height), (852, 300), "{name}");
         }
     }
 
     #[test]
     fn the_home_shows_the_cpu_and_the_memory() {
-        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
-        let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
-        for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
+        for (name, template) in [("desktop/", load_desktop()), ("fallback", load_fallback())] {
             let (labels, calls) = home_page_read(&template);
             let label = |id: &str| labels.get(id).map(String::as_str);
             assert_eq!(label("cpu"), Some("CPU 17%"), "{name}");
@@ -1503,15 +1630,12 @@ mod tests {
     }
 
     /// Each button of `desktop/` that had an icon of its own, `icons/<x>.png`,
-    /// and the Lucide icon it names now, `lucide:<x>`: the same picture.
-    const DESKTOP_ICONS: [(&str, &str); 48] = [
+    /// and the Lucide icon it names now, `lucide:<x>`: the same picture. The five
+    /// that open a folder had one too, and so had three of the sidebar, and no
+    /// longer do: their image is the picture.
+    const DESKTOP_ICONS: [(&str, &str); 40] = [
         ("volume_down", "lucide:volume-1"),
         ("volume_up", "lucide:volume-2"),
-        ("open_apps", "lucide:layout-grid"),
-        ("open_games", "lucide:gamepad-2"),
-        ("open_browser", "lucide:globe"),
-        ("open_windows", "lucide:app-window"),
-        ("open_media", "lucide:audio-lines"),
         ("launch_browser", "lucide:globe"),
         ("launch_explorer", "lucide:folder"),
         ("launch_calculator", "lucide:calculator"),
@@ -1550,9 +1674,6 @@ mod tests {
         ("next_track", "lucide:skip-forward"),
         ("stop_media", "lucide:square"),
         ("mute", "lucide:volume-x"),
-        ("back", "lucide:arrow-left"),
-        ("lock", "lucide:lock"),
-        ("mouse", "lucide:mouse-pointer-ban"),
     ];
 
     #[test]
@@ -1565,7 +1686,8 @@ mod tests {
             .flat_map(|page| page.components())
             .collect();
         components.extend(&template.sidebar().components);
-        let icons: Vec<(&str, String)> = components
+        // By their ids: where each is written in the file says nothing.
+        let icons: BTreeMap<&str, String> = components
             .iter()
             .filter_map(|c| {
                 c.visual
@@ -1573,43 +1695,177 @@ mod tests {
                     .map(|icon| (c.id.as_str(), template.images()[icon.0].origin.to_string()))
             })
             .collect();
-        let expected: Vec<(&str, String)> = DESKTOP_ICONS
+        let expected: BTreeMap<&str, String> = DESKTOP_ICONS
             .iter()
             .map(|(id, icon)| (*id, icon.to_string()))
             .collect();
         assert_eq!(icons, expected);
     }
 
+    /// The pictures of `desktop/`, files of its own.
+    const DESKTOP_IMAGES: [&str; 24] = [
+        "images/apps.webp",
+        "images/bar-back.webp",
+        "images/bar-lock-off.webp",
+        "images/bar-lock-on.webp",
+        "images/bar-mouse-off.webp",
+        "images/bar-mouse-on.webp",
+        "images/bar-quit.webp",
+        "images/bone-old.webp",
+        "images/bone-sun.webp",
+        "images/bone-tall.webp",
+        "images/bone-wide.webp",
+        "images/bone.webp",
+        "images/cabin.webp",
+        "images/games.webp",
+        "images/green.webp",
+        "images/media.webp",
+        "images/orange-tall.webp",
+        "images/orange-wide.webp",
+        "images/orange.webp",
+        "images/red.webp",
+        "images/scope.webp",
+        "images/timer.webp",
+        "images/umber.webp",
+        "images/windows.webp",
+    ];
+
+    /// In the window it fits with the smallest keys alone: it was two rows of five, which fitted
+    /// with all three sizes, and is four rows of eight. With fixed keys the panel then takes the
+    /// largest ones that fit, so none of the sizes takes the template away.
     #[test]
-    fn the_desktop_template_fits_every_key_size_in_the_window() {
+    fn the_desktop_template_fits_the_window() {
         let template = load_desktop();
-        // Its icons are Lucide's, by name: 46 of them, none a file of its own.
-        let images = template.images();
-        assert_eq!(images.len(), 46, "one image per icon");
-        for image in images {
-            assert!(
-                matches!(&image.origin, ImageOrigin::Library(icon) if icon.set == IconSet::Lucide),
-                "{}",
-                image.origin
-            );
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            let fits = template.check_fit_keys(PANEL_SIZE, key.px());
+            assert_eq!(fits.is_ok(), key == KeySize::Small, "{key:?}: {fits:?}");
         }
+
+        // Its pictures are files of its own, all of them used, and its icons are Lucide's, by name.
+        let mut files = Vec::new();
+        let mut icons = 0;
+        for image in template.images() {
+            match &image.origin {
+                ImageOrigin::File(path) => files.push(path.as_str().to_string()),
+                ImageOrigin::Library(icon) => {
+                    assert_eq!(icon.set, IconSet::Lucide, "{}", image.origin);
+                    icons += 1;
+                }
+            }
+        }
+        files.sort();
+        assert_eq!(files, DESKTOP_IMAGES);
+        assert_eq!(icons, DESKTOP_ICONS.len(), "one image per icon");
+        let mut shipped: Vec<String> = std::fs::read_dir(shipped_desktop().join("images"))
+            .unwrap()
+            .map(|entry| format!("images/{}", entry.unwrap().file_name().to_string_lossy()))
+            .collect();
+        shipped.sort();
+        assert_eq!(shipped, DESKTOP_IMAGES, "a file no key shows");
         assert!(
             !shipped_desktop().join("icons").exists(),
             "`desktop/` keeps no icon files"
         );
-        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
-            if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
-                panic!("`desktop/` must fit the window with {key:?} keys: {error}");
+    }
+
+    /// The smallest panel `desktop/` fits, sidebar included, is 640 × 272, and not a pixel less.
+    #[test]
+    fn the_desktop_asks_for_640_by_272() {
+        let template = load_desktop();
+        let fit = |width, height| template.check_fit(PanelSize { width, height });
+        assert_eq!(fit(640, 272), Ok(()));
+        let lacks = |area, needed, available| {
+            Err(InvalidCode::ThemeDoesNotFit {
+                area,
+                needed,
+                available,
             }
+            .into())
+        };
+        // The page has what the sidebar leaves of the width, 96 less.
+        assert_eq!(fit(639, 272), lacks(FitArea::PageWidth, 544, 543));
+        assert_eq!(fit(640, 271), lacks(FitArea::PageHeight, 272, 271));
+    }
+
+    /// What is wrong in the source of a drawing whose pictures have to be all ours: a text, a
+    /// picture that is not drawn there or an address, but for the one of the namespace of SVG.
+    fn not_drawn_here(source: &str) -> Vec<&'static str> {
+        let source = source
+            .replace("http://www.w3.org/2000/svg", "")
+            .to_lowercase();
+        ["<text", "<image", "http:", "https:", "www."]
+            .into_iter()
+            .filter(|forbidden| source.contains(forbidden))
+            .collect()
+    }
+
+    /// The pictures of `desktop/` hold no word, no logo and nothing from elsewhere.
+    #[test]
+    fn the_drawing_holds_no_text() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>"#;
+        assert!(not_drawn_here(svg).is_empty());
+        for (added, found) in [
+            ("<text x='0'>FM</text>", "<text"),
+            ("<image href='a.png'/>", "<image"),
+            ("https://example.com/a.svg", "https:"),
+            ("http://www.w3.org/1999/xlink", "http:"),
+        ] {
+            assert!(
+                not_drawn_here(&format!("{svg}{added}")).contains(&found),
+                "{added}"
+            );
+        }
+
+        let drawing =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/scripts/night-shift/drawing.mjs");
+        let source = std::fs::read_to_string(&drawing)
+            .unwrap_or_else(|e| panic!("{} cannot be read: {e}", drawing.display()));
+        assert!(source.contains("<path"), "it draws nothing");
+        assert_eq!(not_drawn_here(&source), [""; 0]);
+    }
+
+    /// The colours of every template Plinth brings, the embedded one too, meet their contrast.
+    #[test]
+    fn the_built_in_templates_have_no_contrast_failures() {
+        let names = shipped_dir().list().unwrap();
+        assert!(names.iter().any(|name| name == "desktop/"));
+        let built_in = names.iter().map(|name| (name.as_str(), load_bundled(name)));
+        for (name, template) in built_in.chain([("fallback", load_fallback())]) {
+            let failures = contrast_failures(&template);
+            assert!(failures.is_empty(), "{name}: {failures:#?}");
         }
     }
 
-    /// A button as the tests of `desktop/` compare it: (id, row, col, tap,
-    /// what it shows, label, Spanish label, icon).
+    /// The keys of Night Shift sink under the finger. Those of the other templates Plinth brings, the
+    /// embedded one too, get lighter, as they did.
+    #[test]
+    fn only_the_keys_of_the_desktop_sink() {
+        let names = shipped_dir().list().unwrap();
+        let built_in = names.iter().map(|name| (name.as_str(), load_bundled(name)));
+        let pressed: Vec<(&str, PressEffect)> = built_in
+            .chain([("fallback", load_fallback())])
+            .map(|(name, template)| (name, template.effects().press))
+            .collect();
+        assert_eq!(
+            pressed,
+            [
+                ("desktop/", PressEffect::Sink),
+                ("features.yaml", PressEffect::Lighten),
+                ("v-rising/", PressEffect::Lighten),
+                ("fallback", PressEffect::Lighten),
+            ]
+        );
+    }
+
+    /// Where a button is: (row, col, how many rows, how many columns).
+    type Cell = (u16, u16, u16, u16);
+
+    /// A button as the tests of `desktop/` compare it: (id, cell, tap,
+    /// what it shows, label, Spanish label, icon). What it shows goes without
+    /// its images, which are looked at apart.
     type DesktopButton = (
         String,
-        u16,
-        u16,
+        Cell,
         Option<Action>,
         Option<plinth_domain::Show>,
         String,
@@ -1617,12 +1873,12 @@ mod tests {
         String,
     );
 
-    /// Each button of `components` of `template`, as [`DesktopButton`].
+    /// Each button of `components` of `template`, as [`DesktopButton`], by its id.
     fn desktop_buttons(
         template: &Template,
         components: &[plinth_domain::Component],
     ) -> Vec<DesktopButton> {
-        components
+        let mut buttons: Vec<DesktopButton> = components
             .iter()
             .map(without_other_languages)
             .map(|c| {
@@ -1636,26 +1892,38 @@ mod tests {
                     .get(&spanish())
                     .and_then(|entry| entry.label.clone())
                     .or_else(|| c.visual.label.clone());
+                let at = c.position;
+                let mut show = c.show.clone();
+                for face in show.iter_mut().flat_map(|show| &mut show.faces) {
+                    face.image = None;
+                }
                 (
                     c.id.as_str().to_string(),
-                    c.position.row,
-                    c.position.col,
+                    (at.row, at.col, at.row_span, at.col_span),
                     c.action.clone(),
-                    c.show.clone(),
+                    show,
                     c.visual.label.clone().unwrap_or_default(),
                     spanish_label.unwrap_or_default(),
                     icon.unwrap_or_default(),
                 )
             })
-            .collect()
+            .collect();
+        buttons.sort_by(|a, b| a.0.cmp(&b.0));
+        buttons
     }
 
-    /// The button `id` at (`row`, `col`) that does what `what` says in a
+    /// `buttons` by their ids, as [`desktop_buttons`] gives them.
+    fn by_id(mut buttons: Vec<DesktopButton>) -> Vec<DesktopButton> {
+        buttons.sort_by(|a, b| a.0.cmp(&b.0));
+        buttons
+    }
+
+    /// The button `id` at `cell` that does what `what` says in a
     /// template (`keys: "ctrl+c"`, `action: "app.launch:steam"` or a `show`),
     /// read by the strict reader, with its labels and its icon, if any.
     fn desktop_button(
         id: &str,
-        (row, col): (u16, u16),
+        cell: Cell,
         what: &str,
         (label, spanish_label): (&str, &str),
         icon: &str,
@@ -1682,8 +1950,7 @@ sidebar:
         let button = &template.pages()[0].components()[0];
         (
             id.to_string(),
-            row,
-            col,
+            cell,
             button.action.clone(),
             button.show.clone(),
             label.to_string(),
@@ -1699,21 +1966,55 @@ sidebar:
     /// A button of `desktop/` that opens the folder `folder`.
     fn opens(
         id: &str,
-        cell: (u16, u16),
+        cell: Cell,
         folder: &str,
         labels: (&str, &str),
         icon: &str,
     ) -> DesktopButton {
         let mut button = desktop_button(id, cell, "keys: \"a\"", labels, icon);
-        button.3 = Some(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+        button.2 = Some(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
             FolderId::new(folder).unwrap(),
         ))));
         button
     }
 
+    /// The colours of a reading that is too high, as `style` in a template: those of its red
+    /// picture.
+    const HOT: &str = r##"color.button.background.rest: "#5e1409", color.button.background.pressed: "#7d1d10", color.button.text.rest: "#fff1dc", color.button.icon.rest: "#ffb08a", color.button.border: "#ff9a7a""##;
+
+    /// What `open_browser` says under its name in each language.
+    const HOLD_TO_OPEN: [(&str, &str); 10] = [
+        ("en", "Hold to open it"),
+        ("es", "Mantén para abrirlo"),
+        ("pt-BR", "Segure para abrir"),
+        ("fr", "Maintenir : ouvrir"),
+        ("de", "Halten zum Öffnen"),
+        ("pl", "Trzymaj: otwórz"),
+        ("ru", "Держать: открыть"),
+        ("zh-Hans", "长按打开"),
+        ("ja", "長押しで開く"),
+        ("ko", "길게 눌러 열기"),
+    ];
+
+    /// The file of the image of each button of `components`, by its id.
+    fn images_of<'a>(
+        template: &Template,
+        components: &'a [plinth_domain::Component],
+    ) -> BTreeMap<&'a str, String> {
+        components
+            .iter()
+            .filter_map(|c| {
+                let image = c.visual.image?;
+                Some((c.id.as_str(), template.images()[image.0].origin.to_string()))
+            })
+            .collect()
+    }
+
     /// `desktop/` opens on one page, `home`, with what is looked at and
     /// pressed most, and a button for each of its five folders; the sidebar
-    /// starts with `back`.
+    /// starts with `back`. The buttons are the ten there were, in the four rows
+    /// of eight of the cabin: `cpu`, which only showed its reading, opens the
+    /// Task Manager, and those of the folders have a picture and no icon.
     #[test]
     fn the_desktop_template_has_a_home() {
         let template = load_desktop();
@@ -1726,125 +2027,179 @@ sidebar:
         let home = &template.pages()[0];
         assert_eq!(home.name(), None);
         assert!(home.names().is_empty());
+        assert_eq!((home.grid_size().rows, home.grid_size().cols), (4, 8));
         let b = desktop_button;
+        let hot = |source: &str, limit: u32| {
+            format!("show: {{ source: {source}, states: [{{ when: {{ above: {limit} }}, style: {{ {HOT} }} }}] }}")
+        };
         assert_eq!(
             desktop_buttons(&template, home.components()),
-            [
+            by_id(vec![
+                opens(
+                    "open_browser",
+                    (0, 0, 4, 2),
+                    "browser",
+                    ("Browser", "Navegador"),
+                    ""
+                ),
+                opens(
+                    "open_apps",
+                    (2, 2, 2, 1),
+                    "apps",
+                    ("Apps", "Aplicaciones"),
+                    ""
+                ),
+                opens("open_games", (2, 3, 2, 1), "games", ("Games", "Juegos"), ""),
+                opens(
+                    "open_windows",
+                    (2, 4, 2, 1),
+                    "windows",
+                    ("Windows", "Escritorio"),
+                    ""
+                ),
+                opens(
+                    "open_media",
+                    (2, 5, 2, 1),
+                    "media",
+                    ("Media", "Multimedia"),
+                    ""
+                ),
                 b(
                     "clock",
-                    (0, 0),
+                    (0, 6, 2, 1),
                     "show: { source: clock }",
                     ("{value}", "{value}"),
                     ""
                 ),
                 b(
                     "cpu",
-                    (0, 1),
-                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background.rest: "#7a1f1f" } }] }"##,
+                    (0, 7, 1, 1),
+                    &format!("keys: \"ctrl+shift+esc\", {}", hot("system.cpu", 80)),
                     ("CPU {value}%", "CPU {value}%"),
                     ""
                 ),
                 b(
                     "memory",
-                    (0, 2),
-                    r##"show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background.rest: "#7a1f1f" } }] }"##,
+                    (1, 7, 1, 1),
+                    &hot("system.memory", 85),
                     ("RAM {value}%", "RAM {value}%"),
                     ""
                 ),
                 b(
                     "volume_down",
-                    (0, 3),
+                    (2, 6, 2, 1),
                     "keys: \"volumedown\"",
                     ("Volume down", "Bajar volumen"),
                     "volume-1"
                 ),
                 b(
                     "volume_up",
-                    (0, 4),
+                    (2, 7, 2, 1),
                     "keys: \"volumeup\"",
                     ("Volume up", "Subir volumen"),
                     "volume-2"
                 ),
-                opens(
-                    "open_apps",
-                    (1, 0),
-                    "apps",
-                    ("Apps", "Aplicaciones"),
-                    "layout-grid"
-                ),
-                opens(
-                    "open_games",
-                    (1, 1),
-                    "games",
-                    ("Games", "Juegos"),
-                    "gamepad-2"
-                ),
-                opens(
-                    "open_browser",
-                    (1, 2),
-                    "browser",
-                    ("Browser", "Navegador"),
-                    "globe"
-                ),
-                opens(
-                    "open_windows",
-                    (1, 3),
-                    "windows",
-                    ("Windows", "Escritorio"),
-                    "app-window"
-                ),
-                opens(
-                    "open_media",
-                    (1, 4),
-                    "media",
-                    ("Media", "Multimedia"),
-                    "audio-lines"
-                ),
-            ]
+            ])
         );
-        // The sidebar: `back`, dimmed on the home page, then as before.
+
+        // Each with its picture, and a red one for a reading that is too high.
+        assert_eq!(
+            images_of(&template, home.components()),
+            [
+                ("clock", "timer"),
+                ("cpu", "green"),
+                ("memory", "green"),
+                ("open_apps", "apps"),
+                ("open_browser", "scope"),
+                ("open_games", "games"),
+                ("open_media", "media"),
+                ("open_windows", "windows"),
+                ("volume_down", "bone-tall"),
+                ("volume_up", "orange-tall"),
+            ]
+            .map(|(id, image)| (id, format!("images/{image}.webp")))
+            .into()
+        );
+        let of = |id: &str| template.find_component(&ComponentId::new(id)).unwrap();
+        for id in ["cpu", "memory"] {
+            let faces = &of(id).show.as_ref().unwrap().faces;
+            let image = faces[0]
+                .image
+                .map(|image| template.images()[image.0].origin.to_string());
+            assert_eq!(image.as_deref(), Some("images/red.webp"), "{id}");
+        }
+
+        // Held, `open_browser` opens the browser itself, and says so. No other does more than its tap.
+        let browser = b(
+            "x",
+            (0, 0, 1, 1),
+            "action: \"app.launch:browser\"",
+            ("", ""),
+            "",
+        )
+        .2;
+        assert!(browser.is_some());
+        let open_browser = of("open_browser");
+        assert_eq!(open_browser.long_press, browser);
+        for (language, says) in HOLD_TO_OPEN {
+            let sublabel = match language {
+                "en" => open_browser.visual.sublabel.as_deref(),
+                _ => open_browser
+                    .languages
+                    .get(&LanguageTag::parse(language).unwrap())
+                    .and_then(|entry| entry.sublabel.as_deref()),
+            };
+            assert_eq!(sublabel, Some(says), "{language}");
+        }
+        for button in template.components() {
+            let id = button.id.as_str();
+            assert_eq!(button.long_press.is_some(), id == "open_browser", "{id}");
+            assert_eq!(button.double_tap, None, "{id}");
+        }
+
+        // The volume is told by its icon alone; its name is still there for a screen reader.
+        let mut only_icon: Vec<&str> = template
+            .pages()
+            .iter()
+            .chain(template.folders().iter().flat_map(|folder| folder.pages()))
+            .flat_map(|page| page.components())
+            .filter(|c| c.visual.hide_label)
+            .map(|c| c.id.as_str())
+            .collect();
+        only_icon.sort();
+        assert_eq!(only_icon, ["volume_down", "volume_up"]);
+
+        // The sidebar: `back`, dimmed on the home page, then as before. Each has a picture and no
+        // icon, and those that turn something another one while it is on
+        // (`the_desktop_bar_is_the_controls_of_a_ship`).
         let sidebar = &template.sidebar().components;
         let app = |action: AppAction| Some(Action::App(action));
         let sidebar_buttons = desktop_buttons(&template, sidebar);
-        let side =
-            |id: &str, row: u16, action, labels: (&str, &str), icon: &str| -> DesktopButton {
-                (
-                    id.to_string(),
-                    row,
-                    0,
-                    app(action),
-                    None,
-                    labels.0.to_string(),
-                    labels.1.to_string(),
-                    icon.to_string(),
-                )
-            };
+        let side = |id: &str, row: u16, action, labels: (&str, &str)| -> DesktopButton {
+            let turns = matches!(action, AppAction::ToggleLock | AppAction::ToggleMouseGuard);
+            (
+                id.to_string(),
+                (row, 0, 1, 1),
+                app(action),
+                turns.then(shows_while_on),
+                labels.0.to_string(),
+                labels.1.to_string(),
+                String::new(),
+            )
+        };
         assert_eq!(
             sidebar_buttons,
-            [
+            by_id(vec![
                 side(
                     "back",
                     0,
                     AppAction::Navigate(NavIntent::Back),
                     ("Back", "Atrás"),
-                    "lucide:arrow-left"
                 ),
-                side(
-                    "lock",
-                    1,
-                    AppAction::ToggleLock,
-                    ("Lock", "Bloquear"),
-                    "lucide:lock"
-                ),
-                side(
-                    "mouse",
-                    2,
-                    AppAction::ToggleMouseGuard,
-                    ("Mouse", "Ratón"),
-                    "lucide:mouse-pointer-ban"
-                ),
-                side("quit", 3, AppAction::Quit, ("Quit", "Salir"), ""),
-            ]
+                side("lock", 1, AppAction::ToggleLock, ("Lock", "Bloquear")),
+                side("mouse", 2, AppAction::ToggleMouseGuard, ("Mouse", "Ratón")),
+                side("quit", 3, AppAction::Quit, ("Quit", "Salir")),
+            ])
         );
         let hidden: Vec<(&str, bool)> = sidebar
             .iter()
@@ -1856,14 +2211,198 @@ sidebar:
                 ("back", true),
                 ("lock", true),
                 ("mouse", true),
-                ("quit", false)
+                ("quit", true)
             ]
         );
     }
 
+    /// The `show` of a button that turns something of the panel, with one state, while it is on, and
+    /// nothing in it but its picture, which is looked at apart.
+    fn shows_while_on() -> plinth_domain::Show {
+        let button = desktop_button(
+            "x",
+            (0, 0, 1, 1),
+            r#"action: "app.toggle_lock", show: { source: self.toggle, states: [{ value: on }] }"#,
+            ("", ""),
+            "",
+        );
+        button.3.expect("it shows whether it is on")
+    }
+
+    /// What each button of the sidebar of `desktop/` is called, by `UiLanguage::ALL`: what they
+    /// said before they had a picture.
+    const BAR_NAMES: [(&str, [&str; 4]); 10] = [
+        ("en", ["Back", "Lock", "Mouse", "Quit"]),
+        ("es", ["Atrás", "Bloquear", "Ratón", "Salir"]),
+        ("pt-BR", ["Voltar", "Bloquear", "Mouse", "Sair"]),
+        ("fr", ["Retour", "Verrou", "Souris", "Quitter"]),
+        ("de", ["Zurück", "Sperren", "Maus", "Beenden"]),
+        ("pl", ["Wstecz", "Blokada", "Mysz", "Wyjdź"]),
+        ("ru", ["Назад", "Блокировка", "Мышь", "Выход"]),
+        ("zh-Hans", ["返回", "锁定", "鼠标", "退出"]),
+        ("ja", ["戻る", "ロック", "マウス", "終了"]),
+        ("ko", ["뒤로", "잠금", "마우스", "종료"]),
+    ];
+
+    /// The sidebar of `desktop/` is four controls of the ship: a push button, a key, a lever and a
+    /// lid. They do what they did, in the order they were and with the names they had, which are not
+    /// read on them but said by a screen reader.
+    #[test]
+    fn the_desktop_bar_is_the_controls_of_a_ship() {
+        let template = load_desktop();
+        let file = |image: Option<plinth_domain::ImageRef>| {
+            image.map(|image| template.images()[image.0].origin.to_string())
+        };
+        let bar: Vec<_> = template
+            .sidebar()
+            .components
+            .iter()
+            .map(|c| {
+                let faces = c.show.iter().flat_map(|show| &show.faces);
+                (
+                    c.id.as_str(),
+                    c.action.clone(),
+                    file(c.visual.image),
+                    faces.map(|face| file(face.image)).collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        let control = |id, action, image: &str, on: Option<&str>| {
+            let picture = |name: &str| Some(format!("images/bar-{name}.webp"));
+            let on: Vec<_> = on.into_iter().map(picture).collect();
+            (id, Some(Action::App(action)), picture(image), on)
+        };
+        assert_eq!(
+            bar,
+            [
+                control("back", AppAction::Navigate(NavIntent::Back), "back", None),
+                control("lock", AppAction::ToggleLock, "lock-off", Some("lock-on")),
+                control(
+                    "mouse",
+                    AppAction::ToggleMouseGuard,
+                    "mouse-off",
+                    Some("mouse-on")
+                ),
+                control("quit", AppAction::Quit, "quit", None),
+            ]
+        );
+        for button in &template.sidebar().components {
+            let id = button.id.as_str();
+            assert_eq!(
+                button.visual.icon, None,
+                "{id}: it would be over the picture"
+            );
+            assert!(button.visual.hide_label, "{id}");
+            for face in button.show.iter().flat_map(|show| &show.faces) {
+                assert_eq!(face.icon, None, "{id}: it would be over the picture");
+            }
+        }
+
+        assert_eq!(BAR_NAMES.len(), UiLanguage::ALL.len());
+        for (language, names) in BAR_NAMES {
+            let spoken = template.in_language(Some(&LanguageTag::parse(language).unwrap()), None);
+            let said: Vec<&str> = spoken
+                .sidebar()
+                .components
+                .iter()
+                .map(|c| c.visual.label.as_deref().unwrap_or_default())
+                .collect();
+            assert_eq!(said, names, "{language}");
+        }
+    }
+
+    /// The key turns and the lever changes sides as soon as there is something to tell, however it
+    /// was turned on, and `back` is the same one, dimmed, with nowhere to go back to.
+    #[test]
+    fn each_control_changes_with_its_switch() {
+        let package = shipped_dir().read("desktop/").unwrap();
+        let mut panel = Panel::new(
+            &package,
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .unwrap();
+        type Shown = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
+        let template = load_desktop();
+        // Each button of the sidebar: its picture, by its file, and whether it can be pressed.
+        let bar = |panel: &Shown| -> BTreeMap<String, (String, bool)> {
+            let view = panel.render();
+            let buttons = view.sidebar.iter().map(|button| {
+                let image = button.image_id.as_deref().and_then(|id| id.split_once('i'));
+                let file = image.map_or("no picture".to_string(), |(_, index)| {
+                    let image = &template.images()[index.parse::<usize>().unwrap()];
+                    image.origin.to_string()
+                });
+                (button.id.clone(), (file, button.enabled))
+            });
+            buttons.collect()
+        };
+        let seen = |name: &str, enabled| (format!("images/bar-{name}.webp"), enabled);
+        let is = |lock: &str, mouse: &str, back, quit| -> BTreeMap<String, (String, bool)> {
+            [
+                ("back", seen("back", back)),
+                ("lock", seen(lock, true)),
+                ("mouse", seen(mouse, true)),
+                ("quit", seen("quit", quit)),
+            ]
+            .map(|(id, seen)| (id.to_string(), seen))
+            .into()
+        };
+        let tap = |panel: &mut Shown, id: &str| {
+            let key = panel.render().view.key;
+            panel
+                .answer_press(id, &key, false, plinth_domain::Gesture::Tap)
+                .unwrap_or_else(|e| panic!("{id}: {e}"));
+        };
+
+        // The mouse is kept off to begin with, and on the first page there is nowhere to go back to.
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", false, true));
+        tap(&mut panel, "mouse");
+        assert_eq!(bar(&panel), is("lock-off", "mouse-off", false, true));
+        tap(&mut panel, "lock");
+        assert_eq!(bar(&panel), is("lock-on", "mouse-off", false, false));
+        // From the settings.
+        panel.set_keep_mouse_off(true);
+        assert_eq!(bar(&panel), is("lock-on", "mouse-on", false, false));
+        // Behind each picture, whose corners are round, there is the dark of the wall, on or off: the
+        // theme has orange for what is on and red for `quit`. It has the shadow of the others too.
+        let view = serde_json::to_value(panel.render()).unwrap();
+        for button in view["sidebar"].as_array().unwrap() {
+            let id = button["id"].as_str().unwrap();
+            let state = if ["lock", "mouse"].contains(&id) {
+                "toggled"
+            } else {
+                "rest"
+            };
+            let own =
+                |token: &str| button["style"][format!("--plinth-color-button-{token}")].clone();
+            assert_eq!(own(&format!("background-{state}")), "#24160c", "{id}");
+            assert_eq!(own("border"), "#0b0603", "{id}");
+            if id == "quit" {
+                assert_eq!(own("shadow"), "#000000b3");
+            }
+        }
+        tap(&mut panel, "lock");
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", false, true));
+
+        let folder = "windows".to_string();
+        panel
+            .navigate(&crate::panel::NavIntentDto::OpenFolder { folder })
+            .unwrap();
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", true, true));
+        tap(&mut panel, "back");
+        assert_eq!(bar(&panel), is("lock-off", "mouse-on", false, true));
+    }
+
     /// Each folder of `desktop/` holds, on its one page `main`, the buttons
-    /// of the page it replaces, each where it was, sending what it sent,
-    /// with its labels and its icon; it stays open after a press.
+    /// of the page it replaces, sending what they sent, with their labels
+    /// and their icons; it stays open after a press. They are no longer where
+    /// they were: the first eight are a row at the bottom, and the rest, two at
+    /// the right of the top. One name is shorter, for it to fit: the one of
+    /// `task_manager` in Spanish.
     #[test]
     fn the_desktop_folders_keep_their_buttons() {
         let template = load_desktop();
@@ -1880,70 +2419,70 @@ sidebar:
                 vec![
                     launcher(
                         "launch_browser",
-                        (0, 0),
+                        (2, 0, 1, 1),
                         "browser",
                         ("Browser", "Navegador"),
                         "globe",
                     ),
                     launcher(
                         "launch_explorer",
-                        (0, 1),
+                        (2, 1, 1, 1),
                         "explorer",
                         ("Explorer", "Explorador"),
                         "folder",
                     ),
                     launcher(
                         "launch_calculator",
-                        (0, 2),
+                        (2, 2, 1, 1),
                         "calculator",
                         ("Calculator", "Calculadora"),
                         "calculator",
                     ),
                     launcher(
                         "launch_onepassword",
-                        (0, 3),
+                        (2, 3, 1, 1),
                         "onepassword",
                         ("1Password", "1Password"),
                         "key-round",
                     ),
                     launcher(
                         "launch_gemini",
-                        (0, 4),
+                        (2, 4, 1, 1),
                         "gemini",
                         ("Gemini", "Gemini"),
                         "sparkles",
                     ),
                     launcher(
                         "launch_slack",
-                        (1, 0),
+                        (2, 5, 1, 1),
                         "slack",
                         ("Slack", "Slack"),
                         "message-square",
                     ),
                     launcher(
                         "launch_telegram",
-                        (1, 1),
+                        (2, 6, 1, 1),
                         "telegram",
                         ("Telegram", "Telegram"),
                         "send",
                     ),
                     launcher(
                         "launch_whatsapp",
-                        (1, 2),
+                        (2, 7, 1, 1),
                         "whatsapp",
                         ("WhatsApp", "WhatsApp"),
                         "phone",
                     ),
                     launcher(
                         "launch_discord",
-                        (1, 3),
+                        (0, 6, 1, 1),
                         "discord",
                         ("Discord", "Discord"),
                         "message-circle",
                     ),
                     launcher(
                         "launch_spotify",
-                        (1, 4),
+                        (0, 7, 1, 1),
                         "spotify",
                         ("Spotify", "Spotify"),
                         "headphones",
@@ -1956,19 +2495,25 @@ sidebar:
                 vec![
                     launcher(
                         "launch_steam",
-                        (0, 0),
+                        (2, 1, 1, 2),
                         "steam",
                         ("Steam", "Steam"),
                         "gamepad-2",
                     ),
                     launcher(
                         "launch_battlenet",
-                        (0, 1),
+                        (2, 3, 1, 2),
                         "battlenet",
                         ("Battle.net", "Battle.net"),
                         "swords",
                     ),
-                    launcher("launch_razer", (0, 2), "razer", ("Razer", "Razer"), "mouse"),
+                    launcher(
+                        "launch_razer",
+                        (2, 5, 1, 2),
+                        "razer",
+                        ("Razer", "Razer"),
+                        "mouse",
+                    ),
                 ],
             ),
             (
@@ -1977,64 +2522,70 @@ sidebar:
                 vec![
                     key(
                         "new_tab",
-                        (0, 0),
+                        (2, 0, 1, 1),
                         "ctrl+t",
                         ("New tab", "Nueva pestaña"),
                         "plus",
                     ),
                     key(
                         "close_tab",
-                        (0, 1),
+                        (2, 1, 1, 1),
                         "ctrl+w",
                         ("Close tab", "Cerrar pestaña"),
                         "x",
                     ),
                     key(
                         "reopen_tab",
-                        (0, 2),
+                        (2, 2, 1, 1),
                         "ctrl+shift+t",
                         ("Reopen tab", "Reabrir pestaña"),
                         "rotate-ccw",
                     ),
                     key(
                         "previous_tab",
-                        (0, 3),
+                        (2, 3, 1, 1),
                         "ctrl+shift+tab",
                         ("Previous tab", "Pestaña anterior"),
                         "arrow-left-to-line",
                     ),
                     key(
                         "next_tab",
-                        (0, 4),
+                        (2, 4, 1, 1),
                         "ctrl+tab",
                         ("Next tab", "Pestaña siguiente"),
                         "arrow-right-to-line",
                     ),
-                    key("reload", (1, 0), "f5", ("Reload", "Recargar"), "refresh-cw"),
+                    key(
+                        "reload",
+                        (2, 5, 1, 1),
+                        "f5",
+                        ("Reload", "Recargar"),
+                        "refresh-cw",
+                    ),
                     b(
                         "full_screen",
-                        (1, 1),
+                        (2, 7, 1, 1),
                         r#"keys: "f11", show: { source: self.toggle, states: [{ value: on, label: "Exit full screen", languages: { es: { label: "Pantalla normal" } } }] }"#,
                         ("Full screen", "Pantalla completa"),
                         "maximize",
                     ),
                     key(
                         "address_bar",
-                        (1, 2),
+                        (2, 6, 1, 1),
                         "ctrl+l",
                         ("Address bar", "Dirección web"),
                         "link",
                     ),
                     key(
                         "history",
-                        (1, 3),
+                        (0, 6, 1, 1),
                         "ctrl+h",
                         ("History", "Historial"),
                         "clock",
                     ),
                     key(
                         "downloads",
-                        (1, 4),
+                        (0, 7, 1, 1),
                         "ctrl+j",
                         ("Downloads", "Descargas"),
                         "download",
@@ -2045,42 +2596,54 @@ sidebar:
                 "windows",
                 ("Windows", "Escritorio"),
                 vec![
-                    key("copy", (0, 0), "ctrl+c", ("Copy", "Copiar"), "copy"),
-                    key("cut", (0, 1), "ctrl+x", ("Cut", "Cortar"), "scissors"),
+                    key("copy", (2, 0, 1, 1), "ctrl+c", ("Copy", "Copiar"), "copy"),
+                    key("cut", (2, 1, 1, 1), "ctrl+x", ("Cut", "Cortar"), "scissors"),
                     key(
                         "paste",
-                        (0, 2),
+                        (2, 2, 1, 1),
                         "ctrl+v",
                         ("Paste", "Pegar"),
                         "clipboard-paste",
                     ),
-                    key("undo", (0, 3), "ctrl+z", ("Undo", "Deshacer"), "undo-2"),
-                    key("redo", (0, 4), "ctrl+y", ("Redo", "Rehacer"), "redo-2"),
+                    key(
+                        "undo",
+                        (2, 3, 1, 1),
+                        "ctrl+z",
+                        ("Undo", "Deshacer"),
+                        "undo-2",
+                    ),
+                    key(
+                        "redo",
+                        (2, 4, 1, 1),
+                        "ctrl+y",
+                        ("Redo", "Rehacer"),
+                        "redo-2",
+                    ),
                     key(
                         "select_all",
-                        (1, 0),
+                        (2, 5, 1, 1),
                         "ctrl+a",
                         ("Select all", "Seleccionar todo"),
                         "square-dashed",
                     ),
-                    key("find", (1, 1), "ctrl+f", ("Find", "Buscar"), "search"),
+                    key("find", (2, 6, 1, 1), "ctrl+f", ("Find", "Buscar"), "search"),
                     key(
                         "task_manager",
-                        (1, 2),
+                        (0, 6, 1, 1),
                         "ctrl+shift+esc",
-                        ("Task Manager", "Administrador de tareas"),
+                        ("Task Manager", "Admin. de tareas"),
                         "activity",
                     ),
                     key(
                         "show_desktop",
-                        (1, 3),
+                        (0, 7, 1, 1),
                         "win+d",
                         ("Show desktop", "Mostrar escritorio"),
                         "monitor",
                     ),
                     key(
                         "screenshot",
-                        (1, 4),
+                        (2, 7, 1, 1),
                         "win+shift+s",
                         ("Screenshot", "Recorte"),
                         "crop",
@@ -2093,27 +2656,39 @@ sidebar:
                 vec![
                     key(
                         "prev_track",
-                        (0, 0),
+                        (2, 0, 1, 2),
                         "prevtrack",
                         ("Previous", "Anterior"),
                         "skip-back",
                     ),
                     key(
                         "play_pause",
-                        (0, 1),
+                        (2, 2, 1, 2),
                         "playpause",
                         ("Play/Pause", "Reproducir / Pausa"),
                         "play",
                     ),
                     key(
                         "next_track",
-                        (0, 2),
+                        (2, 4, 1, 2),
                         "nexttrack",
                         ("Next", "Siguiente"),
                         "skip-forward",
                     ),
-                    key("stop_media", (0, 3), "stop", ("Stop", "Detener"), "square"),
-                    key("mute", (0, 4), "mute", ("Mute", "Silenciar"), "volume-x"),
+                    key(
+                        "stop_media",
+                        (2, 6, 1, 1),
+                        "stop",
+                        ("Stop", "Detener"),
+                        "square",
+                    ),
+                    key(
+                        "mute",
+                        (2, 7, 1, 1),
+                        "mute",
+                        ("Mute", "Silenciar"),
+                        "volume-x",
+                    ),
                 ],
             ),
         ];
@@ -2122,7 +2697,8 @@ sidebar:
             .iter()
             .map(|folder| folder.id().as_str())
             .collect();
-        assert_eq!(folders, ["apps", "games", "browser", "windows", "media"]);
+        assert_eq!(folders, DESKTOP_FOLDERS);
+        let mut plastics = 0;
         for (folder, (id, (name, spanish_name), buttons)) in template.folders().iter().zip(expected)
         {
             assert_eq!(folder.id().as_str(), id);
@@ -2141,10 +2717,27 @@ sidebar:
             assert_eq!(pages, [("main", None)], "{id}");
             assert_eq!(
                 desktop_buttons(&template, folder.pages()[0].components()),
-                buttons,
+                by_id(buttons),
                 "{id}"
             );
+            // Its plastic: orange for the first one, or the one that plays, brown for those that
+            // are apart from the rest, and bone for these.
+            for (button, image) in images_of(&template, folder.pages()[0].components()) {
+                let plastic = match button {
+                    "new_tab" | "copy" | "launch_browser" | "play_pause" => "orange",
+                    "history" | "downloads" | "task_manager" | "show_desktop"
+                    | "launch_discord" | "launch_spotify" | "full_screen" | "screenshot"
+                    | "mute" => "umber",
+                    _ => "bone",
+                };
+                let name = image
+                    .trim_start_matches("images/")
+                    .trim_end_matches(".webp");
+                assert_eq!(name.split('-').next(), Some(plastic), "{button}: {image}");
+                plastics += 1;
+            }
         }
+        assert_eq!(plastics, 38, "a key with no picture");
     }
 
     #[test]
@@ -2764,7 +3357,7 @@ sidebar:
             .collect();
         read_sources(&due, &template, &mut state, &readings);
         let shown: BTreeMap<String, (String, Vec<(String, String)>)> =
-            query_render_state(&template, &state, 1)
+            query_render_state(&template, &state, 1, false)
                 .view
                 .page
                 .components
@@ -2824,45 +3417,384 @@ sidebar:
         component
     }
 
-    /// What a button does and where it is, and its languages, without how it
-    /// looks.
-    type ButtonPlan = (
-        ComponentId,
-        ComponentPosition,
-        Option<Action>,
-        Option<plinth_domain::Show>,
-        Option<String>,
-        BTreeMap<LanguageTag, LanguageEntry>,
-    );
+    /// What each button of a template says and does, and nothing of how it is drawn: by the folder
+    /// it is in, `root` or `sidebar`, and its id, each thing it has by its name. A folder is there
+    /// too, under [`THE_FOLDER`].
+    type Said = BTreeMap<(String, String), BTreeMap<String, String>>;
 
-    /// The buttons of each page, the root's and then each folder's, then
-    /// those of the sidebar.
-    fn button_plans(template: &Template) -> Vec<Vec<ButtonPlan>> {
-        let plan = |components: &[plinth_domain::Component]| -> Vec<ButtonPlan> {
-            components
-                .iter()
-                .map(|c| {
-                    (
-                        c.id.clone(),
-                        c.position,
-                        c.action.clone(),
-                        c.show.clone(),
-                        c.visual.label.clone(),
-                        c.languages.clone(),
-                    )
-                })
-                .collect()
-        };
-        template
-            .containers()
-            .map(|container| plan(container.components()))
+    /// The id of what [`Said`] keeps of a folder itself.
+    const THE_FOLDER: &str = "(the folder)";
+
+    /// What the buttons of `template` say and do: their texts in every language, what a tap does,
+    /// their icon, where their reading comes from and when it changes them, and the `after_press`
+    /// of their folder. Not their cell, their image, their colours, `hide_label`, `sublabel` nor
+    /// their long press, which each drawing has as it likes.
+    fn said_by(template: &Template) -> Said {
+        let mut said = Said::new();
+        for folder in template.folders() {
+            let mut has = BTreeMap::new();
+            has.insert(
+                "after_press".to_string(),
+                format!("{:?}", folder.after_press()),
+            );
+            if let Some(name) = folder.name() {
+                has.insert("name".to_string(), name.as_str().to_string());
+            }
+            for (language, name) in folder.names() {
+                has.insert(format!("name in {language}"), name.as_str().to_string());
+            }
+            said.insert((folder.id().to_string(), THE_FOLDER.to_string()), has);
+        }
+        let root = template
+            .pages()
+            .iter()
+            .map(|page| ("root", page.components()));
+        let folders = template.folders().iter().flat_map(|folder| {
+            let pages = folder.pages().iter();
+            pages.map(|page| (folder.id().as_str(), page.components()))
+        });
+        let sidebar = std::iter::once(("sidebar", &template.sidebar().components[..]));
+        for (place, components) in root.chain(folders).chain(sidebar) {
+            for button in components {
+                let key = (place.to_string(), button.id.as_str().to_string());
+                said.insert(key, said_by_button(template, button));
+            }
+        }
+        said
+    }
+
+    /// What `button` of `template` says and does, as [`said_by`] tells it.
+    fn said_by_button(
+        template: &Template,
+        button: &plinth_domain::Component,
+    ) -> BTreeMap<String, String> {
+        let icon = |image: plinth_domain::ImageRef| template.images()[image.0].origin.to_string();
+        let does = |action: &Action| format!("{action:?}");
+        let mut has: Vec<(String, Option<String>)> = vec![
+            ("label".into(), button.visual.label.clone()),
+            ("icon".into(), button.visual.icon.map(icon)),
+            ("tap".into(), button.action.as_ref().map(does)),
+            ("double tap".into(), button.double_tap.as_ref().map(does)),
+            (
+                "disabled_when_locked".into(),
+                button.disabled_when_locked.map(|on| on.to_string()),
+            ),
+            (
+                "block_other_presses".into(),
+                button.block_other_presses.map(|on| on.to_string()),
+            ),
+            (
+                "stop_on_key".into(),
+                button.stop_on_key.map(|on| on.to_string()),
+            ),
+        ];
+        for (language, entry) in &button.languages {
+            has.push((format!("label in {language}"), entry.label.clone()));
+            has.push((
+                format!("tap in {language}"),
+                entry.action.as_ref().map(does),
+            ));
+            has.push((
+                format!("double tap in {language}"),
+                entry.double_tap.as_ref().map(does),
+            ));
+        }
+        if let Some(show) = &button.show {
+            has.push(("source".into(), Some(format!("{:?}", show.source))));
+            has.push(("every_ms".into(), show.every_ms.map(|ms| ms.to_string())));
+            for (index, face) in show.faces.iter().enumerate() {
+                let state = format!("state {}", index + 1);
+                has.push((
+                    format!("{state}: limit"),
+                    Some(format!("{:?}", face.condition)),
+                ));
+                has.push((format!("{state}: label"), face.label.clone()));
+                has.push((format!("{state}: icon"), face.icon.map(icon)));
+                has.push((format!("{state}: tap"), face.tap.as_ref().map(does)));
+                for (language, entry) in &face.languages {
+                    has.push((format!("{state}: label in {language}"), entry.label.clone()));
+                }
+            }
+        }
+        has.into_iter()
+            .filter_map(|(what, value)| Some((what, value?)))
             .collect()
+    }
+
+    /// Whether `a` and `b` say the same; the error names each button that does not and what
+    /// differs in it.
+    fn same_said(a: &Said, b: &Said) -> Result<(), String> {
+        let keys: std::collections::BTreeSet<_> = a.keys().chain(b.keys()).collect();
+        let mut differ = Vec::new();
+        for key in keys {
+            let name = format!("`{}` of `{}`", key.1, key.0);
+            let (one, other) = match (a.get(key), b.get(key)) {
+                (Some(one), Some(other)) => (one, other),
+                (Some(_), None) => {
+                    differ.push(format!("{name}: only in the first"));
+                    continue;
+                }
+                _ => {
+                    differ.push(format!("{name}: only in the second"));
+                    continue;
+                }
+            };
+            let things: std::collections::BTreeSet<_> = one.keys().chain(other.keys()).collect();
+            for what in things {
+                let (one, other) = (one.get(what), other.get(what));
+                if one != other {
+                    differ.push(format!("{name}: {what}: {one:?} and {other:?}"));
+                }
+            }
+        }
+        if differ.is_empty() {
+            Ok(())
+        } else {
+            Err(differ.join("\n"))
+        }
+    }
+
+    /// Whether the templates `a` and `b` have the same buttons in the same folders, however each
+    /// draws them: what [`said_by`] tells of both. The error names the button and what differs.
+    fn same_buttons(a: &Template, b: &Template) -> Result<(), String> {
+        same_said(&said_by(a), &said_by(b))
+    }
+
+    /// Changes in `said` what the button `id` of `place` has as `what`, which has to be `from`, to
+    /// `to`: a difference between two templates that is meant.
+    fn except(
+        said: &mut Said,
+        (place, id): (&str, &str),
+        what: &str,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) {
+        let has = said
+            .get_mut(&(place.to_string(), id.to_string()))
+            .unwrap_or_else(|| panic!("no `{id}` in `{place}`"));
+        assert_eq!(has.get(what).map(String::as_str), from, "{id}: {what}");
+        match to {
+            Some(to) => has.insert(what.to_string(), to.to_string()),
+            None => has.remove(what),
+        };
+    }
+
+    /// Each name of `desktop/` that is shorter than it was, for it to fit its key: (its folder and
+    /// its id, the language, how it was, how it is).
+    const SHORTER: [((&str, &str), &str, &str, &str); 4] = [
+        (
+            ("windows", "task_manager"),
+            "label in es",
+            "Administrador de tareas",
+            "Admin. de tareas",
+        ),
+        (
+            ("browser", "previous_tab"),
+            "label in ru",
+            "Предыдущая вкладка",
+            "Пред. вкладка",
+        ),
+        (
+            ("browser", "next_tab"),
+            "label in ru",
+            "Следующая вкладка",
+            "След. вкладка",
+        ),
+        (
+            ("windows", "show_desktop"),
+            "label in ru",
+            "Показать рабочий стол",
+            "Рабочий стол",
+        ),
+    ];
+
+    /// What the buttons of `desktop/` say and do but for the tap of `cpu`, which only it has: what
+    /// `task_manager` sends.
+    fn said_by_desktop_but_for_the_cpu() -> Said {
+        let mut said = said_by(&load_desktop());
+        let task_manager = &said[&("windows".to_string(), "task_manager".to_string())];
+        let sent = task_manager["tap"].clone();
+        except(&mut said, ("root", "cpu"), "tap", Some(&sent), None);
+        said
+    }
+
+    /// Takes from `said`, what `desktop/` says, that its lock and its mouse button have a look of
+    /// their own while they are on: it is another picture, and a template with no pictures has no
+    /// other look to give them. Nothing else in that state may differ.
+    fn without_the_look_of_what_is_on(said: &mut Said) {
+        for id in ["lock", "mouse"] {
+            for (what, is) in [("source", "SelfToggle"), ("state 1: limit", "Value(true)")] {
+                except(said, ("sidebar", id), what, Some(is), None);
+            }
+        }
+    }
+
+    #[test]
+    fn same_buttons_tells_what_differs() {
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        let load = |yaml: &str| match source.load_str(yaml) {
+            Ok(template) => template,
+            Err(error) => panic!("it must load: {}", error),
+        };
+        // The fallback with `from`, which it has once, written as `to`.
+        let changed = |from: &str, to: &str| {
+            assert_eq!(DESKTOP_FALLBACK_TEMPLATE.matches(from).count(), 1, "{from}");
+            load(&DESKTOP_FALLBACK_TEMPLATE.replace(from, to))
+        };
+        let whole = load(DESKTOP_FALLBACK_TEMPLATE);
+        assert_eq!(same_buttons(&whole, &whole), Ok(()));
+
+        let razer = DESKTOP_FALLBACK_TEMPLATE
+            .lines()
+            .find(|line| line.contains("id: launch_razer"))
+            .unwrap();
+        let clock = r#"label: "{value}", show: { source: clock }"#;
+        // (what is written, what is written instead, all that is told)
+        let differ = [
+            (razer, "", "`launch_razer` of `games`: only in the first"),
+            (
+                r#"pl: "Wklej""#,
+                r#"pl: "Wklei""#,
+                r#"`paste` of `windows`: label in pl: Some("Wklej") and Some("Wklei")"#,
+            ),
+            (
+                "above: 80",
+                "above: 81",
+                "`cpu` of `root`: state 1: limit: Some(\"Above(80)\") and Some(\"Above(81)\")",
+            ),
+            (
+                "source: system.cpu",
+                "source: system.memory",
+                "`cpu` of `root`: source: ",
+            ),
+            (
+                r#"keys: "ctrl+v""#,
+                r#"keys: "ctrl+b""#,
+                "`paste` of `windows`: tap: ",
+            ),
+            (
+                clock,
+                r#"label: "{value}", icon: "lucide:clock", show: { source: clock }"#,
+                r#"`clock` of `root`: icon: None and Some("lucide:clock")"#,
+            ),
+            (
+                r#"ko: "전체 화면 종료""#,
+                r#"ko: "전체 화면""#,
+                "`full_screen` of `browser`: state 1: label in ko: ",
+            ),
+            (
+                "ko: \"게임\" }\n    after_press: stay",
+                "ko: \"게임\" }\n    after_press: close",
+                "`(the folder)` of `games`: after_press: ",
+            ),
+        ];
+        for (from, to, told) in differ {
+            let other = changed(from, to);
+            let error = same_buttons(&whole, &other).expect_err(to);
+            assert!(error.starts_with(told), "{to}: {error}");
+            assert_eq!(error.lines().count(), 1, "{to}: {error}");
+            // The other way round it is told too.
+            assert!(same_buttons(&other, &whole).is_err(), "{to}");
+        }
+        let less = changed(razer, "");
+        assert_eq!(
+            same_buttons(&less, &whole),
+            Err("`launch_razer` of `games`: only in the second".to_string())
+        );
+
+        // How a button is drawn, and what it does held, are of each template.
+        let moved = razer.replace("col: 2", "col: 4");
+        assert_ne!(moved, razer);
+        for (from, to) in [
+            (razer, moved.as_str()),
+            (
+                clock,
+                r##"label: "{value}", style: { color.button.text.rest: "#ffffff" }, show: { source: clock }"##,
+            ),
+            (
+                clock,
+                r#"label: "{value}", sublabel: "now", show: { source: clock }"#,
+            ),
+            (
+                r#"keys: "f5","#,
+                r#"keys: "f5", long_press: { keys: "ctrl+f5" },"#,
+            ),
+        ] {
+            let other = changed(from, to);
+            assert_ne!(other, whole, "{to}");
+            assert_eq!(same_buttons(&whole, &other), Ok(()), "{to}");
+        }
+    }
+
+    /// The smallest panel the two of two rows of five fit, `desktop-simple.yaml` and the fallback:
+    /// 496 × 248, and not a pixel less.
+    fn fits_from_496_by_248(template: &Template) {
+        let fit = |width, height| template.check_fit(PanelSize { width, height });
+        assert_eq!(fit(496, 248), Ok(()));
+        assert!(fit(495, 248).is_err());
+        assert!(fit(496, 247).is_err());
+    }
+
+    /// `desktop/` as it was before its drawing is kept among the reference templates, for whoever
+    /// wants it: its buttons are the ones of now, with an icon in those of the folders and the
+    /// four names as long as they were, where they were.
+    #[test]
+    fn the_simple_desktop_is_the_one_of_before() {
+        let name = "desktop-simple.yaml";
+        let dir = TemplateDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference"));
+        let package = dir
+            .read(name)
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        let simple = match source.load_package(&package) {
+            Ok(template) => template,
+            Err(error) => panic!("`{name}` must load as a single file: {}", error),
+        };
+
+        let mut said = said_by_desktop_but_for_the_cpu();
+        for (button, what, was, is) in SHORTER {
+            except(&mut said, button, what, Some(is), Some(was));
+        }
+        for (id, icon) in [
+            ("open_apps", "lucide:layout-grid"),
+            ("open_games", "lucide:gamepad-2"),
+            ("open_browser", "lucide:globe"),
+            ("open_windows", "lucide:app-window"),
+            ("open_media", "lucide:audio-lines"),
+        ] {
+            except(&mut said, ("root", id), "icon", None, Some(icon));
+        }
+        for (id, icon) in [
+            ("back", "lucide:arrow-left"),
+            ("lock", "lucide:lock"),
+            ("mouse", "lucide:mouse-pointer-ban"),
+        ] {
+            except(&mut said, ("sidebar", id), "icon", None, Some(icon));
+        }
+        without_the_look_of_what_is_on(&mut said);
+        assert_eq!(same_said(&said_by(&simple), &said), Ok(()));
+
+        let home = simple.pages()[0].grid_size();
+        assert_eq!((home.rows, home.cols), (2, 5));
+        for folder in DESKTOP_FOLDERS {
+            assert_eq!(folder_grid(&simple, folder), (2, 5), "{folder}");
+        }
+        fits_from_496_by_248(&simple);
+        assert_eq!(simple.panel_background(), None);
+        for image in simple.images() {
+            assert!(
+                matches!(image.origin, ImageOrigin::Library(_)),
+                "{}",
+                image.origin
+            );
+        }
     }
 
     /// Each template Plinth brings has the mouse button in its sidebar,
     /// where the one that switched the side was: `mouse`, labelled "Mouse"
     /// ("Ratón" where the template speaks Spanish), with the Lucide icon of
-    /// a barred pointer except in the fallback, which has no icons.
+    /// a barred pointer except in `desktop/`, where it is a picture, and in the
+    /// fallback, which has no icons.
     #[test]
     fn the_plinth_templates_have_the_mouse_button_in_their_sidebar() {
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
@@ -2872,7 +3804,7 @@ sidebar:
         };
         let icon = "lucide:mouse-pointer-ban";
         let templates = [
-            ("desktop/", load_desktop(), Some("Ratón"), Some(icon)),
+            ("desktop/", load_desktop(), Some("Ratón"), None),
             (
                 "v-rising/",
                 load_bundled("v-rising/"),
@@ -2917,63 +3849,39 @@ sidebar:
         }
     }
 
+    /// The fallback was `desktop/` without its icons, cell by cell. It keeps its own two rows of
+    /// five now, and what it has the same is its buttons: all but the tap of `cpu`, the icons,
+    /// which a single file could name but its panel does without, and how the lock and the mouse
+    /// button are while they are on, which without pictures is as the theme says.
     #[test]
-    fn the_fallback_is_the_desktop_without_icons() {
-        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
-        let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
-            Ok(template) => template,
-            Err(error) => panic!("the fallback must load as a single file: {}", error),
-        };
+    fn the_fallback_has_the_buttons_of_the_desktop() {
+        let fallback = load_fallback();
         let desktop = load_desktop();
-        assert_eq!(button_plans(&fallback), button_plans(&desktop));
-        let names = |template: &Template| -> Vec<_> {
+        let mut said = said_by_desktop_but_for_the_cpu();
+        for (button, what, _, is) in SHORTER {
+            // As short in both, not only the same.
+            except(&mut said, button, what, Some(is), Some(is));
+        }
+        for has in said.values_mut() {
+            has.remove("icon");
+        }
+        without_the_look_of_what_is_on(&mut said);
+        assert_eq!(same_said(&said_by(&fallback), &said), Ok(()));
+
+        let pages = |template: &Template| -> Vec<PageId> {
             template
                 .pages()
                 .iter()
-                .map(|page| {
-                    (
-                        page.id().clone(),
-                        page.name().cloned(),
-                        page.names().clone(),
-                        page.grid_size(),
-                    )
-                })
+                .map(|page| page.id().clone())
                 .collect()
         };
-        assert_eq!(names(&fallback), names(&desktop));
-        // Each folder: its id, its names, what a press does to it and its
-        // pages; their buttons are in `button_plans`.
-        let folders = |template: &Template| -> Vec<_> {
-            template
-                .folders()
-                .iter()
-                .map(|folder| {
-                    let pages: Vec<_> = folder
-                        .pages()
-                        .iter()
-                        .map(|page| {
-                            (
-                                page.id().clone(),
-                                page.name().cloned(),
-                                page.names().clone(),
-                                page.grid_size(),
-                            )
-                        })
-                        .collect();
-                    (
-                        folder.id().clone(),
-                        folder.name().cloned(),
-                        folder.names().clone(),
-                        folder.after_press(),
-                        pages,
-                    )
-                })
-                .collect()
-        };
-        assert_eq!(folders(&fallback), folders(&desktop));
+        assert_eq!(pages(&fallback), pages(&desktop));
         assert_eq!(fallback.metadata().game, desktop.metadata().game);
         assert_eq!(fallback.metadata().title, desktop.metadata().title);
         assert_eq!(fallback.metadata().titles, desktop.metadata().titles);
+        let home = fallback.pages()[0].grid_size();
+        assert_eq!((home.rows, home.cols), (2, 5));
+        fits_from_496_by_248(&fallback);
         assert!(fallback.images().is_empty());
         for component in fallback.components() {
             assert_eq!(component.visual.icon, None, "{}", component.id.as_str());

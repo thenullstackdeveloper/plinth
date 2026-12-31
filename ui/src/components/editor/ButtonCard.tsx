@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason } from "../../adapters/panelApi";
+import type { EditAction, EditButton, EditFace, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import type { NotDone, Size } from "../../buttonPlaces";
-import { changedFace, shownFace, stateCalled, statesOf } from "../../buttonStates";
+import { changedFace, faceOf, hasOwn, isOnOfTemplate, isPanelToggle, shownFace, stateCalled, statesOf, withTap } from "../../buttonStates";
 import type { Gesture } from "../../editorRules";
 import { type Say, useSay } from "../../keyNames";
 import { leaving } from "../../pagePlaces";
@@ -27,6 +27,8 @@ export interface ButtonCardProps {
   /** The state of the button that is seen and changed, by its place; null for the button itself. */
   face?: number | null;
   onFace?: (face: number | null) => void;
+  /** What a state had for a name the last time it had none of its own since the template was opened, if it was so. */
+  lastEmptyName?: (face: number) => string | null | undefined;
   image: EditorImage | undefined;
   /** The images there are, by their `pictureKey`. */
   images?: Record<string, EditorImage>;
@@ -34,6 +36,8 @@ export interface ButtonCardProps {
   launchers: Launcher[];
   /** The template as it is saved, when `template` may have changes. */
   saved?: EditTemplate | null;
+  /** The button, or the one it is a copy of, in the text the draft is made of; none for a new one. */
+  before?: EditButton;
   /** Whether it is only to be read. */
   readOnly: boolean;
   /** What is wrong with it. */
@@ -56,6 +60,8 @@ export interface ButtonCardProps {
   onPicture?: (key: string, image: EditorImage) => void;
   /** How the buttons look, as Rust said last. */
   looks?: LooksDto | null;
+  /** Whether it could not be said how they look now: `looks` is what there was before. */
+  looksFailed?: boolean;
   /** Whether the colour it has while it is touched is being chosen. */
   onTouched?: (isTouched: boolean) => void;
 }
@@ -71,7 +77,7 @@ function whyNotDone({ why, by }: NotDone, { buttons }: EditTemplate, say: Say): 
   return text(other === undefined ? "" : calledAs(other, say));
 }
 
-/** What the state `face` of `button` has for a name once it is empty, by the file: `""` if it was so there, or null. */
+/** What the state `face` of `button` has for a name once it is empty, by `saved`: `""` if it was so there, or null. */
 function savedName(saved: EditTemplate | null | undefined, { id, copyOf }: EditButton, face: number): string | null {
   const before = saved?.buttons.find((one) => one.id === (copyOf ?? id));
   return before?.faces[face]?.label === "" ? "" : null;
@@ -86,10 +92,12 @@ export function ButtonCard({
   button,
   face = null,
   onFace = () => {},
+  lastEmptyName = () => undefined,
   image,
   images = {},
   launchers,
   saved,
+  before,
   readOnly,
   problem = null,
   onChange,
@@ -103,12 +111,13 @@ export function ButtonCard({
   onSize = () => {},
   onPicture = () => {},
   looks = null,
+  looksFailed = false,
   onTouched,
 }: ButtonCardProps) {
   const say = useSay();
   /** The button as it is seen now, and what its state has of its own. */
   const shown = shownFace(button, face);
-  const own = face === null ? null : button.faces[face];
+  const own = face === null ? null : faceOf(button, face);
   const states = statesOf(button, say);
   // It is the same card in every state.
   const name = calledAs(button, say);
@@ -130,26 +139,33 @@ export function ButtonCard({
   const nameLanguage = own === null || own.label !== null ? shown.labelLanguage : null;
   /** The states that go on with the button. */
   const others = states.filter((one) => one.face !== null);
+  const alsoChanges = isOnOfTemplate(button) ? say.alsoButColours : say.alsoChanges;
   const tabs = useRef<HTMLElement>(null);
+  /** The button as it was left without its look while it was on: once it is another one, it is no longer said. */
+  const [left, setLeft] = useState<EditButton | null>(null);
+  const tapped = (action: EditAction | null): EditButton => {
+    const next = withTap(button, action, before);
+    const isLost = isPanelToggle(button.tap) && button.faces.some(hasOwn) && JSON.stringify(next.faces) !== JSON.stringify(button.faces);
+    if (isLost) setLeft(next);
+    return next;
+  };
+  const change = (face: number | null, shown: Partial<EditFace>) => changedFace(button, face, shown, before);
   /** Two changes go on with each other only in the same gesture and the same state. */
   const put = (gesture: Gesture, action: EditAction | null, join?: string) =>
     onChange(
-      face === null ? { ...button, [gesture]: action } : changedFace(button, face, { tap: action }),
+      face !== null ? change(face, { tap: action }) : gesture === "tap" ? tapped(action) : { ...button, [gesture]: action },
       join && `${button.id}/${face ?? ""}/${gesture}/${join}`,
     );
-  /** What the empty name of each state was before it was written in: `""`, or null for that of the button. */
-  const emptied = useRef(new Map<number, string | null>());
   const writeName = (value: string) => {
     let label: string | null = value;
     if (own !== null && face !== null) {
-      if (!own.label) emptied.current.set(face, own.label);
       // Without a name of its own, a state has that of the button; one that is empty in the file goes on so.
       if (value.trim() === "") {
-        const before = emptied.current.get(face);
-        label = before === undefined ? savedName(saved, button, face) : before;
+        const last = lastEmptyName(face);
+        label = last === undefined ? savedName(saved, button, face) : last;
       }
     }
-    onChange(changedFace(button, face, { label }), `name:${button.id}:${face ?? ""}`);
+    onChange(change(face, { label }), `name:${button.id}:${face ?? ""}`);
   };
   /** What Rust says has only the number of the state. */
   const faultyState = stateCalled(button, problem?.face ?? null, say);
@@ -187,7 +203,7 @@ export function ButtonCard({
             onClick={() => {
               // With nothing left to go back from it is off, and the focus would be nowhere.
               field.current?.focus();
-              onChange(changedFace(button, face, { label: null }));
+              onChange(change(face, { label: null }));
             }}
           >
             <Sign name="back" />
@@ -234,7 +250,7 @@ export function ButtonCard({
         <div className="editor-card__states">
           <StateTabs states={states} chosen={face} onChoose={onFace} />
           {own === null && (
-            <p className="editor__hint">{others.length === 1 ? say.alsoChanges(others[0].name) : say.alsoChangesAll}</p>
+            <p className="editor__hint">{others.length === 1 ? alsoChanges(others[0].name) : say.alsoChangesAll}</p>
           )}
         </div>
       )}
@@ -245,6 +261,7 @@ export function ButtonCard({
             key={face}
             button={button}
             face={face}
+            before={before}
             images={images}
             readOnly={readOnly}
             onChange={onChange}
@@ -252,7 +269,8 @@ export function ButtonCard({
             onSize={onSize}
             looks={looks}
             onTouched={onTouched}
-            isOverBackground={(page?.background ?? template.background ?? template.panelBackground) !== null}
+            // What is behind the sidebar is only that of the panel, and Rust says when it matters.
+            isOverBackground={button.place.kind === "page" && (page?.background ?? template.background ?? template.panelBackground) !== null}
           />
         ) : (
           <>
@@ -262,6 +280,7 @@ export function ButtonCard({
               button={button}
               gesture={tab}
               face={face}
+              before={before}
               launchers={launchers}
               disabled={readOnly}
               faultyStep={(problem?.gesture ?? tab) === tab && (problem?.face ?? null) === face ? problem?.step : null}
@@ -280,6 +299,7 @@ export function ButtonCard({
               button={button}
               gesture={tab}
               face={face}
+              before={before}
               copied={copied}
               places={copiedPlaces}
               disabled={readOnly}
@@ -302,6 +322,10 @@ export function ButtonCard({
           </>
         )}
       </GestureTabs>
+      {/* There before it says anything: a screen reader only reads what comes into it. */}
+      <p className="editor-card__said" role="status">
+        {[left === button && say.losesOn, looksFailed && say.looksFailed].filter(Boolean).join(" ")}
+      </p>
       {problem !== null && (
         <p className="editor__problem">
           {faultyState !== null && `${faultyState}: `}

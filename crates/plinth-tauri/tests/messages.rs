@@ -11,6 +11,15 @@ use plinth_tauri_lib::panel::PANEL_SIZE;
 use plinth_tauri_lib::say::{ReasonDto, UiLanguage};
 use plinth_tauri_lib::templates::{check_template, Refusal, TemplateFolders, TemplateRefusal};
 
+/// Folders without templates: none of those here says its title.
+fn nowhere() -> TemplateFolders {
+    let folder = || TemplateDir::new(PathBuf::from("no-such-folder"));
+    TemplateFolders {
+        builtin: folder(),
+        user: folder(),
+    }
+}
+
 /// Each invalid template, with its message in English and what its card says in Spanish, where one
 /// that does not fit has other words, for who does not write templates.
 const GOLDEN: &[(&str, &str, &str)] = &[
@@ -405,36 +414,6 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"el campo numérico `row` no es válido"##,
     ),
     (
-        "quit-hide-label.yaml",
-        r##"the quit button cannot have `hide_label`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `hide_label`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-icon/",
-        r##"the quit button cannot have `icon`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `icon`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-image/",
-        r##"the quit button cannot have `image`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `image`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-style.yaml",
-        r##"the quit button cannot have `style`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `style`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-sublabel.yaml",
-        r##"the quit button cannot have `sublabel`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `sublabel`: tiene que verse siempre igual"##,
-    ),
-    (
-        "quit-tone.yaml",
-        r##"the quit button cannot have `tone`, so it always looks the same"##,
-        r##"el botón de salir no puede tener `tone`: tiene que verse siempre igual"##,
-    ),
-    (
         "repeat-every-too-short.yaml",
         r##"`zoom` repeats every 5 ms; the least is 10 ms"##,
         r##"`zoom` se repite cada 5 ms, y el mínimo es de 10 ms"##,
@@ -580,6 +559,11 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"`clock` tiene `states` para `clock`, que muestra texto"##,
     ),
     (
+        "show-tap-in-panel-toggle.yaml",
+        r##"`lock` has a state with a tap of its own; its tap is always the same (state 1)"##,
+        r##"`lock` tiene un estado con su propio toque, y el suyo es siempre el mismo (estado 1)"##,
+    ),
+    (
         "show-toggle-without-tap.yaml",
         r##"`mode` shows `self.toggle` and has no tap to switch it"##,
         r##"`mode` muestra `self.toggle`, pero no tiene un toque que lo cambie"##,
@@ -595,29 +579,14 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"`lock` está en la barra lateral, que no admite `col_span`"##,
     ),
     (
-        "sidebar-image/",
-        r##"`lock` is in the sidebar, which does not allow `image`"##,
-        r##"`lock` está en la barra lateral, que no admite `image`"##,
-    ),
-    (
         "sidebar-row-span.yaml",
         r##"`lock` is in the sidebar, which does not allow `row_span`"##,
         r##"`lock` está en la barra lateral, que no admite `row_span`"##,
     ),
     (
-        "sidebar-style.yaml",
-        r##"`lock` is in the sidebar, which does not allow `style`"##,
-        r##"`lock` está en la barra lateral, que no admite `style`"##,
-    ),
-    (
         "sidebar-sublabel.yaml",
         r##"`lock` is in the sidebar, which does not allow `sublabel`"##,
         r##"`lock` está en la barra lateral, que no admite `sublabel`"##,
-    ),
-    (
-        "sidebar-tone.yaml",
-        r##"`lock` is in the sidebar, which does not allow `tone`"##,
-        r##"`lock` está en la barra lateral, que no admite `tone`"##,
     ),
     (
         "steps-ends-with-wait.yaml",
@@ -900,10 +869,7 @@ fn every_message_fixture_gives_its_exact_message() {
 fn every_message_is_said_in_spanish_with_its_original() {
     let dir = corpus();
     // None of them says its title: the fixtures are of what is wrong with a template.
-    let nowhere = TemplateFolders {
-        builtin: TemplateDir::new(PathBuf::from("no-such-folder")),
-        user: TemplateDir::new(PathBuf::from("no-such-folder")),
-    };
+    let nowhere = nowhere();
     let mut wrong = Vec::new();
     for (name, english, spanish) in GOLDEN {
         let why = check_template(&dir.read(name).unwrap(), PANEL_SIZE).unwrap_err();
@@ -1072,4 +1038,29 @@ fn more_than_64_images_exceed_the_template_limit() {
         refusal(&read_case(&root)),
         Err("the template's images exceed 64 files or 16 MiB".to_string())
     );
+}
+
+/// Each of the ten languages says in its own words that the lock always does the same, with the state it is.
+#[test]
+fn a_tap_in_a_state_of_the_lock_is_said_in_every_language() {
+    let package = corpus().read("show-tap-in-panel-toggle.yaml").unwrap();
+    let mut said = std::collections::BTreeSet::new();
+    let nowhere = nowhere();
+    for language in UiLanguage::ALL {
+        let why = check_template(&package, PANEL_SIZE).unwrap_err();
+        let refusal = TemplateRefusal::of(&nowhere, Some("show-tap-in-panel-toggle.yaml"), why);
+        let message = refusal.reason(language).message;
+        assert!(message.contains("`lock`"), "{language:?}: {message}");
+        assert!(
+            message.contains(" 1)") || message.contains(" 1）"),
+            "{language:?}: {message}"
+        );
+        // A sentence, and not a word put there meanwhile.
+        assert!(message.chars().count() > 25, "{language:?}: {message}");
+        assert!(
+            said.insert(message.clone()),
+            "{language:?} repeats {message}"
+        );
+    }
+    assert_eq!(said.len(), 10);
 }

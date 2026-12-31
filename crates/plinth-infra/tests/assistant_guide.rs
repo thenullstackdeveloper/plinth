@@ -938,3 +938,54 @@ fn the_cut_sections_are_out() {
         );
     }
 }
+
+/// How the lock looks while it is on is told where the states of a button are, with an example; and nothing
+/// goes on saying that it cannot be.
+#[test]
+fn the_guide_gives_the_lock_a_state_of_its_own() {
+    let schema = read("schema/plinth.template.schema.json");
+    let schema: serde_json::Value = serde_json::from_str(&schema).unwrap();
+    let mut told = Vec::new();
+    descriptions(&schema, "", &mut told);
+    let of_show = told.iter().filter(|(at, _)| at.ends_with("/show"));
+    let of_show: Vec<&str> = of_show.map(|(_, text)| text.as_str()).collect();
+    assert!(!of_show.is_empty());
+    for text in of_show {
+        assert!(text.contains("app.toggle_lock"), "of `show`: {text}");
+        assert!(text.contains("app.toggle_mouse_guard"), "of `show`: {text}");
+    }
+
+    for (name, guide) in [(TEMPLATES, read(TEMPLATES)), ("the guide", skill_md())] {
+        let flat = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            !flat.contains("the lock toggle and the mouse button never show a source"),
+            "{name}"
+        );
+        let from = guide.find("#### A button of two states").unwrap();
+        let section = &guide[from..];
+        let end = section[4..].find("\n#").map_or(section.len(), |at| at + 4);
+        let shows = yaml_blocks(&section[..end]).into_iter().any(|block| {
+            let of = |what: &str| block.contains(what);
+            of("app.toggle_lock") && of("self.toggle") && of("value: on")
+        });
+        assert!(shows, "{name} has no example of the lock with its state");
+    }
+}
+
+/// Every `description` of `schema`, with where it is.
+fn descriptions(schema: &serde_json::Value, at: &str, told: &mut Vec<(String, String)>) {
+    match schema {
+        serde_json::Value::Object(map) => {
+            if let Some(text) = map.get("description").and_then(|text| text.as_str()) {
+                told.push((at.to_string(), text.to_string()));
+            }
+            for (key, value) in map {
+                descriptions(value, &format!("{at}/{key}"), told);
+            }
+        }
+        serde_json::Value::Array(all) => {
+            all.iter().for_each(|one| descriptions(one, at, told));
+        }
+        _ => {}
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, MovingPictures};
 use plinth_application::{ConfigStore, Prefs, StoreError, StoreProblem};
 use plinth_domain::{LanguageTag, SidebarSide};
 use serde::{Deserialize, Serialize};
@@ -33,17 +33,29 @@ struct PrefsDto {
     /// before the motion setting, or unknown: `"always"`, the default.
     #[serde(default)]
     motion: String,
+    /// `"quality"`, `"balanced"` or `"performance"`. Missing in a `prefs.json`
+    /// from before the moving pictures setting, or unknown: the default.
+    #[serde(default)]
+    moving_pictures: String,
     /// Missing in a `prefs.json` from before the mouse guard: on.
-    #[serde(default = "keep_mouse_off_default")]
+    #[serde(default = "on")]
     keep_mouse_off: bool,
+    /// Missing in a `prefs.json` from before the window guard: on.
+    #[serde(default = "on")]
+    keep_windows_off: bool,
+    /// Missing in a `prefs.json` from before the panel could be taken off this
+    /// computer: on.
+    #[serde(default = "on")]
+    panel_on_screen: bool,
     /// `"es"`. Missing in a `prefs.json` from before the language setting,
     /// `null` or anything that is not a language: the system's.
     #[serde(default)]
     language: serde_json::Value,
 }
 
-/// The mouse is kept off the panel unless the user turns it off.
-fn keep_mouse_off_default() -> bool {
+/// The panel is shown, and the mouse and the windows are kept off it, unless the
+/// user says otherwise.
+fn on() -> bool {
     true
 }
 
@@ -133,6 +145,24 @@ fn motion_from_str(s: &str) -> Motion {
     }
 }
 
+fn moving_pictures_to_str(moving: MovingPictures) -> &'static str {
+    match moving {
+        MovingPictures::Quality => "quality",
+        MovingPictures::Balanced => "balanced",
+        MovingPictures::Performance => "performance",
+    }
+}
+
+/// An unknown name is the default, as for the motion.
+fn moving_pictures_from_str(s: &str) -> MovingPictures {
+    match s {
+        "quality" => MovingPictures::Quality,
+        "balanced" => MovingPictures::Balanced,
+        "performance" => MovingPictures::Performance,
+        _ => MovingPictures::default(),
+    }
+}
+
 fn side_from_str(s: &str) -> Result<SidebarSide, StoreError> {
     match s {
         "left" => Ok(SidebarSide::Left),
@@ -159,7 +189,10 @@ impl ConfigStore for FsConfigStore {
             key_size: key_size_from_str(&dto.key_size),
             layout: layout_from_str(&dto.layout),
             motion: motion_from_str(&dto.motion),
+            moving_pictures: moving_pictures_from_str(&dto.moving_pictures),
             keep_mouse_off: dto.keep_mouse_off,
+            keep_windows_off: dto.keep_windows_off,
+            panel_on_screen: dto.panel_on_screen,
             language: dto
                 .language
                 .as_str()
@@ -180,7 +213,10 @@ impl ConfigStore for FsConfigStore {
             key_size: key_size_to_str(prefs.key_size).to_string(),
             layout: layout_to_str(prefs.layout).to_string(),
             motion: motion_to_str(prefs.motion).to_string(),
+            moving_pictures: moving_pictures_to_str(prefs.moving_pictures).to_string(),
             keep_mouse_off: prefs.keep_mouse_off,
+            keep_windows_off: prefs.keep_windows_off,
+            panel_on_screen: prefs.panel_on_screen,
             language: prefs.language.as_ref().map(LanguageTag::as_str).into(),
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| failed(e.into()))?;
@@ -208,7 +244,10 @@ mod tests {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
         store.save(&prefs).unwrap();
@@ -263,7 +302,10 @@ mod tests {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
         assert_eq!(
@@ -286,7 +328,10 @@ mod tests {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -315,7 +360,10 @@ mod tests {
                 key_size: KeySize::default(),
                 layout: Layout::default(),
                 motion: Motion::default(),
+                moving_pictures: MovingPictures::default(),
                 keep_mouse_off: true,
+                keep_windows_off: true,
+                panel_on_screen: true,
                 language: None,
             })
         );
@@ -332,7 +380,10 @@ mod tests {
             key_size: KeySize::Large,
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -390,7 +441,10 @@ mod tests {
             key_size: KeySize::Medium,
             layout: Layout::FixedKeys,
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -445,7 +499,10 @@ mod tests {
                 key_size: KeySize::default(),
                 layout: Layout::default(),
                 motion,
+                moving_pictures: MovingPictures::default(),
                 keep_mouse_off: true,
+                keep_windows_off: true,
+                panel_on_screen: true,
                 language: None,
             };
 
@@ -480,6 +537,58 @@ mod tests {
     }
 
     #[test]
+    fn the_moving_pictures_round_trip() {
+        let (dir, store) = store_for("pictures-roundtrip");
+        for (moving_pictures, name) in [
+            (MovingPictures::Quality, "quality"),
+            (MovingPictures::Balanced, "balanced"),
+            (MovingPictures::Performance, "performance"),
+        ] {
+            let prefs = Prefs {
+                moving_pictures,
+                ..in_language(None)
+            };
+
+            store.save(&prefs).unwrap();
+
+            assert_eq!(store.load().ok(), Some(prefs), "{name}");
+            let text = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+            let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(saved["moving_pictures"], name, "{text}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unknown_or_missing_moving_pictures_are_the_default() {
+        let (dir, store) = store_for("old-pictures");
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |choice: &str| {
+            let text = format!(
+                r#"{{ "sidebar_side": "left", "last_template": null, "motion": "reduced"{choice} }}"#
+            );
+            std::fs::write(dir.join("prefs.json"), text).unwrap();
+            let prefs = store.load().unwrap();
+            // The motion is another choice.
+            assert_eq!(prefs.motion, Motion::Reduced, "{choice}");
+            prefs.moving_pictures
+        };
+        // One that is known, so the others are not the default for another reason.
+        assert_eq!(
+            read(r#", "moving_pictures": "performance""#),
+            MovingPictures::Performance
+        );
+        for choice in [
+            "",
+            r#", "moving_pictures": "fast""#,
+            r#", "moving_pictures": "Balanced""#,
+        ] {
+            assert_eq!(read(choice), MovingPictures::default(), "{choice}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_prefs_file_without_the_mouse_setting_keeps_the_mouse_off() {
         let (dir, store) = store_for("old-mouse");
         std::fs::create_dir_all(&dir).unwrap();
@@ -503,7 +612,10 @@ mod tests {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: false,
+            keep_windows_off: false,
+            panel_on_screen: true,
             language: None,
         };
 
@@ -512,6 +624,64 @@ mod tests {
         assert_eq!(store.load().ok(), Some(prefs));
         let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
         assert!(saved.contains(r#""keep_mouse_off": false"#), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What `text`, read and written back as a `prefs.json`, says of `key`.
+    fn written_back(name: &str, text: &str, key: &str) -> serde_json::Value {
+        let (dir, store) = store_for(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("prefs.json"), text).unwrap();
+
+        store.save(&store.load().unwrap()).unwrap();
+
+        let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap()[key].clone()
+    }
+
+    /// The same of keeping the windows off the panel.
+    fn windows_off_after(name: &str, text: &str) -> serde_json::Value {
+        written_back(name, text, "keep_windows_off")
+    }
+
+    #[test]
+    fn a_prefs_file_without_the_windows_setting_keeps_the_windows_off() {
+        // Also with the mouse let in: they are two choices.
+        let text = r#"{ "sidebar_side": "left", "last_template": null, "keep_mouse_off": false }"#;
+        assert_eq!(windows_off_after("old-windows", text), true);
+    }
+
+    #[test]
+    fn the_windows_setting_round_trips() {
+        for on in [false, true] {
+            let text = format!(
+                r#"{{ "sidebar_side": "left", "last_template": null, "keep_windows_off": {on} }}"#
+            );
+            assert_eq!(windows_off_after(&format!("windows-{on}"), &text), on);
+        }
+    }
+
+    #[test]
+    fn old_prefs_show_the_panel() {
+        let (dir, store) = store_for("old-on-screen");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Also with the mouse and the windows let in: each is its own choice.
+        let others = r#""sidebar_side": "left", "last_template": null, "keep_mouse_off": false, "keep_windows_off": false"#;
+        for (choice, on) in [
+            ("", true),
+            (r#", "panel_on_screen": true"#, true),
+            (r#", "panel_on_screen": false"#, false),
+        ] {
+            let text = format!("{{ {others}{choice} }}");
+            std::fs::write(dir.join("prefs.json"), &text).unwrap();
+            assert_eq!(store.load().unwrap().panel_on_screen, on, "{text}");
+            assert_eq!(
+                written_back("on-screen-written", &text, "panel_on_screen"),
+                on,
+                "{text}"
+            );
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -524,7 +694,10 @@ mod tests {
             key_size: KeySize::Large,
             layout: Layout::FixedKeys,
             motion: Motion::Reduced,
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: false,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: language.map(|tag| LanguageTag::parse(tag).unwrap()),
         }
     }

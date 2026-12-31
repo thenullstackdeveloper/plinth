@@ -210,8 +210,10 @@ core.
   shows one (`Component::show`), asking each method of the port once at the most however many
   buttons need it, keeps each reading in `RuntimeState::readings` (`Reading::Unavailable` when
   it fails) and answers whether the value or the face of a button changed. It takes no
-  `InputSender`: a reading never sends a key. `press` and `query_render_state` work on each
-  button as it shows for its last reading (`Component::faced`, which writes the value where the
+  `InputSender`: a reading never sends a key. `press` works on each button as it shows for its
+  last reading, and `query_render_state` for what `reading_now` gives: that same one, but for the
+  lock and the mouse button (`Component::panel_toggle`), whose state is the lock of the
+  `RuntimeState` and the `mouse_guard` the host passes, never a count of taps (`Component::faced`, which writes the value where the
   label says `{value}`); a button with no tap (`Component::action` is `None`) has no gesture, and
   its view has `ActionKind::None`.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
@@ -360,6 +362,17 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
   rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
   asks `ImagePolicy` for every use of it.
+- `image_rate` — `slowed` gives an animated GIF, APNG or WebP at about ten frames a second: its own file
+  without the frames nothing painted after them needs. It walks the container and decodes no pixel, and an
+  image that cannot be slowed, or breaks a rule of its format, gives `None`. It is nearly as heavy as the
+  image, so the panel makes it and sends it, as `<id>-balanced` next to `<id>-still`, only while **Moving
+  pictures** is Balanced: a template that comes up then brings it with its images. `set_moving_pictures` tells
+  the UI with `panel-readings`, which asks for the view and not for the images, and the UI picks which it
+  paints (`paintedImages`). Then, with Balanced, `slow_pictures` makes them with the panel let go, and leaves
+  out those that come late, when the template or the choice is another one; once they are there
+  `panel-changed` asks for the images again, and until then the UI paints the ones it had. Those of the
+  editor, and a picture just chosen, carry only their still one (`CopiesDto`); its small panel asks for the
+  slowed ones (`slowed_pictures`) when it draws them (`useSlowed`, `paintedEditorImages`).
 - `design_tokens` — embeds `design/tokens.json` and reads its DTCG subset into the
   `ThemeCatalog`; `theme_scalars` parses a template's theme values, one strict format per kind.
 - `cursor` — `WindowsCursorKeeper` → `CursorKeeper` impl, on Windows only. Its own thread,
@@ -370,6 +383,32 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   there (`SetCursorPos`), if there is one. The panel's `HWND` exists only after the panel is
   built, so the composition root hands the keeper an `Arc<AtomicIsize>` it fills once the window
   is up; while it is 0 nothing is remembered. A position may lag the mouse by up to 16 ms.
+- `window_guard` — keeps the windows of other applications off the panel, on Windows only, with the
+  condition of the mouse (`mouse_guard::guard_rect`). Its own thread, `plinth-window-guard`, looks every
+  250 ms: with nothing to guard it lists no window, and it never takes the panel's lock. The decisions are
+  pure: which display a window is on (`display_of`: the one it covers most of), whether it may be moved
+  (`movable`), when (`Looks`: at the second look in a row that finds it there) and where it goes
+  (`landing`). `Looks` also counts: a window that stays is asked three times, until it leaves or the
+  displays change, and one that comes back on its own is moved three times in a minute and then left for
+  another; one that the user drops there always leaves. Dialogs move if they have a title, those of the
+  Explorer too, which `front_app` takes for the shell (`of_an_application`). With a game that has the
+  display for itself (`SHQueryUserNotificationState`) there is no look, and no try is used. Before each
+  move the switch, the panel, the displays and `Pause` are asked again, and a change starts the looks over.
+  `Pause` says when the windows are left alone: for `QUIET`, 4 s, after the displays change or can be seen
+  again, so that Windows puts its own back first, and for as long as they are off or the session is locked.
+  `plinth-tauri` tells it, from the notices of `DisplayWatcher` (before the panel follows them) and of
+  `ScreenWatcher`; a list of displays that is not that of the look before starts the wait too, without a
+  notice. Displays that were on already, as Windows says when Plinth starts, are not waited for. A window
+  that left with another size than it was asked, as one may at another scale, is placed once more at the
+  next look. A maximized or snapped window goes by its normal place (`SetWindowPlacement`), so that
+  restoring it does not bring it back, and is put again behind the window it was behind. That has to be
+  waited for, since without waiting (`WPF_ASYNCWINDOWPLACEMENT`) a maximized window is activated: a thread
+  of its own does it, one for each window at a time, so a program that hangs stops only that one. If by the
+  time it answers the window has to stay, no other order is given; the one Windows already has cannot be
+  taken back, and may leave it on the main display with its normal size. Every
+  other move waits for nobody and takes neither the focus nor a place in front (`SWP_ASYNCWINDOWPOS`,
+  `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
+  the next look. It sends no key, installs no hook and opens no other process but to ask its name.
 - `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
   and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
@@ -473,7 +512,8 @@ boundary and **only sends intent, never keys**.
   How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
   its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
   be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
-  badly, and how many rows, columns and buttons of the sidebar fit, with the theme of the draft: the page works out none of it. The values
+  badly, and how many rows, columns and buttons of the sidebar fit, with the theme of the draft
+  and over the picture it has behind the whole panel, if any: the page works out none of it. The values
   over the theme are those of the text the draft is made of, which are kept already read. The page has the pictures by
   their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over `icon_library::search`).
   A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
@@ -512,7 +552,20 @@ boundary and **only sends intent, never keys**.
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
   thread of its own. `show` and `hide` only queue their work and a failure does not come back, so every
-  notice that finds the panel seen shows it again. Without notices the panel is always drawn.
+  notice that finds the panel seen shows it again. Without notices the panel is always drawn. That the
+  displays are off or the session locked is told to the window guard's `Pause` too; that the panel is
+  minimized is not, nor that the user took it off this computer (`TurnedOff`).
+- The panel off this computer (`Panel::set_on_screen`, `panel_on_screen` in `prefs.json`): its window is made
+  and placed as always, and hidden. `set_panel_on_screen` takes its turn (`displays::in_turn`), lets go of what
+  runs with the panel taken, and then, with it let go, `displays::follow_switch` moves the window. Back, the
+  displays and the application in use are followed first, so it is seen in its place and with its template.
+  Everything that shows the window asks the switch before (`displays::show_if_on_screen`). It is hidden and shown
+  by its `HWND`, not with Tauri: its `show` would give it the focus. Meanwhile no press starts anything, no
+  application is followed, a pick is never asked about, a template that is made, saved or deleted changes the one
+  it will have and does not show it, the list of the templates says so (`panelOff`), and the guards of the mouse and of the windows are off
+  without their choices changing (`Panel::mouse_guard_switch`, `Panel::window_guard_switch`), since a hidden window
+  keeps its rectangle. The pointer's keeper needs no switch: it moves the pointer only after a touch, and still
+  remembers no place inside that rectangle, so the first touch once it is back does not leave it on the panel.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
   was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
@@ -523,7 +576,10 @@ boundary and **only sends intent, never keys**.
   tell it then, and shows one card after another; what the tray tries later is told with
   `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
-  `set_motion`, `set_keep_mouse_off`, `set_sidebar_side`, `list_templates` and `set_template` for
+  `set_motion`, `set_moving_pictures`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`,
+  `set_sidebar_side`,
+  `list_templates` and
+  `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
   the tray's menu (`tray::template_menu_entries`), and of each template its game, the applications that use it
   and why it cannot be on the panel, and `set_template` does what a pick there does, but
@@ -636,7 +692,10 @@ boundary and **only sends intent, never keys**.
   the panel, its loops and `launchers.json` read again, and the keyboard is not read back, since
   a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
   it starts, and a line of its standard input picks an item of the tray's menu (`pick <id>`) or asks
-  which templates it lists (`menu`), since no test can reach the tray. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  which templates it lists (`menu`), since no test can reach the tray. `PLINTH_TEST_DISPLAYS` gives the
+  window guard two displays made up on the only one there is. What the guard hears and does is written in
+  `windows-off.log`, in the folder of the test: a line each, after the milliseconds since Plinth started, with
+  the class and the program of each window moved, from where and to where, and never its title. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable. Its
@@ -703,7 +762,7 @@ user did not set up.
 
 `design/tokens.json` (a strict profile of DTCG 2025.10, held to the official test suite; see
 [The token file](theming.md#the-token-file)) is the single source of the design. Rust embeds it; there is no CSS generator. A template may
-carry a flat `theme` map that overrides the themeable tokens; five tokens (`Quit`'s colours, the
+carry a flat `theme` map that overrides the themeable tokens; six tokens (the three colours `Quit` starts from, the
 touch floor, the height of the sidebar's indicator strip and the font) are fixed. The resolved theme travels in `RenderState` as CSS custom
 properties, and the UI sets them on `.panel`, where `panel.css` reads them.
 

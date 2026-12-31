@@ -110,6 +110,7 @@ export function PanelScreen({ view, overPage, overAll }: { view: RenderView; ove
         transitionMs={view.pageTransitionMs}
         transition={view.effects.pageTransition}
         motion={view.motion}
+        locked={view.locked}
         mouseGuard={view.mouseGuard}
         language={view.language}
       >

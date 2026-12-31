@@ -728,8 +728,9 @@ mod tests {
     use plinth_application::theme_css::css_variable;
     use plinth_domain::theme::Tone;
     use plinth_domain::{
-        contrast, contrast_failures, must_be_opaque, theme_failures, ContrastFailure, Hundredths,
-        Srgb8, TokenKind, CONTRAST_PAIRS,
+        button_failures, contrast, contrast_failures, must_be_opaque, needs_the_ground,
+        theme_failures, ContrastFailure, Ground, Hundredths, Srgb8, ThemeOverrides, TokenKind,
+        CONTRAST_PAIRS,
     };
 
     #[test]
@@ -1322,11 +1323,12 @@ mod tests {
 
     // --- The embedded catalog: its tokens, safety floors and contrast ---
 
-    /// The five tokens no template may change: `Quit` stays recognisable, a
+    /// The six tokens no template may change: `Quit` stays recognisable, a
     /// target never shrinks below a finger, the sidebar's indicator strip
     /// keeps its height, and the font is the system one.
-    const FIXED_TOKENS: [&str; 5] = [
+    const FIXED_TOKENS: [&str; 6] = [
         "color.quit.background",
+        "color.quit.pressed",
         "color.quit.text",
         "size.touch-target.min",
         "size.sidebar-indicator.height",
@@ -1456,7 +1458,9 @@ mod tests {
             }
             // A property with states has its `.rest`.
             if let Some((property, state)) = path.rsplit_once('.') {
-                if STATES.contains(&state) {
+                // Quit's resting background is `color.quit.background`, a token already, which
+                // leaves no place under it for a state.
+                if STATES.contains(&state) && *path != "color.quit.pressed" {
                     let rest = format!("{property}.rest");
                     assert!(
                         paths.contains(&rest.as_str()),
@@ -1698,7 +1702,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 46] = [
+        let expected: [(&str, &str, bool, _); 47] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1729,6 +1733,7 @@ mod tests {
             ),
             ("color.label.shadow", "#00000000", true, None),
             ("color.quit.background", "#b23a48", false, None),
+            ("color.quit.pressed", "#c64a58", false, None),
             ("color.quit.text", "#ffffff", false, None),
             ("size.panel.padding", "8px", true, Some((0, 24))),
             ("size.sidebar.width", "128px", true, Some((96, 240))),
@@ -1991,7 +1996,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 130);
+        assert_eq!(paths.len(), 131);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -2112,6 +2117,21 @@ mod tests {
                 "theme `broken`, tone `danger`: `color.button.secondary.text.rest` on `color.button.background.pressed` is 1.25:1, below 4.5:1",
             ]
         );
+    }
+
+    /// With no look of its own, in the sidebar and on a page, in every theme there is.
+    #[test]
+    fn plain_quit_never_falls_short() {
+        let catalog = catalog();
+        for name in catalog.theme_names() {
+            let theme = catalog.resolve_with(name, vec![]).unwrap();
+            let own = theme.button_style(true, None, &ThemeOverrides::default());
+            for ground in [Ground::Page, Ground::Sidebar, Ground::Image] {
+                let failures = button_failures(&theme, None, &own, ground);
+                assert_eq!(failures, [], "theme `{name}`, {ground:?}");
+            }
+            assert!(!needs_the_ground(&theme, &own), "theme `{name}`");
+        }
     }
 
     /// A template with one button on its page, written with `body`.
@@ -2367,6 +2387,16 @@ sidebar:
             fixed.sort();
             fixed
         });
+    }
+
+    /// The sentence over the table says how many there are.
+    #[test]
+    fn the_theming_guide_counts_the_fixed_tokens() {
+        let numbers = ["four", "five", "six", "seven", "eight", "nine"];
+        let many = numbers[FIXED_TOKENS.len() - 4];
+        let said = format!("`fixed` for the {many} tokens");
+        let guide = THEMING_DOC.replace("\r\n", "\n");
+        assert!(guide.contains(&said), "docs/theming.md must say {said:?}");
     }
 
     /// The heading of the guide's section on a button's own `style`.

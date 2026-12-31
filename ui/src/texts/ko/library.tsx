@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `사용하는 앱: ${names.join(", ")}`,
   onPanel: "패널에 표시 중",
+  ready: "패널용으로 준비됨",
   put: "패널에 표시",
   putOne: (name) => `패널에 표시: ${name}`,
   edit: "편집",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `\`${name}\` 템플릿을 삭제할까요?`,
   deleteShown: (next) => `패널에 표시 중이에요. 삭제하면 패널에 표시될 템플릿: \`${next}\`.`,
   deleteShownOther: "패널에 표시 중이에요. 삭제하면 패널에 다른 템플릿이 표시돼요.",
+  deleteReady: (next) => `패널용으로 준비된 템플릿이에요. 삭제하면 대신 준비될 템플릿: \`${next}\`.`,
   deleteChosen: "선택해 둔 템플릿이에요. 지금 패널은 바뀌지 않고, 지금 템플릿이 사라지면 `바탕 화면` 템플릿이 표시돼요.",
   deleteUsed: (names) => `이 템플릿을 쓰고 있어서 전용 템플릿이 없어지는 앱: ${names.join(", ")}.`,
   deleteChanges: "저장하지 않은 변경이 있고, 삭제하면 사라져요.",

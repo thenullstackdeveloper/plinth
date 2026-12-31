@@ -229,11 +229,10 @@ describe("`show`", () => {
 });
 
 describe("the quit button", () => {
-  const dressed = button({ look: { ...NO_LOOK, tone: "info" } });
+  const dressed = button({ look: { ...NO_LOOK, tone: "info", sublabel: "Of the world", hideLabel: true } });
   check([
-    ["it has no look of its own", dressed, "tap", quit, "quitLook"],
-    // The others can have it.
-    ...[lock, mouse, ...ANYWHERE].map(
+    // It had no look of its own, and now it takes the one of any other.
+    ...[quit, lock, mouse, ...ANYWHERE].map(
       (action): Row => [`one with a look can be ${called(action)}`, dressed, "tap", action, null],
     ),
   ]);
@@ -246,9 +245,9 @@ describe("with several reasons, the first one is said", () => {
     ["onlyTap before inTheTap", button({ tap: lock }), "longPress", mouse, "onlyTap"],
     ["onlyTap before repeatAlone", button({ tap: quit }), "doubleTap", repeat, "onlyTap"],
     ["inTheTap before repeatAlone", button({ tap: repeat }), "longPress", lock, "inTheTap"],
-    ["noGestures before quitLook", button({ look: { ...NO_LOOK, tone: "info" }, longPress: keys }), "tap", quit, "noGestures"],
+    ["noGestures, whatever its look", button({ look: { ...NO_LOOK, tone: "info" }, longPress: keys }), "tap", quit, "noGestures"],
     ["noGestures before showsPanel", button({ shows: true, doubleTap: keys }), "tap", lock, "noGestures"],
-    ["quitLook before showsPanel", button({ shows: true, look: { ...NO_LOOK, tone: "info" } }), "tap", quit, "quitLook"],
+    ["showsPanel, whatever its look", button({ shows: true, look: { ...NO_LOOK, tone: "info" } }), "tap", quit, "showsPanel"],
     ["showsRuns before repeatAlone", button({ shows: true, longPress: keys }), "tap", repeat, "showsRuns"],
     ["showsRuns before oneRuns", button({ shows: true, longPress: hold }), "tap", loop, "showsRuns"],
     ["repeatAlone before oneRuns, in the tap", button({ longPress: hold }), "tap", repeat, "repeatAlone"],
@@ -305,6 +304,50 @@ describe("a state", () => {
       }
     }
     expect(whyNot(TWO_STATES, "tap", hold, null)).toBe("showsRuns");
+  });
+});
+
+describe("the lock and the mouse button", () => {
+  const turns = (tap: EditAction, faces: EditButton["faces"] = []): EditButton => button({ tap, faces, shows: faces.length > 0 });
+  const WRITTEN = [[], [state("on")], [state("off")], [state("on"), state("off")]];
+  const EVERY = [keys, steps, unknown, ...RUNNING, ...ONLY_IN_THE_TAP, ...ANYWHERE, goes];
+
+  test("on_never_sends_keys", () => {
+    for (const tap of [lock, mouse]) {
+      for (const faces of WRITTEN) {
+        const of = turns(tap, faces);
+        for (const action of EVERY) expect(inState(of, "tap", action), called(action)).toBe("alwaysDoes");
+        // Nothing of its own is what it does, as in any other.
+        expect(inState(of, "tap", null)).toBeNull();
+        for (const gesture of OTHERS) expect(inState(of, gesture, keys)).toBe("stateGesture");
+      }
+    }
+  });
+
+  test("what it does can be anything else, whatever it has while it is on", () => {
+    for (const tap of [lock, mouse]) {
+      for (const faces of WRITTEN) {
+        // How it is while it is on goes with it: it does not get in the way.
+        for (const action of EVERY) expect(whyNot(turns(tap, faces), "tap", action), called(action)).toBeNull();
+        expect(whyNot(turns(tap, faces), "tap", null)).toBe("needsTap");
+        for (const gesture of OTHERS) expect(whyNot(turns(tap, faces), gesture, keys)).toBe("onlyTap");
+      }
+    }
+  });
+
+  test("one that counts its taps can be one of them if its states send nothing", () => {
+    for (const action of [lock, mouse]) {
+      for (const faces of WRITTEN.slice(1)) {
+        expect(whyNot(button({ shows: true, faces }), "tap", action)).toBeNull();
+        expect(whyNot(button({ shows: true, faces, longPress: keys }), "tap", action)).toBe("noGestures");
+      }
+      for (const faces of [[state("on", keys)], [state("on"), state("off", keys)], [state("above 80")]]) {
+        expect(whyNot(button({ shows: true, faces }), "tap", action)).toBe("showsPanel");
+      }
+      // Without states, what it shows is something Plinth reads, for all that is known.
+      expect(whyNot(button({ shows: true }), "tap", action)).toBe("showsPanel");
+    }
+    for (const action of [quit, ...ANYWHERE]) expect(whyNot(TWO_STATES, "tap", action)).toBe("showsPanel");
   });
 });
 

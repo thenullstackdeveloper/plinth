@@ -48,6 +48,7 @@ const meta = {
     transitionMs: 200,
     motion: "always",
     // What Rust sends before the user chooses.
+    locked: false,
     mouseGuard: true,
   },
   beforeEach: () => {
@@ -90,6 +91,32 @@ export const MouseLetIn: Story = {
   args: { page: pageOf([volumeUp, pageMouse], 1, 2), mouseGuard: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/** A button of the page that locks the panel. */
+const pageLock = { ...component("lock", "Lock", { row: 0, col: 0 }), actionKind: "app", appAction: "toggle_lock" } satisfies ComponentDto;
+
+export const ALockOnAPageShowsOn: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { page: pageOf([pageLock, { ...pageMouse, col: 1 }, { ...volumeUp, col: 2 }], 1, 3), locked: true, mouseGuard: false, canSwipe: false },
+  play: async ({ canvas, canvasElement }) => {
+    await Promise.all(canvasElement.getAnimations({ subtree: true }).map((one) => one.finished));
+    const button = canvas.getByRole("button", { name: "Lock" });
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    // As in the sidebar: `color.button.background.toggled` #e0b05c and `color.button.text.toggled` #15161e.
+    await expect(getComputedStyle(button).backgroundColor).toBe("rgb(224, 176, 92)");
+    await expect(getComputedStyle(button).color).toBe("rgb(21, 22, 30)");
+    await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
+    await expect(canvas.getByRole("button", { name: "Volume up" })).not.toHaveAttribute("aria-pressed");
+  },
+};
+
+export const ALockOnAPageShowsOff: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { page: pageOf([pageLock]), locked: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Lock" })).toHaveAttribute("aria-pressed", "false");
   },
 };
 

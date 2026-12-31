@@ -27,9 +27,9 @@ pub use dto::{
     ThemeVar,
 };
 pub use editing::{
-    changes, tells, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError,
-    EditFace, EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel,
-    Picture, PictureProblem, Place,
+    changes, seem_the_same, tells, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
+    EditError, EditFace, EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme,
+    Look, OnPanel, Picture, PictureProblem, Place, Seen,
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
@@ -46,8 +46,9 @@ pub use template_error::{
     ThemeProblem, VersionProblem,
 };
 pub use usecases::{
-    load_template, navigate, press, query_render_state, read_sources, refresh_keybinds,
-    release_all, switch_sidebar_side, toggle_lock, AppError, Outcome, MACRO_STEP_GAP,
+    load_template, navigate, press, query_render_state, read_sources, reading_now,
+    refresh_keybinds, release_all, switch_sidebar_side, toggle_lock, AppError, Outcome,
+    MACRO_STEP_GAP,
 };
 
 #[cfg(test)]
@@ -458,13 +459,13 @@ mod tests {
             let template = two_pages(written);
             let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
             assert!(
-                query_render_state(&template, &state, 1).can_swipe,
+                query_render_state(&template, &state, 1, false).can_swipe,
                 "{written:?}"
             );
 
             state.toggle_lock();
             assert_eq!(
-                query_render_state(&template, &state, 1).can_swipe,
+                query_render_state(&template, &state, 1, false).can_swipe,
                 through,
                 "{written:?}"
             );
@@ -536,7 +537,7 @@ mod tests {
         )
         .unwrap();
 
-        let render = query_render_state(&template, &state, 1);
+        let render = query_render_state(&template, &state, 1, false);
         assert_eq!(render.view.page_count, 2);
         assert_eq!(render.sidebar_side, SidebarSide::Left);
         let shield = render
@@ -564,14 +565,14 @@ mod tests {
         let template = template();
         let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
 
-        let render = query_render_state(&template, &state, 1);
+        let render = query_render_state(&template, &state, 1, false);
         assert_eq!(render.view.key, ViewKey::root(page_id(0)));
         assert_eq!(render.view.page_index, 0);
         assert_eq!(render.view.page_count, 2);
         assert_eq!(ids(&render.view.page), ["lock_target", "shield"]);
 
         navigate(&mut state, &template, &NavIntent::NextPage).unwrap();
-        let render = query_render_state(&template, &state, 1);
+        let render = query_render_state(&template, &state, 1, false);
         assert_eq!(render.view.key, ViewKey::root(page_id(1)));
         assert_eq!(render.view.page_index, 1);
         assert_eq!(render.view.page_count, 2);
@@ -622,7 +623,7 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
         navigate(&mut state, &template, &NavIntent::GoToPage(page_id(1))).unwrap();
         let background = |state: &RuntimeState| {
-            query_render_state(&template, state, 1)
+            query_render_state(&template, state, 1, false)
                 .view
                 .page
                 .background_id
@@ -1142,6 +1143,7 @@ mod tests {
             &keys_template(),
             &RuntimeState::new(SidebarSide::Right, page_id(0)),
             1,
+            false,
         );
         let map = render
             .view
@@ -1192,6 +1194,7 @@ mod tests {
             &template,
             &RuntimeState::new(SidebarSide::Right, page_id(0)),
             1,
+            false,
         );
 
         assert_eq!(
@@ -1216,6 +1219,7 @@ mod tests {
             &template,
             &RuntimeState::new(SidebarSide::Right, page_id(0)),
             1,
+            false,
         );
 
         let page = &render.view.page;
@@ -1244,6 +1248,7 @@ mod tests {
             &template,
             &RuntimeState::new(SidebarSide::Right, page_id(0)),
             1,
+            false,
         );
 
         let ids: Vec<&str> = render.sidebar.iter().map(|c| c.id.as_str()).collect();
@@ -1564,7 +1569,7 @@ mod tests {
                 if locked {
                     state.toggle_lock();
                 }
-                let render = query_render_state(&template, &state, 1);
+                let render = query_render_state(&template, &state, 1, false);
                 for c in render.view.page.components.iter().chain(&render.sidebar) {
                     let result = press(
                         &ComponentId::new(&c.id),

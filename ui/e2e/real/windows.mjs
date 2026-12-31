@@ -49,6 +49,12 @@ export const openFolder = () => windows("open-folder");
 /** Takes the folder `path` back from the Recycle Bin, where it was deleted to, and waits until it is there. */
 export const undelete = (path) => windows("undelete", 0, "-Text", path);
 
+/** Opens the properties of a file of the folder in the window `hwnd`, from that window and without the keyboard. */
+export const openProperties = (hwnd) => windows("open-properties", hwnd);
+
+/** Every window in view, a line each, with its class, its program and its place: for what a failure says. */
+export const allWindows = () => windows("all-windows");
+
 /** Asks the window `hwnd` to close, and waits until it has. */
 export const closeWindow = (hwnd) => windows("close-window", hwnd);
 
@@ -183,6 +189,37 @@ export const windowSize = async (hwnd) => JSON.parse(await windows("window-size"
 /** Gives the window `hwnd` another size, frame included, as dragging its corner does. */
 export const resize = (hwnd, width, height) => windows("resize", hwnd, width, height);
 
+/**
+ * Puts the window `hwnd` at `x`,`y` with that size, without the focus and without raising it, and looks at it for `ms`
+ * from the same process, since another takes longer to start than a window to be moved. Gives where it was `put`, where
+ * it is `now`, and, if somebody moved it, how long `after` and `at` which moment, as `Date.now()` does, or null.
+ */
+export const put = async (hwnd, { x, y, width, height }, ms) =>
+  JSON.parse(await windows("put", hwnd, x, y, width, height, ms));
+
+/**
+ * Gives the main display the size `size`, one it has, and does what `put` does right after. Gives what `put` gives, and the
+ * moment it was about to change, `changing`, as `Date.now()` does.
+ */
+export const putResized = async (hwnd, { x, y, width, height }, ms, size) =>
+  JSON.parse(await windows("put-resized", hwnd, x, y, width, height, ms, "-Text", `${size.width}x${size.height}`));
+
+/**
+ * Drags the window `hwnd` by its title until its corner is at `x`,`y`, holds it there with the button down for `hold`,
+ * drops it and looks at it for `ms` more. Gives where it was `held`, whether it `strayed` before it was dropped, where it is
+ * `now`, and how long `after` the drop somebody moved it, or null.
+ */
+export const drag = async (hwnd, { x, y }, { hold, ms }) => JSON.parse(await windows("drag", hwnd, x, y, hold, ms));
+
+/** Takes the title of the window `hwnd` away, and leaves it a border to size it by. */
+export const bare = (hwnd) => windows("bare", hwnd);
+
+/** Pins the window `hwnd` always on top, without the focus. */
+export const pin = (hwnd) => windows("pin", hwnd);
+
+/** The window of the taskbar. */
+export const taskbar = () => windows("taskbar");
+
 /** Switches the displays off, as Windows does after a while. Anything pressed switches them on. */
 export const screensOff = () => windows("screens-off");
 
@@ -197,6 +234,9 @@ export const touchAndScreensOff = (x, y, ms, after) => windows("finger-screens-o
 
 /** The window of the panel of the Plinth `pid`. */
 export const panelWindow = (pid) => windows("panel", pid);
+
+/** Whether the panel of the Plinth `pid` is in view, minimized or not. Fails if it has no window for it at all. */
+export const panelIsVisible = async (pid) => (await windows("panel-visible", pid)) === "True";
 
 /** The window of the settings of the Plinth `pid`, by its title, which is in the language Plinth speaks. */
 export const settingsWindow = (pid, title = "Plinth settings") => windows("settings-window", pid, "-Text", title);

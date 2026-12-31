@@ -485,8 +485,8 @@ fn with_contrast_notes(report: &str, template: &Template, failures: &[ContrastFa
     text
 }
 
-/// A contrast to say with one decimal, never rounded up: one that is just short
-/// would be said as enough. The window says it the same.
+/// `ratio` with one decimal, never rounded up, as the window says it (`contrastSaid`): one that is just
+/// short would be said as enough. The small part keeps one that is exact and is held just under.
 fn contrast_said(ratio: f64) -> f64 {
     (ratio * 10.0 + 1e-9).floor() / 10.0
 }
@@ -1480,9 +1480,11 @@ mod tests {
                 "page": page,
                 "position": position,
                 "title": title,
+                // Cut and not rounded, as the window says it: 2.05 is 2.0, not 2.1.
                 "reason": format!(
-                    "Low contrast: `{foreground}` on `{background}` is {ratio:.1}:1, \
-                     and it needs {needs}:1."
+                    "Low contrast: `{foreground}` on `{background}` is {:.1}:1, \
+                     and it needs {needs}:1.",
+                    (ratio * 10.0).floor() / 10.0
                 ),
                 "action": null,
             })
@@ -1517,6 +1519,46 @@ mod tests {
             (12.04, "12.0"),
         ] {
             assert_eq!(format!("{:.1}", contrast_said(ratio)), said, "{ratio}");
+        }
+    }
+
+    /// What falls just short is never said to be enough, and the report and the window say the same of
+    /// one import.
+    #[test]
+    fn the_report_cuts_a_contrast_and_does_not_round_it() {
+        let template = FsTemplateSource::new(StaticKeybindProvider::none().catalog())
+            .unwrap()
+            .load_package(&TemplatePackage::single_file(
+                crate::panel::DESKTOP_FALLBACK_TEMPLATE,
+            ))
+            .unwrap();
+        let said = |ratio: f64| {
+            let token = |path: &str| plinth_domain::TokenPath::new(path).unwrap();
+            let failure = ContrastFailure {
+                component: None,
+                tone: None,
+                foreground: token("color.button.text.rest"),
+                background: token("color.button.background.rest"),
+                ratio,
+                required: 4.5,
+            };
+            let report = with_contrast_notes(r#"{ "notes": [] }"#, &template, &[failure]);
+            let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+            let reason = report["notes"][0]["reason"].as_str().unwrap().to_string();
+            let (_, after) = reason.split_once(" is ").unwrap();
+            after.split_once(':').unwrap().0.to_string()
+        };
+        for (ratio, wanted) in [
+            (2.05, "2.0"),
+            (2.0999, "2.0"),
+            (4.4999, "4.4"),
+            (2.95, "2.9"),
+            // One that is exact stays, however it is kept.
+            (2.3, "2.3"),
+            (4.1, "4.1"),
+            (1.0, "1.0"),
+        ] {
+            assert_eq!(said(ratio), wanted, "{ratio}");
         }
     }
 

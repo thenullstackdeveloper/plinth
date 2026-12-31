@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   type ContrastFailure,
@@ -8,6 +8,7 @@ import {
   type LanguageSettings,
   type LayoutMode,
   type MotionMode,
+  type MovingPictures,
   type Reason,
   type SidebarSide,
   displaySettings,
@@ -21,7 +22,10 @@ import {
   setLanguage,
   setLayout,
   setKeepMouseOff,
+  setKeepWindowsOff,
   setMotion,
+  setMovingPictures,
+  setPanelOnScreen,
   setSidebarSide,
   templateChecks,
   type LanguageCheck,
@@ -42,6 +46,7 @@ const KEY_SIZES: KeySize[] = ["small", "medium", "large"];
 const LAYOUTS: LayoutMode[] = ["fill", "fixed"];
 const SIDEBAR_SIDES: SidebarSide[] = ["left", "right"];
 const MOTIONS: MotionMode[] = ["always", "system", "reduced"];
+const MOVING_PICTURES: MovingPictures[] = ["quality", "balanced", "performance"];
 
 /**
  * What `Key size` means now, in one line: that `Fill screen` does not count it, that the template
@@ -64,6 +69,11 @@ function keySizeLine(
 /** What the chosen way to move does. */
 function motionLine(motion: MotionMode, texts: Texts["settings"]["motion"]): string {
   return { always: texts.alwaysHint, system: texts.systemHint, reduced: texts.reducedHint }[motion];
+}
+
+/** What the chosen way to move the pictures does. */
+function movingPicturesLine(moving: MovingPictures, texts: Texts["settings"]["movingPictures"]): string {
+  return { quality: texts.qualityHint, balanced: texts.balancedHint, performance: texts.performanceHint }[moving];
 }
 
 /**
@@ -274,14 +284,12 @@ function Option(props: {
 function Setting(props: {
   title: string;
   hints?: { id: string; text: ReactNode }[];
-  stacked?: boolean;
   children: ReactNode;
 }) {
   const { hints = [] } = props;
   return (
     <fieldset
       className="settings-window__setting"
-      data-stacked={props.stacked}
       aria-describedby={hints.length === 0 ? undefined : hints.map(({ id }) => id).join(" ")}
     >
       <legend className="settings-window__label">{props.title}</legend>
@@ -300,9 +308,80 @@ function Setting(props: {
 }
 
 /**
+ * The class of the line that explains a setting. One that is `onlySaid` is not drawn, for the column to have
+ * room for every setting: a screen reader still says it.
+ */
+const hintClass = (onlySaid = false) => (onlySaid ? "plinth-visually-hidden" : "settings-window__hints");
+
+/** A setting whose choices are too long for a row: a list, with the line that explains the one chosen, whose id is `id`. */
+function ListSetting<Choice extends string>(props: {
+  id: string;
+  title: string;
+  hint: string;
+  onlySaid?: boolean;
+  value: Choice;
+  choices: readonly Choice[];
+  nameOf: (choice: Choice) => string;
+  onChange: (choice: Choice) => void;
+}) {
+  const select = useId();
+  return (
+    <div className="settings-window__setting settings-window__listed">
+      <label className="settings-window__label" htmlFor={select}>
+        {props.title}
+      </label>
+      <select
+        id={select}
+        className="settings-window__select"
+        aria-describedby={props.id}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value as Choice)}
+      >
+        {props.choices.map((choice) => (
+          <option key={choice} value={choice}>
+            {props.nameOf(choice)}
+          </option>
+        ))}
+      </select>
+      <span className={hintClass(props.onlySaid)} id={props.id}>
+        {props.hint}
+      </span>
+    </div>
+  );
+}
+
+/** A setting that is on or off, with the line that explains it, whose id is `id`. */
+function Switch(props: {
+  id: string;
+  title: string;
+  hint: string;
+  onlySaid?: boolean;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="settings-window__setting">
+      <label className="settings-window__switch-label">
+        <span className="settings-window__label">{props.title}</span>
+        <input
+          className="settings-window__switch"
+          type="checkbox"
+          aria-describedby={props.id}
+          checked={props.checked}
+          onChange={(event) => props.onChange(event.target.checked)}
+        />
+      </label>
+      <span className={hintClass(props.onlySaid)} id={props.id}>
+        {props.hint}
+      </span>
+    </div>
+  );
+}
+
+/**
  * The settings of the panel: on the left where it goes, a map of the
  * displays, a line that says where it is now and the panel itself, small; on
- * the right the rest. Every
+ * the right the rest, with whether it is on this computer at all first. Every
  * change is sent at once, and what Rust answers is what is shown; a change it
  * refuses goes to `onError`, and the saved choice stays. Any choice picked
  * clears it, the checked one included, which sends nothing.
@@ -333,11 +412,16 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
   const [checks, setChecks] = useState<TemplateCheck | null>(null);
   /** The last read asked for: an older answer that comes later is not shown. */
   const reading = useRef(0);
+  /** The changes sent, and the last of them whose answer is shown. */
+  const changes = useRef({ sent: 0, shown: 0 });
   const read = useCallback(() => {
     const turn = ++reading.current;
+    const { shown } = changes.current;
     Promise.all([listDisplays(), displaySettings()]).then(
       ([list, saved]) => {
         if (turn !== reading.current) return;
+        // A change was answered meanwhile: this may be from before it.
+        if (shown !== changes.current.shown) return read();
         setDisplays(list);
         setSettings(saved);
       },
@@ -349,11 +433,15 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
   useSettingsChanges(read);
   useEffect(read, [read]);
 
-  /** Shows what Rust saved, or why it refused. */
+  /** Shows what Rust saved, unless a later change is shown already, or why it refused. */
   const answer = (request: Promise<DisplaySettings>) => {
+    const turn = ++changes.current.sent;
     request.then(
       (saved) => {
-        setSettings(saved);
+        if (turn > changes.current.shown) {
+          changes.current.shown = turn;
+          setSettings(saved);
+        }
         onError(null);
       },
       (e: unknown) => onError(reasonOf(e)),
@@ -404,6 +492,14 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
       <div className="settings-window__options">
         {displays !== null && settings !== null && place !== null && (
           <>
+            <Switch
+              id="on-screen-hint"
+              title={texts.onScreen.title}
+              hint={texts.onScreen.hint}
+              onlySaid
+              checked={settings.onScreen}
+              onChange={(on) => answer(setPanelOnScreen(on))}
+            />
             <Setting title={texts.shownAs.title}>
               {WHOLE_DISPLAY.map((fullScreen) => (
                 <Option
@@ -434,21 +530,20 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
                 />
               ))}
             </Setting>
-            <div className="settings-window__setting">
-              <label className="settings-window__switch-label">
-                <span className="settings-window__label">{texts.mouse.title}</span>
-                <input
-                  className="settings-window__switch"
-                  type="checkbox"
-                  aria-describedby="mouse-hint"
-                  checked={settings.keepMouseOff}
-                  onChange={(event) => answer(setKeepMouseOff(event.target.checked))}
-                />
-              </label>
-              <span className="settings-window__hints" id="mouse-hint">
-                {texts.mouse.hint}
-              </span>
-            </div>
+            <Switch
+              id="mouse-hint"
+              title={texts.mouse.title}
+              hint={texts.mouse.hint}
+              checked={settings.keepMouseOff}
+              onChange={(on) => answer(setKeepMouseOff(on))}
+            />
+            <Switch
+              id="windows-hint"
+              title={texts.windows.title}
+              hint={texts.windows.hint}
+              checked={settings.keepWindowsOff}
+              onChange={(on) => answer(setKeepWindowsOff(on))}
+            />
             <Setting title={texts.layout.title}>
               {LAYOUTS.map((layout) => (
                 <Option
@@ -479,21 +574,25 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
                 />
               ))}
             </Setting>
-            <Setting
+            <ListSetting
+              id="motion-hint"
               title={texts.motion.title}
-              stacked
-              hints={[{ id: "motion-hint", text: motionLine(settings.motion, texts.motion) }]}
-            >
-              {MOTIONS.map((motion) => (
-                <Option
-                  key={motion}
-                  name="motion"
-                  label={texts.motion[motion]}
-                  checked={settings.motion === motion}
-                  onPick={() => answer(setMotion(motion))}
-                />
-              ))}
-            </Setting>
+              hint={motionLine(settings.motion, texts.motion)}
+              onlySaid
+              value={settings.motion}
+              choices={MOTIONS}
+              nameOf={(motion) => texts.motion[motion]}
+              onChange={(motion) => answer(setMotion(motion))}
+            />
+            <ListSetting
+              id="moving-pictures-hint"
+              title={texts.movingPictures.title}
+              hint={movingPicturesLine(settings.movingPictures, texts.movingPictures)}
+              value={settings.movingPictures}
+              choices={MOVING_PICTURES}
+              nameOf={(moving) => texts.movingPictures[moving]}
+              onChange={(moving) => answer(setMovingPictures(moving))}
+            />
             <LanguageSetting onError={onError} />
           </>
         )}

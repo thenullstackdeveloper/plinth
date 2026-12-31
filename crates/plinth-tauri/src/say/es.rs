@@ -924,9 +924,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "las imágenes de la plantilla pasan de 64 archivos o de 16 MiB".into()
         }
         InvalidCode::UnknownImage(index) => format!("la plantilla no tiene la imagen {index}"),
-        InvalidCode::NotAllowedOnQuit { field } => {
-            format!("el botón de salir no puede tener `{field}`: tiene que verse siempre igual")
-        }
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "un botón no puede cambiar el token `{token}`; su `style` solo admite \
              `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \
@@ -1067,6 +1064,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::PanelActionInState => format!(
             "el toque de un estado de {} es una acción del panel, y un estado solo envía teclas",
+            who(at)
+        ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} tiene un estado con su propio toque, y el suyo es siempre el mismo",
             who(at)
         ),
         InvalidCode::InState { state, code } => format!("{} (estado {state})", inner(code)),

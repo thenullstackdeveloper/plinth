@@ -7,7 +7,7 @@
         "rows": 2
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i9", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i10", "iconMask": true, "id": "switch_side", "label": "Switch side", "row": 1 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 2 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i9", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i10", "iconMask": true, "id": "switch_side", "label": "Switch side", "row": 1 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 2, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -140,6 +140,7 @@
       "--plinth-color-label-shadow": "#000000e6",
       "--plinth-color-panel-background": "#06161c",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#0a2028",
       "--plinth-color-surface-accent": "#7cc4ff",
@@ -261,7 +262,7 @@
         "rows": 3
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -404,6 +405,7 @@
       "--plinth-color-label-shadow": "#000000cc",
       "--plinth-color-panel-background": "#0b0906",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#120e0a",
       "--plinth-color-surface-accent": "#e8b84a",
@@ -530,7 +532,7 @@
         "rows": 3
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i35", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i36", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i37", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i35", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i36", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i37", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -683,6 +685,7 @@
       "--plinth-color-label-shadow": "#000000cc",
       "--plinth-color-panel-background": "#070912",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#0b0e1a",
       "--plinth-color-surface-accent": "#7fe9f5",
@@ -804,7 +807,7 @@
         "rows": 3
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -947,6 +950,7 @@
       "--plinth-color-label-shadow": "#00000099",
       "--plinth-color-panel-background": "#0b1020",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#0e1426",
       "--plinth-color-surface-accent": "#7cc4ff",
@@ -1068,7 +1072,7 @@
         "rows": 3
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -1211,6 +1215,7 @@
       "--plinth-color-label-shadow": "#00000099",
       "--plinth-color-panel-background": "#0b1020",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#0e1426",
       "--plinth-color-surface-accent": "#7cc4ff",
@@ -1332,7 +1337,7 @@
         "rows": 3
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 1 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 1, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -1455,6 +1460,7 @@
       "--plinth-color-label-shadow": "#00000000",
       "--plinth-color-panel-background": "#0e0f13",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#16181e",
       "--plinth-color-surface-accent": "#ffd54a",
@@ -1577,7 +1583,7 @@
         "rows": 3
       }
     },
-    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#b23a48", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
     "texts": {
       "de": {
         "language": "de",
@@ -1720,6 +1726,7 @@
       "--plinth-color-label-shadow": "#000000b3",
       "--plinth-color-panel-background": "#07080c",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#0c0e15",
       "--plinth-color-surface-accent": "#ff4fd8",

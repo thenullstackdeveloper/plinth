@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `Genutzt von ${names.join(", ")}`,
   onPanel: "Auf dem Panel",
+  ready: "Bereit fürs Panel",
   put: "Aufs Panel legen",
   putOne: (name) => `Aufs Panel legen: ${name}`,
   edit: "Bearbeiten",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `\`${name}\` löschen?`,
   deleteShown: (next) => `Sie ist auf dem Panel, das dann zu \`${next}\` wechselt.`,
   deleteShownOther: "Sie ist auf dem Panel, das dann zu einer anderen Vorlage wechselt.",
+  deleteReady: (next) => `Sie ist bereit fürs Panel, das stattdessen \`${next}\` bekommt.`,
   deleteChosen: "Es ist die Vorlage, die du gewählt hast. Das Panel ändert sich jetzt nicht: Sobald es die jetzige verlässt, kommt `Desktop`.",
   deleteUsed: (names) => `Apps, die sie nutzen und dann keine eigene Vorlage mehr haben: ${names.join(", ")}.`,
   deleteChanges: "Sie hat nicht gespeicherte Änderungen, die verloren gehen.",

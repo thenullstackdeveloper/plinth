@@ -938,9 +938,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             "obrazy szablonu przekraczają 64 pliki lub 16 MiB".into()
         }
         InvalidCode::UnknownImage(index) => format!("szablon nie ma obrazu {index}"),
-        InvalidCode::NotAllowedOnQuit { field } => {
-            format!("przycisk wyjścia nie może mieć `{field}`: zawsze musi wyglądać tak samo")
-        }
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "przycisk nie może zmieniać tokenu `{token}`; jego `style` przyjmuje tylko \
              `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \
@@ -1083,6 +1080,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::PanelActionInState => format!(
             "{}: stuknięcie w jednym ze stanów wywołuje akcję panelu, a stan może tylko wysyłać \
              klawisze",
+            who(at)
+        ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} ma stan z własnym stuknięciem, a ono zawsze robi to samo",
             who(at)
         ),
         InvalidCode::InState { state, code } => format!("{} (stan {state})", inner(code)),

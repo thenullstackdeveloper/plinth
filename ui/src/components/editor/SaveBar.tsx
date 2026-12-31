@@ -17,7 +17,7 @@ export function SaveBar() {
   const { editor: say } = useTexts();
   const labelled = useSay();
   const store = useEditorStore();
-  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel } = store;
+  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel, isPanelOff } = store;
   const foot = useRef<HTMLDivElement>(null);
   /** The button of the foot that has the focus, or had it until it could not be pressed any more. */
   const used = useRef<HTMLElement | null>(null);
@@ -39,7 +39,7 @@ export function SaveBar() {
     if (problem !== null) {
       return (
         <>
-          {faulty !== undefined && `${calledAs(faulty, say)}${state === null ? "" : ` (${state})`}: `}
+          {faulty !== undefined && `${calledAs(faulty, labelled)}${state === null ? "" : ` (${state})`}: `}
           <ReasonText reason={asSeen(template, problem, say.folderWithoutName)} />
         </>
       );
@@ -57,6 +57,7 @@ export function SaveBar() {
       }
       if (folder != null) return <WithNames text={say.savedFolder(folder)} />;
       if (away) return <WithNames text={say.savedAway(name)} />;
+      if (isPanelOff) return <WithNames text={copy ? say.savedCopyReady(name) : say.savedReady} />;
       return <WithNames text={copy ? say.savedCopy(name) : say.saved} />;
     };
     return (
@@ -88,6 +89,7 @@ export function SaveBar() {
   };
   const isAlert = error !== null || problem !== null || [justSaved?.still, justSaved?.notShown, justSaved?.left, justSaved?.unchosen].some((one) => (one ?? null) !== null);
   const isAway = dirty && isElsewhere(store);
+  const elsewhere = isPanelOff ? say.elsewhereReady : say.elsewhere;
   return (
     <div
       ref={foot}
@@ -109,7 +111,7 @@ export function SaveBar() {
       <div className="editor__lines">
         {isAway && onPanel !== null && (
           <p className="editor__other">
-            <WithNames text={say.elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))} />
+            <WithNames text={elsewhere(nameOfTemplate(editor.label), nameOfTemplate(onPanel.label))} />
           </p>
         )}
         {store.notPut !== null && (

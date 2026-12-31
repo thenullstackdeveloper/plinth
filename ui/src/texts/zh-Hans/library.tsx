@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `使用它的应用：${names.join("、")}`,
   onPanel: "在面板上",
+  ready: "已为面板准备好",
   put: "放到面板上",
   putOne: (name) => `放到面板上：${name}`,
   edit: "编辑",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `要删除 \`${name}\` 吗？`,
   deleteShown: (next) => `它在面板上，面板将换成 \`${next}\`。`,
   deleteShownOther: "它在面板上，面板将换成另一个模板。",
+  deleteReady: (next) => `它已为面板准备好，删除后将由 \`${next}\` 代替。`,
   deleteChosen: "这是你选择的模板。面板现在不变，等它离开当前模板后会显示 `桌面`。",
   deleteUsed: (names) => `正在使用它、之后将没有专属模板的应用：${names.join("、")}。`,
   deleteChanges: "它有未保存的更改，这些更改会丢失。",

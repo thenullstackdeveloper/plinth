@@ -87,9 +87,9 @@ const byPage = ({ pages, buttons }: EditTemplate): EditButton[] => {
   return keys.flatMap((key) => buttons.filter(({ place }) => placeKey(place) === key));
 };
 
-/** The folders there is a way to from the root and the sidebar, for who has `language`. */
-function reached({ buttons, folders }: EditTemplate, language: string | null): Set<string> {
-  const there = new Set<string>();
+/** The folders there is a way to from the root, the sidebar and the folders `from`, for who has `language`. */
+function reached({ buttons, folders }: EditTemplate, language: string | null, from: Iterable<string> = []): Set<string> {
+  const there = new Set<string>(from);
   const isSeen = ({ place }: EditButton) => {
     const folder = folderOf(place);
     return folder == null || there.has(folder);
@@ -210,12 +210,17 @@ export function leaving(template: EditTemplate, target: Target): Leaving | { why
   const gone = new Set("folder" in target ? [target.folder] : []);
   // In each language: who has one is not opened a folder by what a button does in another.
   const languages = languagesOf(template);
-  // One that nothing opened already is not of this.
-  const before = languages.map((language) => reached(template, language));
+  // One that nothing opened already is not of this, unless what goes is what led to it.
+  const open = languages.map((language) => reached(template, language));
+  const before = languages.map((language) => reached(template, language, gone));
+  const lost = before.map((there) => template.folders.filter(({ id }) => !there.has(id)).map(({ id }) => id));
   for (;;) {
     const result = takenAway(template, page, gone);
     const after = languages.map((language) => reached(result.template, language));
-    const cutOff = result.template.folders.filter(({ id }) => before.some((there, at) => there.has(id) && !after[at].has(id)));
+    // One that was lost is not only of this if another lost one opens it too.
+    const besides = languages.map((language, at) => reached(result.template, language, lost[at]));
+    const isLeft = (id: string, at: number) => (open[at].has(id) ? after[at] : besides[at]).has(id);
+    const cutOff = result.template.folders.filter(({ id }) => before.some((there, at) => there.has(id) && !isLeft(id, at)));
     if (cutOff.length === 0) return result;
     // What opened them may have been part of a button that goes: with them gone, more can go.
     for (const { id } of cutOff) gone.add(id);

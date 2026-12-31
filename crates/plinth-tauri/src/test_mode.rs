@@ -5,14 +5,18 @@
 //! opening them; waits before it deletes anything while a file says so; and closes when whoever started it goes.
 
 use std::ffi::OsString;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use plinth_application::{Bin, BinError, Binned};
 use plinth_domain::LanguageTag;
+use plinth_infra::cursor::Rect;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
+use plinth_infra::window_guard::{Display, Note};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::Outputs;
@@ -29,6 +33,92 @@ pub const SETTINGS_VARIABLE: &str = "PLINTH_TEST_SETTINGS";
 /// The languages of the system, in the order of the user (`es-ES,en-US`), in
 /// place of those of the machine that runs the test.
 pub const LANGUAGE_VARIABLE: &str = "PLINTH_TEST_LANGUAGE";
+
+/// The two displays the window guard takes for those of the computer, that of
+/// the panel and the main one, with the panel taken for full screen on the
+/// first: the computer of the tests has only one.
+/// `panel=0,0,1024,300;main=0,300,1024,468`: the corner of each, its width and
+/// its height.
+pub const DISPLAYS_VARIABLE: &str = "PLINTH_TEST_DISPLAYS";
+
+/// The displays `value`, the one of [`DISPLAYS_VARIABLE`], names.
+pub fn made_up_displays(value: &str) -> Option<Vec<Display>> {
+    let display = |text: &str, name: &str, primary: bool| {
+        let numbers = text.strip_prefix(name)?.strip_prefix('=')?;
+        let numbers: Vec<i32> = numbers
+            .split(',')
+            .map(|number| number.parse().ok())
+            .collect::<Option<_>>()?;
+        let [left, top, width, height] = numbers[..] else {
+            return None;
+        };
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let rect = Rect {
+            left,
+            top,
+            right: left.checked_add(width)?,
+            bottom: top.checked_add(height)?,
+        };
+        Some(Display {
+            rect,
+            work: rect,
+            primary,
+            dpi: 96,
+        })
+    };
+    let (panel, main) = value.split_once(';')?;
+    Some(vec![
+        display(panel, "panel", false)?,
+        display(main, "main", true)?,
+    ])
+}
+
+/// [`made_up_displays`] for this process, if the variable is set. If it
+/// cannot be read the process ends here, with code 2: on the real displays a
+/// test would say nothing.
+pub fn displays_or_exit() -> Option<Vec<Display>> {
+    let value = std::env::var_os(DISPLAYS_VARIABLE)?;
+    let displays = value.to_str().and_then(made_up_displays);
+    if displays.is_none() {
+        eprintln!("plinth: {DISPLAYS_VARIABLE}: {value:?} is not two displays");
+        std::process::exit(2);
+    }
+    displays
+}
+
+/// The file, in the folder of the test, that says what the window guard hears
+/// and does: how long Windows takes to put its windows back is only seen on a
+/// computer with its displays going off and on.
+pub const GUARD_LOG: &str = "windows-off.log";
+
+/// Writes each line of the window guard in the [`GUARD_LOG`] of `data`, after
+/// the milliseconds since now, as Plinth starts. What the file already holds
+/// stays, and the start has a line too. Without the file nothing is noted.
+pub fn guard_note(data: &DataDir) -> Note {
+    let path = data.path().join(GUARD_LOG);
+    let start = Instant::now();
+    let opened = OpenOptions::new().create(true).append(true).open(&path);
+    let started = opened.and_then(|mut file| {
+        write_line(&mut file, start, "started")?;
+        Ok(file)
+    });
+    match started {
+        Ok(file) => Some(Box::new(move |text| {
+            let _ = write_line(&mut &file, start, text);
+        })),
+        Err(e) => {
+            eprintln!("plinth: could not write in `{}`: {e}", path.display());
+            None
+        }
+    }
+}
+
+/// Writes `text` after the milliseconds since `start`, the whole line at once.
+fn write_line(file: &mut impl Write, start: Instant, text: &str) -> std::io::Result<()> {
+    file.write_all(format!("{} {text}\n", start.elapsed().as_millis()).as_bytes())
+}
 
 /// The languages `value`, the one of [`LANGUAGE_VARIABLE`], names, if it is
 /// set.
@@ -273,6 +363,85 @@ mod tests {
             system_languages(Some("en-US,es-ES")),
             Some(tags(&["es-ES", "en-US"]))
         );
+    }
+
+    #[test]
+    fn the_displays_made_up_are_that_of_the_panel_and_the_main_one() {
+        let display = |left, top, right, bottom, primary| {
+            let rect = Rect {
+                left,
+                top,
+                right,
+                bottom,
+            };
+            Display {
+                rect,
+                work: rect,
+                primary,
+                dpi: 96,
+            }
+        };
+        assert_eq!(
+            made_up_displays("panel=0,0,1024,300;main=0,300,1024,468"),
+            Some(vec![
+                display(0, 0, 1024, 300, false),
+                display(0, 300, 1024, 768, true)
+            ])
+        );
+        assert_eq!(
+            made_up_displays("panel=-1920,40,1920,480;main=0,0,5120,1440"),
+            Some(vec![
+                display(-1920, 40, 0, 520, false),
+                display(0, 0, 5120, 1440, true)
+            ])
+        );
+        for wrong in [
+            "",
+            "panel=0,0,1024,300",
+            "main=0,300,1024,468;panel=0,0,1024,300",
+            "panel=0,0,1024;main=0,300,1024,468",
+            "panel=0,0,1024,300,1;main=0,300,1024,468",
+            "panel=0,0,1024,x;main=0,300,1024,468",
+            "panel=0,0,0,300;main=0,300,1024,468",
+            "panel=0,0,1024,300;main=0,300,1024,-468",
+            "panel=2147483647,0,1024,300;main=0,300,1024,468",
+        ] {
+            assert_eq!(made_up_displays(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn what_the_window_guard_notes_is_in_the_folder_of_the_test() {
+        let folder = Folder::new("guard-note");
+        let data = DataDir::test(&folder.0).unwrap();
+        // Each line without its milliseconds, which only grow.
+        let noted = || {
+            let text = std::fs::read_to_string(folder.0.join("windows-off.log")).unwrap();
+            assert!(text.ends_with('\n'), "{text}");
+            let lines = text.lines().map(|line| {
+                let (ms, what) = line.split_once(' ').unwrap();
+                (ms.parse::<u64>().unwrap(), what.to_string())
+            });
+            lines.collect::<Vec<_>>()
+        };
+
+        let note = guard_note(&data).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        note("the displays changed");
+        note("the wait is over");
+        let lines = noted();
+        let what: Vec<_> = lines.iter().map(|(_, what)| what.as_str()).collect();
+        assert_eq!(
+            what,
+            ["started", "the displays changed", "the wait is over"]
+        );
+        assert!(lines[1].0 >= 20, "{lines:?}");
+        assert!(lines[2].0 >= lines[1].0, "{lines:?}");
+
+        // Opened again: what it said stays.
+        let _again = guard_note(&data).unwrap();
+        assert_eq!(noted()[..3], lines);
+        assert_eq!(noted().len(), 4);
     }
 
     #[test]
@@ -521,6 +690,7 @@ sidebar:
             view_key: &seen,
             touch: false,
             gesture,
+            confirmed: false,
         };
         let answer = answer_button(panel, &PressGate::new(), input, UiLanguage::English).unwrap();
         assert!(answer.is_some(), "the press on {id} is not dropped");

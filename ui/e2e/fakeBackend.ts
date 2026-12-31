@@ -12,7 +12,9 @@ import type {
   EditPlace,
   EditProblem,
   Editor,
+  EditorImage,
   FoundIcons,
+  ImageCopies,
   EditTemplate,
   Effects,
   Gestures,
@@ -25,6 +27,7 @@ import type {
   Look,
   LooksDto,
   MotionMode,
+  MovingPictures,
   NavIntent,
   NavTransition,
   NotSaved,
@@ -63,7 +66,9 @@ export function spanning(component: ComponentDto, rowSpan: number, colSpan: numb
 
 /** An app button in the cell `row`, `col`: column 0, the sidebar's, when absent. */
 export function app(id: string, label: string, appAction: string, row: number, col = 0): ComponentDto {
-  return { id, row, col, label, actionKind: "app", appAction, enabled: true };
+  const button: ComponentDto = { id, row, col, label, actionKind: "app", appAction, enabled: true };
+  // Rust sends the one that quits in its red.
+  return appAction === "quit" ? { ...button, style: defaultTheme.quit } : button;
 }
 
 /** A button of literal keys in the cell `row`, `col`. */
@@ -170,13 +175,15 @@ export type FakeFolder = {
   pages: ComponentDto[][];
   pageIds: string[];
   pageNames?: (string | null)[];
+  /** The rows and columns of each page, by index, when its `grid` has more than its buttons reach. */
+  grids?: { rows: number; cols: number }[];
 };
 
 /** A saved choice of display: `set_display_settings`'s arguments. */
 export type SavedPlace = Pick<DisplaySettings, "monitor" | "fullScreen">;
 
-/** The saved settings the fake can start from: where the panel goes, the key size chosen and the layout. */
-export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout">;
+/** The saved settings the fake can start from: where the panel goes, the key size chosen, the layout and whether it is on this computer. */
+export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout" | "onScreen">;
 
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
@@ -193,7 +200,7 @@ export type FakeOptions = {
   theme?: ThemeVars;
   /** A component whose press the backend refuses with this error text. */
   failPress?: { componentId: string; error: string };
-  /** What `template_images` answers: image id → `data:` URI. None when absent. */
+  /** What `template_images` answers: image id → `data:` URI, each `-balanced` only while that is chosen. None when absent. */
   images?: TemplateImages;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
@@ -210,11 +217,14 @@ export type FakeOptions = {
   displays?: Display[];
   /**
    * What was saved before Plinth settings opens: where the panel goes, the window on the primary
-   * display when absent; the key size, `medium` when absent, and the layout, `fill` when absent.
+   * display when absent; the key size, `medium` when absent; the layout, `fill` when absent; and
+   * whether the panel is on this computer, which it is when absent.
    */
   saved?: Partial<SavedSettings>;
   /** Which of the times icons are asked for fail, the first one being 1. */
   failIcons?: number[];
+  /** Whether `display_settings` always fails, as when what is saved cannot be read; it does not when absent. */
+  failSettings?: boolean;
   /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
   refuse?: string;
   /**
@@ -251,8 +261,16 @@ export type FakeOptions = {
    * lock, the rest does not, and the lock itself always works.
    */
   lockRules?: Record<string, boolean>;
+  /**
+   * Button id → what the lock or the mouse button has while it is on, over what it has while it is off, as Rust
+   * sends it: its colours by the names of what is toggled (`asToggled`). None when absent, as a template that
+   * writes no state for it: only the colours of the theme change then.
+   */
+  on?: Record<string, Partial<ComponentDto>>;
   /** How the panel moves, as the user chose it in the settings; `always`, Rust's default, when absent. */
   motion?: MotionMode;
+  /** How much the pictures move, as the user chose it in the settings; `quality`, Rust's default, when absent. */
+  movingPictures?: MovingPictures;
   /**
    * Button id → the launcher it opens. A button's `appAction` is only `launch`, as Rust sends it,
    * so the fake is told which launcher. None when absent.
@@ -319,6 +337,7 @@ export const TEN_LANGUAGES: LanguageSettings["offered"] = [
 
 /** A command whose answers a test can keep until it lets each go. */
 export type HeldCommand =
+  | "display_settings"
   | "list_templates"
   | "set_template"
   | "duplicate_template"
@@ -331,6 +350,7 @@ export type HeldCommand =
   | "copy_name"
   | "open_editor"
   | "check_edit"
+  | "slowed_pictures"
   | "find_icons"
   | "look_edit"
   | "pick_picture"
@@ -490,6 +510,36 @@ export const HOLD_TEMPLATE: FakeOptions = {
   pageIds: DEFAULT_PAGE_IDS,
 };
 
+/** The colours `style` as Rust sends them for what is on: each in its `-toggled`, and without the one of being touched. */
+export function asToggled(style: ThemeVars): ThemeVars {
+  const all = Object.entries(style).filter(([name]) => name !== "--plinth-color-button-background-pressed");
+  return Object.fromEntries(all.map(([name, colour]) => [name.replace(/-rest$/, "-toggled"), colour])) as ThemeVars;
+}
+
+/**
+ * The template `toggles` of the contract, copied by hand from `toggles_template` in
+ * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a lock and a mouse button that have a look of
+ * their own while they are on, and another mouse button that has none.
+ */
+export const TOGGLES_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], app("page_mouse", "Mouse", "toggle_mouse_guard", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  sidebar: [
+    { ...SIDEBAR[0], style: defaultTheme.tones.danger },
+    ...SIDEBAR.slice(1),
+    { ...app("mouse", "Mouse", "toggle_mouse_guard", 3), style: defaultTheme.tones.danger },
+  ],
+  on: {
+    lock: { label: "Locked", style: { ...asToggled(defaultTheme.tones.success), "--plinth-color-button-border": "#ffffff" } },
+    page_mouse: {
+      label: "Kept off",
+      style: Object.fromEntries(
+        ["text", "icon", "secondary-text"].map((part) => [`--plinth-color-button-${part}-toggled`, "#102030"]),
+      ) as ThemeVars,
+    },
+  },
+};
+
 /**
  * The default pages with a `Notes` button on `world` that opens the launcher `notes`, as
  * `action: "app.launch:notes"` gives it when the user's launchers show it.
@@ -623,6 +673,8 @@ type TemplateData = {
   lockRules: Record<string, boolean>;
   /** Button id → the launcher it opens. */
   launches: Record<string, string>;
+  /** Button id → what it has while what it turns is on. */
+  on: Record<string, Partial<ComponentDto>>;
   /** The pairs of its colours that fall short of their contrast. */
   contrast: ContrastFailure[];
   /** The languages it is in, and what each lacks. */
@@ -643,9 +695,9 @@ function templateData(options: FakeOptions): TemplateData {
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
-    folders: (options.folders ?? []).map((folder) => ({
+    folders: (options.folders ?? []).map(({ grids, ...folder }) => ({
       ...folder,
-      pages: folder.pages.map((components) => withGrid(components)),
+      pages: folder.pages.map((components, i) => ({ ...withGrid(components), ...grids?.[i] })),
     })),
     opens: options.opens ?? {},
     swipeWhenLocked: options.swipeWhenLocked ?? false,
@@ -653,6 +705,7 @@ function templateData(options: FakeOptions): TemplateData {
     loops: options.loops ?? {},
     repeats: options.repeats ?? {},
     launches: options.launches ?? {},
+    on: options.on ?? {},
     contrast: options.contrast ?? [],
     languages: options.languages ?? [],
     language: options.templateLanguage ?? null,
@@ -693,7 +746,7 @@ export type FakeEditor = {
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
   /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
-  images?: Editor["images"];
+  images?: Record<string, EditorImage & FakeSlowed>;
   /** The values the template has over its theme, by the custom properties of the panel: they count while its draft keeps them. */
   ownValues?: Record<string, string>;
   /**
@@ -703,6 +756,8 @@ export type FakeEditor = {
    * and leaves out what the button does not show.
    */
   badly?: { id: string; face?: number | null; style?: Record<string, string>; theme?: string; failures: ContrastFailure[] }[];
+  /** Which of the times it is asked how the buttons look fail, the first one being 1. */
+  failLooks?: number[];
   /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
   picks?: (FakePick | { refuse: Reason } | null)[];
   /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
@@ -715,11 +770,27 @@ export type FakeEditor = {
   roomWithoutOwn?: FakeEditor["limits"];
 };
 
-/** A theme as its fixture has it: every colour, and those of each tone. */
-export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
+/** A theme as its fixture has it: every colour, those of each tone, and the red of a button that quits. */
+export type FakeTheme = {
+  vars: Record<string, string>;
+  tones: Record<string, Record<string, string>>;
+  /** What a button that quits has before anything of its own. */
+  quit: Record<string, string>;
+};
 
 /** A picture of the user: `uri` tells it apart from others. `weighed`, what it had and has in bytes, when it is only that. */
-export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number]; weighed?: [number, number] };
+export type FakePick = {
+  name: string;
+  uri: string;
+  width: number;
+  height: number;
+  was?: [number, number];
+  weighed?: [number, number];
+} & ImageCopies &
+  FakeSlowed;
+
+/** What `slowed_pictures` answers of a picture; nothing else says it. */
+export type FakeSlowed = { balanced?: string };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -812,7 +883,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * is the saved display while it is among them, and otherwise the window on the primary one, as
  * Rust's `placement` does. With `options.refuse`, a display is refused with that
  * text and nothing changes; without it, `set_display_settings`, `set_key_size`,
- * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
+ * `set_layout`, `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen` and `set_sidebar_side`
  * keep what they get, fire `panel-changed`, as Rust does before it answers,
  * and answer with all the settings, `Medium` keys and `fill`, unless `options.saved` says
  * others, and `options.motion` at first, as `display_settings` does after, with the
@@ -823,9 +894,14 @@ export type FakeCall = { cmd: string; args: unknown };
  * as large as the largest (`templateSetsKeys`), the same in both layouts, as Rust's `fits_key` and
  * `template_sets_keys`; and the grid that fits it with that size; every view carries the
  * grid of that size too, unless `options.grid` gives one, and the
- * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
+ * motion, how much the pictures move, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
- * `set_keep_mouse_off` change, as the side is the view's and the settings'.
+ * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
+ * kept off it, on at first too, is only of the settings. With the panel off this computer
+ * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
+ * at once, as the user's own. On again, the template of the application in use comes back.
+ * `set_moving_pictures` does as those, but fires `panel-readings`: only the view is asked for again. With
+ * `balanced`, and an image that has a slowed one, it then fires `panel-changed`, as Rust once it is made. `options.movingPictures` is the one at first, and a name Rust does not know is refused.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -872,6 +948,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * `look_edit` answers with the colours of the theme of the draft, with `options.editor.ownValues` over it while it has any and
  * the text it is made of too,
  * and what `options.editor.badly` says.
+ * A press on a button that quits closes nothing without `confirmed`; with it, `hasQuit` gives its id.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -884,7 +961,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "refuse" | "locked" | "asked"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "movingPictures" | "refuse" | "locked" | "asked" | "failSettings"> & {
   data: TemplateData;
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
@@ -902,7 +979,12 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   /** What the section of the buttons opens for a blank template. */
   blank: EditTemplate;
   /** What the colours of a draft come from: each theme with its tones, the values of the template, and what is said that reads badly. */
-  looks: { themes: Record<string, FakeTheme>; ownValues: Record<string, string>; badly: NonNullable<FakeEditor["badly"]> } & Pick<FakeEditor, "roomWithoutOwn">;
+  looks: {
+    themes: Record<string, FakeTheme>;
+    ownValues: Record<string, string>;
+    badly: NonNullable<FakeEditor["badly"]>;
+    fail: number[];
+  } & Pick<FakeEditor, "roomWithoutOwn">;
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left" | "unchosen"> &
     Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
@@ -924,12 +1006,14 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     data: templateData(options),
     defaultTheme: defaultTheme.vars,
     displays: options.displays ?? DEFAULT_DISPLAYS,
-    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", ...options.saved },
+    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", onScreen: true, ...options.saved },
     refuse: options.refuse,
     locked: options.locked,
     asked: options.asked,
+    failSettings: options.failSettings,
     grid: options.grid,
     motion: options.motion ?? "always",
+    movingPictures: options.movingPictures,
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
     importDone: options.importDone ?? DEFAULT_IMPORT_DONE,
     startupErrors: [...(options.startupErrors ?? [])],
@@ -955,6 +1039,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       ownValues: options.editor?.ownValues ?? {},
       badly: options.editor?.badly ?? [],
       roomWithoutOwn: options.editor?.roomWithoutOwn,
+      fail: options.editor?.failLooks ?? [],
     },
     editorSays: {
       problem: options.editor?.problem,
@@ -1012,6 +1097,7 @@ export function fakeWindow(
     locked: setup.locked ?? false,
     sidebarSide: setup.sidebarSide ?? "right",
     motion: setup.motion ?? "always",
+    movingPictures: setup.movingPictures ?? "quality",
     /** Whether the mouse is kept off the panel, as Rust's `keep_mouse_off`: on before the user chooses. */
     mouseGuard: true,
     /** The ids of the buttons whose key is held down, as Rust's `RuntimeState::active`. */
@@ -1026,13 +1112,15 @@ export function fakeWindow(
   const calls: { cmd: string; args: unknown }[] = [];
   /** The launchers Rust would open once a press answers, in order. */
   const launched: string[] = [];
+  /** The buttons that closed Plinth, in order: the page stays, to look at it. */
+  const quits: string[] = [];
   /** The side of a key of each size, in pixels, as Rust's `KeySize::px`. */
   const KEY_PX: Record<KeySize, number> = { small: 64, medium: 80, large: 96 };
   /**
    * The settings the view does not hold too: whether the mouse is kept off and the side are
    * `state`'s. Where the panel is comes from these and the displays.
    */
-  let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion"> = {
+  let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion" | "onScreen"> = {
     ...setup.saved,
     motion: state.motion,
   };
@@ -1128,6 +1216,13 @@ export function fakeWindow(
     const theme = stays ? was.theme : { base: isDefault(base) && own === 0 ? null : base, own };
     return { ...draft, theme, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
   };
+  /** `editor` as Rust says it: how a picture is slowed is asked for apart. */
+  const withoutSlowed = (editor: Editor): Editor => {
+    const images = Object.entries(editor.images as Record<string, EditorImage & FakeSlowed>);
+    return { ...editor, images: Object.fromEntries(images.map(([name, { balanced: _, ...image }]) => [name, image])) };
+  };
+  /** How many times it was asked how the buttons look. */
+  let looksAsked = 0;
   /** What is chosen the next times, and the pictures there are, each with its number less one. */
   const picks = [...setup.editorSays.picks];
   const picked: FakePick[] = [];
@@ -1207,6 +1302,8 @@ export function fakeWindow(
   const refuseIfTold = () => {
     if (setup.refuse !== undefined) throw reason(setup.refuse);
   };
+  /** Whether the windows of other applications are kept off the panel. */
+  let keepWindowsOff = true;
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => {
     const fit = capacity(setup.defaultTheme, keyInUse());
@@ -1217,6 +1314,8 @@ export function fakeWindow(
       keysThatFit: (["small", "medium", "large"] as const).filter(fitsKey),
       templateSetsKeys: templateSetsKeys(),
       keepMouseOff: state.mouseGuard,
+      keepWindowsOff,
+      movingPictures: state.movingPictures,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,
       fitCols: fit.cols,
@@ -1314,9 +1413,13 @@ export function fakeWindow(
    * `components` with `enabled` as the state on screen gives it, `active` on those that hold their
    * key, and the label of their last reading on those that were read.
    */
+  const isOn = (c: ComponentDto): boolean =>
+    (c.appAction === "toggle_lock" && state.locked) || (c.appAction === "toggle_mouse_guard" && state.mouseGuard);
   const gated = (components: ComponentDto[]) =>
     components.map((c) => ({
       ...c,
+      // What is on is of the panel, however it was turned: Rust counts no taps for it.
+      ...(isOn(c) && data.on[c.id]),
       ...(state.values.has(c.id) && { label: state.values.get(c.id) ?? null }),
       enabled: available(c),
       ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
@@ -1355,6 +1458,7 @@ export function fakeWindow(
     gestures: data.gestures,
     grid: setup.grid ?? { ...capacity(data.theme, keyInUse()), mode: displaySettings.layout },
     motion: state.motion,
+    movingPictures: state.movingPictures,
     mouseGuard: state.mouseGuard,
     // Left out without one, as Rust leaves it out for a template without `panel_background`.
     ...(data.panelBackgroundId !== undefined && { panelBackgroundId: data.panelBackgroundId }),
@@ -1547,11 +1651,13 @@ export function fakeWindow(
       const refused = original === null ? "did not load" : "no se cargó";
       throw { message: `\`${label}\` ${refused}: ${message}`, original };
     }
-    if ((templates.app ?? null) !== null) {
+    if (displaySettings.onScreen && (templates.app ?? null) !== null) {
       if (key === templates.active?.key) return dropQuestion();
       ask(key);
       return tellQuestion();
     }
+    // Whatever was asked was about another one.
+    dropQuestion();
     hasNoChoice = false;
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
@@ -1584,13 +1690,15 @@ export function fakeWindow(
   /**
    * Leaves on the panel the template of the program in use, if it has one that loads, and otherwise
    * the user's own, which waits meanwhile, as Rust's `settle`: the same one stays as it is. With
-   * the lock on it waits for the lock to go off.
+   * the lock on it waits for the lock to go off. Off this computer nothing changes it, but the one
+   * there `isGone`: then it is the user's own, whatever is in use.
    */
-  const settle = () => {
+  const settle = (isGone = false) => {
     behind = state.locked;
-    if (behind) return;
+    const isOn = displaySettings.onScreen;
+    if (behind || (!isOn && !isGone)) return;
     const own = ownNow();
-    const inUse = applications.saved.find(({ program }) => program === applications.inUse);
+    const inUse = applications.saved.find(({ program }) => isOn && program === applications.inUse);
     const wanted = inUse && (applications.kept?.[inUse.program] ?? inUse.template);
     const entry = wanted === undefined ? undefined : entryOf(wanted);
     const rules = inUse !== undefined && entry !== undefined && entry.refuse === undefined;
@@ -1670,7 +1778,9 @@ export function fakeWindow(
         case "startup_errors":
           return setup.startupErrors.splice(0);
         case "template_images":
-          return data.images;
+          return Object.fromEntries(
+            Object.entries(data.images).filter(([id]) => state.movingPictures === "balanced" || !id.endsWith("-balanced")),
+          );
         case "navigate": {
           const intent = args.intent as NavIntent;
           switch (intent.kind) {
@@ -1778,6 +1888,10 @@ export function fakeWindow(
             case "go_to_page":
               // The view does not say which page the button goes to.
               throw new Error("the fake cannot press go_to_page");
+            case "quit":
+              // Without the answer to the question Rust closes nothing, and says nothing of it.
+              if (args.confirmed === true) quits.push(pressed.id);
+              break;
             case "launch":
               // Rust answers the view unchanged and opens the launcher once the panel is let go.
               launched.push(data.launches[pressed.id] ?? "");
@@ -1800,6 +1914,8 @@ export function fakeWindow(
         case "list_displays":
           return displays;
         case "display_settings":
+          await whileHeld(cmd);
+          if (setup.failSettings) throw "the settings could not be read";
           return settingsNow();
         case "set_display_settings": {
           refuseIfTold();
@@ -1820,8 +1936,33 @@ export function fakeWindow(
           state.motion = (args as { motion: MotionMode }).motion;
           displaySettings = { ...displaySettings, motion: state.motion };
           return changed();
+        case "set_moving_pictures": {
+          // Tauri refuses the call without its argument, and Rust a name it does not know.
+          const { movingPictures } = args as { movingPictures?: MovingPictures };
+          if (movingPictures === undefined) {
+            throw "invalid args `movingPictures` for command `set_moving_pictures`: command set_moving_pictures missing required key movingPictures";
+          }
+          if (!["quality", "balanced", "performance"].includes(movingPictures)) {
+            throw `unknown moving pictures \`${movingPictures}\``;
+          }
+          const isNew = movingPictures !== state.movingPictures;
+          state.movingPictures = movingPictures;
+          // The template is the same: only the view is asked for again, and the images if there are slowed ones now.
+          emit("panel-readings", null);
+          if (isNew && movingPictures === "balanced" && Object.keys(data.images).some((id) => id.endsWith("-balanced"))) {
+            emit("panel-changed", null);
+          }
+          return settingsNow();
+        }
         case "set_keep_mouse_off":
           state.mouseGuard = (args as { on: boolean }).on;
+          return changed();
+        case "set_keep_windows_off":
+          keepWindowsOff = (args as { on: boolean }).on;
+          return changed();
+        case "set_panel_on_screen":
+          displaySettings = { ...displaySettings, onScreen: (args as { on: boolean }).on };
+          if (displaySettings.onScreen) settle();
           return changed();
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
@@ -1854,6 +1995,7 @@ export function fakeWindow(
             app: templates.app ?? null,
             waiting: templates.waiting && named(templates.waiting),
             locked: state.locked,
+            panelOff: !displaySettings.onScreen,
             question: question && named({ key: question.key, label: question.asked }),
             builtin: choices(templates.builtin),
             user: choices(templates.user),
@@ -1979,7 +2121,7 @@ export function fakeWindow(
           if (wasShown) {
             // A lock that came on meanwhile does not keep one that is not there.
             state.locked = false;
-            settle();
+            settle(true);
           }
           emit("template-question", questionNow());
           emit("settings-changed", null);
@@ -2038,7 +2180,18 @@ export function fakeWindow(
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
-          return structuredClone(editorNow());
+          return withoutSlowed(structuredClone(editorNow()));
+        case "slowed_pictures": {
+          const { key, revision, pictures } = args as { key: string | null; revision: number; pictures: string[] };
+          await whileHeld(cmd);
+          const opened = editors.get(key);
+          if (opened?.revision !== revision) throw "the template was opened again";
+          const slowed = (name: string): string | undefined =>
+            name.startsWith("new:")
+              ? picked[Number(name.slice("new:".length)) - 1]?.balanced
+              : (opened.images[name] as FakeSlowed | undefined)?.balanced;
+          return Object.fromEntries(pictures.flatMap((name) => (slowed(name) === undefined ? [] : [[name, slowed(name)]])));
+        }
         case "key_labels":
           return setup.keyLabels;
         case "find_icons": {
@@ -2057,13 +2210,17 @@ export function fakeWindow(
         }
         case "look_edit": {
           const { key, base: from, draft } = structuredClone(args) as { key: string | null; base: number; draft: EditTemplate };
+          looksAsked += 1;
+          const fails = setup.looks.fail.includes(looksAsked);
           await whileHeld(cmd);
+          if (fails) throw "the colours could not be read";
           if (editors.get(key)?.bases.includes(from) !== true) throw setup.originalGone;
           const { themes, ownValues, badly } = setup.looks;
           const themeName = draft.theme.base ?? "default";
           const base = themes[themeName];
           if (base === undefined) throw new Error(`there is no theme \`${themeName}\``);
           const theme = { ...base, vars: { ...base.vars, ...(draft.theme.own > 0 && withOwn.has(from) && ownValues) } };
+          const panelImage = draft.panelBackground !== null;
           const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
           const tokens = [
             "color.button.background.rest",
@@ -2080,20 +2237,72 @@ export function fakeWindow(
             const text = style["color.button.text.rest"];
             return { ...(text !== undefined && { "color.button.icon.rest": text }), ...style };
           };
-          /** The eight colours of a button with `tone` and `style`. */
-          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+          /** The eight colours of a button with `tone` and `style`, over the red if it `quits`. */
+          const varsOf = (tone: string | null, style: Record<string, string>, quits = false): Record<string, string> => {
             const own = Object.entries(style);
             const all: Record<string, string> = {
               ...theme.vars,
+              ...(quits && theme.quit),
               ...(tone !== null && theme.tones[tone]),
               ...Object.fromEntries(own.map(([token, colour]) => [property(token), colour])),
             };
             return Object.fromEntries(tokens.map((token) => [token, all[token]]));
           };
           const buttons = draft.buttons.flatMap((button) => {
-            const isInSidebar = button.place.kind === "sidebar";
-            return [null, ...button.faces.keys()].map((face) => {
-              const over = face === null ? null : button.faces[face].look;
+            const isOverImage = panelImage && button.place.kind === "sidebar";
+            const quits = button.tap?.kind === "app" && button.tap.action === "app.quit";
+            const toggles = button.tap?.kind === "app" && ["app.toggle_lock", "app.toggle_mouse_guard"].includes(button.tap.action);
+            const values = button.faces.map(({ value }) => value);
+            // The lock and the mouse have how they are while they are on before it is written: as the first state.
+            const isBare = toggles && button.faces.length === 0;
+            const isOn = (face: number | null): boolean =>
+              toggles && (face === null ? values.includes("off") && !values.includes("on") : isBare || values[face] === "on");
+            /** `vars` as they are painted on what is on, by the names of rest. */
+            const onVars = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+              const at = (name: string) => name.replace(/-(rest|pressed)$/, "-toggled");
+              const own = { ...(tone !== null && theme.tones[tone]), ...Object.fromEntries(Object.entries(style).map(([token, colour]) => [property(token), colour])) };
+              const pressed = property("color.button.background.pressed");
+              return Object.fromEntries(
+                tokens.map((token) => {
+                  // The border and the shadow have no other one. The rest is of the theme until a state is written.
+                  const isOwn = (button.shows || at(token) === token) && token !== pressed;
+                  const rest = token === pressed && button.shows ? own[property("color.button.background.rest")] : undefined;
+                  return [token, (isOwn ? own[token] : rest) ?? theme.vars[at(token)]];
+                }),
+              );
+            };
+            const lookIn = (face: number | null) => {
+              const over = face === null || isBare ? null : button.faces[face];
+              const { look } = button;
+              const tone = over?.look.tone ?? look.tone;
+              const style = { ...followed(look.style), ...(over && followed(over.look.style)) };
+              return {
+                label: over?.label ?? button.label,
+                sublabel: over?.look.sublabel ?? look.sublabel,
+                icon: over?.look.icon ?? look.icon,
+                image: over?.look.image ?? look.image,
+                vars: isOn(face) ? onVars(tone, style) : varsOf(tone, style, quits),
+              };
+            };
+            /** Whether nobody would tell that it is on, as Rust's `seem_the_same`. */
+            const isSame = (face: number | null): boolean => {
+              if (!isOn(face)) return false;
+              const [off, on] = [lookIn(values.includes("off") ? values.indexOf("off") : null), lookIn(face)];
+              if (off.image === null || on.image === null) return false;
+              const { hideLabel } = button.look;
+              const seen = ["border", "shadow", "halo.rest"];
+              if (!hideLabel) seen.push("text.rest", ...(off.icon === null ? ["background.rest"] : []));
+              if (off.icon?.kind === "named") seen.push("icon.rest");
+              if (off.icon !== null) seen.push("chip.background.rest");
+              const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+              return (
+                same([off.image, off.icon], [on.image, on.icon]) &&
+                (hideLabel || same([off.label, off.sublabel], [on.label, on.sublabel])) &&
+                seen.map((part) => property(`color.button.${part}`)).every((name) => off.vars[name] === on.vars[name])
+              );
+            };
+            return [null, ...(isBare ? [0] : button.faces.keys())].map((face) => {
+              const over = face === null || isBare ? null : button.faces[face].look;
               const style = { ...followed(button.look.style), ...(over && followed(over.style)) };
               const bad = badly.filter(
                 (one) =>
@@ -2102,11 +2311,26 @@ export function fakeWindow(
                   (one.theme === undefined || one.theme === themeName) &&
                   Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
               );
+              const tone = over?.tone ?? button.look.tone;
+              const vars = isOn(face) ? onVars(tone, style) : varsOf(tone, style, quits);
+              // As Rust: with something of its own, its border, or a background that lets things through.
+              const own: Record<string, string> = {
+                ...(quits && theme.quit),
+                ...(tone !== null && theme.tones[tone]),
+                ...Object.fromEntries(Object.entries(style).map(([token, colour]) => [property(token), colour])),
+              };
+              const grounds = ["color.button.background.rest", "color.button.background.pressed"].map(property);
+              const isClear = grounds.some((name) => vars[name].length === 9 && !vars[name].endsWith("ff"));
+              const needsTheGround = Object.keys(own).length > 0 && (property("color.button.border") in own || isClear);
+              const failures = bad.flatMap(({ failures }) => failures);
               return {
                 button: button.id,
                 face,
-                vars: isInSidebar ? varsOf(null, {}) : varsOf(over?.tone ?? button.look.tone, style),
-                failures: isInSidebar ? [] : bad.flatMap(({ failures }) => failures),
+                vars,
+                // Over a picture neither its border nor what goes on a background that is not whole is measured.
+                failures: isOverImage && isClear ? [] : failures.filter(({ foreground }) => !isOverImage || foreground !== "color.button.border"),
+                overImage: isOverImage && needsTheGround,
+                sameWhenOn: isSame(face),
               };
             });
           });
@@ -2128,10 +2352,10 @@ export function fakeWindow(
           if ("refuse" in pick) throw pick.refuse;
           const known = picked.findIndex(({ uri }) => uri === pick.uri);
           const id = known === -1 ? picked.push(pick) : known + 1;
-          const { uri, width, height, was, weighed } = pick;
           // One that is kept already is called as its file will be.
           const { name } = picked[id - 1];
-          return { id, name, uri, width, height, was: was ?? null, weighed: weighed ?? null } satisfies Picked;
+          const { balanced: _, ...said } = pick;
+          return { ...said, id, name, was: pick.was ?? null, weighed: pick.weighed ?? null } satisfies Picked;
         }
         case "check_edit": {
           await whileHeld(cmd);
@@ -2180,6 +2404,12 @@ export function fakeWindow(
             if (isNew(button.id) && button.tap === null && !button.shows) {
               return of("no-action", "Choose what the button does.", button);
             }
+            const tapped = button.faces.findIndex(({ tap }) => tap !== null);
+            const action = button.tap?.kind === "app" ? button.tap.action : "";
+            if (tapped !== -1 && ["app.toggle_lock", "app.toggle_mouse_guard"].includes(action)) {
+              const message = `\`${button.id}\` has a state with a tap of its own; its tap is always the same (state ${tapped + 1})`;
+              return { ...of("template", message, button), face: tapped };
+            }
           }
           const cut = setup.editorSays.without?.find(({ id }) => !draft.buttons.some((button) => button.id === id));
           if (cut !== undefined) return cut.problem;
@@ -2224,7 +2454,10 @@ export function fakeWindow(
               becomesFolder: folderName,
             } satisfies NotSaved;
           }
-          const files = Object.entries(pictures).map(([id, path]) => [path, { uri: picked[Number(id) - 1].uri, mask: false }]);
+          const files = Object.entries(pictures).map(([id, path]) => {
+            const { uri, still, balanced } = picked[Number(id) - 1];
+            return [path, { uri, mask: false, still, balanced }];
+          });
           const isShown = (templates.active?.key ?? null) === from;
           revisions += 1;
           // Those of the icons that were put, as Rust reads them again.
@@ -2305,6 +2538,7 @@ export function fakeWindow(
   };
   w.__plinthCalls = calls;
   w.__plinthLaunched = launched;
+  w.__plinthQuits = quits;
   /** The key of the view the backend has on screen. */
   w.__plinthViewKey = () => key();
   /** A new template on the backend, a new generation on page 0 of the root and unlocked, announced like the tray does. */
@@ -2557,6 +2791,11 @@ export async function emitReadings(page: Page, labels: Record<string, string>): 
 /** The key of the view on screen, as the backend holds it (`root/world`, `tools/p0`). */
 export function viewKey(page: Page): Promise<string> {
   return page.evaluate(() => (window as unknown as { __plinthViewKey: () => string }).__plinthViewKey());
+}
+
+/** The buttons that closed Plinth, in order: none is one that only asked. */
+export function hasQuit(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __plinthQuits: string[] }).__plinthQuits);
 }
 
 /** The launchers the fake backend was asked to open, in order. */

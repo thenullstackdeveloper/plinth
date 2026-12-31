@@ -435,6 +435,32 @@ test("who has a language of their own in one gesture and not in another sees eac
   expect(unreachable(german), "each has one").toEqual([]);
 });
 
+test("a folder that nothing opened takes with it what only it led to", () => {
+  // What opened `bag` does something else by now: it is lost, and so is `vault`, inside it.
+  const template = (...more: EditButton[]) =>
+    templateOf(
+      [at("home"), at("one", "bag"), at("one", "vault"), at("one", "chest"), at("one", "attic")],
+      ["bag", "vault", "chest", "attic"],
+      button("was", at("home"), { tap: keys("a") }),
+      button("deep", at("one", "bag"), { tap: open("vault") }),
+      button("deeper", at("one", "vault"), { tap: open("chest"), longPress: open("bag") }),
+      button("back", at("one", "chest"), { tap: BACK }),
+      button("other", at("one", "attic"), { tap: BACK }),
+      ...more,
+    );
+  const goes = (from: EditTemplate) => {
+    const result = leaving(from, { folder: "bag" });
+    if ("why" in result) throw new Error(result.why);
+    return { goes: ids(result.folders), left: ids(result.template.folders) };
+  };
+  expect(ids(unreachable(template()))).toEqual(["attic", "bag", "chest", "vault"]);
+  // `attic` was lost on its own: it is not of this.
+  expect(goes(template())).toEqual({ goes: ["bag", "chest", "vault"], left: ["attic"] });
+  // What something else leads to stays, and so does what another lost one opens.
+  expect(goes(template(button("way", at("home"), { tap: open("chest") })))).toEqual({ goes: ["bag", "vault"], left: ["attic", "chest"] });
+  expect(goes(template(button("way", at("one", "attic"), { tap: open("vault") })))).toEqual({ goes: ["bag"], left: ["attic", "chest", "vault"] });
+});
+
 test("the_only_page_stays", () => {
   const one = templateOf([at("home"), at("first", "bag")], ["bag"], button("open", at("home"), { tap: open("bag") }), button("back", at("first", "bag"), { tap: BACK }));
   expect(leaving(one, { page: at("home") }), "of the template").toEqual({ why: "onlyPage" });

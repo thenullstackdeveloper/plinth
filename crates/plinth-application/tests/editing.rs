@@ -1,9 +1,11 @@
 //! What was done to a template, as the list of changes to write in its file.
 
 use plinth_application::editing::{
-    changes, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditFace, EditFolder,
-    EditGesture, EditPage, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
+    changes, seem_the_same, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
+    EditFace, EditFolder, EditGesture, EditPage, EditTemplate, EditTheme, Look, OnPanel, Picture,
+    Place, Seen,
 };
+use plinth_application::ThemeVar;
 use plinth_domain::{AfterPress, LanguageTag};
 
 fn page(id: &str) -> Place {
@@ -1423,6 +1425,253 @@ fn the_theme_goes_after_the_folders_and_before_the_sizes() {
     );
 }
 
+// --- What the lock and the mouse button have while they are on ---
+
+fn app(action: &str) -> Option<EditAction> {
+    Some(EditAction::App(action.into()))
+}
+
+/// [`template`] with `lock`, that locks, in the sidebar, and `run`, that keeps the mouse off, on a page.
+/// Neither writes how it is while it is on.
+fn with_toggles() -> EditTemplate {
+    let mut from = template();
+    from.buttons[2].tap = app("app.toggle_mouse_guard");
+    from.buttons[3].tap = app("app.toggle_lock");
+    from
+}
+
+/// A state with nothing of its own, as the window makes it.
+fn bare(value: &str) -> EditFace {
+    EditFace {
+        value: value.into(),
+        label: None,
+        label_language: None,
+        tap: None,
+        look: Look::default(),
+    }
+}
+
+fn put_on(button: &mut EditButton, faces: Vec<EditFace>) {
+    button.shows = !faces.is_empty();
+    button.faces = faces;
+}
+
+fn states(id: &str, on: bool) -> Change {
+    Change::States { id: id.into(), on }
+}
+
+fn file(path: &str) -> Option<Picture> {
+    Some(Picture::File(path.into()))
+}
+
+#[test]
+fn on_is_written_when_something_is_put() {
+    let from = with_toggles();
+    for (at, id) in [(3, "lock"), (2, "run")] {
+        let made = |edit: &dyn Fn(&mut EditButton)| {
+            let mut to = from.clone();
+            edit(&mut to.buttons[at]);
+            changes(&from, &to)
+        };
+        // The state goes first, and then each thing of it as in any other.
+        let pictured = |button: &mut EditButton| {
+            let mut on = bare("on");
+            on.look.image = file("images/on.webp");
+            put_on(button, vec![on]);
+        };
+        assert_eq!(
+            made(&pictured),
+            [states(id, true), image(id, Some(0), file("images/on.webp"))]
+        );
+        let all = made(&|button| {
+            let mut on = bare("on");
+            on.label = Some("Locked".into());
+            on.look.icon = named("lucide:lock");
+            on.look.tone = Some("warning".into());
+            on.look.style = [("color.button.border".to_string(), "#ffb040".to_string())].into();
+            put_on(button, vec![on]);
+        });
+        assert_eq!(all[0], states(id, true), "{all:?}");
+        assert_eq!(all.len(), 5, "{all:?}");
+        for one in &all[1..] {
+            let of_it = match one {
+                Change::Label { id, face, .. }
+                | Change::Icon { id, face, .. }
+                | Change::Tone { id, face, .. }
+                | Change::Colour { id, face, .. } => (id.as_str(), *face),
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(of_it, (id, Some(0)), "{one:?}");
+        }
+        // An empty name is one of its own.
+        assert_eq!(
+            made(&|button| {
+                let mut on = bare("on");
+                on.label = Some(String::new());
+                put_on(button, vec![on]);
+            }),
+            [
+                states(id, true),
+                Change::Label {
+                    id: id.into(),
+                    face: Some(0),
+                    text: Some(String::new()),
+                    language: None,
+                }
+            ]
+        );
+        // What the button does changes before, and what it has of its own is still a change of it.
+        let all = made(&|button| {
+            pictured(button);
+            button.tap = app(["app.toggle_lock", "app.toggle_mouse_guard"][at - 2]);
+            button.look.tone = Some("info".into());
+        });
+        let place = |one: &Change| all.iter().position(|change| change == one).unwrap();
+        let tap = app(["app.toggle_lock", "app.toggle_mouse_guard"][at - 2]);
+        let tap = place(&action(id, EditGesture::Tap, tap));
+        let on = place(&states(id, true));
+        assert!(tap < on, "{all:?}");
+        assert!(
+            on < place(&image(id, Some(0), file("images/on.webp"))),
+            "{all:?}"
+        );
+        assert_eq!(all.len(), 4, "{all:?}");
+    }
+
+    // One that has it already does not write it again.
+    let mut had = from.clone();
+    put_on(&mut had.buttons[3], vec![bare("on")]);
+    let mut to = had.clone();
+    to.buttons[3].faces[0].look.icon = named("lucide:lock");
+    assert_eq!(
+        changes(&had, &to),
+        [icon("lock", Some(0), named("lucide:lock"))]
+    );
+    // One written by hand that shows itself in no state has none to put it in: that is written too.
+    let mut shows = from.clone();
+    shows.buttons[3].shows = true;
+    let mut to = shows.clone();
+    let mut on = bare("on");
+    on.look.icon = named("lucide:lock");
+    put_on(&mut to.buttons[3], vec![on]);
+    assert_eq!(
+        changes(&shows, &to),
+        [
+            states("lock", true),
+            icon("lock", Some(0), named("lucide:lock"))
+        ]
+    );
+}
+
+#[test]
+fn on_of_a_copy_is_of_the_copy() {
+    let from = with_toggles();
+    let mut to = from.clone();
+    let mut one = copied(&to, 3, "one", Place::Sidebar, cell(1, 0));
+    let mut on = bare("on");
+    on.look.image = file("images/on.webp");
+    put_on(&mut one, vec![on.clone()]);
+    to.buttons.push(one);
+    to.pages[2].rows = 2;
+    assert_eq!(
+        changes(&from, &to),
+        [
+            copy("lock", "one", Place::Sidebar, cell(1, 0)),
+            states("one", true),
+            image("one", Some(0), file("images/on.webp")),
+        ]
+    );
+
+    // Copied with it, it is there; and it can go from the copy alone.
+    let mut had = from.clone();
+    put_on(&mut had.buttons[3], vec![on]);
+    let mut to = had.clone();
+    let one = copied(&to, 3, "one", Place::Sidebar, cell(1, 0));
+    to.buttons.push(one);
+    to.pages[2].rows = 2;
+    let copy = copy("lock", "one", Place::Sidebar, cell(1, 0));
+    assert_eq!(changes(&had, &to), std::slice::from_ref(&copy));
+    put_on(&mut to.buttons[4], vec![]);
+    assert_eq!(changes(&had, &to), [copy, states("one", false)]);
+
+    // A new one takes it along: nothing else is said of it.
+    let mut to = from.clone();
+    let mut new = button("new", Place::Sidebar, cell(1, 0), "x");
+    new.tap = app("app.toggle_lock");
+    put_on(&mut new, vec![bare("on")]);
+    to.buttons.push(new.clone());
+    to.pages[2].rows = 2;
+    assert_eq!(changes(&from, &to), [Change::Add(new)]);
+}
+
+#[test]
+fn on_goes_with_its_last_thing() {
+    let full = |value: &str| {
+        let mut one = bare(value);
+        one.label = Some("Locked".into());
+        one.look.icon = named("lucide:lock");
+        one.look.image = file("images/on.webp");
+        one.look.tone = Some("warning".into());
+        one
+    };
+    for faces in [vec![full("on")], vec![full("on"), full("off")]] {
+        let mut from = with_toggles();
+        put_on(&mut from.buttons[3], faces.clone());
+        let mut to = from.clone();
+        put_on(&mut to.buttons[3], vec![]);
+        // All of it goes at once: there is nothing to compare its states with.
+        assert_eq!(changes(&from, &to), [states("lock", false)]);
+        // While it has something, only what changes.
+        let mut to = from.clone();
+        to.buttons[3].faces[0].look.image = None;
+        assert_eq!(changes(&from, &to), [image("lock", Some(0), None)]);
+    }
+}
+
+#[test]
+fn a_lock_that_is_no_lock_any_more_loses_it() {
+    let mut from = with_toggles();
+    let mut on = bare("on");
+    on.look.tone = Some("warning".into());
+    put_on(&mut from.buttons[3], vec![on.clone()]);
+    for tap in [Some(keys("k")), app("app.quit"), app("app.next_page")] {
+        let mut to = from.clone();
+        to.buttons[3].tap.clone_from(&tap);
+        put_on(&mut to.buttons[3], vec![]);
+        assert_eq!(
+            changes(&from, &to),
+            [action("lock", EditGesture::Tap, tap), states("lock", false)]
+        );
+    }
+    // From one to the other it stays, and nothing is said of it.
+    let mut to = from.clone();
+    to.buttons[3].tap = app("app.toggle_mouse_guard");
+    assert_eq!(
+        changes(&from, &to),
+        [action(
+            "lock",
+            EditGesture::Tap,
+            app("app.toggle_mouse_guard")
+        )]
+    );
+    // And one that was none has it at once.
+    let mut to = from.clone();
+    to.buttons[0].tap = app("app.toggle_lock");
+    put_on(&mut to.buttons[0], vec![on]);
+    assert_eq!(
+        changes(&from, &to),
+        [
+            action("map", EditGesture::Tap, app("app.toggle_lock")),
+            states("map", true),
+            Change::Tone {
+                id: "map".into(),
+                face: Some(0),
+                tone: Some("warning".into()),
+            },
+        ]
+    );
+}
+
 // --- The backgrounds ---
 
 fn picture(path: &str) -> Option<Picture> {
@@ -1550,4 +1799,131 @@ fn the_background_of_what_goes_is_no_change() {
         changes(&from, &to),
         [Change::RemoveFolder { id: "tools".into() }]
     );
+}
+
+/// A look with an image, and the colours it is painted with, by the end of their names.
+#[derive(Clone)]
+struct Painted {
+    look: Look,
+    label: &'static str,
+    colours: [(&'static str, &'static str); 8],
+}
+
+impl Painted {
+    fn colour(&mut self, name: &str, value: &'static str) {
+        let mut all = self.colours.iter_mut();
+        all.find(|(one, _)| *one == name).unwrap().1 = value;
+    }
+
+    fn vars(&self) -> Vec<ThemeVar> {
+        let all = self.colours.iter();
+        all.map(|(name, value)| ThemeVar {
+            name: format!("--plinth-color-button-{name}"),
+            value: value.to_string(),
+        })
+        .collect()
+    }
+}
+
+fn is_same(off: &Painted, on: &Painted) -> bool {
+    let (vars_off, vars_on) = (off.vars(), on.vars());
+    seem_the_same(
+        &Seen {
+            look: &off.look,
+            label: off.label,
+            vars: &vars_off,
+        },
+        &Seen {
+            look: &on.look,
+            label: on.label,
+            vars: &vars_on,
+        },
+    )
+}
+
+#[test]
+fn two_states_with_an_image_that_look_the_same() {
+    let painted = |hide_label: bool, icon: Option<Picture>| Painted {
+        look: Look {
+            image: file("images/lock.webp"),
+            icon,
+            hide_label,
+            ..Look::default()
+        },
+        label: "Lock",
+        colours: [
+            ("background-rest", "#101010"),
+            ("text-rest", "#e0e0e0"),
+            ("border", "#404040"),
+            ("background-pressed", "#202020"),
+            ("icon-rest", "#d0d0d0"),
+            ("halo-rest", "#00000000"),
+            ("shadow", "#00000000"),
+            ("chip-background-rest", "#00000000"),
+        ],
+    };
+    let of_plinth = || named("lucide:lock");
+    let of_a_file = || file("images/sign.png");
+    // How it is drawn, and which of what may change is seen on it.
+    let drawn: [(&str, Painted, &[&str]); 6] = [
+        (
+            "its name, over a strip",
+            painted(false, None),
+            &["name", "second text", "text", "background"],
+        ),
+        (
+            "its name and an icon of Plinth",
+            painted(false, of_plinth()),
+            &["name", "second text", "text", "icon colour", "disc"],
+        ),
+        (
+            "its name and an icon of a file",
+            painted(false, of_a_file()),
+            &["name", "second text", "text", "disc"],
+        ),
+        ("only its image", painted(true, None), &[]),
+        (
+            "an icon of Plinth",
+            painted(true, of_plinth()),
+            &["icon colour", "disc"],
+        ),
+        ("an icon of a file", painted(true, of_a_file()), &["disc"]),
+    ];
+    type Edit = fn(&mut Painted);
+    let edits: [(&str, Edit); 13] = [
+        ("image", |on| on.look.image = file("images/other.webp")),
+        ("a new image", |on| on.look.image = Some(Picture::New(7))),
+        ("icon", |on| on.look.icon = named("lucide:key")),
+        ("border", |on| on.colour("border", "#ffffff")),
+        ("halo", |on| on.colour("halo-rest", "#ffffff80")),
+        ("shadow", |on| on.colour("shadow", "#ffffff80")),
+        ("name", |on| on.label = "Locked"),
+        ("second text", |on| on.look.sublabel = Some("On".into())),
+        ("text", |on| on.colour("text-rest", "#ffffff")),
+        ("background", |on| on.colour("background-rest", "#ffffff")),
+        ("icon colour", |on| on.colour("icon-rest", "#ffffff")),
+        ("disc", |on| on.colour("chip-background-rest", "#ffffff")),
+        // Nobody sees them: what is on does not change as it is touched, and a tone is its colours.
+        ("nothing that is seen", |on| {
+            on.colour("background-pressed", "#ffffff");
+            on.look.tone = Some("warning".into());
+        }),
+    ];
+    const ALWAYS: [&str; 6] = ["image", "a new image", "icon", "border", "halo", "shadow"];
+    for (how, off, seen) in &drawn {
+        assert!(is_same(off, off), "{how}");
+        for (what, edit) in edits {
+            let mut on = off.clone();
+            edit(&mut on);
+            let is_told_apart = ALWAYS.contains(&what) || seen.contains(&what);
+            assert_eq!(is_same(off, &on), !is_told_apart, "{how}: another {what}");
+            assert_eq!(is_same(&on, off), !is_told_apart, "{how}: another {what}");
+        }
+        // Without an image nothing is said, not even of two that are the same.
+        let mut bare = off.clone();
+        bare.look.image = None;
+        assert!(!is_same(&bare, &bare), "{how}");
+        assert!(!is_same(off, &bare), "{how}");
+        assert!(!is_same(&bare, off), "{how}");
+    }
 }

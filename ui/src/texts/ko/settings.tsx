@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `${name}에서 창 모드`,
     windowOnMain: "주 모니터에서 창 모드",
   },
+  onScreen: { title: "이 PC에 패널 표시", hint: "꺼도 Plinth는 트레이에서 계속 실행돼요" },
   shownAs: { title: "표시 방식", fullScreen: "전체 화면", window: "창 모드" },
   sidebarSide: { title: "사이드바 위치", left: "왼쪽", right: "오른쪽" },
   mouse: {
     title: "마우스가 패널로 가지 않게 하기",
     hint: "주 모니터가 아닌 모니터에서 패널이 전체 화면일 때만 적용돼요",
+  },
+  windows: {
+    title: "창이 패널로 가지 않게 하기",
+    hint: "패널이 전체 화면이면 주 모니터로 옮겨요",
   },
   layout: { title: "레이아웃", fill: "화면 채우기", fixed: "버튼 크기 고정" },
   keySize: {
@@ -45,9 +50,9 @@ export const settings: Texts["settings"] = {
     notLarge: "‘크게’는 안 들어가요",
     notLargeNow: "‘크게’는 안 들어가요. 공간이 되면 돌아와요",
     onlySmall: "여기엔 ‘작게’만 들어가요",
-    notMediumNow: "여기엔 ‘작게’만 들어가요. ‘보통’은 공간이 되면 돌아와요",
-    notLargeNorMediumNow: "여기엔 ‘작게’만 들어가요. ‘크게’는 공간이 되면 돌아와요",
-    fits: (rows, cols) => `버튼이 최대 ${rows}행 × ${cols}열까지 들어가요`,
+    notMediumNow: "‘작게’만 들어가요. ‘보통’은 공간이 되면 돌아와요",
+    notLargeNorMediumNow: "‘작게’만 들어가요. ‘크게’는 공간이 되면 돌아와요",
+    fits: (rows, cols) => `최대 ${rows}행 × ${cols}열`,
   },
   motion: {
     title: "애니메이션",
@@ -57,6 +62,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Windows에서 동작을 줄여도 슬라이드·확대 효과를 써요",
     systemHint: "Windows에서 동작을 줄이지 않는 한 슬라이드·확대 효과를 써요",
     reducedHint: "슬라이드·확대 대신 페이드 효과를 써요",
+  },
+  movingPictures: {
+    title: "움직이는 그림",
+    quality: "품질",
+    balanced: "균형",
+    performance: "성능",
+    qualityHint: "그려진 그대로 움직입니다",
+    balancedHint: "가능하면 초당 10장",
+    performanceHint: "멈춰 있습니다",
   },
   language: {
     title: "언어 · Language",

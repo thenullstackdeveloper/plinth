@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `Используется в: ${names.join(", ")}`,
   onPanel: "На панели",
+  ready: "Готов для панели",
   put: "Поставить на панель",
   putOne: (name) => `Поставить на панель: ${name}`,
   edit: "Изменить",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `Удалить \`${name}\`?`,
   deleteShown: (next) => `Он на панели. Вместо него появится \`${next}\`.`,
   deleteShownOther: "Он на панели. Вместо него появится другой шаблон.",
+  deleteReady: (next) => `Он готов для панели. Вместо него будет \`${next}\`.`,
   deleteChosen: "Это выбранный тобой шаблон. Сейчас панель не изменится: `Рабочий стол` появится, когда с неё уйдёт нынешний шаблон.",
   deleteUsed: (names) => `Приложения, которые его используют и останутся без своего шаблона: ${names.join(", ")}.`,
   deleteChanges: "В нём есть несохранённые изменения, они пропадут.",

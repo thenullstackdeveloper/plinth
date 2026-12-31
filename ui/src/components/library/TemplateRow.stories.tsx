@@ -19,6 +19,7 @@ const meta = {
     template: { ...named("raid/", "raid/"), game: "V Rising", applications: ["V Rising", "Discord"] },
     own: true,
     onPanel: false,
+    panelOff: false,
     locked: false,
     renaming: false,
     onPut: fn(),
@@ -71,6 +72,20 @@ export const OnThePanel: Story = {
     await userEvent.click(canvas.getByRole("button", { name: EDIT }));
     await expect(mocked(args.onEdit)).toHaveBeenCalledTimes(1);
     await expect(mocked(args.onPut)).not.toHaveBeenCalled();
+  },
+};
+
+/** Nothing is on a panel that is off this computer: this is the one it will have. */
+export const ReadyForThePanel: Story = {
+  name: "Panel off",
+  args: { onPanel: true, panelOff: true },
+  play: async ({ args, canvas, userEvent }) => {
+    const row = canvas.getByRole("listitem");
+    await expect(row).toHaveTextContent("Ready for the panel");
+    await expect(row).not.toHaveTextContent("On the panel");
+    await expect(canvas.queryByRole("button", { name: PUT })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: EDIT }));
+    await expect(mocked(args.onEdit)).toHaveBeenCalledTimes(1);
   },
 };
 

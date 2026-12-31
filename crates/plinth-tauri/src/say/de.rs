@@ -981,9 +981,6 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::UnknownImage(index) => {
             format!("Bild {index} gibt es in der Vorlage nicht")
         }
-        InvalidCode::NotAllowedOnQuit { field } => format!(
-            "Der Button zum Beenden darf kein `{field}` haben: Er muss immer gleich aussehen"
-        ),
         InvalidCode::StyleTokenNotAllowed { token } => format!(
             "Ein Button kann das Token `{token}` nicht ändern. In `style` sind nur erlaubt: \
              `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \
@@ -1128,6 +1125,10 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::PanelActionInState => format!(
             "{} löst in einem Zustand beim Tippen eine Aktion des Panels aus, ein Zustand sendet \
              aber nur Tasten",
+            who(at)
+        ),
+        InvalidCode::TapInPanelToggle => format!(
+            "{} hat einen Zustand mit eigener Aktion fürs Tippen, sie ist aber immer dieselbe",
             who(at)
         ),
         InvalidCode::InState { state, code } => format!("{} (Zustand {state})", inner(code)),

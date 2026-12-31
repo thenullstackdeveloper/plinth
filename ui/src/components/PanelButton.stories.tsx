@@ -150,7 +150,7 @@ export const TranslucentBackground: Story = {
 
 export const Quit: Story = {
   name: "Quit",
-  args: { component: appComponent("quit", "Quit", "quit"), label: "Quit" },
+  args: { component: appComponent("quit", "Quit", "quit"), label: "Quit", style: themeStyle(defaultTheme.quit) },
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Quit" });
     await expect(getComputedStyle(button).backgroundColor).toBe(rgb(vars["--plinth-color-quit-background"]));
@@ -269,7 +269,7 @@ export const HaloAndShadow: Story = {
   tags: ["!dev", "!autodocs"],
   // A cyan halo at half its opacity and a black shadow at 45 %, as a theme
   // writes them, with a red halo for a toggle that is on: on a key, on the
-  // lock while it is on, and on Quit, which takes neither.
+  // lock while it is on, and on Quit, whose own colours make them transparent.
   args: {
     style: themeStyle({
       "--plinth-color-button-halo-rest": "#39e3ff80",
@@ -282,7 +282,12 @@ export const HaloAndShadow: Story = {
     <>
       <PanelButton {...args} />
       <PanelButton {...args} component={component("lock", "Lock")} label="Lock" pressed />
-      <PanelButton {...args} component={appComponent("quit", "Quit", "quit")} label="Quit" />
+      <PanelButton
+        {...args}
+        component={appComponent("quit", "Quit", "quit")}
+        label="Quit"
+        style={{ ...args.style, ...themeStyle(defaultTheme.quit) }}
+      />
     </>
   ),
   play: async ({ canvas }) => {
@@ -293,15 +298,15 @@ export const HaloAndShadow: Story = {
     // A toggle that is on takes the toggled halo, and keeps the shadow.
     await expect(shadow("Lock")).toContain("rgb(255, 77, 99) 0px 0px 12px");
     await expect(shadow("Lock")).toContain("rgba(0, 0, 0, 0.45) 0px 4px 12px");
-    // Quit keeps its fixed look.
-    await expect(shadow("Quit")).toBe("none");
+    // Quit starts with none that is seen. It took none whatever it said: now a tone or a colour of its own gives it one.
+    await expect(shadow("Quit").match(/rgba?\([^)]*\)/g)).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
   },
 };
 
 export const BackdropBlur: Story = {
   tags: ["!dev", "!autodocs"],
   // The blur of a key of glass, as a theme writes it: on a key, on a sidebar
-  // button such as the lock, and not on Quit.
+  // button such as the lock, and on Quit, which took none.
   args: { style: themeStyle({ "--plinth-size-button-backdrop-blur": "14px" }) },
   render: (args) => (
     <>
@@ -314,8 +319,7 @@ export const BackdropBlur: Story = {
     const blur = (name: string) => getComputedStyle(canvas.getByRole("button", { name })).backdropFilter;
     await expect(blur("Key")).toBe("blur(14px)");
     await expect(blur("Lock")).toBe("blur(14px)");
-    // Quit keeps its fixed look.
-    await expect(blur("Quit")).toBe("none");
+    await expect(blur("Quit")).toBe("blur(14px)");
   },
 };
 

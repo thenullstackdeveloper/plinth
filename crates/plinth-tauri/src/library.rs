@@ -1426,7 +1426,8 @@ mod tests {
         assert_eq!(made.unwrap().1, longest);
     }
 
-    /// The buttons at the side of `desktop` are the ones of a blank one.
+    /// The buttons at the side of `desktop` are the ones of a blank one, which has none of its pictures:
+    /// they are files of its folder.
     #[test]
     fn a_blank_one_is_in_the_language_of_plinth() {
         let bundled =
@@ -1439,13 +1440,21 @@ mod tests {
             for button in sidebar["components"].as_array_mut().unwrap() {
                 button["label"] = button["label"][&tag].take();
                 assert!(button["label"].is_string(), "{tag}: {button}");
+                for look in ["image", "style", "show", "hide_label"] {
+                    button.as_object_mut().unwrap().remove(look);
+                }
             }
             let created = create_on(&desk.folders, &format!("Mist {tag}"), "", None, language);
             let (key, title) = created.unwrap();
             assert_eq!(title, format!("Mist {tag}"));
             let package = desk.folders.read(&key).unwrap();
             assert_eq!(check_template(&package, PANEL_SIZE), Ok(()), "{tag}");
-            let blank = said(&package.yaml);
+            let mut blank = said(&package.yaml);
+            for button in blank["sidebar"]["components"].as_array_mut().unwrap() {
+                for look in ["icon", "hide_label"] {
+                    button.as_object_mut().unwrap().remove(look);
+                }
+            }
             assert_eq!(blank["sidebar"], sidebar, "{tag}");
             let shown = &blank["pages"][0]["components"][0]["show"]["source"];
             assert_eq!(shown, "clock", "{tag}");
@@ -1582,6 +1591,41 @@ mod tests {
             assert_eq!(follow.question().map(|q| &q.asked), Some(&key));
             assert_same(&panel, generation);
         }
+    }
+
+    /// With the panel off this computer nobody would see the question, so the new
+    /// one is put at once; the application gets its own when the panel is back.
+    #[test]
+    fn with_the_panel_off_it_is_made_and_put_without_asking() {
+        let (desk, mut panel) = with_panel("create-off", PANEL_SIZE);
+        let name = AppName::new("game.exe").unwrap();
+        let mut follow = AppFollow::new(vec![Association {
+            app: name.clone(),
+            label: "The game".into(),
+            template: SHOWN.into(),
+        }]);
+        let run = Run { pid: 7, started: 1 };
+        let (front, start) = (Front::App(FrontApp { name, run }), Instant::now());
+        follow.see(front.clone(), true, start);
+        assert!(follow.see(front, true, start + STEADY));
+        panel.set_on_screen(false);
+
+        let created = create_and_pick(&desk, &mut follow, &mut panel, None);
+
+        let sent = serde_json::to_value(&created).unwrap();
+        assert_eq!(sent, answer("Night Shift", "put"));
+        assert_eq!(follow.question(), None);
+        assert_eq!(panel.template_name(), Some("Night Shift/"));
+        let saved = panel.config().load().unwrap();
+        assert_eq!(saved.last_template.as_deref(), Some("Night Shift/"));
+        assert!(!saved.panel_on_screen, "it is still off");
+        assert!(!settle_panel(&desk.folders, &mut follow, &mut panel));
+
+        panel.set_on_screen(true);
+        assert!(settle_panel(&desk.folders, &mut follow, &mut panel));
+        assert_eq!(panel.template_name(), Some(SHOWN));
+        assert_eq!(panel.last_template(), Some("Night Shift/"));
+        assert_eq!(follow.question(), None);
     }
 
     #[test]
@@ -2256,6 +2300,55 @@ mod tests {
         );
         assert!(yard.go_to(None));
         assert_eq!(yard.shown().as_deref(), Some("raid/"));
+    }
+
+    /// Off this computer the panel follows no application, so what takes the
+    /// place of the one deleted is the choice; and that of the application, once
+    /// it is back.
+    #[test]
+    fn with_the_panel_off_the_one_deleted_gives_way_to_the_choice() {
+        for (test, chosen, own) in [
+            ("off-choice", "raid/", "raid/"),
+            ("off-desktop", "fog.yaml", DESKTOP),
+        ] {
+            let yard = Yard::new(test, chosen, &game_and_chat());
+            yard.go_to(Some(GAME));
+            if chosen != "fog.yaml" {
+                yard.put_by_hand("fog.yaml");
+            }
+            yard.panel.lock().unwrap().set_on_screen(false);
+            if chosen == "fog.yaml" {
+                // Picked while it is off, it is there without asking.
+                let (mut follow, mut panel) =
+                    (yard.follow.lock().unwrap(), yard.panel.lock().unwrap());
+                let picked = pick_template(&yard.desk.folders, &mut follow, &mut panel, chosen);
+                assert_eq!(picked, Ok(Picked::Put));
+            }
+            assert_eq!(yard.shown().as_deref(), Some("fog.yaml"), "{test}");
+
+            assert!(yard.delete("fog.yaml"), "{test}");
+
+            assert_eq!(yard.shown().as_deref(), Some(own), "{test}");
+            assert_ne!(yard.chosen().as_deref(), Some("fog.yaml"), "{test}");
+            assert_eq!(yard.follow.lock().unwrap().question(), None, "{test}");
+            let is_on = |yard: &Yard| {
+                let panel = yard.panel.lock().unwrap();
+                let saved = panel.config().load().unwrap().panel_on_screen;
+                assert_eq!(panel.is_on_screen(), saved);
+                saved
+            };
+            assert!(!is_on(&yard), "{test}: it does not come back with it");
+
+            yard.panel.lock().unwrap().set_on_screen(true);
+            {
+                let mut follow = yard.follow.lock().unwrap();
+                let mut panel = yard.panel.lock().unwrap();
+                assert!(settle_panel(&yard.desk.folders, &mut follow, &mut panel));
+            }
+            assert_eq!(yard.shown().as_deref(), Some("mist/"), "{test}");
+            assert!(yard.go_to(None));
+            assert_eq!(yard.shown().as_deref(), Some(own), "{test}");
+        }
     }
 
     #[test]

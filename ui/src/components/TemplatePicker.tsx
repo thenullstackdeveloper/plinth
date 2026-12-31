@@ -30,18 +30,20 @@ async function displayIsMissing(): Promise<boolean> {
 /**
  * What is said under the template: that it cannot be changed, that the panel is asking, which
  * application has its own there, or why the one the user chose is not there. One at a time, what
- * matters most to who is about to choose.
+ * matters most to who is about to choose. Off this computer the panel follows no application.
  */
 function lineUnder(
-  { app, waiting, locked, question }: TemplateList,
+  { app, waiting, locked, panelOff, question }: TemplateList,
   missing: boolean,
   { common, settings: { template } }: Texts,
 ): string | null {
   if (locked) return common.locked;
   if (question !== null) return template.asking(question.label);
-  if (app !== null) return waiting === null ? template.inUse(app) : template.inUseOver(app, waiting.label);
+  if (app !== null && !panelOff) return waiting === null ? template.inUse(app) : template.inUseOver(app, waiting.label);
   if (waiting === null) return null;
-  return missing ? template.missing(waiting.label) : template.refused(waiting.label);
+  if (missing) return template.missing(waiting.label);
+  // It may be there for the application that was in use as the panel was taken off.
+  return panelOff ? null : template.refused(waiting.label);
 }
 
 /** The templates of a folder under its name, as the tray's menu groups them. */

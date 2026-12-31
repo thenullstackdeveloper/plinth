@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `Usado por ${names.join(", ")}`,
   onPanel: "No painel",
+  ready: "Pronto para o painel",
   put: "Colocar no painel",
   putOne: (name) => `Colocar no painel: ${name}`,
   edit: "Editar",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `Excluir \`${name}\`?`,
   deleteShown: (next) => `Está no painel, que vai mudar para \`${next}\`.`,
   deleteShownOther: "Está no painel, que vai mudar para outro modelo.",
+  deleteReady: (next) => `Está pronto para o painel, que vai ter \`${next}\` no lugar.`,
   deleteChosen: "É o modelo que você escolheu. O painel não muda agora: `Área de trabalho` aparece quando ele deixar o que tem.",
   deleteUsed: (names) => `Aplicativos que o usam e vão ficar sem modelo próprio: ${names.join(", ")}.`,
   deleteChanges: "Tem mudanças não salvas, que serão perdidas.",

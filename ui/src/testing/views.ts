@@ -56,7 +56,9 @@ export function hidingLabel(component: ComponentDto): ComponentDto {
 
 /** An app component (sidebar button) for tests, in `row` of the sidebar. */
 export function appComponent(id: string, label: string, appAction: string, row = 0): ComponentDto {
-  return { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
+  const button: ComponentDto = { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
+  // Rust sends the one that quits in its red.
+  return appAction === "quit" ? { ...button, style: defaultTheme.quit } : button;
 }
 
 /** The components side by side in one row: `row` fixed and `col` 0, 1, 2… in order. */
@@ -114,6 +116,8 @@ export function viewWith(
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     // What Rust sends before the user chooses: the panel always animates.
     motion: "always",
+    // What Rust sends before the user chooses: the pictures move as they are drawn.
+    movingPictures: "quality",
     // What Rust sends before the user chooses: the mouse is kept off the panel.
     mouseGuard: true,
     // No `panelBackgroundId` unless given: Rust leaves it out for a template without `panel_background`.

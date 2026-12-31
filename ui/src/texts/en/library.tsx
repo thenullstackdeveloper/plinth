@@ -2,6 +2,8 @@
 export const library = {
   usedBy: (names: string[]): string => `Used by ${names.join(", ")}`,
   onPanel: "On the panel",
+  /** The same, with the panel off this computer. */
+  ready: "Ready for the panel",
   put: "Put on the panel",
   putOne: (name: string): string => `Put on the panel: ${name}`,
   edit: "Edit",
@@ -29,6 +31,7 @@ export const library = {
   deleteAsk: (name: string): string => `Delete \`${name}\`?`,
   deleteShown: (next: string): string => `It is on the panel, which will change to \`${next}\`.`,
   deleteShownOther: "It is on the panel, which will change to another template.",
+  deleteReady: (next: string): string => `It is ready for the panel, which will have \`${next}\` instead.`,
   deleteChosen: "It is the one you chose. The panel does not change now: `Desktop` comes when it leaves the one it has.",
   deleteUsed: (names: string[]): string => `Applications that use it and will have no template of their own: ${names.join(", ")}.`,
   deleteChanges: "It has unsaved changes, which will be lost.",

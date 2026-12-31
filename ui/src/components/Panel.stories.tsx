@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, mocked, waitFor, within } from "storybook/test";
 
-import type { RenderView } from "../adapters/panelApi";
+import type { ComponentDto, RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import arte from "../testing/fixtures/reference/arte.json";
 import continuo from "../testing/fixtures/reference/continuo.json";
@@ -10,6 +10,7 @@ import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
 import { desktopPanel } from "../testing/desktop";
+import { playDesktopMoves, playDesktopStandsStill } from "../testing/desktopPlay";
 import { playDesktop } from "../testing/docsPlay";
 import { playNiebla, playNieblaFullScreen, playNieblaStandsStill, playNieblaStandsStillInTheWindow } from "../testing/nieblaPlay";
 import { appComponent, component, viewWith } from "../testing/views";
@@ -75,10 +76,76 @@ export const Default: Story = {
 /** The built-in `desktop/`, the template Plinth opens with the first time, on its page `home`. */
 export const Desktop: Story = {
   name: "Desktop",
-  beforeEach: () => {
-    usePanelStore.setState(desktopPanel());
+  beforeEach: async () => {
+    usePanelStore.setState(await desktopPanel());
   },
-  play: playDesktop,
+  play: async (context) => {
+    await playDesktop(context);
+    await playDesktopMoves(context);
+  },
+};
+
+/** With Reduce motion the cabin and the machines of its folders stand still, each on its first frame. */
+export const DesktopStandsStill: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: async () => {
+    const { view, images } = await desktopPanel();
+    usePanelStore.setState({ view: { ...view, motion: "reduced" }, images });
+  },
+  play: async (context) => {
+    await playDesktop(context);
+    await playDesktopStandsStill(context);
+  },
+};
+
+/** What loads each picture of the sidebar of `desktop/`, by its path: nothing for a file that is not there. */
+const CONTROLS = import.meta.glob<string>("../../../crates/plinth-tauri/bundled-templates/desktop/images/bar-*.webp", {
+  query: "?inline",
+  import: "default",
+});
+const controlPicture = async (name: string): Promise<string | undefined> =>
+  CONTROLS[`../../../crates/plinth-tauri/bundled-templates/desktop/images/bar-${name}.webp`]?.();
+
+/**
+ * The sidebar of the built-in `desktop/`, the controls of a ship, with the panel locked and the mouse kept off: the
+ * key is turned and the lever is up. Back and Quit are dimmed, as the lock leaves them.
+ */
+export const NightShiftControls: Story = {
+  name: "Night Shift controls",
+  beforeEach: async () => {
+    const { view, images } = await desktopPanel();
+    // The fixture has the panel unlocked: the lock is as it is on, like the mouse button.
+    const onStyle = view.sidebar.find(({ id }) => id === "mouse")?.style;
+    const seen: Record<string, Partial<ComponentDto>> = {
+      back: { enabled: false },
+      lock: { imageId: "lock-on", style: onStyle },
+      quit: { enabled: false },
+    };
+    const turned = await controlPicture("lock-on");
+    usePanelStore.setState({
+      view: { ...view, locked: true, mouseGuard: true, sidebar: view.sidebar.map((button) => ({ ...button, ...seen[button.id] })) },
+      images: { ...images, ...(turned !== undefined && { "lock-on": turned }) },
+    });
+  },
+  play: async ({ canvas }) => {
+    const sidebar = within(canvas.getByRole("complementary", { name: "Sidebar" }));
+    const controls = sidebar.getAllByRole("button");
+    // Nothing is read on them, and a screen reader says each by its name, in the order they always had.
+    await expect(controls).toHaveLength(4);
+    for (const [at, [name, picture]] of [["Back", "back"], ["Lock", "lock-on"], ["Mouse", "mouse-on"], ["Quit", "quit"]].entries()) {
+      const button = controls[at];
+      await expect(button).toHaveAccessibleName(name);
+      await expect(button.querySelector(".plinth-button__label"), name).toBeNull();
+      await expect(button.querySelector(".plinth-button__icon"), name).toBeNull();
+      const image = button.querySelector<HTMLImageElement>("img.plinth-button__image");
+      const its = await controlPicture(picture);
+      await expect(its, `bar-${picture}.webp is there`).toBeDefined();
+      await expect(image?.src === its, `${name} has its picture`).toBe(true);
+      await image!.decode();
+      await expect([image!.naturalWidth, image!.naturalHeight]).toEqual([246, 297]);
+    }
+    await expect(controls.map((button) => button.getAttribute("aria-pressed"))).toEqual([null, "true", "true", null]);
+  },
 };
 
 export const SidebarLeft: Story = {
@@ -129,22 +196,41 @@ export const ShowsTheCurrentPage: Story = {
   },
 };
 
-/** The dialog's buttons are as large as a button of the sidebar, Quit's there, each way. */
-export const QuitDialogMatchesTheSidebar: Story = {
+/** A sidebar of `count` buttons, the last of them Quit. */
+const sidebarOf = (count: number) => [
+  ...Array.from({ length: count - 1 }, (_, at) => appComponent(`lock_${at}`, `Lock ${at + 1}`, "toggle_lock")),
+  appComponent("quit", "Quit", "quit"),
+];
+
+/**
+ * The dialog's buttons have a size of their own, 64px tall in this window. They were as tall as a button
+ * of the sidebar, which grows the fewer it has.
+ */
+export const QuitDialogKeepsItsSizeWhateverTheSidebar: Story = {
   name: "Quit dialog",
-  beforeEach: showing({}),
+  beforeEach: showing({ sidebar: sidebarOf(2) }),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const aside = canvas.getByRole("complementary", { name: "Sidebar" });
-    const sidebarQuit = within(aside).getByRole("button", { name: "Quit" });
-    await userEvent.click(sidebarQuit);
-    await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
-    const quit = sidebarQuit.getBoundingClientRect();
-    const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
-    for (const button of within(dialog).getAllByRole("button")) {
-      const b = button.getBoundingClientRect();
-      await expect(Math.abs(b.width - quit.width)).toBeLessThanOrEqual(1);
-      await expect(Math.abs(b.height - quit.height)).toBeLessThanOrEqual(1);
-    }
+    /** How tall Quit is in the sidebar, and each button of the dialog it opens. */
+    const heights = async () => {
+      const aside = canvas.getByRole("complementary", { name: "Sidebar" });
+      const quit = within(aside).getByRole("button", { name: "Quit" });
+      await userEvent.click(quit);
+      await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+      const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
+      const heightOf = (el: Element) => Math.round(el.getBoundingClientRect().height);
+      return { sidebar: heightOf(quit), dialog: within(dialog).getAllByRole("button").map(heightOf) };
+    };
+    const withTwo = await heights();
+    // It takes no answer for the time of a double tap.
+    await new Promise((done) => setTimeout(done, 340));
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(canvas.queryByRole("alertdialog")).toBeNull());
+    usePanelStore.setState({ view: viewWith(pages, { sidebar: sidebarOf(5) }) });
+    await canvas.findByRole("button", { name: "Lock 4" });
+    const withFive = await heights();
+
+    await expect(withTwo.sidebar).toBeGreaterThan(withFive.sidebar);
+    await expect({ withTwo: withTwo.dialog, withFive: withFive.dialog }).toEqual({ withTwo: [64, 64], withFive: [64, 64] });
   },
 };
 

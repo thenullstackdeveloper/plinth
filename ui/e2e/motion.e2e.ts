@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { Effects, MotionMode } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
-import { app, emitPanelChanged, installFakeBackend } from "./fakeBackend";
+import { app, emitPanelChanged, game, hasQuit, installFakeBackend } from "./fakeBackend";
 import { type Frame, pageChange, readFrames, startFrames } from "./frames";
 import { blankPoint, box, swipe } from "./gestures";
 
@@ -370,7 +370,47 @@ test("press none gives no visual feedback", async ({ page }) => {
   await page.mouse.up();
 });
 
-test("quit keeps its colours with every press effect", async ({ context }) => {
+test("quit_has_the_press_effect_of_the_others", async ({ context }) => {
+  // Its own colour while it is touched is another red: before, it did not change with any of the three.
+  const [rest, pressed] = ["background-rest", "background-pressed"].map((name) =>
+    hexToRgb(defaultTheme.quit[`--plinth-color-button-${name}` as keyof typeof defaultTheme.quit]),
+  );
+  expect(pressed).not.toBe(rest);
+  const inPage = { ...app("bye", "Bye", "quit", 0, 1) };
+  for (const [press, background, scale] of [
+    ["lighten", pressed, 1],
+    ["sink", rest, 0.96],
+    ["none", rest, 1],
+  ] as const) {
+    const page = await context.newPage();
+    await installFakeBackend(page, { effects: { press }, pages: [[game("volume_up", "Volume up", 0, 0), inPage]] });
+    await page.goto("/");
+    for (const name of ["Quit", "Bye"]) {
+      const quit = page.getByRole("button", { name });
+      expect((await looksOf(quit)).background, `${press}, ${name}`).toBe(rest);
+      await holdDown(page, quit);
+      await page.waitForTimeout(FEEDBACK_RUN_MS);
+      expect((await looksOf(quit)).background, `${press}, ${name}`).toBe(background);
+      expect(await scaleOf(quit), `${press}, ${name}`).toBeCloseTo(scale, 2);
+      // As one of its neighbours does.
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await expect.poll(async () => (await looksOf(quit)).background).toBe(rest);
+    }
+    const other = page.getByRole("button", { name: "Volume up" });
+    const before = await looksOf(other);
+    await holdDown(page, other);
+    await page.waitForTimeout(FEEDBACK_RUN_MS);
+    expect((await looksOf(other)).background !== before.background, press).toBe(press === "lighten");
+    expect(await scaleOf(other), press).toBeCloseTo(scale, 2);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    expect(await hasQuit(page)).toEqual([]);
+    await page.close();
+  }
+});
+
+test("locked, quit has no press effect and the lock keeps its colour", async ({ context }) => {
   const quitBackground = hexToRgb(defaultTheme.vars["--plinth-color-quit-background"]);
   const toggledBackground = hexToRgb(defaultTheme.vars["--plinth-color-button-background-toggled"]);
   for (const press of ["lighten", "sink", "none"] as const) {
@@ -379,27 +419,18 @@ test("quit keeps its colours with every press effect", async ({ context }) => {
     await page.goto("/");
     const quit = page.getByRole("button", { name: "Quit" });
     const lock = page.getByRole("button", { name: "Lock" });
-
-    // Quit held down keeps the fixed `color.quit.background`, available…
-    await expect(quit).not.toHaveAttribute("aria-disabled");
-    await holdDown(page, quit);
-    await page.waitForTimeout(FEEDBACK_RUN_MS);
-    expect((await looksOf(quit)).background, press).toBe(quitBackground);
-    await page.mouse.move(0, 0);
-    await page.mouse.up();
-
     await lock.click();
     await expect(lock).toHaveAttribute("aria-pressed", "true");
 
-    // …and dimmed while locked…
+    // Dimmed while locked, a press does nothing and nothing is seen of it…
     await expect(quit).toHaveAttribute("aria-disabled", "true");
     await holdDown(page, quit);
     await page.waitForTimeout(FEEDBACK_RUN_MS);
-    expect((await looksOf(quit)).background, press).toBe(quitBackground);
+    expect(await looksOf(quit), press).toEqual({ background: quitBackground, transform: "none" });
     await page.mouse.move(0, 0);
     await page.mouse.up();
 
-    // …and the lock, on and held down, its toggled colour.
+    // …and the lock, on and held down, keeps its toggled colour.
     await holdDown(page, lock);
     await page.waitForTimeout(FEEDBACK_RUN_MS);
     expect((await looksOf(lock)).background, press).toBe(toggledBackground);

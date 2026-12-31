@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `Używany przez: ${names.join(", ")}`,
   onPanel: "Na panelu",
+  ready: "Gotowy na panel",
   put: "Umieść na panelu",
   putOne: (name) => `Umieść na panelu: ${name}`,
   edit: "Edytuj",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `Usunąć \`${name}\`?`,
   deleteShown: (next) => `Jest na panelu. Jego miejsce zajmie \`${next}\`.`,
   deleteShownOther: "Jest na panelu. Jego miejsce zajmie inny szablon.",
+  deleteReady: (next) => `Jest gotowy na panel. Jego miejsce zajmie \`${next}\`.`,
   deleteChosen: "To szablon wybrany przez ciebie. Panel teraz się nie zmieni: `Pulpit` pojawi się, gdy zniknie z niego obecny szablon.",
   deleteUsed: (names) => `Aplikacje, które go używają i zostaną bez własnego szablonu: ${names.join(", ")}.`,
   deleteChanges: "Ma niezapisane zmiany, które przepadną.",

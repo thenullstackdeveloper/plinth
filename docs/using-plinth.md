@@ -57,7 +57,8 @@ It stays on screen whatever the page. Each template chooses its buttons; Plinth'
 - **Mouse** keeps the mouse off the panel or lets it in. It looks pressed while the mouse is kept
   off. It is the same choice as [Keep the mouse off the panel](#keep-the-mouse-off-the-panel):
   each shows what the other did.
-- **Quit** asks first, then closes Plinth. While the panel is locked it does nothing, unless the
+- **Quit** asks first, then closes Plinth. For an instant the question takes no answer, so that a double tap
+  neither closes Plinth nor takes the question away. While the panel is locked it does nothing, unless the
   template allows it.
 
 A template with several pages or with folders also has **a strip at the top** that shows where you
@@ -122,6 +123,19 @@ fit is refused, with the reason, and the panel stays where it was.
 The tray and this window check every template against that size with keys of 64 pixels, whatever your
 [Key size](#key-size). So only one that needs a larger panel even then is listed as `name (invalid)`.
 
+### Show the panel on this PC
+
+On by default. Turn it off and the panel goes away: what its buttons held or repeated stops, and Plinth goes on
+in the tray and in this window, also after you restart it.
+
+- Turn it on and it is back where it was, on its display and with its template. If an application with a
+  template of its own is in use, it has that one.
+- While it is off, the mouse and the windows can go where it was, whatever the two settings that keep them off
+  say. Your choices are kept for when it is back.
+- Everything else can still be changed. A template you pick, make or save is ready for when it is back, without
+  asking, even with an application in use that has its own. [Templates](#templates) says **Ready for the panel** of
+  it, instead of **On the panel**.
+
 ### Show as
 
 - **Full screen** fills the display you chose. It is the way to use a touch screen.
@@ -143,6 +157,38 @@ at its edge and slides along it instead of going in. A finger still presses the 
 
 As a window, or full screen on the main display, the mouse goes in as usual. Turn it off to let the
 mouse in everywhere, or touch **Mouse** in the sidebar of Plinth's templates.
+
+### Keep windows off the panel
+
+On by default. While the panel is full screen on a display that is not the main one, the window of another
+application that opens or falls there goes to the main display within a second. Under the panel you could
+neither see it nor drag it.
+
+- It keeps its size and is seen whole; one that does not fit is made smaller. An application that remembers
+  its place opens on the main display from then on.
+- **It takes no focus.** You stay in your game, and a window that was behind it arrives behind it.
+- The windows that were already there leave too: as you turn it on, as Plinth starts and as you put the panel
+  on that display.
+- Dialogs leave too, such as "Save as" or the properties of a file, even when their application is on
+  another display.
+- A maximized window arrives maximized, and stays on the main display when you restore it. A minimized one stays
+  minimized, and leaves when you open it. One snapped to a side arrives with its normal size, not snapped.
+- While you drag a window it is not moved. Drop it with most of it on the panel and it leaves; otherwise it stays
+  where you dropped it.
+- These stay where they are: the windows of Plinth, the taskbar and the Start menu, palettes of tools, one always
+  on top, and a game or a video that fills the display. While Windows says that a game has the display for itself, no
+  window is moved.
+- When the displays come back on, or one is connected, Plinth waits about four seconds for each window to go
+  back to its place, and only then moves those left on the panel. With the displays off or the session locked it moves
+  none.
+- Some windows do not let themselves be moved: the Task Manager and those of programs opened as administrator,
+  unless Plinth is one too. Plinth tries three times and leaves them. To take one out yourself, choose it with
+  `Alt+Tab` and press `Win+Shift` and an arrow, which sends it to the display on that side.
+- One that leaves and comes back on its own is moved three times in a minute, and then left there for a minute. It is
+  the same if you are the one who sends it with the keyboard: the fourth time in a minute it stays for a minute. One
+  you drag there always leaves.
+
+As a window, or full screen on the main display, the panel moves no window.
 
 ### Layout
 
@@ -167,12 +213,14 @@ with a finger; smaller ones let more of them fit.
   line says which are too big. Pick the marked one to keep it for good.
 - **A template whose theme asks for bigger keys keeps them.**
 
-Another line says how many keys fit, such as «Your panel fits up to 3 rows × 8 keys». It counts keys
+Another line says how many keys fit, such as «Up to 3 rows × 8 keys». It counts keys
 of 64 pixels with **Fill screen**, and of the size they have now with **Fixed keys**. Use it as a
 guide to how big a page can be: it is counted with the default theme, and a template whose theme has
 other key, gap or sidebar sizes may fit a different number.
 
 ### Animations
+
+A list with three ways to move:
 
 - **Always animate**, the default, slides the pages and zooms into a folder and out of it, even when
   Windows asks for less motion. A key shrinks a little while it is held, if the template asks for it. A
@@ -181,7 +229,18 @@ other key, gap or sidebar sizes may fit a different number.
   Accessibility → Visual effects*), and fades while they are off.
 - **Reduce motion** fades instead, and a held key keeps its size.
 
-A line under it says what the choice does.
+### Moving pictures
+
+How much the backgrounds and the keys of any template move. It changes at once, and Plinth remembers it:
+
+- **Quality**, the default, moves them as they are drawn.
+- **Balanced** shows about 10 pictures a second of each, as sharp as before and in the same time, so they
+  cost less to draw.
+- **Performance** leaves them still, on their first picture.
+
+Some move with **Balanced** as they are drawn: an animated SVG, and many GIF and WebP files, whose
+pictures need the ones before them. With **Reduce motion** they all stand still, whatever you choose here.
+The small panel in **Buttons** does the same, with a picture of yours that is not saved yet too.
 
 ### Language
 
@@ -242,7 +301,8 @@ does not fit says why. What is done here is done at once.
   Recycle Bin of Windows with its images. **To take it back,** restore it there: it is in the list again when you
   come back to the window. The applications that used it do not get it back.
   - If it was on the panel, the panel changes to the one of the application in use, for one you put there by hand,
-    or to the one you had chosen; if it was that one, to **Desktop**. If an application has its own on the panel,
+    or to the one you had chosen; if it was that one, to **Desktop**. With the panel
+    [off](#show-the-panel-on-this-pc) it is always one of these two, and that of the application comes when it is back. If an application has its own on the panel,
     the panel stays as it is, and **Desktop** comes when you leave the application.
   - The applications that used it are left without a template and leave [Applications](#applications). If their list
     cannot be written, Plinth says which ones are still in it.
@@ -291,7 +351,7 @@ or moves the panel.
   page, and on the panel once you save. The button beside it takes the icon away. Point at the small icon to read
   what it is called. **Choose a file…**, in that list, puts a picture of yours in its place.
 - The **Image**, in the same row, fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
-  to the template when you save, and yours is only read. A button of the sidebar takes none.
+  to the template when you save, and yours is only read.
 - A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
   1 MB, or 256 × 256 and 256 KB for an icon. One that only weighs too much keeps its size, and it says how much it
   weighed and weighs. An animated one or an SVG over that is not put.
@@ -306,12 +366,14 @@ or moves the panel.
   page has the colours of the template, and shows the one of the touch while you choose it.
 - If the name, the second text, the icon or the border is hard to see in those colours, it says so under them, in
   one sentence, with the contrast there is and the one each needs. It warns, and lets you save. Over an image it cannot be measured, and it
-  says that. With a background behind the button, what reads badly comes with a word that the background is not measured.
-  A button of the sidebar only has its icon and its name, in the colours of the template.
+  says that. With a background behind a button of a page, what reads badly comes with a word that the background is
+  not measured. A button of the sidebar is measured on the colour of the sidebar; if the template has a picture behind
+  the whole panel, it says that it cannot be measured on it.
+- A button of the sidebar and the one that quits Plinth are changed as any other. The one that quits starts red. It
+  always asks before it closes Plinth, whatever it looks like, and the button that closes it there is always red.
 - **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
   corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
-  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that
-  quits Plinth always looks the same, so only its size changes.
+  another button, which it names, nor out of the page. The buttons of the sidebar are all of one size.
 - **Duplicate**, the first sign beside the name, puts a copy of the button in the first gap of the page where it
   fits, or of one cell if there is only room for that, and chooses it. The copy has all the first one has and is on
   its own: change either, or take the first one away. With no gap, it says so.
@@ -325,6 +387,13 @@ or moves the panel.
   changes the others too, but for what they have of their own, and it says so beside them. With limits it is `Normal`.
   With two states it is the one the file does not write: `Off` if it only has `on`, and `On` if it only has `off`. If
   it has both, there is a third one for that, `In both`.
+- The button that locks the panel and the one that keeps the mouse off have both too, `Off` and `On`, though the
+  file writes neither. Until you put something on `On`, it has the look the template gives to what is on; from then
+  on the rest is as in `Off`, and it says so. It goes back when you take the last thing away. It is seen `On`
+  however it is turned on, with the button or in Plinth settings.
+- In their `On` you change the name, the icon, the image, the tone and the colours, but not the keys: on or off, those
+  buttons do the same. With an image, it warns if `On` would look like `Off`, and lets you save. If you give such a
+  button something else to do, its look when on goes, and it says so; it can be undone.
 - To go back to what the button has, there is a **Back to the button’s** beside the icon and the image, under the keys
   and with the colours, and an arrow beside the name. A name that you delete goes back too. In the file, a state can
   also have an empty name, `label: ""`: then no name is read on the button, and it says so where the name goes.
@@ -516,10 +585,13 @@ Plinth behaves like a hardware macro keypad, never like a bot:
   card. How to fix it is in [Your own templates](your-templates.md#your-own-templates).
 - **The card shows as Plinth starts.** Your last template does not load, so Plinth opened its default
   one.
-- **Something covers the panel.** It stays above normal windows, also one placed over its display, but
-  another window that stays on top can open over it, such as the search box some app opens when a
-  button sends it `Ctrl+F`. Plinth does not raise itself over that window, since it would hide what the
-  button just opened. Move or close it and the panel is there again.
+- **Something covers the panel.** It stays above normal windows, and
+  [sends them to the main display](#keep-windows-off-the-panel), but another window that stays on top can
+  open over it and is left there, such as the search box some app opens when a button sends it `Ctrl+F`.
+  Plinth neither moves it nor raises itself over it, since it would hide what the button just opened. Move
+  or close it and the panel is there again.
+- **A window is lost under the panel.** It is one Plinth cannot move, such as the Task Manager. Choose it with
+  `Alt+Tab` and press `Win+Shift` and an arrow: see [Keep windows off the panel](#keep-windows-off-the-panel).
 - **Plinth does not start.** Only one runs at a time: opening it again does nothing, and the new one
   closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
   a Plinth still running in the background, and end it.

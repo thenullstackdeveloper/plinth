@@ -3,6 +3,7 @@ import { expect, fn, mocked, within } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { NO_LOOK } from "../../look";
+import type { EditButton } from "../../adapters/panelApi";
 import { LookPanel } from "./LookPanel";
 
 const { template, images } = DEFAULT_EDITOR;
@@ -93,5 +94,55 @@ export const AStateGoesBackOneByOne: Story = {
     await expect(mocked(args.onChange).mock.calls[0][0]).toEqual(lit({ tone: "danger" }));
     await userEvent.click(canvas.getByRole("button", { name: "Like the button" }));
     await expect(mocked(args.onChange).mock.calls[1][0]).toEqual(lit({ icon: { kind: "named", name: "lucide:lock" } }));
+  },
+};
+
+/** It has every row of one of a page but its size, and says why. */
+export const InTheSidebar: Story = {
+  args: { button: { ...MAP, place: { kind: "sidebar" }, tap: { kind: "app", action: "app.quit" } } },
+  play: async ({ canvas }) => {
+    for (const name of ["Icon", "Image", "Name", "Tone", "Colours"]) await expect(canvas.getByRole("group", { name })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Size" })).toBeNull();
+    await expect(canvas.getByText("In the sidebar the size cannot be changed: its buttons share the height.")).toBeVisible();
+  },
+};
+
+const LOCK: EditButton = { ...MAP, tap: { kind: "app", action: "app.toggle_lock" }, longPress: null, doubleTap: null };
+const lockedWith = (look: Partial<typeof NO_LOOK>): EditButton => ({ ...LOCK, shows: true, faces: [{ ...lit(look).faces[0] }] });
+const NOT_PRESSED = "While it is on, its background does not change when it is touched.";
+const AS_OFF = "The rest looks as in “Off”.";
+
+/** The template writes nothing of it yet, and all there is to change is there. */
+export const TheLockWhileItIsOn: Story = {
+  name: "The lock, on",
+  args: { button: LOCK, face: 0 },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText(NOT_PRESSED)).toBeVisible();
+    await expect(canvas.queryByText(AS_OFF)).toBeNull();
+    const colours = within(canvas.getByRole("group", { name: "Colours" }));
+    await expect(colours.queryByRole("button", { name: /touch/i })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Warning" }));
+    await expect(mocked(args.onChange).mock.lastCall?.[0]).toEqual(lockedWith({ tone: "warning" }));
+  },
+};
+
+/** With something of its own it says what the rest is, and without the last thing it is as if it had none. */
+export const TheLockOnGoesBack: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { button: lockedWith({ tone: "warning" }), face: 0 },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText(AS_OFF)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Like the button" }));
+    await expect(mocked(args.onChange).mock.lastCall?.[0]).toEqual(LOCK);
+  },
+};
+
+/** While it is off it is as any other button. */
+export const TheLockWhileItIsOff: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { button: LOCK, face: null },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText(NOT_PRESSED)).toBeNull();
+    await expect(within(canvas.getByRole("group", { name: "Colours" })).getByRole("button", { name: /touch/i })).toBeVisible();
   },
 };

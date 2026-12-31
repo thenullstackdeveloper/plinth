@@ -1,18 +1,37 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
+import { cutTextsIn, splitWordsIn, tightestOf } from "../cutTexts.ts";
 import { centerOf, shot, startPlinth } from "./plinth.mjs";
 import { click, kill, notepadText, openNotepad, swipe, touch } from "./windows.mjs";
 
-const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
+const folder = (path) => fileURLToPath(new URL(path, import.meta.url));
+const TEMPLATE = folder("./panel");
+/** The template of Notepad, and one that is picked while it is in use. */
+const [NOTES, GLYPHS] = [folder("./notes"), folder("./glyphs")];
+
+/** Two buttons in the same cell: it is read, and does not load. */
+const BROKEN = `schema_version: "1.0"
+metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: a, position: { row: 0, col: 0 }, keys: "m", label: "A" }
+      - { id: b, position: { row: 0, col: 0 }, keys: "n", label: "B" }
+sidebar: { default_side: right, components: [] }
+`;
 
 /** The launcher of the button `Music`: a program no computer has. */
 const LAUNCHERS = { launchers: [{ name: "music", target: "no-such-plinth.exe" }] };
 
 /** How long to wait before saying that something did not happen, and between two looks at a picture. */
 const QUIET_MS = 700;
+/** The question about closing takes no answer for the time of a double tap. */
+const LISTENS_MS = 400;
 /** The limit of what types, which takes well under a second to do. */
 const TYPED = { timeout: 5_000 };
 
@@ -53,6 +72,31 @@ async function press(scope, name) {
 async function settledOn(page, where) {
   await expect(strip(page, where)).toBeVisible();
   await expect(page.locator(".page-slide")).toHaveCount(1);
+}
+
+/** Until the panel has one page, whatever the strip calls it. */
+const settledOnAnyPage = (page) => expect(page.locator(".page-slide")).toHaveCount(1);
+
+/**
+ * What goes out of the window or of `box`, a line for each thing, and what scrolls in it: the box, its
+ * texts, its buttons, and a reason longer than its room. It runs in the page.
+ */
+function outIn(box) {
+  const wrong = [];
+  const isIn = (inner, outer) =>
+    inner.left >= outer.left - 0.5 && inner.top >= outer.top - 0.5 && inner.right <= outer.right + 0.5 && inner.bottom <= outer.bottom + 0.5;
+  const whole = box.getBoundingClientRect();
+  if (!isIn(whole, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) wrong.push("the box goes out of the window");
+  for (const each of box.querySelectorAll("p, button")) {
+    if (!isIn(each.getBoundingClientRect(), whole)) wrong.push(`«${each.textContent}» goes out of the box`);
+  }
+  for (const each of box.querySelectorAll("*")) {
+    const { overflowY } = getComputedStyle(each);
+    if ((overflowY === "auto" || overflowY === "scroll") && each.scrollHeight > each.clientHeight) {
+      wrong.push(`.${each.classList[0]} scrolls, by ${each.scrollHeight - each.clientHeight} px`);
+    }
+  }
+  return wrong;
 }
 
 test("a long press sends its own key", async ({ plinth: { page }, notepad }) => {
@@ -205,6 +249,57 @@ test("reduce motion stops an animated picture, and always animate plays it again
   expect(await moves(picture), "it moves again").toBe(true);
 });
 
+test("quit_asks_and_cancel_stays", async ({ plinth: { page, exited } }) => {
+  let ended = null;
+  exited.then((code) => (ended = { code }));
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
+  /** A press on Quit as a panel would send it that asks nothing, seen on the view there is. */
+  const pressUnasked = () =>
+    page.evaluate(async () => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      const { view } = await invoke("render_state");
+      const after = await invoke("press", { componentId: "quit", viewKey: view.key });
+      return { before: view.key, after: after?.view.key };
+    });
+  const staysOpen = async (why) => {
+    await pause(QUIET_MS);
+    expect(ended, why).toBeNull();
+  };
+
+  // Rust closes nothing by itself: without the answer it gives the view, and it is no error.
+  const { before, after } = await pressUnasked();
+  expect(after).toBe(before);
+  await staysOpen("nobody was asked");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // With the lock on there is no question, and with it just off nothing closes either.
+  await press(page, "Lock");
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "true");
+  await press(page, "Quit");
+  await staysOpen("the lock is on");
+  await expect(dialog).toHaveCount(0);
+  await press(page, "Lock");
+  await press(page, "Quit");
+  await staysOpen("the lock has just gone");
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "false");
+  if ((await dialog.count()) === 0) await press(page, "Quit");
+
+  await expect(dialog).toBeVisible();
+  await pause(LISTENS_MS);
+  await press(dialog, "Cancel");
+  await expect(dialog).toHaveCount(0);
+  await staysOpen("it was cancelled");
+  await expect(button(page, "Key")).toBeVisible();
+});
+
+test("quitting in the tray asks nothing on the panel", async ({ plinth: { page, exited, pickInTray } }) => {
+  let ended = null;
+  exited.then((code) => (ended = { code }));
+  await expect(button(page, "Key")).toBeVisible();
+  pickInTray("quit");
+  await expect.poll(() => ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
+});
+
 test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   let ended = null;
   exited.then((code) => (ended = { code }));
@@ -215,6 +310,7 @@ test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   await expect(button(dialog, "Quit")).toBeVisible();
   await shot(page, "quit");
   // It only asks: Plinth is still there, and stays if the answer is no.
+  await pause(LISTENS_MS);
   await press(dialog, "Cancel");
   await expect(dialog).toHaveCount(0);
   await pause(QUIET_MS);
@@ -223,6 +319,160 @@ test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
   await press(page, "Quit");
   await expect(dialog).toBeVisible();
   // The dialog's own Quit, not the sidebar's. A real click: one of Playwright's would wait for a page that is gone.
+  await pause(LISTENS_MS);
   await press(dialog, "Quit");
   await expect.poll(() => ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
 });
+
+for (const [language, tag] of [
+  ["de-DE", "de"],
+  ["pl-PL", "pl"],
+  ["ru-RU", "ru"],
+]) {
+  test(`the_panels_questions_and_its_error_card_fit_with_the_letters_of_windows in ${tag}`, async () => {
+    let plinth;
+    let notepad;
+    try {
+      plinth = await startPlinth({
+        template: TEMPLATE,
+        templates: [NOTES, GLYPHS],
+        files: {
+          "templates/broken.yaml": BROKEN,
+          "applications.json": JSON.stringify({
+            applications: [{ program: "notepad.exe", name: "notepad.exe", template: "notes/" }],
+          }),
+        },
+        language,
+      });
+      const { page } = plinth;
+      // Nothing of Plinth is looked for by its text: it is in another language. What the template says is not.
+      await expect(page.locator("html")).toHaveAttribute("lang", tag);
+      expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width: 900, height: 300 });
+      await settledOnAnyPage(page);
+
+      /** `box` is whole in the window, with its `buttons` whole in it, and every letter of it is seen. */
+      const look = async (box, buttons, name) => {
+        await expect(box).toBeVisible(TYPED);
+        await expect(box.getByRole("button")).toHaveCount(buttons);
+        await page.evaluate(() => document.fonts.ready);
+        // It waits for the dialog to end its fade.
+        await shot(page, `${name}-${tag}`);
+        expect.soft(await box.evaluate(cutTextsIn), `${tag}: ${name}: what is cut`).toEqual([]);
+        expect.soft(await box.evaluate(outIn), `${tag}: ${name}: what is out, or scrolls`).toEqual([]);
+      };
+
+      await test.step("the card of a template that did not load", async () => {
+        plinth.pickInTray("template:broken.yaml");
+        const card = page.getByRole("alert");
+        await look(card, 1, "fits-card");
+        await card.getByRole("button").click();
+        await expect(card).toHaveCount(0);
+      });
+
+      const dialog = page.getByRole("alertdialog");
+      await test.step("the question before Plinth closes", async () => {
+        await press(page, "Quit");
+        await look(dialog, 2, "fits-quit");
+        await pause(LISTENS_MS);
+        // The first is the one that stays.
+        await dialog.getByRole("button").first().click();
+        await expect(dialog).toHaveCount(0);
+      });
+
+      await test.step("the question about changing template", async () => {
+        notepad = await openNotepad();
+        await expect(button(page, "Notes")).toBeVisible(TYPED);
+        plinth.pickInTray("template:glyphs/");
+        await look(dialog, 2, "fits-question");
+      });
+    } finally {
+      await plinth?.stop();
+      if (notepad) await kill(notepad.pid);
+    }
+  });
+}
+
+/** The template Plinth opens with, and what it says in each language, as `tests/generated.rs` writes it. */
+const DESKTOP = folder("../../../crates/plinth-tauri/bundled-templates/desktop");
+const SAID = JSON.parse(readFileSync(folder("../../src/testing/fixtures/bundled/in-languages.json"), "utf8"))["desktop/"].texts;
+
+/**
+ * Every launcher its keys name, as a program with no folder: those are shown without being looked for,
+ * and with the ones of Plinth the keys of what this computer does not have would be missing.
+ */
+const EVERY_LAUNCHER = {
+  launchers: [...new Set([...readFileSync(join(DESKTOP, "template.yaml"), "utf8").matchAll(/app\.launch:([a-z0-9_-]+)/g)].map(([, name]) => name))].map(
+    (name) => ({ name, target: "no-such-plinth.exe" }),
+  ),
+};
+
+/** What says the time or a reading, and not a name. */
+const READINGS = ["clock", "cpu", "memory"];
+
+/** The names of the keys in `slide`, seen or hidden, in order: all but the clock and the readings. */
+const namesOn = (slide) =>
+  slide.locator(".plinth-button__label, .plinth-visually-hidden").evaluateAll((labels) =>
+    labels
+      .map((label) => label.textContent)
+      .filter((name) => !/^(\d.*:.*|[–-]|(CPU|RAM) .*%)$/.test(name))
+      .sort(),
+  );
+
+for (const [tag, { pages, sidebar }] of Object.entries(SAID)) {
+  test(`every_desktop_name_is_whole_on_windows in ${tag}`, async () => {
+    // What it presses is written down and not sent: one of its keys is F11.
+    const plinth = await startPlinth({ template: DESKTOP, launchers: EVERY_LAUNCHER, record: true, language: tag, prefs: { motion: "reduced" } });
+    try {
+      const { page } = plinth;
+      await expect(page.locator("html")).toHaveAttribute("lang", tag);
+      expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width: 900, height: 300 });
+      const slide = page.locator(".page-slide");
+      const faults = [];
+      let tightest;
+
+      /** The page `key` on screen, with each button of `on` in its other state: every name is there, and whole. */
+      const look = async (key, on = []) => {
+        const names = Object.entries(pages[key].buttons).filter(([id]) => !READINGS.includes(id));
+        // While the page changes there are two, with the names of both.
+        await expect
+          .poll(() => namesOn(slide), { message: `${tag}: the names of ${key}` })
+          .toEqual(names.map(([id, faces]) => faces[on.includes(id) ? 1 : 0][0]).sort());
+        await settledOnAnyPage(page);
+        await page.evaluate(() => document.fonts.ready);
+        const place = `${key.split("/")[0]}${on.length > 0 ? "-on" : ""}`;
+        await shot(page, `desktop-${tag}-${place}`);
+        const panel = page.locator(".panel");
+        const wrong = [
+          ...(await panel.evaluate(cutTextsIn)).map((text) => `${place}: cut: ${text}`),
+          ...(await panel.evaluate(splitWordsIn)).map((word) => `${place}: split: ${word}`),
+        ];
+        faults.push(...wrong);
+        if (wrong.length > 0) return;
+        const least = await tightestOf(slide, tightest?.spare);
+        if (least) tightest = { ...least, place };
+      };
+
+      await look("root/home");
+      const home = await namesOn(slide);
+      for (const key of Object.keys(pages).filter((each) => each !== "root/home")) {
+        await button(slide, pages["root/home"].buttons[`open_${key.split("/")[0]}`][0][0]).click();
+        await look(key);
+        const toggles = Object.entries(pages[key].buttons).filter(([, faces]) => faces.length > 1);
+        for (const [, faces] of toggles) await button(slide, faces[0][0]).click();
+        if (toggles.length > 0) await look(key, toggles.map(([id]) => id));
+        await button(page, sidebar.back[0][0]).click();
+        await expect.poll(() => namesOn(slide)).toEqual(home);
+      }
+
+      // In the log of GitHub: how near the letters of Windows are to not fitting.
+      const said =
+        faults.length > 0
+          ? "none, as some are not whole"
+          : `«${tightest.text}», in ${tightest.place}: ${(tightest.spare * 100).toFixed(1)} % of its ${tightest.room.toFixed(1)} px`;
+      console.log(`desktop in ${tag}, the name with the least room to spare: ${said}`);
+      expect(faults, `${tag}: names that are not whole`).toEqual([]);
+    } finally {
+      await plinth.stop();
+    }
+  });
+}

@@ -26,6 +26,11 @@ const NOT_FOR_PEOPLE: &[(&str, &str, &str)] = &[
     ("commands.rs", "unknown language `{tag}`", NOT_REACHED),
     ("commands.rs", "unknown layout `{layout}`", NOT_REACHED),
     ("commands.rs", "unknown motion `{motion}`", NOT_REACHED),
+    (
+        "commands.rs",
+        "unknown moving pictures `{moving_pictures}`",
+        NOT_REACHED,
+    ),
     ("commands.rs", "unknown sidebar side `{side}`", NOT_REACHED),
     ("import.rs", "streamDeckProfile", "the extension of a file"),
     ("import.rs", "Theme", REPORT),

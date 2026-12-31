@@ -82,3 +82,18 @@ export const ABlankKey: Story = {
     await expect(canvas.getByRole("status")).toHaveTextContent("The key will be blank: its name is hidden, and it has no icon or image.");
   },
 };
+
+/** All that can be said of a button, in the order it is said. */
+export const OverAPictureBehindTheSidebar: Story = {
+  name: "Behind the sidebar",
+  args: {
+    look: { ...NO_LOOK, hideLabel: true, image: { kind: "file", path: "images/a.png" } },
+    failures: [failure("text.rest", "button.background.rest", 2, 4.5)],
+    overPanelImage: true,
+  },
+  play: async ({ canvas }) => {
+    const said = canvas.getByRole("status").textContent ?? "";
+    const parts = ["4.5", "Over an image Plinth cannot measure", "There is an image behind the sidebar: Plinth cannot measure whether the button stands out on it."];
+    await expect(parts.map((part) => said.indexOf(part)).every((at, n, all) => at >= 0 && (n === 0 || at > all[n - 1]))).toBe(true);
+  },
+};

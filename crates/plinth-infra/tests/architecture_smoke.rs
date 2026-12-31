@@ -69,7 +69,7 @@ fn vertical_slice_with_fakes() {
 
     // 6. The render DTO projects the view on screen, of a two-page deck,
     // and the sidebar.
-    let render = query_render_state(&template, &state, 1);
+    let render = query_render_state(&template, &state, 1, false);
     assert_eq!(render.view.page_count, 2);
     assert_eq!(render.sidebar.len(), 1);
 }

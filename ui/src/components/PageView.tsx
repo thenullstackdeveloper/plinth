@@ -23,7 +23,7 @@ import type {
 } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { createGesture } from "../gesture";
-import { safeImageSrc, stillImages } from "../image";
+import { paintedImages, safeImageSrc } from "../image";
 import {
   animationKey,
   isReduced,
@@ -34,7 +34,7 @@ import {
   viewChange,
 } from "../motion";
 import { usePanelStore } from "../store/panelStore";
-import { useTexts } from "../texts";
+import { type Texts, useTexts } from "../texts";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
 
@@ -106,14 +106,16 @@ function imageOf(images: TemplateImages, id: string | undefined): string | null 
 /**
  * The store's images as a key paints them: with motion reduced, as
  * `PageView` reads it from the user's `motion` in the view and the system,
- * each animated image standing still. The panel's background takes them
- * the same way.
+ * or with `performance` as how much the pictures move, each animated image
+ * standing still; and with `balanced`, slowed if it can be. The panel's
+ * background takes them the same way.
  */
 export function useKeyImages(): TemplateImages {
   const images = usePanelStore((s) => s.images);
   const motion = usePanelStore((s) => s.view?.motion ?? "system");
+  const moving = usePanelStore((s) => s.view?.movingPictures ?? "quality");
   // The system's `null` before its preference is known: as if not reduced.
-  return stillImages(images, isReduced(motion, useReducedMotion() ?? false));
+  return paintedImages(images, isReduced(motion, useReducedMotion() ?? false), moving);
 }
 
 /**
@@ -141,13 +143,13 @@ export function backgroundOf(uri: string | null): CSSProperties {
  * icon, transparent unless a layer gives it a colour. Only with an icon, and
  * before it so the icon is painted over it in the order of the page.
  */
-function ButtonIcon(props: { component: ComponentDto; uri: string }) {
+function ButtonIcon(props: { component: ComponentDto; uri: string; onError?: () => void }) {
   const chip = <span className="plinth-button__chip" aria-hidden="true" />;
   if (props.component.iconMask !== true) {
     return (
       <>
         {chip}
-        <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} />
+        <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} onError={props.onError} />
       </>
     );
   }
@@ -212,13 +214,15 @@ export function over(event: PointerEvent<HTMLElement>): boolean {
 
 /**
  * A panel button, on a page or in the sidebar, and what it shows: an image
- * filling its face (only where `allowImage`, the pages) or an icon next to
+ * filling its face (only where `allowImage`, on the panel) or an icon next to
  * its label, and the label, seen or hidden, with its sublabel under it
  * (`ButtonText`). The images are decorative, so `label` is always the
  * button's name, even when it is hidden from view, and the sublabel its
  * description.
  * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
  * `disabled`: it still presses, and Rust decides what the press does.
+ * A Quit is never blank: with its name hidden and no image or icon that can
+ * be drawn, its name is seen.
  *
  * It taps when the pointer that went down on it goes up inside it, a
  * finger by where it lifts, a mouse or a pen by lifting over the button, as
@@ -270,11 +274,22 @@ export function PanelButton(props: PanelButtonProps) {
 }
 
 /**
- * Whether `component` shows pressed: a mouse button while `mouseGuard` keeps
- * the mouse off the panel; `undefined`, never pressed, for any other button.
+ * Whether `component` shows pressed: the lock while the panel is `locked`, and a mouse button while
+ * `mouseGuard` keeps the mouse off it; `undefined`, never pressed, for any other button.
  */
-export function toggledBy(component: ComponentDto, mouseGuard: boolean): boolean | undefined {
-  return component.appAction === "toggle_mouse_guard" ? mouseGuard : undefined;
+export function toggledBy(component: ComponentDto, on: { locked: boolean; mouseGuard: boolean }): boolean | undefined {
+  if (component.appAction === "toggle_lock") return on.locked;
+  return component.appAction === "toggle_mouse_guard" ? on.mouseGuard : undefined;
+}
+
+/**
+ * What `component` is called: its label or, without one, its id. The one that quits always has a word, that of
+ * its question in the language of the window: with `isOurs`, it is not in the language of the template.
+ */
+export function nameOf(component: ComponentDto, say: Texts["panel"]): { label: string; isOurs: boolean } {
+  const { label } = component;
+  if (component.appAction === "quit" && (label ?? "").trim() === "") return { label: say.quit.confirm, isOurs: true };
+  return { label: label ?? component.id, isOurs: false };
 }
 
 /** What a `PanelButton` is drawn from. */
@@ -285,11 +300,11 @@ export interface PanelButtonProps {
   label: string;
   /** The language the button says that in, if it is not the one of the window and somebody says it. */
   language?: string | null;
-  /** Whether the button may show its image; the sidebar's buttons never do, only their icon. */
+  /** Whether the button may show its image, as those of the panel; those of a dialog have none. */
   allowImage: boolean;
   /** Whether it shows pressed, as `aria-pressed`; absent for a button that never toggles. */
   pressed?: boolean;
-  /** Inline style from the page: the button's own colours and its cells in the grid. */
+  /** Inline style from the page or the sidebar: the button's own colours and, on a page, its cells in the grid. */
   style?: CSSProperties;
   /** A press: whether a finger made it, and the gesture, none for a tap. */
   onPress: (touch: boolean, gesture?: GestureKind) => void;
@@ -400,9 +415,15 @@ function PressableButton(props: PanelButtonProps) {
       },
     ),
   );
-  const image = props.allowImage ? imageOf(images, component.imageId) : null;
+  /** The pictures of a Quit the browser could not draw, by their URIs. */
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  const isQuit = component.appAction === "quit";
+  const drawn = (uri: string | null) => (uri !== null && isQuit && broken.has(uri) ? null : uri);
+  const onBroken = (uri: string) => (isQuit ? () => setBroken((all) => new Set(all).add(uri)) : undefined);
+  const image = props.allowImage ? drawn(imageOf(images, component.imageId)) : null;
   // With an image as well, the icon is drawn over it.
-  const icon = imageOf(images, component.iconId);
+  const icon = drawn(imageOf(images, component.iconId));
+  const isBlank = isQuit && component.hideLabel === true && image === null && icon === null;
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
   const { active } = component;
@@ -454,10 +475,10 @@ function PressableButton(props: PanelButtonProps) {
         if (e.detail === 0) props.onPress(false);
       }}
     >
-      {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
+      {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} onError={onBroken(image)} />}
       {drawLongPress && <span className="plinth-button__long-press" aria-hidden="true" />}
-      {icon !== null && <ButtonIcon component={component} uri={icon} />}
-      <ButtonText component={component} label={props.label} />
+      {icon !== null && <ButtonIcon component={component} uri={icon} onError={onBroken(icon)} />}
+      <ButtonText component={isBlank ? { ...component, hideLabel: false } : component} label={props.label} />
     </button>
   );
 }
@@ -517,6 +538,8 @@ export function PageView(props: {
   transition?: PageTransitionKind;
   /** How the panel moves, as the user chose it and Rust sends it. */
   motion: MotionMode;
+  /** Whether the panel is locked: a button that locks it shows pressed. */
+  locked: boolean;
   /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
   mouseGuard: boolean;
   /** The language of the template's texts, as Rust's `language` says; none when nothing says it. */
@@ -533,8 +556,9 @@ export function PageView(props: {
   const kind = props.transition ?? "slide";
   // The system's `null` before its preference is known: as if not reduced.
   const reduced = isReduced(props.motion, useReducedMotion() ?? false);
-  // An animated background stands still with motion reduced.
-  const images = stillImages(usePanelStore((s) => s.images), reduced);
+  // A background moves as the images of the keys do.
+  const moving = usePanelStore((s) => s.view?.movingPictures ?? "quality");
+  const images = paintedImages(usePanelStore((s) => s.images), reduced, moving);
   const move = viewChange(props.change, kind, reduced);
   // Only fixed keys show the cells without a button, on all the keys.
   const slots =
@@ -579,28 +603,31 @@ export function PageView(props: {
             style={{ gridRow: `${row + 1} / span 1`, gridColumn: `${col + 1} / span 1` }}
           />
         ))}
-        {components.map((component) => (
-          <PanelButton
-            key={component.id}
-            component={component}
-            label={component.label ?? component.id}
-            language={props.language}
-            allowImage
-            pressed={toggledBy(component, props.mouseGuard)}
-            // Its own colours, if its `style` gives any, over the theme
-            // the panel sets: only on the button, so its neighbours keep it.
-            style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
-            ignore={() => guard.shouldIgnorePress()}
-            // The button asks `ignore` when a pointer lifts and when a long
-            // press would fire, so the lift that ends a drag presses nothing.
-            // A tap a double tap held back is not asked again when it goes
-            // out: a drag started meanwhile is another pointer's.
-            onPress={(touch, gesture) => {
-              // The key of the view this page was drawn for, not of the one on screen now.
-              void pressButton(component, props.viewKey, touch, gesture);
-            }}
-          />
-        ))}
+        {components.map((component) => {
+          const name = nameOf(component, texts);
+          return (
+            <PanelButton
+              key={component.id}
+              component={component}
+              label={name.label}
+              language={name.isOurs ? null : props.language}
+              allowImage
+              pressed={toggledBy(component, props)}
+              // Its own colours, if its `style` gives any, over the theme
+              // the panel sets: only on the button, so its neighbours keep it.
+              style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
+              ignore={() => guard.shouldIgnorePress()}
+              // The button asks `ignore` when a pointer lifts and when a long
+              // press would fire, so the lift that ends a drag presses nothing.
+              // A tap a double tap held back is not asked again when it goes
+              // out: a drag started meanwhile is another pointer's.
+              onPress={(touch, gesture) => {
+                // The key of the view this page was drawn for, not of the one on screen now.
+                void pressButton(component, props.viewKey, touch, gesture);
+              }}
+            />
+          );
+        })}
       </motion.div>
     </PageSlide>
   );

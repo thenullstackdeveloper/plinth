@@ -1,33 +1,20 @@
 import { expect, test } from "vitest";
 
 import type { EditorImage, EditTemplate, Look } from "./adapters/panelApi";
-import { drawingOf, hasLook, isBlank, NO_LOOK, pictureKey, settled, withColour } from "./look";
+import { drawingOf, drawingOfPicked, isBlank, NO_LOOK, pictureKey, settled, withColour } from "./look";
 import editTemplate from "./testing/fixtures/edit-template.json";
-
-const OWN: [what: string, its: Partial<Look>][] = [
-  ["an icon", { icon: { kind: "named", name: "lucide:map" } }],
-  ["an image", { image: { kind: "file", path: "img/a.png" } }],
-  ["one that is not saved", { image: { kind: "new", id: 1 } }],
-  ["its name hidden", { hideLabel: true }],
-  ["a tone", { tone: "info" }],
-  ["a colour", { style: { "color.button.border": "#ffffff" } }],
-  ["a second text", { sublabel: "Of the world" }],
-  // It is not said to the window which language it is in, but it is there.
-  ["a second text that is empty", { sublabel: "" }],
-];
-
-test("without anything of its own it has no look", () => {
-  expect(hasLook(NO_LOOK)).toBe(false);
-});
-
-test.each(OWN)("with %s it has a look", (_, its) => {
-  expect(hasLook({ ...NO_LOOK, ...its })).toBe(true);
-});
 
 test("a picture is called as the template writes it", () => {
   expect(pictureKey({ kind: "named", name: "game:lorc/crossed-swords" })).toBe("game:lorc/crossed-swords");
   expect(pictureKey({ kind: "file", path: "img/a.png" })).toBe("img/a.png");
   expect(pictureKey({ kind: "new", id: 7 })).toBe("new:7");
+});
+
+test("the drawing of a picture just chosen has its copies, if it moves", () => {
+  const picked = { id: 7, name: "a.gif", uri: "moving", width: 8, height: 8, was: null };
+  expect(drawingOfPicked(picked)).toEqual({ uri: "moving", mask: false });
+  const copies = { still: "still" };
+  expect(drawingOfPicked({ ...picked, ...copies })).toEqual({ uri: "moving", mask: false, ...copies });
 });
 
 test("a button is drawn with its icon, or with its image without one", () => {

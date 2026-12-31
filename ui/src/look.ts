@@ -1,12 +1,7 @@
-import type { ButtonLookDto, EditorImage, EditTemplate, Look, LooksDto, Picked, Picture } from "./adapters/panelApi";
+import type { ButtonLookDto, EditAction, EditorImage, EditTemplate, Look, LooksDto, Picked, Picture } from "./adapters/panelApi";
 
 /** The look of a button that has none of its own. */
 export const NO_LOOK: Look = { icon: null, image: null, hideLabel: false, tone: null, style: {}, sublabel: null };
-
-/** Whether it has anything of its own. */
-export function hasLook({ icon, image, hideLabel, tone, style, sublabel }: Look): boolean {
-  return icon !== null || image !== null || hideLabel || tone !== null || Object.keys(style).length > 0 || sublabel !== null;
-}
 
 /** What a picture is called among the images: what the template writes, or `new:7` for one that is not saved. */
 export function pictureKey(picture: Picture): string {
@@ -21,6 +16,11 @@ const chosenNames = new Map<number, string>();
 export function newPicture({ id, name }: Picked): Picture {
   chosenNames.set(id, name);
   return { kind: "new", id };
+}
+
+/** The drawing of a picture that was just chosen, with what is drawn in its place if it moves. */
+export function drawingOfPicked({ uri, still }: Picked): EditorImage {
+  return { uri, mask: false, ...(still !== undefined && { still }) };
 }
 
 /** What a picture is called for people: the name of its file, or that of an icon of Plinth. */
@@ -67,6 +67,9 @@ export function withColour(look: Look, token: string, colour: string | null): Lo
   const all: [string, string][] = colour === null ? others : [...others, [token, colour]];
   return { ...look, style: Object.fromEntries(all.sort(([a], [b]) => (a < b ? -1 : 1))) };
 }
+
+/** Whether it quits: the panel always has a word to call such a button. */
+export const isQuit = (action: EditAction | null): boolean => action?.kind === "app" && action.action === "app.quit";
 
 /** Whether nothing is seen on the button: its name is hidden, and it has no icon or image. */
 export function isBlank({ hideLabel, icon, image }: Look): boolean {

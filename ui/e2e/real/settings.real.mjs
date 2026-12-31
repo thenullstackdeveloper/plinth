@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +12,7 @@ import {
   fileDialog,
   isAbove,
   monitorNames,
+  panelIsVisible,
   pickFile,
   resize,
   resolution,
@@ -121,6 +122,104 @@ test("the settings open whole where they fit, and as large as the display where 
   await shot(settings, "settings");
 });
 
+/** The two lists of the panel: how it moves, and how much its pictures do. */
+const LISTS = ".settings-window__listed > select";
+
+// With the letters of Windows: a line that wraps takes the room of the last setting.
+for (const [language, tag] of [
+  ["ru-RU", "ru"],
+  ["de-DE", "de"],
+  ["pl-PL", "pl"],
+  ["en-US", "en"],
+  ["es-ES", "es"],
+  ["pt-BR", "pt-BR"],
+  ["fr-FR", "fr"],
+  ["zh-CN", "zh-Hans"],
+  ["ja-JP", "ja"],
+  ["ko-KR", "ko"],
+]) {
+  test(`the_panel_settings_fit_with_the_letters_of_windows in ${tag}`, async () => {
+    const before = await resolution();
+    let plinth;
+    try {
+      const isRoomy = before.width >= 1280 && before.height >= 800;
+      for (const { width, height } of isRoomy ? [] : TALL) {
+        if (await setResolution(width, height).then(() => true, () => false)) break;
+      }
+      plinth = await startPlinth({ template: TEMPLATE, settings: true, language });
+      const { settingsPage: settings } = plinth;
+      await expect(settings.locator("html")).toHaveAttribute("lang", tag);
+      await expect.poll(() => inner(settings), DONE).toEqual({ width: 1040, height: 660 });
+      await settings.evaluate(() => document.fonts.ready);
+      await shot(settings, `settings-${tag}`);
+      expect.soft(await scrolling(settings)).toEqual([]);
+      // As many as with any other letters: that of the mouse is of two in these four.
+      const long = ["en", "es", "pt-BR", "fr"].includes(tag);
+      for (const [id, most] of [["mouse-hint", long ? 2 : 1], ["windows-hint", 1]]) {
+        const lines = await settings.locator(`#${id}`).evaluate((hint) => hint.getBoundingClientRect().height / 16);
+        expect.soft(lines, `lines of ${id}`).toBe(most);
+      }
+      const lists = settings.locator(LISTS);
+      await expect(lists).toHaveCount(2);
+      const spare = [];
+      for (const motion of ["always", "system", "reduced"]) {
+        await lists.nth(0).selectOption(motion);
+        for (const pictures of ["quality", "balanced", "performance"]) {
+          await lists.nth(1).selectOption(pictures);
+          await expect(lists.nth(0)).toHaveValue(motion);
+          await expect(lists.nth(1)).toHaveValue(pictures);
+          expect.soft(await scrolling(settings), `${motion} and ${pictures}`).toEqual([]);
+          spare.push(
+            await settings.locator(".settings-window__options").evaluate((options) => {
+              const last = options.lastElementChild.getBoundingClientRect().bottom;
+              return options.getBoundingClientRect().bottom - last;
+            }),
+          );
+        }
+      }
+      console.log(`${tag}: ${Math.min(...spare)}px to spare at least under the last setting`);
+    } finally {
+      if (plinth) await plinth.stop();
+      await setResolution(before.width, before.height);
+    }
+  });
+}
+
+test("the moving pictures change on the panel at once, and are still so when Plinth starts again", async ({ plinth }) => {
+  const saved = ({ dir }) => JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).moving_pictures;
+  const pictures = ({ settingsPage }) => settingsPage.getByRole("combobox", { name: "Moving pictures", exact: true });
+  const background = ({ page }) => page.locator(".panel").evaluate((panel) => getComputedStyle(panel).backgroundImage);
+  // Night Shift, whose cabin can be slowed.
+  await picker(plinth.settingsPage).selectOption({ label: "desktop/" });
+  await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/webp/);
+  await expect(pictures(plinth)).toHaveValue("quality");
+  const drawn = await background(plinth);
+  /** How many slowed ones the panel sends: megabytes that only Balanced paints. */
+  const slowedOnes = ({ page }) =>
+    page.evaluate(async () => {
+      const images = await window.__TAURI_INTERNALS__.invoke("template_images");
+      return Object.keys(images).filter((id) => id.endsWith("-balanced")).length;
+    });
+  expect(await slowedOnes(plinth)).toBe(0);
+
+  await pictures(plinth).selectOption({ label: "Balanced" });
+  await expect.poll(() => background(plinth), DONE).not.toBe(drawn);
+  const slowed = await background(plinth);
+  expect(slowed).toMatch(/^url\("data:image\/webp/);
+  expect(slowed.length).toBeLessThan(drawn.length);
+  expect(await slowedOnes(plinth)).toBeGreaterThan(0);
+  expect(saved(plinth)).toBe("balanced");
+
+  await pictures(plinth).selectOption({ label: "Performance" });
+  await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/png/);
+  expect(await slowedOnes(plinth)).toBe(0);
+  expect(saved(plinth)).toBe("performance");
+
+  const again = await plinth.restart();
+  await expect(pictures(again)).toHaveValue("performance");
+  await expect.poll(() => background(again), DONE).toMatch(/^url\("data:image\/png/);
+});
+
 test("the map calls the displays as Windows does", async ({ plinth: { settingsPage: settings } }) => {
   const names = await monitorNames();
   const drawn = await settings.locator(".display-map__name").allTextContents();
@@ -151,6 +250,139 @@ test("full screen and window move the panel, and the settings say so", async ({ 
   await expectPanelAt(plinth, asWindow);
   await expect(where(settings)).toHaveText(`Window on ${name}`);
   await expect(radio(settings, "Window")).toBeChecked();
+});
+
+/** The switch that takes the panel off this computer and puts it back. */
+const onThisPc = (settings) => settings.getByRole("checkbox", { name: "Show the panel on this PC", exact: true });
+
+/** Until the panel is in view, or is not. */
+const expectVisible = (plinth, isIt) =>
+  expect.poll(() => panelIsVisible(plinth.child.pid), { ...DONE, message: "the panel is in view" }).toBe(isIt);
+
+/** The panel is out of view, and stays so for a while. */
+async function expectStaysHidden(plinth, why) {
+  await expectVisible(plinth, false);
+  for (let looks = 0; looks < 4; looks += 1) {
+    await new Promise((done) => setTimeout(done, 500));
+    expect(await panelIsVisible(plinth.child.pid), why).toBe(false);
+  }
+}
+
+test("off_the_window_is_not_visible", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const before = await resolution();
+  await expectVisible(plinth, true);
+  await expect(onThisPc(settings)).toBeChecked();
+
+  await onThisPc(settings).click();
+  await expect(onThisPc(settings)).not.toBeChecked();
+  await expectStaysHidden(plinth, "turned off");
+  // Plinth goes on, in the tray and in its settings.
+  expect(await checkedInTray(plinth)).toEqual(["panel/"]);
+  await expect(onThisPc(settings)).toBeEnabled();
+  await shot(settings, "settings-panel-off");
+
+  // Nothing that moves the panel or puts a template on it shows it.
+  try {
+    await setResolution(OTHER.width, OTHER.height);
+    await expect(mainDisplay(settings, OTHER)).toHaveCount(1, DONE);
+    await expectStaysHidden(plinth, "the displays changed");
+  } finally {
+    await setResolution(before.width, before.height);
+  }
+  await expect(mainDisplay(settings, before)).toHaveCount(1, DONE);
+  await pick(settings, "Full screen");
+  await expect(where(settings)).toHaveText(/^Full screen on /);
+  await picker(settings).selectOption("builtin:desktop/");
+  await expect.poll(() => shownTemplate(settings), DONE).toMatch(DESKTOP);
+  await expectStaysHidden(plinth, "it has another place and another template");
+  await expect(onThisPc(settings)).not.toBeChecked();
+});
+
+test("off_a_template_made_and_deleted_does_not_show_it", async ({ plinth }) => {
+  const { settingsPage: settings, dir } = plinth;
+  await onThisPc(settings).click();
+  await expect(onThisPc(settings)).not.toBeChecked();
+  await expectVisible(plinth, false);
+  let library = await openLibrary(settings);
+  await expect(library.getByText("Ready for the panel", { exact: true })).toHaveCount(1);
+
+  await library.getByRole("button", { name: "New template", exact: true }).click();
+  const asked = settings.getByRole("dialog");
+  await asked.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+  await asked.getByRole("button", { name: "Create", exact: true }).click();
+  await expect.poll(() => shownTemplate(settings), DONE).toBe("Night Shift");
+  await expectStaysHidden(plinth, "one was made");
+
+  // The folder goes to the Recycle Bin, and the panel, which is not there, to another one.
+  library = await openLibrary(settings);
+  const made = library.getByRole("listitem").filter({ hasText: "Night Shift" });
+  await expect(made).toContainText("Ready for the panel");
+  await made.getByRole("button", { name: /^Delete\b/ }).click();
+  await settings.getByRole("dialog").getByRole("button", { name: /^Delete\b/ }).click();
+  await expect(made).toHaveCount(0, { timeout: 15_000 });
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => shownTemplate(settings), DONE).toMatch(DESKTOP);
+  expect(existsSync(join(dir, "templates", "Night Shift"))).toBe(false);
+  await expectStaysHidden(plinth, "it was deleted");
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Panel", exact: true })
+    .click();
+  await onThisPc(settings).click();
+  await expectVisible(plinth, true);
+  await expectTemplate(plinth, "desktop", DESKTOP);
+});
+
+test("it_is_still_off_after_a_restart", async ({ plinth }) => {
+  await onThisPc(plinth.settingsPage).click();
+  await expect(onThisPc(plinth.settingsPage)).not.toBeChecked();
+  await expectVisible(plinth, false);
+
+  const again = await plinth.restart();
+  await expectStaysHidden(again, "it started off");
+  await expect(onThisPc(again.settingsPage)).not.toBeChecked();
+  expect(await checkedInTray(again)).toEqual(["panel/"]);
+
+  // And on, it is still on after another one.
+  await onThisPc(again.settingsPage).click();
+  await expect(onThisPc(again.settingsPage)).toBeChecked();
+  await expectVisible(again, true);
+  const last = await again.restart();
+  await expectVisible(last, true);
+  await expect(onThisPc(last.settingsPage)).toBeChecked();
+});
+
+test("on_it_is_back_in_its_place", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const size = await resolution();
+  const asWindow = await panelWindow(plinth);
+  for (const [name, place] of [
+    ["Window", asWindow],
+    ["Full screen", { x: 0, y: 0, ...size }],
+  ]) {
+    if (!(await radio(settings, name).isChecked())) await pick(settings, name);
+    await expectPanelAt(plinth, place);
+    await onThisPc(settings).click();
+    await expectVisible(plinth, false);
+    await onThisPc(settings).click();
+    await expect(onThisPc(settings)).toBeChecked();
+    await expectVisible(plinth, true);
+    await expectPanelAt(plinth, place);
+  }
+  // With what it had, drawn again.
+  await expectTemplate(plinth, "panel", "panel/");
+
+  // Off when Plinth starts, it has never been in view: it goes to its place all the same.
+  await onThisPc(settings).click();
+  await expectVisible(plinth, false);
+  const again = await plinth.restart();
+  await expectVisible(again, false);
+  await onThisPc(again.settingsPage).click();
+  await expectVisible(again, true);
+  await expectPanelAt(again, { x: 0, y: 0, ...size });
+  await expectTemplate(again, "panel", "panel/");
 });
 
 /** On which side of its page the sidebar of the panel `panel` is drawn, or nothing before it is. */
@@ -563,7 +795,7 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
     await pick(settings, "Fixed keys");
     await expect.poll(() => keySides(page), DONE).toEqual(["64 × 64"]);
     await expect(radio(settings, "Small")).toBeChecked();
-    await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits");
+    await expect(keySizeLine(settings)).toHaveText("Only Small fits. Large returns if it fits");
     await expect(radio(settings, "Small")).toBeEnabled();
     await expect(radio(settings, "Medium")).toBeDisabled();
     await expect(radio(settings, "Large")).toBeDisabled();
@@ -585,7 +817,7 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
 
       // Back in the window, the one in use is picked: it is the chosen one from then on.
       await pick(settings, "Window");
-      await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits", DONE);
+      await expect(keySizeLine(settings)).toHaveText("Only Small fits. Large returns if it fits", DONE);
       await expect(radio(settings, "Small")).toBeChecked();
       await pick(settings, "Small");
       await expect(keySizeLine(settings)).toHaveText("Only Small fits here", DONE);

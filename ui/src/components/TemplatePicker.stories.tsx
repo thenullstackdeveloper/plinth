@@ -46,6 +46,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     app: null,
     waiting: null,
     locked: false,
+    panelOff: false,
     question: null,
     builtin: [desktop, features],
     user: [],
@@ -61,13 +62,16 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     templateSetsKeys: false,
     layout: "fill",
     motion: "always",
+    movingPictures: "quality",
     keepMouseOff: true,
+    keepWindowsOff: true,
     sidebarSide: "right",
     fitRows: 4,
     fitCols: 10,
     panelWidth: 900,
     panelHeight: 300,
     placed: { monitor: DISPLAY1, fullScreen: false },
+    onScreen: true,
   };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "default_theme") return defaultTheme.vars;

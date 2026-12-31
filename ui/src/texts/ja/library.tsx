@@ -3,6 +3,7 @@ import type { Texts } from "..";
 export const library: Texts["library"] = {
   usedBy: (names) => `使用するアプリ: ${names.join("、")}`,
   onPanel: "パネルに表示中",
+  ready: "パネル用に準備済み",
   put: "パネルに表示",
   putOne: (name) => `パネルに表示: ${name}`,
   edit: "編集",
@@ -30,6 +31,7 @@ export const library: Texts["library"] = {
   deleteAsk: (name) => `\`${name}\` を削除しますか?`,
   deleteShown: (next) => `パネルに表示中です。削除すると、パネルは \`${next}\` に切り替わります。`,
   deleteShownOther: "パネルに表示中です。削除すると、パネルは別のテンプレートに切り替わります。",
+  deleteReady: (next) => `パネル用に準備済みです。削除すると、代わりに \`${next}\` がパネル用になります。`,
   deleteChosen: "あなたが選んだテンプレートです。今のパネルの表示は変わりませんが、その表示が終わると `デスクトップ` になります。",
   deleteUsed: (names) => `このテンプレートを使っていて、専用のテンプレートがなくなるアプリ: ${names.join("、")}。`,
   deleteChanges: "保存していない変更があり、失われます。",

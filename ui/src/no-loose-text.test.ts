@@ -33,6 +33,7 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["components/library/TemplateRow.tsx", "Escape", "a key, as the browser names it"],
   ["store/editorStore.ts", "noRoomForFolder", "why a folder is not added, by the name of its text"],
   ["pointerDrag.ts", "Escape", "a key, as the browser names it"],
+  ["components/QuitDialog.tsx", "Escape", "a key, as the browser names it"],
   ["swipe.ts", "nextPage", "a move, as Rust names it"],
   ["swipe.ts", "prevPage", "a move, as Rust names it"],
 ];

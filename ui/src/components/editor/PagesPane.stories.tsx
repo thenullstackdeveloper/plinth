@@ -25,14 +25,21 @@ function opened(state: Partial<State> = {}) {
   });
 }
 
+/** The pane with the images the store has, as the section of the buttons gives them. */
+function Pane() {
+  const { pictures, editor } = useEditorStore();
+  return <PagesPane images={{ ...pictures, ...editor?.images }} />;
+}
+
 const meta = {
   title: "Components/PagesPane",
   component: PagesPane,
+  args: { images: {} },
   parameters: { window: "settings" },
   beforeEach: () => opened(),
   render: () => (
     <main className="settings-window">
-      <PagesPane />
+      <Pane />
     </main>
   ),
 } satisfies Meta<typeof PagesPane>;

@@ -158,6 +158,31 @@ export const AnotherOnThePanel: Story = {
   },
 };
 
+/** With the panel off this computer: it has nothing yet, and shows nothing. */
+export const SavedWithThePanelOff: Story = {
+  name: "Saved, panel off",
+  beforeEach: () => opened({ isPanelOff: true, justSaved: { ...COPIED, copy: false, still: null } }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent("Saved. It is ready for the panel.");
+  },
+};
+
+export const CopiedWithThePanelOff: Story = {
+  name: "Copied, panel off",
+  beforeEach: () => opened({ isPanelOff: true, justSaved: { ...COPIED, still: null } }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent("Saved in v-rising. It is ready for the panel.");
+  },
+};
+
+export const AnotherForThePanel: Story = {
+  name: "Another, panel off",
+  beforeEach: () => opened({ template: CHANGED, dirty: true, onPanel: RAID, isPanelOff: true }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(saying("You are changing editor. The one for the panel is raid."))).toBeVisible();
+  },
+};
+
 export const SavedForLater: Story = {
   beforeEach: () =>
     opened({

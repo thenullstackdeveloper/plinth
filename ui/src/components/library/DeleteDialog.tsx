@@ -10,6 +10,8 @@ export interface DeleteDialogProps {
   template: TemplateChoice;
   /** Whether it is the one on the panel. */
   onPanel: boolean;
+  /** Whether the panel is off this computer. */
+  panelOff?: boolean;
   /** Whether it is the one the user chose, while the panel has another one. */
   isChoice: boolean;
   /** Whether it has changes in the buttons that are not saved. */
@@ -27,7 +29,7 @@ export interface DeleteDialogProps {
 
 /** Whether to delete a template of the user's, and what goes with it. Nothing else can be used meanwhile. */
 export function DeleteDialog(props: DeleteDialogProps) {
-  const { template, onPanel, isChoice, hasChanges, noBin, onDelete, onClose, next = null, busy = null } = props;
+  const { template, onPanel, panelOff = false, isChoice, hasChanges, noBin, onDelete, onClose, next = null, busy = null } = props;
   const { library: texts } = useTexts();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -45,9 +47,10 @@ export function DeleteDialog(props: DeleteDialogProps) {
   }, [isDeleting, noBin]);
   const { applications } = template;
   const isUsed = applications.length > 0;
+  const changesTo = panelOff ? texts.deleteReady : texts.deleteShown;
   const lines = [
     noBin && texts.noBin,
-    onPanel && (next === null ? texts.deleteShownOther : texts.deleteShown(next)),
+    onPanel && (next === null ? texts.deleteShownOther : changesTo(next)),
     isChoice && texts.deleteChosen,
     isUsed && texts.deleteUsed(applications),
     hasChanges && texts.deleteChanges,
@@ -104,10 +107,11 @@ export function DeleteDialog(props: DeleteDialogProps) {
 /**
  * What the panel changes to if the template on it, `key`, goes, as Rust decides it: the one of the application
  * in use, for one put there by hand, the one the user chose or `Desktop`; each only if it loads and fits. Null
- * when the list does not say it, with two applications called the same.
+ * when the list does not say it, with two applications called the same. Off this computer the panel follows
+ * no application.
  */
-export function nextOnPanel(key: string, { app, waiting, builtin, user, embedded }: TemplateList): string | null {
-  const ofApp = [...user, ...builtin].filter(({ applications }) => app !== null && applications.includes(app));
+export function nextOnPanel(key: string, { app, panelOff, waiting, builtin, user, embedded }: TemplateList): string | null {
+  const ofApp = [...user, ...builtin].filter(({ applications }) => app !== null && !panelOff && applications.includes(app));
   if (ofApp.length > 1) return null;
   const all = [...user, ...builtin].filter((one) => one.key !== key);
   const own = ofApp.filter((one) => one.key !== key);

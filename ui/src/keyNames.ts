@@ -5,7 +5,7 @@ import { keyLabels } from "./adapters/panelApi";
 import { type Texts, useTexts } from "./texts";
 
 /** The texts of the editor, with what the keyboard in use has written on its keys, by their names in the format. */
-export type Say = Texts["editor"] & { labels?: Record<string, string> };
+export type Say = Texts["editor"] & { labels?: Record<string, string>; /** What the panel calls a Quit without a name. */ quitWord?: string };
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => from + at);
 
@@ -99,7 +99,8 @@ export const useKeyLabels = create<KeyLabels>()((set) => ({
 
 /** What the editor says, with the keys as the keyboard in use has them. */
 export function useSay(): Say {
-  const { editor } = useTexts();
+  const { editor, panel } = useTexts();
+  const quitWord = panel.quit.confirm;
   const labels = useKeyLabels((state) => state.labels);
-  return useMemo(() => ({ ...editor, labels }), [editor, labels]);
+  return useMemo(() => ({ ...editor, labels, quitWord }), [editor, labels, quitWord]);
 }

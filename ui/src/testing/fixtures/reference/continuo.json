@@ -63,6 +63,7 @@
     "locked": false,
     "motion": "always",
     "mouseGuard": true,
+    "movingPictures": "quality",
     "pageTransitionMs": 200,
     "panelBackgroundId": "t1i0",
     "sidebar": [
@@ -106,7 +107,17 @@
         "enabled": true,
         "id": "quit",
         "label": "Quit",
-        "row": 3
+        "row": 3,
+        "style": {
+          "--plinth-color-button-background-pressed": "#c64a58",
+          "--plinth-color-button-background-rest": "#b23a48",
+          "--plinth-color-button-chip-background-rest": "#00000000",
+          "--plinth-color-button-halo-rest": "#00000000",
+          "--plinth-color-button-icon-rest": "#ffffff",
+          "--plinth-color-button-secondary-text-rest": "#ffffff",
+          "--plinth-color-button-shadow": "#00000000",
+          "--plinth-color-button-text-rest": "#ffffff"
+        }
       }
     ],
     "sidebarIndicator": true,
@@ -131,6 +142,7 @@
       "--plinth-color-label-shadow": "#000000cc",
       "--plinth-color-panel-background": "#070912",
       "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
       "--plinth-color-quit-text": "#ffffff",
       "--plinth-color-sidebar-background": "#0b0e1a",
       "--plinth-color-surface-accent": "#7fe9f5",

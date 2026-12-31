@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{
     ApplicationsStore, DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion,
+    MovingPictures,
 };
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
@@ -34,14 +35,20 @@ use crate::applications::{
     app_on_panel, associations_of, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now,
     Picked,
 };
-use crate::displays::{in_turn, place_panel_at, placed, platform_display_names, PanelPlace};
+use crate::displays::{
+    follow_switch, in_turn, place_panel_at, placed, platform_display_names, PanelPlace,
+};
 use crate::editor::{asks_first, AfterClose};
 use crate::import::{
     accept_import, cancel_and_close, save_import_report, summary_of, ImportDoneDto, ImportState,
     ImportSummaryDto,
 };
-use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView};
+use crate::panel::{
+    layout_name, motion_name, moving_pictures_name, slow_pictures, Answer, GestureDto,
+    NavIntentDto, Panel, PicturesToSlow, RenderView,
+};
 use crate::press_gate::PressGate;
+use crate::readings::READINGS_CHANGED_EVENT;
 use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
 use crate::templates::{
     check_template, choose_for_display, parse_template_key, title_in, told_apart, unread, Refusal,
@@ -234,6 +241,8 @@ pub enum ButtonInput<'a> {
         view_key: &'a str,
         touch: bool,
         gesture: Gesture,
+        /// Whether the panel asked and the user said yes.
+        confirmed: bool,
     },
     /// The pointer that went down on `component_id` lifted, left it or was
     /// cancelled.
@@ -247,7 +256,9 @@ pub enum ButtonInput<'a> {
 /// on the one before: it sends nothing and answers with the view there is. A
 /// press whose answer names a launcher opens it with [`Panel::launchers`] once the
 /// panel is let go, so the panel keeps answering while the application
-/// starts; a launcher that does not open is the press's error. A release
+/// starts; a launcher that does not open is the press's error. A press that
+/// quits answers so only if it is `confirmed`; otherwise it answers the view,
+/// and is no error. A release
 /// never asks the gate: it waits for the panel's lock, which such a press
 /// holds, and then stops the repeat, as [`Panel::answer_release`] does, so a
 /// repeat never goes on sending because its release came during a long
@@ -271,6 +282,7 @@ where
             view_key,
             touch,
             gesture,
+            confirmed,
         } => {
             let pressed = gate.run(
                 panel,
@@ -282,7 +294,11 @@ where
                         return Ok((Answer::unchanged(p.render()), p.launchers()));
                     }
                     p.answer_press(component_id, view_key, touch, gesture)
-                        .map(|answer| (answer, p.launchers()))
+                        .map(|answer| {
+                            // The panel asks by what it draws, which may no longer be what is here.
+                            let quit = answer.quit && confirmed;
+                            (Answer { quit, ..answer }, p.launchers())
+                        })
                 },
             )?;
             let Some(pressed) = pressed else {
@@ -306,7 +322,8 @@ where
 
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
-/// ends the app, and a press that changed the mouse guard or the sidebar's
+/// that is `confirmed` ends the app, and one that is not does nothing: the UI
+/// sends the mark only from the answer to its question. And a press that changed the mouse guard or the sidebar's
 /// side tells Plinth settings with [`SETTINGS_CHANGED_EVENT`]. `touch` says a finger made it, and then the pointer is put
 /// back before the keys; the UI sends it only when `true`. `gesture` says a
 /// long press, a double tap or, on a button that repeats, the pointer going
@@ -315,11 +332,13 @@ where
 /// [`PressGate`] drops this one: it sends nothing and answers `None` at
 /// once, and the UI keeps its view.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn press(
     component_id: String,
     view_key: String,
     touch: Option<bool>,
     gesture: Option<GestureDto>,
+    confirmed: Option<bool>,
     panel: State<'_, Mutex<AppPanel>>,
     gate: State<'_, PressGate>,
     app: AppHandle,
@@ -332,6 +351,7 @@ pub async fn press(
             view_key: &view_key,
             touch: touch.unwrap_or(false),
             gesture: gesture.map_or(Gesture::Tap, Gesture::from),
+            confirmed: confirmed.unwrap_or(false),
         },
         language_now(&app),
     )?;
@@ -506,9 +526,14 @@ pub struct DisplaySettingsDto {
     pub layout: &'static str,
     /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
     pub motion: &'static str,
+    /// How much the pictures move, as [`moving_pictures_name`] names it.
+    pub moving_pictures: &'static str,
     /// Whether the mouse is kept off the panel while it is full screen on a
     /// display that is not the primary one.
     pub keep_mouse_off: bool,
+    /// Whether the windows of other applications are kept off it, with the
+    /// same condition.
+    pub keep_windows_off: bool,
     /// `"left"` or `"right"`, as [`sidebar_side_name`] names it.
     pub sidebar_side: &'static str,
     /// The rows, and the keys in a row, that fit the panel with the key size
@@ -519,6 +544,8 @@ pub struct DisplaySettingsDto {
     pub panel_width: u16,
     pub panel_height: u16,
     pub placed: PlacedDto,
+    /// Whether the panel is shown on this computer.
+    pub on_screen: bool,
 }
 
 impl DisplaySettingsDto {
@@ -550,13 +577,16 @@ impl DisplaySettingsDto {
             template_sets_keys: panel.template_sets_keys(),
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
+            moving_pictures: moving_pictures_name(panel.moving_pictures()),
             keep_mouse_off: panel.keep_mouse_off(),
+            keep_windows_off: panel.keep_windows_off(),
             sidebar_side: sidebar_side_name(panel.sidebar_side()),
             fit_rows: narrow(fit.rows),
             fit_cols: narrow(fit.cols),
             panel_width: panel.size().width,
             panel_height: panel.size().height,
             placed,
+            on_screen: panel.is_on_screen(),
         }
     }
 }
@@ -595,6 +625,17 @@ pub fn parse_motion(name: &str) -> Option<Motion> {
         "always" => Some(Motion::Always),
         "system" => Some(Motion::System),
         "reduced" => Some(Motion::Reduced),
+        _ => None,
+    }
+}
+
+/// How much the pictures move that the UI names `name`, or `None` for a name
+/// it never sends.
+pub fn parse_moving_pictures(name: &str) -> Option<MovingPictures> {
+    match name {
+        "quality" => Some(MovingPictures::Quality),
+        "balanced" => Some(MovingPictures::Balanced),
+        "performance" => Some(MovingPictures::Performance),
         _ => None,
     }
 }
@@ -908,6 +949,37 @@ pub async fn set_motion(
     Ok(saved)
 }
 
+/// Takes how much the user wants the pictures to move, `"quality"`,
+/// `"balanced"` or `"performance"`, saves it and tells the panel to ask for
+/// its view again, without its images, which are megabytes. Only the slowed ones
+/// that `"balanced"` needs are made then, with the panel let go, and once they
+/// are there it asks for all of them: until then it paints those it had. It is
+/// never refused. Answers with the settings as saved.
+#[tauri::command]
+pub async fn set_moving_pictures(
+    moving_pictures: String,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let to = parse_moving_pictures(&moving_pictures)
+        .ok_or_else(|| format!("unknown moving pictures `{moving_pictures}`"))?;
+    let placed = placed_now(&app);
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_moving_pictures(to);
+        DisplaySettingsDto::of(&panel, placed)
+    };
+    if let Err(e) = app.emit(READINGS_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI how much the pictures move: {e}");
+    }
+    if slow_pictures(&panel, PicturesToSlow::make) {
+        if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+            eprintln!("plinth: could not tell the UI its pictures are slowed: {e}");
+        }
+    }
+    Ok(saved)
+}
+
 /// Takes whether the user wants the mouse kept off the panel, saves it and
 /// tells the panel, which redraws its mouse button. It is never refused: it
 /// changes where the mouse goes, not what the panel holds. Answers with the
@@ -928,6 +1000,52 @@ pub async fn set_keep_mouse_off(
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
     }
     Ok(saved)
+}
+
+/// Takes whether the user wants the windows of other applications kept off the
+/// panel, saves it and tells the windows of Plinth. It is never refused: it
+/// changes where those windows go, not what the panel holds. Answers with the
+/// settings as saved.
+#[tauri::command]
+pub async fn set_keep_windows_off(
+    on: bool,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let placed = placed_now(&app);
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_keep_windows_off(on);
+        DisplaySettingsDto::of(&panel, placed)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
+/// Takes whether the user wants the panel shown on this computer, saves it and
+/// puts its window in view or out of it ([`follow_switch`]). Taken off, it lets
+/// go of everything first. It is never refused. Answers with the settings as
+/// saved; if they could not be, with why, and the settings, told that they
+/// changed, read what holds until Plinth closes.
+#[tauri::command]
+pub async fn set_panel_on_screen(on: bool, app: AppHandle) -> Result<DisplaySettingsDto, String> {
+    let panel = app.state::<Mutex<AppPanel>>();
+    let unsaved = in_turn(|| -> Result<_, String> {
+        let unsaved = panel.lock().map_err(|e| e.to_string())?.set_on_screen(on);
+        follow_switch(&app, on);
+        Ok(unsaved)
+    })?;
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    if let Some(error) = unsaved {
+        return Err(language_now(&app).explain(&Failure::Store(&error)));
+    }
+    let placed = placed_now(&app);
+    let panel = panel.lock().map_err(|e| e.to_string())?;
+    Ok(DisplaySettingsDto::of(&panel, placed))
 }
 
 /// Takes the side the user wants the sidebar on, `"left"` or `"right"`,
@@ -1198,6 +1316,10 @@ pub struct TemplateListDto {
     pub app: Option<String>,
     /// Whether the panel is locked, so its template does not change.
     pub locked: bool,
+    /// Whether the panel is off this computer: `active` is what it will have when
+    /// it is back, it asks nothing, and no application changes it.
+    #[serde(rename = "panelOff")]
+    pub panel_off: bool,
     /// The one the panel is asking about, picked while an application has its
     /// own.
     pub question: Option<TemplateChoiceDto>,
@@ -1220,6 +1342,8 @@ pub struct OnPanel<'a> {
     /// The application in use, if it has to do with the one on it.
     pub app: Option<&'a str>,
     pub locked: bool,
+    /// Whether it is off this computer.
+    pub off: bool,
     /// The template it is asking about.
     pub question: Option<&'a str>,
 }
@@ -1240,6 +1364,7 @@ pub fn template_list_of(
         last,
         app,
         locked,
+        off,
         question,
     } = on_panel;
     // Each with what people call it, which is told apart from the others later.
@@ -1287,6 +1412,7 @@ pub fn template_list_of(
         active: active.map(choice),
         app: app.map(str::to_string),
         locked,
+        panel_off: off,
         question: question.map(choice),
         waiting: last.filter(|last| active != Some(*last)).map(choice),
         builtin,
@@ -1311,13 +1437,14 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    let (active, last, size, locked) = {
+    let (active, last, size, locked, off) = {
         let panel = panel.lock().map_err(|e| e.to_string())?;
         (
             panel.template_name().map(str::to_string),
             panel.last_template().map(str::to_string),
             panel.size(),
             panel.is_locked(),
+            !panel.is_on_screen(),
         )
     };
     let (in_use, question) = {
@@ -1333,6 +1460,7 @@ where
             last: last.as_deref(),
             app: in_use.as_deref(),
             locked,
+            off,
             question: question.as_deref(),
         },
         size,
@@ -1481,7 +1609,7 @@ mod tests {
     {
         super::answer_button(panel, gate, input, UiLanguage::English)
     }
-    use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
+    use crate::panel::{moving_pictures_name, FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::say::UiLanguage;
     use crate::templates::{
         check_template, columns_template, ten_columns_template, titled, TemplateFolders,
@@ -1566,6 +1694,7 @@ sidebar:
                 view_key: &seen,
                 touch: false,
                 gesture: Gesture::Down,
+                confirmed: false,
             },
         )
         .unwrap()
@@ -1600,6 +1729,7 @@ sidebar:
                                 view_key: &seen,
                                 touch: false,
                                 gesture: Gesture::Tap,
+                                confirmed: false,
                             },
                         ),
                         answer_button(
@@ -1706,6 +1836,7 @@ sidebar:
                 view_key: &seen,
                 touch: false,
                 gesture: Gesture::Tap,
+                confirmed: false,
             },
         )
     }
@@ -1785,6 +1916,7 @@ sidebar:
             view_key: &seen,
             touch: false,
             gesture: Gesture::Tap,
+            confirmed: false,
         };
         let answer = super::answer_button(&panel, &PressGate::new(), input, UiLanguage::Spanish);
         assert_eq!(why(answer), "Windows no aceptó la tecla: emit 1 failed");
@@ -1825,6 +1957,7 @@ sidebar:
                 view_key: "root/gone",
                 touch: true,
                 gesture: Gesture::Tap,
+                confirmed: false,
             },
         );
         assert!(matches!(stale, Ok(Some(_))), "{stale:?}");
@@ -2186,7 +2319,9 @@ sidebar:
             template_sets_keys: false,
             layout: "fixed",
             motion: "reduced",
+            moving_pictures: "balanced",
             keep_mouse_off: false,
+            keep_windows_off: true,
             sidebar_side: "left",
             fit_rows: 2,
             fit_cols: 7,
@@ -2196,10 +2331,11 @@ sidebar:
                 monitor: Some(r"\\.\DISPLAY1".into()),
                 full_screen: false,
             },
+            on_screen: false,
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","movingPictures":"balanced","keepMouseOff":false,"keepWindowsOff":true,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false},"onScreen":false}"#
         );
     }
 
@@ -2414,7 +2550,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","movingPictures":"quality","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false},"onScreen":true}"#
         );
         panel.set_key_size(KeySize::Medium);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
@@ -2433,7 +2569,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","movingPictures":"quality","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false},"onScreen":true}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
@@ -2461,14 +2597,14 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","movingPictures":"quality","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false},"onScreen":true}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");
     }
 
     #[test]
-    fn display_settings_carry_the_mouse_and_the_side() {
+    fn display_settings_carry_the_mouse_the_windows_and_the_side() {
         let saved = Prefs {
             sidebar_side: SidebarSide::Left,
             ..InMemoryConfigStore::default().load().unwrap()
@@ -2484,13 +2620,35 @@ sidebar:
         .expect("the template loads");
         let json = serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap();
         assert!(
-            json.contains(r#""keepMouseOff":true,"sidebarSide":"left""#),
+            json.contains(r#""keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"left""#),
             "{json}"
         );
     }
 
     #[test]
-    fn the_settings_change_the_mouse_and_the_side_and_save_them() {
+    fn display_settings_say_whether_the_panel_is_on_screen() {
+        for on in [true, false] {
+            let panel = Panel::new(
+                &TemplatePackage::single_file(KEYS_TEMPLATE),
+                StaticKeybindProvider::demo(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::new(Prefs {
+                    panel_on_screen: on,
+                    ..InMemoryConfigStore::default().load().unwrap()
+                }),
+                PANEL_SIZE,
+            )
+            .expect("the template loads");
+            let settings = DisplaySettingsDto::of(&panel, nowhere());
+            assert_eq!(settings.on_screen, on);
+            // The other choices do not change with it.
+            assert!(settings.keep_mouse_off && settings.keep_windows_off);
+        }
+    }
+
+    #[test]
+    fn the_settings_change_the_mouse_the_windows_and_the_side_and_save_them() {
         let (panel, _) = repeat_panel();
         let mut panel = panel.into_inner().unwrap();
         assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
@@ -2502,6 +2660,11 @@ sidebar:
         panel.set_keep_mouse_off(false);
         assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
         assert!(!panel.config().load().unwrap().keep_mouse_off);
+
+        assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_windows_off);
+        panel.set_keep_windows_off(false);
+        assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_windows_off);
+        assert!(!panel.config().load().unwrap().keep_windows_off);
 
         panel.set_sidebar_side(SidebarSide::Left);
         assert_eq!(panel.sidebar_side(), SidebarSide::Left);
@@ -2553,6 +2716,68 @@ sidebar:
             assert_eq!(parse_motion(name), Some(motion));
         }
         assert_eq!(parse_motion("fast"), None);
+    }
+
+    #[test]
+    fn moving_pictures_are_named_as_the_ui_sends_them() {
+        for (moving, name) in [
+            (MovingPictures::Quality, "quality"),
+            (MovingPictures::Balanced, "balanced"),
+            (MovingPictures::Performance, "performance"),
+        ] {
+            assert_eq!(moving_pictures_name(moving), name);
+            assert_eq!(parse_moving_pictures(name), Some(moving));
+        }
+        for name in ["", "Balanced", "fast"] {
+            assert_eq!(parse_moving_pictures(name), None, "{name}");
+        }
+    }
+
+    /// What both sides write by hand: the interface sends the command and its
+    /// argument by these names, and one that is not among those of the window
+    /// is refused before it runs.
+    #[test]
+    fn the_window_can_send_set_moving_pictures() {
+        let all = include_str!("lib.rs");
+        assert!(all.contains("commands::set_motion,"));
+        assert!(
+            all.contains("commands::set_moving_pictures,"),
+            "`set_moving_pictures` is not among the commands of lib.rs"
+        );
+        // Tauri reads `moving_pictures` from `movingPictures`.
+        assert!(include_str!("commands.rs").contains("    moving_pictures: String,\n"));
+        // Told that the panel changed, the UI asks for all the images again, which
+        // are megabytes: only if there are others, and once the view has the choice.
+        let (_, body) = include_str!("commands.rs")
+            .split_once("pub async fn set_moving_pictures(")
+            .unwrap();
+        let (body, _) = body.split_once("#[tauri::command]").unwrap();
+        let (first, then) = body
+            .split_once("if slow_pictures(&panel, PicturesToSlow::make) {")
+            .expect("the pictures are never slowed");
+        assert!(first.contains("READINGS_CHANGED_EVENT, ()"));
+        assert!(!first.contains("PANEL_CHANGED_EVENT, ()"));
+        assert!(then.contains("PANEL_CHANGED_EVENT, ()"));
+        let call = r#"("set_moving_pictures", { movingPictures"#;
+        assert!(
+            include_str!("../../../ui/src/adapters/panelApi.ts").contains(call),
+            "no `{call}` in panelApi.ts"
+        );
+    }
+
+    #[test]
+    fn display_settings_carry_the_moving_pictures() {
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+        let said = |panel: &_| {
+            let settings = serde_json::to_value(DisplaySettingsDto::of(panel, nowhere())).unwrap();
+            settings["movingPictures"].clone()
+        };
+        assert_eq!(said(&panel), "quality");
+        for name in ["balanced", "performance", "quality"] {
+            panel.set_moving_pictures(parse_moving_pictures(name).unwrap());
+            assert_eq!(said(&panel), name);
+        }
     }
 
     // --- The language ---
@@ -3382,6 +3607,7 @@ sidebar: { default_side: right, components: [] }
                 ],
                 locked: false,
                 question: None,
+                panel_off: false,
                 embedded: "Desktop".into(),
             }
         );
@@ -3460,6 +3686,7 @@ sidebar: { default_side: right, components: [] }
                 last: Some("builtin:desktop/"),
                 app: Some("Zoo"),
                 locked: false,
+                off: false,
                 question: Some("chat.yaml"),
             },
             PANEL_SIZE,
@@ -3591,6 +3818,26 @@ sidebar: { default_side: right, components: [] }
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// What the window says of the panel is other while it is off this computer.
+    #[test]
+    fn the_list_of_the_window_says_that_the_panel_is_off() {
+        let (root, folders) = template_folders("list-off", &[], &[("mine.yaml", FOLDERS_TEMPLATE)]);
+        let store = InMemoryApplications::new(Vec::new());
+        let panel = Mutex::new(picked_panel(PANEL_SIZE));
+        let follow = Mutex::new(AppFollow::new(Vec::new()));
+        let says_off = || {
+            let list = templates_now(&folders, &store, &panel, &follow, UiLanguage::English)
+                .expect("it is listed");
+            list.panel_off
+        };
+        assert!(!says_off());
+        panel.lock().unwrap().set_on_screen(false);
+        assert!(says_off());
+        panel.lock().unwrap().set_on_screen(true);
+        assert!(!says_off());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn one_that_does_not_load_says_why() {
         let ten = ten_columns_template();
@@ -3659,6 +3906,7 @@ sidebar: { default_side: right, components: [] }
             user: Vec::new(),
             locked: false,
             question: None,
+            panel_off: false,
             embedded: "Desktop".into(),
         };
         let list = || {
@@ -3695,6 +3943,7 @@ sidebar: { default_side: right, components: [] }
             user: Vec::new(),
             locked: true,
             question: Some(choice("raid.yaml", "raid")),
+            panel_off: false,
             embedded: "Desktop".into(),
         };
         assert_eq!(
@@ -3717,6 +3966,7 @@ sidebar: { default_side: right, components: [] }
                     "key": "raid.yaml", "label": "raid",
                     "game": "", "applications": [], "problem": null,
                 },
+                "panelOff": false,
                 "embedded": "Desktop",
             })
         );
@@ -4107,6 +4357,7 @@ sidebar: { default_side: right, components: [] }
                     last: mine,
                     app: Some("Enshrouded"),
                     locked,
+                    off: false,
                     question,
                 },
                 PANEL_SIZE,
@@ -4121,6 +4372,7 @@ sidebar: { default_side: right, components: [] }
             user: vec![choice("mine.yaml", "mine")],
             locked,
             question,
+            panel_off: false,
             embedded: "Desktop".into(),
         };
         assert_eq!(names_of(list(false, None)), expected(false, None));
@@ -4153,6 +4405,7 @@ sidebar: { default_side: right, components: [] }
             view_key,
             touch: false,
             gesture,
+            confirmed: false,
         }
     }
 
@@ -4222,5 +4475,159 @@ sidebar: { default_side: right, components: [] }
         // So the press after it is still one on the old one.
         tap(&panel, "plain").unwrap();
         assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
+    }
+
+    // --- What closes Plinth from the panel ---
+
+    /// Every way a tap of the panel can quit, in a template in Spanish: `quit` in the sidebar, `bye`
+    /// on the page, `adios` only in Spanish, and `always` through the lock too. No other gesture and no
+    /// state can.
+    const QUIT_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: plain, position: { row: 0, col: 0 }, keys: "m", label: "Plain" }
+      - { id: bye, position: { row: 0, col: 1 }, action: "app.quit", label: "Bye" }
+      - { id: adios, position: { row: 0, col: 2 }, keys: "m", label: "Bye", languages: { es: { action: "app.quit" } } }
+      - { id: always, position: { row: 0, col: 3 }, action: "app.quit", label: "Bye", disabled_when_locked: false }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }
+"#;
+
+    fn quit_panel() -> RepeatPanel {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(QUIT_TEMPLATE),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let spanish = LanguageTag::parse("es").unwrap();
+        panel.set_languages(vec![spanish.clone()], Some(spanish));
+        Mutex::new(panel)
+    }
+
+    /// A tap on `id` seen on the view `seen`, with or without the answer to the question.
+    fn tap_seen(panel: &RepeatPanel, id: &str, seen: &str, confirmed: bool) -> Answer {
+        let input = ButtonInput::Press {
+            component_id: id,
+            view_key: seen,
+            touch: true,
+            gesture: Gesture::Tap,
+            confirmed,
+        };
+        answer_button(panel, &PressGate::new(), input)
+            .unwrap_or_else(|why| panic!("{id}: {why}"))
+            .expect("the gate is open")
+    }
+
+    #[test]
+    fn a_quit_without_its_answer_closes_nothing() {
+        for id in ["quit", "bye", "adios", "always"] {
+            let panel = quit_panel();
+            let seen = panel.lock().unwrap().render().view.key;
+            let before = serde_json::to_value(panel.lock().unwrap().render()).unwrap();
+            let sent = panel.lock().unwrap().input().recorded();
+
+            // It is no error: the view, as it was.
+            let answer = tap_seen(&panel, id, &seen, false);
+            assert!(!answer.quit, "{id} closes with no answer");
+            assert_eq!(serde_json::to_value(&answer.view).unwrap(), before, "{id}");
+            assert!(!answer.settings_changed && !answer.lock_changed, "{id}");
+            assert_eq!(answer.launch, None, "{id}");
+            assert_eq!(panel.lock().unwrap().input().recorded(), sent, "{id}");
+        }
+        for id in ["quit", "bye", "adios", "always"] {
+            let panel = quit_panel();
+            let seen = panel.lock().unwrap().render().view.key;
+            assert!(tap_seen(&panel, id, &seen, true).quit, "{id}");
+        }
+    }
+
+    /// The panel still draws the lock on and Rust has let it go: the view is of the same key, so the
+    /// press is taken as one made now.
+    #[test]
+    fn a_quit_drawn_with_the_lock_on_closes_nothing() {
+        let panel = quit_panel();
+        let seen = panel.lock().unwrap().render().view.key;
+        assert!(tap_seen(&panel, "lock", &seen, false).view.locked);
+        assert!(!tap_seen(&panel, "quit", &seen, false).quit);
+        assert!(!tap_seen(&panel, "lock", &seen, false).view.locked);
+        assert_eq!(panel.lock().unwrap().render().view.key, seen);
+
+        assert!(!tap_seen(&panel, "quit", &seen, false).quit);
+        assert!(tap_seen(&panel, "quit", &seen, true).quit);
+    }
+
+    #[test]
+    fn the_mark_does_not_open_the_lock() {
+        let panel = quit_panel();
+        let seen = panel.lock().unwrap().render().view.key;
+        // It marks no other press: the lock goes on as with a tap alone, and quits nothing.
+        let locked = tap_seen(&panel, "lock", &seen, true);
+        assert!(locked.view.locked && !locked.quit);
+        for id in ["quit", "bye", "adios"] {
+            assert!(!tap_seen(&panel, id, &seen, true).quit, "{id}");
+        }
+        assert!(panel.lock().unwrap().is_locked());
+        // One the template lets through the lock still quits, with its answer.
+        assert!(!tap_seen(&panel, "always", &seen, false).quit);
+        assert!(tap_seen(&panel, "always", &seen, true).quit);
+        // Nor does it make a key quit, or a view that has gone count.
+        assert!(!tap_seen(&panel, "plain", &seen, true).quit);
+        assert!(!tap_seen(&panel, "always", "root/gone", true).quit);
+        // Nor a press on a template that was not on screen.
+        let (panel, _) = unseen_panel();
+        assert!(!tap_seen(&panel, "quit", "root/main", true).quit);
+    }
+
+    /// What ends the process, by file: the panel only with its answer, the tray and the settings with
+    /// nothing left to save, and the end of a test. One more is a way out nobody has looked at.
+    #[test]
+    fn every_way_out_is_known() {
+        let exits = |source: &str| -> Vec<String> {
+            let lines: Vec<&str> = source.lines().map(str::trim).collect();
+            let product = lines.iter().position(|line| *line == "mod tests {");
+            let lines = &lines[..product.unwrap_or(lines.len())];
+            let ends = |line: &str| line.contains("app.exit(") || line.contains(".request_exit(");
+            (0..lines.len())
+                .filter(|&at| ends(lines[at]))
+                .map(|at| match (lines[at], lines[at - 1]) {
+                    ("app.exit(0);", before) if before.starts_with("if ") => before.to_string(),
+                    (line, _) => line.to_string(),
+                })
+                .collect()
+        };
+        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = BTreeMap::new();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "rs") {
+                let ways = exits(&std::fs::read_to_string(&path).unwrap());
+                if !ways.is_empty() {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    found.insert(name, ways);
+                }
+            }
+        }
+        let known = |name: &str, way: &str| (name.to_string(), vec![way.to_string()]);
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                known(
+                    "commands.rs",
+                    "if answer.quit && !asks_first(&app, AfterClose::Quit) {"
+                ),
+                known("editor.rs", "AfterClose::Quit => app.exit(0),"),
+                known("test_mode.rs", "app.exit(0);"),
+                known("tray.rs", "if !asks_first(app, AfterClose::Quit) {"),
+            ])
+        );
     }
 }

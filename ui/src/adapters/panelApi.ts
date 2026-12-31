@@ -170,6 +170,8 @@ export type RenderView = {
   grid: KeyGrid;
   /** How the panel moves, as the user chose it in the settings: Rust sends it, the UI only follows it. */
   motion: MotionMode;
+  /** How much the pictures of the template move, as the user chose it in the settings. */
+  movingPictures: MovingPictures;
   /** Whether the mouse is kept off the panel, as the user last chose it, whether or not it acts now: a mouse button shows pressed while it is `true`. */
   mouseGuard: boolean;
   /** The one image behind the whole panel, pages and sidebar alike, that stays still when the page changes: a key of the template's images. Absent when the template has none. */
@@ -194,6 +196,12 @@ export type LayoutMode = "fill" | "fixed";
  */
 export type MotionMode = "system" | "always" | "reduced";
 
+/**
+ * How much the pictures of a template move, as Rust names it: `quality` as they are drawn, `balanced` at
+ * about ten frames a second where it can be done, and `performance` not at all.
+ */
+export type MovingPictures = "quality" | "balanced" | "performance";
+
 /** The side of the panel the sidebar is on. */
 export type SidebarSide = "left" | "right";
 
@@ -215,7 +223,9 @@ export function fetchTemplateImages(): Promise<TemplateImages> {
  * if that view is no longer on screen. `touch` says a finger made it; it is
  * sent only when `true`, so a press with the mouse or the keyboard carries
  * just the component and the view. `gesture` says a long press or a double
- * tap made it; it is sent only then, so a tap carries none. `null` when Rust
+ * tap made it; it is sent only then, so a tap carries none. `confirmed` says
+ * the user was asked and said yes: Rust closes Plinth with nothing less, and
+ * only the answer of the question sends it. `null` when Rust
  * dropped the press because a press on a button that blocks the others
  * (`block_other_presses`) was still running: nothing was sent and the view
  * did not change.
@@ -225,12 +235,14 @@ export function press(
   viewKey: ViewKey,
   touch: boolean,
   gesture?: GestureKind,
+  confirmed?: boolean,
 ): Promise<RenderView | null> {
   return invoke<RenderView | null>("press", {
     componentId,
     viewKey,
     ...(touch && { touch: true }),
     ...(gesture !== undefined && { gesture }),
+    ...(confirmed === true && { confirmed: true }),
   });
 }
 
@@ -388,7 +400,8 @@ export type KeySize = "small" | "medium" | "large";
  * the keys in use, as Rust counts them; the panel's size, in CSS pixels; and
  * where the panel really is (`placed`), which is the window on the main
  * display while the chosen one is missing or no template fits it. Its
- * `monitor` is null when that display has no `id`.
+ * `monitor` is null when that display has no `id`. `onScreen` is whether the
+ * panel is shown on this computer.
  */
 export type DisplaySettings = {
   monitor: string | null;
@@ -399,13 +412,16 @@ export type DisplaySettings = {
   templateSetsKeys: boolean;
   layout: LayoutMode;
   motion: MotionMode;
+  movingPictures: MovingPictures;
   keepMouseOff: boolean;
+  keepWindowsOff: boolean;
   sidebarSide: SidebarSide;
   fitRows: number;
   fitCols: number;
   panelWidth: number;
   panelHeight: number;
   placed: { monitor: string | null; fullScreen: boolean };
+  onScreen: boolean;
 };
 
 /** The displays connected now, in the system's order. */
@@ -438,9 +454,28 @@ export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_motion", { motion });
 }
 
+/** Saves how much the pictures of the template move, and they change at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setMovingPictures(movingPictures: MovingPictures): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_moving_pictures", { movingPictures });
+}
+
 /** Saves whether the mouse is kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_keep_mouse_off", { on });
+}
+
+/** Saves whether the windows of other applications are kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
+export function setKeepWindowsOff(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_keep_windows_off", { on });
+}
+
+/**
+ * Saves whether the panel is shown on this computer, and shows it or takes it away at once; resolves to the
+ * settings as saved. Rejects with the reason in text when they could not be saved: it holds until Plinth closes,
+ * and `settings-changed` has them read again.
+ */
+export function setPanelOnScreen(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_panel_on_screen", { on });
 }
 
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
@@ -465,7 +500,8 @@ export type TemplateChoice = {
  * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
  * the one compiled into Plinth; `app`, the application in use when that one is its own; `waiting`,
  * the one the user chose when it is not on the panel; `locked`, whether the panel is, so its
- * template does not change; `question`, the one the panel is asking about; `embedded`, the title of
+ * template does not change; `panelOff`, whether the panel is off this computer: `active` is then what it
+ * will have when it is back, it asks nothing and no application changes it; `question`, the one the panel is asking about; `embedded`, the title of
  * the one compiled into Plinth, which has no file.
  */
 export type TemplateList = {
@@ -473,6 +509,7 @@ export type TemplateList = {
   app: string | null;
   waiting: TemplateChoice | null;
   locked: boolean;
+  panelOff: boolean;
   question: TemplateChoice | null;
   builtin: TemplateChoice[];
   user: TemplateChoice[];
@@ -762,8 +799,14 @@ export type EditTemplate = {
 /** A theme of Plinth, with some of its colours and sizes, by the custom properties of the panel, to draw a sample of it. */
 export type ThemeSample = { name: string; vars: Record<string, string> };
 
+/**
+ * What is drawn in the place of an image that moves when it stands still. One that cannot be so has none. Slowed, it is
+ * asked for apart (`slowedPictures`).
+ */
+export type ImageCopies = { still?: string };
+
 /** The image of a button; `mask` says it is drawn in the colour of the text. */
-export type EditorImage = { uri: string; mask: boolean };
+export type EditorImage = { uri: string; mask: boolean } & ImageCopies;
 
 /** Something a button can open; not `shown` when it is not on this computer, or the user hid it. */
 export type Launcher = { name: string; shown: boolean };
@@ -844,11 +887,19 @@ export type Picked = {
   height: number;
   was: [number, number] | null;
   weighed?: [number, number] | null;
-};
+} & ImageCopies;
 
 /** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
 export function pickPicture(use: "icon" | "image" | "background"): Promise<Picked | null> {
   return invoke<Picked | null>("pick_picture", { use });
+}
+
+/**
+ * Those of `pictures`, by their `pictureKey`, that can be slowed, as `balanced` draws them: of the template opened as
+ * `revision`, and of those that are not saved yet. They are as heavy as the pictures: only what is drawn is asked for.
+ */
+export function slowedPictures(key: string | null, revision: number, pictures: string[]): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>("slowed_pictures", { key, revision, pictures });
 }
 
 /** The template on the panel, to edit it. */
@@ -880,6 +931,10 @@ export type ButtonLookDto = {
   face: number | null;
   vars: Record<string, string>;
   failures: ContrastFailure[];
+  /** Whether what is behind it is a picture and something of it cannot be measured for that. */
+  overImage: boolean;
+  /** Whether nobody would tell it from how the button is while it is off: only of what is on, with an image. */
+  sameWhenOn: boolean;
 };
 
 /** How the buttons of a draft look: the colours of the template, those of each tone by its name, and those of each button. */

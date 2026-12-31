@@ -64,6 +64,17 @@ export const OnThePanel: Story = {
   },
 };
 
+/** Off this computer the panel has nothing on it, only what it will have. */
+export const ReadyForThePanel: Story = {
+  name: "Panel off",
+  args: { onPanel: true, panelOff: true, next: "Mist" },
+  play: async ({ canvas }) => {
+    const { says } = await asked(canvas);
+    await expect(says).toContain("It is ready for the panel, which will have Mist instead.");
+    await expect(says).not.toMatch(PANEL);
+  },
+};
+
 /** Taken back from the bin it is in the list again, but no application has it. */
 export const UsedByApplications: Story = {
   name: "Used by applications",

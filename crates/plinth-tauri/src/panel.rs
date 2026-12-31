@@ -5,28 +5,27 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::ports::KeyStateReader;
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, MovingPictures};
 use plinth_application::usecases::{
     check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
 use plinth_application::{
-    navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
-    AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
-    GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
-    Outcome, PageView, Prefs, StoreError, SystemReadings,
+    navigate, press, query_render_state, read_sources, reading_now, release_all, ActionKind,
+    ActiveView, AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper,
+    GameKeybindProvider, GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper,
+    NoLaunchers, NoReadings, Outcome, PageView, Prefs, StoreError, SystemReadings,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageKind, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect,
+    ImageAsset, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect,
     NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState,
     SidebarSide, Template, ViewKey,
 };
-use plinth_infra::image_still::{first_frame_png, first_instant_svg};
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::template_dir::TemplatePackage;
@@ -254,6 +253,10 @@ pub struct RenderView {
     /// `"reduced"`, as [`motion_name`] names it. The UI slides and zooms or
     /// fades as it says, and asks the system only with `"system"`.
     pub motion: &'static str,
+    /// How much the pictures move, as the user chose it: `"quality"`,
+    /// `"balanced"` or `"performance"`, as [`moving_pictures_name`] names it.
+    /// The UI paints each image, its `-balanced` or its `-still` as it says.
+    pub moving_pictures: &'static str,
     /// Whether the mouse is kept off the panel, as last chosen, whether or
     /// not it acts now: the UI shows the mouse button pressed while it is
     /// `true`.
@@ -338,6 +341,16 @@ pub fn motion_name(motion: Motion) -> &'static str {
         Motion::Always => "always",
         Motion::System => "system",
         Motion::Reduced => "reduced",
+    }
+}
+
+/// How the UI names how much the pictures move, in
+/// `RenderView.moving_pictures` and in the settings.
+pub fn moving_pictures_name(moving: MovingPictures) -> &'static str {
+    match moving {
+        MovingPictures::Quality => "quality",
+        MovingPictures::Balanced => "balanced",
+        MovingPictures::Performance => "performance",
     }
 }
 
@@ -648,9 +661,20 @@ where
     layout: Layout,
     /// How the panel moves, as the user chose it.
     motion: Motion,
-    /// Whether the mouse is kept off the panel, as the user chose it. Shared
-    /// with what keeps it off, which reads it on its own thread.
+    /// How much the pictures move, as the user chose it.
+    moving_pictures: MovingPictures,
+    /// Whether the panel is shown on this computer, as the user chose it.
+    on_screen: bool,
+    /// Whether the mouse is kept off the panel, as the user chose it.
+    keep_mouse_off: bool,
+    /// Whether the windows of other applications are kept off the panel, as
+    /// the user chose it.
+    keep_windows_off: bool,
+    /// `keep_mouse_off`, while the panel is shown ([`Panel::set_guards`]).
+    /// Shared with what keeps the mouse off, which reads it on its own thread.
     mouse_guard: Arc<AtomicBool>,
+    /// `keep_windows_off` in the same way.
+    window_guard: Arc<AtomicBool>,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it, with `Small` keys at least.
     size: PanelSize,
@@ -659,7 +683,7 @@ where
     /// is part of every image id, so an id never outlives its template.
     generation: u64,
     /// Image id → `data:` URI of the template on screen, encoded once when it
-    /// loads.
+    /// loads; the slowed ones, when they are chosen.
     images: BTreeMap<String, String>,
     provider: P,
     input: I,
@@ -713,13 +737,15 @@ where
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
+        let moving_pictures = saved
+            .as_ref()
+            .map(|prefs| prefs.moving_pictures)
+            .unwrap_or_default();
         // On at the first launch, before there are prefs to say otherwise.
-        let mouse_guard = Arc::new(AtomicBool::new(
-            saved
-                .as_ref()
-                .map(|prefs| prefs.keep_mouse_off)
-                .unwrap_or(true),
-        ));
+        let on = |choice: fn(&Prefs) -> bool| saved.as_ref().map(choice).unwrap_or(true);
+        let on_screen = on(|prefs| prefs.panel_on_screen);
+        let keep_mouse_off = on(|prefs| prefs.keep_mouse_off);
+        let keep_windows_off = on(|prefs| prefs.keep_windows_off);
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -731,7 +757,7 @@ where
         let language = saved.as_ref().and_then(|prefs| prefs.language.clone());
         let last_template = saved.and_then(|prefs| prefs.last_template);
         let generation = 1;
-        let images = encode_images(&template, generation);
+        let images = encode_images(&template, generation, moving_pictures);
         let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
         let languages = Vec::new();
         let own_language = LanguageTag::english();
@@ -744,7 +770,7 @@ where
         );
         // Home is the first page left on screen, not the template's.
         let state = RuntimeState::new(side, shown.home().clone());
-        Ok(Self {
+        let panel = Self {
             template: shown,
             full_template: template,
             languages,
@@ -766,7 +792,12 @@ where
             key_size,
             layout,
             motion,
-            mouse_guard,
+            moving_pictures,
+            on_screen,
+            keep_mouse_off,
+            keep_windows_off,
+            mouse_guard: Arc::default(),
+            window_guard: Arc::default(),
             size,
             state,
             generation,
@@ -781,7 +812,9 @@ where
             held_waker: Arc::new(|| {}),
             readings: Arc::new(NoReadings),
             schedule: Schedule::new(),
-        })
+        };
+        panel.set_guards();
+        Ok(panel)
     }
 
     /// Names the template the panel was opened with (its key, see
@@ -1071,7 +1104,7 @@ where
         self.seen = false;
         self.schedule.clear();
         self.generation += 1;
-        self.images = encode_images(&template, self.generation);
+        self.images = encode_images(&template, self.generation, self.moving_pictures);
         (self.template, self.spoken) = shown_with(
             &template,
             &self.languages,
@@ -1198,17 +1231,100 @@ where
         self.save_prefs();
     }
 
+    /// How much the pictures move, as last chosen.
+    pub fn moving_pictures(&self) -> MovingPictures {
+        self.moving_pictures
+    }
+
+    /// Takes `to` as how much the pictures move and saves it with the other
+    /// preferences. With another choice the slowed ones go; those that
+    /// Balanced needs are made apart ([`slow_pictures`]).
+    pub fn set_moving_pictures(&mut self, to: MovingPictures) {
+        self.moving_pictures = to;
+        if to != MovingPictures::Balanced {
+            self.images.retain(|id, _| !id.ends_with(SLOWED));
+        }
+        self.save_prefs();
+    }
+
+    /// The pictures to slow for what is chosen now, or `None` if none is
+    /// needed or they are there.
+    pub fn pictures_to_slow(&self) -> Option<PicturesToSlow> {
+        let has_them = self.images.keys().any(|id| id.ends_with(SLOWED));
+        (self.moving_pictures == MovingPictures::Balanced && !has_them)
+            .then(|| PicturesToSlow::of(&self.full_template, self.generation))
+    }
+
+    /// Takes `slowed` among the images, and says whether there is any more
+    /// now. Those of a template that is gone, or that are not wanted any
+    /// more, are left out.
+    pub fn put_slowed(&mut self, slowed: SlowedPictures) -> bool {
+        if slowed.generation != self.generation || self.moving_pictures != MovingPictures::Balanced
+        {
+            return false;
+        }
+        let before = self.images.len();
+        self.images.extend(slowed.images);
+        self.images.len() > before
+    }
+
     /// Whether the mouse is kept off the panel, as last chosen.
     pub fn keep_mouse_off(&self) -> bool {
-        self.mouse_guard.load(Ordering::Relaxed)
+        self.keep_mouse_off
     }
 
     /// Takes `on` as whether the mouse is kept off the panel and saves it
     /// with the other preferences. It is never refused: what keeps the
     /// mouse off follows the switch on its own.
     pub fn set_keep_mouse_off(&mut self, on: bool) {
-        self.mouse_guard.store(on, Ordering::Relaxed);
+        self.keep_mouse_off = on;
+        self.set_guards();
         self.save_prefs();
+    }
+
+    /// Whether the windows of other applications are kept off the panel, as
+    /// last chosen.
+    pub fn keep_windows_off(&self) -> bool {
+        self.keep_windows_off
+    }
+
+    /// Takes `on` as whether the windows of other applications are kept off
+    /// the panel and saves it with the other preferences. It is never
+    /// refused, as [`Panel::set_keep_mouse_off`].
+    pub fn set_keep_windows_off(&mut self, on: bool) {
+        self.keep_windows_off = on;
+        self.set_guards();
+        self.save_prefs();
+    }
+
+    /// Puts the switches of the guards where the choices say. With the panel
+    /// off this computer both are off, and the choices stay: its window keeps
+    /// its place while it is hidden, and the guards only look at that.
+    fn set_guards(&self) {
+        let keeps = |choice: bool| choice && self.on_screen;
+        self.mouse_guard
+            .store(keeps(self.keep_mouse_off), Ordering::Relaxed);
+        self.window_guard
+            .store(keeps(self.keep_windows_off), Ordering::Relaxed);
+    }
+
+    /// Whether the panel is shown on this computer, as last chosen.
+    pub fn is_on_screen(&self) -> bool {
+        self.on_screen
+    }
+
+    /// Takes `on` as whether the panel is shown on this computer and saves it
+    /// with the other preferences. Taken off, it lets go of everything its
+    /// buttons keep running, and no press starts anything until it is back
+    /// ([`Panel::answer_press`]). It is never refused. If it could not be saved
+    /// it says why: it holds until Plinth closes.
+    pub fn set_on_screen(&mut self, on: bool) -> Option<StoreError> {
+        self.on_screen = on;
+        self.set_guards();
+        if !on {
+            self.release_all();
+        }
+        self.config.save(&self.prefs()).err()
     }
 
     /// The side the sidebar is on now.
@@ -1230,6 +1346,12 @@ where
     /// panel, which changes it.
     pub fn mouse_guard_switch(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.mouse_guard)
+    }
+
+    /// The switch what keeps the windows off the panel reads, shared with the
+    /// panel, which changes it.
+    pub fn window_guard_switch(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.window_guard)
     }
 
     /// Takes the user's choice of display and saves it with the other
@@ -1529,7 +1651,10 @@ where
             key_size: self.key_size,
             layout: self.layout,
             motion: self.motion,
-            keep_mouse_off: self.keep_mouse_off(),
+            moving_pictures: self.moving_pictures,
+            keep_mouse_off: self.keep_mouse_off,
+            keep_windows_off: self.keep_windows_off,
+            panel_on_screen: self.on_screen,
             language: self.language.clone(),
         }
     }
@@ -1559,7 +1684,8 @@ where
     /// from the one before, whether the app must quit, and whether the press
     /// changed the sidebar's side or the mouse guard. A press the lock, the
     /// view or a gesture the button lacks refused answers with the unchanged
-    /// view and `"none"`; any other error is no answer.
+    /// view and `"none"`; any other error is no answer. So does one that comes as
+    /// the panel is taken off this computer: nobody could let go of what it holds.
     pub fn answer_press(
         &mut self,
         component_id: &str,
@@ -1567,6 +1693,9 @@ where
         touch: bool,
         gesture: Gesture,
     ) -> Result<Answer, PanelError> {
+        if !self.on_screen {
+            return Ok(Answer::unchanged(self.render()));
+        }
         let settings = |panel: &Self| (panel.state.sidebar_side(), panel.keep_mouse_off());
         let before = settings(self);
         let was_locked = self.is_locked();
@@ -1595,7 +1724,8 @@ where
     }
 
     /// Image id → `data:` URI of every image of the template on screen. The
-    /// UI asks for it once per template; `render` only carries the ids.
+    /// UI asks for it once per template, and again when they are slowed;
+    /// `render` only carries the ids.
     pub fn template_images(&self) -> BTreeMap<String, String> {
         self.images.clone()
     }
@@ -1607,7 +1737,12 @@ where
 
     /// The view on screen, reached by `transition`.
     fn render_with(&self, transition: NavTransition) -> RenderView {
-        let state = query_render_state(&self.template, &self.state, self.generation);
+        let state = query_render_state(
+            &self.template,
+            &self.state,
+            self.generation,
+            self.keep_mouse_off,
+        );
         let dto = |view: ComponentView| self.component_dto(view);
         let page_dto = |page: PageView| PageViewDto {
             components: page.components.into_iter().map(dto).collect(),
@@ -1657,6 +1792,7 @@ where
             gestures: state.gestures.into(),
             grid: self.grid(),
             motion: motion_name(self.motion),
+            moving_pictures: moving_pictures_name(self.moving_pictures),
             mouse_guard: self.keep_mouse_off(),
             panel_background_id: state.panel_background_id,
         }
@@ -1692,7 +1828,10 @@ where
         let component = self
             .template
             .find_component(&ComponentId::new(view.id.as_str()))
-            .map(|component| component.faced(self.state.reading(&component.id)));
+            .map(|component| {
+                let reading = reading_now(component, &self.state, self.keep_mouse_off);
+                component.faced(reading.as_ref())
+            });
         let component = component.as_ref();
         let app_action = component.and_then(|component| match &component.action {
             Some(Action::App(app)) => Some(app_action_name(app)),
@@ -1775,29 +1914,88 @@ fn shown_with(
     (shown, spoken)
 }
 
+/// What the id of an image has after it for its slowed one.
+const SLOWED: &str = "-balanced";
+
+/// The animated images of a template, to be slowed with the panel let go.
+pub struct PicturesToSlow {
+    generation: u64,
+    /// Each with the id of its slowed one.
+    images: Vec<(String, ImageAsset)>,
+}
+
+/// Those that could be slowed, as `data:` URIs by their ids.
+pub struct SlowedPictures {
+    generation: u64,
+    images: BTreeMap<String, String>,
+}
+
+impl PicturesToSlow {
+    fn of(template: &Template, generation: u64) -> Self {
+        let images = template.images().iter().enumerate();
+        let images = images
+            .filter(|(_, asset)| asset.animated)
+            .map(|(index, asset)| {
+                let id = image_id(generation, ImageRef(index));
+                (format!("{id}{SLOWED}"), asset.clone())
+            })
+            .collect();
+        Self { generation, images }
+    }
+
+    pub fn make(self) -> SlowedPictures {
+        let slowed = |(id, asset): (String, ImageAsset)| {
+            Some((id, data_uri::slowed_of(asset.kind, &asset.bytes)?))
+        };
+        SlowedPictures {
+            generation: self.generation,
+            images: self.images.into_iter().filter_map(slowed).collect(),
+        }
+    }
+}
+
+/// Has the pictures of `panel` slowed by `make`, if what is chosen needs it,
+/// and says whether the UI has to ask for the images again. The panel is let go
+/// meanwhile, and answers with those it had.
+pub fn slow_pictures<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    make: impl FnOnce(PicturesToSlow) -> SlowedPictures,
+) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let lock = || panel.lock().unwrap_or_else(PoisonError::into_inner);
+    let to_slow = lock().pictures_to_slow();
+    let slowed = to_slow.map(make);
+    slowed.is_some_and(|slowed| lock().put_slowed(slowed))
+}
+
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
 /// An animated one also has a still one, by its id and `-still`: what the UI
 /// paints in its place when the user reduces motion. It is the first frame of
 /// a GIF, an APNG or a WebP, as a PNG, and an SVG held at its first instant.
-/// One whose frames cannot be read has none, and stays animated.
-fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, String> {
+/// One whose frames cannot be read has none, and stays animated. With Balanced
+/// as how much they are `moving`, one that can be slowed also has a slowed one,
+/// by its id and `-balanced`: as heavy as itself, so no other choice has it.
+fn encode_images(
+    template: &Template,
+    generation: u64,
+    moving: MovingPictures,
+) -> BTreeMap<String, String> {
     let mut images = BTreeMap::new();
     for (index, asset) in template.images().iter().enumerate() {
         let id = image_id(generation, ImageRef(index));
-        let still = if !asset.animated {
-            None
-        } else if asset.kind == ImageKind::Svg {
-            first_instant_svg(&asset.bytes).map(|svg| ("svg+xml", svg))
-        } else {
-            first_frame_png(&asset.bytes, asset.kind).map(|png| ("png", png))
-        };
-        if let Some((format, still)) = still {
-            images.insert(
-                format!("{id}-still"),
-                format!("data:image/{format};base64,{}", data_uri::base64(&still)),
-            );
+        if asset.animated {
+            let still = data_uri::still_of(asset.kind, &asset.bytes);
+            images.extend(still.map(|uri| (format!("{id}-still"), uri)));
         }
         images.insert(id, data_uri::of(asset));
+    }
+    if moving == MovingPictures::Balanced {
+        images.extend(PicturesToSlow::of(template, generation).make().images);
     }
     images
 }
@@ -1827,7 +2025,10 @@ mod tests {
         ShowAllLaunchers, Timeline,
     };
     use plinth_application::{KeyEvent, StoreError, StoreProblem};
-    use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
+    use plinth_domain::{
+        ActionCatalog, ActionId, DomainError, FolderId, ImageKind, PageId, ScanCode,
+    };
+    use plinth_infra::image_still::first_frame_png;
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
 
@@ -2035,7 +2236,10 @@ mod tests {
             key_size: KeySize::Small,
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         });
         let panel = panel_with_config(FOLDERS_TEMPLATE, config);
@@ -3983,7 +4187,10 @@ sidebar:
             key_size: KeySize::Small,
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
+            keep_windows_off: true,
+            panel_on_screen: true,
             language: None,
         }
     }
@@ -4068,7 +4275,10 @@ sidebar:
                 key_size: KeySize::Small,
                 layout: Layout::default(),
                 motion: Motion::default(),
+                moving_pictures: MovingPictures::default(),
                 keep_mouse_off: true,
+                keep_windows_off: true,
+                panel_on_screen: true,
                 language: None,
             }
         );
@@ -4632,6 +4842,199 @@ sidebar:
     }
 
     #[test]
+    fn set_moving_pictures_is_saved_with_the_other_prefs() {
+        let before = Prefs {
+            layout: Layout::FixedKeys,
+            motion: Motion::System,
+            ..medium_keys().load().unwrap()
+        };
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(before.clone()));
+        assert_eq!(panel.moving_pictures(), MovingPictures::Quality);
+
+        for to in [
+            MovingPictures::Balanced,
+            MovingPictures::Performance,
+            MovingPictures::Quality,
+        ] {
+            panel.set_moving_pictures(to);
+
+            assert_eq!(panel.moving_pictures(), to);
+            assert_eq!(
+                panel.config().load().unwrap(),
+                Prefs {
+                    moving_pictures: to,
+                    ..before.clone()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn the_saved_moving_pictures_are_those_of_the_panel_and_another_choice_keeps_them() {
+        let config = InMemoryConfigStore::new(Prefs {
+            moving_pictures: MovingPictures::Performance,
+            ..medium_keys().load().unwrap()
+        });
+        let mut panel = panel_with_config(KEYS_TEMPLATE, config);
+
+        // Another choice saves them all: this one is not lost with it.
+        panel.set_motion(Motion::System);
+
+        let saved = panel.config().load().unwrap();
+        assert_eq!(saved.moving_pictures, MovingPictures::Performance);
+        assert_eq!(panel.moving_pictures(), MovingPictures::Performance);
+    }
+
+    #[test]
+    fn the_view_carries_the_moving_pictures() {
+        let mut panel = panel_with(KEYS_TEMPLATE);
+        let said = |panel: &TestPanel<InMemoryConfigStore>| {
+            serde_json::to_value(panel.render()).unwrap()["movingPictures"].clone()
+        };
+        assert_eq!(said(&panel), "quality");
+
+        panel.set_moving_pictures(MovingPictures::Balanced);
+        assert_eq!(said(&panel), "balanced");
+
+        panel.set_moving_pictures(MovingPictures::Performance);
+        assert_eq!(said(&panel), "performance");
+    }
+
+    /// The tape of Night Shift, of fifteen frames a second, and one that is as slow as it can be.
+    fn tape_and_fire(name: &str) -> PathBuf {
+        let tape = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
+        let fire = include_bytes!("../tests/reference/full/images/fire.gif").to_vec();
+        image_folder(name, &[("tape.webp", tape), ("fire.gif", fire)])
+    }
+
+    /// The ids of the slowed pictures the panel has.
+    fn slowed_ids<S: ConfigStore>(panel: &TestPanel<S>) -> Vec<String> {
+        let ids = panel.template_images().into_keys();
+        ids.filter(|id| id.ends_with("-balanced")).collect()
+    }
+
+    #[test]
+    fn other_moving_pictures_stop_nothing_and_only_balanced_makes_some() {
+        let yaml = HOLD_TEMPLATE.replace(
+            r#"{ id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }"#,
+            r#"{ id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm", image: "tape.webp" }"#,
+        );
+        assert!(yaml.contains("tape.webp"));
+        let folder = tape_and_fire("moving-stops-nothing");
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_of(&folder_package(&folder, yaml), small_keys());
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        press_here(&mut panel, "run").unwrap();
+        press_here(&mut panel, "farm").unwrap();
+        let down = [KeyEvent::down(SHIFT), KeyEvent::down(W)];
+        assert_eq!(panel.input().recorded(), down);
+        let (generation, images) = (panel.render().generation, panel.template_images());
+        assert_eq!(slowed_ids(&panel), Vec::<String>::new());
+
+        for (to, slowed) in [
+            (MovingPictures::Balanced, vec!["t1i0-balanced"]),
+            (MovingPictures::Performance, vec![]),
+            (MovingPictures::Balanced, vec!["t1i0-balanced"]),
+            (MovingPictures::Quality, vec![]),
+        ] {
+            panel.set_moving_pictures(to);
+            let to_slow = panel.pictures_to_slow();
+            assert_eq!(to_slow.is_some(), !slowed.is_empty(), "{to:?}");
+            // Until they are made the panel has all it had.
+            let mut there = panel.template_images();
+            assert!(there == images, "{to:?}");
+            if let Some(to_slow) = to_slow {
+                assert!(panel.put_slowed(to_slow.make()), "{to:?}");
+                assert!(panel.pictures_to_slow().is_none(), "made twice");
+            }
+
+            assert_eq!(panel.input().recorded(), down, "{to:?}");
+            assert_eq!(background.started().len(), 1, "{to:?}");
+            assert_eq!(background.stopped(), vec![], "{to:?}");
+            for id in ["run", "farm"] {
+                assert_ne!(button_of(&panel, id).get("active"), None, "{id}, {to:?}");
+            }
+            // The same template, with the same pictures and those of the choice.
+            assert_eq!(panel.render().generation, generation, "{to:?}");
+            assert_eq!(slowed_ids(&panel), slowed, "{to:?}");
+            there = panel.template_images();
+            there.retain(|id, _| !id.ends_with("-balanced"));
+            assert!(there == images, "{to:?}");
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// A panel with a picture that can be slowed, and Balanced just chosen.
+    fn just_balanced(
+        name: &str,
+    ) -> (
+        PathBuf,
+        TemplatePackage,
+        Mutex<TestPanel<InMemoryConfigStore>>,
+    ) {
+        let folder = tape_and_fire(name);
+        let package = folder_package(&folder, image_template(&[("one", "tape.webp")]));
+        let mut panel = panel_of(&package, small_keys());
+        panel.set_moving_pictures(MovingPictures::Balanced);
+        (folder, package, Mutex::new(panel))
+    }
+
+    #[test]
+    fn the_pictures_are_slowed_with_the_panel_let_go() {
+        let (folder, _, panel) = just_balanced("slowed-apart");
+        let mut was_free = false;
+        assert!(slow_pictures(&panel, |to_slow| {
+            was_free = panel.try_lock().is_ok();
+            to_slow.make()
+        }));
+        assert!(was_free, "nobody could press meanwhile");
+        assert_eq!(slowed_ids(&panel.lock().unwrap()), ["t1i0-balanced"]);
+        // They are there: nothing is made, nor sent, again.
+        assert!(!slow_pictures(&panel, |_| panic!("made again")));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn pictures_slowed_too_late_are_left_out() {
+        let (folder, package, panel) = just_balanced("slowed-late");
+        // Another choice, meanwhile.
+        assert!(!slow_pictures(&panel, |to_slow| {
+            // Held, this would wait for ever.
+            let mut panel = panel.try_lock().expect("the panel is let go");
+            panel.set_moving_pictures(MovingPictures::Quality);
+            to_slow.make()
+        }));
+        assert_eq!(slowed_ids(&panel.lock().unwrap()), Vec::<String>::new());
+        // Another template: it came with its own.
+        panel
+            .lock()
+            .unwrap()
+            .set_moving_pictures(MovingPictures::Balanced);
+        assert!(!slow_pictures(&panel, |to_slow| {
+            // Held, this would wait for ever.
+            let mut panel = panel.try_lock().expect("the panel is let go");
+            panel.switch_template("again/", &package).unwrap();
+            to_slow.make()
+        }));
+        assert_eq!(slowed_ids(&panel.lock().unwrap()), ["t2i0-balanced"]);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn with_nothing_to_slow_there_is_nothing_to_tell() {
+        let folder = tape_and_fire("nothing-to-slow");
+        let package = folder_package(&folder, image_template(&[("one", "fire.gif")]));
+        let panel = Mutex::new(panel_of(&package, small_keys()));
+        // With another choice nothing is even looked at.
+        assert!(!slow_pictures(&panel, |_| panic!("made with Quality")));
+        let mut chosen = panel.lock().unwrap();
+        chosen.set_moving_pictures(MovingPictures::Balanced);
+        drop(chosen);
+        assert!(!slow_pictures(&panel, PicturesToSlow::make));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
     fn set_keep_mouse_off_is_saved_with_the_other_prefs() {
         let display = DisplayPrefs {
             monitor: Some(r"\\.\DISPLAY2".into()),
@@ -4684,6 +5087,225 @@ sidebar:
         let panel = panel_with_config(KEYS_TEMPLATE, config);
         assert!(!panel.keep_mouse_off());
         assert!(!panel.mouse_guard_switch().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn set_keep_windows_off_is_saved_and_moves_the_switch() {
+        let before = Prefs {
+            display: DisplayPrefs {
+                monitor: Some(r"\\.\DISPLAY2".into()),
+                full_screen: true,
+            },
+            layout: Layout::FixedKeys,
+            motion: Motion::Reduced,
+            ..medium_keys().load().unwrap()
+        };
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(before.clone()));
+        let switch = panel.window_guard_switch();
+        assert!(switch.load(Ordering::Relaxed));
+
+        panel.set_keep_windows_off(false);
+
+        assert!(!panel.keep_windows_off());
+        assert!(!switch.load(Ordering::Relaxed));
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                keep_windows_off: false,
+                ..before.clone()
+            }
+        );
+        // The mouse is another choice, with a switch of its own.
+        assert!(panel.keep_mouse_off());
+        assert!(panel.mouse_guard_switch().load(Ordering::Relaxed));
+
+        // What is saved after it keeps it.
+        panel.set_motion(Motion::System);
+        assert!(!panel.config().load().unwrap().keep_windows_off);
+        panel.set_motion(Motion::Reduced);
+
+        panel.set_keep_windows_off(true);
+
+        assert!(panel.keep_windows_off());
+        assert!(switch.load(Ordering::Relaxed));
+        assert_eq!(panel.config().load().unwrap(), before);
+    }
+
+    #[test]
+    fn the_first_launch_keeps_the_windows_off() {
+        let panel = panel_with_config(FOLDERS_TEMPLATE, FailingConfigStore);
+        assert!(panel.keep_windows_off());
+        assert!(panel.window_guard_switch().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_saved_false_starts_with_the_windows_let_in() {
+        let config = InMemoryConfigStore::new(Prefs {
+            keep_windows_off: false,
+            ..prefs(SidebarSide::Right, None)
+        });
+        let panel = panel_with_config(KEYS_TEMPLATE, config);
+        assert!(!panel.keep_windows_off());
+        assert!(!panel.window_guard_switch().load(Ordering::Relaxed));
+        assert!(panel.keep_mouse_off());
+    }
+
+    // --- The panel taken off this computer ---
+
+    #[test]
+    fn turning_it_off_lets_everything_go() {
+        let (mut panel, background) = running(small_keys());
+        let before = panel.config().load().unwrap();
+        let farm = vec![ComponentId::new("farm")];
+
+        // On already: what runs goes on.
+        panel.set_on_screen(true);
+        assert!(panel.is_on_screen());
+        assert_eq!(panel.input().recorded(), vec![KeyEvent::down(W)]);
+        assert_eq!(background.stopped(), vec![]);
+        assert_eq!(kinds_running(&panel), vec!["hold", "loop"]);
+
+        panel.set_on_screen(false);
+
+        assert!(!panel.is_on_screen());
+        let let_go = vec![KeyEvent::down(W), KeyEvent::up(W)];
+        assert_eq!(panel.input().recorded(), let_go);
+        assert_eq!(background.stopped(), farm);
+        assert_eq!(kinds_running(&panel), vec![serde_json::Value::Null; 2]);
+        // It is where it was, and only this choice is saved.
+        assert_eq!(panel.render().view.location.page_index, 1);
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                panel_on_screen: false,
+                ..before.clone()
+            }
+        );
+
+        // Any other choice made meanwhile keeps it off.
+        panel.set_motion(before.motion);
+        assert!(!panel.config().load().unwrap().panel_on_screen);
+
+        // Off again, or on again, sends nothing: what ran does not come back.
+        panel.set_on_screen(false);
+        panel.set_on_screen(true);
+        assert!(panel.is_on_screen());
+        assert_eq!(panel.input().recorded(), let_go);
+        assert_eq!(background.started().len(), 1);
+        assert_eq!(panel.config().load().unwrap(), before);
+    }
+
+    #[test]
+    fn off_and_not_saved_it_lets_everything_go_and_says_why() {
+        let (mut panel, background) = running(FailingConfigStore);
+
+        assert!(panel.set_on_screen(false).is_some());
+
+        assert_eq!(
+            panel.input().recorded(),
+            vec![KeyEvent::down(W), KeyEvent::up(W)]
+        );
+        assert_eq!(background.stopped(), vec![ComponentId::new("farm")]);
+        // It holds until Plinth closes, as any other choice.
+        assert!(!panel.is_on_screen());
+        assert!(!panel.mouse_guard_switch().load(Ordering::Relaxed));
+        assert!(panel.set_on_screen(true).is_some());
+        assert!(panel.is_on_screen());
+
+        let (mut panel, _) = running(small_keys());
+        assert_eq!(panel.set_on_screen(false), None, "saved");
+    }
+
+    #[test]
+    fn off_a_press_that_was_waiting_starts_nothing() {
+        let (mut panel, background) = running(small_keys());
+        panel.set_on_screen(false);
+        let let_go = panel.input().recorded();
+        let seen = panel.render().view.key;
+
+        for id in ["run", "farm"] {
+            let answer = panel.answer_press(id, &seen, true, Gesture::Tap).unwrap();
+            let json = |view: &RenderView| serde_json::to_value(view).unwrap();
+            assert_eq!(json(&answer.view), json(&panel.render()), "{id}");
+        }
+        assert_eq!(panel.input().recorded(), let_go);
+        assert_eq!(background.started().len(), 1);
+
+        // Back, they work again.
+        panel.set_on_screen(true);
+        panel
+            .answer_press("run", &seen, true, Gesture::Tap)
+            .unwrap();
+        assert_eq!(panel.input().recorded().last(), Some(&KeyEvent::down(W)));
+    }
+
+    /// Whether the mouse and the windows are kept off `panel` now, as what
+    /// keeps them off reads it.
+    fn kept_off<S: ConfigStore>(panel: &TestPanel<S>) -> (bool, bool) {
+        (
+            panel.mouse_guard_switch().load(Ordering::Relaxed),
+            panel.window_guard_switch().load(Ordering::Relaxed),
+        )
+    }
+
+    #[test]
+    fn off_the_mouse_and_the_windows_are_let_in() {
+        let mut panel = panel_with(KEYS_TEMPLATE);
+        // The guards took theirs when Plinth started.
+        let (mouse, windows) = (panel.mouse_guard_switch(), panel.window_guard_switch());
+        let read = || {
+            (
+                mouse.load(Ordering::Relaxed),
+                windows.load(Ordering::Relaxed),
+            )
+        };
+        assert_eq!(read(), (true, true));
+
+        panel.set_on_screen(false);
+        assert_eq!(read(), (false, false));
+        // The choices are the same, for the settings, the panel and the file.
+        assert!(panel.keep_mouse_off() && panel.keep_windows_off());
+        assert!(panel.render().mouse_guard);
+        let saved = panel.config().load().unwrap();
+        assert!(saved.keep_mouse_off && saved.keep_windows_off);
+
+        panel.set_on_screen(true);
+        assert_eq!(read(), (true, true));
+
+        // Changed while it is off, they wait for it to be back.
+        panel.set_on_screen(false);
+        panel.set_keep_mouse_off(false);
+        panel.set_keep_windows_off(false);
+        panel.set_keep_windows_off(true);
+        assert_eq!(read(), (false, false));
+        assert!(!panel.keep_mouse_off() && panel.keep_windows_off());
+        panel.set_on_screen(true);
+        assert_eq!(read(), (false, true));
+        panel.set_keep_mouse_off(true);
+        assert_eq!(read(), (true, true));
+    }
+
+    #[test]
+    fn a_panel_saved_off_starts_off_with_the_mouse_and_the_windows_let_in() {
+        let saved = |panel_on_screen| {
+            InMemoryConfigStore::new(Prefs {
+                panel_on_screen,
+                ..prefs(SidebarSide::Right, None)
+            })
+        };
+        let panel = panel_with_config(KEYS_TEMPLATE, saved(false));
+        assert_eq!(kept_off(&panel), (false, false));
+        assert!(panel.keep_mouse_off() && panel.keep_windows_off());
+        assert!(!panel.is_on_screen());
+
+        let panel = panel_with_config(KEYS_TEMPLATE, saved(true));
+        assert_eq!(kept_off(&panel), (true, true));
+        assert!(panel.is_on_screen());
+
+        // The first launch, with nothing saved.
+        let panel = panel_with_config(FOLDERS_TEMPLATE, FailingConfigStore);
+        assert_eq!(kept_off(&panel), (true, true));
+        assert!(panel.is_on_screen());
     }
 
     #[test]
@@ -5309,6 +5931,77 @@ sidebar:
             vec![Some("t1i0"), Some("t1i1"), Some("t1i2"), None]
         );
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn an_animated_image_has_a_balanced_one_only_with_balanced() {
+        // The tape of Night Shift, of fifteen frames a second.
+        let tape = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
+        // Two that cannot be slowed: a GIF of two slow frames, and an SVG.
+        let gif = include_bytes!("../tests/reference/full/images/fire.gif").to_vec();
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"><animate attributeName="x" from="0" to="4" dur="1s"/></rect></svg>"#;
+        let folder = image_folder(
+            "balanced-ids",
+            &[
+                ("tape.webp", tape.clone()),
+                ("fire.gif", gif),
+                ("moving.svg", svg.to_vec()),
+                ("plain.png", png_header(2, 2, 1)),
+            ],
+        );
+        let package = folder_package(
+            &folder,
+            image_template(&[
+                ("one", "tape.webp"),
+                ("two", "fire.gif"),
+                ("three", "moving.svg"),
+                ("four", "plain.png"),
+            ]),
+        );
+        let with = |moving_pictures: MovingPictures| {
+            let prefs = Prefs {
+                moving_pictures,
+                ..small_keys().load().unwrap()
+            };
+            panel_of(&package, InMemoryConfigStore::new(prefs))
+        };
+        // Megabytes that nothing paints: they are not made with another choice, when Plinth starts nor
+        // when the template changes.
+        for moving in [MovingPictures::Quality, MovingPictures::Performance] {
+            let mut panel = with(moving);
+            assert_eq!(slowed_ids(&panel), Vec::<String>::new(), "{moving:?}");
+            panel.switch_template("again/", &package).unwrap();
+            assert_eq!(slowed_ids(&panel), Vec::<String>::new(), "{moving:?}");
+            assert_eq!(panel.template_images().len(), 7, "{moving:?}");
+        }
+        let mut panel = with(MovingPictures::Balanced);
+        let images = panel.template_images();
+        assert!(panel.pictures_to_slow().is_none(), "they came with it");
+        panel.switch_template("again/", &package).unwrap();
+        assert_eq!(slowed_ids(&panel), ["t2i0-balanced"]);
+        let _ = std::fs::remove_dir_all(folder);
+
+        assert_eq!(
+            images.keys().collect::<Vec<_>>(),
+            vec![
+                "t1i0",
+                "t1i0-balanced",
+                "t1i0-still",
+                "t1i1",
+                "t1i1-still",
+                "t1i2",
+                "t1i2-still",
+                "t1i3"
+            ]
+        );
+        let uri = |bytes: &[u8]| format!("data:image/webp;base64,{}", data_uri::base64(bytes));
+        // The original goes as it was.
+        assert!(images["t1i0"] == uri(&tape), "the original changed");
+        let slowed = plinth_infra::image_rate::slowed(&tape, ImageKind::Webp).unwrap();
+        assert!(
+            images["t1i0-balanced"] == uri(&slowed),
+            "not the slowed one"
+        );
     }
 
     #[test]
@@ -6102,28 +6795,32 @@ sidebar:
         assert_eq!(button_of(&panel, "clock")["label"], "13:05");
     }
 
+    /// `cpu` has colours of its own at rest, not the theme's, and others above 80. It used to be only
+    /// a reading, with nothing to press: a tap opens the Task Manager now, in both.
     #[test]
     fn the_cpu_turns_red_above_eighty() {
-        let readings = Arc::new(plinth_application::testing::FakeReadings::new());
-        let mut panel = on_home(&readings);
-        let background = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
-            button_of(panel, id)["style"]["--plinth-color-button-background-rest"].clone()
+        let task_manager = {
+            let mut panel = in_desktop_folder("windows");
+            press_here(&mut panel, "task_manager").unwrap();
+            panel.input().recorded()
         };
-        let red = serde_json::json!("#7a1f1f");
-
-        readings.set_cpu_load(Ok(Some(90)));
-        assert!(panel.read_due(Instant::now()));
-        assert_eq!(panel.render().view.key, "root/home");
-        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 90%");
-        assert_eq!(background(&panel, "cpu"), red);
-        // The face is the button's: still nothing to press.
-        assert_eq!(button_of(&panel, "cpu")["actionKind"], "none");
-
-        let mut panel = on_home(&readings);
-        readings.set_cpu_load(Ok(Some(10)));
-        assert!(panel.read_due(Instant::now()));
-        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 10%");
-        assert_eq!(background(&panel, "cpu"), serde_json::Value::Null);
+        assert!(!task_manager.is_empty());
+        let red = serde_json::json!("#5e1409");
+        for (load, is_red) in [(10, false), (80, false), (81, true), (90, true)] {
+            let readings = Arc::new(plinth_application::testing::FakeReadings::new());
+            readings.set_cpu_load(Ok(Some(load)));
+            let mut panel = on_home(&readings);
+            assert!(panel.read_due(Instant::now()));
+            assert_eq!(panel.render().view.key, "root/home");
+            let cpu = button_of(&panel, "cpu");
+            assert_eq!(cpu["label"], format!("CPU {load}%"));
+            let background = &cpu["style"]["--plinth-color-button-background-rest"];
+            assert!(background.is_string(), "{load}: {background}");
+            assert_eq!(*background == red, is_red, "{load}: {background}");
+            assert_eq!(cpu["actionKind"], "keys", "{load}");
+            press_here(&mut panel, "cpu").unwrap();
+            assert_eq!(panel.input().recorded(), task_manager, "{load}");
+        }
     }
 
     #[test]
@@ -7209,5 +7906,167 @@ sidebar:
         assert_eq!(panel.render().generation, shown + 2);
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 0);
+    }
+
+    // --- The lock and the mouse button, while they are on ---
+
+    /// A template whose lock and mouse button, on a page and in the sidebar, have an image and a named
+    /// icon while they are on, and the icon of a file while they are off.
+    const WITH_ON: &str = r#"schema_version: "1"
+metadata: { game: WoW, version: "1", author: dev }
+pages:
+  - id: main
+    components:
+      - { id: page_lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Locked", icon: "lucide:lock", image: "on.png" }] } }
+      - { id: page_mouse, position: { row: 0, col: 1 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Kept off", icon: "lucide:lock", image: "on.png" }] } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Locked", icon: "lucide:lock", image: "on.png" }] } }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "off.png", tone: danger, show: { source: self.toggle, states: [{ value: on, label: "Kept off", icon: "lucide:lock", image: "on.png" }] } }
+"#;
+
+    /// [`WITH_ON`] on a panel of its own, with `config`.
+    fn panel_with_on(test: &str, config: InMemoryConfigStore) -> TestPanel<InMemoryConfigStore> {
+        let files = [
+            ("off.png", png_header(2, 2, 1)),
+            ("on.png", png_header(3, 3, 2)),
+        ];
+        let folder = image_folder(test, &files);
+        let panel = panel_of(&folder_package(&folder, WITH_ON.to_string()), config);
+        let _ = std::fs::remove_dir_all(folder);
+        panel
+    }
+
+    /// The button `id`, of the page or of the sidebar, as the UI reads it.
+    fn anywhere<S: ConfigStore>(panel: &TestPanel<S>, id: &str) -> serde_json::Value {
+        let view = json(panel.render());
+        let lists = [&view["view"]["page"]["components"], &view["sidebar"]];
+        let mut all = lists.into_iter().flat_map(|list| list.as_array().unwrap());
+        all.find(|c| c["id"] == id).unwrap().clone()
+    }
+
+    /// Whether each of `ids` is seen on; it is all of what it has in one of the two, or it fails.
+    fn seen_on<S: ConfigStore>(panel: &TestPanel<S>, ids: [&str; 2]) -> bool {
+        let is_on = ids.map(|id| {
+            let one = anywhere(panel, id);
+            let on = one.get("imageId").is_some();
+            let label = one["label"].as_str().unwrap();
+            assert_eq!(["Locked", "Kept off"].contains(&label), on, "{one}");
+            assert_eq!(one.get("iconMask").is_some(), on, "{one}");
+            let style = one["style"].as_object().unwrap();
+            let toggled = style.keys().filter(|name| name.ends_with("-toggled"));
+            assert_eq!(toggled.count() > 0, on, "{one}");
+            let at_rest = style.keys().filter(|name| name.ends_with("-rest"));
+            assert_eq!(at_rest.count() > 0, !on, "{one}");
+            assert_eq!(one["enabled"], true, "{one}");
+            on
+        });
+        assert_eq!(is_on[0], is_on[1], "{ids:?} are told the same");
+        is_on[0]
+    }
+
+    const LOCKS: [&str; 2] = ["page_lock", "lock"];
+    const MICE: [&str; 2] = ["page_mouse", "mouse"];
+
+    #[test]
+    fn the_mouse_state_changes_from_the_settings_too() {
+        let mut panel = panel_with_on("on-mouse", small_keys());
+        assert!(panel.keep_mouse_off());
+        assert!(seen_on(&panel, MICE), "it is kept off to begin with");
+        panel.set_keep_mouse_off(false);
+        assert!(!seen_on(&panel, MICE));
+        panel.set_keep_mouse_off(true);
+        assert!(seen_on(&panel, MICE));
+        // With a tap, by either of them, the answer has it already.
+        let answer = answer_here(&mut panel, "mouse").unwrap();
+        let of = |view: &serde_json::Value| view["sidebar"][1]["label"].clone();
+        assert_eq!(of(&json(answer.view)), "Mouse");
+        assert!(!seen_on(&panel, MICE));
+        // From the settings after a tap: it is what there is, and not how many taps there were.
+        panel.set_keep_mouse_off(true);
+        assert!(seen_on(&panel, MICE));
+        answer_here(&mut panel, "page_mouse").unwrap();
+        assert!(!seen_on(&panel, MICE));
+        // The lock lets it through, and is another thing.
+        press_here(&mut panel, "lock").unwrap();
+        assert!(seen_on(&panel, LOCKS) && !seen_on(&panel, MICE));
+        answer_here(&mut panel, "mouse").unwrap();
+        assert!(seen_on(&panel, LOCKS) && seen_on(&panel, MICE));
+        // Nothing was counted.
+        assert!(panel.state.readings().is_empty());
+
+        // One that starts with the mouse let in.
+        let let_in = InMemoryConfigStore::new(Prefs {
+            keep_mouse_off: false,
+            ..prefs(SidebarSide::Right, None)
+        });
+        assert!(!seen_on(&panel_with_on("on-mouse-in", let_in), MICE));
+    }
+
+    #[test]
+    fn another_template_starts_unlocked_and_off() {
+        let mut panel = panel_with_on("on-another", small_keys());
+        let folder = image_folder(
+            "on-another-one",
+            &[
+                ("off.png", png_header(2, 2, 1)),
+                ("on.png", png_header(3, 3, 2)),
+            ],
+        );
+        let package = folder_package(&folder, WITH_ON.to_string());
+        assert!(!seen_on(&panel, LOCKS));
+        press_here(&mut panel, "page_lock").unwrap();
+        assert!(seen_on(&panel, LOCKS));
+        // What stays locked is still seen so: another language, or the same template saved again.
+        panel.set_languages(languages(&["es"]), None);
+        assert!(panel.is_locked() && seen_on(&panel, LOCKS));
+        panel.put_edited(&package).unwrap();
+        assert!(panel.is_locked() && seen_on(&panel, LOCKS));
+
+        // Another one has the same buttons, and starts with the panel unlocked. The mouse is not of the
+        // template: it is as the user has it.
+        panel.switch_template("another/", &package).unwrap();
+        assert!(!panel.is_locked() && !seen_on(&panel, LOCKS));
+        assert!(seen_on(&panel, MICE));
+        press_here(&mut panel, "lock").unwrap();
+        assert!(seen_on(&panel, LOCKS), "one tap, and not two, turns it on");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_icon_of_the_on_state_keeps_its_mask() {
+        let mut panel = panel_with_on("on-mask", small_keys());
+        panel.set_keep_mouse_off(false);
+        let file = anywhere(&panel, "page_lock");
+        for id in LOCKS.into_iter().chain(MICE) {
+            let off = anywhere(&panel, id);
+            assert_eq!(off["iconId"], file["iconId"], "{off}");
+            assert!(off.get("iconMask").is_none(), "{off}");
+        }
+        press_here(&mut panel, "lock").unwrap();
+        panel.set_keep_mouse_off(true);
+        let named = anywhere(&panel, "page_lock");
+        assert_ne!(named["iconId"], file["iconId"]);
+        for id in LOCKS.into_iter().chain(MICE) {
+            let on = anywhere(&panel, id);
+            assert_eq!(on["iconId"], named["iconId"], "{on}");
+            assert_eq!(on["iconMask"], true, "{on}");
+            // It goes on being what it is.
+            assert_eq!(on["actionKind"], "app", "{on}");
+            assert_eq!(on["appAction"], off_action(id), "{on}");
+        }
+        // Drawn from what the template brings.
+        let images = panel.template_images();
+        for one in ["iconId", "imageId"] {
+            assert!(images.contains_key(named[one].as_str().unwrap()), "{named}");
+        }
+    }
+
+    fn off_action(id: &str) -> &'static str {
+        match LOCKS.contains(&id) {
+            true => "toggle_lock",
+            false => "toggle_mouse_guard",
+        }
     }
 }

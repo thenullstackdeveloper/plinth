@@ -18,6 +18,7 @@
   "--plinth-color-label-shadow": "#00000000",
   "--plinth-color-panel-background": "#11121a",
   "--plinth-color-quit-background": "#b23a48",
+  "--plinth-color-quit-pressed": "#c64a58",
   "--plinth-color-quit-text": "#ffffff",
   "--plinth-color-sidebar-background": "#191b26",
   "--plinth-color-surface-accent": "#e0b05c",

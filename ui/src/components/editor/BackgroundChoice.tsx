@@ -1,7 +1,7 @@
 import { useId, useRef } from "react";
 
 import type { EditorImage, Picked, Picture, Reason } from "../../adapters/panelApi";
-import { newPicture, pictureKey, pictureName } from "../../look";
+import { drawingOfPicked, newPicture, pictureKey, pictureName } from "../../look";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
 import { ButtonIcon } from "./ButtonIcon";
@@ -125,7 +125,7 @@ export function BackgroundField({ onBackground, onPicture, ...row }: BackgroundF
   const { pick, refused, forget } = usePick("background", (picked) => {
     const picture = newPicture(picked);
     setPicked(picked);
-    onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+    onPicture(pictureKey(picture), drawingOfPicked(picked));
     onBackground(picture);
   });
   return (

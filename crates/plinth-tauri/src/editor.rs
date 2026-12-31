@@ -8,18 +8,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::theme_css::{button_vars, css_variable, theme_vars};
 use plinth_application::{
-    changes, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock, ConfigStore,
-    EditAction, EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture, EditPage,
-    EditStep, EditTemplate, EditTheme, GameKeybindProvider, InputSender, KeyLabels, Launchers,
-    Look, OnPanel, Picture, PictureProblem, Place, ReadProblem, StoreError, TemplateError,
-    ThemeVar,
+    changes, seem_the_same, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock,
+    ConfigStore, EditAction, EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture,
+    EditPage, EditStep, EditTemplate, EditTheme, GameKeybindProvider, InputSender, KeyLabels,
+    Launchers, Look, OnPanel, Picture, PictureProblem, Place, ReadProblem, Seen, StoreError,
+    TemplateError, ThemeVar,
 };
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
-    button_failures, key_capacity_with, sidebar_capacity_with, Action, AfterPress, AppAction,
-    ComponentId, DeckId, ImageOrigin, ImagePath, ImageRef, ImageUse, InvalidCode, LanguageTag,
-    Location, NamedIcon, NamedPart, PanelSize, Template, TemplateTitle, Theme, ThemeOverrides,
-    TokenPath, TokenValue,
+    button_failures, key_capacity_with, needs_the_ground, sidebar_capacity_with, Action,
+    AfterPress, AppAction, ComponentId, DeckId, Ground, ImageKind, ImageOrigin, ImagePath,
+    ImageRef, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, NamedPart, PanelSize,
+    Template, TemplateTitle, Theme, ThemeOverrides, TokenPath, TokenValue, STYLE_TOKENS,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -632,6 +632,29 @@ impl From<EditTemplateDto> for EditTemplate {
 pub struct EditorImageDto {
     pub uri: String,
     pub mask: bool,
+    #[serde(flatten)]
+    pub copies: CopiesDto,
+}
+
+/// The copy of an image that moves, standing still, which the page draws in its
+/// place when the user chose so, as the panel does. One that does not move, or
+/// cannot be so, has none. The slowed one is as heavy as the image, so the page
+/// asks for it only when it draws it ([`slowed_pictures`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct CopiesDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub still: Option<String>,
+}
+
+impl CopiesDto {
+    fn of(kind: ImageKind, animated: bool, bytes: &[u8]) -> Self {
+        if !animated {
+            return Self::default();
+        }
+        Self {
+            still: data_uri::still_of(kind, bytes),
+        }
+    }
 }
 
 /// A theme of Plinth, with some of its colours and sizes, by the custom properties of the
@@ -1354,6 +1377,7 @@ fn dress(
             .or_insert_with(|| EditorImageDto {
                 uri: data_uri::of(asset),
                 mask: !matches!(asset.origin, ImageOrigin::File(_)),
+                copies: CopiesDto::of(asset.kind, asset.animated, &asset.bytes),
             });
     };
     give(&template.panel_background, loaded.panel_background());
@@ -1479,35 +1503,78 @@ pub struct ButtonLookDto {
     pub face: Option<usize>,
     pub vars: BTreeMap<String, String>,
     pub failures: Vec<ContrastFailureDto>,
+    /// Whether what is behind it is a picture and something of it cannot be measured for that.
+    #[serde(rename = "overImage")]
+    pub over_image: bool,
+    /// Whether nobody would tell it from what the button is while it is off: only of the lock and of
+    /// the mouse, with an image, while they are on.
+    #[serde(rename = "sameWhenOn")]
+    pub same_when_on: bool,
 }
 
-/// How the buttons of `draft` look with the colours of `theme`; an error if one
-/// of them is written as no template can.
+/// How the buttons of `draft` look with the colours of `theme`; an error if one of them
+/// is written as no template can.
 pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String> {
-    let vars = |tone, style: &ThemeOverrides| by_name(button_vars(theme, tone, style));
-    let plain = ThemeOverrides::default();
     let mut buttons = Vec::new();
+    // The draft may have put another one there, or taken it away.
+    let panel_image = draft.panel_background.is_some();
     for button in &draft.buttons {
-        for face in std::iter::once(None).chain((0..button.faces.len()).map(Some)) {
-            // The sidebar takes no tone and no colours.
-            let (vars, failures) = if button.place == Place::Sidebar {
-                (vars(None, &plain), Vec::new())
-            } else {
-                let look = shown(button, face);
-                let tone = look.tone.as_deref().map(tone_of).transpose()?;
-                let style = shown_style(button, face)?;
-                let failures = button_failures(theme, tone, &style);
-                let told = failures.iter().filter(|failure| tells(&look, failure));
-                (
-                    vars(tone, &style),
-                    told.map(ContrastFailureDto::from).collect(),
+        // As `contrast_failures` has it: only the sidebar shows the picture of the whole panel.
+        let ground = match button.place {
+            Place::Sidebar if panel_image => Ground::Image,
+            Place::Sidebar => Ground::Sidebar,
+            _ => Ground::Page,
+        };
+        // The lock and the mouse guard have how they are while they are on, though they write none.
+        let states = match button.faces.len() {
+            0 if button.is_panel_toggle() => 1,
+            many => many,
+        };
+        let colours = |face: Option<usize>| -> Result<_, String> {
+            let tone = shown(button, face)
+                .tone
+                .as_deref()
+                .map(tone_of)
+                .transpose()?;
+            let own = theme.button_style(quits(button), tone, &shown_style(button, face)?);
+            Ok(match button.is_on_in(face) {
+                true => (tone, own_while_on(button, &own)),
+                false => (tone, own),
+            })
+        };
+        for face in std::iter::once(None).chain((0..states).map(Some)) {
+            let look = shown(button, face);
+            let (tone, own) = colours(face)?;
+            let is_on = button.is_on_in(face);
+            let vars = match is_on {
+                true => button_vars(theme, &seen_while_on(theme, &own)),
+                false => button_vars(theme, &own),
+            };
+            let same_when_on = is_on && {
+                let off = button.off_face();
+                let (_, own_off) = colours(off)?;
+                seem_the_same(
+                    &Seen {
+                        look: &shown(button, off),
+                        label: name_in(button, off),
+                        vars: &button_vars(theme, &own_off),
+                    },
+                    &Seen {
+                        look: &look,
+                        label: name_in(button, face),
+                        vars: &vars,
+                    },
                 )
             };
+            let failures = button_failures(theme, tone, &own, ground);
+            let told = failures.iter().filter(|failure| tells(&look, failure));
             buttons.push(ButtonLookDto {
                 button: button.id.clone(),
                 face,
-                vars,
-                failures,
+                vars: by_name(vars),
+                failures: told.map(ContrastFailureDto::from).collect(),
+                over_image: ground == Ground::Image && needs_the_ground(theme, &own),
+                same_when_on,
             });
         }
     }
@@ -1516,12 +1583,57 @@ pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String>
     panel.retain(|var| {
         var.name.starts_with("--plinth-color-") && !var.name.starts_with("--plinth-color-tone-")
     });
-    let tones = Tone::ALL.map(|tone| (tone.as_str().to_string(), vars(Some(tone), &plain)));
+    let tones = Tone::ALL.map(|tone| {
+        let vars = by_name(button_vars(theme, &theme.tone_style(tone)));
+        (tone.as_str().to_string(), vars)
+    });
     Ok(LooksDto {
         panel: by_name(panel),
         tones: tones.into(),
         buttons,
     })
+}
+
+/// Whether a tap on `button` closes Plinth, as [`Component::quits`](plinth_domain::Component::quits).
+fn quits(button: &EditButton) -> bool {
+    matches!(&button.tap, Some(EditAction::App(action)) if action == AppAction::Quit.reserved_name())
+}
+
+/// What `button`, whose colours are `own`, has of its own while what it turns is on, as the panel is sent
+/// it: until it writes a state it is as the theme says, but for its border and its shadow, which are painted
+/// then too.
+fn own_while_on(button: &EditButton, own: &ThemeOverrides) -> ThemeOverrides {
+    let on = own.as_toggled();
+    if button.shows {
+        return on;
+    }
+    on.iter()
+        .filter(|(token, _)| !token.as_str().ends_with(".toggled"))
+        .map(|(token, value)| (token.clone(), value.clone()))
+        .collect()
+}
+
+/// The colours a button that is on is painted with, `own` over those of `theme`, by the names they have at
+/// rest: those the page paints with. It does not change as it is touched.
+fn seen_while_on(theme: &Theme, own: &ThemeOverrides) -> ThemeOverrides {
+    STYLE_TOKENS
+        .iter()
+        .filter_map(|token| {
+            let part = token
+                .strip_suffix(".rest")
+                .or_else(|| token.strip_suffix(".pressed"));
+            let on = part.map_or_else(|| token.to_string(), |part| format!("{part}.toggled"));
+            let value = own.get(&on).or_else(|| theme.get(&on))?;
+            Some((TokenPath::new(token).ok()?, value.clone()))
+        })
+        .collect()
+}
+
+/// The name `button` has in its state `face`, or by itself.
+fn name_in(button: &EditButton, face: Option<usize>) -> &str {
+    let face = face.and_then(|face| button.faces.get(face));
+    face.and_then(|face| face.label.as_deref())
+        .unwrap_or(&button.label)
 }
 
 fn by_name(vars: Vec<ThemeVar>) -> BTreeMap<String, String> {
@@ -2079,11 +2191,11 @@ impl NewPictures {
     }
 }
 
-/// `picture`, kept among `pictures` until it is saved, as the page gets it. With the
+/// `picture`, kept among `pictures` until it is saved, as the page gets it with its `copies`. With the
 /// bytes of one that is kept already it is that one, called as the file they go in.
-pub fn kept(pictures: &NewPictures, picture: NewPicture) -> PickedDto {
+pub fn kept(pictures: &NewPictures, picture: NewPicture, copies: CopiesDto) -> PickedDto {
     let (id, name) = pictures.keep_named(picture.clone());
-    PickedDto::of(id, &NewPicture { name, ..picture })
+    PickedDto::of(id, &NewPicture { name, ..picture }, copies)
 }
 
 /// A picture the user chose, as the page gets it.
@@ -2098,11 +2210,13 @@ pub struct PickedDto {
     pub was: Option<(u32, u32)>,
     /// How many bytes it had and has, if that is all that changed of it.
     pub weighed: Option<(u64, u64)>,
+    #[serde(flatten)]
+    pub copies: CopiesDto,
 }
 
 impl PickedDto {
-    /// `picture`, kept with the number `id`.
-    pub fn of(id: u64, picture: &NewPicture) -> Self {
+    /// `picture`, kept with the number `id`, and its `copies`.
+    pub fn of(id: u64, picture: &NewPicture, copies: CopiesDto) -> Self {
         Self {
             id,
             name: picture.name.clone(),
@@ -2114,6 +2228,7 @@ impl PickedDto {
                 let has = u64::try_from(picture.bytes.len()).unwrap_or(u64::MAX);
                 (had, has)
             }),
+            copies,
         }
     }
 }
@@ -2152,7 +2267,8 @@ pub async fn pick_picture(
     // breaks only this.
     let name = path.file_name().unwrap_or(path.as_os_str());
     let file = name.to_string_lossy().into_owned();
-    let picture = tauri::async_runtime::spawn_blocking(move || picked(&path, use_.into()))
+    let read = move || picked(&path, use_.into()).map(with_copies);
+    let (picture, copies) = tauri::async_runtime::spawn_blocking(read)
         .await
         .unwrap_or_else(|e| {
             let detail = e.to_string();
@@ -2163,7 +2279,52 @@ pub async fn pick_picture(
     if app.get_webview_window(SETTINGS_WINDOW_LABEL).is_none() {
         return Ok(None);
     }
-    Ok(Some(kept(&app.state::<NewPictures>(), picture)))
+    Ok(Some(kept(&app.state::<NewPictures>(), picture, copies)))
+}
+
+/// `picture`, with what the page draws in its place if it moves.
+fn with_copies(picture: NewPicture) -> (NewPicture, CopiesDto) {
+    let copies = CopiesDto::of(picture.kind, picture.animated, &picture.bytes);
+    (picture, copies)
+}
+
+/// The pictures the page calls `pictures` as Balanced draws them: those of the
+/// template of number `revision`, and those that are not saved yet. One that
+/// cannot be slowed, or is not there any more, is left out.
+#[tauri::command]
+pub async fn slowed_pictures(
+    key: Option<String>,
+    revision: u64,
+    pictures: Vec<String>,
+    app: AppHandle,
+) -> Result<BTreeMap<String, String>, String> {
+    let opened = app
+        .state::<OpenedTemplates>()
+        .get(key.as_deref(), revision, revision)
+        .map_err(|error| error.to_string())?;
+    let chosen = app.state::<NewPictures>().all();
+    Ok(slowed_ones(&opened.assets, &chosen, pictures))
+}
+
+/// Those of `pictures` that can be slowed, as `data:` URIs: `new:` and its
+/// number for one of `chosen`, and its path for one of `assets`.
+fn slowed_ones(
+    assets: &TemplateAssets,
+    chosen: &BTreeMap<u64, Arc<NewPicture>>,
+    pictures: Vec<String>,
+) -> BTreeMap<String, String> {
+    // The most that an image of a template can have.
+    let most = ImageUse::Background.limits().max_bytes;
+    let slowed = |name: &str| {
+        if let Some(id) = name.strip_prefix("new:") {
+            let picture = chosen.get(&id.parse().ok()?)?;
+            return data_uri::slowed_of(picture.kind, &picture.bytes);
+        }
+        let path = ImagePath::parse(name).ok()?;
+        data_uri::slowed_of(path.kind(), &assets.read(&path, most).ok()?)
+    };
+    let slowed = |name: String| slowed(&name).map(|uri| (name, uri));
+    pictures.into_iter().filter_map(slowed).collect()
 }
 
 /// Saves `draft`, made of the template `opened`. One of the user's is written
@@ -2525,6 +2686,7 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    use plinth_application::ports::MovingPictures;
     use plinth_application::testing::{
         FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
     };
@@ -2532,6 +2694,7 @@ mod tests {
 
     use super::*;
     use super::{check as check_with, save_on as save_with};
+    use crate::panel::{slow_pictures, PicturesToSlow};
 
     /// [`super::check`] of a draft without pictures that are new.
     fn check(
@@ -2564,6 +2727,7 @@ mod tests {
 
     const TEMPLATE: &str = include_str!("../tests/fixtures/templates/editor.yaml");
     const STATES: &str = include_str!("../tests/fixtures/templates/editor-states.yaml");
+    const TOGGLES: &str = include_str!("../tests/fixtures/templates/editor-toggles.yaml");
 
     type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
 
@@ -5357,9 +5521,9 @@ sidebar:
         assert_ne!(icon, own("light"));
     }
 
-    /// The page has to know of the second text: the button that quits cannot have it.
+    /// A button of a page keeps its second text when it is made to quit; one of the sidebar has none.
     #[test]
-    fn a_button_with_a_second_text_cannot_quit() {
+    fn a_button_with_a_second_text_can_quit() {
         let yaml = with(
             TEMPLATE,
             r#"label: "Wolf""#,
@@ -5370,28 +5534,15 @@ sidebar:
         let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
         let look = serde_json::to_value(&wolf.unwrap().look).unwrap();
         assert_eq!(look["sublabel"], "The first");
-        let quits = |id: &str| {
-            let mut draft = opened.template.clone();
-            button(&mut draft, id).tap = Some(EditAction::App("app.quit".into()));
-            judge(&bench, &opened, &draft, false)
-        };
-        let refused = quits("wolf");
-        assert!(
-            matches!(refused, Err(EditError::Template(_))),
-            "{refused:?}"
-        );
-        // The second text is why: without it, it can.
-        let plain = Bench::new("quit-plain", TEMPLATE);
-        let (_, opened) = plain.open();
         let mut draft = opened.template.clone();
         button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
-        assert_eq!(judge(&plain, &opened, &draft, false), Ok(()));
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
     }
 
-    /// The loader looks at the second text in every language, so the page has to
-    /// know of one that is only in another than its own.
+    /// The loader looks at the second text in every language, so one that is only in another than the
+    /// page's own does not stop it either.
     #[test]
-    fn a_second_text_only_in_another_language_does_not_let_it_quit() {
+    fn a_second_text_only_in_another_language_lets_it_quit() {
         let yaml = with(
             TEMPLATE,
             r#"label: "Wolf""#,
@@ -5401,11 +5552,7 @@ sidebar:
         let (dto, opened) = bench.open();
         let mut draft = opened.template.clone();
         button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
-        let refused = judge(&bench, &opened, &draft, false);
-        assert!(
-            matches!(refused, Err(EditError::Template(_))),
-            "{refused:?}"
-        );
+        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
         let wolf = dto.template.buttons.iter().find(|one| one.id == "wolf");
         assert_eq!(wolf.unwrap().look.sublabel.as_deref(), Some(""));
     }
@@ -5730,10 +5877,39 @@ sidebar:
         assert_eq!(faces, [None, Some(0), Some(1)]);
     }
 
+    /// The seven colours that are seen on what is on, by the names they have at rest, which is how the page
+    /// paints them. The one it has while it is touched is not one of them: it does not change.
+    fn painted_on(vars: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        let mut all = eight(vars);
+        all.remove(&var("color.button.background.pressed"));
+        all
+    }
+
+    /// The same as panel.css has it for a toggle that is on: `.toggled` of what the button is `sent` over the
+    /// `theme`, and the border and the shadow, which have no other one.
+    fn painted_as_toggled(
+        theme: &serde_json::Value,
+        sent: &serde_json::Value,
+    ) -> BTreeMap<String, String> {
+        STYLE_TOKENS
+            .iter()
+            .filter(|token| **token != "color.button.background.pressed")
+            .map(|token| {
+                let on = match token.strip_suffix(".rest") {
+                    Some(part) => var(&format!("{part}.toggled")),
+                    None => var(token),
+                };
+                let value = sent.get(&on).unwrap_or(&theme[&on]);
+                (var(token), value.as_str().unwrap().to_string())
+            })
+            .collect()
+    }
+
     #[test]
     fn the_looks_are_those_of_the_panel() {
         let mut seen = 0;
         let mut coloured = 0;
+        let mut toggled = 0;
         for (path, package) in every_template() {
             let name = path.display();
             let loaded = load(&package).unwrap();
@@ -5765,12 +5941,19 @@ sidebar:
             // Each button and each of its states, as the domain puts them together.
             for one in &looks.buttons {
                 let id = ComponentId::new(one.button.as_str());
-                let mut shown = loaded.find_component(&id).unwrap().clone();
+                let written = loaded.find_component(&id).unwrap();
+                // Those are looked at below, on a panel with them on.
+                let is_bare = written.panel_toggle().is_some() && written.show.is_none();
+                if written.is_on_with(one.face) || (is_bare && one.face.is_some()) {
+                    continue;
+                }
+                let mut shown = written.clone();
                 if let Some(face) = one.face {
                     shown = shown.with_face(face);
                 }
-                let tone = shown.tone.map(|tone| loaded.theme().tone_style(tone));
-                let own = tone.unwrap_or_default().merged(&shown.style);
+                let own = loaded
+                    .theme()
+                    .button_style(shown.quits(), shown.tone, &shown.style);
                 let mut wanted = theme.clone();
                 wanted.extend(by_name(override_vars(&own)));
                 assert_eq!(
@@ -5793,11 +5976,48 @@ sidebar:
                 PANEL_SIZE,
             );
             // Some are larger than this panel.
-            let Ok(panel) = panel else { continue };
+            let Ok(mut panel) = panel else { continue };
             let sent = serde_json::to_value(panel.render()).unwrap();
             let view = &sent["view"]["page"]["components"];
             let sidebar = &sent["sidebar"];
             let in_sight = [view, sidebar].map(|all| all.as_array().expect("a list"));
+            // The mouse is kept off to begin with, and the lock is put on: each of their buttons, painted
+            // with what a toggle that is on is painted with, is what the card has as on.
+            let mut lock = in_sight.iter().copied().flatten();
+            let lock = lock.find(|one| one["appAction"] == "toggle_lock");
+            if let Some(lock) = lock {
+                let key = sent["view"]["key"].as_str().unwrap();
+                let id = lock["id"].as_str().unwrap();
+                panel
+                    .press(id, key, false, plinth_domain::Gesture::Tap)
+                    .unwrap();
+            }
+            let on = serde_json::to_value(panel.render()).unwrap();
+            let lists = [&on["view"]["page"]["components"], &on["sidebar"]];
+            for one in lists.into_iter().flat_map(|all| all.as_array().unwrap()) {
+                let is_on = match one["appAction"].as_str() {
+                    Some("toggle_lock") => on["locked"] == true,
+                    Some("toggle_mouse_guard") => on["mouseGuard"] == true,
+                    _ => false,
+                };
+                if !is_on {
+                    continue;
+                }
+                let id = one["id"].as_str().unwrap();
+                let all = &opened.template.buttons;
+                let written = all.iter().find(|button| button.id == id).unwrap();
+                // Where it writes only how it is off, the button itself is how it is on.
+                let face = match written.faces.iter().position(|face| face.value == "on") {
+                    None if !written.faces.is_empty() => None,
+                    at => Some(at.unwrap_or(0)),
+                };
+                assert_eq!(
+                    painted_on(&look(&looks, id, face).vars),
+                    painted_as_toggled(&on["theme"], &one["style"]),
+                    "{name}: {id}, on"
+                );
+                toggled += 1;
+            }
             for one in in_sight.into_iter().flatten() {
                 let id = one["id"].as_str().unwrap();
                 // What it reads now may be showing one of its states.
@@ -5820,24 +6040,211 @@ sidebar:
         }
         assert!(seen > 100, "only {seen} were on a panel");
         assert!(coloured > 20, "only {coloured} have colours of their own");
+        assert!(toggled > 30, "only {toggled} were seen on");
+    }
+
+    /// [`TEMPLATE`] with a button that quits in the sidebar and one in a page, and `more` after it.
+    fn with_ways_out(more: &str) -> String {
+        let yaml = with(
+            TEMPLATE,
+            r#"      - { id: attack,"#,
+            "      - { id: bye, position: { row: 0, col: 1 }, action: \"app.quit\", label: \"Bye\" }\n      - { id: attack,",
+        );
+        format!(
+            "{yaml}    - {{ id: quit, position: {{ row: 1, col: 0 }}, action: \"app.quit\", label: \"Quit\" }}\n{more}"
+        )
     }
 
     #[test]
-    fn a_button_of_the_sidebar_has_the_colours_of_the_template() {
-        // A border as dark as what is under it: the template's own fault.
-        let yaml = format!("{TEMPLATE}\ntheme: {{ color.button.border: \"#191b26\" }}\n");
-        let bench = Bench::new("looks-sidebar", &yaml);
+    fn a_button_of_the_sidebar_has_its_own_colours() {
+        let bench = Bench::new("looks-sidebar", &with_ways_out(""));
         let (_, opened) = bench.open();
+        let theme = eight(&by_name(theme_vars(&theme_of(&opened))));
+        let looks = looks_of(&theme_of(&opened), &opened.template).unwrap();
+        // With nothing of its own, the template's; and a button that quits, its red.
+        assert_eq!(look(&looks, "lock", None).vars, theme);
+        for id in ["quit", "bye"] {
+            let quit = look(&looks, id, None);
+            assert_eq!(quit.vars[&var(REST)], "#b23a48", "{id}");
+            assert_eq!(
+                quit.vars[&var("color.button.background.pressed")],
+                "#c64a58",
+                "{id}"
+            );
+            assert_eq!(quit.vars[&var("color.button.shadow")], "#00000000", "{id}");
+            assert_eq!(quit.vars[&var(BORDER)], theme[&var(BORDER)], "{id}");
+            assert_eq!(told_of(&looks, id), []);
+        }
+
         let mut draft = opened.template.clone();
-        // No template says so, but a button that is moved there keeps it in the draft.
-        button(&mut draft, "lock").look.tone = Some("danger".into());
-        set(&mut draft, "lock", TEXT, "#262a3b");
+        for id in ["lock", "quit"] {
+            button(&mut draft, id).look.tone = Some("danger".into());
+            // It holds on the panel, and not on the sidebar.
+            set(&mut draft, id, BORDER, "#636363");
+        }
+        set(&mut draft, "attack", BORDER, "#636363");
         let looks = looks_of(&theme_of(&opened), &draft).unwrap();
-        let lock = look(&looks, "lock", None);
-        assert_eq!(lock.vars, eight(&by_name(theme_vars(&theme_of(&opened)))));
-        assert_eq!(lock.failures, []);
-        // Nor is what is wrong with the template told of a button without colours.
-        assert_eq!(told_of(&looks, "map"), []);
+        for id in ["lock", "quit"] {
+            let vars = &look(&looks, id, None).vars;
+            assert_eq!(vars[&var(REST)], looks.tones["danger"][&var(REST)], "{id}");
+            assert_eq!(vars[&var(BORDER)], "#636363", "{id}");
+            let on_the_sidebar = (BORDER.to_string(), "color.sidebar.background".to_string());
+            assert_eq!(told_of(&looks, id), [on_the_sidebar], "{id}");
+        }
+        assert_eq!(told_of(&looks, "attack"), []);
+        // A text of its own on the red.
+        let mut draft = opened.template.clone();
+        set(&mut draft, "bye", TEXT, "#e08080");
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
+        let on_the_red = &look(&looks, "bye", None).failures[0];
+        assert_eq!(on_the_red.background, REST);
+        assert!(on_the_red.ratio < 2.5, "{on_the_red:?}");
+    }
+
+    /// What is wrong with the template is not told of a button that has nothing of its own.
+    #[test]
+    fn a_button_of_the_sidebar_is_not_told_what_is_wrong_with_the_template() {
+        let bench = Bench::new(
+            "looks-sidebar-theme",
+            &with_ways_out("theme: { color.button.border: \"#191b26\" }\n"),
+        );
+        let (_, opened) = bench.open();
+        let looks = looks_of(&theme_of(&opened), &opened.template).unwrap();
+        for id in ["lock", "quit", "bye", "map"] {
+            assert_eq!(told_of(&looks, id), [], "{id}");
+        }
+    }
+
+    #[test]
+    fn behind_the_sidebar_an_image_is_told() {
+        let bench = Bench::new("looks-pictured", &with_ways_out(""));
+        let (_, opened) = bench.open();
+        assert_eq!(opened.template.panel_background, None);
+        // What is behind is that of the draft: put there, or taken away, without saving.
+        let looks_over = |draft: &EditTemplate, behind: Option<Picture>| {
+            let draft = EditTemplate {
+                panel_background: behind,
+                ..draft.clone()
+            };
+            looks_of(&theme_of(&opened), &draft).unwrap()
+        };
+        let picture = || Some(Picture::New(7));
+        let mut draft = opened.template.clone();
+        // A border that melts into any dark colour, and a key everything is seen through.
+        set(&mut draft, "lock", BORDER, "#16171f");
+        set(&mut draft, "quit", REST, "#b23a4833");
+        for id in ["map", "bye"] {
+            set(&mut draft, id, BORDER, "#16171f");
+        }
+        // Of the buttons themselves: the lock is told of twice, as it is while it is on too.
+        let over = |looks: &LooksDto| -> Vec<String> {
+            let all = looks.buttons.iter().filter(|one| one.face.is_none());
+            let over = all.filter(|one| one.over_image);
+            over.map(|one| one.button.clone()).collect()
+        };
+        let pictured = looks_over(&draft, picture());
+        assert_eq!(over(&pictured), ["lock", "quit"]);
+        assert_eq!(told_of(&pictured, "lock"), []);
+        assert_eq!(told_of(&pictured, "quit"), []);
+        // Those of a page are measured on its colour, as ever.
+        assert_eq!(told_of(&pictured, "map").len(), 1);
+        // With nothing of its own there is nothing to say, nor with what does not depend on it.
+        let bare = looks_over(&opened.template, picture());
+        assert_eq!(over(&bare), Vec::<String>::new());
+        let mut opaque = opened.template.clone();
+        set(&mut opaque, "lock", REST, "#303030");
+        set(&mut opaque, "lock", TEXT, "#30323c");
+        let opaque = looks_over(&opaque, picture());
+        assert_eq!(over(&opaque), Vec::<String>::new());
+        assert!(!told_of(&opaque, "lock").is_empty());
+        // Without the picture, it is measured.
+        let plain = looks_over(&draft, None);
+        assert_eq!(over(&plain), Vec::<String>::new());
+        assert_eq!(told_of(&plain, "lock").len(), 1);
+        let sent = serde_json::to_value(&pictured).unwrap();
+        let of = |id: &str| {
+            let all = sent["buttons"].as_array().unwrap().iter();
+            all.clone().find(|one| one["button"] == id).unwrap()["overImage"].clone()
+        };
+        assert_eq!((of("lock"), of("map")), (true.into(), false.into()));
+
+        // While it is on it is told by what it has then.
+        let mut clear = opened.template.clone();
+        let on = coloured(&[(REST, "#10203080")]);
+        put_on(button(&mut clear, "lock"), Some(on_with(on)));
+        let clear = looks_over(&clear, picture());
+        assert!(!look(&clear, "lock", None).over_image);
+        assert!(look(&clear, "lock", Some(0)).over_image);
+    }
+
+    /// The template says whether there is one, as it is opened and once it is saved; and so does a draft
+    /// that puts another one, or takes it away.
+    #[test]
+    fn a_template_opened_says_whether_its_panel_has_a_picture() {
+        let bench = dressed("looks-behind", "user");
+        let file = bench.root.join("user/dressed/template.yaml");
+        std::fs::write(
+            file,
+            format!("{DRESSED}panel_background: {{ image: \"img/sword.svg\" }}\n"),
+        )
+        .unwrap();
+        let mut desk = Desk::new(&bench);
+        let is_told = |desk: &Desk, draft: &EditTemplate| {
+            let number = desk.now.revision;
+            let looks = look_on(&bench.all, number, number, draft).unwrap();
+            look(&looks, "lock", None).over_image
+        };
+        let first = desk.moment();
+        let bordered = of(&first, |draft| set(draft, "lock", BORDER, "#112233"));
+        assert!(is_told(&desk, &bordered.1));
+        let bare = of(&bordered, |draft| draft.panel_background = None);
+        assert!(!is_told(&desk, &bare.1));
+        desk.save(&bordered).unwrap();
+        assert!(is_told(&desk, &desk.moment().1));
+        desk.save(&bare).unwrap();
+        assert!(!is_told(&desk, &desk.moment().1));
+    }
+
+    #[test]
+    fn a_sidebar_button_is_dressed_saved_and_undone() {
+        let bench = dressed("look-sidebar", "user");
+        let quit = "    - { id: quit, position: { row: 2, col: 0 }, action: \"app.quit\", label: \"Quit\" }  # the way out\n";
+        let yaml = format!("{DRESSED}{quit}");
+        std::fs::write(bench.root.join("user/dressed/template.yaml"), &yaml).unwrap();
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&of(&first, |draft| {
+            for id in ["chat", "quit"] {
+                set(draft, id, REST, "#304050");
+                let look = &mut button(draft, id).look;
+                look.tone = Some("warning".into());
+                look.image = Some(Picture::File("img/sword.svg".into()));
+                look.hide_label = true;
+            }
+        }))
+        .unwrap();
+        let (was, now) = (said(&yaml), said(&desk.text()));
+        for at in [1, 2] {
+            let mut wanted = was["sidebar"]["components"][at].clone();
+            wanted["style"] = serde_json::json!({ REST: "#304050" });
+            wanted["tone"] = "warning".into();
+            wanted["image"] = "img/sword.svg".into();
+            wanted["hide_label"] = true.into();
+            assert_eq!(now["sidebar"]["components"][at], wanted);
+        }
+        // Nothing else of the file: up to them it is the same text, with its comments.
+        let kept = yaml.split("    - id: chat").next().unwrap();
+        assert!(desk.text().starts_with(kept));
+        assert!(desk.text().contains("# the bubble") && desk.text().contains("# the way out"));
+
+        // And the panel is sent them.
+        let panel = bench.panel.lock().unwrap().render();
+        let sent = panel.sidebar.iter().find(|one| one.id == "quit").unwrap();
+        assert_eq!(sent.style[&var(REST)], "#304050");
+        assert!(sent.image_id.is_some() && sent.hide_label);
+
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), yaml);
     }
 
     #[test]
@@ -5904,8 +6311,8 @@ sidebar:
         assert_eq!(icons("wolf"), 0, "it has none");
     }
 
-    /// Each template of the themes as it is, and with every button of its pages in
-    /// colours that fall short. The domain cannot read them, so it is here.
+    /// Each template of the themes as it is, and with every button, those of the sidebar and the one
+    /// that quits too, in colours that fall short. The domain cannot read them, so it is here.
     #[test]
     fn the_card_says_nothing_the_settings_do_not() {
         let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
@@ -5936,12 +6343,8 @@ sidebar:
                 template: read.template,
                 own: Vec::new(),
             };
-            let quits = Some(EditAction::App("app.quit".into()));
             let mut dim = opened.template.clone();
             for one in &mut dim.buttons {
-                if one.place == Place::Sidebar || one.tap == quits {
-                    continue;
-                }
                 // The icon and the second text go with the name.
                 let grey = [(REST, "#808080"), (TEXT, "#8a8a8a"), (BORDER, "#80808020")];
                 let grey = grey.map(|(token, hex)| (token.to_string(), hex.to_string()));
@@ -5972,7 +6375,8 @@ sidebar:
                     }
                     // And it leaves out only what the button does not show.
                     let written = draft.buttons.iter().find(|b| b.id == one.button).unwrap();
-                    if !written.faces.is_empty() {
+                    // Nor what a lock has while it is on, which is the theme's until it has a state for it.
+                    if !written.faces.is_empty() || one.face.is_some() {
                         continue;
                     }
                     for failure in in_settings.iter().filter(of_it) {
@@ -6150,9 +6554,10 @@ sidebar:
     fn picture(name: &str, what: &str) -> NewPicture {
         NewPicture {
             name: name.into(),
-            kind: plinth_domain::ImageKind::Svg,
+            kind: ImageKind::Svg,
             width: 8,
             height: 8,
+            animated: false,
             was: None,
             weighed: None,
             bytes: SWORD
@@ -6298,7 +6703,10 @@ sidebar:
             "data:image/svg+xml;base64,{}",
             data_uri::base64(&small.bytes)
         );
-        let sent = |picture: &NewPicture| serde_json::to_value(PickedDto::of(7, picture)).unwrap();
+        let sent = |picture: &NewPicture| {
+            let (picture, copies) = with_copies(picture.clone());
+            serde_json::to_value(PickedDto::of(7, &picture, copies)).unwrap()
+        };
         let mut wanted = serde_json::json!({
             "id": 7, "name": "fire.svg", "uri": uri, "width": 8, "height": 8, "was": [3000, 2000],
             "weighed": null,
@@ -6318,10 +6726,10 @@ sidebar:
     fn a_picture_is_called_as_the_file_it_goes_in() {
         let bench = dressed("picture-two-names", "user");
         let pictures = NewPictures::default();
-        let first = kept(&pictures, picture("a.svg", "fire"));
-        let second = kept(&pictures, picture("b.svg", "fire"));
+        let first = kept(&pictures, picture("a.svg", "fire"), CopiesDto::default());
+        let second = kept(&pictures, picture("b.svg", "fire"), CopiesDto::default());
         assert_eq!((first.name.as_str(), &second), ("a.svg", &first));
-        let other = kept(&pictures, picture("b.svg", "water"));
+        let other = kept(&pictures, picture("b.svg", "water"), CopiesDto::default());
         assert_eq!(other.name, "b.svg");
         assert_ne!(other.id, first.id);
 
@@ -6332,6 +6740,194 @@ sidebar:
         let saved = bench.save_pictured(&opened, &draft, &pictures.all(), None);
         let files = [&second, &other].map(|one| (one.id, format!("images/{}", one.name)));
         assert_eq!(saved.unwrap().pictures, BTreeMap::from(files));
+    }
+
+    /// The tape of Night Shift, of fifteen frames a second, as the user would choose it.
+    fn tape() -> NewPicture {
+        let bytes = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
+        plinth_infra::image_import::fitted("tape.webp", bytes, ImageUse::ButtonImage).unwrap()
+    }
+
+    /// The template Plinth opens with, `desktop/`, on the panel, and the user's folder empty.
+    fn desktop_on_panel(test: &str) -> Bench {
+        const KEY: &str = "builtin:desktop/";
+        let mut bench = Bench::showing(test, None, None, &[]);
+        let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates");
+        bench.folders.builtin = TemplateDir::new(bundled);
+        let panel = Panel::new(
+            &read(&bench.folders, Some(KEY)).unwrap(),
+            StaticKeybindProvider::none(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads")
+        .named(Some(KEY.into()));
+        bench.panel = Mutex::new(panel);
+        bench
+    }
+
+    /// Those of `images` with a copy of theirs under `suffix`, each by its own URI.
+    fn copies_on_panel(
+        images: &BTreeMap<String, String>,
+        suffix: &str,
+    ) -> BTreeMap<String, String> {
+        let copy_of = |(id, uri): (&String, &String)| {
+            let copy = images.get(&format!("{id}{suffix}"))?;
+            Some((uri.clone(), copy.clone()))
+        };
+        images.iter().filter_map(copy_of).collect()
+    }
+
+    /// The images of the panel with Balanced chosen, and with those it slows.
+    fn balanced_on_panel(bench: &Bench) -> BTreeMap<String, String> {
+        let chosen = MovingPictures::Balanced;
+        bench.panel.lock().unwrap().set_moving_pictures(chosen);
+        slow_pictures(&bench.panel, PicturesToSlow::make);
+        bench.panel.lock().unwrap().template_images()
+    }
+
+    /// The small panel of the settings can stand still and be slowed as the panel does.
+    #[test]
+    fn the_page_has_the_copies_of_each_picture_that_moves() {
+        let bench = desktop_on_panel("moving-copies");
+        let on_panel = balanced_on_panel(&bench);
+        let (dto, opened) = bench.open_shown();
+        assert_eq!(dto.read_only, None);
+        let stills = copies_on_panel(&on_panel, "-still");
+        let slowed = copies_on_panel(&on_panel, "-balanced");
+        let all = dto.images.keys().cloned().collect();
+        let asked = slowed_ones(&opened.assets, &BTreeMap::new(), all);
+
+        let mut moving = Vec::new();
+        for (path, image) in &dto.images {
+            assert!(
+                image.copies.still.as_ref() == stills.get(&image.uri),
+                "{path}"
+            );
+            assert!(asked.get(path) == slowed.get(&image.uri), "{path}");
+            if image.copies.still.is_some() {
+                moving.push((path.as_str(), asked.contains_key(path)));
+            }
+        }
+        // The one behind the panel too, which the small panel draws.
+        assert_eq!(
+            moving,
+            [
+                ("images/cabin.webp", true),
+                ("images/games.webp", false),
+                ("images/media.webp", true),
+                ("images/scope.webp", true),
+                ("images/windows.webp", false),
+            ]
+        );
+        // One that does not move says nothing more, and one that does only how it stands still: what
+        // it is slowed is asked for apart, even with Balanced.
+        let said = |path: &str| {
+            let image = serde_json::to_value(&dto.images[path]).unwrap();
+            let names: Vec<String> = image.as_object().unwrap().keys().cloned().collect();
+            names
+        };
+        assert_eq!(said("images/bone.webp"), ["mask", "uri"]);
+        assert_eq!(said("images/media.webp"), ["mask", "still", "uri"]);
+    }
+
+    #[test]
+    fn only_the_pictures_asked_for_are_slowed() {
+        let bench = desktop_on_panel("asked-slowed");
+        let (_, opened) = bench.open_shown();
+        let ask = |pictures: &[&str]| {
+            let pictures = pictures.iter().map(|one| one.to_string()).collect();
+            let slowed = slowed_ones(&opened.assets, &chosen(7, tape()), pictures);
+            slowed.into_keys().collect::<Vec<_>>()
+        };
+        assert_eq!(ask(&[]), Vec::<String>::new());
+        assert_eq!(ask(&["new:7"]), ["new:7"]);
+        // One that is gone, an icon, one that is not there and one outside take nothing from the rest.
+        let odd = ["new:8", "lucide:lock", "images/none.webp", "../media.webp"];
+        assert_eq!(ask(&odd), Vec::<String>::new());
+        let all = [&odd[..], &["images/media.webp", "new:7"]].concat();
+        assert_eq!(ask(&all), ["images/media.webp", "new:7"]);
+    }
+
+    /// The interface asks for them by these names.
+    #[test]
+    fn the_window_can_ask_for_the_slowed_pictures() {
+        assert!(include_str!("lib.rs").contains("editor::slowed_pictures,"));
+        let call = r#"("slowed_pictures", { key, revision, pictures }"#;
+        let api = include_str!("../../../ui/src/adapters/panelApi.ts");
+        assert!(api.contains(call), "no `{call}` in panelApi.ts");
+    }
+
+    #[test]
+    fn a_picture_of_the_user_that_moves_has_its_copies_before_it_is_saved_and_after() {
+        let (picture, copies) = with_copies(tape());
+        let sent = serde_json::to_value(PickedDto::of(7, &picture, copies.clone())).unwrap();
+        assert!(copies.still.is_some());
+        assert!(sent["still"] == serde_json::json!(copies.still));
+        assert_eq!(sent.get("balanced"), None);
+
+        let bench = dressed("picture-moves", "user");
+        let (_, opened) = bench.open_shown();
+        let slowed = |opened: &Opened, name: &str| {
+            let asked = vec![name.to_string()];
+            slowed_ones(&opened.assets, &chosen(7, tape()), asked).remove(name)
+        };
+        let before = slowed(&opened, "new:7").expect("the tape can be slowed");
+        let draft = with_image(&opened, "skull");
+        bench
+            .save_pictured(&opened, &draft, &chosen(7, tape()), None)
+            .unwrap();
+        let (dto, opened) = bench.open_shown();
+        let image = &dto.images["images/tape.webp"];
+        assert!(image.copies == copies, "the small panel has others");
+        let after = slowed(&opened, "images/tape.webp").expect("it is the same tape");
+        assert!(after == before, "it is slowed as another");
+        let on_panel = balanced_on_panel(&bench);
+        for (suffix, copy) in [("-still", copies.still), ("-balanced", Some(after))] {
+            let there = copies_on_panel(&on_panel, suffix);
+            assert!(there.get(&image.uri) == copy.as_ref(), "no {suffix}");
+        }
+    }
+
+    /// Night Shift is the template most will edit: a button, a state of another and a picture that
+    /// moves, saved in a copy with all it had.
+    #[test]
+    fn the_template_plinth_opens_with_is_edited_in_a_copy() {
+        let bench = desktop_on_panel("desktop-edited");
+        let (_, opened) = bench.open_shown();
+        let mut draft = with_image(&opened, "open_games");
+        let hot = &mut button(&mut draft, "cpu").faces[0].look;
+        assert_eq!(hot.image, Some(Picture::File("images/red.webp".into())));
+        hot.image = Some(Picture::New(7));
+        let checked = bench.check_pictured(&opened, &draft, &chosen(7, tape()));
+        assert_eq!(checked.unwrap().not_shown, None);
+        let saved = bench
+            .save_pictured(&opened, &draft, &chosen(7, tape()), None)
+            .unwrap();
+
+        // It has the title of the original, with its number.
+        assert_eq!(saved.key, "Desktop 2/");
+        let pictures = |root: &Path| -> BTreeMap<String, Vec<u8>> {
+            let of = |(path, bytes): (std::path::PathBuf, Vec<u8>)| {
+                (
+                    path.file_name().unwrap().to_string_lossy().into_owned(),
+                    bytes,
+                )
+            };
+            files_in(&root.join("images")).into_iter().map(of).collect()
+        };
+        let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop");
+        let mut wanted = pictures(&bundled);
+        wanted.insert("tape.webp".into(), tape().bytes.to_vec());
+        assert!(pictures(&bench.root.join("user/Desktop 2")) == wanted);
+        let (now, _) = bench.open_shown();
+        assert_eq!(now.key.as_deref(), Some("Desktop 2/"));
+        let mut template = EditTemplate::from(now.template);
+        let image = Some(Picture::File("images/tape.webp".into()));
+        assert_eq!(button(&mut template, "open_games").look.image, image);
+        assert_eq!(button(&mut template, "cpu").faces[0].look.image, image);
     }
 
     #[test]
@@ -6846,6 +7442,54 @@ sidebar:
         let saved = bench.save_pictured(&again, &draft, &BTreeMap::new(), None);
         assert_eq!(saved.unwrap().key, "mine/");
         assert_eq!(bench.folders.read("mine/").unwrap().yaml, yaml);
+    }
+
+    /// Off this computer the panel takes what is saved all the same, and has it
+    /// when it is back: nothing brings it back, nor asks.
+    #[test]
+    fn with_the_panel_off_what_is_saved_waits_there() {
+        let game = [association("game.exe", "The game", PLINTHS)];
+        let bench = alone("off", &game);
+        assert!(bench.go_to(Some("game.exe")));
+        assert!(bench.go_to(None));
+        bench.panel.lock().unwrap().set_on_screen(false);
+        assert!(!bench.go_to(Some("game.exe")), "it follows nothing");
+        let is_off = |bench: &Bench| {
+            let panel = bench.panel.lock().unwrap();
+            assert_eq!(bench.follow.lock().unwrap().question(), None);
+            !panel.is_on_screen() && !panel.config().load().unwrap().panel_on_screen
+        };
+
+        // Where it is.
+        let (_, opened) = bench.open_shown();
+        let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+        assert_eq!(
+            (saved.key.as_str(), saved.checked.not_shown),
+            ("mine.yaml", None)
+        );
+        let wanted = plinth_infra::key_names::parse_chord("h").unwrap();
+        assert_eq!(bench.keys_of_map(), [wanted]);
+        assert!(is_off(&bench));
+
+        // As a folder.
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "attack");
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+        assert_eq!(saved.unwrap().key, "mine/");
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
+        assert_eq!(bench.chosen().as_deref(), Some("mine/"));
+        assert!(is_off(&bench));
+
+        // Back, it is that of the game, and then the folder.
+        bench.panel.lock().unwrap().set_on_screen(true);
+        {
+            let mut follow = bench.follow.lock().unwrap();
+            let mut panel = bench.panel.lock().unwrap();
+            assert!(settle_panel(&bench.folders, &mut follow, &mut panel));
+        }
+        assert_eq!(bench.shown().as_deref(), Some(PLINTHS));
+        assert!(bench.go_to(None));
+        assert_eq!(bench.shown().as_deref(), Some("mine/"));
     }
 
     /// Being on the panel for a game does not make it what the user chose.
@@ -8746,7 +9390,6 @@ sidebar:
 
     /// A draft of [`STATES`] as the page makes it, with what the three commands it is sent to say of it.
     fn asked_of_states(opened: &Opened, bench: &Bench) -> serde_json::Value {
-        type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
         let step = |keys: &str| EditStep::Keys {
             keys: vec![keys.into()],
             hold_ms: None,
@@ -8792,9 +9435,17 @@ sidebar:
                 button(draft, "door").faces[1].tap = Some(too_slow());
             }),
         ];
+        answered(opened, bench, &cases)
+    }
+
+    /// A draft by its name, and what the page changes for it of what was opened.
+    type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
+
+    /// What the three commands say of each of `cases`.
+    fn answered(opened: &Opened, bench: &Bench, cases: &[Case<'_>]) -> serde_json::Value {
         let situation = Situation::of(&*bench.panel.lock().unwrap());
         let all: Vec<serde_json::Value> = cases
-            .into_iter()
+            .iter()
             .map(|(name, change)| {
                 let mut draft = opened.template.clone();
                 change(&mut draft);
@@ -8814,6 +9465,9 @@ sidebar:
                         (None, BTreeMap::new(), Some(problem))
                     }
                 };
+                let of_the_sidebar = written
+                    .as_ref()
+                    .map(|all: &serde_json::Value| all["sidebar"]["components"].clone());
                 let mut looks = looks_of(&theme_of(opened), &draft).unwrap();
                 // As much as any computer agrees on.
                 for failure in looks.buttons.iter_mut().flat_map(|one| &mut one.failures) {
@@ -8826,6 +9480,7 @@ sidebar:
                     "problem": problem,
                     // Only the buttons: the rest is as in the file.
                     "written": written.map(|all| all["pages"][0]["components"].clone()),
+                    "sidebar": of_the_sidebar,
                     "pictures": pictures,
                 })
             })
@@ -8842,11 +9497,14 @@ sidebar:
     fn what_the_page_asks_of_a_state_is_answered_as_it_reads_it() {
         let bench = Bench::new("asked-of-states", STATES);
         let (_, opened) = bench.open();
-        let answered = asked_of_states(&opened, &bench);
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../ui/src/testing/fixtures/editor-states.json"
-        );
+        shared_with_the_page("editor-states.json", &asked_of_states(&opened, &bench));
+    }
+
+    /// Checks that `answered` is what the fixture `name` of the page says, or writes it there when asked to.
+    fn shared_with_the_page(name: &str, answered: &serde_json::Value) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ui/src/testing/fixtures")
+            .join(name);
         if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
             // A line for each draft.
             let asked = answered["asked"].as_array().unwrap().iter();
@@ -8856,17 +9514,595 @@ sidebar:
                 answered["opened"],
                 asked.join(",\n")
             );
-            std::fs::write(path, text).unwrap();
+            std::fs::write(&path, text).unwrap();
         }
         let shared: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let all = |of: &serde_json::Value| of["asked"].as_array().unwrap().clone();
-        for (is, was) in all(&answered).iter().zip(all(&shared)) {
+        for (is, was) in all(answered).iter().zip(all(&shared)) {
             for (what, value) in was.as_object().unwrap() {
                 assert_eq!(&is[what], value, "{}: {what}", was["name"]);
             }
         }
-        assert_eq!(answered, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
+        assert_eq!(*answered, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
+    }
+
+    // --- How the lock and the mouse button are while they are on ---
+
+    /// A state of being on, with `look`, as the page makes it.
+    fn on_with(look: Look) -> EditFace {
+        EditFace {
+            value: "on".into(),
+            label: None,
+            label_language: None,
+            tap: None,
+            look,
+        }
+    }
+
+    /// `button` with only `on` as what it is while it is on, or with nothing for `None`.
+    fn put_on(button: &mut EditButton, on: Option<EditFace>) {
+        button.shows = on.is_some();
+        button.faces = on.into_iter().collect();
+    }
+
+    fn toned(tone: &str) -> Look {
+        Look {
+            tone: Some(tone.into()),
+            ..Look::default()
+        }
+    }
+
+    /// A look with only these colours of its own.
+    fn coloured(all: &[(&str, &str)]) -> Look {
+        let all = all.iter();
+        Look {
+            style: all
+                .map(|(token, hex)| (token.to_string(), hex.to_string()))
+                .collect(),
+            ..Look::default()
+        }
+    }
+
+    fn app(action: &str) -> Option<EditAction> {
+        Some(EditAction::App(action.into()))
+    }
+
+    /// Drafts of [`TOGGLES`] as the page makes them, with what is answered to each.
+    fn asked_of_toggles(opened: &Opened, bench: &Bench) -> serde_json::Value {
+        let cases: [Case<'_>; 16] = [
+            ("as it is", &|_| {}),
+            ("a picture when it is on", &|draft| {
+                put_on(
+                    button(draft, "lock"),
+                    Some(on_with(Look {
+                        image: Some(Picture::New(7)),
+                        ..Look::default()
+                    })),
+                );
+            }),
+            ("a tone and a colour when it is on, on a page", &|draft| {
+                let mut look = toned("info");
+                look.style = BTreeMap::from([(TEXT.into(), "#101010".into())]);
+                put_on(button(draft, "page_lock"), Some(on_with(look)));
+            }),
+            (
+                "an icon when it is on, and the rest of the button",
+                &|draft| {
+                    let look = Look {
+                        icon: Some(Picture::Named("lucide:lock".into())),
+                        ..Look::default()
+                    };
+                    put_on(button(draft, "page_lock"), Some(on_with(look)));
+                },
+            ),
+            ("no name when it is on", &|draft| {
+                let mut on = on_with(Look::default());
+                on.label = Some(String::new());
+                put_on(button(draft, "lock"), Some(on));
+            }),
+            ("the last thing it had goes", &|draft| {
+                put_on(button(draft, "mouse"), None);
+            }),
+            ("one of the two it writes has nothing left", &|draft| {
+                button(draft, "both").faces[1].look.icon = None;
+            }),
+            ("only a picture, the same one when it is on", &|draft| {
+                let lock = button(draft, "lock");
+                lock.look.icon = None;
+                lock.look.image = Some(Picture::New(7));
+                lock.look.hide_label = true;
+            }),
+            ("only a picture, and a border when it is on", &|draft| {
+                let look = coloured(&[(BORDER, "#ffffff")]);
+                let lock = button(draft, "lock");
+                lock.look.icon = None;
+                lock.look.image = Some(Picture::New(7));
+                lock.look.hide_label = true;
+                put_on(lock, Some(on_with(look)));
+            }),
+            ("a text that reads badly when it is on", &|draft| {
+                // On what is behind it while it is off, it reads well.
+                let look = coloured(&[(REST, "#30323c"), (TEXT, "#3a3d4f")]);
+                put_on(button(draft, "lock"), Some(on_with(look)));
+            }),
+            ("the mouse in place of the lock", &|draft| {
+                let mouse = button(draft, "mouse");
+                mouse.tap = app("app.toggle_lock");
+            }),
+            ("a key in place of the mouse", &|draft| {
+                let mouse = button(draft, "mouse");
+                mouse.tap = key("k");
+                put_on(mouse, None);
+            }),
+            ("a button that quits in place of one with both", &|draft| {
+                let both = button(draft, "both");
+                both.tap = app("app.quit");
+                put_on(both, None);
+            }),
+            ("a new one with how it is on", &|draft| {
+                let mut new = new_button("button_1", root_page("main"), 1, 1);
+                new.tap = app("app.toggle_lock");
+                put_on(&mut new, Some(on_with(toned("success"))));
+                draft.buttons.push(new);
+            }),
+            ("a copy with another one", &|draft| {
+                let mut copy = button(draft, "mouse").clone();
+                copy.id = "button_1".into();
+                copy.copy_of = Some("mouse".into());
+                copy.cell.row = 2;
+                copy.faces[0].look = toned("group-2");
+                draft.buttons.push(copy);
+            }),
+            // The page does not offer it: what is wrong says that it is of the state.
+            ("keys when it is on", &|draft| {
+                let mut on = on_with(Look::default());
+                on.tap = key("k");
+                put_on(button(draft, "lock"), Some(on));
+            }),
+        ];
+        answered(opened, bench, &cases)
+    }
+
+    /// `ui/src/editorToggles.test.ts` makes each draft as the window does, and the fake backend of the page
+    /// answers the same to it.
+    #[test]
+    fn what_the_page_asks_of_the_lock_is_answered_as_it_reads_it() {
+        let bench = Bench::new("asked-of-toggles", TOGGLES);
+        let (_, opened) = bench.open();
+        let answered = asked_of_toggles(&opened, &bench);
+        for one in answered["asked"].as_array().unwrap() {
+            let is_wrong = one["name"] == "keys when it is on";
+            assert_eq!(one["written"].is_null(), is_wrong, "{}", one["problem"]);
+        }
+        shared_with_the_page("editor-toggles.json", &answered);
+    }
+
+    #[test]
+    fn the_on_state_is_saved_and_undone() {
+        for yaml in [DRESSED.to_string(), DRESSED.replace('\n', "\r\n")] {
+            let bench = dressed("on-undo", "user");
+            std::fs::write(bench.root.join("user/dressed/template.yaml"), &yaml).unwrap();
+            let mut desk = Desk::new(&bench);
+            let first = desk.moment();
+            let changed = of(&first, |draft| {
+                let mut on = on_with(Look {
+                    image: Some(Picture::File("img/sword.svg".into())),
+                    style: BTreeMap::from([(BORDER.into(), "#ffb040".into())]),
+                    ..toned("warning")
+                });
+                on.label = Some("Locked".into());
+                put_on(button(draft, "lock"), Some(on));
+            });
+            desk.save(&changed).unwrap();
+            let after = desk.text();
+            // Only its lines are others, and the panel has it.
+            let kept = yaml
+                .split("      action: \"app.toggle_lock\"")
+                .next()
+                .unwrap();
+            assert!(after.starts_with(kept), "{after}");
+            assert!(after.ends_with(yaml.split("    - id: chat").last().unwrap()));
+            let lock = said(&after)["sidebar"]["components"][0].clone();
+            assert_eq!(
+                lock["show"],
+                serde_json::json!({ "source": "self.toggle", "states": [{
+                    "value": "on", "label": "Locked", "tone": "warning",
+                    "style": { BORDER: "#ffb040" }, "image": "img/sword.svg",
+                }] })
+            );
+            let on_panel = || {
+                let mut panel = bench.panel.lock().unwrap();
+                let key = panel.render().view.key;
+                let mut turn = || {
+                    let tap = plinth_domain::Gesture::Tap;
+                    panel.press("lock", &key, false, tap).unwrap();
+                    let view = panel.render();
+                    let lock = view.sidebar.into_iter().find(|one| one.id == "lock");
+                    lock.unwrap()
+                };
+                let on = turn();
+                let off = turn();
+                (on.label, on.image_id.is_some(), off.image_id.is_some())
+            };
+            assert_eq!(on_panel(), (Some("Locked".into()), true, false));
+            assert_eq!(desk.moment().1, changed.1, "it is opened as it was left");
+            for _ in 0..2 {
+                desk.save(&first).unwrap();
+                assert_eq!(desk.text(), yaml);
+                assert_eq!(on_panel(), (Some("Lock".into()), false, false));
+                desk.save(&changed).unwrap();
+                assert_eq!(desk.text(), after);
+            }
+            // Taken away by hand, and not undone, it is the same text too.
+            let now = desk.moment();
+            desk.save(&of(&now, |draft| put_on(button(draft, "lock"), None)))
+                .unwrap();
+            assert_eq!(desk.text(), yaml);
+        }
+    }
+
+    /// Every lock and every mouse button of every template: with how it is on, without it, and made another
+    /// button, which takes it away. Undone, each file is as it was.
+    #[test]
+    fn the_on_state_of_every_template_is_undone_to_the_same_text() {
+        let languages = EditLanguages::default();
+        let situation = Situation {
+            on_panel: None,
+            size: PANEL_SIZE,
+            locked: false,
+        };
+        let mut done = 0;
+        for (path, package) in every_template() {
+            let name = path.display();
+            let opened_as = |yaml: String| {
+                let package = TemplatePackage {
+                    yaml,
+                    assets: package.assets.clone(),
+                };
+                let read = open(&package, &languages).unwrap();
+                if read.read_only.is_some() {
+                    return None;
+                }
+                Some(Opened {
+                    key: Some("mine.yaml".into()),
+                    base: read.revision.clone(),
+                    revision: read.revision,
+                    assets: package.assets,
+                    languages: languages.clone(),
+                    template: read.template,
+                    own: own_values(&package.yaml).unwrap(),
+                })
+            };
+            for yaml in [
+                package.yaml.replace("\r\n", "\n"),
+                package.yaml.replace("\r\n", "\n").replace('\n', "\r\n"),
+            ] {
+                let Some(opened) = opened_as(yaml.clone()) else {
+                    continue;
+                };
+                let turns = |one: &&EditButton| {
+                    let taps = ["app.toggle_lock", "app.toggle_mouse_guard"];
+                    one.faces.is_empty()
+                        && matches!(&one.tap, Some(EditAction::App(tap)) if taps.contains(&tap.as_str()))
+                };
+                let buttons = &opened.template.buttons;
+                let ids: Vec<String> = buttons
+                    .iter()
+                    .filter(turns)
+                    .map(|one| one.id.clone())
+                    .collect();
+                for id in &ids {
+                    let mut draft = opened.template.clone();
+                    let mut on = on_with(toned("warning"));
+                    on.label = Some("On: #1".into());
+                    on.look.icon = Some(Picture::Named("lucide:lock".into()));
+                    put_on(button(&mut draft, id), Some(on));
+                    let written = check(&opened, &draft, &situation)
+                        .unwrap_or_else(|why| panic!("{name}: `{id}`: {why}"))
+                        .package
+                        .yaml;
+                    let with_it = opened_as(written).unwrap();
+                    // Without it, by hand.
+                    let mut without = with_it.template.clone();
+                    put_on(button(&mut without, id), None);
+                    let back = check(&with_it, &without, &situation).unwrap();
+                    assert!(back.package.yaml == yaml, "{name}: `{id}` is another text");
+                    // Made another button at once, it goes with what it was.
+                    let mut other = with_it.template.clone();
+                    button(&mut other, id).tap = app("app.home");
+                    put_on(button(&mut other, id), None);
+                    let other = check(&with_it, &other, &situation).unwrap().package.yaml;
+                    assert!(!other.contains("On: #1"), "{name}: `{id}`");
+                    let mut plain = opened.template.clone();
+                    button(&mut plain, id).tap = app("app.home");
+                    let plain = check(&opened, &plain, &situation).unwrap().package.yaml;
+                    assert!(other == plain, "{name}: `{id}` made another button");
+                    done += 1;
+                }
+            }
+        }
+        assert!(done > 60, "only {done}");
+    }
+
+    #[test]
+    fn a_new_lock_is_saved_with_its_on_state() {
+        let bench = dressed("on-new", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let mut new = new_button("button_1", Place::Sidebar, 2, 0);
+        new.tap = app("app.toggle_mouse_guard");
+        let mut on = on_with(toned("warning"));
+        on.look.image = Some(Picture::File("img/sword.svg".into()));
+        put_on(&mut new, Some(on));
+        let added = of(&first, |draft| draft.buttons.push(new.clone()));
+        desk.save(&added).unwrap();
+        let written = said(&desk.text())["sidebar"]["components"][2].clone();
+        assert_eq!(
+            written["show"],
+            serde_json::json!({ "source": "self.toggle", "states": [
+                { "value": "on", "tone": "warning", "image": "img/sword.svg" },
+            ] })
+        );
+        assert_eq!(*button(&mut desk.moment().1, "button_1"), new);
+        // The mouse is kept off, so it is seen on.
+        let panel = bench.panel.lock().unwrap().render();
+        let sent = panel.sidebar.iter().find(|one| one.id == "button_1");
+        assert!(sent.unwrap().image_id.is_some());
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), DRESSED);
+    }
+
+    /// What the page never asks is told, and not written as something else.
+    #[test]
+    fn no_other_state_of_the_lock_is_written() {
+        let bench = Bench::new("on-lost", TOGGLES);
+        let (_, opened) = bench.open();
+        let state = |value: &str| EditFace {
+            value: value.into(),
+            ..on_with(toned("info"))
+        };
+        let refused = |id: &str, faces: Vec<EditFace>| {
+            let mut draft = opened.template.clone();
+            let one = button(&mut draft, id);
+            (one.shows, one.faces) = (!faces.is_empty(), faces);
+            let why = judge(&bench, &opened, &draft, false);
+            assert_eq!(why, Err(EditError::NotWhatWasAsked), "{id}");
+        };
+        refused("lock", vec![state("off")]);
+        refused("lock", vec![state("on"), state("off")]);
+        refused("lock", vec![state("above 80")]);
+        refused("mouse", vec![state("on"), state("on")]);
+        refused("both", vec![state("on")]);
+        // One that sends a key has none either: it would begin to count its taps.
+        refused("map", vec![state("on")]);
+
+        // One with keys of its own is refused by the format, and it says that it is of that state.
+        let mut draft = opened.template.clone();
+        let mut on = on_with(Look::default());
+        on.tap = key("k");
+        put_on(button(&mut draft, "lock"), Some(on));
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let error = check(&opened, &draft, &situation).unwrap_err();
+        let problem = problem_of(&error, "mine", UiLanguage::Spanish);
+        assert_eq!(problem.button.as_deref(), Some("lock"));
+        assert_eq!((problem.reason, problem.face), ("template", Some(0)));
+        let its =
+            "`lock` tiene un estado con su propio toque, y el suyo es siempre el mismo (estado 1)";
+        assert!(problem.message.contains(its), "{}", problem.message);
+    }
+
+    /// Until something is put on it, on has the colours the theme gives to what is on, whatever those of the
+    /// button; and once it is, the rest is as while it is off.
+    #[test]
+    fn on_without_anything_has_the_colours_of_the_theme() {
+        let bench = Bench::new("looks-on", TOGGLES);
+        let (_, opened) = bench.open();
+        let theme = serde_json::to_value(by_name(theme_vars(&theme_of(&opened)))).unwrap();
+        let looks = |draft: &EditTemplate| looks_of(&theme_of(&opened), draft).unwrap();
+        let of_the_theme = painted_as_toggled(&theme, &serde_json::json!({}));
+        let now = looks(&opened.template);
+        assert_eq!(painted_on(&look(&now, "lock", Some(0)).vars), of_the_theme);
+        assert_eq!(look(&now, "lock", Some(0)).failures, []);
+        // The border has no other one for what is on, and nor has the shadow: those of its own are painted
+        // then too, as they always were.
+        let mut bordered = of_the_theme.clone();
+        bordered.insert(var(BORDER), "#8899aa".into());
+        assert_eq!(painted_on(&look(&now, "page_lock", Some(0)).vars), bordered);
+        // One more for each of the two, and none for the others.
+        let faces = |id: &str| -> Vec<Option<usize>> {
+            let of_it = now.buttons.iter().filter(|one| one.button == id);
+            of_it.map(|one| one.face).collect()
+        };
+        assert_eq!(faces("lock"), [None, Some(0)]);
+        assert_eq!(faces("page_lock"), [None, Some(0)]);
+        assert_eq!(faces("mouse"), [None, Some(0)]);
+        assert_eq!(faces("both"), [None, Some(0), Some(1)]);
+        assert_eq!(faces("map"), [None]);
+
+        // With an icon, its colours are those of the button.
+        let mut draft = opened.template.clone();
+        let icon = Look {
+            icon: Some(Picture::Named("lucide:lock".into())),
+            ..Look::default()
+        };
+        put_on(button(&mut draft, "page_lock"), Some(on_with(icon)));
+        let now = looks(&draft);
+        let (off, on) = (
+            look(&now, "page_lock", None),
+            look(&now, "page_lock", Some(0)),
+        );
+        assert_eq!(painted_on(&on.vars), painted_on(&off.vars));
+        assert_eq!(on.vars[&var(BORDER)], "#8899aa");
+        assert_eq!(on.vars[&var(REST)], now.tones["danger"][&var(REST)]);
+        // What the button does not have is still the theme's for what is on.
+        let mut draft = opened.template.clone();
+        let border = coloured(&[(BORDER, "#ffffff")]);
+        put_on(button(&mut draft, "lock"), Some(on_with(border)));
+        let now = looks(&draft);
+        let on = painted_on(&look(&now, "lock", Some(0)).vars);
+        let mut wanted = of_the_theme.clone();
+        wanted.insert(var(BORDER), "#ffffff".into());
+        assert_eq!(on, wanted);
+
+        // One written by hand that shows itself in no state is what the panel paints: its own colours.
+        let mut draft = opened.template.clone();
+        button(&mut draft, "page_lock").shows = true;
+        let now = looks(&draft);
+        assert_eq!(
+            painted_on(&look(&now, "page_lock", Some(0)).vars),
+            painted_on(&look(&now, "page_lock", None).vars)
+        );
+    }
+
+    /// What of it reads badly is measured with the colours it has while it is on, as the settings measure it.
+    #[test]
+    fn what_reads_badly_while_it_is_on_is_told_of_that_state() {
+        const TEXT_ON: &str = "color.button.text.toggled";
+        const REST_ON: &str = "color.button.background.toggled";
+        let bench = Bench::new("looks-on-badly", TOGGLES);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        // It reads well while it is off, and it is light over what is light while it is on.
+        let light = coloured(&[(TEXT, "#e6e8f0")]);
+        put_on(button(&mut draft, "lock"), Some(on_with(light)));
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
+        assert_eq!(told_of(&looks, "lock"), []);
+        let on = &look(&looks, "lock", Some(0)).failures;
+        let pairs: Vec<_> = on
+            .iter()
+            .map(|one| (one.foreground.as_str(), one.background.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [(TEXT_ON, REST_ON), ("color.button.icon.toggled", REST_ON)]
+        );
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let checked = check(&opened, &draft, &situation).unwrap();
+        let in_settings = contrast_failures(&load(&checked.package).unwrap());
+        for failure in on {
+            let same = |one: &&ContrastFailure| {
+                ContrastFailureDto {
+                    component: None,
+                    ..(*one).into()
+                } == *failure
+            };
+            assert!(in_settings.iter().any(|one| same(&one)), "{failure:?}");
+        }
+    }
+
+    #[test]
+    fn it_is_told_when_on_will_not_be_noticed() {
+        let bench = Bench::new("looks-same", TOGGLES);
+        let (_, opened) = bench.open();
+        let same = |change: &dyn Fn(&mut EditButton)| {
+            let mut draft = opened.template.clone();
+            let lock = button(&mut draft, "lock");
+            lock.look = Look {
+                image: Some(Picture::New(7)),
+                hide_label: true,
+                ..Look::default()
+            };
+            change(lock);
+            let looks = looks_of(&theme_of(&opened), &draft).unwrap();
+            let on = look(&looks, "lock", Some(0)).same_when_on;
+            // It is only said of on.
+            let others = looks.buttons.iter();
+            let mut others =
+                others.filter(|one| (one.button.as_str(), one.face) != ("lock", Some(0)));
+            assert!(others.all(|one| !one.same_when_on));
+            on
+        };
+        let styled = |token: &str, hex: &str| {
+            let look = coloured(&[(token, hex)]);
+            Some(on_with(look))
+        };
+        assert!(same(&|_| {}));
+        // What it has of its own is not seen on it either.
+        assert!(same(&|lock| put_on(lock, styled(TEXT, "#ffffff"))));
+        assert!(same(&|lock| put_on(lock, styled(REST, "#ffffff"))));
+        assert!(!same(&|lock| put_on(lock, styled(BORDER, "#ffffff"))));
+        assert!(!same(&|lock| {
+            let other = Look {
+                image: Some(Picture::New(8)),
+                ..Look::default()
+            };
+            put_on(lock, Some(on_with(other)));
+        }));
+        // Its name is seen, in the colour of what is on; and so is an icon of Plinth.
+        assert!(!same(&|lock| lock.look.hide_label = false));
+        assert!(!same(&|lock| {
+            lock.look.icon = Some(Picture::Named("lucide:lock".into()));
+        }));
+        // Without an image nothing is said: its background is another one.
+        assert!(!same(&|lock| lock.look.image = None));
+        // Written the other way round, it is said of the button itself.
+        let mut draft = opened.template.clone();
+        let both = button(&mut draft, "both");
+        both.look = Look {
+            image: Some(Picture::New(7)),
+            hide_label: true,
+            ..Look::default()
+        };
+        both.faces[0] = on_with(Look::default());
+        both.faces[1].look = Look::default();
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
+        assert!(look(&looks, "both", Some(0)).same_when_on);
+        assert!(!look(&looks, "both", Some(1)).same_when_on);
+        both_only_off(&mut draft);
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
+        assert!(look(&looks, "both", None).same_when_on);
+        assert!(!look(&looks, "both", Some(0)).same_when_on);
+        // The page reads it by this name.
+        let sent = serde_json::to_value(look(&looks, "both", None)).unwrap();
+        assert_eq!(sent["sameWhenOn"], true);
+    }
+
+    /// `both` with only how it is off.
+    fn both_only_off(draft: &mut EditTemplate) {
+        button(draft, "both").faces.remove(0);
+    }
+
+    /// One that counts its taps can be the lock, keep its states there and count again: each step is one the
+    /// file can have. What would leave it with states it cannot have is refused, and never written otherwise.
+    #[test]
+    fn one_that_counts_its_taps_is_the_lock_and_back() {
+        let counts = TOGGLES.replace(
+            "        keys: \"m\"\n",
+            "        keys: \"m\"\n        show: { source: self.toggle, states: [{ value: on, label: \"Lit\" }] }\n",
+        );
+        assert_ne!(counts, TOGGLES);
+        let bench = Bench::new("on-counts", &counts);
+        let (_, opened) = bench.open();
+        let of = |change: &dyn Fn(&mut EditButton)| {
+            let mut draft = opened.template.clone();
+            change(button(&mut draft, "map"));
+            judge(&bench, &opened, &draft, false)
+        };
+        let lock = |map: &mut EditButton| map.tap = app("app.toggle_lock");
+        assert_eq!(of(&lock), Ok(()));
+        // With something else in it, or with nothing left.
+        assert_eq!(
+            of(&|map| {
+                lock(map);
+                map.faces[0].look = toned("warning");
+            }),
+            Ok(())
+        );
+        assert_eq!(
+            of(&|map| {
+                lock(map);
+                map.faces[0].label = None;
+            }),
+            Ok(())
+        );
+        assert_eq!(of(&|map| map.tap = key("k")), Ok(()));
+        // The page gives its states back: without them it would not be what is written.
+        let gone = of(&|map| {
+            map.tap = key("k");
+            put_on(map, None);
+        });
+        assert_eq!(gone, Err(EditError::NotWhatWasAsked));
     }
 
     // --- The theme ---
@@ -10336,5 +11572,199 @@ sidebar:
         // Git may have given it the ends of line of Windows.
         let shared = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
         assert!(answers == shared, "run it with PLINTH_UPDATE_FIXTURES=1");
+    }
+
+    // --- The sidebar, the lock and Night Shift with the rest of what is changed of a template ---
+
+    /// With another theme in the draft, what is said of the sidebar is what the settings would say of it once
+    /// it is saved: its colours, those of what is on and the red, over the colour the sidebar has then.
+    #[test]
+    fn the_sidebar_is_measured_on_the_theme_of_the_draft() {
+        let bench = Bench::new("theme-sidebar", &with_ways_out(""));
+        let desk = Desk::new(&bench);
+        let (number, opened) = desk.moment();
+        let all = bench.open().1;
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let mut told = std::collections::BTreeSet::new();
+        for theme in themes() {
+            let mut draft = opened.clone();
+            draft.theme = themed(Some(&theme), 0);
+            set(&mut draft, "lock", BORDER, "#636363");
+            set(&mut draft, "quit", BORDER, "#636363");
+            let looks = asked_of(&desk, number, &draft).unwrap();
+            let checked = check(&all, &draft, &situation).unwrap();
+            let written = load(&checked.package).unwrap();
+            let in_settings = contrast_failures(&written);
+            for id in ["lock", "quit"] {
+                let of_it = in_settings.iter().filter(|one| {
+                    one.component.as_ref().map(ComponentId::as_str) == Some(id)
+                        && one.foreground.as_str() == BORDER
+                });
+                let mut wanted: Vec<_> = of_it
+                    .map(|one| (one.foreground.to_string(), one.background.to_string()))
+                    .collect();
+                wanted.dedup();
+                assert_eq!(told_of(&looks, id), wanted, "{id} on {theme}");
+                if !wanted.is_empty() {
+                    told.insert(theme.clone());
+                }
+            }
+            let vars = by_name(theme_vars(written.theme()));
+            let sidebar = var("color.sidebar.background");
+            assert_eq!(looks.panel[&sidebar], vars[&sidebar], "{theme}");
+            let red = &look(&looks, "quit", None).vars[&var(REST)];
+            assert_eq!(red, &vars[&var("color.quit.background")], "{theme}");
+            let on = &look(&looks, "lock", Some(0)).vars[&var(REST)];
+            let toggled = var("color.button.background.toggled");
+            assert_eq!(on, &vars[&toggled], "{theme}");
+        }
+        // A grey border is seen over some of them, and not over all.
+        assert!(!told.is_empty() && told.len() < themes().len(), "{told:?}");
+    }
+
+    /// A lock on a page, and one in a folder, that have how they are while they are on: what goes with their
+    /// page or their folder comes back with it, byte by byte, and a copy of one has it too.
+    #[test]
+    fn a_lock_that_goes_with_its_page_or_its_folder_comes_back_with_its_on() {
+        let on = |tone: &str| {
+            format!("show: {{ source: self.toggle, states: [{{ value: on, tone: {tone}, label: \"Held\" }}] }}")
+        };
+        let yaml = TOGGLES.replace("sidebar:\n", &format!(
+            r#"  - id: second
+    components:
+      - {{ id: second_lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock", {} }}  # of the second
+      - {{ id: open_bag, position: {{ row: 0, col: 1 }}, action: "app.open_folder:bag", label: "Bag" }}
+      - {{ id: turn, position: {{ row: 0, col: 2 }}, action: "app.go_to_page:main", label: "Turn" }}
+folders:
+  - id: bag
+    pages:
+      - id: inside
+        components:
+          - {{ id: back, position: {{ row: 0, col: 0 }}, action: "app.back", label: "Back" }}
+          - {{ id: bag_mouse, position: {{ row: 0, col: 1 }}, action: "app.toggle_mouse_guard", label: "Mouse", {} }}
+sidebar:
+"#,
+            on("warning"),
+            on("info")
+        ));
+        let bench = Bench::new("on-goes", &yaml);
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let held = |tone: &str| EditFace {
+            label: Some("Held".into()),
+            ..on_with(toned(tone))
+        };
+        for (what, gone, lost) in [
+            (
+                "the folder",
+                without_folder(&first.1, "bag"),
+                &["bag_mouse"][..],
+            ),
+            (
+                "the page",
+                without_page(&without_folder(&first.1, "bag"), &root_page("second")),
+                &["second_lock", "bag_mouse"],
+            ),
+        ] {
+            desk.save(&(first.0, as_sent(&gone))).unwrap();
+            for id in lost {
+                assert!(!desk.text().contains(id), "{what}: {id}");
+            }
+            assert!(desk.text().contains("id: both"), "{what}");
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), yaml, "{what}");
+        }
+
+        // Each in another page, as a copy and moved there, with something else put on it meanwhile.
+        let moved = of(&first, |draft| {
+            let copy = EditButton {
+                id: "button_1".into(),
+                copy_of: Some("second_lock".into()),
+                place: root_page("main"),
+                cell: Cell {
+                    row: 1,
+                    col: 1,
+                    ..button(draft, "second_lock").cell
+                },
+                ..button(draft, "second_lock").clone()
+            };
+            draft.buttons.push(copy);
+            draft.pages[0].cols = 3;
+            let mouse = button(draft, "bag_mouse");
+            mouse.place = root_page("main");
+            (mouse.cell.row, mouse.cell.col) = (1, 2);
+            mouse.faces[0].look.style = coloured(&[(BORDER, "#112233")]).style;
+        });
+        desk.save(&(moved.0, as_sent(&moved.1))).unwrap();
+        let mut now = desk.moment().1;
+        assert_eq!(button(&mut now, "button_1").faces, [held("warning")]);
+        let mut mouse = held("info");
+        mouse.look.style = coloured(&[(BORDER, "#112233")]).style;
+        assert_eq!(button(&mut now, "bag_mouse").faces, [mouse]);
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), yaml);
+    }
+
+    /// Night Shift, which has a picture behind it all, one on each button and values over its theme, takes
+    /// everything that is changed of a template, in a copy that has all its pictures but those that go.
+    #[test]
+    fn night_shift_takes_all_that_is_changed_of_a_template() {
+        let bench = desktop_on_panel("desktop-all");
+        let mut desk = Desk::new(&bench);
+        assert_eq!(desk.now.read_only, None);
+        let first = desk.moment();
+        let has = first.1.theme.own;
+        assert!(has > 20 && first.1.panel_background.is_some());
+        let over_image = |desk: &Desk<'_>, draft: &EditTemplate| {
+            let number = desk.now.revision;
+            let looks = look_on(&bench.all, number, number, draft).unwrap();
+            ["back", "lock", "mouse", "quit"].map(|id| look(&looks, id, None).over_image)
+        };
+        assert_eq!(over_image(&desk, &first.1), [true; 4]);
+
+        let home = first.1.pages[0].place.clone();
+        let changed = of(&first, |draft| {
+            *draft = without_folder(draft, "media");
+            draft.theme.base = Some("neon".into());
+            draft.pages[0].background = draft.panel_background.take();
+            draft.pages[0].name = Some("Bridge".into());
+            let folder = draft.folders.iter_mut().find(|one| one.id == "apps");
+            folder.unwrap().after_press = AfterPress::Close;
+            button(draft, "quit").look.tone = Some("warning".into());
+            button(draft, "lock").faces[0].look.tone = Some("success".into());
+        });
+        assert_eq!(
+            over_image(&desk, &changed.1),
+            [false; 4],
+            "it is behind a page"
+        );
+        desk.save(&(changed.0, as_sent(&changed.1))).unwrap();
+        assert_eq!(desk.now.key.as_deref(), Some("Desktop 2/"));
+        let mut now = desk.moment().1;
+        assert_eq!(now.theme, themed(Some("neon"), has));
+        assert_eq!(now.panel_background, None);
+        let page = now.pages.iter().find(|page| page.place == home).unwrap();
+        assert_eq!(page.background, first.1.panel_background);
+        assert_eq!(page.name.as_deref(), Some("Bridge"));
+        assert!(now.folders.iter().all(|folder| folder.id != "media"));
+        assert_eq!(
+            button(&mut now, "quit").look.tone.as_deref(),
+            Some("warning")
+        );
+        assert_eq!(
+            button(&mut now, "lock").faces[0].look.tone.as_deref(),
+            Some("success")
+        );
+        assert!(desk.now.images.contains_key("images/cabin.webp"));
+
+        // Without its own values too; and all of it goes back to what it was, which is not written over.
+        let bare = of(&changed, |draft| draft.theme.own = 0);
+        desk.save(&(bare.0, as_sent(&bare.1))).unwrap();
+        assert_eq!(desk.moment().1.theme, themed(Some("neon"), 0));
+        desk.save(&first).unwrap();
+        let bundled =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop/template.yaml");
+        let titled = retitled(&std::fs::read_to_string(bundled).unwrap(), "Desktop 2").unwrap();
+        assert_eq!(desk.text(), titled);
     }
 }

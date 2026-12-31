@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { RenderView, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -217,24 +217,65 @@ test.each([
   expect(presses()).toEqual([]);
 });
 
+/** How long the question takes no answer: the time of a double tap. */
+const DEAF_MS = 300;
+let now = 1_000;
+/** From here on the time is `now`, and only the test moves it: on a slow machine a tap comes too late to be a second one. */
+const stopTheClock = () => vi.spyOn(performance, "now").mockImplementation(() => now);
+afterEach(() => vi.restoreAllMocks());
+/** Until the question takes an answer. */
+const untilItListens = () => (now += DEAF_MS);
+
+test("the question takes no answer while the tap that asked it may be a double one", async () => {
+  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  stopTheClock();
+  await userEvent.click(sidebarQuit());
+  now += DEAF_MS - 1;
+  for (const name of ["Quit", "Cancel"]) await userEvent.click(within(dialog()).getByRole("button", { name }));
+  const layer = dialog().parentElement!;
+  fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([]);
+  now += 1;
+  await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  expect(presses(), "nor is it kept for later").toEqual([]);
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  // Asked again, it is another question.
+  await userEvent.click(sidebarQuit());
+  now += DEAF_MS - 1;
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
+  expect(presses()).toEqual([]);
+  now += 1;
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
+  expect(presses()).toHaveLength(1);
+});
+
 test("confirming in the dialog sends the press", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  stopTheClock();
   await userEvent.click(sidebarQuit());
+  untilItListens();
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
 
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  expect(presses()).toEqual([["press", { componentId: "quit", viewKey: "root/p0", confirmed: true }]]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
 test("Cancel and a tap outside close it", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
+  stopTheClock();
   await userEvent.click(sidebarQuit());
+  untilItListens();
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
   await userEvent.click(sidebarQuit());
+  untilItListens();
   // A pointer that goes down and up on the dimmed layer itself, around the box.
   const layer = dialog().parentElement!;
   fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
@@ -292,13 +333,55 @@ test("a refreshed view keeps it open", async () => {
   expect(presses()).toEqual([]);
 });
 
-test("a quit the lock refuses goes straight to Rust", async () => {
-  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, { ...quit, enabled: false }], locked: true }));
+// It went to Rust, which refused it. With the lock gone by then, Rust would have closed Plinth.
+test.each([
+  ["in the sidebar", { page: [component("volume_up")], sidebar: [...sidebar, { ...quit, enabled: false }] }, "Sidebar", "complementary"],
+  ["on a page", { page: [{ ...quit, enabled: false }], sidebar }, "Page", "region"],
+] as const)("a quit the lock stops sends nothing, %s", async (_, shown, name, role) => {
+  showing(viewWith([[...shown.page]], { sidebar: [...shown.sidebar], locked: true }));
+  const button = within(screen.getByRole(role, { name })).getByRole("button", { name: "Quit" });
+
+  await userEvent.click(button);
+  for (const pointerType of ["touch", "pen"]) {
+    fireEvent.pointerDown(button, { pointerId: 2, button: 0, pointerType });
+    fireEvent.pointerUp(button, { pointerId: 2, button: 0, pointerType });
+  }
+  // As Enter and Space press it.
+  fireEvent.click(button, { detail: 0 });
+
+  expect(presses()).toEqual([]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("just unlocked, Quit closes nothing until the panel is drawn again", async () => {
+  const drawn = (locked: boolean) =>
+    viewWith([[component("volume_up")]], { sidebar: [appComponent("lock", "Lock", "toggle_lock"), { ...quit, enabled: !locked }], locked });
+  showing(drawn(true));
+  // Rust has let the lock go, and its answer is still on its way; and so is the view that Quit asks for.
+  const waiting: ((view: RenderView) => void)[] = [];
+  let isAnswered = false;
+  invokeMock.mockImplementation((cmd) => {
+    if (cmd !== "press" && cmd !== "render_state") return Promise.resolve(null);
+    return isAnswered ? Promise.resolve(drawn(false)) : new Promise((resolve) => waiting.push(resolve));
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Lock" }));
+  const unlocking = ["press", { componentId: "lock", viewKey: "root/p0" }];
+  expect(presses()).toEqual([unlocking]);
 
   await userEvent.click(sidebarQuit());
-
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  await userEvent.dblClick(sidebarQuit());
+  expect(presses()).toEqual([unlocking]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  await act(async () => {
+    isAnswered = true;
+    for (const answer of waiting) answer(drawn(false));
+  });
+  expect(presses(), "what was pressed before is not remembered").toEqual([unlocking]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await userEvent.click(sidebarQuit());
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([unlocking]);
 });
 
 const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "tools" };

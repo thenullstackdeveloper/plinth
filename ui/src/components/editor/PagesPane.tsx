@@ -1,6 +1,6 @@
 import { type FocusEvent, useEffect, useRef, useState } from "react";
 
-import type { EditPlace } from "../../adapters/panelApi";
+import type { EditorImage, EditPlace } from "../../adapters/panelApi";
 import { leaving, type Target } from "../../pagePlaces";
 import { asSeen, isNoRoom, placeKey, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
@@ -12,8 +12,13 @@ import { folderKey, PageTree, TEMPLATE_KEY } from "./PageTree";
 import { Sign } from "./Signs";
 import { TemplateCard } from "./TemplateCard";
 
+export interface PagesPaneProps {
+  /** The images there are, by their `pictureKey`, as they are painted: still or slowed, if the user chose so. */
+  images: Record<string, EditorImage>;
+}
+
 /** The template as a whole, its pages and its folders, in place of the card of the button: what is chosen in the tree is shown and changed. */
-export function PagesPane() {
+export function PagesPane({ images }: PagesPaneProps) {
   const { editor: say } = useTexts();
   const { editor, template, page: shown, problem, refused, showPage, showPane, addPage, removePage, movePage, renamePage, ...state } = useEditorStore();
   const pane = useRef<HTMLElement>(null);
@@ -43,8 +48,6 @@ export function PagesPane() {
 
   if (editor === null || template === null) return null;
   const readOnly = editor.readOnly !== null;
-  // What was just read goes before what was kept of when it was chosen.
-  const images = { ...state.pictures, ...editor.images };
   const other = apart?.page === shown ? apart.key : null;
   const chosenFolder = template.folders.find(({ id }) => folderKey(id) === other);
   const isWhole = other === TEMPLATE_KEY;
