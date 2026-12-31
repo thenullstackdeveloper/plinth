@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { expect, mocked, waitFor, within } from "storybook/test";
 
-import type { Display, DisplaySettings, TemplateChoice, TemplateList } from "../adapters/panelApi";
+import type { Display, DisplaySettings, TemplateChoice, TemplateError, TemplateList } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import defaultTheme from "../testing/fixtures/themes/default.json";
 import { named } from "../testing/templates";
@@ -30,6 +30,9 @@ const raid: TemplateChoice = named("raid.yaml", "raid");
 /** One of the user in a folder called as one of Plinth's. */
 const ownDesktop: TemplateChoice = named("desktop/", "desktop/");
 const broken: TemplateChoice = named("broken.yaml", "broken (invalid)");
+
+/** What did not load before the window was open, and nobody has been told. */
+let untold: TemplateError[] = [];
 
 /** The templates the backend holds now: `set_template` changes the one on the panel. */
 let templates: TemplateList;
@@ -71,7 +74,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     panelWidth: 900,
     panelHeight: 300,
     placed: { monitor: DISPLAY1, fullScreen: false },
-    onScreen: true,
+    onScreen: !templates.panelOff,
   };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "default_theme") return defaultTheme.vars;
@@ -81,6 +84,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     if (cmd === "template_images") return {};
     if (cmd === "template_checks") return { contrast: [], languages: [] };
     if (cmd === "list_templates") return templates;
+    if (cmd === "startup_errors") return untold.splice(0);
     if (cmd === "list_applications") return { supported: false, applications: [], error: null };
     if (cmd === "set_template") {
       if (refusal !== undefined) throw refusal;
@@ -140,6 +144,7 @@ const meta = {
     mocked(invoke).mockReset();
     mocked(listen).mockReset();
     mocked(listen).mockResolvedValue(() => {});
+    untold = [];
     backend();
   },
 } satisfies Meta<typeof SettingsApp>;
@@ -374,5 +379,106 @@ export const ChoosingATemplateCallsSet: Story = {
     await waitFor(() => expect(asked()).toEqual([{ key: "desktop/" }, { key: "builtin:features.yaml" }]));
     await waitFor(() => expect(shown(picker)).toBe("Features"));
     await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+const WRONG = { message: "It needs 7 rows and there are 4.", original: null };
+
+/** With the panel off no application has its own there: if it is not what is ready, it cannot be. */
+export const RefusedWithThePanelOff: Story = {
+  name: "Refused, panel off",
+  beforeEach: () => {
+    // What waits is only named: the list says what is wrong with each one.
+    backend({ panelOff: true, waiting: raid, user: [{ ...raid, label: "raid (invalid)", problem: WRONG }] }, DISPLAY1);
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(shown(await findPicker(canvas))).toBe("Desktop");
+    await waitFor(() => expect(waitingLine(canvasElement)).toHaveTextContent(/^raid\b.*\bdoes not load or fit\b/));
+  },
+};
+
+/** The one of an application was there as the panel was taken off: the chosen one is all right. */
+export const WaitingWithThePanelOff: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend({ active: features, app: "Enshrouded", panelOff: true, waiting: raid, user: [raid] }, DISPLAY1);
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(shown(await findPicker(canvas))).toBe("Features");
+    await expect(waitingLine(canvasElement)).toBeNull();
+  },
+};
+
+/** What Rust tells of a template picked in the tray, or of `launchers.json`, that did not load. */
+function didNotLoad(error: TemplateError) {
+  for (const [event, handler] of mocked(listen).mock.calls) {
+    if (event === "template-error") handler({ event, id: 1, payload: error });
+  }
+}
+
+/** Nobody sees the panel, which tells it when it is there. */
+export const AFailureInTheTrayWithThePanelOff: Story = {
+  name: "Failure, panel off",
+  beforeEach: () => backend({ panelOff: true, user: [broken] }),
+  play: async ({ canvas }) => {
+    await findPicker(canvas);
+    for (const name of ["broken", "launchers.json"]) {
+      didNotLoad({ name, ...WRONG });
+      await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent(name));
+      await expect(canvas.getByRole("alert")).toHaveTextContent(WRONG.message);
+    }
+  },
+};
+
+export const AFailureInTheTrayIsToldOnThePanel: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend({ user: [broken] });
+    // Not for this window either: the panel asks for it.
+    untold = [{ name: "broken", ...WRONG }];
+  },
+  play: async ({ canvas }) => {
+    const picker = await findPicker(canvas);
+    didNotLoad({ name: "broken", ...WRONG });
+    // Another answer from Rust, so that whatever came of that has been drawn.
+    fromThePanel({ active: features });
+    await waitFor(() => expect(shown(picker)).toBe("Features"));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(untold).toHaveLength(1);
+  },
+};
+
+/** It failed with this window closed: it says so as it opens. */
+export const AFailureFromBeforeItWasOpen: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend({ panelOff: true, user: [broken] });
+    untold = [{ name: "broken", ...WRONG }];
+  },
+  play: async ({ canvas }) => {
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("broken");
+    await expect(alert).toHaveTextContent(WRONG.message);
+  },
+};
+
+/** With the panel off nobody else tells what did not load as Plinth started: the template and the launchers. */
+export const EveryFailureOfTheStart: Story = {
+  name: "Failures at start",
+  beforeEach: () => {
+    backend({ panelOff: true, user: [broken] });
+    untold = [
+      { name: "broken", ...WRONG },
+      { name: "launchers.json", message: "line 3: expected a list", original: null },
+    ];
+  },
+  play: async ({ canvas }) => {
+    await findPicker(canvas);
+    for (const said of ["broken", WRONG.message, "launchers.json", "line 3: expected a list"]) {
+      await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent(said));
+    }
+    // All at once: the last one did not take the place of the first.
+    await expect(canvas.getByRole("alert")).toHaveTextContent("broken");
+    await expect(untold).toEqual([]);
   },
 };

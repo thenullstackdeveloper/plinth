@@ -5,7 +5,7 @@ import { type DisplaySettings, displaySettings, onPanelChanged, onSettingsChange
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { shownFace, statesOf } from "../../buttonStates";
 import { useKeyLabels, useSay } from "../../keyNames";
-import { paintedEditorImages } from "../../image";
+import { copyPainted, paintedEditorImages } from "../../image";
 import { drawingOf } from "../../look";
 import { isReduced } from "../../motion";
 import { usePointerDrag } from "../../pointerDrag";
@@ -15,12 +15,12 @@ import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
 import { ButtonCard } from "./ButtonCard";
 import { ButtonList } from "./ButtonList";
+import { useCopies } from "./copies";
 import { EditorPanel, spotKey, spotOf } from "./EditorPanel";
 import { PageSize } from "./PageSize";
 import { PagesPane } from "./PagesPane";
 import { SaveBar } from "./SaveBar";
 import { Sign } from "./Signs";
-import { useSlowed } from "./slowed";
 
 /** The letter of a shortcut: the one the key writes, or the one of its place on a keyboard that writes no Latin ones. */
 const letterOf = ({ key, code }: KeyboardEvent): string =>
@@ -55,27 +55,33 @@ export function ButtonsView() {
   }, [open]);
 
   /**
-   * How the user chose that the panel moves, which is chosen in another section: until it is known, nothing does. If
-   * it cannot be read, it moves as it does before anything is chosen.
+   * How the user chose that the panel moves, which is chosen in another section: until it is known, no copy is asked
+   * for and nothing that moves is painted. If it cannot be read, it moves as it does before anything is chosen.
    */
   const [moves, setMoves] = useState<Pick<DisplaySettings, "motion" | "movingPictures"> | null>(null);
   useEffect(() => {
-    let isGone = false;
-    displaySettings().then(
-      (settings) => !isGone && setMoves(settings),
-      () => !isGone && setMoves(NOTHING_CHOSEN),
-    );
+    /** The last time it was asked: an answer to one before is late. */
+    let last = 0;
+    const read = () => {
+      const turn = ++last;
+      displaySettings().then(
+        (settings) => turn === last && setMoves(settings),
+        () => turn === last && setMoves((before) => before ?? NOTHING_CHOSEN),
+      );
+    };
+    read();
+    const stop = subscription(onSettingsChanged(read));
     return () => {
-      isGone = true;
+      last = -1;
+      stop();
     };
   }, []);
   // The system's `null` before its preference is known: as if not reduced.
-  const isStill = isReduced(moves?.motion ?? "reduced", useReducedMotion() ?? false);
-
-  const moving = moves?.movingPictures ?? "quality";
+  const isSystemReduced = useReducedMotion() ?? false;
+  const copy = moves === null ? null : copyPainted(isReduced(moves.motion, isSystemReduced), moves.movingPictures);
   // What was just read goes before what was kept of when it was chosen.
   const drawings = { ...state.pictures, ...editor?.images };
-  const slowed = useSlowed(editor, drawings, !isStill && moving === "balanced");
+  const copies = useCopies(editor, drawings, copy);
 
   // Another keyboard may be in use when the window comes back.
   useEffect(() => {
@@ -210,7 +216,7 @@ export function ButtonsView() {
       </p>
     );
   }
-  const images = paintedEditorImages(drawings, isStill, moving, slowed);
+  const images = paintedEditorImages(drawings, copies, moves === null || copy === "still");
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   // Another button begins with its first one, and a file read again may have fewer.
   const states = chosen === undefined ? [] : statesOf(chosen, labelled);

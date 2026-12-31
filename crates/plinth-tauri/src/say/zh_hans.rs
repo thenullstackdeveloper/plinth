@@ -101,6 +101,17 @@ impl Catalogue for SimplifiedChinese {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::SimplifiedChinese), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "宽" } else { "高" };
+                format!(
+                    "这个显示器放不下 `{name}`：它的按钮需要 {needed} 像素{side}，但只有 {available} 像素"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
@@ -391,7 +402,6 @@ fn edit(name: &str, error: &EditError) -> String {
         }
         EditError::NoName(_) => "按钮需要一个名称。".into(),
         EditError::NoAction(_) => "请选择按钮的功能。".into(),
-        EditError::NoUnlock => "面板已锁定，而且没有按钮可以解锁。".into(),
         EditError::NoFolderName(_) => "文件夹需要一个名称。".into(),
         EditError::NoWayIn(which) => format!("将没有任何按钮能打开文件夹 `{which}`。"),
         EditError::NoWayOut(which) => format!("将无法从文件夹 `{which}` 返回。"),

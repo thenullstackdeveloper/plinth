@@ -460,3 +460,38 @@ for (const size of [WINDOW, TOUCH]) {
     });
   }
 }
+
+/** What the panel of a phone and of a tablet held upright measures: the phone draws it at 75 %. */
+for (const size of [
+  { width: 549, height: 1220 },
+  { width: 600, height: 960 },
+]) {
+  for (const side of ["bottom", "top"] as const) {
+    test(`on a device of ${size.width} × ${size.height} the controls of the desktop are a row at the ${side}`, async ({ page }) => {
+      const template = desktop();
+      await open(page, { ...template, sidebarSide: side }, size);
+      const bar = page.locator(".sidebar");
+      const buttons = bar.locator(":scope > button");
+      await expect(buttons).toHaveCount(template.sidebar!.length);
+      const [row, keys] = [await box(bar), await box(page.getByRole("region", { name: "Page" }))];
+      expect(row.width).toBeCloseTo(size.width, 0);
+      expect(row.y + row.height, "over the page or under it").toBeLessThanOrEqual(side === "top" ? keys.y + 0.5 : size.height + 0.5);
+      let after = -1;
+      for (const one of await buttons.all()) {
+        const [at, picture] = [await box(one), await box(one.locator(".plinth-button__image"))];
+        expect(over(at, row).down, "whole in the row").toBeGreaterThanOrEqual(at.height - 0.5);
+        expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(43.9);
+        expect(at.x, "one after another").toBeGreaterThan(after);
+        after = at.x + at.width - 0.5;
+        // Each is a picture, whole and to its edges.
+        expect(over(picture, at).across).toBeGreaterThan(at.width - 6);
+        expect(over(picture, at).down).toBeGreaterThan(at.height - 6);
+      }
+      expect(after).toBeLessThanOrEqual(size.width);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+      // Quit asks there too.
+      await bar.getByRole("button", { name: "Quit", exact: true }).click();
+      await expect(page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true })).toBeVisible();
+    });
+  }
+}

@@ -263,7 +263,6 @@ for (const { id, why } of [
 }
 
 for (const why of [
-  problem("no-unlock", "The panel is locked, and no button would unlock it."),
   problem("template", "Another thing is wrong.", "map"),
   problem("does-not-fit", "It does not fit."),
 ]) {

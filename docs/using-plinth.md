@@ -65,6 +65,23 @@ A template with several pages or with folders also has **a strip at the top** th
 are. It draws one dot per page, with the current one highlighted, or a counter like `3/12` when
 there are too many. Inside a folder it shows the way to it. Touching the strip does nothing.
 
+### On a phone or a tablet
+
+A template is the same on every screen, and a small one may not have room for all of it. Then Plinth draws it
+smaller, all of it at once, and only as much as it takes: down to 75 % of its size and no further.
+
+- A button of a page never measures less than 48, nor one of the sidebar less than 44, in the points the device
+  measures its screen in. That is what a finger needs. Those of the sidebar do not get smaller than that when the
+  rest does.
+- A template that does not fit even so cannot be chosen for that device, and Plinth says why. Many that do not fit
+  upright do with the device on its side.
+- Upright, the sidebar is a row under the page, or over it, and the page has the whole width. A button that moves
+  the sidebar (`app.switch_sidebar`) takes it up and down there. On its side it goes on the left or on the right,
+  as on the PC, and each way of holding it keeps its own choice.
+- Turning it keeps the page you were on, and the lock.
+
+The panel of the PC is never made smaller.
+
 ## The tray icon
 
 Plinth has an icon in the Windows notification area. Its menu has:
@@ -75,7 +92,8 @@ Plinth has an icon in the Windows notification area. Its menu has:
 - **Import Stream Deck profile…**, inside **Templates**: see
   [Importing a Stream Deck profile](your-templates.md#importing-a-stream-deck-profile).
 - **Reload templates**, also there, reads both folders again, so a template you have just added or
-  fixed is listed without restarting Plinth.
+  fixed is listed without restarting Plinth, and your launchers too. If the panel is locked and that takes away
+  the way to its button to unlock it, it is unlocked.
 - **Open templates folder**, also there, opens your folder in the Explorer, and creates it if it
   does not exist yet.
 - **Settings…** opens Plinth settings.
@@ -125,16 +143,18 @@ The tray and this window check every template against that size with keys of 64 
 
 ### Show the panel on this PC
 
-On by default. Turn it off and the panel goes away: what its buttons held or repeated stops, and Plinth goes on
-in the tray and in this window, also after you restart it.
+On by default. Turn it off and the panel goes away: what its buttons held or repeated stops, the lock goes
+off, and Plinth goes on in the tray and in this window, also after you restart it.
 
 - Turn it on and it is back where it was, on its display and with its template. If an application with a
   template of its own is in use, it has that one.
 - While it is off, the mouse and the windows can go where it was, whatever the two settings that keep them off
   say. Your choices are kept for when it is back.
-- Everything else can still be changed. A template you pick, make or save is ready for when it is back, without
-  asking, even with an application in use that has its own. [Templates](#templates) says **Ready for the panel** of
-  it, instead of **On the panel**.
+- What fails while it is off, or fails as Plinth starts with it off, is told in this window. If it was as Plinth
+  started, the window does not open for it: it is there when you open it.
+- Everything else can still be changed, also if the panel was locked: it is back unlocked. A
+  template you pick, make or save is ready for when it is back, without asking, even with an application in use
+  that has its own. [Templates](#templates) says **Ready for the panel** of it, instead of **On the panel**.
 
 ### Show as
 
@@ -456,7 +476,8 @@ or moves the panel.
   template. Each copy is on its own. What cannot go there says why: a page this template does not have, for
   instance, or one that is called in another way than where you copied it, or has no name to know it by. What you copied lasts until you close the window, and has no name or icon.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
-  if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
+  if it was. If its button to unlock it is gone, or cannot be got to with the panel locked, the panel is
+  unlocked. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 
 **Nothing is lost by mistake.** Every change is undone and done again, with the buttons at the foot or with
 `Ctrl+Z` and `Ctrl+Y`, also once it is saved; inside a field those keys are the field's. A button that comes

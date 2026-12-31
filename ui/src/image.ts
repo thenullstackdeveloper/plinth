@@ -1,4 +1,4 @@
-import type { EditorImage, MovingPictures, TemplateImages } from "./adapters/panelApi";
+import type { EditorImage, MovingPictures, PictureCopy, TemplateImages } from "./adapters/panelApi";
 
 /**
  * The only image sources the panel paints: a PNG, a WebP, a JPEG, a GIF or
@@ -19,6 +19,12 @@ export function safeImageSrc(uri: string | null | undefined): string | null {
   return typeof uri === "string" && SAFE_IMAGE.test(uri) ? uri : null;
 }
 
+/** The copy that is painted of an image that moves, with motion `reduced` or with `moving` chosen; null for the image itself. */
+export function copyPainted(reduced: boolean, moving: MovingPictures): PictureCopy | null {
+  if (reduced || moving === "performance") return "still";
+  return moving === "balanced" ? "balanced" : null;
+}
+
 /**
  * The images to paint: with motion `reduced`, or with `performance`, each id that
  * has a still one (its `-still`, which Rust adds for an animated image: the first
@@ -28,8 +34,8 @@ export function safeImageSrc(uri: string | null | undefined): string | null {
  * stays, and with nothing to change it is `images` itself.
  */
 export function paintedImages(images: TemplateImages, reduced: boolean, moving: MovingPictures): TemplateImages {
-  if (!reduced && moving === "quality") return images;
-  const copy = reduced || moving === "performance" ? "still" : "balanced";
+  const copy = copyPainted(reduced, moving);
+  if (copy === null) return images;
   const painted: TemplateImages = { ...images };
   for (const id of Object.keys(images)) {
     const other = `${id}-${copy}`;
@@ -39,17 +45,16 @@ export function paintedImages(images: TemplateImages, reduced: boolean, moving: 
 }
 
 /**
- * The images of the small panel of the settings as the panel paints its own (`paintedImages`): each has its
- * still one with it, and its slowed one, if there is any yet, is in `slowed`, by its own URI.
+ * The images of the small panel of the settings as the panel paints its own (`paintedImages`), with the `copies`
+ * that are painted now, each by the URI of its image. One whose copy has not come is as it is; or, while nothing may
+ * move (`isHeld`), it is not painted at all, not even for an instant.
  */
 export function paintedEditorImages(
   images: Record<string, EditorImage>,
-  reduced: boolean,
-  moving: MovingPictures,
-  slowed: ReadonlyMap<string, string>,
+  copies: ReadonlyMap<string, string>,
+  isHeld = false,
 ): Record<string, EditorImage> {
-  if (!reduced && moving === "quality") return images;
-  const isStill = reduced || moving === "performance";
-  const copyOf = (image: EditorImage) => (isStill ? image.still : slowed.get(image.uri));
-  return Object.fromEntries(Object.entries(images).map(([key, image]) => [key, { ...image, uri: copyOf(image) ?? image.uri }]));
+  if (copies.size === 0 && !isHeld) return images;
+  const painted = (image: EditorImage) => copies.get(image.uri) ?? (isHeld && image.moves === true ? "" : image.uri);
+  return Object.fromEntries(Object.entries(images).map(([key, image]) => [key, { ...image, uri: painted(image) }]));
 }

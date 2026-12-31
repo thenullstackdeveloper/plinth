@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   closeSettings,
@@ -120,12 +120,12 @@ function useDefaultTheme(): ThemeVars {
  */
 export function SettingsApp() {
   const theme = useDefaultTheme();
-  const [error, setError] = useState<Reason | null>(null);
+  const [errors, setErrors] = useState<Reason[]>([]);
   const [made, setMade] = useState<{ created: Created; asked: string } | null>(null);
   /** Why something was not done, or nothing as another is asked for; what was said of the one before goes. */
-  const tell = useCallback((reason: Reason | null) => {
+  const tell = useCallback((reason: Reason | Reason[] | null) => {
     setMade(null);
-    setError(reason);
+    setErrors(reason === null ? [] : [reason].flat());
   }, []);
   const [section, setSection] = useState<SettingsSection>("panel");
   const [hasApplications, setHasApplications] = useState(false);
@@ -163,7 +163,7 @@ export function SettingsApp() {
   /** The one that is on the panel opens in the buttons. */
   const goToNew = (created: Created, asked: string) => {
     if (created.put === "put") pick("buttons");
-    setError(created.why);
+    setErrors(created.why === null ? [] : [created.why]);
     setMade({ created, asked });
   };
   return (
@@ -184,9 +184,15 @@ export function SettingsApp() {
       <p className="settings-window__made" role="status">
         {made !== null && <CreatedNote {...made} />}
       </p>
-      {error !== null && (
+      {errors.length > 0 && (
         <p className="settings-window__foot" role="alert">
-          <ReasonText reason={error} />
+          {/* One under another: the line breaks are kept. */}
+          {errors.map((error, i) => (
+            <Fragment key={i}>
+              {i > 0 && "\n"}
+              <ReasonText reason={error} />
+            </Fragment>
+          ))}
         </p>
       )}
     </main>

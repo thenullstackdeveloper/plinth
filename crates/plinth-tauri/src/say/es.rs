@@ -105,6 +105,18 @@ impl Catalogue for Spanish {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::Spanish), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "ancho" } else { "alto" };
+                format!(
+                    "`{name}` no cabe en esta pantalla: sus botones necesitan {needed} píxeles de \
+                     {side} y tienen {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
@@ -413,7 +425,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "Plinth ya no tiene lo que había antes, así que faltaría algo. No se ha guardado nada: descarta los cambios.".into(),
         EditError::NoName(_) => "Falta el nombre del botón.".into(),
         EditError::NoAction(_) => "Falta elegir qué hace el botón.".into(),
-        EditError::NoUnlock => "El panel está bloqueado y ningún botón lo desbloquearía.".into(),
         EditError::NoFolderName(_) => "Falta el nombre de la carpeta.".into(),
         EditError::NoWayIn(which) => format!("Nada abriría la carpeta `{which}`."),
         EditError::NoWayOut(which) => format!("No habría forma de volver de la carpeta `{which}`."),

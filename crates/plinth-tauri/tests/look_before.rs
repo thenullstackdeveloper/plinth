@@ -72,6 +72,7 @@ fn panel(name: &str, package: &TemplatePackage) -> TestPanel {
         keep_mouse_off: true,
         keep_windows_off: true,
         panel_on_screen: true,
+        upright_bar: Default::default(),
         language: None,
     });
     let mut panel = Panel::new(

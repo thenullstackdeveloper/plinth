@@ -12,6 +12,7 @@ use plinth_domain::{
 };
 
 use crate::app_templates::{Association, Front, OpenApp, Run};
+use crate::devices::{Devices, UprightBar};
 use crate::plan::Plan;
 
 /// Value of a key event at the input level: pressed or released.
@@ -127,6 +128,17 @@ pub enum LaunchError {
 /// portability; the concrete impl depends on the operating system.)*
 pub trait InputSender {
     fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError>;
+
+    /// `keys` are up already, let go on the keyboard: this sender has them down
+    /// no more, and does not send them. Only one that another panel put down
+    /// since goes up, if nobody wants it.
+    fn forget(&self, _keys: &[ScanCode]) {}
+
+    /// Sends again the keys that were to go up and the system did not take.
+    /// Nothing for a sender that does not know which they are.
+    fn retry(&self) -> Result<(), InputError> {
+        Ok(())
+    }
 }
 
 /// Resolves game actions to keys by reading the game's real configuration.
@@ -326,6 +338,9 @@ pub struct Prefs {
     /// Whether the panel is shown on this computer. On unless the user takes it
     /// off.
     pub panel_on_screen: bool,
+    /// Where the sidebar goes on a device held upright. The panel of this
+    /// computer neither uses it nor keeps it.
+    pub upright_bar: UprightBar,
     /// The language chosen for Plinth and its templates; `None` follows the
     /// system.
     pub language: Option<plinth_domain::LanguageTag>,
@@ -335,6 +350,16 @@ pub struct Prefs {
 pub trait ConfigStore {
     fn load(&self) -> Result<Prefs, StoreError>;
     fn save(&self, prefs: &Prefs) -> Result<(), StoreError>;
+}
+
+impl<S: ConfigStore + ?Sized> ConfigStore for Box<S> {
+    fn load(&self) -> Result<Prefs, StoreError> {
+        (**self).load()
+    }
+
+    fn save(&self, prefs: &Prefs) -> Result<(), StoreError> {
+        (**self).save(prefs)
+    }
 }
 
 /// What came of taking something to the bin.
@@ -366,6 +391,17 @@ pub trait ApplicationsStore: Send + Sync {
     fn load(&self) -> Result<Vec<Association>, StoreError>;
     /// Keeps `all` in place of what there was.
     fn save(&self, all: &[Association]) -> Result<(), StoreError>;
+}
+
+/// Where the devices that were paired are kept.
+pub trait DeviceStore: Send + Sync {
+    /// Those there are now; [`Devices::default`] when nothing was ever kept.
+    fn load(&self) -> Result<Devices, StoreError>;
+    /// Keeps `all` in place of what there was. What cannot be read is not
+    /// written over.
+    fn save(&self, all: &Devices) -> Result<(), StoreError>;
+    /// Takes what cannot be read out of the way, and keeps it.
+    fn set_aside(&self) -> Result<(), StoreError>;
 }
 
 /// Which applications are open, for the user to pick one.
@@ -600,6 +636,39 @@ mod tests {
         assert_eq!(readings.local_time(), Err(not_read.clone()));
         assert_eq!(readings.cpu_load(), Err(not_read.clone()));
         assert_eq!(readings.memory(), Err(not_read));
+    }
+
+    #[test]
+    fn a_boxed_config_store_is_the_store_inside() {
+        use crate::testing::InMemoryConfigStore;
+        use std::sync::{Arc, Mutex};
+
+        /// One the test keeps seeing once it is in its box.
+        struct Shared(Arc<Mutex<InMemoryConfigStore>>);
+
+        impl ConfigStore for Shared {
+            fn load(&self) -> Result<Prefs, StoreError> {
+                self.0.lock().unwrap().load()
+            }
+
+            fn save(&self, prefs: &Prefs) -> Result<(), StoreError> {
+                self.0.lock().unwrap().save(prefs)
+            }
+        }
+
+        let inside = Arc::new(Mutex::new(InMemoryConfigStore::default()));
+        let boxed: Box<dyn ConfigStore + Send> = Box::new(Shared(Arc::clone(&inside)));
+        let before = boxed.load().unwrap();
+        assert_eq!(before, inside.lock().unwrap().load().unwrap());
+
+        let other = Prefs {
+            last_template: Some("mist/".into()),
+            ..before
+        };
+        boxed.save(&other).unwrap();
+        assert_eq!(inside.lock().unwrap().saves(), 1);
+        assert_eq!(inside.lock().unwrap().load().unwrap(), other);
+        assert_eq!(boxed.load().unwrap(), other);
     }
 
     #[test]

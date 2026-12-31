@@ -2,12 +2,12 @@
 //! feature so they are not compiled into production builds.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use plinth_domain::{
     ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, MemoryUse,
@@ -15,13 +15,14 @@ use plinth_domain::{
 };
 
 use crate::app_templates::{Association, Front, OpenApp, Run};
+use crate::devices::Devices;
 use crate::ports::{
-    ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayPrefs,
-    DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, KeyEvent,
-    KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, MovingPictures,
-    OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice,
-    ScreenWatcher, StoreError, SystemReadings, TemplateError, TemplateSource, WatchError,
-    WindowPlacement,
+    ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DeviceStore, DisplayNames,
+    DisplayPrefs, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
+    KeyEvent, KeySize, KeyStateReader, KeyValue, LaunchError, Launchers, Layout, LoopJob, Motion,
+    MovingPictures, OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError,
+    ScreenNotice, ScreenWatcher, StoreError, StoreProblem, SystemReadings, TemplateError,
+    TemplateSource, WatchError, WindowPlacement,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -189,6 +190,144 @@ impl InputSender for FailingInputSender {
         }
         self.batches.borrow_mut().push(events.to_vec());
         Ok(())
+    }
+}
+
+/// What a [`FakeKeyboard`] has seen, and how it is now.
+#[derive(Debug, Default)]
+struct Keys {
+    batches: Vec<Vec<KeyEvent>>,
+    down: BTreeSet<u16>,
+    forgotten: Vec<ScanCode>,
+    refuses: Option<usize>,
+    /// How many more sends take nothing.
+    refuses_all: usize,
+}
+
+/// The keyboard of the system: which keys are down, by what was sent and by
+/// the hand of the user, and every batch it took, in order. Clones are the
+/// same keyboard, and any thread may use it.
+#[derive(Debug, Clone, Default)]
+pub struct FakeKeyboard {
+    keys: Arc<Mutex<Keys>>,
+    sent: Arc<Condvar>,
+}
+
+impl FakeKeyboard {
+    /// The longest [`FakeKeyboard::until`] waits: only a test that fails does.
+    pub const PATIENCE: Duration = Duration::from_secs(20);
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn keys(&self) -> MutexGuard<'_, Keys> {
+        self.keys.lock().unwrap()
+    }
+
+    /// What it took, one entry per `emit`: of a batch it refused, the events
+    /// before the refusal. An `emit` of nothing is an entry too.
+    pub fn batches(&self) -> Vec<Vec<KeyEvent>> {
+        self.keys().batches.clone()
+    }
+
+    /// The batches since the last time it was asked.
+    pub fn take(&self) -> Vec<Vec<KeyEvent>> {
+        std::mem::take(&mut self.keys().batches)
+    }
+
+    /// The keys that are down, in the order of their codes.
+    pub fn down(&self) -> Vec<u16> {
+        self.keys().down.iter().copied().collect()
+    }
+
+    /// The keys it was told are up already, oldest first.
+    pub fn forgotten(&self) -> Vec<ScanCode> {
+        self.keys().forgotten.clone()
+    }
+
+    /// The next `emit` takes only its first `sent` events and is refused.
+    pub fn refuse_next(&self, sent: usize) {
+        self.keys().refuses = Some(sent);
+    }
+
+    /// The next `times` that something is sent nothing is taken, as with the
+    /// session locked.
+    pub fn refuse_all(&self, times: usize) {
+        self.keys().refuses_all = times;
+    }
+
+    /// How many of those are left.
+    pub fn refusals_left(&self) -> usize {
+        self.keys().refuses_all
+    }
+
+    /// The user lets `key` go by hand.
+    pub fn lift(&self, key: ScanCode) {
+        self.keys().down.remove(&key.0);
+    }
+
+    /// Whether the batches become as `seen` says before `time` goes by.
+    pub fn within(&self, time: Duration, seen: impl Fn(&[Vec<KeyEvent>]) -> bool) -> bool {
+        let end = Instant::now() + time;
+        let mut keys = self.keys();
+        while !seen(&keys.batches) {
+            let Some(left) = end.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            keys = self.sent.wait_timeout(keys, left).unwrap().0;
+        }
+        true
+    }
+
+    /// Waits for the batches to be as `seen` says, and panics with `what` if
+    /// they are not in time.
+    pub fn until(&self, what: &str, seen: impl Fn(&[Vec<KeyEvent>]) -> bool) {
+        assert!(
+            self.within(Self::PATIENCE, seen),
+            "never happened: {what}; it took {:?}",
+            self.batches()
+        );
+    }
+}
+
+impl InputSender for FakeKeyboard {
+    fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
+        let mut keys = self.keys();
+        if keys.refuses_all > 0 {
+            keys.refuses_all -= 1;
+            keys.refuses = Some(0);
+        }
+        let refused = keys.refuses.take().filter(|sent| *sent < events.len());
+        let taken = &events[..refused.unwrap_or(events.len())];
+        for event in taken {
+            match event.value {
+                KeyValue::Down => keys.down.insert(event.code.0),
+                KeyValue::Up => keys.down.remove(&event.code.0),
+            };
+        }
+        if refused != Some(0) {
+            keys.batches.push(taken.to_vec());
+        }
+        drop(keys);
+        self.sent.notify_all();
+        match refused {
+            Some(sent) => Err(InputError::Refused {
+                sent,
+                total: events.len(),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    fn forget(&self, keys: &[ScanCode]) {
+        self.keys().forgotten.extend_from_slice(keys);
+    }
+}
+
+impl KeyStateReader for FakeKeyboard {
+    fn is_down(&self, key: ScanCode) -> bool {
+        self.keys().down.contains(&key.0)
     }
 }
 
@@ -504,6 +643,7 @@ impl Default for InMemoryConfigStore {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: crate::devices::UprightBar::default(),
             language: None,
         })
     }
@@ -583,6 +723,69 @@ impl ApplicationsStore for InMemoryApplications {
     fn save(&self, all: &[Association]) -> Result<(), StoreError> {
         *self.all.lock().unwrap() = all.to_vec();
         self.saves.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// An in-memory `DeviceStore` that counts its saves, and fails while the test
+/// says so: nothing in it changes then.
+pub struct InMemoryDevices {
+    all: Mutex<Devices>,
+    saves: AtomicUsize,
+    broken: Mutex<Option<StoreProblem>>,
+}
+
+impl InMemoryDevices {
+    pub fn new(all: Devices) -> Self {
+        Self {
+            all: Mutex::new(all),
+            saves: AtomicUsize::new(0),
+            broken: Mutex::new(None),
+        }
+    }
+
+    /// How many times `save` kept something.
+    pub fn saves(&self) -> usize {
+        self.saves.load(Ordering::SeqCst)
+    }
+
+    /// From now on it cannot be read nor written, for `problem`, or it can again.
+    pub fn set_broken(&self, problem: Option<StoreProblem>) {
+        *self.broken.lock().unwrap() = problem;
+    }
+
+    /// What it has, broken or not.
+    pub fn kept(&self) -> Devices {
+        self.all.lock().unwrap().clone()
+    }
+
+    fn check(&self) -> Result<(), StoreError> {
+        match self.broken.lock().unwrap().clone() {
+            Some(problem) => Err(StoreError {
+                file: "devices.json",
+                problem,
+            }),
+            None => Ok(()),
+        }
+    }
+}
+
+impl DeviceStore for InMemoryDevices {
+    fn load(&self) -> Result<Devices, StoreError> {
+        self.check()?;
+        Ok(self.kept())
+    }
+
+    fn save(&self, all: &Devices) -> Result<(), StoreError> {
+        self.check()?;
+        *self.all.lock().unwrap() = all.clone();
+        self.saves.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn set_aside(&self) -> Result<(), StoreError> {
+        self.set_broken(None);
+        *self.all.lock().unwrap() = Devices::default();
         Ok(())
     }
 }

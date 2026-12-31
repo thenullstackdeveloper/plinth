@@ -75,6 +75,18 @@ impl Catalogue for English {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::English), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "width" } else { "height" };
+                format!(
+                    "`{name}` does not fit this display: its buttons need {needed} pixels of {side}, \
+                     and they have {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
@@ -205,7 +217,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.".into(),
         EditError::NoName(_) => "The button needs a name.".into(),
         EditError::NoAction(_) => "Choose what the button does.".into(),
-        EditError::NoUnlock => "The panel is locked, and no button would unlock it.".into(),
         EditError::NoFolderName(_) => "The folder needs a name.".into(),
         EditError::NoWayIn(which) => format!("Nothing would open the folder `{which}`."),
         EditError::NoWayOut(which) => format!("There would be no way back from the folder `{which}`."),

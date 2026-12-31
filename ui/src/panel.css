@@ -139,6 +139,78 @@ main:has(> .panel) {
   overflow: hidden;
 }
 
+/* On a device held upright the sidebar is a row, over the page or under it, as
+   wide as the panel and as high as `check_fit_in` in Rust reserves: its
+   padding, the strip with its gap if there is one, and one button. The strip
+   is over the buttons, out of the flow in a place the padding keeps, so the
+   buttons stay in one line. */
+.panel:is([data-side="top"], [data-side="bottom"]) {
+  flex-direction: column;
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar {
+  position: relative;
+  flex: none;
+  flex-direction: row;
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar:has(> .sidebar-indicator) {
+  padding-top: calc(
+    var(--plinth-size-sidebar-padding) + var(--plinth-size-sidebar-indicator-height) + var(--plinth-size-sidebar-gap)
+  );
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar > .sidebar-indicator {
+  position: absolute;
+  top: var(--plinth-size-sidebar-padding);
+  left: var(--plinth-size-sidebar-padding);
+  right: var(--plinth-size-sidebar-padding);
+}
+
+/* They share the width by what is in them, none narrower than a finger. It
+   is what is in them that gives their width, so none may be a size container
+   here. Where they do not all fit as they are, those with only an icon give
+   way first, and no name is cut while they can. */
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar > button {
+  container-type: normal;
+  flex: 1 1 auto;
+  height: var(--plinth-size-touch-target-min);
+  min-width: var(--plinth-size-touch-target-min);
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar > button:has(> .plinth-button__icon + .plinth-visually-hidden) {
+  flex-shrink: 1000;
+}
+
+/* There is no container to measure an icon against: it goes by the letters and
+   by the height of its button, which is its short side, and beside the name if
+   there is one. None is larger than its button. */
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar .plinth-button__icon {
+  max-width: 100%;
+  max-height: var(--plinth-size-touch-target-min);
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar > button .plinth-button__icon {
+  width: 1.5em;
+  height: 1.5em;
+  margin: 0 0.5em 0 0;
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar > button .plinth-button__icon:has(+ .plinth-visually-hidden) {
+  width: max(2.5em, calc(0.6 * var(--plinth-size-touch-target-min)));
+  height: max(2.5em, calc(0.6 * var(--plinth-size-touch-target-min)));
+  margin: 0;
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .sidebar > button.plinth-button--icon > .plinth-button__text {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.panel:is([data-side="top"], [data-side="bottom"]) > .page {
+  min-height: 0;
+}
+
 /* The page takes the width the sidebar leaves; a page change slides inside it.
    During the change the leaving page is taken out of the flow
    (`AnimatePresence mode="popLayout"` makes it `position: absolute`), so the
@@ -1774,6 +1846,26 @@ main:has(> .panel) {
   flex-direction: column;
   font: initial;
   transform-origin: 0 0;
+}
+
+/* The screen of a device, whole: the frame goes around it and takes none of it. */
+.device-frame {
+  outline: 3px solid var(--plinth-color-border-default);
+  border-radius: 8px;
+}
+
+/* With no panel to show, the screen says why. */
+.device-frame--refused {
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow: auto;
+  background-color: var(--plinth-color-panel-background);
+  color: var(--plinth-color-button-text-rest);
+  font-family: var(--plinth-font-label-family);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* Why a change was refused: across the window, whatever is scrolled. */

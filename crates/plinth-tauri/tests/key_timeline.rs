@@ -29,7 +29,7 @@ use plinth_application::plan::send_plan;
 use plinth_application::testing::{
     Entry, InMemoryConfigStore, RecordingBackground, ShowAllLaunchers, Timeline,
 };
-use plinth_application::{Background, KeyValue, Prefs};
+use plinth_application::{Background, HubSender, InputSender, KeyHub, KeyValue, PanelId, Prefs};
 use plinth_domain::{ComponentId, Gesture, ImageKind, LanguageTag, SidebarSide, Source, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -69,7 +69,25 @@ const TEMPLATES: [(&str, &str, &str); 17] = [
     ("fixtures", "tests/fixtures/templates", "old-languages.yaml"),
 ];
 
-type TestPanel = Panel<Timeline, StaticKeybindProvider, Timeline, InMemoryConfigStore>;
+type TestPanel<I> = Panel<I, StaticKeybindProvider, Timeline, InMemoryConfigStore>;
+
+/// What a panel sends through, down to a timeline: straight to it, or as the application does,
+/// through a [`KeyHub`].
+trait Sends: InputSender + Clone {
+    fn to(timeline: &Timeline) -> Self;
+}
+
+impl Sends for Timeline {
+    fn to(timeline: &Timeline) -> Self {
+        timeline.clone()
+    }
+}
+
+impl Sends for HubSender<Timeline> {
+    fn to(timeline: &Timeline) -> Self {
+        KeyHub::new(timeline.clone()).sender(PanelId::Screen)
+    }
+}
 
 fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -87,17 +105,22 @@ fn config() -> InMemoryConfigStore {
         keep_mouse_off: true,
         keep_windows_off: true,
         panel_on_screen: true,
+        upright_bar: plinth_application::UprightBar::default(),
         language: None,
     })
 }
 
-/// A new panel on `package`, with both its sender and its clock writing to `timeline`, and
+/// A new panel on `package`, with both its `sender` and its clock writing to `timeline`, and
 /// every launcher shown. A press that opens one sends nothing: its timeline is empty.
-fn panel(package: &TemplatePackage, timeline: &Timeline) -> Result<TestPanel, String> {
+fn panel<I: Sends>(
+    package: &TemplatePackage,
+    sender: I,
+    timeline: &Timeline,
+) -> Result<TestPanel<I>, String> {
     let mut panel = Panel::new(
         package,
         StaticKeybindProvider::demo(),
-        timeline.clone(),
+        sender,
         timeline.clone(),
         config(),
         PANEL_SIZE,
@@ -145,7 +168,7 @@ fn timeline_json(entries: &[Entry]) -> Value {
 
 /// Moves a panel on the root's first page to page `page` of `deck`: opens the folder `deck`
 /// unless it is `None`, the root, then swipes forward `page` times.
-fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
+fn go_to<I: InputSender>(name: &str, panel: &mut TestPanel<I>, deck: Option<&str>, page: usize) {
     if let Some(folder) = deck {
         let intent = NavIntentDto::OpenFolder {
             folder: folder.to_string(),
@@ -172,7 +195,7 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
 /// and for a loop or a repeat it started, what one round of it sent and waited, and how often a
 /// round starts, in milliseconds.
 #[allow(clippy::too_many_arguments)]
-fn press(
+fn press<I: Sends>(
     name: &str,
     package: &TemplatePackage,
     (texts, keys): Speaks,
@@ -184,8 +207,9 @@ fn press(
 ) -> (Value, Option<u64>) {
     let timeline = Timeline::new();
     let background = Arc::new(RecordingBackground::new());
-    let mut panel =
-        panel(package, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+    let sender = I::to(&timeline);
+    let mut panel = panel(package, sender.clone(), &timeline)
+        .unwrap_or_else(|e| panic!("{name} does not load: {e}"));
     panel.set_languages(texts.to_vec(), keys.cloned());
     panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
     go_to(name, &mut panel, deck, page);
@@ -198,7 +222,7 @@ fn press(
     }
     let mut every = None;
     for (_, job) in background.started() {
-        send_plan(&job.plan, &timeline, &timeline)
+        send_plan(&job.plan, &sender, &timeline)
             .unwrap_or_else(|e| panic!("{name}: the loop of `{component}`: {e}"));
         every = Some(u64::try_from(job.every.as_millis()).unwrap());
     }
@@ -259,7 +283,7 @@ fn buttons(label: &str, package: &TemplatePackage, (texts, keys): Speaks) -> Vec
         .collect();
     let decks = std::iter::once(None).chain(folders.into_iter().map(Some));
     for deck in decks {
-        let mut probe = panel(package, &Timeline::new()).unwrap();
+        let mut probe = panel(package, Timeline::new(), &Timeline::new()).unwrap();
         probe.set_languages(texts.to_vec(), keys.cloned());
         go_to(label, &mut probe, deck.as_deref(), 0);
         let page_count = probe.render().view.location.page_count;
@@ -284,7 +308,7 @@ fn buttons(label: &str, package: &TemplatePackage, (texts, keys): Speaks) -> Vec
             }
         }
     }
-    let mut probe = panel(package, &Timeline::new()).unwrap();
+    let mut probe = panel(package, Timeline::new(), &Timeline::new()).unwrap();
     probe.set_languages(texts.to_vec(), keys.cloned());
     for component in &probe.render().sidebar {
         buttons.push(Button {
@@ -305,7 +329,7 @@ fn buttons(label: &str, package: &TemplatePackage, (texts, keys): Speaks) -> Vec
 /// panel right after its tap, and the second tap is recorded with `"press": 2`. Then, for each language the keys of the template
 /// have, in order, every gesture of every button that changes in it, on a panel in that language,
 /// with `"language"`.
-fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
+fn record_template<I: Sends>(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let opened = read(folder, name);
     let package = &opened.package;
     let label = format!("{prefix}/{name}");
@@ -332,7 +356,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         entry
     };
     let pressed = |button: &Button, gesture: Gesture, speaks: Speaks, presses: usize| {
-        press(
+        press::<I>(
             &label,
             package,
             speaks,
@@ -411,10 +435,10 @@ fn gestures(component: &ComponentDto) -> Vec<Gesture> {
 }
 
 /// Every button of every template, as the file holds them.
-fn record() -> Value {
+fn record<I: Sends>() -> Value {
     let entries: Vec<Value> = TEMPLATES
         .iter()
-        .flat_map(|(prefix, folder, name)| record_template(prefix, folder, name))
+        .flat_map(|(prefix, folder, name)| record_template::<I>(prefix, folder, name))
         .collect();
     json!({ "templates": entries })
 }
@@ -423,7 +447,7 @@ fn record() -> Value {
 /// file: with `PLINTH_UPDATE_FIXTURES=1` that one is writing it meanwhile.
 fn recorded() -> &'static Value {
     static RECORDED: OnceLock<Value> = OnceLock::new();
-    RECORDED.get_or_init(record)
+    RECORDED.get_or_init(record::<Timeline>)
 }
 
 /// The first button whose recording differs from the file's, or the part of the file outside
@@ -478,6 +502,15 @@ fn fixture() -> PathBuf {
 fn every_bundled_key_keeps_its_timeline() {
     let update = std::env::var_os(UPDATE_VAR).is_some();
     if let Err(message) = check_or_update(&fixture(), recorded(), update) {
+        panic!("{message}");
+    }
+}
+
+/// The keyboard every panel shares changes nothing of what one sends alone: its keys, its batches
+/// and its waits.
+#[test]
+fn the_shared_keyboard_keeps_every_timeline() {
+    if let Err(message) = check_or_update(&fixture(), &record::<HubSender<Timeline>>(), false) {
         panic!("{message}");
     }
 }
@@ -574,7 +607,7 @@ fn the_language_chosen_does_not_change_what_a_button_sends() {
             for button in buttons(&label, package, (&alone, Some(&windows))) {
                 for &gesture in &button.gestures {
                     let sent = |texts: &[LanguageTag]| {
-                        press(
+                        press::<Timeline>(
                             &label,
                             package,
                             (texts, Some(&windows)),

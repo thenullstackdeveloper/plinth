@@ -250,8 +250,11 @@ fn loose_texts_of_the_crate() -> Vec<(String, String)> {
     let mut found = Vec::new();
     for path in sources(&src) {
         let file = path.strip_prefix(&src).expect("it is in src");
-        // `packaging.rs` is all tests: `lib.rs` has it with `#[cfg(test)]`.
-        if file.starts_with("say") || file == Path::new("packaging.rs") {
+        // These are all tests: `lib.rs` has them with `#[cfg(test)]`.
+        let is_tests = ["packaging.rs", "device_desk.rs"]
+            .map(Path::new)
+            .contains(&file);
+        if file.starts_with("say") || is_tests {
             continue;
         }
         let source = std::fs::read_to_string(&path).expect("the file can be read");

@@ -48,6 +48,7 @@ export const editor: Texts["editor"] = {
   allSaved: "Tout est enregistré.",
   fromPlinth: "Fourni avec Plinth : vos changements iront dans une copie, dans Mes modèles.",
   goesToCopy: (name) => `L’enregistrement crée \`${name}\` dans Mes modèles, et le panneau passe à ce modèle.`,
+  goesToCopyReady: (name) => `L’enregistrement crée \`${name}\` dans Mes modèles, prêt pour le panneau.`,
   longPress: (what) => `Appui long : ${what}`,
   doubleTap: (what) => `Double appui : ${what}`,
   nothing: "Rien",

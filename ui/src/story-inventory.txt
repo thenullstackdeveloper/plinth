@@ -165,6 +165,18 @@ components/PanelDialog.stories.tsx#LowWindow
 components/PanelDialog.stories.tsx#SmallLetters
 components/PanelDialog.stories.tsx#WhereEachStepStarts
 components/PanelDialog.stories.tsx#OnlyATouchOutsideAnswers
+components/DeviceFrame.stories.tsx#FullSize
+components/DeviceFrame.stories.tsx#AtEighty
+components/DeviceFrame.stories.tsx#AtSeventyFive
+components/DeviceFrame.stories.tsx#DoesNotFit
+components/DeviceFrame.stories.tsx#BarOnTop
+components/DeviceFrame.stories.tsx#TheRowIsSharedByWhatIsInIt
+components/DeviceFrame.stories.tsx#QuitInTenLanguages
+components/DeviceFrame.stories.tsx#TheRowKeepsItsHeight
+components/DeviceFrame.stories.tsx#ADressedRow
+components/DeviceFrame.stories.tsx#ADressedRowWithSmallLetters
+components/DeviceFrame.stories.tsx#ADressedRowWithLargeLetters
+components/DeviceFrame.stories.tsx#TheIconsGiveWayToTheName
 components/PanelMiniature.stories.tsx#AsAWindow
 components/PanelMiniature.stories.tsx#AllOfATouchScreen
 components/PanelMiniature.stories.tsx#OnADisplayOnItsSide
@@ -290,6 +302,12 @@ components/TemplatePicker.stories.tsx#LockedPanel
 components/TemplatePicker.stories.tsx#UnlockingLetsItChange
 components/TemplatePicker.stories.tsx#ARefusedTemplateSaysWhy
 components/TemplatePicker.stories.tsx#ChoosingATemplateCallsSet
+components/TemplatePicker.stories.tsx#RefusedWithThePanelOff
+components/TemplatePicker.stories.tsx#WaitingWithThePanelOff
+components/TemplatePicker.stories.tsx#AFailureInTheTrayWithThePanelOff
+components/TemplatePicker.stories.tsx#AFailureInTheTrayIsToldOnThePanel
+components/TemplatePicker.stories.tsx#AFailureFromBeforeItWasOpen
+components/TemplatePicker.stories.tsx#EveryFailureOfTheStart
 components/ThemeGallery.stories.tsx#Gallery
 components/WithNames.stories.tsx#Names
 components/WithNames.stories.tsx#AMarkWithoutItsPair
@@ -337,6 +355,7 @@ components/editor/SaveBar.stories.tsx#WithAProblem
 components/editor/SaveBar.stories.tsx#AnotherOnThePanel
 components/editor/SaveBar.stories.tsx#SavedWithThePanelOff
 components/editor/SaveBar.stories.tsx#CopiedWithThePanelOff
+components/editor/SaveBar.stories.tsx#GoesToACopyWithThePanelOff
 components/editor/SaveBar.stories.tsx#AnotherForThePanel
 components/editor/SaveBar.stories.tsx#SavedForLater
 components/editor/UnsavedDialog.stories.tsx#Asked
@@ -401,6 +420,7 @@ components/library/DeleteDialog.stories.tsx#ReadyForThePanel
 components/library/DeleteDialog.stories.tsx#UsedByApplications
 components/library/DeleteDialog.stories.tsx#WithChanges
 components/library/DeleteDialog.stories.tsx#BehindAnApplication
+components/library/DeleteDialog.stories.tsx#ChosenWithThePanelOff
 components/library/DeleteDialog.stories.tsx#WithoutABin
 components/library/DeleteDialog.stories.tsx#Left
 components/library/LibraryView.stories.tsx#MineAndBuiltIn

@@ -183,6 +183,8 @@ fn run_loop(
         |time: Duration| matches!(stopped.recv_timeout(time), Err(RecvTimeoutError::Timeout));
     let mut schedule = Schedule::new(Instant::now(), job.every);
     loop {
+        // A key an earlier send of its panel could not let go.
+        let _ = sender.retry();
         let mut stop_seen = false;
         let sent = send_plan_until(&job.plan, sender, |time| {
             let go_on = wait(time);
@@ -564,5 +566,33 @@ mod tests {
         let mut schedule = Schedule::new(t0, ms(100));
         assert_eq!(schedule.after_round(t0 + ms(250)), t0 + ms(250));
         assert_eq!(schedule.after_round(t0 + ms(260)), t0 + ms(350));
+    }
+
+    /// Every round first tries again what an earlier send could not let go.
+    #[test]
+    fn a_round_tries_again_what_did_not_go_up() {
+        struct Tells(Sender<&'static str>);
+
+        impl InputSender for Tells {
+            fn emit(&self, _events: &[KeyEvent]) -> Result<(), InputError> {
+                let _ = self.0.send("emit");
+                Ok(())
+            }
+
+            fn retry(&self) -> Result<(), InputError> {
+                let _ = self.0.send("retry");
+                Ok(())
+            }
+        }
+
+        let (says, said) = mpsc::channel();
+        let (failed, _) = mpsc::channel();
+        let background =
+            ThreadBackground::new(move || Tells(says.clone()), failed, Arc::new(|| {}));
+        background.start(ComponentId::new("farm"), tapping(Q, 20));
+        for expected in ["retry", "emit", "retry", "emit"] {
+            assert_eq!(said.recv_timeout(PATIENCE), Ok(expected));
+        }
+        background.stop_all();
     }
 }

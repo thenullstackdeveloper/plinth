@@ -17,6 +17,9 @@
 //!   to look at whether it fits: `BundledInLanguages` in `ui/e2e/panel.e2e.ts` says its shape;
 //! - `ui/src/testing/fixtures/reference/in-languages.json`: the same of the templates of
 //!   `tests/reference/` that the Storybook shows as they are: `niebla` and one for each theme;
+//! - `ui/src/testing/fixtures/device-fits.json`: the templates `tests/fixtures/templates/fit-*.yaml`
+//!   on the screen of some devices, each with how much of its size it is drawn at, its view and
+//!   its images; and, of one that does not fit, why, for the stories of `DeviceFrame`;
 //! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - `ui/src/testing/fixtures/host-texts.json`: the words of the tray that the pages say too, in
@@ -67,12 +70,12 @@ use plinth_application::testing::{
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{
     changes, EditAction, EditButton, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs,
-    TemplateError, ThemeVar,
+    TemplateError, ThemeVar, UprightBar,
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
     decimal_mark, Action, ComponentId, FitArea, ImageKind, ImageOrigin, InvalidCode, LanguageTag,
-    Location, SidebarSide, Template, TemplateInvalid, ThemeCatalog, STYLE_TOKENS,
+    Location, PanelSize, SidebarSide, Template, TemplateInvalid, ThemeCatalog, STYLE_TOKENS,
 };
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
@@ -84,13 +87,14 @@ use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, Opened};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_infra::template_text::EditLanguages;
+use plinth_tauri_lib::device_fit::device_fit;
 use plinth_tauri_lib::editor::{
     open_on, EditActionDto, EditApartDto, EditButtonDto, EditGestureDto, EditStepDto,
     EditTemplateDto, OpenedTemplates, PlaceDto,
 };
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Failure, Label, UiLanguage};
-use plinth_tauri_lib::templates::TemplateFolders;
+use plinth_tauri_lib::templates::{Refusal, TemplateFolders, TemplateRefusal};
 use serde_json::{json, Map, Value};
 use stilled::stilled;
 
@@ -121,6 +125,9 @@ const BUNDLED_IN_LANGUAGES: &str = "../../ui/src/testing/fixtures/bundled/in-lan
 
 /// The same of the reference templates the Storybook shows, relative to this crate.
 const REFERENCE_IN_LANGUAGES: &str = "../../ui/src/testing/fixtures/reference/in-languages.json";
+
+/// The templates on the screen of some devices, relative to this crate.
+const DEVICE_FITS: &str = "../../ui/src/testing/fixtures/device-fits.json";
 
 /// The animated SVGs with their first instants, relative to this crate.
 const SVG_STILLS: &str = "../../ui/src/testing/fixtures/svg-stills.json";
@@ -220,6 +227,7 @@ fn reference_prefs() -> Prefs {
         keep_mouse_off: true,
         keep_windows_off: true,
         panel_on_screen: true,
+        upright_bar: plinth_application::UprightBar::default(),
         language: None,
     }
 }
@@ -292,6 +300,58 @@ fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
         PANEL_SIZE,
     )
     .unwrap_or_else(|e| panic!("{name} does not open: {e}"))
+}
+
+/// The templates of the tests of `device_fit.rs` on the screen of some devices, by the name of
+/// the story that draws each: the screen, the scale in hundredths, and what the panel answers.
+fn device_fits() -> Vec<(String, String)> {
+    let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+    let on = |name: &str, (width, height): (u16, u16), bar: UprightBar| {
+        let path = at("tests/fixtures/templates").join(format!("fit-{name}.yaml"));
+        let yaml = std::fs::read_to_string(path).unwrap();
+        let package = TemplatePackage::single_file(yaml);
+        let template = source.load_package(&package).unwrap();
+        let screen = PanelSize { width, height };
+        let size = json!({ "width": width, "height": height });
+        let fit = match device_fit(&template, screen) {
+            Ok(fit) => fit,
+            Err(why) => {
+                let why = Refusal::DoesNotFit(Box::new(why));
+                let reason = TemplateRefusal {
+                    name: name.into(),
+                    title: None,
+                    why,
+                }
+                .reason_on_a_device(UiLanguage::English);
+                return json!({ "screen": size, "message": reason.message });
+            }
+        };
+        let mut panel = reference_panel("one-button", &one_button());
+        panel.show_in(fit, Some(name), &package).unwrap();
+        panel.set_upright_bar(bar);
+        json!({
+            "screen": size,
+            "scale": fit.scale,
+            "view": panel.render(),
+            "images": panel.template_images(),
+        })
+    };
+    let bottom = UprightBar::Bottom;
+    let fits = json!({
+        "fullSize": on("small", (640, 360), bottom),
+        "at80": on("wide", (412, 900), bottom),
+        "at75": on("wide", (384, 854), bottom),
+        "barOnTop": on("small", (360, 800), UprightBar::Top),
+        "doesNotFit": on("wide", (360, 800), bottom),
+    });
+    let text = serde_json::to_string_pretty(&fits).unwrap();
+    vec![(DEVICE_FITS.to_string(), format!("{text}\n"))]
+}
+
+/// The template a panel opens with before a device has its own.
+fn one_button() -> TemplatePackage {
+    let path = at("tests/fixtures/templates/one-button.yaml");
+    TemplatePackage::single_file(std::fs::read_to_string(path).unwrap())
 }
 
 /// The built-in `desktop/` with its fixture, in the window and with every launcher shown, but for its
@@ -1519,7 +1579,7 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 15] = [
+    let groups: [GeneratedFiles; 16] = [
         catalog_files,
         svg_stills,
         host_texts,
@@ -1533,6 +1593,7 @@ fn generated_files_are_up_to_date() {
         reference_fixtures,
         niebla_fixture,
         desktop_fixture,
+        device_fits,
         bundled_in_languages,
         reference_in_languages,
     ];

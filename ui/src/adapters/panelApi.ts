@@ -157,7 +157,7 @@ export type RenderView = {
   sidebar: ComponentDto[];
   /** Whether the sidebar draws its indicator strip, as Rust decides it from the template as loaded: more than one page at the root, or a folder. */
   sidebarIndicator: boolean;
-  sidebarSide: SidebarSide;
+  sidebarSide: BarSide;
   /** The name of the template's theme, `default` when it names none. The panel carries it in `data-plinth-theme` for tests only: no CSS selector depends on it. */
   themeName: string;
   theme: ThemeVars;
@@ -204,6 +204,9 @@ export type MovingPictures = "quality" | "balanced" | "performance";
 
 /** The side of the panel the sidebar is on. */
 export type SidebarSide = "left" | "right";
+
+/** Where the sidebar is drawn: on a side, or in a row over or under the page on a device held upright. */
+export type BarSide = SidebarSide | "top" | "bottom";
 
 /**
  * The view of the panel now. `shown` is the generation of the one on screen when only a newer view of
@@ -357,15 +360,21 @@ export type TemplateError = { name: string; deleting?: string[] } & Reason;
 /**
  * What did not load when Plinth started, once: the last template first, then
  * `launchers.json`. The panel asks as it starts, since Rust could not tell it
- * then; what fails later is told with `template-error`.
+ * then; what fails later is told with `template-error`. With the panel off this
+ * computer they are only for Plinth settings, with what failed in the tray, which opened them.
  */
 export function startupErrors(): Promise<TemplateError[]> {
   return invoke<TemplateError[]>("startup_errors");
 }
 
-/** Calls `handler` with every template that did not load; resolves to the function that stops listening. */
+/** The label Rust gives this window: the settings and the import have theirs as the hash of the page. */
+function ownLabel(): string {
+  return window.location.hash.slice(1) || "main";
+}
+
+/** Calls `handler` with every template that did not load that is told to this window, and to no other; resolves to the function that stops listening. */
 export function onTemplateError(handler: (e: TemplateError) => void): Promise<() => void> {
-  return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload));
+  return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload), { target: ownLabel() });
 }
 
 /**
@@ -799,14 +808,11 @@ export type EditTemplate = {
 /** A theme of Plinth, with some of its colours and sizes, by the custom properties of the panel, to draw a sample of it. */
 export type ThemeSample = { name: string; vars: Record<string, string> };
 
-/**
- * What is drawn in the place of an image that moves when it stands still. One that cannot be so has none. Slowed, it is
- * asked for apart (`slowedPictures`).
- */
-export type ImageCopies = { still?: string };
+/** Whether an image moves: it is absent if not. Its copies are asked for apart (`pictureCopies`). */
+export type Moving = { moves?: boolean };
 
 /** The image of a button; `mask` says it is drawn in the colour of the text. */
-export type EditorImage = { uri: string; mask: boolean } & ImageCopies;
+export type EditorImage = { uri: string; mask: boolean } & Moving;
 
 /** Something a button can open; not `shown` when it is not on this computer, or the user hid it. */
 export type Launcher = { name: string; shown: boolean };
@@ -887,19 +893,24 @@ export type Picked = {
   height: number;
   was: [number, number] | null;
   weighed?: [number, number] | null;
-} & ImageCopies;
+} & Moving;
 
 /** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
 export function pickPicture(use: "icon" | "image" | "background"): Promise<Picked | null> {
   return invoke<Picked | null>("pick_picture", { use });
 }
 
+/** A copy of a picture that moves: standing still, or slowed, as `balanced` draws it. */
+export type PictureCopy = "still" | "balanced";
+
+const COPIES = { still: "still_pictures", balanced: "slowed_pictures" } as const;
+
 /**
- * Those of `pictures`, by their `pictureKey`, that can be slowed, as `balanced` draws them: of the template opened as
- * `revision`, and of those that are not saved yet. They are as heavy as the pictures: only what is drawn is asked for.
+ * The `copy` of those of `pictures`, by their `pictureKey`, that have one: of the template opened as
+ * `revision`, or not saved yet. They take a while and are heavy: ask only for those to be drawn.
  */
-export function slowedPictures(key: string | null, revision: number, pictures: string[]): Promise<Record<string, string>> {
-  return invoke<Record<string, string>>("slowed_pictures", { key, revision, pictures });
+export function pictureCopies(copy: PictureCopy, key: string | null, revision: number, pictures: string[]): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>(COPIES[copy], { key, revision, pictures });
 }
 
 /** The template on the panel, to edit it. */

@@ -435,6 +435,7 @@ fn panel(yaml: &str) -> TestPanel {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         }),
         PANEL_SIZE,

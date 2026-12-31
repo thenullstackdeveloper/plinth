@@ -211,6 +211,7 @@ mod tests {
             keep_mouse_off: false,
             keep_windows_off: false,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
         // Read first: settings found here would be someone else's, and saving

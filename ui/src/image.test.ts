@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { MovingPictures } from "./adapters/panelApi";
-import { paintedEditorImages, paintedImages, safeImageSrc } from "./image";
+import { copyPainted, paintedEditorImages, paintedImages, safeImageSrc } from "./image";
 
 test("safeImageSrc accepts png, webp, jpeg, gif and svg data uris", () => {
   for (const uri of [
@@ -90,14 +90,16 @@ test("an image without a still copy, or without a slowed one, is painted as it i
 
 test("the images of the editor are painted as those of the panel, each with its own copies", () => {
   const editor = {
-    slowed: { uri: GIF, mask: false, still: STILL },
-    moving: { uri: OTHER, mask: false, still: STILL },
+    slowed: { uri: GIF, mask: false, moves: true },
+    moving: { uri: OTHER, mask: false, moves: true },
     plain: { uri: PNG, mask: true },
   };
+  const made = { still: new Map([[GIF, STILL], [OTHER, STILL]]), balanced: new Map([[GIF, SLOWED]]) };
   for (const moving of ["quality", "balanced", "performance"] as const) {
     for (const reduced of [false, true]) {
       const onPanel = paintedImages({ ...IMAGES, t1i1: OTHER }, reduced, moving);
-      const { slowed, moving: other, plain } = paintedEditorImages(editor, reduced, moving, new Map([[GIF, SLOWED]]));
+      const copy = copyPainted(reduced, moving);
+      const { slowed, moving: other, plain } = paintedEditorImages(editor, copy === null ? new Map() : made[copy]);
       const said = `${moving}, reduced ${reduced}`;
       expect([slowed.uri, other.uri, plain.uri], said).toEqual([onPanel.t1i0, onPanel.t1i1, onPanel.t1i2]);
       expect(plain.mask, said).toBe(true);
@@ -105,7 +107,12 @@ test("the images of the editor are painted as those of the panel, each with its 
   }
 });
 
-test("until it is slowed, an image of the editor is painted as it is", () => {
-  const editor = { slowed: { uri: GIF, mask: false, still: STILL } };
-  expect(paintedEditorImages(editor, false, "balanced", new Map()).slowed.uri).toBe(GIF);
+test("until its copy comes, an image of the editor is painted as it is", () => {
+  const editor = { slowed: { uri: GIF, mask: false, moves: true } };
+  expect(paintedEditorImages(editor, new Map())).toEqual(editor);
+  expect(paintedEditorImages(editor, new Map([[OTHER, STILL]])).slowed.uri).toBe(GIF);
+  // While nothing may move it is not painted, and what does not move is.
+  const held = paintedEditorImages({ ...editor, plain: { uri: PNG, mask: false } }, new Map(), true);
+  expect([safeImageSrc(held.slowed.uri), held.plain.uri]).toEqual([null, PNG]);
+  expect(paintedEditorImages(editor, new Map([[GIF, STILL]]), true).slowed.uri).toBe(STILL);
 });

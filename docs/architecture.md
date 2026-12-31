@@ -155,7 +155,9 @@ core.
   defaults, ranges and whether a template may change them, and the theme resolved from a
   template's overrides. Values are integers and fixed point (`Hundredths`), so `Template` stays
   `Eq`. `Template::check_fit(PanelSize)` rejects a template whose page grids or sidebar do not fit
-  the window. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
+  the window. Its sums are those of `check_fit_in(Room, key)`: a `Room` is the size of a panel, whether its sidebar
+  is a column beside the page or a row (`BarShape`), and the least its buttons measure. `Room::beside` is the one of
+  this computer. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
   version as a required part and checks pages, ids, overlapping cells, looks, references and
   images, in that order.
 - **Images** (`image.rs`): an `ImagePath` is a safe path inside the template's folder, and its
@@ -223,8 +225,36 @@ core.
   what is still down if a send fails. `send_plan_until` does the same with each wait handed to a
   function that answers whether to go on: on a stop, what is down goes up and nothing else is
   sent (`Sent::Stopped`). The application knows nothing of how the wait is cut.
+- **One keyboard for every panel** (`key_hub`). `KeyHub` has the only sender of the system, and
+  each panel (`PanelId`: that of this computer, or that of a device by its `DeviceId`) and each of
+  its loops sends through a `HubSender` of its own.
+  - It notes who has each key down, of what the system took. A down always goes out; an up only if no
+    other panel wants the key down, so the last one lets it go. `check_held` tells it with `forget` the key
+    the user let go by hand, or it would stay in that panel's name and never go up. If another panel put
+    it down between that look and `forget`, its up was kept back: it goes out then, once nobody wants the key.
+  - **A chord is not mixed.** From the moment a panel puts a modifier down until it lifts it, the
+    sends of the others wait, `CHORD_WAIT` (200 ms) at most; over that it is a key somebody holds, and
+    it counts for the others as on a keyboard. Those that wait go in the order they came. A panel
+    alone never waits. **The limit:** the 200 ms are counted from the first modifier until the panel has
+    none down. Two chords of one panel that overlap, such as a loop's and a press's, are one for the others,
+    and if together they last longer, the keys of another panel can land inside the second.
+  - **An up the system refuses** leaves the key in its panel's name, as owed: the panel has forgotten
+    it by then. It is tried again (`retry`) at the start of the panel's next press, at each round of
+    its loops, before the modifiers of a held chord go up and at the end of `release_all`. What went
+    in of a batch that was cut short is owed too. A key that is only owed keeps down nothing of
+    another panel, and the up of any of them settles it for all. With the PC locked the system may
+    refuse the ups of every panel, so `retry_all` tries them as the session is unlocked
+    (`visibility::retry_if_unlocked`). The lock of a panel does not answer for a key of before.
+  - `gone` is for a panel that is no longer there: it lifts at once what only that one had, and what
+    it had waiting is not sent and fails. What it sends later goes out as ever, so its loops are
+    stopped first.
+  - The system is sent to with the hub's lock taken, so what is noted is in the order it was sent;
+    waiting lets the lock go. It is the last lock of all: a panel may take it, and nothing is taken
+    with it. If a send panics, what it may have put down is owed by its panel.
 - **Outbound ports (traits)** — the consumer owns the interface:
-  - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)*
+  - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)* Two more
+    methods do nothing by default: `forget` (a key is up already, let go on the keyboard) and `retry`
+    (send again the keys that were to go up and the system did not take). A panel's is a `HubSender`.
   - `GameKeybindProvider` — resolves `GameAction` → binding by reading the game's config.
     *(heavyweight port: everything game-specific lives here; game #2 = a new impl, the core
     doesn't change)*
@@ -280,6 +310,10 @@ core.
     `FileDescription`). What is made of both is in
     `app_templates`: `AppFollow` says which application is in use, once it has been in front for
     `STEADY` (500 ms), and which template it wants.
+  - `DeviceStore` — the devices that were paired and what was chosen for each (`Devices`). `devices_fs`
+    does it in `devices.json`, written apart and then put in its place. One that cannot be read, or has
+    something this version does not know, is an error and is never written over; `set_aside` keeps it as
+    `devices.broken.json`. Its `DeviceConfig` is the `ConfigStore` of the panel of one device.
   - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
     A touch on the screen moves the pointer to the point touched, and a game that aims with it
     (a WoW `[@cursor]` macro) would read the panel's position. It is restored twice, and only
@@ -371,8 +405,10 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   paints (`paintedImages`). Then, with Balanced, `slow_pictures` makes them with the panel let go, and leaves
   out those that come late, when the template or the choice is another one; once they are there
   `panel-changed` asks for the images again, and until then the UI paints the ones it had. Those of the
-  editor, and a picture just chosen, carry only their still one (`CopiesDto`); its small panel asks for the
-  slowed ones (`slowed_pictures`) when it draws them (`useSlowed`, `paintedEditorImages`).
+  editor, and a picture just chosen, only say that they move; its small panel asks for the still ones
+  (`still_pictures`) or the slowed ones (`slowed_pictures`) when it draws them, each once (`useCopies`,
+  `paintedEditorImages`). Until a slowed one comes it paints the picture; until a still one does, nothing, since
+  whoever chose so is to see nothing move.
 - `design_tokens` — embeds `design/tokens.json` and reads its DTCG subset into the
   `ThemeCatalog`; `theme_scalars` parses a template's theme values, one strict format per kind.
 - `cursor` — `WindowsCursorKeeper` → `CursorKeeper` impl, on Windows only. Its own thread,
@@ -409,8 +445,8 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   other move waits for nobody and takes neither the focus nor a place in front (`SWP_ASYNCWINDOWPOS`,
   `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
   the next look. It sends no key, installs no hook and opens no other process but to ask its name.
-- `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
-  and `templates/`, with where an import is prepared, where the webview keeps its data and the name
+- `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`,
+  `devices.json` and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
   test, which has all of them of its own. The composition root gets one and manages it; every other
   adapter is told which (`FsConfigStore::in_dir`, `TemplateDir::user_in`, `launchers_path`), and
@@ -463,7 +499,8 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `from_system` and gives them to the panel (`Panel::set_languages`), which shows every template
   in the languages it takes for them before `shown`; `set_languages`, `set_own_language` and `set_launchers`
   recompute what is on screen with `refresh_shown`, which keeps the lock, the side, the view and
-  what the buttons keep running.
+  what the buttons keep running; the lock goes off if nobody could take it off any more
+  (`usecases::can_unlock`), as when a template is saved.
 - `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
   `.streamDeckProfile` within limits (64 MiB, 4096 entries, 16 MiB an entry, 1 MiB a manifest,
   no path outside its folder, `__MACOSX/` and `.DS_Store` skipped); `translate` makes the YAML
@@ -490,7 +527,7 @@ boundary and **only sends intent, never keys**.
   template on the panel with `Panel::show_for_display`, which saves nothing, or the user's when
   none is wanted; `Panel::is_for_app` says which of the two it is. It takes its turn with the
   changes of the displays (`displays::in_turn`), never on the main thread, and a locked panel keeps
-  its template until a press unlocks it. A template picked by hand, in the tray or in the settings,
+  its template until it is unlocked. A template picked by hand, in the tray or in the settings,
   goes through `pick_on`: with the application's own on the panel it is not put there but asked
   about (`AppFollow::ask`), and the panel hears of the question, and of its end, with
   `template-question`. An answer to an older one does nothing. What the user changes to is kept for
@@ -507,8 +544,12 @@ boundary and **only sends intent, never keys**.
   that was read, loads it, checks that it fits the panel and that it says what the draft does. Saving does the
   same in turn with the changes of the displays, refuses a file that is not as it was read, looking at it for the last
   time with what is new already written apart (`TemplateDir::write_over`), writes it and gives
-  it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
-  names the text it opened by a number (`OpenedTemplates`).
+  it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. If no
+  button for the lock can be got to any more (`usecases::can_unlock`, which goes from the view on screen wherever
+  the lock lets a swipe or a button lead) the panel is unlocked, since nobody could do it: that of this computer
+  and that of each device with it, each with its own lock. What the lock kept waiting comes then
+  (`save_and_catch_up`, `catch_up_apart`), first the displays and then the application in use, on every panel.
+  The page names the text it opened by a number (`OpenedTemplates`).
   How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
   its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
   be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
@@ -557,7 +598,8 @@ boundary and **only sends intent, never keys**.
   minimized is not, nor that the user took it off this computer (`TurnedOff`).
 - The panel off this computer (`Panel::set_on_screen`, `panel_on_screen` in `prefs.json`): its window is made
   and placed as always, and hidden. `set_panel_on_screen` takes its turn (`displays::in_turn`), lets go of what
-  runs with the panel taken, and then, with it let go, `displays::follow_switch` moves the window. Back, the
+  runs and takes the lock off, whose button is no longer in sight, with the panel taken, and then, with it let
+  go, `displays::follow_switch` puts the menu of the tray again and moves the window. Back, the
   displays and the application in use are followed first, so it is seen in its place and with its template.
   Everything that shows the window asks the switch before (`displays::show_if_on_screen`). It is hidden and shown
   by its `HWND`, not with Tauri: its `show` would give it the focus. Meanwhile no press starts anything, no
@@ -574,7 +616,10 @@ boundary and **only sends intent, never keys**.
   `navigate` (an intent, such as the next page) and `startup_errors` (what did not load at start,
   once: the last template, then `launchers.json`; the UI asks as it starts, since nothing could
   tell it then, and shows one card after another; what the tray tries later is told with
-  `template-error`) for the panel, and
+  `template-error`, to the one window that shows it: each listens with its own label, since one that listens for
+  any hears what is told to another. With the panel off this computer that is Plinth settings, which open, and
+  ask for all that Rust kept, `tray::tell_failure`. What fails at start with it off waits for them, and does not open
+  them: the hidden panel asks and is given nothing, `commands::errors_for`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
   `set_motion`, `set_moving_pictures`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`,
   `set_sidebar_side`,
@@ -613,12 +658,42 @@ boundary and **only sends intent, never keys**.
   waits for the lock, so the end of a repeat is never dropped by a long press and the repeat
   never goes on sending. Both commands go through `answer_button`, which says which way each
   takes.
+- `panels` — the panels of the devices (`Panels`, a map of `DevicePanel`), each with its own panel,
+  gate, `Background` and `changed`, which is told what changed in it (`Changed`). None is made yet.
+  The panel of this computer is apart, the `Mutex<AppPanel>` that Tauri manages, and `tell_screen`
+  turns its `Changed` into its events. **Two panels are never taken at once**: `Panels::all` answers a
+  copy, with the map let go, and `Panels::each` goes over that of this computer and then the others.
+  The order of the locks is the turn of the displays (`displays::in_turn`), `AppFollow`, one panel,
+  and the `KeyHub`. Nothing else is taken with the turn of `devices.json` (`KeptDevices::turn`), which
+  whoever has a panel may take.
+- `device_fit` — how a template goes on the screen of a device: the largest size from 100 to 75 hundredths at which
+  it fits, all of them asked, since the buttons of the sidebar do not get smaller with the rest and one that fits at
+  76 may not at 75. `Fit` is that size and the `Room` it leaves, a row for a screen taller than wide; `turns` says
+  which ways of holding it a template fits. `Panel::show_in` takes a `Fit`: everything put on that panel later is
+  checked in the same room, `RenderView.sidebarSide` is `top` or `bottom` in a row, and the theme it sends has
+  `size.touch-target.min` raised. Why it does not fit is said with `TemplateRefusal::reason_on_a_device`, which does
+  not say that the page is next to the sidebar. In the UI, `DeviceFrame` draws the view of a device at its size, or says why there is none.
+- **Each panel has its template.** That of a device is in its `DevicePrefs`, in `devices.json`, which
+  its panel reads and keeps through a `DeviceConfig`; with none chosen it is the one Plinth starts with.
+  - It stays with it in a game unless it `follows_apps`, off at first. `applications::settle_all` puts the
+    panel of this computer up to date and then, with it and `AppFollow` let go, each device that follows
+    (`panels::settle_device`): it has the template of the application (`AppFollow::owner`), whatever was
+    picked by hand on this computer, and with none its own. A locked one, or one where it does not load or
+    fit, stays with its own. The tray and the question are of the panel of this computer alone.
+  - What is saved in the editor goes, after the panel of this computer, to every device that has it on its
+    panel. One that changes its key, a copy that takes the place of one of Plinth or a file that becomes a
+    folder, changes in `devices.json` (`KeptDevices::rename_template`) and in every panel that is connected,
+    also one with that of a game on it. If `devices.json` cannot be read, the file stays and it is said.
+  - The language and the launchers go to every panel, and none stops what it runs. `Reload templates` does
+    in the devices what it does in the panel of this computer: the one on screen is not loaded again.
+  - Deleting a template looks only at this computer for now: a device with it keeps its key.
 - The panel lets go of what it holds: `Panel::release_all` before another template goes on
   screen (`put_template`, from a switch or a change of display), and, on Tauri's
-  `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. A Plinth killed
-  without its exit leaves a held key down.
+  `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. The exit does it with
+  every panel, and after each one calls `KeyHub::gone` (`leave`), for a key the system refused to let
+  go. A Plinth killed without its exit leaves a held key down.
 - `background` — `ThreadBackground`, the app's `Background`: one thread per loop or repeat
-  (`plinth-loop-<id>`), each with its own sender from `commands::platform_sender`. A round sends
+  (`plinth-loop-<id>`), each with its own `HubSender` of its panel. A round sends
   the job's plan with `send_plan_until`, whose every wait, inside the round, is a `recv_timeout`
   on the thread's stop channel; between rounds the thread waits on it too, until the next start,
   `every` after the planned start of the round before, so a late wake-up does not add up, or at
@@ -630,16 +705,19 @@ boundary and **only sends intent, never keys**.
   id down a failure channel and wakes the watcher. `stop_all` signals every loop and waits for
   their threads, at most `STOP_ALL_WAIT` (1 s); `release_on_exit` calls it after
   `Panel::release_all`, with the panel let go.
-- The thread `plinth-held-keys` watches the held keys and the failed loops: it sleeps (`park`) until a press leaves a
+- The thread `plinth-held-keys` watches the held keys and the failed loops of every panel, one after
+  the other (`look_at_all`): it sleeps (`park`) until a press leaves a
   key held on a button that stops on its key (`Panel::press` calls the waker the composition
   root set with `Panel::set_held_waker`, which unparks it), then every `WATCH_EVERY` (50 ms)
   calls `watch_once`: it takes the panel's lock, calls `Panel::check_held` and, with the lock let
   go, emits `panel-changed` if a hold was forgotten, so the UI asks for the view again. It goes
   back to sleep when nothing is left to watch. The reader is `Panel::set_key_state`'s, the
   platform's; a press that holds the lock for up to 3 seconds delays the next look. Before each
-  look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
-  thread: `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
-  shown as running.
+  look, `Watching::failed` drains the failure channel of `ThreadBackground`, which unparks the
+  thread, and in `forget_loops` `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
+  shown as running. `Watching` keeps one failure channel per panel, since two may loop the same
+  button. With devices, a panel that a press has is left for the next look
+  (`Panels::is_for_later`), so it does not keep the others waiting; the reading thread does the same.
 - `readings` — the thread `plinth-readings`, started with `plinth-held-keys`, reads what the
   buttons show: every `READ_EVERY` (100 ms), always, `read_once` takes the panel's lock, calls
   `Panel::read_due` and, with the lock let go, emits `panel-readings` if what a button shows
@@ -648,14 +726,19 @@ boundary and **only sends intent, never keys**.
   its `Show::every` (a button that comes on screen is due at once), and hands them to
   `read_sources` with the reader `Panel::set_readings` set, the platform's. A new template
   clears the `Schedule`; new launchers or languages keep the readings of the buttons that stay.
-  It never calls the `InputSender`.
+  It never calls the `InputSender`. It goes over every panel (`read_all`), and they read through one
+  `RoundReadings`, which asks the system for each thing once a round: the CPU load is measured since
+  the time before, so a second panel that asked would measure nothing.
 - The panel keeps the template as it was loaded (`full_template`) and the one it shows
   (`template`, `Template::shown` with its `Launchers`). It prunes when a template goes on screen
   and when the launchers change (`Panel::set_launchers`, at startup and with `Reload
   templates`), never otherwise. The panel opens on the pruned template's `home`. New launchers
   keep the lock, the sidebar side and what the buttons run, and the view; they go home if any
   view of the navigation is gone: the one on screen, the page of each folder open under it, or
-  the page of the root under them, so the state never points at a page that is not there. The
+  the page of the root under them, so the state never points at a page that is not there. If the
+  lock cannot be got to from there it goes off, so the launchers are read again in one place
+  (`tray::read_launchers_again`, for `Reload templates` and for an import), which then puts up to date the tray,
+  the settings and what the lock kept waiting. The
   fit checks always go on
   `full_template`, so a template that fits keeps fitting whatever launchers show. They ask for
   `Small` keys, whatever the user chose: the key size refuses no template and no display.
@@ -783,7 +866,8 @@ second game = a new implementation of the port, without touching the core.
 - **Domain**: pure unit tests, no ports.
 - **Application**: use cases with **fakes** (`FakeInputSender` records the batches of keys
   sent, `FakeKeybindProvider` a canned table, `FakeClock` deterministic timing, `Timeline` one log
-  of batches, waits and restores of the pointer in the order they happen, `FakeCursorKeeper` a
+  of batches, waits and restores of the pointer in the order they happen, `FakeKeyboard` the keyboard
+  several panels share, with the keys that are down, `FakeCursorKeeper` a
   count of restores, `InMemoryTemplateSource`) → the whole dispatch
   logic, from the compiled `Plan` to what it sends, is tested **without uinput, without SC,
   without root** (CI-safe). `Timeline` also records what every button of the built-in and the

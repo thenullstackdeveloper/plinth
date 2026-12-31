@@ -17,6 +17,7 @@ import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
 import togglesFixture from "./fixtures/editor-toggles.json";
 import pageEdits from "./fixtures/page-edits.json";
+import unlocking from "./fixtures/unlocking.json";
 import contract from "./fixtures/view-contract.json";
 import defaultTheme from "./fixtures/themes/default.json";
 
@@ -152,6 +153,39 @@ describe("the e2e fake backend", () => {
     const draft = { ...opened, theme: { base: "paper", own: 0 } };
     await expect(invoke("look_edit", { key, revision, base: revision, draft })).rejects.toThrow("paper");
   });
+
+  // Recorded by `the_fake_backend_unlocks_as_the_panel_does` in crates/plinth-tauri/src/editor.rs.
+  test.each(unlocking.map((one) => [one.name, one] as const))(
+    "a save leaves the lock on, or takes it off, as Rust does: %s",
+    async (_, { draft, moves, swipes, lockRules, stays }) => {
+      const template = draft as unknown as EditTemplate;
+      const inDeck = (folder: string | null) =>
+        template.pages.flatMap(({ place }) => (place.kind === "page" && place.folder === folder ? [place.page] : []));
+      const pages = (ids: string[]) => ids.map((id) => [game(id, id, 0, 0)]);
+      const [root, folder] = [inDeck(null), inDeck("in")];
+      const w: Record<string, unknown> = {};
+      fakeWindow(
+        fakeSetup({
+          pages: pages(root),
+          pageIds: root,
+          folders: [{ id: "in", afterPress: "stay", pages: pages(folder), pageIds: folder }],
+          swipeWhenLocked: swipes,
+          lockRules: lockRules as unknown as Record<string, boolean>,
+          editor: { template },
+        }),
+        w,
+      );
+      const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+      for (const move of moves) {
+        const intent = move === "open" ? { kind: "openFolder", folder: "in" } : { kind: "nextPage" };
+        await invoke("navigate", { intent });
+      }
+      (w.__plinthLocked as (on: boolean) => void)(true);
+      const { key, revision } = (await invoke("open_editor", {})) as { key: string | null; revision: number };
+      await invoke("save_edit", { key, revision, base: revision, draft: template, asCopy: false, folder: null });
+      expect(await invoke("render_state", {})).toMatchObject({ locked: stays });
+    },
+  );
 
   /** `count` keys in a row. */
   const inARow = (count: number) => Array.from({ length: count }, (_, col) => game(`k${col}`, `K${col}`, 0, col));

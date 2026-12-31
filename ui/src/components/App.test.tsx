@@ -140,7 +140,8 @@ test("shows why a template did not load, over the panel, until Close", async () 
   backend(viewWith([[volumeUp]]));
   render(<App />);
   await screen.findByRole("button", { name: "Volume up" });
-  expect(listenMock).toHaveBeenCalledWith("template-error", expect.any(Function));
+  // Only for what is told to this window: the rest is for Plinth settings.
+  expect(listenMock).toHaveBeenCalledWith("template-error", expect.any(Function), { target: "main" });
 
   const message = "components `a` and `b` share a cell on page 0";
   await act(async () => emit("template-error", { name: "broken", message, original: null }));

@@ -70,6 +70,7 @@ export const cases: Record<string, unknown[][]> = {
   "editor.goesStep": [["‹button›", "‹where›"]],
   "editor.onPage": [["‹page›"]],
   "editor.goesToCopy": [["‹name›"]],
+  "editor.goesToCopyReady": [["‹name›"]],
   "editor.savedCopy": [["‹name›"]],
   "editor.savedCopyReady": [["‹name›"]],
   "editor.savedAway": [["‹name›"]],

@@ -23,10 +23,11 @@ const REASON = "components a and b share a cell on page main";
 test.describe.configure({ timeout: 120_000 });
 
 /** Starts Plinth with `broken` as the last template, runs `check` on it, and closes it even if that fails. */
-async function withABrokenTemplate(files, check) {
+async function withABrokenTemplate(files, check, { prefs = {}, ...options } = {}) {
   const plinth = await startPlinth({
+    ...options,
     template: TEMPLATE,
-    prefs: { last_template: "broken.yaml" },
+    prefs: { last_template: "broken.yaml", ...prefs },
     files: { "templates/broken.yaml": BROKEN, ...files },
   });
   try {
@@ -117,4 +118,48 @@ test("in Spanish, a launchers.json that is not valid is told in Spanish, with th
   } finally {
     await plinth.stop();
   }
+});
+
+/** Nobody sees the panel: what failed waits, all of it, for Plinth settings, which do not open for it. */
+test("off_what_failed_at_the_start_waits_in_the_settings", async () => {
+  const wrong = { "launchers.json": "{ not json" };
+  const off = { prefs: { panel_on_screen: false } };
+  await withABrokenTemplate(
+    wrong,
+    async ({ page }) => {
+      await page.waitForTimeout(2_000);
+      const windows = page.context().pages().map((each) => each.url());
+      expect(windows.filter((url) => url.endsWith("#settings")), "the settings opened").toEqual([]);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    },
+    off,
+  );
+  await withABrokenTemplate(
+    wrong,
+    async (plinth) => {
+      const { page, settingsPage: settings } = plinth;
+      const told = settings.getByRole("alert");
+      for (const said of ["broken did not load", REASON, "launchers.json did not load"]) await expect(told).toContainText(said);
+      await shot(settings, "settings-startup-failures");
+
+      // Another try in the tray is told there too, and to nobody else.
+      plinth.pickInTray("reload-templates");
+      await expect(told).not.toContainText("broken did not load");
+      await expect(told).toContainText("launchers.json did not load");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+
+      // Told once: the panel does not say any of it as it comes back.
+      const isOn = settings.getByRole("checkbox", { name: "Show the panel on this PC", exact: true });
+      await isOn.click();
+      await expect(isOn).toBeChecked();
+      await page.waitForTimeout(1_000);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+
+      // With it on, it is the panel that tells, and the settings do not.
+      plinth.pickInTray("reload-templates");
+      await expect(page.getByRole("alert")).toContainText("launchers.json did not load");
+      await expect(told).toHaveCount(0);
+    },
+    { ...off, settings: true },
+  );
 });

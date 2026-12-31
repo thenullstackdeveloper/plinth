@@ -14,7 +14,6 @@ import type {
   Editor,
   EditorImage,
   FoundIcons,
-  ImageCopies,
   EditTemplate,
   Effects,
   Gestures,
@@ -35,6 +34,7 @@ import type {
   PageDto,
   Picked,
   Picture,
+  BarSide,
   SidebarSide,
   TemplateChoice,
   Reason,
@@ -186,7 +186,8 @@ export type SavedPlace = Pick<DisplaySettings, "monitor" | "fullScreen">;
 export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout" | "onScreen">;
 
 export type FakeOptions = {
-  sidebarSide?: "left" | "right";
+  /** Also over or under the page, as on a device held upright, which the settings do not offer. */
+  sidebarSide?: BarSide;
   /** The pages the backend sends, one list of components per page; three pages of two when absent. */
   pages?: ComponentDto[][];
   /**
@@ -351,6 +352,7 @@ export type HeldCommand =
   | "open_editor"
   | "check_edit"
   | "slowed_pictures"
+  | "still_pictures"
   | "find_icons"
   | "look_edit"
   | "pick_picture"
@@ -746,7 +748,7 @@ export type FakeEditor = {
   /** The applications that go on with the original once a copy is saved, and why. */
   still?: Saved["still"];
   /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
-  images?: Record<string, EditorImage & FakeSlowed>;
+  images?: Record<string, EditorImage & FakeCopies>;
   /** The values the template has over its theme, by the custom properties of the panel: they count while its draft keeps them. */
   ownValues?: Record<string, string>;
   /**
@@ -786,11 +788,10 @@ export type FakePick = {
   height: number;
   was?: [number, number];
   weighed?: [number, number];
-} & ImageCopies &
-  FakeSlowed;
+} & FakeCopies;
 
-/** What `slowed_pictures` answers of a picture; nothing else says it. */
-export type FakeSlowed = { balanced?: string };
+/** What `still_pictures` and `slowed_pictures` answer of a picture: with either, it moves, which is all that is said of it before. */
+export type FakeCopies = { still?: string; balanced?: string };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -899,7 +900,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
  * kept off it, on at first too, is only of the settings. With the panel off this computer
  * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
- * at once, as the user's own. On again, the template of the application in use comes back.
+ * at once, as the user's own; and the lock goes off. On again, the template of the application in use comes back.
  * `set_moving_pictures` does as those, but fires `panel-readings`: only the view is asked for again. With
  * `balanced`, and an image that has a slowed one, it then fires `panel-changed`, as Rust once it is made. `options.movingPictures` is the one at first, and a name Rust does not know is refused.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
@@ -1216,10 +1217,14 @@ export function fakeWindow(
     const theme = stays ? was.theme : { base: isDefault(base) && own === 0 ? null : base, own };
     return { ...draft, theme, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
   };
-  /** `editor` as Rust says it: how a picture is slowed is asked for apart. */
-  const withoutSlowed = (editor: Editor): Editor => {
-    const images = Object.entries(editor.images as Record<string, EditorImage & FakeSlowed>);
-    return { ...editor, images: Object.fromEntries(images.map(([name, { balanced: _, ...image }]) => [name, image])) };
+  /** `picture` as Rust says it: its copies are asked for apart. */
+  const withoutCopies = <T extends FakeCopies>({ still, balanced, ...picture }: T) => ({
+    ...picture,
+    ...((still ?? balanced) !== undefined && { moves: true }),
+  });
+  const saidOf = (editor: Editor): Editor => {
+    const images = Object.entries(editor.images as Record<string, EditorImage & FakeCopies>);
+    return { ...editor, images: Object.fromEntries(images.map(([name, image]) => [name, withoutCopies(image)])) };
   };
   /** How many times it was asked how the buttons look. */
   let looksAsked = 0;
@@ -1316,7 +1321,8 @@ export function fakeWindow(
       keepMouseOff: state.mouseGuard,
       keepWindowsOff,
       movingPictures: state.movingPictures,
-      sidebarSide: state.sidebarSide,
+      // The settings only have the two sides.
+      sidebarSide: state.sidebarSide as SidebarSide,
       fitRows: fit.rows,
       fitCols: fit.cols,
       panelWidth: size.width,
@@ -1466,13 +1472,17 @@ export function fakeWindow(
 
   const callbacks = new Map<number, (payload: unknown) => void>();
   let nextId = 1;
-  /** Callback id → event name of the listeners still registered. */
-  const listeners = new Map<number, string>();
+  /** Callback id → event name of the listeners still registered, and the window each hears for: any without one. */
+  const listeners = new Map<number, { event: string; window: string | null }>();
 
-  /** Fires `event` with `payload` at its listeners, and only at them. */
-  const emit = (event: string, payload: unknown) => {
-    for (const [id, name] of listeners) {
-      if (name === event) callbacks.get(id)?.({ event, id, payload });
+  /**
+   * Fires `event` with `payload` at its listeners, and only at them. With `to`, only at those that hear for that
+   * window or for any, as Tauri does: one that does not say which hears what is told to another.
+   */
+  const emit = (event: string, payload: unknown, to?: string) => {
+    for (const [id, on] of listeners) {
+      const hears = to === undefined || on.window === null || on.window === to;
+      if (on.event === event && hears) callbacks.get(id)?.({ event, id, payload });
     }
   };
 
@@ -1546,6 +1556,76 @@ export function fakeWindow(
     if (folder.afterPress === "close") return closeTop();
     if (folder.afterPress === "home") return goHome();
     return "none";
+  };
+
+  /**
+   * Whether somebody could take the lock off once `draft` is on the panel, as Rust's `can_unlock`: from the
+   * view on screen, or the first one if it is gone, wherever the lock lets a swipe or a button lead.
+   */
+  const canUnlock = (draft: EditTemplate): boolean => {
+    type Place = { page: string; stack: { folder: string; page: string }[] };
+    type Action = NonNullable<EditTemplate["buttons"][number]["tap"]>;
+    const pagesOf = (folder: string | null) =>
+      draft.pages.flatMap(({ place }) => (place.kind === "page" && place.folder === folder ? [place.page] : []));
+    const at = ({ page, stack }: Place) => stack.at(-1) ?? { folder: null, page };
+    const showing = ({ page, stack }: Place, to: string): Place =>
+      stack.length === 0 ? { page: to, stack } : { page, stack: [...stack.slice(0, -1), { ...stack[stack.length - 1], page: to }] };
+    const closed = ({ page, stack }: Place): Place | null => (stack.length === 0 ? null : { page, stack: stack.slice(0, -1) });
+    /** Where the action `app.…` leads from `place`: null if it is refused, and the same place if it does not move. */
+    const moved = (place: Place, action: string): Place | null => {
+      const [name, target = ""] = action.replace(/^app\./, "").split(":");
+      const { folder, page } = at(place);
+      const pages = pagesOf(folder);
+      const now = pages.indexOf(page);
+      if (name === "next_page") return now + 1 < pages.length ? showing(place, pages[now + 1]) : null;
+      if (name === "prev_page") return now > 0 ? showing(place, pages[now - 1]) : closed(place);
+      if (name === "back") return closed(place);
+      if (name === "home") return place.stack.length === 0 ? null : { page: place.page, stack: [] };
+      if (name === "go_to_page") return pagesOf(null).includes(target) ? { page: target, stack: [] } : null;
+      if (name !== "open_folder") return place;
+      const [first] = pagesOf(target);
+      if (first === undefined) return null;
+      const open = place.stack.findIndex((frame) => frame.folder === target);
+      const stack = open === -1 ? [...place.stack, { folder: target, page: first }] : place.stack.slice(0, open + 1);
+      return { page: place.page, stack };
+    };
+    const moves = (action: string) => /^app\.(next_page|prev_page|back|home|go_to_page:|open_folder:)/.test(action);
+    const appsOf = (action: Action): string[] => {
+      if (action.kind === "app") return [action.action];
+      return action.kind === "steps" ? action.steps.flatMap((step) => (step.kind === "app" ? [step.action] : [])) : [];
+    };
+
+    const start: Place = {
+      page: data.pageIds[state.page],
+      stack: state.stack.map(({ folder, page }) => ({ folder, page: folderOf(folder)?.pageIds[page] ?? "" })),
+    };
+    const isThere = pagesOf(null).includes(start.page) && start.stack.every(({ folder, page }) => pagesOf(folder).includes(page));
+    const places = [isThere ? start : { page: pagesOf(null)[0], stack: [] }];
+    const seen = new Set(places.map((place) => JSON.stringify(place)));
+    // It grows as it goes, up to as many as Rust looks at.
+    for (let n = 0; n < places.length && n < 500; n += 1) {
+      const here = places[n];
+      const { folder, page } = at(here);
+      const ledTo = data.swipeWhenLocked ? [moved(here, "app.next_page"), moved(here, "app.prev_page")] : [];
+      for (const { id, place, tap, longPress, doubleTap, faces, onPanel } of draft.buttons) {
+        const isSeen = place.kind === "sidebar" || (place.folder === folder && place.page === page);
+        if (!isSeen || onPanel.kind !== "shown") continue;
+        const steady = faces.some((face) => face.tap !== null) ? null : tap;
+        for (const action of [steady, longPress, doubleTap]) {
+          if (action === null) continue;
+          const apps = appsOf(action);
+          if (apps.includes("app.toggle_lock")) return true;
+          if (data.lockRules[id] ?? apps.some(moves)) continue;
+          ledTo.push(apps.reduce<Place | null>((from, app) => from && moved(from, app), here));
+        }
+      }
+      for (const there of ledTo) {
+        if (there === null || seen.has(JSON.stringify(there))) continue;
+        seen.add(JSON.stringify(there));
+        places.push(there);
+      }
+    }
+    return false;
   };
 
   /** A new template on the panel, a new generation on page 0 of the root and unlocked, as Rust's `put_template`. */
@@ -1963,6 +2043,11 @@ export function fakeWindow(
         case "set_panel_on_screen":
           displaySettings = { ...displaySettings, onScreen: (args as { on: boolean }).on };
           if (displaySettings.onScreen) settle();
+          else if (state.locked) {
+            // Nothing in sight would unlock it.
+            state.locked = false;
+            emit("settings-changed", null);
+          }
           return changed();
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
@@ -2180,17 +2265,19 @@ export function fakeWindow(
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
-          return withoutSlowed(structuredClone(editorNow()));
+          return saidOf(structuredClone(editorNow()));
+        case "still_pictures":
         case "slowed_pictures": {
           const { key, revision, pictures } = args as { key: string | null; revision: number; pictures: string[] };
           await whileHeld(cmd);
           const opened = editors.get(key);
           if (opened?.revision !== revision) throw "the template was opened again";
-          const slowed = (name: string): string | undefined =>
-            name.startsWith("new:")
-              ? picked[Number(name.slice("new:".length)) - 1]?.balanced
-              : (opened.images[name] as FakeSlowed | undefined)?.balanced;
-          return Object.fromEntries(pictures.flatMap((name) => (slowed(name) === undefined ? [] : [[name, slowed(name)]])));
+          const which = cmd === "still_pictures" ? "still" : "balanced";
+          const copy = (name: string): string | undefined => {
+            const its: FakeCopies | undefined = name.startsWith("new:") ? picked[Number(name.slice("new:".length)) - 1] : (opened.images[name] as FakeCopies | undefined);
+            return its?.[which];
+          };
+          return Object.fromEntries(pictures.flatMap((name) => (copy(name) === undefined ? [] : [[name, copy(name)]])));
         }
         case "key_labels":
           return setup.keyLabels;
@@ -2354,8 +2441,7 @@ export function fakeWindow(
           const id = known === -1 ? picked.push(pick) : known + 1;
           // One that is kept already is called as its file will be.
           const { name } = picked[id - 1];
-          const { balanced: _, ...said } = pick;
-          return { ...said, id, name, was: pick.was ?? null, weighed: pick.weighed ?? null } satisfies Picked;
+          return { ...withoutCopies(pick), id, name, was: pick.was ?? null, weighed: pick.weighed ?? null } satisfies Picked;
         }
         case "check_edit": {
           await whileHeld(cmd);
@@ -2494,6 +2580,10 @@ export function fakeWindow(
             emit("settings-changed", null);
           }
           emit("panel-changed", null);
+          if (isShown && state.locked && !canUnlock(draft)) {
+            state.locked = false;
+            lockTurned();
+          }
           const still = isCopy || isNewFolder ? (setup.editorSays.still ?? null) : null;
           const notShown = isShown ? null : (setup.editorSays.notShown ?? null);
           const left = isNewFolder ? (setup.editorSays.left ?? null) : null;
@@ -2516,8 +2606,8 @@ export function fakeWindow(
           return null;
         // The event id is the handler's callback id, as `mockIPC` does.
         case "plugin:event|listen": {
-          const { event, handler } = args as { event: string; handler: number };
-          listeners.set(handler, event);
+          const { event, handler, target } = args as { event: string; handler: number; target?: { label?: string } };
+          listeners.set(handler, { event, window: target?.label ?? null });
           return handler;
         }
         case "plugin:event|unlisten":
@@ -2604,7 +2694,7 @@ export function fakeWindow(
   /** What would lose the changes that are not saved, asked as Rust does. */
   w.__plinthCloseAsked = (then: AfterClose) => emit("settings-close-asked", then);
   /** A template picked in the tray that did not load: the backend keeps its own. */
-  w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
+  w.__plinthTemplateError = (error: unknown, to?: string) => emit("template-error", error, to);
 }
 
 /**
@@ -2767,12 +2857,13 @@ export async function emitCloseAsked(page: Page, then: AfterClose): Promise<void
 
 /**
  * Fires `template-error` with `error`, as picking a template in the tray that
- * does not load does. The backend keeps its template.
+ * does not load does: to the window `to`, or to all of them. The backend keeps its template.
  */
-export async function emitTemplateError(page: Page, error: TemplateError): Promise<void> {
+export async function emitTemplateError(page: Page, error: TemplateError, to?: "main" | "settings"): Promise<void> {
   await page.evaluate(
-    (payload) => (window as unknown as { __plinthTemplateError: (e: TemplateError) => void }).__plinthTemplateError(payload),
-    error,
+    ([payload, window_]) =>
+      (window as unknown as { __plinthTemplateError: (e: TemplateError, to?: string) => void }).__plinthTemplateError(payload, window_),
+    [error, to] as const,
   );
 }
 

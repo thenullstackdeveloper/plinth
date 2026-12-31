@@ -48,10 +48,10 @@ pub use runtime::{Activity, LockRule, RuntimeState};
 pub use show::{ClockFormat, LocalTime, MemoryUnit, MemoryUse, Reading, Show, Source};
 pub use step::{Sequence, Step};
 pub use template::{
-    key_capacity_with, sidebar_capacity_with, AfterPress, Component, ComponentId, Container,
-    Effects, Folder, HoldEffect, LongPressEffect, Page, PageTransition, PanelToggle, PressEffect,
-    Sidebar, Template, TemplateBuilder, TemplateMetadata, TemplateTitle, TitleProblem, Visible,
-    MAX_TITLE_CHARS,
+    key_capacity_with, sidebar_capacity_with, AfterPress, BarShape, Component, ComponentId,
+    Container, Effects, Folder, HoldEffect, LongPressEffect, Page, PageTransition, PanelToggle,
+    PressEffect, Room, Sidebar, Template, TemplateBuilder, TemplateMetadata, TemplateTitle,
+    TitleProblem, Visible, MAX_TITLE_CHARS,
 };
 pub use theme::{
     must_be_opaque, AliasProblem, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8,
@@ -1495,6 +1495,342 @@ mod tests {
             }
             .into())
         );
+    }
+
+    // --- The room of a device ---
+
+    /// A panel of `width` by `height`.
+    fn sized(width: u16, height: u16) -> PanelSize {
+        PanelSize { width, height }
+    }
+
+    /// The same, with the sidebar in a row and its buttons as the theme says.
+    fn in_a_row(width: u16, height: u16) -> Room {
+        Room {
+            panel: sized(width, height),
+            bar: BarShape::Row,
+            bar_button: 0,
+        }
+    }
+
+    fn does_not_fit(area: FitArea, needed: u32, available: u32) -> Result<(), TemplateInvalid> {
+        Err(InvalidCode::ThemeDoesNotFit {
+            area,
+            needed,
+            available,
+        }
+        .into())
+    }
+
+    /// A folder of one page, `inside`, opened from the only page there is, with
+    /// the default layout tokens.
+    fn folder_laid_out(inside: Vec<Component>) -> Template {
+        a_folder_of(inside)
+            .builder()
+            .theme(layout_theme(&[]))
+            .build()
+            .unwrap()
+    }
+
+    /// What the panel of this computer said of each template before a room had
+    /// a shape: the size, the key, and why it does not fit, if it does not.
+    #[allow(clippy::type_complexity)]
+    fn as_it_was() -> Vec<(
+        Template,
+        Vec<((u16, u16, u16), Result<(), TemplateInvalid>)>,
+    )> {
+        use FitArea::{PageHeight, PageWidth, SidebarHeight, SidebarWidth};
+        vec![
+            (
+                laid_out(row_of(10), sidebar_of(5), &[]),
+                vec![
+                    ((900, 300, 0), Ok(())),
+                    ((900, 300, 64), Ok(())),
+                    ((900, 300, 80), does_not_fit(PageWidth, 888, 772)),
+                    ((856, 300, 64), Ok(())),
+                    ((855, 300, 64), does_not_fit(PageWidth, 728, 727)),
+                    // Taller than wide: the sidebar is still beside the page.
+                    ((480, 1920, 64), does_not_fit(PageWidth, 728, 352)),
+                    ((900, 268, 64), Ok(())),
+                    ((900, 267, 64), does_not_fit(SidebarHeight, 268, 267)),
+                    ((900, 79, 64), does_not_fit(PageHeight, 80, 79)),
+                ],
+            ),
+            (
+                two_pages_laid_out(row_of(1), column(5), sidebar_of(5), &[]),
+                vec![
+                    ((900, 368, 64), Ok(())),
+                    ((900, 367, 64), does_not_fit(PageHeight, 368, 367)),
+                    ((900, 367, 0), does_not_fit(PageHeight, 368, 367)),
+                    ((208, 368, 64), Ok(())),
+                    ((207, 368, 64), does_not_fit(PageWidth, 80, 79)),
+                ],
+            ),
+            (
+                folder_laid_out(vec![spanning("wide", 0, 2, 2, 5), back("back")]),
+                vec![
+                    ((640, 300, 64), Ok(())),
+                    ((639, 300, 64), does_not_fit(PageWidth, 512, 511)),
+                    ((640, 151, 64), does_not_fit(PageHeight, 152, 151)),
+                ],
+            ),
+            (
+                laid_out(row_of(1), vec![], &[("size.sidebar.width", 59)]),
+                vec![((900, 300, 64), does_not_fit(SidebarWidth, 44, 43))],
+            ),
+        ]
+    }
+
+    #[test]
+    fn the_panel_of_this_computer_is_checked_as_it_was() {
+        for (template, asked) in as_it_was() {
+            for ((width, height, key), said) in asked {
+                assert_eq!(
+                    template.check_fit_keys(sized(width, height), key),
+                    said,
+                    "{width}×{height} with keys of {key}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn beside_is_todays_check() {
+        assert_eq!(
+            Room::beside(PANEL),
+            Room {
+                panel: PANEL,
+                bar: BarShape::Column,
+                bar_button: 0,
+            }
+        );
+        assert_eq!(Room::from(PANEL), Room::beside(PANEL));
+        for (template, asked) in as_it_was() {
+            for ((width, height, key), said) in asked {
+                let (panel, at) = (sized(width, height), format!("{width}×{height}, {key}"));
+                let room = Room::beside(panel);
+                assert_eq!(template.check_fit_in(room, key), said, "{at}");
+                assert_eq!(
+                    template.key_capacity_in(room, key),
+                    template.key_capacity(panel, key),
+                    "{at}"
+                );
+                assert_eq!(
+                    template.sidebar_capacity_in(room),
+                    template.sidebar_capacity(panel),
+                    "{at}"
+                );
+            }
+        }
+        // As numbers, and not only as each other.
+        let template = laid_out(row_of(1), vec![], &[]);
+        let room = Room::beside(PANEL);
+        let most = GridSize { rows: 4, cols: 10 };
+        assert_eq!(template.key_capacity_in(room, 64), most);
+        assert_eq!(template.sidebar_capacity_in(room), 5);
+    }
+
+    /// Over no buttons the strip has no gap after it: 2·24 + 24, and not 16 more.
+    #[test]
+    fn a_strip_over_no_buttons_takes_no_gap_beside_the_page() {
+        let tokens = [
+            ("size.sidebar.padding", 24),
+            ("size.sidebar.gap", 16),
+            ("size.page.padding", 0),
+        ];
+        let one = || vec![at("a", 0, 0)];
+        let empty = two_pages_laid_out(one(), vec![at("b", 0, 0)], vec![], &tokens);
+        assert_eq!(empty.check_fit_keys(sized(900, 72), 0), Ok(()));
+        assert_eq!(
+            empty.check_fit_keys(sized(900, 71), 0),
+            does_not_fit(FitArea::SidebarHeight, 72, 71)
+        );
+    }
+
+    #[test]
+    fn a_row_takes_height_and_not_width() {
+        // 5·64 + 4·8 + 2·8 = 368, against the whole width.
+        let five = laid_out(row_of(5), sidebar_of(4), &[]);
+        assert_eq!(five.check_fit_in(in_a_row(368, 800), 64), Ok(()));
+        assert_eq!(
+            five.check_fit_in(in_a_row(367, 800), 64),
+            does_not_fit(FitArea::PageWidth, 368, 367)
+        );
+        // 10·64 + 9·8 + 2·8 = 728, against the height without the row, 2·8 + 44 = 60.
+        let ten = laid_out(column(10), sidebar_of(4), &[]);
+        assert_eq!(ten.check_fit_in(in_a_row(360, 788), 64), Ok(()));
+        assert_eq!(
+            ten.check_fit_in(in_a_row(360, 787), 64),
+            does_not_fit(FitArea::PageHeight, 728, 727)
+        );
+        // How wide a sidebar beside the page would be does not count.
+        for width in [59, 240] {
+            let five = laid_out(row_of(5), vec![], &[("size.sidebar.width", width)]);
+            assert_eq!(five.check_fit_in(in_a_row(368, 800), 64), Ok(()), "{width}");
+        }
+    }
+
+    #[test]
+    fn a_row_with_the_strip_is_taller() {
+        // 4·64 + 3·8 + 2·8 = 296, and the row with the strip, 2·8 + 44 + 24 + 8 = 92.
+        let two = two_pages_laid_out(row_of(1), column(4), sidebar_of(4), &[]);
+        assert_eq!(two.check_fit_in(in_a_row(360, 388), 64), Ok(()));
+        assert_eq!(
+            two.check_fit_in(in_a_row(360, 387), 64),
+            does_not_fit(FitArea::PageHeight, 296, 295)
+        );
+        // Without it the same page fits 32px less.
+        let one = laid_out(column(4), sidebar_of(4), &[]);
+        assert_eq!(one.check_fit_in(in_a_row(360, 356), 64), Ok(()));
+        assert!(one.check_fit_in(in_a_row(360, 355), 64).is_err());
+        // A folder has the strip too: 2·64 + 8 + 2·8 = 152, and 92.
+        let folder = folder_laid_out(vec![at("low", 1, 1), back("back")]);
+        assert_eq!(folder.check_fit_in(in_a_row(360, 244), 64), Ok(()));
+        assert_eq!(
+            folder.check_fit_in(in_a_row(360, 243), 64),
+            does_not_fit(FitArea::PageHeight, 152, 151)
+        );
+    }
+
+    #[test]
+    fn six_buttons_fit_a_row_of_360_and_seven_do_not() {
+        let bar = |buttons| laid_out(row_of(1), sidebar_of(buttons), &[]);
+        // 2·8 + 6·44 + 5·8 = 320, and one more is 372.
+        assert_eq!(bar(6).check_fit_in(in_a_row(360, 800), 64), Ok(()));
+        assert_eq!(
+            bar(7).check_fit_in(in_a_row(360, 800), 64),
+            does_not_fit(FitArea::SidebarWidth, 372, 360)
+        );
+        assert_eq!(bar(6).check_fit_in(in_a_row(320, 800), 64), Ok(()));
+        assert_eq!(
+            bar(6).check_fit_in(in_a_row(319, 800), 64),
+            does_not_fit(FitArea::SidebarWidth, 320, 319)
+        );
+        // The strip is over the buttons, and takes none of the width.
+        let two = two_pages_laid_out(row_of(1), vec![at("b", 0, 0)], sidebar_of(6), &[]);
+        assert_eq!(two.check_fit_in(in_a_row(320, 800), 64), Ok(()));
+        // A row with nothing in it fits.
+        assert_eq!(bar(0).check_fit_in(in_a_row(80, 800), 64), Ok(()));
+    }
+
+    /// The buttons of the sidebar are the larger of what the theme and the room ask for.
+    #[test]
+    fn the_buttons_of_the_sidebar_are_as_large_as_the_room_asks() {
+        let bar = |buttons, width| {
+            laid_out(
+                row_of(1),
+                sidebar_of(buttons),
+                &[("size.sidebar.width", width)],
+            )
+        };
+        let asking = |room: Room, bar_button| Room { bar_button, ..room };
+        for (bar_button, touch) in [(0, 44), (43, 44), (44, 44), (45, 45), (59, 59)] {
+            let at = format!("{bar_button}");
+            // In a row: 2·8 + 5·touch + 4·8 across, and 2·8 + touch over the page, 80.
+            let across = 48 + 5 * touch;
+            let row = |width, height| asking(in_a_row(width, height), bar_button);
+            let five = bar(5, 128);
+            let across_16 = u16::try_from(across).unwrap();
+            assert_eq!(five.check_fit_in(row(across_16, 800), 64), Ok(()), "{at}");
+            assert_eq!(
+                five.check_fit_in(row(across_16 - 1, 800), 64),
+                does_not_fit(FitArea::SidebarWidth, across, across - 1),
+                "{at}"
+            );
+            let high = u16::try_from(80 + 16 + touch).unwrap();
+            assert_eq!(five.check_fit_in(row(900, high), 64), Ok(()), "{at}");
+            assert_eq!(
+                five.check_fit_in(row(900, high - 1), 64),
+                does_not_fit(FitArea::PageHeight, 80, 79),
+                "{at}"
+            );
+            // In a column: the same down, and touch across, inside the padding.
+            let beside = |height| Room {
+                panel: sized(900, height),
+                bar: BarShape::Column,
+                bar_button,
+            };
+            assert_eq!(five.check_fit_in(beside(across_16), 64), Ok(()), "{at}");
+            assert_eq!(
+                five.check_fit_in(beside(across_16 - 1), 64),
+                does_not_fit(FitArea::SidebarHeight, across, across - 1),
+                "{at}"
+            );
+            let width = u16::try_from(touch + 16).unwrap();
+            assert_eq!(bar(1, width).check_fit_in(beside(300), 64), Ok(()), "{at}");
+            assert_eq!(
+                bar(1, width - 1).check_fit_in(beside(300), 64),
+                does_not_fit(FitArea::SidebarWidth, touch, touch - 1),
+                "{at}"
+            );
+        }
+    }
+
+    /// The pages of the folders, and a key by all the cells it covers.
+    #[test]
+    fn a_row_checks_every_page_and_every_cell() {
+        // Seven columns, only in the folder and only by a key of five: 512.
+        let folder = folder_laid_out(vec![spanning("wide", 0, 2, 2, 5), back("back")]);
+        assert_eq!(folder.check_fit_in(in_a_row(512, 800), 64), Ok(()));
+        assert_eq!(
+            folder.check_fit_in(in_a_row(511, 800), 64),
+            does_not_fit(FitArea::PageWidth, 512, 511)
+        );
+        // Every page first, and then the sidebar.
+        let both = two_pages_laid_out(vec![at("b", 0, 0)], row_of(6), sidebar_of(8), &[]);
+        assert_eq!(
+            both.check_fit_in(in_a_row(360, 800), 64),
+            does_not_fit(FitArea::PageWidth, 440, 360)
+        );
+        // Nothing left for the page is not a panic.
+        assert_eq!(
+            both.check_fit_in(in_a_row(360, 20), 64),
+            does_not_fit(FitArea::PageHeight, 80, 0)
+        );
+    }
+
+    #[test]
+    fn the_capacity_in_a_row_is_what_fits() {
+        // (360 − 16 + 8) / 72 columns, and (800 − 60 − 16 + 8) / 72 rows.
+        let one = laid_out(row_of(1), vec![], &[]);
+        let most = GridSize { rows: 10, cols: 4 };
+        assert_eq!(one.key_capacity_in(in_a_row(360, 800), 64), most);
+        assert_eq!(one.sidebar_capacity_in(in_a_row(360, 800)), 6);
+
+        let page = |rows: u32, cols: u32| {
+            let cells = |n: u32| u16::try_from(n).unwrap();
+            vec![spanning("all", 0, 0, cells(rows), cells(cols))]
+        };
+        // With an indicator strip and without it.
+        let single = |page, buttons| laid_out(page, sidebar_of(buttons), &[]);
+        let paged =
+            |page, buttons| two_pages_laid_out(page, vec![at("b", 0, 0)], sidebar_of(buttons), &[]);
+        type Make<'a> = &'a dyn Fn(Vec<Component>, usize) -> Template;
+        for bar in [BarShape::Row, BarShape::Column] {
+            for (width, height) in [(360, 800), (371, 824), (480, 1066), (549, 1200), (853, 480)] {
+                for bar_button in [0, 46, 59] {
+                    for make in [&single as Make, &paged] {
+                        let panel = sized(width, height);
+                        let room = Room {
+                            panel,
+                            bar,
+                            bar_button,
+                        };
+                        let at = format!("{room:?}");
+                        let GridSize { rows, cols } = make(page(1, 1), 1).key_capacity_in(room, 64);
+                        let fits = |page| make(page, 1).check_fit_in(room, 64).is_ok();
+                        assert!(fits(page(rows, cols)), "{at}");
+                        assert!(!fits(page(rows + 1, cols)), "{at}: one more row");
+                        assert!(!fits(page(rows, cols + 1)), "{at}: one more column");
+
+                        let most = make(page(1, 1), 1).sidebar_capacity_in(room) as usize;
+                        let holds = |n| make(page(1, 1), n).check_fit_in(room, 64).is_ok();
+                        assert!(holds(most), "{at}: {most} buttons");
+                        assert!(!holds(most + 1), "{at}: {} buttons", most + 1);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

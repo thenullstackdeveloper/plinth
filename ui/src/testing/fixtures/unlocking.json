@@ -1,0 +1,5817 @@
+[
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "no lock at all",
+    "stays": false,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "on the page on screen",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "bar",
+          "keysLanguage": null,
+          "label": "bar",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [
+      "open",
+      "next"
+    ],
+    "name": "in the sidebar",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [
+            {
+              "label": null,
+              "labelLanguage": null,
+              "look": {
+                "hideLabel": false,
+                "icon": null,
+                "image": null,
+                "style": {},
+                "sublabel": null,
+                "tone": "warning"
+              },
+              "tap": null,
+              "value": "on"
+            }
+          ],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": true,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "on the page on screen, with another look while it is on",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [
+            {
+              "label": null,
+              "labelLanguage": null,
+              "look": {
+                "hideLabel": false,
+                "icon": null,
+                "image": null,
+                "style": {},
+                "sublabel": null,
+                "tone": "warning"
+              },
+              "tap": null,
+              "value": "on"
+            }
+          ],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": true,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "on another page, with another look while it is on",
+    "stays": true,
+    "swipes": true
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [
+            {
+              "label": null,
+              "labelLanguage": null,
+              "look": {
+                "hideLabel": false,
+                "icon": null,
+                "image": null,
+                "style": {},
+                "sublabel": null,
+                "tone": "warning"
+              },
+              "tap": null,
+              "value": "on"
+            }
+          ],
+          "id": "mouse",
+          "keysLanguage": null,
+          "label": "mouse",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": true,
+          "tap": {
+            "action": "app.toggle_mouse_guard",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "only the mouse, with another look while it is on",
+    "stays": false,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "on another page",
+    "stays": false,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "on another page, with swipes",
+    "stays": true,
+    "swipes": true
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.next_page",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "go": false
+    },
+    "moves": [],
+    "name": "on another page, by a button",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.next_page",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "by a button the lock blocks",
+    "stays": false,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "kind": "steps",
+            "steps": [
+              {
+                "holdMs": null,
+                "keys": [
+                  "m"
+                ],
+                "kind": "keys"
+              },
+              {
+                "action": "app.next_page",
+                "kind": "app"
+              }
+            ]
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "go": false
+    },
+    "moves": [],
+    "name": "by steps",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "kind": "steps",
+            "steps": [
+              {
+                "holdMs": null,
+                "keys": [
+                  "m"
+                ],
+                "kind": "keys"
+              },
+              {
+                "action": "app.next_page",
+                "kind": "app"
+              }
+            ]
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "by steps the lock blocks",
+    "stays": false,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": {
+            "action": "app.next_page",
+            "kind": "app"
+          },
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "m"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "go": false
+    },
+    "moves": [],
+    "name": "by a long press",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [
+            {
+              "label": null,
+              "labelLanguage": null,
+              "look": {
+                "hideLabel": false,
+                "icon": null,
+                "image": null,
+                "style": {},
+                "sublabel": null,
+                "tone": null
+              },
+              "tap": {
+                "keys": [
+                  "x"
+                ],
+                "kind": "keys"
+              },
+              "value": "above 80"
+            }
+          ],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": true,
+          "tap": {
+            "kind": "steps",
+            "steps": [
+              {
+                "holdMs": null,
+                "keys": [
+                  "m"
+                ],
+                "kind": "keys"
+              },
+              {
+                "action": "app.next_page",
+                "kind": "app"
+              }
+            ]
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "go": false
+    },
+    "moves": [],
+    "name": "by a tap that changes",
+    "stays": false,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "bar",
+          "keysLanguage": null,
+          "label": "bar",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "kind": "sidebar"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.go_to_page:two",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "bar": false
+    },
+    "moves": [
+      "open",
+      "next"
+    ],
+    "name": "by the sidebar",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [
+      "open",
+      "next"
+    ],
+    "name": "in the folder, seen",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [],
+    "name": "in the folder, not open",
+    "stays": false,
+    "swipes": true
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false
+    },
+    "moves": [
+      "open",
+      "next"
+    ],
+    "name": "under the folder",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "go",
+          "keysLanguage": null,
+          "label": "go",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.next_page",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "go": false
+    },
+    "moves": [
+      "open",
+      "next"
+    ],
+    "name": "under it and further",
+    "stays": true,
+    "swipes": false
+  },
+  {
+    "draft": {
+      "background": null,
+      "buttons": [
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "opens",
+          "keysLanguage": null,
+          "label": "opens",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.open_folder:in",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "key",
+          "keysLanguage": null,
+          "label": "key",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "keys": [
+              "k"
+            ],
+            "kind": "keys"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "lock",
+          "keysLanguage": null,
+          "label": "lock",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.toggle_lock",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "first_back",
+          "keysLanguage": null,
+          "label": "first_back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 0,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "back",
+          "keysLanguage": null,
+          "label": "back",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.back",
+            "kind": "app"
+          }
+        },
+        {
+          "changesEveryLanguage": false,
+          "col": 1,
+          "colSpan": 1,
+          "copyOf": null,
+          "doubleTap": null,
+          "faces": [],
+          "id": "out",
+          "keysLanguage": null,
+          "label": "out",
+          "labelLanguage": null,
+          "longPress": null,
+          "look": {
+            "hideLabel": false,
+            "icon": null,
+            "image": null,
+            "style": {},
+            "sublabel": null,
+            "tone": null
+          },
+          "onPanel": {
+            "kind": "shown"
+          },
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "row": 0,
+          "rowSpan": 1,
+          "shows": false,
+          "tap": {
+            "action": "app.go_to_page:two",
+            "kind": "app"
+          }
+        }
+      ],
+      "doubleTapMs": 300,
+      "folders": [
+        {
+          "afterPress": "stay",
+          "id": "in",
+          "name": null,
+          "nameLanguage": null,
+          "parent": null
+        }
+      ],
+      "longPressMs": 400,
+      "pages": [
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "one"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": null,
+            "kind": "page",
+            "page": "two"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 1,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "first"
+          },
+          "rows": 1
+        },
+        {
+          "background": null,
+          "cols": 2,
+          "minCols": 0,
+          "minRows": 0,
+          "name": null,
+          "nameLanguage": null,
+          "place": {
+            "folder": "in",
+            "kind": "page",
+            "page": "last"
+          },
+          "rows": 1
+        }
+      ],
+      "panelBackground": null,
+      "theme": {
+        "base": null,
+        "own": 0
+      }
+    },
+    "lockRules": {
+      "back": false,
+      "out": false
+    },
+    "moves": [
+      "open",
+      "next"
+    ],
+    "name": "out of the folder",
+    "stays": true,
+    "swipes": false
+  }
+]

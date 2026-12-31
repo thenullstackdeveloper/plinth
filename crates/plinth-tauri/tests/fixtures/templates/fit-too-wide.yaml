@@ -1,0 +1,57 @@
+# Four rows of ten: 728px across.
+schema_version: "1"
+metadata:
+  game: "Desktop"
+  version: "fit-too-wide"
+  author: "thenullstackdeveloper"
+pages:
+  - id: main
+    components:
+      - { id: key_1, position: { row: 0, col: 0 }, keys: "m", label: "Key 1" }
+      - { id: key_2, position: { row: 0, col: 1 }, keys: "m", label: "Key 2" }
+      - { id: key_3, position: { row: 0, col: 2 }, keys: "m", label: "Key 3" }
+      - { id: key_4, position: { row: 0, col: 3 }, keys: "m", label: "Key 4" }
+      - { id: key_5, position: { row: 0, col: 4 }, keys: "m", label: "Key 5" }
+      - { id: key_6, position: { row: 0, col: 5 }, keys: "m", label: "Key 6" }
+      - { id: key_7, position: { row: 0, col: 6 }, keys: "m", label: "Key 7" }
+      - { id: key_8, position: { row: 0, col: 7 }, keys: "m", label: "Key 8" }
+      - { id: key_9, position: { row: 0, col: 8 }, keys: "m", label: "Key 9" }
+      - { id: key_10, position: { row: 0, col: 9 }, keys: "m", label: "Key 10" }
+      - { id: key_11, position: { row: 1, col: 0 }, keys: "m", label: "Key 11" }
+      - { id: key_12, position: { row: 1, col: 1 }, keys: "m", label: "Key 12" }
+      - { id: key_13, position: { row: 1, col: 2 }, keys: "m", label: "Key 13" }
+      - { id: key_14, position: { row: 1, col: 3 }, keys: "m", label: "Key 14" }
+      - { id: key_15, position: { row: 1, col: 4 }, keys: "m", label: "Key 15" }
+      - { id: key_16, position: { row: 1, col: 5 }, keys: "m", label: "Key 16" }
+      - { id: key_17, position: { row: 1, col: 6 }, keys: "m", label: "Key 17" }
+      - { id: key_18, position: { row: 1, col: 7 }, keys: "m", label: "Key 18" }
+      - { id: key_19, position: { row: 1, col: 8 }, keys: "m", label: "Key 19" }
+      - { id: key_20, position: { row: 1, col: 9 }, keys: "m", label: "Key 20" }
+      - { id: key_21, position: { row: 2, col: 0 }, keys: "m", label: "Key 21" }
+      - { id: key_22, position: { row: 2, col: 1 }, keys: "m", label: "Key 22" }
+      - { id: key_23, position: { row: 2, col: 2 }, keys: "m", label: "Key 23" }
+      - { id: key_24, position: { row: 2, col: 3 }, keys: "m", label: "Key 24" }
+      - { id: key_25, position: { row: 2, col: 4 }, keys: "m", label: "Key 25" }
+      - { id: key_26, position: { row: 2, col: 5 }, keys: "m", label: "Key 26" }
+      - { id: key_27, position: { row: 2, col: 6 }, keys: "m", label: "Key 27" }
+      - { id: key_28, position: { row: 2, col: 7 }, keys: "m", label: "Key 28" }
+      - { id: key_29, position: { row: 2, col: 8 }, keys: "m", label: "Key 29" }
+      - { id: key_30, position: { row: 2, col: 9 }, keys: "m", label: "Key 30" }
+      - { id: key_31, position: { row: 3, col: 0 }, keys: "m", label: "Key 31" }
+      - { id: key_32, position: { row: 3, col: 1 }, keys: "m", label: "Key 32" }
+      - { id: key_33, position: { row: 3, col: 2 }, keys: "m", label: "Key 33" }
+      - { id: key_34, position: { row: 3, col: 3 }, keys: "m", label: "Key 34" }
+      - { id: key_35, position: { row: 3, col: 4 }, keys: "m", label: "Key 35" }
+      - { id: key_36, position: { row: 3, col: 5 }, keys: "m", label: "Key 36" }
+      - { id: key_37, position: { row: 3, col: 6 }, keys: "m", label: "Key 37" }
+      - { id: key_38, position: { row: 3, col: 7 }, keys: "m", label: "Key 38" }
+      - { id: key_39, position: { row: 3, col: 8 }, keys: "m", label: "Key 39" }
+      - { id: key_40, position: { row: 3, col: 9 }, keys: "m", label: "Key 40" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock", hide_label: true }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", icon: "lucide:arrow-left-right", hide_label: true }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back", icon: "lucide:undo-2", hide_label: true }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home", icon: "lucide:house", hide_label: true }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit" }

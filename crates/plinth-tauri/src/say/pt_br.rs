@@ -104,6 +104,19 @@ impl Catalogue for BrazilianPortuguese {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::BrazilianPortuguese), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "largura" } else { "altura" };
+                let needed = pixels(needed);
+                format!(
+                    "`{name}` não cabe neste monitor: os botões precisam de {needed} de {side}, e têm \
+                     {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
@@ -438,7 +451,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "O Plinth não tem mais o que havia antes, então faltaria algo. Nada foi salvo: descarte as mudanças.".into(),
         EditError::NoName(_) => "Falta o nome do botão.".into(),
         EditError::NoAction(_) => "Falta escolher o que o botão faz.".into(),
-        EditError::NoUnlock => "O painel está bloqueado e nenhum botão o desbloquearia.".into(),
         EditError::NoFolderName(_) => "Falta o nome da pasta.".into(),
         EditError::NoWayIn(which) => format!("Nada abriria a pasta `{which}`."),
         EditError::NoWayOut(which) => format!("Não haveria como voltar da pasta `{which}`."),

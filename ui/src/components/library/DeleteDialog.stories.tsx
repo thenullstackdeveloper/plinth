@@ -106,6 +106,17 @@ export const BehindAnApplication: Story = {
   },
 };
 
+export const ChosenWithThePanelOff: Story = {
+  name: "Chosen, panel off",
+  args: { isChoice: true, panelOff: true },
+  play: async ({ canvas }) => {
+    const { says } = await asked(canvas);
+    await expect(says).toMatch(/\bthe one you chose\b/);
+    await expect(says).toMatch(/\bDesktop\b/);
+    await expect(says).not.toMatch(/\bdoes not change now\b/);
+  },
+};
+
 export const WithoutABin: Story = {
   name: "Without a bin",
   args: { noBin: true },

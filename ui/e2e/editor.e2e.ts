@@ -19,6 +19,7 @@ import {
   emitCloseAsked,
   emitLanguageChanged,
   emitPanelChanged,
+  emitSettingsChanged,
   emitTemplatePicked,
   FAKE_ICONS,
   type FakeEditor,
@@ -3271,18 +3272,37 @@ for (const { name, of, id, label, problem } of [
   });
 }
 
-test("without the button that unlocks it, a locked panel is not saved", async ({ page }) => {
-  const problem = problemOf("no-unlock", "The panel is locked, and no button would unlock it.");
-  await openButtons(page, { editor: { without: [{ id: "lock", problem }] } });
+test("without the button that unlocks it, a locked panel is saved and unlocked", async ({ page }) => {
+  const RAID = { key: "raid.yaml", label: "raid" };
+  const MINE = { key: "editor.yaml", label: "editor" };
+  await openButtons(page, { locked: true, templates: { user: [MINE, RAID], active: MINE } });
+  const templates = page.getByRole("combobox", { name: "Template", exact: true });
+  const says = page.getByText("Panel locked: unlock it to change template", { exact: true });
+  await expect(templates).toBeDisabled();
+  await expect(says).toBeVisible();
+
+  // One saved with it stays locked.
+  await changeMap(page);
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(1);
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(templates).toBeDisabled();
+
   await onPanel(page, "Lock").click();
   await removeButton(page, "Lock").click();
   await expect(onPanel(page, "Lock")).toHaveCount(0);
-  await expect(foot(page)).toHaveText(asRead(problem.message));
-  await expect(foot(page)).toHaveAttribute("role", "alert");
-  await expect(save(page)).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(templates).toBeEnabled();
+  await expect(says).toHaveCount(0);
+
+  // The button that comes back does not lock it.
   await undoButton(page).click();
   await expect(onPanel(page, "Lock")).toBeVisible();
-  await expect(foot(page)).toHaveText("Everything is saved.");
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(3);
+  await expect(templates).toBeEnabled();
 });
 
 // --- The size of the page ---
@@ -7565,16 +7585,89 @@ function moving(): FakeOptions {
   return { editor: { ...editor, images } };
 }
 
-test("until it is known how the pictures move they stand still", async ({ page }) => {
-  await installFakeBackend(page, { ...moving(), hold: ["display_settings"] });
-  await page.goto("/#settings");
-  await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
-  await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.still!);
-  await isPainted(page);
-  await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.still!);
-  const asked = await heldAnswers(page, "display_settings");
-  for (let index = 0; index < asked; index += 1) await letAnswerGo(page, "display_settings", index);
+/** Writes down each picture that is put on the page, from the first one, however short a time it is there. */
+const watchPictures = (page: Page) =>
+  page.addInitScript(() => {
+    const seen = new Set<string>();
+    (window as unknown as { seen: Set<string> }).seen = seen;
+    const look = (node: Node) => {
+      if (!(node instanceof Element)) return;
+      for (const one of [node, ...node.querySelectorAll("*")]) {
+        for (const text of [one.getAttribute("src"), one.getAttribute("style")]) {
+          for (const [uri] of text?.matchAll(/data:image[^"')]+/g) ?? []) seen.add(uri);
+        }
+      }
+    };
+    new MutationObserver((changes) => {
+      for (const { target, addedNodes, type } of changes) {
+        if (type === "attributes") look(target);
+        else addedNodes.forEach(look);
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "style"] });
+  });
+const wasSeen = (page: Page, uri: string): Promise<boolean> =>
+  page.evaluate((uri) => (window as unknown as { seen: Set<string> }).seen.has(uri), uri);
+
+/** Behind the panel and on a button, one that moves, and another one to choose. */
+const OWN_MOVING: FakePick = { ...FLAME, name: "own.svg", uri: svgOf("#103080"), still: svgOf("#184890"), balanced: svgOf("#208010") };
+function movingAll(more: FakeOptions): FakeOptions {
+  const { templates } = inFolder();
+  const { editor } = moving();
+  const panelBackground = { kind: "file", path: "images/tide.svg" } as const;
+  const tide = { uri: svgOf("#030405"), mask: false, still: svgOf("#0a0b0c"), balanced: svgOf("#0d0e0f") };
+  return {
+    ...more,
+    templates,
+    editor: { ...editor, template: { ...editor!.template!, panelBackground }, images: { ...editor!.images, [panelBackground.path]: tide }, picks: [OWN_MOVING] },
+  };
+}
+
+for (const [chosen, options] of [
+  ["Performance", { movingPictures: "performance" }],
+  ["Reduce motion", { motion: "reduced" }],
+  ["Follow Windows", { motion: "system" }],
+] satisfies [string, FakeOptions][]) {
+  test(`with ${chosen} nothing moves in the small panel, from the first thing that is painted`, async ({ page }) => {
+    if (chosen === "Follow Windows") await page.emulateMedia({ reducedMotion: "reduce" });
+    await watchPictures(page);
+    await installFakeBackend(page, movingAll({ ...options, hold: ["display_settings", "still_pictures"] }));
+    await page.goto("/#settings");
+    await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
+    await expect(onPanel(page, "Map")).toBeVisible();
+    // Neither before it is known what is chosen, nor before the copies are there.
+    await expect.poll(() => heldAnswers(page, "display_settings")).toBeGreaterThan(0);
+    await isPainted(page);
+    expect(await argsOf(page, "still_pictures"), "it is not known if they are wanted").toEqual([]);
+    for (let at = 0; at < (await heldAnswers(page, "display_settings")); at += 1) await letAnswerGo(page, "display_settings", at);
+    await expect.poll(() => heldAnswers(page, "still_pictures")).toBe(1);
+    await isPainted(page);
+    await expect(smallImage(page, "Map")).toHaveCount(0);
+    await letAnswerGo(page, "still_pictures", 0);
+    await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.still!);
+    // One just chosen, too.
+    await putImage(page, "Raid");
+    await expect.poll(() => heldAnswers(page, "still_pictures")).toBe(2);
+    await isPainted(page);
+    await letAnswerGo(page, "still_pictures", 1);
+    await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_MOVING.still!);
+    for (const uri of [svgOf("#030405"), FLAME.uri, OWN_MOVING.uri]) expect(await wasSeen(page, uri), uri).toBe(false);
+    for (const uri of [svgOf("#0a0b0c"), FLAME.still!, OWN_MOVING.still!]) expect(await wasSeen(page, uri), "it is looked at").toBe(true);
+  });
+}
+
+test("when another choice is made with the buttons open, what moves goes at once and no copy moves", async ({ page }) => {
+  await openButtons(page, movingAll({ hold: ["still_pictures"], motion: "system" }));
   await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.uri);
+  expect(await argsOf(page, "still_pictures"), "with Quality none is made").toEqual([]);
+  await page.evaluate(async () => {
+    const { invoke } = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    await invoke("set_moving_pictures", { movingPictures: "performance" });
+  });
+  await emitSettingsChanged(page, {});
+  await expect.poll(() => heldAnswers(page, "still_pictures")).toBe(1);
+  await expect(smallImage(page, "Map")).toHaveCount(0);
+  await letAnswerGo(page, "still_pictures", 0);
+  await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.still!);
 });
 
 // They stood still for good, and nobody said why.
@@ -7596,24 +7689,31 @@ test("what is chosen in Moving pictures is seen in the small panel, with changes
   await expect(save(page), "the change is still there").toBeEnabled();
 });
 
-test("the pictures of the small panel are slowed only when they are drawn so, and until then they stay", async ({ page }) => {
+test("the copies of the pictures of the small panel are made only to be drawn", async ({ page }) => {
   const { editor } = moving();
   const { templates } = inFolder();
-  await openButtons(page, { templates, editor: { ...editor, picks: [{ ...FLAME, name: "own.svg", uri: svgOf("#103080"), balanced: svgOf("#208010") }] }, hold: ["slowed_pictures"] });
+  await openButtons(page, { templates, editor: { ...editor, picks: [{ ...FLAME, name: "own.svg", uri: svgOf("#103080"), balanced: svgOf("#208010") }] }, hold: ["still_pictures", "slowed_pictures"] });
   await putImage(page, "Raid");
   await expect(smallImage(page, "Raid")).toHaveAttribute("src", svgOf("#103080"));
+  // They are heavy, and take a while to make.
+  const copies = async () => [(await argsOf(page, "still_pictures")).length, (await argsOf(page, "slowed_pictures")).length];
+  expect(await copies()).toEqual([0, 0]);
   const choose = async (name: string) => {
     await menu(page).getByRole("button", { name: "Panel", exact: true }).click();
     await page.getByRole("combobox", { name: "Moving pictures" }).selectOption(name);
     await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
   };
   await choose("performance");
+  await expect.poll(copies).toEqual([1, 0]);
+  await isPainted(page);
+  await expect(smallImage(page, "Raid"), "a gap, and not one that moves").toHaveCount(0);
+  await letAnswerGo(page, "still_pictures", 0);
   await expect(smallImage(page, "Raid")).toHaveAttribute("src", FLAME.still!);
-  // They are as heavy as the pictures.
-  expect(await argsOf(page, "slowed_pictures")).toEqual([]);
+  await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.still!);
+  expect(await copies(), "once, and only those").toEqual([1, 0]);
 
   await choose("balanced");
-  await expect.poll(async () => (await argsOf(page, "slowed_pictures")).length).toBe(1);
+  await expect.poll(copies).toEqual([1, 1]);
   await isPainted(page);
   await expect(smallImage(page, "Raid"), "as it is, and not a gap").toHaveAttribute("src", svgOf("#103080"));
   await expect(smallImage(page, "Map")).toHaveAttribute("src", FLAME.uri);
@@ -9772,6 +9872,33 @@ test("a folder cut off already does not let another be cut off", async ({ page }
   await sayYesToFolder(page);
   await expect(onPanel(page, "Safe")).toHaveCount(0);
   await expect(alert(page), "the first is still to be mended").toHaveText("Nothing would open the folder Raid.");
+});
+
+test("a folder that is lost already takes with it what only it led to, and the question says so", async ({ page }) => {
+  const { template } = WITH_VAULT.editor!;
+  const raid = template!.pages[2].place;
+  const inside = { place: raid, row: 1, col: 0 };
+  const buttons = template!.buttons.map((one) => (one.id === "open_vault" ? { ...one, ...inside } : one));
+  const pages = template!.pages.map((one) => (one.place === raid ? { ...one, rows: 2 } : one));
+  await openButtons(page, withTemplate({ ...template, pages, buttons }));
+  await onPanel(page, "Raid").click();
+  await kindOf(page, "Raid", "Key").click();
+  await keyOf(page, "Raid").click();
+  await page.keyboard.press("r");
+  await expect(alert(page)).toHaveText("Nothing would open the folder Raid.");
+
+  await pagesButton(page).click();
+  await branch(page, "Raid").click();
+  await deleteFolder(page).click();
+  const asked = folderAsked(page);
+  await expect(asked).toHaveAccessibleName("Delete the folder Raid?");
+  await expect(asked.getByRole("listitem")).toHaveText([/^Raid › Marks · 3 buttons$/, /^Vault › Chest · 2 buttons$/]);
+  await sayYesToFolder(page);
+  await expect(branch(page, "Vault")).toHaveCount(0);
+  // Nothing is left to be mended.
+  expect((await savedTemplate(page)).folders).toEqual([]);
+  await undoButton(page).click();
+  await expect(branch(page, "Vault")).toHaveCount(1);
 });
 
 test("what is offered is the folder that only that button opens, and nothing for another reason", async ({ page }) => {
@@ -12034,8 +12161,9 @@ for (const [chosen, options, copy] of [
     const tile = backgrounds(page).first().locator("img");
     await expectBehind(page, { panel: FLAME[copy]!, page: null }, "one of the template");
     await expect(tile, "and in its row").toHaveAttribute("src", FLAME[copy]!);
-    // The slowed ones are heavy: they are asked for only to be drawn.
+    // The copies are heavy: they are asked for only to be drawn.
     if (copy !== "balanced") expect(await argsOf(page, "slowed_pictures")).toEqual([]);
+    if (copy !== "still") expect(await argsOf(page, "still_pictures")).toEqual([]);
 
     await pickOf(backgrounds(page)).click();
     await expectBehind(page, { panel: TIDE[copy]!, page: null }, "one just chosen");

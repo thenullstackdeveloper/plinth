@@ -48,6 +48,7 @@ export const editor: Texts["editor"] = {
   allSaved: "Alles gespeichert.",
   fromPlinth: "Gehört zu Plinth: Deine Änderungen kommen in eine Kopie unter Meine Vorlagen.",
   goesToCopy: (name) => `Beim Speichern entsteht \`${name}\` unter Meine Vorlagen, und das Panel wechselt dorthin.`,
+  goesToCopyReady: (name) => `Beim Speichern entsteht \`${name}\` unter Meine Vorlagen, bereit fürs Panel.`,
   longPress: (what) => `Lang drücken: ${what}`,
   doubleTap: (what) => `Doppelt tippen: ${what}`,
   nothing: "Nichts",

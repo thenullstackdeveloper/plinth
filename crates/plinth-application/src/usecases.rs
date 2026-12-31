@@ -13,7 +13,7 @@ use plinth_domain::{
 use crate::dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
 };
-use crate::plan::{compile, run_plan};
+use crate::plan::{compile, run_plan, Op};
 use crate::ports::{
     Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, LoopJob,
     ProviderError, ResolveError, SystemReadings, TemplateError, TemplateSource,
@@ -156,6 +156,9 @@ where
     C: Clock,
     B: Background + ?Sized,
 {
+    // A key an earlier send could not let go: if it does not go up now either,
+    // it is tried again, and this press goes on.
+    let _ = input.retry();
     if *seen != state.nav().current() {
         return Err(Refusal::StaleView.into());
     }
@@ -251,7 +254,10 @@ where
         state.switch_toggle(&component.id);
     }
     if state.is_locked() && !was_locked {
-        release_all(state, input, clock, background)?;
+        let stopped = stop_everything(state, input, clock, background);
+        // The lock is on whatever happens to a key of before.
+        let _ = input.retry();
+        stopped?;
     }
     Ok(outcome)
 }
@@ -260,9 +266,28 @@ where
 /// button in the order of their ids: every held chord goes up, its key
 /// first and its modifiers [`limits::MODIFIER_SETTLE`] later, and every
 /// loop is told to stop. What ran is forgotten even if a key does not go
-/// up; the first such error is returned once all were tried. The lock, a
+/// up; the first such error is returned once all were tried. A key that did
+/// not go up, now or before, is tried once more at the end. The lock, a
 /// new template and the end of Plinth call it.
 pub fn release_all<I, C, B>(
+    state: &mut RuntimeState,
+    input: &I,
+    clock: &C,
+    background: &B,
+) -> Result<(), AppError>
+where
+    I: InputSender,
+    C: Clock,
+    B: Background + ?Sized,
+{
+    let stopped = stop_everything(state, input, clock, background);
+    let retried = input.retry().map_err(AppError::from);
+    stopped.and(retried)
+}
+
+/// Stops everything the buttons keep running, as [`release_all`] says, without
+/// trying again what did not go up.
+fn stop_everything<I, C, B>(
     state: &mut RuntimeState,
     input: &I,
     clock: &C,
@@ -349,9 +374,9 @@ const UP_READINGS_TO_FORGET: u8 = 2;
 /// ([`Component::stops_on_key`]). A hold is forgotten once
 /// `UP_READINGS_TO_FORGET` readings in a row see its key up; a reading that
 /// sees it down starts the count over. Its key is never sent: it is
-/// already up. The modifiers Plinth put down around it go up, in reverse
-/// order, so none stays down once nothing holds them; a single key sends
-/// nothing. Returns whether it forgot a hold, which changes the view. A
+/// already up, and the sender is told ([`InputSender::forget`]). The
+/// modifiers Plinth put down around it go up, in reverse order, so none
+/// stays down once nothing holds them; a single key sends nothing. Returns whether it forgot a hold, which changes the view. A
 /// hold is forgotten even if its modifiers do not go up; the first such
 /// error is returned once every hold was read, and it means a hold was
 /// forgotten.
@@ -378,6 +403,7 @@ where
         } else if missed + 1 >= UP_READINGS_TO_FORGET {
             state.clear_active(&id);
             changed = true;
+            input.forget(&[chord.key()]);
             let released = release_modifiers(&chord, input);
             if first.is_ok() {
                 first = released;
@@ -514,6 +540,9 @@ fn release_chord<I: InputSender, C: Clock>(
         Ok(())
     } else {
         clock.sleep(limits::MODIFIER_SETTLE);
+        if key.is_err() {
+            let _ = input.retry();
+        }
         input.emit(
             &modifiers
                 .iter()
@@ -606,6 +635,76 @@ pub(crate) fn is_available(
                 .all(|app| trial.apply(app, template, rule).is_ok())
         }
     }
+}
+
+/// The most places [`can_unlock`] looks at. A template with folders that open one
+/// another while locked has more ways through them than there is time for.
+const MOST_PLACES: usize = 500;
+
+/// CanUnlock — whether somebody at the panel in `state`, locked, could get to a
+/// button that unlocks it: on the view on screen, in the sidebar, or wherever the
+/// swipes and the buttons the lock lets through lead, one after the other. Each
+/// move is one a press would make: compiled as [`press`] does, with the keys of
+/// the game in `provider`. A button whose tap changes with what it shows does not
+/// count, since it may show something else by then. Where there is too much to
+/// look at ([`MOST_PLACES`]), it says no.
+pub fn can_unlock<P: GameKeybindProvider>(
+    state: &RuntimeState,
+    template: &Template,
+    provider: &P,
+) -> bool {
+    let mut places = vec![state.clone()];
+    let mut next = 0;
+    while next < places.len() && next < MOST_PLACES {
+        let here = places[next].clone();
+        next += 1;
+        let Some(visible) = template.visible(&here.nav().current()) else {
+            continue;
+        };
+        let mut led_to = Vec::new();
+        for intent in [NavIntent::NextPage, NavIntent::PrevPage] {
+            let mut there = here.clone();
+            if navigate(&mut there, template, &intent).is_ok() {
+                led_to.push(there);
+            }
+        }
+        let page = visible.page().components();
+        for button in page.iter().chain(&template.sidebar().components) {
+            let faces = button.show.iter().flat_map(|show| &show.faces);
+            let tap_changes = faces.clone().any(|face| face.tap.is_some());
+            for (gesture, action) in button.actions() {
+                if gesture == Gesture::Tap && tap_changes {
+                    continue;
+                }
+                if matches!(action, Action::App(AppAction::ToggleLock)) {
+                    return true;
+                }
+                let rule = button.lock_rule_for(gesture);
+                if !here.lock_allows(rule) {
+                    continue;
+                }
+                let Ok(plan) = compile(action, rule, provider, &here, template) else {
+                    continue;
+                };
+                let mut there = here.clone();
+                let moves = plan.ops.iter().filter_map(|timed| match &timed.op {
+                    Op::Apply(app @ AppAction::Navigate(_), rule) => Some((app, *rule)),
+                    Op::Apply(..) | Op::Emit(_) => None,
+                });
+                for (app, rule) in moves {
+                    // Tried as it was compiled: it goes through.
+                    let _ = there.apply(app, template, rule);
+                }
+                led_to.push(there);
+            }
+        }
+        for there in led_to {
+            if !places.iter().any(|place| place.nav() == there.nav()) {
+                places.push(there);
+            }
+        }
+    }
+    false
 }
 
 /// ReadSources — reads the sources of the buttons `due` shows, and keeps
@@ -811,7 +910,7 @@ mod tests {
     use crate::ports::{KeyEvent, NoBackground};
     use crate::testing::{
         Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeyState, FakeKeybindProvider,
-        RecordingBackground, Timeline,
+        FakeKeyboard, RecordingBackground, Timeline,
     };
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
@@ -1377,6 +1476,55 @@ mod tests {
         // of it.
         assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
         assert_eq!(input.recorded(), vec![up(SHIFT)]);
+    }
+
+    #[test]
+    fn a_key_let_go_by_hand_is_told_to_the_sender() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeKeyboard::new();
+
+        // A key that is down tells nothing, nor does one reading alone.
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        reader.release(ScanCode(W));
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(input.forgotten(), []);
+        // The one that forgets the hold tells its key, and not its shift, which
+        // is sent up.
+        assert!(check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(input.forgotten(), [ScanCode(W)]);
+        assert_eq!(input.batches(), [vec![up(SHIFT)]]);
+        // Once.
+        check_held(&mut state, &template, &reader, &input).unwrap();
+        assert_eq!(input.forgotten(), [ScanCode(W)]);
+    }
+
+    #[test]
+    fn a_key_let_go_by_hand_is_told_even_if_its_modifiers_do_not_go_up() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeKeyboard::new();
+        reader.release(ScanCode(W));
+
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        input.refuse_next(0);
+        assert!(check_held(&mut state, &template, &reader, &input).is_err());
+        assert_eq!(input.forgotten(), [ScanCode(W)]);
+    }
+
+    #[test]
+    fn a_key_that_stays_on_is_not_told_to_the_sender() {
+        // `stay` holds A with `stop_on_key: false`.
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeKeyboard::new();
+        reader.release(ScanCode(A));
+
+        for _ in 0..4 {
+            assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        }
+        assert_eq!(input.forgotten(), []);
+        assert!(input.batches().is_empty());
     }
 
     #[test]

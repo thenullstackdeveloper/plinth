@@ -10,11 +10,10 @@ test("a picture is called as the template writes it", () => {
   expect(pictureKey({ kind: "new", id: 7 })).toBe("new:7");
 });
 
-test("the drawing of a picture just chosen has its copies, if it moves", () => {
+test("the drawing of a picture just chosen says that it moves, if it does", () => {
   const picked = { id: 7, name: "a.gif", uri: "moving", width: 8, height: 8, was: null };
   expect(drawingOfPicked(picked)).toEqual({ uri: "moving", mask: false });
-  const copies = { still: "still" };
-  expect(drawingOfPicked({ ...picked, ...copies })).toEqual({ uri: "moving", mask: false, ...copies });
+  expect(drawingOfPicked({ ...picked, moves: true })).toEqual({ uri: "moving", mask: false, moves: true });
 });
 
 test("a button is drawn with its icon, or with its image without one", () => {

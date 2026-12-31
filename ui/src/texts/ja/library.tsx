@@ -33,6 +33,7 @@ export const library: Texts["library"] = {
   deleteShownOther: "パネルに表示中です。削除すると、パネルは別のテンプレートに切り替わります。",
   deleteReady: (next) => `パネル用に準備済みです。削除すると、代わりに \`${next}\` がパネル用になります。`,
   deleteChosen: "あなたが選んだテンプレートです。今のパネルの表示は変わりませんが、その表示が終わると `デスクトップ` になります。",
+  deleteChosenReady: "あなたが選んだテンプレートです。削除すると、代わりに `デスクトップ` になります。",
   deleteUsed: (names) => `このテンプレートを使っていて、専用のテンプレートがなくなるアプリ: ${names.join("、")}。`,
   deleteChanges: "保存していない変更があり、失われます。",
   toBin: "画像と一緒に Windows のごみ箱に移動します。ごみ箱から元に戻すと、一覧にも戻ります。",

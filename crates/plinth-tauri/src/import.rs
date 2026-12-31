@@ -40,14 +40,14 @@ use plinth_infra::template_dir::{free_name, TemplateDir, TemplatePackage, FOLDER
 use plinth_infra::template_edit::retitled;
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
-use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
+use crate::commands::{AppPanel, ContrastFailureDto};
 use crate::displays::in_turn;
 use crate::panel::Panel;
 use crate::say::{language_now, Failure, Label, UiLanguage};
 use crate::templates::{FreeTitle, TemplateFolders};
-use crate::tray::{rebuild_templates_menu, reload_launchers};
+use crate::tray::{read_launchers_again, rebuild_templates_menu};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
 
 /// The report written next to an imported template.
@@ -979,7 +979,6 @@ pub async fn accept_import<R: Runtime>(
     let proposes_launchers = !pending.translation.launchers.is_empty();
     let my_templates = app.state::<TemplateFolders>().user.root().to_path_buf();
     let launchers = launchers_path(app.state::<DataDir>().inner());
-    let written = launchers.clone();
     let handle = app.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
         let start = my_templates.is_dir().then(|| my_templates.clone());
@@ -991,7 +990,7 @@ pub async fn accept_import<R: Runtime>(
                     &dest,
                     &handle.state::<TemplateFolders>(),
                     &accepted,
-                    Some(&written),
+                    Some(&launchers),
                     language_now(&handle),
                 )
             }),
@@ -1006,23 +1005,12 @@ pub async fn accept_import<R: Runtime>(
     .map_err(|e| e.to_string())??;
     if done.path.is_some() {
         discard_pending(app);
-        let launchers_changed = match app.state::<Mutex<AppPanel>>().lock() {
-            Ok(mut panel) => {
-                let changed = proposes_launchers
-                    && done.launchers_error.is_none()
-                    && reload_launchers(&mut panel, Some(&launchers), &app.state::<Outputs>()).0;
-                rebuild_templates_menu(app, &panel);
-                changed
-            }
-            Err(_) => {
-                eprintln!("plinth: the panel state is poisoned");
-                false
-            }
-        };
-        if launchers_changed {
-            if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
-                eprintln!("plinth: could not tell the UI the panel changed: {e}");
-            }
+        if proposes_launchers && done.launchers_error.is_none() {
+            // Just written, so there is nothing wrong with it to tell.
+            let _ = read_launchers_again(app);
+        } else {
+            let screen = app.state::<Mutex<AppPanel>>();
+            rebuild_templates_menu(app, &screen.lock().unwrap_or_else(PoisonError::into_inner));
         }
     }
     Ok(done)

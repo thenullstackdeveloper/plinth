@@ -190,7 +190,7 @@ test("the moving pictures change on the panel at once, and are still so when Pli
   const pictures = ({ settingsPage }) => settingsPage.getByRole("combobox", { name: "Moving pictures", exact: true });
   const background = ({ page }) => page.locator(".panel").evaluate((panel) => getComputedStyle(panel).backgroundImage);
   // Night Shift, whose cabin can be slowed.
-  await picker(plinth.settingsPage).selectOption({ label: "desktop/" });
+  await picker(plinth.settingsPage).selectOption("builtin:desktop/");
   await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/webp/);
   await expect(pictures(plinth)).toHaveValue("quality");
   const drawn = await background(plinth);
@@ -1102,6 +1102,14 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
       expect(english.accept, "the button of Windows").not.toBe("");
       expect(spanish.accept, "the button of Windows, with Plinth in Spanish").toBe(english.accept);
     });
+
+    await test.step("off this computer the panel is unlocked, and the menu says so at once", async () => {
+      const show = (on) => settings.evaluate((on) => window.__TAURI_INTERNALS__.invoke("set_panel_on_screen", { on }), on);
+      await show(false);
+      await expectMenu(SAID.en, false);
+      await show(true);
+      await expectMenu(SAID.en, false);
+    });
   } finally {
     // The dialogs before Plinth, which does not end with one open.
     await closeDialogs(child.pid).catch(() => {});
@@ -1167,6 +1175,58 @@ test("a template that cannot be on the panel is told in Spanish, in the settings
     await pick("broken.yaml");
     await expect(foot).toHaveText("broken ya no está en su carpeta", DONE);
     await shot(settings, "settings-gone-spanish");
+  } finally {
+    await plinth.stop();
+  }
+});
+
+/** The lock is in a folder whose way out is a page with a launcher alone: without it, all of that goes. */
+const LOCK_IN_TOOLS = `schema_version: "1.0"
+metadata: { game: "Demo", version: "1", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: tools, position: { row: 0, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+  - id: apps
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+folders:
+  - id: tools
+    after_press: stay
+    pages:
+      - id: first
+        components:
+          - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+          - { id: out, position: { row: 0, col: 1 }, action: "app.go_to_page:apps", label: "Out" }
+sidebar: { default_side: right, components: [] }
+`;
+
+test("a panel that loses its lock as the launchers are read again is unlocked, and it is said at once", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/tools.yaml": LOCK_IN_TOOLS },
+    launchers: { launchers: [{ name: "notes", target: "notepad.exe" }] },
+    prefs: { last_template: "tools.yaml" },
+    settings: true,
+  });
+  try {
+    const { page, settingsPage: settings, dir } = plinth;
+    const ask = (cmd, args) => page.evaluate(([cmd, args]) => window.__TAURI_INTERNALS__.invoke(cmd, args), [cmd, args]);
+    const inTray = async () => [...new Set((await plinth.trayTemplates()).map(({ enabled }) => enabled))];
+    const picker = settings.locator(".settings-window__template select");
+    await ask("press", { componentId: "tools", viewKey: "root/main" });
+    await ask("press", { componentId: "lock", viewKey: "tools/first" });
+    await expect.poll(inTray, DONE).toEqual([false]);
+    await expect(picker).toBeDisabled(DONE);
+
+    writeFileSync(join(dir, "launchers.json"), JSON.stringify({ launchers: [] }));
+    plinth.pickInTray("reload-templates");
+
+    await expect.poll(inTray, DONE).toEqual([true]);
+    await expect(picker).toBeEnabled(DONE);
+    const { view, locked } = await ask("render_state");
+    expect([view.key, locked]).toEqual(["root/main", false]);
   } finally {
     await plinth.stop();
   }

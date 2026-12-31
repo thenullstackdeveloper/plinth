@@ -32,6 +32,7 @@ use crate::displays::{follow_now, in_turn};
 use crate::editor::{not_written, write_over, OpenedTemplates, Places, StillDto};
 use crate::import::start_import_over_settings;
 use crate::panel::Panel;
+use crate::panels::{KeptDevices, Panels};
 use crate::say::{language_now, Failure, Label, ReasonDto, UiLanguage};
 use crate::templates::{
     parse_template_key, same_title, Refusal, TemplateFolders, TemplateRefusal, TemplateSource,
@@ -617,6 +618,8 @@ fn delete_now(app: &AppHandle, key: &str, for_good: bool) -> Result<DeletedDto, 
         store: store.as_ref(),
         follow: &app.state::<Mutex<AppFollow>>(),
         panel: &app.state::<Mutex<AppPanel>>(),
+        panels: &app.state::<Panels>(),
+        kept: &app.state::<KeptDevices>(),
         language: language_now(app),
     };
     let bin = (bin.as_ref(), asks_over(app));
@@ -668,8 +671,9 @@ mod tests {
     use crate::templates::{check_template, pick_startup_template, ten_columns_template, titled};
     use crate::window::MonitorInfo;
     use plinth_application::testing::{
-        FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
+        FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore, InMemoryDevices,
     };
+    use plinth_application::Devices;
     use plinth_application::StoreProblem;
     use plinth_application::{AppName, Association, Front, FrontApp, Question, Run, STEADY};
     use plinth_domain::{Gesture, PanelSize};
@@ -682,6 +686,17 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
     use std::time::{Duration, Instant};
+
+    /// Nobody paired: to delete a template only looks at this computer.
+    fn no_devices() -> KeptDevices {
+        KeptDevices::new(Arc::new(InMemoryDevices::new(Devices {
+            on: false,
+            port: 47821,
+            pc_id: String::new(),
+            public_networks: false,
+            paired: Vec::new(),
+        })))
+    }
 
     /// The bytes of a picture: not text, so one that is copied as text is not the same.
     const MIST: &[u8] = b"RIFF\x00\xff\xfe\x0d\x0a\x1aWEBP";
@@ -1890,6 +1905,8 @@ mod tests {
                 store: self.store.as_ref(),
                 follow: &self.follow,
                 panel: &self.panel,
+                panels: &Panels::default(),
+                kept: &no_devices(),
                 language: UiLanguage::English,
             };
             let followed = Cell::new(false);

@@ -24,7 +24,8 @@ export interface SidebarProps {
 }
 
 /**
- * The sidebar: the indicator strip of `location` at the top, when
+ * The sidebar, a column or a row as `data-side` of the panel says in panel.css:
+ * the indicator strip of `location` at the top, when
  * `indicator` says the template can show anything in it, then the
  * buttons, each with its icon, its image and its own colours. Each button
  * says what the template does: the lock shows pressed while locked, and a mouse button while `mouseGuard` keeps the mouse off the panel. A press carries `viewKey`, the view the sidebar was

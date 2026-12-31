@@ -132,6 +132,23 @@ impl Catalogue for Russian {
             Failure::Template(refusal) => {
                 template(refusal.shown(UiLanguage::Russian), &refusal.why)
             }
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across {
+                    "ширину"
+                } else {
+                    "высоту"
+                };
+                let needed = pixels(needed);
+                format!(
+                    "Шаблон `{name}` не помещается на этом мониторе: его кнопки вместе занимают \
+                     {needed} в {side}, а доступно только {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
@@ -435,7 +452,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "У Plinth больше нет прежней версии, поэтому чего-то бы не хватало. Ничего не сохранено: откажись от изменений.".into(),
         EditError::NoName(_) => "Кнопке нужно название.".into(),
         EditError::NoAction(_) => "Выбери, что делает кнопка.".into(),
-        EditError::NoUnlock => "Панель заблокирована, и ни одна кнопка её не разблокирует.".into(),
         EditError::NoFolderName(_) => "Папке нужно название.".into(),
         EditError::NoWayIn(which) => format!("Папку `{which}` ничто бы не открывало."),
         EditError::NoWayOut(which) => format!("Из папки `{which}` не было бы пути назад."),

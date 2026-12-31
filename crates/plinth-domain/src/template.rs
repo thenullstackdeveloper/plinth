@@ -6,6 +6,7 @@
 //! here and not in infra. An invalid `Template` cannot be constructed.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 
 use crate::action::{Action, AppAction, LauncherName, LoopAction, Ref};
 use crate::error::{FitArea, InvalidCode, Location, TemplateInvalid};
@@ -1342,13 +1343,13 @@ impl Template {
     /// [`Template::check_fit_keys`], solved for the count. A layout token the
     /// theme lacks counts as 0.
     pub fn key_capacity(&self, panel: PanelSize, key: u16) -> GridSize {
-        key_capacity_with(&self.theme, panel, key)
+        self.key_capacity_in(Room::beside(panel), key)
     }
 
     /// How many buttons the sidebar can have on `panel`: the same sums as
     /// [`Template::check_fit_keys`], solved for the count.
     pub fn sidebar_capacity(&self, panel: PanelSize) -> u32 {
-        sidebar_capacity_with(&self.theme, panel, self.has_indicator())
+        self.sidebar_capacity_in(Room::beside(panel))
     }
 
     /// Whether every page's grid and the sidebar fit `panel` with the theme's
@@ -1360,54 +1361,7 @@ impl Template {
     /// Like [`Template::check_fit`], with every page key of side
     /// [`Template::key_px`]: `key` or `size.button.min`, whichever is larger.
     pub fn check_fit_keys(&self, panel: PanelSize, key: u16) -> Result<(), TemplateInvalid> {
-        let mut px = [0u32; LAYOUT_TOKENS.len()];
-        for (value, path) in px.iter_mut().zip(LAYOUT_TOKENS) {
-            *value = self.theme.px(path).map(u32::from).ok_or_else(|| {
-                TemplateInvalid::from(InvalidCode::UnknownToken(path.to_string()))
-            })?;
-        }
-        let [touch, button, sidebar_width, gap, pad, sidebar_gap, sidebar_pad, indicator] = px;
-        let button = button.max(u32::from(key));
-        let (width, height) = (u32::from(panel.width), u32::from(panel.height));
-
-        let views: Vec<Visible<'_>> = self.views().collect();
-        // Every page first, then every sidebar: the 1.0 order, which decides
-        // the error of a template with several.
-        for view in &views {
-            let grid = view.page().grid_size();
-            fits(
-                FitArea::PageHeight,
-                span(grid.rows, button, gap, pad),
-                height,
-            )?;
-            fits(
-                FitArea::PageWidth,
-                span(grid.cols, button, gap, pad),
-                width.saturating_sub(sidebar_width),
-            )?;
-        }
-        let strip = self.has_indicator();
-        for view in &views {
-            let bar = view.sidebar();
-            let buttons = u32::try_from(bar.components.len()).unwrap_or(u32::MAX);
-            // With the indicator strip, even over no buttons, the sidebar's
-            // gap separates it from the first one; without it, the gaps only
-            // separate the buttons.
-            let column = if strip {
-                indicator.saturating_add(buttons.saturating_mul(touch.saturating_add(sidebar_gap)))
-            } else {
-                buttons
-                    .saturating_mul(touch)
-                    .saturating_add(buttons.saturating_sub(1).saturating_mul(sidebar_gap))
-            };
-            let needed = sidebar_pad.saturating_mul(2).saturating_add(column);
-            fits(FitArea::SidebarHeight, needed, height)?;
-        }
-        fits(
-            FitArea::SidebarWidth,
-            touch,
-            sidebar_width.saturating_sub(sidebar_pad.saturating_mul(2)),
-        )
+        self.check_fit_in(Room::beside(panel), key)
     }
 
     /// The format version the template declares.
@@ -1680,6 +1634,172 @@ impl Template {
             sidebar,
             ..self.clone()
         }
+    }
+}
+
+/// Which way the sidebar goes: down one side of the page, or in a row over or
+/// under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarShape {
+    Column,
+    Row,
+}
+
+/// What a template has to fit: the size of the panel, which way its sidebar
+/// goes, and the least a button of it may measure where the theme asks for less.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Room {
+    pub panel: PanelSize,
+    pub bar: BarShape,
+    pub bar_button: u16,
+}
+
+impl Room {
+    /// The one of the panel of this computer: the sidebar beside the page, with
+    /// the buttons the theme asks for.
+    pub fn beside(panel: PanelSize) -> Self {
+        Self {
+            panel,
+            bar: BarShape::Column,
+            bar_button: 0,
+        }
+    }
+}
+
+impl From<PanelSize> for Room {
+    fn from(panel: PanelSize) -> Self {
+        Self::beside(panel)
+    }
+}
+
+/// The layout tokens of a theme, in pixels, with the buttons of the sidebar and
+/// the keys of the page as large as they are asked for.
+struct Lengths {
+    touch: u32,
+    button: u32,
+    sidebar_width: u32,
+    gap: u32,
+    pad: u32,
+    sidebar_gap: u32,
+    sidebar_pad: u32,
+    indicator: u32,
+}
+
+impl Lengths {
+    /// `px` gives each token, or why it cannot.
+    fn read<E>(room: Room, key: u16, px: impl Fn(&str) -> Result<u16, E>) -> Result<Self, E> {
+        let mut read = [0u32; LAYOUT_TOKENS.len()];
+        for (value, path) in read.iter_mut().zip(LAYOUT_TOKENS) {
+            *value = u32::from(px(path)?);
+        }
+        let [touch, button, sidebar_width, gap, pad, sidebar_gap, sidebar_pad, indicator] = read;
+        Ok(Self {
+            touch: touch.max(u32::from(room.bar_button)),
+            button: button.max(u32::from(key)),
+            sidebar_width,
+            gap,
+            pad,
+            sidebar_gap,
+            sidebar_pad,
+            indicator,
+        })
+    }
+
+    /// The same, where a token the theme lacks counts as 0.
+    fn of(theme: &Theme, room: Room, key: u16) -> Self {
+        let px = |path: &str| Ok::<_, Infallible>(theme.px(path).unwrap_or(0));
+        match Self::read(room, key, px) {
+            Ok(lengths) => lengths,
+            Err(never) => match never {},
+        }
+    }
+
+    /// What the strip takes, with the gap that separates it from the buttons.
+    fn strip(&self, has_strip: bool) -> u32 {
+        match has_strip {
+            true => self.indicator.saturating_add(self.sidebar_gap),
+            false => 0,
+        }
+    }
+
+    /// The width and the height the sidebar leaves to the page.
+    fn page(&self, room: Room, has_strip: bool) -> (u32, u32) {
+        let (width, height) = (u32::from(room.panel.width), u32::from(room.panel.height));
+        match room.bar {
+            BarShape::Column => (width.saturating_sub(self.sidebar_width), height),
+            BarShape::Row => {
+                let row = span(1, self.touch, 0, self.sidebar_pad);
+                let row = row.saturating_add(self.strip(has_strip));
+                (width, height.saturating_sub(row))
+            }
+        }
+    }
+
+    /// How many keys fit the page, in rows and columns.
+    fn keys(&self, room: Room, has_strip: bool) -> GridSize {
+        let (width, height) = self.page(room, has_strip);
+        let count = |length| capacity(length, self.button, self.gap, self.pad);
+        GridSize {
+            rows: count(height),
+            cols: count(width),
+        }
+    }
+}
+
+impl Template {
+    /// [`Template::check_fit_keys`] in `room`. In a row, the sidebar takes its
+    /// height from the page and none of the width, and its buttons have the
+    /// whole width.
+    pub fn check_fit_in(&self, room: Room, key: u16) -> Result<(), TemplateInvalid> {
+        let px = Lengths::read(room, key, |path| {
+            self.theme
+                .px(path)
+                .ok_or_else(|| TemplateInvalid::from(InvalidCode::UnknownToken(path.to_string())))
+        })?;
+        let has_strip = self.has_indicator();
+        let (width, height) = px.page(room, has_strip);
+        // Every page first, then the sidebar: the 1.0 order, which decides
+        // the error of a template with several.
+        for view in self.views() {
+            let grid = view.page().grid_size();
+            let needed = |count| span(count, px.button, px.gap, px.pad);
+            fits(FitArea::PageHeight, needed(grid.rows), height)?;
+            fits(FitArea::PageWidth, needed(grid.cols), width)?;
+        }
+        let buttons = u32::try_from(self.sidebar.components.len()).unwrap_or(u32::MAX);
+        let along = |count| span(count, px.touch, px.sidebar_gap, px.sidebar_pad);
+        match room.bar {
+            BarShape::Row => fits(
+                FitArea::SidebarWidth,
+                along(buttons),
+                u32::from(room.panel.width),
+            ),
+            BarShape::Column => {
+                // Over no buttons, the strip has no gap after it.
+                let strip = match buttons {
+                    0 if has_strip => px.indicator,
+                    _ => px.strip(has_strip),
+                };
+                let needed = along(buttons).saturating_add(strip);
+                fits(FitArea::SidebarHeight, needed, u32::from(room.panel.height))?;
+                fits(
+                    FitArea::SidebarWidth,
+                    px.touch,
+                    px.sidebar_width
+                        .saturating_sub(px.sidebar_pad.saturating_mul(2)),
+                )
+            }
+        }
+    }
+
+    /// [`Template::key_capacity`] in `room`.
+    pub fn key_capacity_in(&self, room: Room, key: u16) -> GridSize {
+        Lengths::of(&self.theme, room, key).keys(room, self.has_indicator())
+    }
+
+    /// [`Template::sidebar_capacity`] in `room`.
+    pub fn sidebar_capacity_in(&self, room: Room) -> u32 {
+        sidebar_capacity_of(&self.theme, room, self.has_indicator())
     }
 }
 
@@ -2305,41 +2425,35 @@ fn overlap(a: &ComponentPosition, b: &ComponentPosition) -> bool {
 /// or the theme's `size.button.min`, whichever is larger, and a layout token
 /// the theme lacks counts as 0.
 pub fn key_capacity_with(theme: &Theme, panel: PanelSize, key: u16) -> GridSize {
-    let token = |path: &str| u32::from(theme.px(path).unwrap_or(0));
-    let (button, sidebar_width, gap, pad) = (
-        token("size.button.min"),
-        token("size.sidebar.width"),
-        token("size.page.gap"),
-        token("size.page.padding"),
-    );
-    let step = button.max(u32::from(key)).saturating_add(gap).max(1);
-    let count = |length: u32| {
-        length
-            .saturating_sub(pad.saturating_mul(2))
-            .saturating_add(gap)
-            / step
-    };
-    GridSize {
-        rows: count(u32::from(panel.height)),
-        cols: count(u32::from(panel.width).saturating_sub(sidebar_width)),
-    }
+    let room = Room::beside(panel);
+    // Beside the page, the strip takes nothing from it.
+    Lengths::of(theme, room, key).keys(room, false)
+}
+
+/// How many buttons of `size` fit in a line of `length`: [`span`], solved for
+/// the count.
+fn capacity(length: u32, size: u32, gap: u32, pad: u32) -> u32 {
+    length
+        .saturating_sub(pad.saturating_mul(2))
+        .saturating_add(gap)
+        / size.saturating_add(gap).max(1)
 }
 
 /// How many buttons the sidebar can have on `panel` with the layout tokens of
 /// `theme`, with its indicator strip or without it: the same sums as
 /// [`Template::check_fit_keys`], solved for the count.
 pub fn sidebar_capacity_with(theme: &Theme, panel: PanelSize, has_indicator: bool) -> u32 {
-    let token = |path: &str| u32::from(theme.px(path).unwrap_or(0));
-    let (touch, gap) = (token("size.touch-target.min"), token("size.sidebar.gap"));
-    let room =
-        u32::from(panel.height).saturating_sub(token("size.sidebar.padding").saturating_mul(2));
-    // Between the buttons there is one gap less than buttons; the strip
-    // has one of its own.
-    let room = match has_indicator {
-        true => room.saturating_sub(token("size.sidebar-indicator.height")),
-        false => room.saturating_add(gap),
+    sidebar_capacity_of(theme, Room::beside(panel), has_indicator)
+}
+
+/// [`sidebar_capacity_with`] in `room`.
+fn sidebar_capacity_of(theme: &Theme, room: Room, has_indicator: bool) -> u32 {
+    let px = Lengths::of(theme, room, 0);
+    let along = match room.bar {
+        BarShape::Row => u32::from(room.panel.width),
+        BarShape::Column => u32::from(room.panel.height).saturating_sub(px.strip(has_indicator)),
     };
-    room / touch.saturating_add(gap).max(1)
+    capacity(along, px.touch, px.sidebar_gap, px.sidebar_pad)
 }
 
 /// The room `count` buttons of `size` need in a line: the buttons, the gaps

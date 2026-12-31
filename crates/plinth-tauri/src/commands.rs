@@ -13,7 +13,7 @@ use plinth_application::ports::{
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
     AppFollow, Association, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider,
-    InputError, InputSender, KeyEvent,
+    HubSender, InputError, InputSender, KeyEvent,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
@@ -21,7 +21,6 @@ use plinth_domain::{
     PanelSize, SidebarSide,
 };
 use plinth_infra::clock::SystemClock;
-use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::design_tokens::embedded_catalog;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::TableLaunchers;
@@ -44,9 +43,10 @@ use crate::import::{
     ImportSummaryDto,
 };
 use crate::panel::{
-    layout_name, motion_name, moving_pictures_name, slow_pictures, Answer, GestureDto,
-    NavIntentDto, Panel, PicturesToSlow, RenderView,
+    layout_name, motion_name, moving_pictures_name, slow_pictures, unlocking, Answer, GestureDto,
+    NavIntentDto, Panel, PicturesToSlow, RenderView, StartupError,
 };
+use crate::panels::{Changed, Panels};
 use crate::press_gate::PressGate;
 use crate::readings::READINGS_CHANGED_EVENT;
 use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
@@ -125,7 +125,8 @@ impl Outputs {
         }
     }
 
-    /// Where the keys go. The panel has one, and every loop its own.
+    /// Where the keys go. Only the `KeyHub` has one: the panels and their loops
+    /// send through it.
     pub fn sender(&self) -> Sender {
         #[cfg(feature = "test-mode")]
         if let Some(record) = &self.record {
@@ -189,7 +190,8 @@ pub struct TemplateErrorPayload {
 
 /// The panel as the app manages it. The same type is used in `manage` and in
 /// every `State`.
-pub type AppPanel = Panel<Sender, StaticKeybindProvider, SystemClock, FsConfigStore>;
+pub type AppPanel =
+    Panel<HubSender<Sender>, StaticKeybindProvider, SystemClock, Box<dyn ConfigStore + Send>>;
 
 #[tauri::command]
 pub fn render_state(
@@ -208,15 +210,34 @@ pub fn render_state(
 /// What did not load when Plinth started, for the error card, once: the last
 /// template first, then `launchers.json`. The UI asks as it starts, since
 /// nothing could tell it then; the tray tells with [`TEMPLATE_ERROR_EVENT`].
+/// With the panel off this computer it is for Plinth settings, whenever they are
+/// opened.
 #[tauri::command]
 pub fn startup_errors(
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
+    window: tauri::WebviewWindow,
 ) -> Result<Vec<TemplateErrorPayload>, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
     let language = language_now(&app);
-    let errors = panel.take_startup_errors();
+    let errors = errors_for(&mut panel, window.label());
     Ok(errors.iter().map(|error| error.card(language)).collect())
+}
+
+/// What `startup_errors` gives the window `asks`: with `panel` off this computer,
+/// nothing to its own window, which nobody sees, so they are there for Plinth
+/// settings.
+fn errors_for<I, P, C, S>(panel: &mut Panel<I, P, C, S>, asks: &str) -> Vec<StartupError>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    if asks == "main" && !panel.is_on_screen() {
+        return Vec::new();
+    }
+    panel.take_startup_errors()
 }
 
 /// Image id → `data:` URI of the template on screen. The UI asks for it
@@ -1026,7 +1047,7 @@ pub async fn set_keep_windows_off(
 
 /// Takes whether the user wants the panel shown on this computer, saves it and
 /// puts its window in view or out of it ([`follow_switch`]). Taken off, it lets
-/// go of everything first. It is never refused. Answers with the settings as
+/// go of everything first and is unlocked. It is never refused. Answers with the settings as
 /// saved; if they could not be, with why, and the settings, told that they
 /// changed, read what holds until Plinth closes.
 #[tauri::command]
@@ -1125,14 +1146,18 @@ pub fn language_settings(
 }
 
 /// Takes `tag` as the language of Plinth and of what `panel` shows, `None`
-/// for the system's, and keeps it with the panel's preferences. Nothing the
-/// panel runs stops. A language that is not offered is refused, and one that
-/// cannot be saved changes nothing: it says why. Answers with the setting as
-/// saved.
+/// for the system's, and keeps it with the panel's preferences; then those of
+/// the devices, `panels`, show it too, one after the other, and are told. Nothing
+/// a panel runs stops. A language that is not offered is refused, and one that
+/// cannot be saved changes nothing: it says why. If that unlocks a panel, which
+/// shows itself again (`Panel::set_languages`), `catch_up` is called once none is
+/// held. Answers with the setting as saved.
 pub fn change_language<I, P, C, S>(
     panel: &Mutex<Panel<I, P, C, S>>,
+    panels: &Panels,
     language: &Mutex<Language>,
     tag: Option<&str>,
+    catch_up: impl FnOnce(),
 ) -> Result<LanguageSettingsDto, String>
 where
     I: InputSender,
@@ -1140,7 +1165,7 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    let mut panel = panel.lock().map_err(|e| e.to_string())?;
+    let mut screen = panel.lock().map_err(|e| e.to_string())?;
     let mut language = language.lock().map_err(|e| e.to_string())?;
     let chosen = match tag {
         None => None,
@@ -1154,12 +1179,32 @@ where
         chosen: chosen.clone(),
         ..language.clone()
     };
-    panel
-        .choose_language(chosen, next.texts())
-        .map_err(|error| language.ui().explain(&Failure::Store(&error)))?;
-    panel.set_own_language(next.ui().language());
-    *language = next;
-    Ok(language_settings_of(&language))
+    let (changed, mut any_unlocked) = unlocking(&mut screen, |screen| {
+        let changed = screen.choose_language(chosen, next.texts());
+        if changed.is_ok() {
+            screen.set_own_language(next.ui().language());
+        }
+        changed
+    });
+    changed.map_err(|error| language.ui().explain(&Failure::Store(&error)))?;
+    *language = next.clone();
+    let settings = language_settings_of(&language);
+    drop((screen, language));
+    for device in panels.all() {
+        device.change(Changed::Language, |panel| {
+            let (changed, unlocked) = unlocking(panel, |panel| {
+                // Both are given, whatever each one changes.
+                let texts = panel.set_languages(next.texts(), next.system.first().cloned());
+                panel.set_own_language(next.ui().language()) || texts
+            });
+            any_unlocked |= unlocked;
+            changed
+        });
+    }
+    if any_unlocked {
+        catch_up();
+    }
+    Ok(settings)
 }
 
 /// Makes the settings window tall enough for a page of `height` logical
@@ -1180,8 +1225,11 @@ pub async fn set_language(
     in_turn(|| {
         let saved = change_language(
             &app.state::<Mutex<AppPanel>>(),
+            &app.state::<Panels>(),
             &app.state::<Mutex<Language>>(),
             tag.as_deref(),
+            // On a thread of its own, which waits for this turn to end.
+            || catch_up_apart(&app),
         )?;
         {
             let panel = app.state::<Mutex<AppPanel>>();
@@ -1624,6 +1672,7 @@ mod tests {
     use plinth_domain::{
         ComponentId, DomainError, LanguageTag, LauncherName, PageId, PanelSize, ScanCode,
     };
+    use plinth_infra::launchers::LaunchersFileError;
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
@@ -1634,6 +1683,33 @@ mod tests {
         let keeper = FakeCursorKeeper::new();
         restore_after_touch(&keeper);
         assert_eq!(keeper.restores(), 1);
+    }
+
+    /// Nobody would see them on the panel: they wait for Plinth settings, all of them
+    /// and in order. On this computer the panel tells them, as it starts.
+    #[test]
+    fn what_failed_at_the_start_waits_for_the_window_that_is_seen() {
+        let failed = || {
+            let launchers = |text: &str| {
+                let error = LaunchersFileError::NotValid(text.into());
+                StartupError::Launchers(error)
+            };
+            vec![launchers("{"), launchers("[")]
+        };
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+
+        panel.set_startup_errors(failed());
+        assert_eq!(errors_for(&mut panel, "main"), failed());
+        assert_eq!(errors_for(&mut panel, "main"), vec![]);
+
+        panel.set_on_screen(false);
+        panel.set_startup_errors(failed());
+        assert_eq!(errors_for(&mut panel, "main"), vec![]);
+        assert_eq!(errors_for(&mut panel, "settings"), failed());
+        // Told there, they are not told again on the panel when it is back.
+        panel.set_on_screen(true);
+        assert_eq!(errors_for(&mut panel, "main"), vec![]);
     }
 
     /// `zoom` repeats Q every 50 ms, `plain` sends M, and the lock.
@@ -2635,6 +2711,7 @@ sidebar:
                 FakeClock::new(),
                 InMemoryConfigStore::new(Prefs {
                     panel_on_screen: on,
+                    upright_bar: plinth_application::UprightBar::default(),
                     ..InMemoryConfigStore::default().load().unwrap()
                 }),
                 PANEL_SIZE,
@@ -2933,7 +3010,8 @@ sidebar:
         let language = two_languages();
         assert_still_running(&panel, &background);
 
-        let settings = change_language(&panel, &language, Some("es")).unwrap();
+        let settings =
+            change_language(&panel, &Panels::default(), &language, Some("es"), || {}).unwrap();
 
         assert_eq!(settings.chosen.as_deref(), Some("es"));
         assert_eq!(settings, language_settings_of(&language.lock().unwrap()));
@@ -2947,7 +3025,7 @@ sidebar:
         assert_eq!(saved(), LanguageTag::parse("es").ok());
 
         // And back to the one of the system.
-        let settings = change_language(&panel, &language, None).unwrap();
+        let settings = change_language(&panel, &Panels::default(), &language, None, || {}).unwrap();
         assert_eq!(settings.chosen, None);
         assert_eq!(language.lock().unwrap().ui(), UiLanguage::English);
         assert_eq!(labels_on(&panel), [Some("Run".into()), Some("Farm".into())]);
@@ -2994,7 +3072,7 @@ sidebar:
             let panel = Mutex::new(panel);
             assert_eq!(labels_on(&panel), [Some(before.into())], "{windows}");
 
-            change_language(&panel, &language, Some(chosen)).unwrap();
+            change_language(&panel, &Panels::default(), &language, Some(chosen), || {}).unwrap();
 
             assert_eq!(labels_on(&panel), [Some(after.into())], "{windows}");
             let mut panel = panel.into_inner().unwrap();
@@ -3021,7 +3099,8 @@ sidebar:
         let language = two_languages();
         let before = language.lock().unwrap().clone();
 
-        let why = change_language(&panel, &language, Some("es")).unwrap_err();
+        let why =
+            change_language(&panel, &Panels::default(), &language, Some("es"), || {}).unwrap_err();
 
         assert!(why.contains("it is read-only"), "{why}");
         assert_eq!(*language.lock().unwrap(), before);
@@ -3037,7 +3116,8 @@ sidebar:
             ..two_languages().into_inner().unwrap()
         });
 
-        let why = change_language(&panel, &language, Some("en")).unwrap_err();
+        let why =
+            change_language(&panel, &Panels::default(), &language, Some("en"), || {}).unwrap_err();
 
         assert_eq!(why, "No se pudo escribir prefs.json: it is read-only");
     }
@@ -3050,7 +3130,7 @@ sidebar:
 
         // One Plinth knows and does not offer, one it does not know, and none at all.
         for tag in ["fr", "ca", "Spanish", ""] {
-            let why = change_language(&panel, &language, Some(tag));
+            let why = change_language(&panel, &Panels::default(), &language, Some(tag), || {});
             assert!(why.is_err(), "{tag}");
         }
 
@@ -3118,11 +3198,11 @@ sidebar:
         let panel = reading_panel(&template, &language.lock().unwrap());
         assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
 
-        change_language(&panel, &language, Some("es")).unwrap();
+        change_language(&panel, &Panels::default(), &language, Some("es"), || {}).unwrap();
         assert_eq!(labels_on(&panel), [Some("24,0 GB".into())]);
         assert_eq!(language_in(&panel), serde_json::Value::Null);
 
-        change_language(&panel, &language, None).unwrap();
+        change_language(&panel, &Panels::default(), &language, None, || {}).unwrap();
         assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
 
         // Plinth speaks English where it has nothing else to offer, whatever
@@ -3133,7 +3213,7 @@ sidebar:
             offered: vec![UiLanguage::English],
         });
         let panel = reading_panel(&template, &only_english.lock().unwrap());
-        change_language(&panel, &only_english, None).unwrap();
+        change_language(&panel, &Panels::default(), &only_english, None, || {}).unwrap();
         assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
     }
 
@@ -3145,7 +3225,7 @@ sidebar:
             &memory_template("{ en: \"{value} GB\", ja: \"{value} GB\" }"),
             &language.lock().unwrap(),
         );
-        change_language(&panel, &language, Some("es")).unwrap();
+        change_language(&panel, &Panels::default(), &language, Some("es"), || {}).unwrap();
         assert_eq!(language_in(&panel), "en");
         assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
     }
@@ -3163,11 +3243,11 @@ sidebar:
             &memory_template("{ en: \"{value} GB in use\", es: \"{value} GB en uso\" }"),
             &language.lock().unwrap(),
         );
-        change_language(&panel, &language, Some("fr")).unwrap();
+        change_language(&panel, &Panels::default(), &language, Some("fr"), || {}).unwrap();
         assert_eq!(language_in(&panel), "es");
         assert_eq!(labels_on(&panel), [Some("24,0 GB en uso".into())]);
 
-        change_language(&panel, &language, Some("en")).unwrap();
+        change_language(&panel, &Panels::default(), &language, Some("en"), || {}).unwrap();
         assert_eq!(language_in(&panel), "en");
         assert_eq!(labels_on(&panel), [Some("24.0 GB in use".into())]);
     }

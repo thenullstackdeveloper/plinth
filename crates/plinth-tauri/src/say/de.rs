@@ -104,6 +104,18 @@ impl Catalogue for German {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal.shown(UiLanguage::German), &refusal.why),
+            Failure::PageOnADevice {
+                name,
+                across,
+                needed,
+                available,
+            } => {
+                let side = if across { "Breite" } else { "Höhe" };
+                format!(
+                    "`{name}` passt nicht auf diesen Bildschirm: Die Buttons brauchen {needed} Pixel \
+                     {side}, vorhanden sind {available}"
+                )
+            }
             Failure::Picture(problem) => picture(problem),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
@@ -453,7 +465,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "Plinth hat den früheren Stand nicht mehr, daher würde etwas fehlen. Es wurde nichts gespeichert: Verwirf die Änderungen.".into(),
         EditError::NoName(_) => "Der Button braucht einen Namen.".into(),
         EditError::NoAction(_) => "Wähle, was der Button tut.".into(),
-        EditError::NoUnlock => "Das Panel ist gesperrt, und kein Button würde es entsperren.".into(),
         EditError::NoFolderName(_) => "Der Ordner braucht einen Namen.".into(),
         EditError::NoWayIn(which) => format!("Nichts würde den Ordner `{which}` öffnen."),
         EditError::NoWayOut(which) => format!("Aus dem Ordner `{which}` gäbe es keinen Weg zurück."),

@@ -48,6 +48,7 @@ export const editor: Texts["editor"] = {
   allSaved: "Всё сохранено.",
   fromPlinth: "Это шаблон Plinth: изменения попадут в копию в «Моих шаблонах».",
   goesToCopy: (name) => `При сохранении в «Моих шаблонах» появится \`${name}\`, и панель перейдёт на него.`,
+  goesToCopyReady: (name) => `При сохранении в «Моих шаблонах» появится \`${name}\`. Шаблон будет готов для панели.`,
   longPress: (what) => `Долгое нажатие: ${what}`,
   doubleTap: (what) => `Двойное касание: ${what}`,
   nothing: "Ничего",
