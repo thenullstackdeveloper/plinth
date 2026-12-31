@@ -2728,6 +2728,7 @@ sidebar:
                     name: name.to_string(),
                     message: message.clone(),
                     original: None,
+                    deleting: None,
                 })
             );
             assert_eq!(desk.question(), None, "{name}");

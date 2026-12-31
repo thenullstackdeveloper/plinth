@@ -60,8 +60,8 @@ Two workflows run on every push, to any branch:
   on Windows. It also opens the real panel and presses its keys with a mouse and a finger, with a Notepad in
   front of it, and it runs the installer and the uninstaller, and checks when they delete the user's data.
 
-The pictures of the real panel stay a week with each run, as `real-panel-seen` and `real-panel-rest`, for
-anyone with a GitHub account.
+The pictures of the real panel stay a week with each run, as `real-panel-` and the name of the part,
+for anyone with a GitHub account.
 
 ## The real panel on Windows
 

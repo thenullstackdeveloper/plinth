@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { en } from "../src/texts/en";
 import { LANGUAGES } from "../src/texts/languages";
+import { SETTINGS_PICTURE } from "./settings-picture.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(repo, path), "utf8");
@@ -560,7 +561,7 @@ const testsRunBy = (command, tests) => {
 // without a height is as tall as what it lists.
 const WINDOW_PICTURES = [
   { file: "desktop.png", page: USING, heading: "The panel", width: 900, height: 300 },
-  { file: "settings.png", page: USING, heading: "Plinth settings", width: 1040, height: 660 },
+  { file: "settings.png", page: USING, heading: "Plinth settings", ...SETTINGS_PICTURE },
   { file: "import.png", page: YOURS, heading: "Importing a Stream Deck profile", width: 560 },
 ];
 const WINDOW_PICTURES_WEIGH = 500_000;
@@ -771,9 +772,9 @@ describe("docs", () => {
   it("your templates has a part for each thing", () => {
     expectParts(YOURS, "Your templates", YOURS_PARTS);
     const names = builtInTemplates();
-    expect(names).toContain("Desktop");
+    expect(names).toContain("Night Shift");
     const parts = templateParts();
-    expect(parts.map(({ name }) => name), "a part for each built-in template").toEqual(names);
+    expect(parts.map(({ name }) => name).sort(), "a part for each built-in template").toEqual(names);
     expect(parts.filter(({ text }) => text.trim() === "").map(({ name }) => name), "parts with nothing").toEqual([]);
   });
 
@@ -974,9 +975,9 @@ describe("docs", () => {
     const page = plain(prose(read(YOURS)));
     // The built-in templates, the default one first.
     const names = templateParts().map(({ name }) => name);
-    expect([...names].sort()).toEqual(["Desktop", "Features", "V Rising"]);
-    expect(names[0], "Desktop is not the first").toBe("Desktop");
-    expect(page).toContain("Plinth opens with the template you chose last, or with the built-in Desktop");
+    expect([...names].sort()).toEqual(["Features", "Night Shift", "V Rising"]);
+    expect(names[0], "Night Shift is not the first").toBe("Night Shift");
+    expect(page).toContain("Plinth opens with the template you chose last, or with the built-in Night Shift");
     // What is seen is the title: its folder is for who writes templates.
     for (const seen of [YOURS, USING]) {
       expect(read(seen), seen).not.toMatch(/`(desktop|v-rising)\/`|`features(\.yaml)?`/);
@@ -984,7 +985,7 @@ describe("docs", () => {
     expect(page).toContain("Lucide");
 
     const guide = read("docs/templates.md");
-    expect(guide).toContain("**Desktop**, in the folder `desktop/`, is the template Plinth opens");
+    expect(guide).toContain("**Night Shift**, in the folder `desktop/`, is the template Plinth opens");
     expect(guide.replace(/\s+/g, " ")).toContain("stays in **Built-in**, and so does `features.yaml`");
   });
 

@@ -36,7 +36,7 @@ export function BackgroundChoice({ image, name, where, onWhere, onPick, onRemove
       </div>
       <div className="background-choice__row">
         {name === null ? (
-          <span className="editor__hint background-choice__name">{where === undefined ? say.likeTheTemplate : say.noImage}</span>
+          <span className="editor__hint">{where === undefined ? say.likeTheTemplate : say.noImage}</span>
         ) : (
           <>
             <span className="background-choice__tile">

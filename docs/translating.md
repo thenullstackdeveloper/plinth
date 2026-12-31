@@ -25,7 +25,7 @@ An issue is enough: [the code takes no contributions for now](roadmap.md). This 
 | What an import adds to a template | `crates/plinth-infra/src/streamdeck/words.rs` |
 
 The words the tray and the settings share are in both, in the same letters. After a change they are written
-again, and the tests check that every value is said and that every text fits its window:
+again, and the tests check that every value is said and that every text is seen whole:
 
 ```bash
 PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --features plinth-application/testing --test generated
@@ -34,7 +34,8 @@ pnpm --dir ui test
 pnpm --dir ui e2e
 ```
 
-A text that does not fit is written shorter: the settings window does not grow.
+A text is as long as it has to be to say what it says: the settings window grows with it, both ways, up to
+the room of the display. Where there is no more room it scrolls. The panel, its cards and the tray do not grow.
 
 ## How each one speaks
 
@@ -143,5 +144,6 @@ the languages where a key is only the one of a keyboard.
 
 - What is between backticks: the names of fields, tokens, files and actions.
 - `Plinth`, `Windows`, `Stream Deck` and the names of the formats.
+- **Night Shift**, the template Plinth opens the first time: it is a name, as that of a game.
 - What Windows or a program says of an error, which goes after ours in its own words.
 - The word `Language` beside its translation in the settings, for whoever lands in a language they cannot read.

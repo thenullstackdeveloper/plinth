@@ -4,7 +4,7 @@ import type { TemplateChoice, TemplateList } from "../../adapters/panelApi";
 import { named } from "../../testing/templates";
 import { nextOnPanel } from "./DeleteDialog";
 
-const DESKTOP = named("builtin:desktop/", "Desktop");
+const DESKTOP = named("builtin:desktop/", "Night Shift");
 const problem = { message: "It does not fit.", original: null };
 const of = (key: string, label: string, ...applications: string[]): TemplateChoice => ({ ...named(key, label), applications });
 
@@ -24,7 +24,7 @@ const list = (more: Partial<TemplateList>): TemplateList => ({
 
 test("that of an application gives way to the one the user chose", () => {
   expect(nextOnPanel("raid/", list({}))).toBe("Mist");
-  expect(nextOnPanel("raid/", list({ waiting: null }))).toBe("Desktop");
+  expect(nextOnPanel("raid/", list({ waiting: null }))).toBe("Night Shift");
 });
 
 test("one put there by hand gives way to that of the application", () => {
@@ -33,10 +33,10 @@ test("one put there by hand gives way to that of the application", () => {
   expect(nextOnPanel("raid/", list({ user: [user[0], user[1], { ...user[2], problem }] }))).toBe("Mist");
 });
 
-test("the one the user chose gives way to Desktop, and so does one that cannot be there", () => {
-  expect(nextOnPanel("raid/", list({ app: null, waiting: null }))).toBe("Desktop");
+test("the one the user chose gives way to Night Shift, and so does one that cannot be there", () => {
+  expect(nextOnPanel("raid/", list({ app: null, waiting: null }))).toBe("Night Shift");
   const user = [{ ...named("mist/", "Mist"), problem }, of("raid/", "Raid", "The game")];
-  expect(nextOnPanel("raid/", list({ user }))).toBe("Desktop");
+  expect(nextOnPanel("raid/", list({ user }))).toBe("Night Shift");
   expect(nextOnPanel("raid/", list({ user, builtin: [] }))).toBe("Built in");
 });
 
@@ -48,7 +48,7 @@ test("with two applications called the same nobody knows", () => {
 test("with the panel off that of the application waits, and the one the user chose comes", () => {
   const byHand = [named("mist/", "Mist"), named("raid/", "Raid"), of("fog/", "Fog", "The game")];
   expect(nextOnPanel("raid/", list({ user: byHand, panelOff: true }))).toBe("Mist");
-  expect(nextOnPanel("raid/", list({ user: byHand, waiting: null, panelOff: true }))).toBe("Desktop");
+  expect(nextOnPanel("raid/", list({ user: byHand, waiting: null, panelOff: true }))).toBe("Night Shift");
   // Nor does it matter that two applications are called the same.
   const twice = [of("mist/", "Mist", "The game"), of("raid/", "Raid", "The game")];
   expect(nextOnPanel("raid/", list({ user: twice, panelOff: true }))).toBe("Mist");

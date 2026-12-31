@@ -32,9 +32,9 @@ export const library = {
   deleteShown: (next: string): string => `It is on the panel, which will change to \`${next}\`.`,
   deleteShownOther: "It is on the panel, which will change to another template.",
   deleteReady: (next: string): string => `It is ready for the panel, which will have \`${next}\` instead.`,
-  deleteChosen: "It is the one you chose. The panel does not change now: `Desktop` comes when it leaves the one it has.",
+  deleteChosen: "It is the one you chose. The panel does not change now: `Night Shift` comes when it leaves the one it has.",
   /** The same, with the panel off this computer. */
-  deleteChosenReady: "It is the one you chose. `Desktop` takes its place.",
+  deleteChosenReady: "It is the one you chose. `Night Shift` takes its place.",
   deleteUsed: (names: string[]): string => `Applications that use it and will have no template of their own: ${names.join(", ")}.`,
   deleteChanges: "It has unsaved changes, which will be lost.",
   toBin: "It goes to the Recycle Bin of Windows, with its images. If you restore it, it is in the list again.",

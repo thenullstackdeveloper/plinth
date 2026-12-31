@@ -42,7 +42,9 @@ export const WithoutAnImage: Story = {
 export const WithAnImage: Story = {
   args: { image: { kind: "file", path: "images/fire.svg" } },
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await expect(canvas.getByRole("group", { name: "Image" })).toHaveTextContent("fire.svg");
+    const name = canvas.getByText("fire.svg", { exact: true });
+    await expect(name).toBeVisible();
+    await expect(name.getBoundingClientRect().width).toBeGreaterThan(20);
     await expect(canvasElement.querySelector("img")).toHaveAttribute("src", FIRE.uri);
     await userEvent.click(canvas.getByRole("button", { name: "Remove the image" }));
     await expect(mocked(args.onImage).mock.calls).toEqual([[null]]);

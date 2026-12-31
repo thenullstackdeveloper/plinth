@@ -87,8 +87,8 @@ export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" |
  * and when the window gets the focus back: the folders may have changed
  * meanwhile. While a pick is being answered another is not taken.
  *
- * What was asked for in the tray and did not load is told on the panel; with it off
- * this computer, to `onError`, also what failed before this window was open, all of it at once.
+ * What was asked for in the tray and did not load, or was not all deleted once the settings
+ * were closed, is told on the panel; with it off this computer, to `onError`, also what failed before this window was open, all of it at once.
  */
 export function TemplatePicker({ onError }: { onError: (reason: Reason | Reason[] | null) => void }) {
   const texts = useTexts();
@@ -129,13 +129,21 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | Reason[
   }, [read]);
 
   const { title } = texts.panel.templateError;
+  const { deleteOne, stillUsed } = texts.library;
   const panelOff = list?.panelOff === true;
   useEffect(() => {
     if (!panelOff) return;
     let said: TemplateError[] = [];
     const say = (errors: TemplateError[]) => {
       said = errors;
-      onError(errors.map(({ name, message, original }) => ({ message: `${title(name)}: ${message}`, original })));
+      onError(
+        errors.map(({ name, message, original, deleting }) => {
+          // One that was not all deleted did load.
+          const what = deleting === undefined ? title(name) : deleteOne(`\`${name}\``);
+          const still = deleting === undefined || deleting.length === 0 ? "" : `${stillUsed(deleting)} `;
+          return { message: `${what}: ${still}${message}`, original };
+        }),
+      );
     };
     /** Says all that Rust kept, once. */
     const ask = async (told?: TemplateError) => {
@@ -150,7 +158,7 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | Reason[
     // What failed before this was listening.
     void listening.then(() => ask()).catch(() => {});
     return subscription(listening);
-  }, [panelOff, onError, title]);
+  }, [panelOff, onError, title, deleteOne, stillUsed]);
 
   const pick = async (key: string) => {
     if (picked !== null) return;

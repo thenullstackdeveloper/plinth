@@ -269,13 +269,13 @@ describe("what is said of a button of the sidebar and of the one that quits", ()
   test("what a state goes back to is not said as if it were taken from the button", () => {
     const said = String(editor("en", "lookOfState"));
     expect(said).not.toContain("What you remove is the button");
-    // It has to fit in one line, as the one there was.
-    expect(said.length).toBeLessThanOrEqual("Size and hiding the name are the same in all. What you remove is the button’s.".length);
+    // It says what of it: it was cut to a line while the window was taken for one that does not grow.
+    for (const each of ["size", "name", "icon", "image", "tone"]) expect(said).toContain(each);
   });
 
-  // The noun: with the verb, the row of the icon and the image does not fit.
+  // The verb, as the rest of its buttons: it was a noun for the icon and the image to fit in a row, and each has its own now.
   test("in Russian to choose is said in one form", () => {
-    expect([editor("ru", "chooseIt"), editor("ru", "chooseFile")]).toEqual(["Выбор…", "Выбор файла…"]);
+    expect([editor("ru", "chooseIt"), editor("ru", "chooseFile")]).toEqual(["Выбрать…", "Выбрать файл…"]);
   });
 });
 

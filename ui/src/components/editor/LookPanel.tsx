@@ -9,7 +9,7 @@ import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
 import { LookWarnings } from "./LookWarnings";
-import { MadeSmaller, PictureField, PictureTile, usePicked } from "./PictureField";
+import { MadeSmaller, PictureField, PictureShown, usePicked } from "./PictureField";
 import { Sign } from "./Signs";
 import { TonePicker } from "./TonePicker";
 
@@ -63,7 +63,7 @@ function IconRow({ look, ofButton, vars, images, readOnly, onLook, onPicture }: 
         <span id={id} className="look-panel__label">
           {say.icon}
         </span>
-        <PictureTile picture={icon} ofButton={ofButton?.icon} none={say.noIcon} images={images} vars={vars} />
+        <PictureShown picture={icon} ofButton={ofButton?.icon} none={say.noIcon} images={images} vars={vars} />
         <button
           ref={choose}
           type="button"
@@ -197,17 +197,15 @@ export function LookPanel(props: LookPanelProps) {
   const row = { look, ofButton: isState ? button.look : undefined, readOnly, onLook };
   return (
     <>
-      <div className="look-panel__pictures">
-        <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
-        <PictureField
-          image={look.image}
-          ofButton={row.ofButton?.image}
-          images={images}
-          readOnly={readOnly}
-          onImage={(image) => onLook({ ...look, image })}
-          onPicture={onPicture}
-        />
-      </div>
+      <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
+      <PictureField
+        image={look.image}
+        ofButton={row.ofButton?.image}
+        images={images}
+        readOnly={readOnly}
+        onImage={(image) => onLook({ ...look, image })}
+        onPicture={onPicture}
+      />
       {!isState && <NameRow {...row} />}
       {!isInSidebar && !isState && <ButtonSize button={button} disabled={readOnly} onSize={onSize} />}
       {isState && <p className="editor__hint look-panel__why">{ofState}</p>}

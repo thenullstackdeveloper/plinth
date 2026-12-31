@@ -307,18 +307,11 @@ function Setting(props: {
   );
 }
 
-/**
- * The class of the line that explains a setting. One that is `onlySaid` is not drawn, for the column to have
- * room for every setting: a screen reader still says it.
- */
-const hintClass = (onlySaid = false) => (onlySaid ? "plinth-visually-hidden" : "settings-window__hints");
-
 /** A setting whose choices are too long for a row: a list, with the line that explains the one chosen, whose id is `id`. */
 function ListSetting<Choice extends string>(props: {
   id: string;
   title: string;
   hint: string;
-  onlySaid?: boolean;
   value: Choice;
   choices: readonly Choice[];
   nameOf: (choice: Choice) => string;
@@ -343,7 +336,7 @@ function ListSetting<Choice extends string>(props: {
           </option>
         ))}
       </select>
-      <span className={hintClass(props.onlySaid)} id={props.id}>
+      <span className="settings-window__hints" id={props.id}>
         {props.hint}
       </span>
     </div>
@@ -355,7 +348,6 @@ function Switch(props: {
   id: string;
   title: string;
   hint: string;
-  onlySaid?: boolean;
   checked: boolean;
   onChange: (on: boolean) => void;
 }) {
@@ -371,7 +363,7 @@ function Switch(props: {
           onChange={(event) => props.onChange(event.target.checked)}
         />
       </label>
-      <span className={hintClass(props.onlySaid)} id={props.id}>
+      <span className="settings-window__hints" id={props.id}>
         {props.hint}
       </span>
     </div>
@@ -496,7 +488,6 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
               id="on-screen-hint"
               title={texts.onScreen.title}
               hint={texts.onScreen.hint}
-              onlySaid
               checked={settings.onScreen}
               onChange={(on) => answer(setPanelOnScreen(on))}
             />
@@ -578,7 +569,6 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
               id="motion-hint"
               title={texts.motion.title}
               hint={motionLine(settings.motion, texts.motion)}
-              onlySaid
               value={settings.motion}
               choices={MOTIONS}
               nameOf={(motion) => texts.motion[motion]}

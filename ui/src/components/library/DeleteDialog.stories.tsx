@@ -45,7 +45,7 @@ export const NowhereElse: Story = {
     // Where it goes, and that it can come back. Of the rest there is nothing to say.
     await expect(says).toMatch(/\bRecycle Bin\b/);
     await expect(says).toMatch(/\brestore\b/i);
-    for (const other of [PANEL, CHANGES, /\bDesktop\b/]) await expect(says).not.toMatch(other);
+    for (const other of [PANEL, CHANGES, /\bNight Shift\b/]) await expect(says).not.toMatch(other);
     await expect(comesBackWithout(says)).toBe(false);
 
     await userEvent.click(within(dialog).getByRole("button", { name: DELETE }));
@@ -102,7 +102,7 @@ export const BehindAnApplication: Story = {
   args: { isChoice: true },
   play: async ({ canvas }) => {
     const { says } = await asked(canvas);
-    await expect(says).toMatch(/\bDesktop\b/);
+    await expect(says).toMatch(/\bNight Shift\b/);
   },
 };
 
@@ -112,7 +112,7 @@ export const ChosenWithThePanelOff: Story = {
   play: async ({ canvas }) => {
     const { says } = await asked(canvas);
     await expect(says).toMatch(/\bthe one you chose\b/);
-    await expect(says).toMatch(/\bDesktop\b/);
+    await expect(says).toMatch(/\bNight Shift\b/);
     await expect(says).not.toMatch(/\bdoes not change now\b/);
   },
 };

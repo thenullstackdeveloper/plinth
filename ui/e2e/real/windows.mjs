@@ -238,14 +238,42 @@ export const panelWindow = (pid) => windows("panel", pid);
 /** Whether the panel of the Plinth `pid` is in view, minimized or not. Fails if it has no window for it at all. */
 export const panelIsVisible = async (pid) => (await windows("panel-visible", pid)) === "True";
 
-/** The window of the settings of the Plinth `pid`, by its title, which is in the language Plinth speaks. */
-export const settingsWindow = (pid, title = "Plinth settings") => windows("settings-window", pid, "-Text", title);
+/**
+ * The window of the settings of the Plinth `pid` once it is in view, whatever language its title is in; or, given a `title`, the one
+ * called so. It fails after five seconds without it.
+ */
+export const settingsWindow = (pid, title = "") => windows("settings-window", pid, ...(title === "" ? [] : ["-Text", title]));
 
 /** Minimizes the window `hwnd`, and gives the focus to nobody. */
 export const minimize = (hwnd) => windows("minimize", hwnd);
 
 /** Puts the window `hwnd` back where it was before it was minimized, without the focus. */
 export const restore = (hwnd) => windows("restore", hwnd);
+
+/** Maximizes the window `hwnd`, or puts it back as it was with `on` false, as the button of its title does. */
+export const maximize = (hwnd, on = true) => windows(on ? "maximize" : "unmaximize", hwnd);
+
+/**
+ * How the window `title` of the process `pid` opens once `open()` asks for it, until `ms` after it is in view: each thing that
+ * changes in it, with when, whether it is in view and its place, in physical pixels.
+ */
+export async function watchOpening(pid, title, open, ms) {
+  const child = spawn("powershell", asked("watch-opening", pid, ms, "-Text", title), { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  let said = "";
+  child.stderr.setEncoding("utf8").on("data", (text) => (said += text));
+  const ended = once(child, "exit");
+  ended.catch(() => {});
+  const entries = [];
+  const lines = createInterface({ input: child.stdout });
+  lines.on("line", (line) => entries.push(JSON.parse(line)));
+  const read = once(lines, "close");
+  await Promise.race([once(lines, "line"), ended]);
+  if (entries.length === 0) throw new Error(`The window cannot be watched: ${said}`);
+  await open();
+  await ended;
+  await read;
+  return entries.slice(1);
+}
 
 /** Whether the window `hwnd` is minimized. */
 export const isMinimized = async (hwnd) => (await windows("minimized", hwnd)) === "True";

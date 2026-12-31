@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import type { WindowSize } from "../neededSize";
 import type defaultThemeFixture from "../testing/fixtures/themes/default.json";
+import { read } from "./reads";
 
 export type ComponentDto = {
   id: string;
@@ -313,17 +315,27 @@ export function onLanguageChanged(handler: (tag: string) => void): Promise<() =>
 export type LanguageSettings = { chosen: string | null; system: string; offered: { tag: string; name: string }[] };
 
 export function languageSettings(): Promise<LanguageSettings> {
-  return invoke<LanguageSettings>("language_settings");
+  return read<LanguageSettings>("language_settings");
 }
 
-/** Makes the settings window `height` tall, or as tall as its display lets it, unless it already is or the user gave it another size. */
-export function fitSettingsWindow(height: number): Promise<void> {
-  return invoke<void>("fit_settings_window", { height });
+/**
+ * Makes the settings window at least of `size`, or as tall as its display lets it, unless the user gave it another size. If it
+ * cannot be so wide nothing changes, and it answers with the width it can have.
+ */
+export function fitSettingsWindow({ width, height }: WindowSize): Promise<number | null> {
+  return invoke<number | null>("fit_settings_window", { width, height });
+}
+
+/** Sent by Rust to the settings when their window may have room it did not have: it is restored, or on another display. */
+export const SETTINGS_ROOM_EVENT = "settings-room";
+
+export function onSettingsRoom(handler: () => void): Promise<() => void> {
+  return listen(SETTINGS_ROOM_EVENT, () => handler(), { target: "settings" });
 }
 
 /** Shows Plinth and its templates in the language `tag`, or in the system's with null, and answers with what is saved. */
 export function setLanguage(tag: string | null): Promise<LanguageSettings> {
-  return invoke<LanguageSettings>("set_language", { tag });
+  return read<LanguageSettings>("set_language", { tag });
 }
 
 /**
@@ -435,47 +447,47 @@ export type DisplaySettings = {
 
 /** The displays connected now, in the system's order. */
 export function listDisplays(): Promise<Display[]> {
-  return invoke<Display[]>("list_displays");
+  return read<Display[]>("list_displays");
 }
 
 /** The display settings as saved. */
 export function displaySettings(): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("display_settings");
+  return read<DisplaySettings>("display_settings");
 }
 
 /** Saves `s` and moves the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setDisplaySettings(s: DisplaySettings): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_display_settings", { monitor: s.monitor, fullScreen: s.fullScreen });
+  return read<DisplaySettings>("set_display_settings", { monitor: s.monitor, fullScreen: s.fullScreen });
 }
 
 /** Saves the key size and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeySize(size: KeySize): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_key_size", { keySize: size });
+  return read<DisplaySettings>("set_key_size", { keySize: size });
 }
 
 /** Saves the layout and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setLayout(layout: LayoutMode): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_layout", { layout });
+  return read<DisplaySettings>("set_layout", { layout });
 }
 
 /** Saves how the panel moves and redraws it at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_motion", { motion });
+  return read<DisplaySettings>("set_motion", { motion });
 }
 
 /** Saves how much the pictures of the template move, and they change at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setMovingPictures(movingPictures: MovingPictures): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_moving_pictures", { movingPictures });
+  return read<DisplaySettings>("set_moving_pictures", { movingPictures });
 }
 
 /** Saves whether the mouse is kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_keep_mouse_off", { on });
+  return read<DisplaySettings>("set_keep_mouse_off", { on });
 }
 
 /** Saves whether the windows of other applications are kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeepWindowsOff(on: boolean): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_keep_windows_off", { on });
+  return read<DisplaySettings>("set_keep_windows_off", { on });
 }
 
 /**
@@ -484,12 +496,12 @@ export function setKeepWindowsOff(on: boolean): Promise<DisplaySettings> {
  * and `settings-changed` has them read again.
  */
 export function setPanelOnScreen(on: boolean): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_panel_on_screen", { on });
+  return read<DisplaySettings>("set_panel_on_screen", { on });
 }
 
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setSidebarSide(side: SidebarSide): Promise<DisplaySettings> {
-  return invoke<DisplaySettings>("set_sidebar_side", { side });
+  return read<DisplaySettings>("set_sidebar_side", { side });
 }
 
 /**
@@ -527,12 +539,12 @@ export type TemplateList = {
 
 /** The templates in both folders now. */
 export function listTemplates(): Promise<TemplateList> {
-  return invoke<TemplateList>("list_templates");
+  return read<TemplateList>("list_templates");
 }
 
 /** Puts the template `key` on the panel, or rejects with the reason in text and the panel keeps its own. */
 export function setTemplate(key: string): Promise<void> {
-  return invoke<void>("set_template", { key });
+  return read<void>("set_template", { key });
 }
 
 /** Copies the template `key`, as its file is, to the user's, and gives the key of the copy; or rejects with the reason. */
@@ -635,12 +647,12 @@ export type OpenApplication = { program: string; name: string; title: string };
 
 /** The applications with a template of their own. */
 export function listApplications(): Promise<Applications> {
-  return invoke<Applications>("list_applications");
+  return read<Applications>("list_applications");
 }
 
 /** The applications open now that have none. */
 export function openApplications(): Promise<OpenApplication[]> {
-  return invoke<OpenApplication[]>("open_applications");
+  return read<OpenApplication[]>("open_applications");
 }
 
 /** Asks the user for the file of a program: `null` if they pick none, and rejects with why it cannot be added. */
@@ -650,12 +662,12 @@ export function chooseApplicationFile(): Promise<OpenApplication | null> {
 
 /** Gives `program` its template and answers with all of them, or rejects with why and nothing changes. */
 export function setApplication(program: string, name: string, template: string): Promise<Applications> {
-  return invoke<Applications>("set_application", { program, name, template });
+  return read<Applications>("set_application", { program, name, template });
 }
 
 /** Takes the template of `program` away and answers with those left. */
 export function removeApplication(program: string): Promise<Applications> {
-  return invoke<Applications>("remove_application", { program });
+  return read<Applications>("remove_application", { program });
 }
 
 /**
@@ -680,7 +692,7 @@ export type TemplateCheck = { contrast: ContrastFailure[]; languages: LanguageCh
 
 /** What there is to say of the active template: a warning, as the template stays on screen. */
 export function templateChecks(): Promise<TemplateCheck> {
-  return invoke<TemplateCheck>("template_checks");
+  return read<TemplateCheck>("template_checks");
 }
 
 /** Where a button is: a page of the root (`folder` null) or of a folder, or the sidebar. */
@@ -915,12 +927,12 @@ export function pictureCopies(copy: PictureCopy, key: string | null, revision: n
 
 /** The template on the panel, to edit it. */
 export function openEditor(): Promise<Editor> {
-  return invoke<Editor>("open_editor");
+  return read<Editor>("open_editor");
 }
 
 /** How the copy of the template of Plinth `key`, null for the one compiled into it, would be called now. */
 export function copyNameOf(key: string | null): Promise<string | null> {
-  return invoke<string | null>("copy_name", { key });
+  return read<string | null>("copy_name", { key });
 }
 
 /** Some of the icons Plinth brings, and how many there are in all of those that were looked for. */
@@ -928,12 +940,12 @@ export type FoundIcons = { total: number; icons: { name: string; uri: string }[]
 
 /** The icons whose name has `query`, 96 of them from the number `from`. */
 export function findIcons(query: string, from: number): Promise<FoundIcons> {
-  return invoke<FoundIcons>("find_icons", { query, from });
+  return read<FoundIcons>("find_icons", { query, from });
 }
 
 /** What is written on the keys of the keyboard in use, by their names in a template: `{ ";": "ñ" }` on a Spanish one. */
 export function keyLabels(): Promise<Record<string, string>> {
-  return invoke<Record<string, string>>("key_labels");
+  return read<Record<string, string>>("key_labels");
 }
 
 /** The colours of a button, or of its state `face`, by the custom properties of the panel, and what of it reads badly. */
@@ -948,7 +960,7 @@ export type ButtonLookDto = {
   sameWhenOn: boolean;
 };
 
-/** How the buttons of a draft look: the colours of the template, those of each tone by its name, and those of each button. */
+/** How the buttons of a draft look: the colours of the template and how large its names are at least, those of each tone by its name, and those of each button. */
 export type LooksDto = {
   panel: Record<string, string>;
   tones: Record<string, Record<string, string>>;
@@ -960,7 +972,7 @@ export type Room = Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCo
 
 /** How the buttons of `draft` look, made of the text `base` of the template of number `revision`, and what fits with its theme. */
 export function lookEdit(key: string | null, revision: number, base: number, draft: EditTemplate): Promise<LooksDto & { room?: Room }> {
-  return invoke<LooksDto & { room?: Room }>("look_edit", { key, revision, base, draft });
+  return read<LooksDto & { room?: Room }>("look_edit", { key, revision, base, draft });
 }
 
 /** What is wrong with `draft`, made of the text `base`, or null. Nothing is written. */
@@ -970,7 +982,7 @@ export function checkEdit(
   base: number,
   draft: EditTemplate,
 ): Promise<EditProblem | null> {
-  return invoke<EditProblem | null>("check_edit", { key, revision, base, draft });
+  return read<EditProblem | null>("check_edit", { key, revision, base, draft });
 }
 
 /**
@@ -1011,7 +1023,7 @@ export function closeSettings(then: AfterClose): Promise<void> {
 
 /** The variables of Plinth's `default` theme, which the settings and import windows are drawn with whatever the template. */
 export function defaultTheme(): Promise<ThemeVars> {
-  return invoke<ThemeVars>("default_theme");
+  return read<ThemeVars>("default_theme");
 }
 
 /** Something of a Stream Deck profile the import left out (`lost`) or changed, where it was (`page`, and `"row,col"` for a key) and why. */

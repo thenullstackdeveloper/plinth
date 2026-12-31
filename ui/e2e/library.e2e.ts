@@ -5,6 +5,7 @@ import { asRead } from "../src/testing/saying";
 import { CATALOGUES } from "../src/texts";
 import { LANGUAGES } from "../src/texts/languages";
 import { drawnWrong } from "./drawnWrong";
+import { expectFits, giveWindow, leaveSection, settled, type Size, sizeOf, widenLetters as widenFromTheStart } from "./windowSize";
 import {
   calls,
   changeTemplates,
@@ -86,9 +87,9 @@ const BROKEN: FakeTemplate = {
   game: "Diablo IV",
   refuse: "components `a` and `b` share a cell on page main",
 };
-const DESKTOP: FakeTemplate = { key: "builtin:desktop/", label: "Desktop", game: "Windows" };
+const DESKTOP: FakeTemplate = { key: "builtin:desktop/", label: "Night Shift", game: "Windows" };
 
-/** `editor`, on the panel, and `other/`, both of the user's, with `Desktop` of Plinth. */
+/** `editor`, on the panel, and `other/`, both of the user's, with `Night Shift` of Plinth. */
 const TWO: FakeOptions = {
   templates: { active: { key: "editor.yaml", label: "editor" }, builtin: [DESKTOP], user: [EDITOR, OTHER] },
 };
@@ -156,7 +157,7 @@ test("the_menu_has_the_library_between_the_panel_and_the_buttons", async ({ page
     { group: "My templates", label: "broken (invalid)", says: ["Diablo IV", why] },
     { group: "My templates", label: "editor", says: ["Enshrouded", MARK] },
     { group: "My templates", label: "other/", says: ["V Rising", "First game", "Second game"] },
-    { group: "Built-in", label: "Desktop", says: ["Windows", "Files"] },
+    { group: "Built-in", label: "Night Shift", says: ["Windows", "Files"] },
   ] as const) {
     const one = row(page, group, label);
     for (const said of says) await expect(one, label).toContainText(said);
@@ -171,7 +172,7 @@ test("a_template_is_put_on_the_panel_from_its_row", async ({ page }) => {
     templates: { builtin: [DESKTOP], user: [{ ...OTHER, shows: { pages: [[game("ready", "Ready check", 0, 0)]] } }] },
   });
   const other = row(page, "My templates", "other/");
-  const desktop = row(page, "Built-in", "Desktop");
+  const desktop = row(page, "Built-in", "Night Shift");
   await expect(desktop).toContainText(MARK);
   await expect(put(desktop)).toHaveCount(0);
 
@@ -219,7 +220,7 @@ test("a_locked_panel_says_so", async ({ page }) => {
 
   await emitLocked(page, true);
   await expect(put(other)).toBeDisabled();
-  await expect(put(row(page, "Built-in", "Desktop"))).toBeDisabled();
+  await expect(put(row(page, "Built-in", "Night Shift"))).toBeDisabled();
   await expect(page.getByText("Panel locked: unlock it to change template", { exact: true }).first()).toBeInViewport();
   // A copy changes nothing on the panel.
   await expect(duplicate(other)).toBeEnabled();
@@ -240,7 +241,7 @@ test("a_locked_panel_says_so", async ({ page }) => {
 
 test("with_an_application_the_panel_asks", async ({ page }) => {
   await openLibrary(page, {
-    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Desktop" } },
+    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Night Shift" } },
     applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }], inUse: "enshrouded.exe" },
   });
   const mine = row(page, "My templates", "editor");
@@ -254,7 +255,7 @@ test("with_an_application_the_panel_asks", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await emitAnswered(page, false);
-  await expect(line(page)).toHaveText("Enshrouded is in use. Desktop comes back when you leave it.");
+  await expect(line(page)).toHaveText("Enshrouded is in use. Night Shift comes back when you leave it.");
   await expect(mine).toContainText(MARK);
 
   await put(other).click();
@@ -273,8 +274,8 @@ test("edit_goes_to_the_buttons", async ({ page }) => {
 
   // It goes with the one on the panel, one of Plinth's too.
   await section(page, "Templates").click();
-  await put(row(page, "Built-in", "Desktop")).click();
-  await expect(edit(row(page, "Built-in", "Desktop"))).toHaveCount(1);
+  await put(row(page, "Built-in", "Night Shift")).click();
+  await expect(edit(row(page, "Built-in", "Night Shift"))).toHaveCount(1);
   await expect(edit(library(page))).toHaveCount(1);
 });
 
@@ -332,7 +333,7 @@ test("a_new_title_is_seen_everywhere", async ({ page }) => {
   });
   // Those of Plinth keep theirs.
   await expect(rename(row(page, "My templates", "editor"))).toBeVisible();
-  await expect(rename(row(page, "Built-in", "Desktop"))).toHaveCount(0);
+  await expect(rename(row(page, "Built-in", "Night Shift"))).toHaveCount(0);
 
   await rename(row(page, "My templates", "editor")).click();
   await expect(titleIn(library(page))).toHaveValue("editor");
@@ -399,11 +400,11 @@ test("a_copy_is_ready_to_be_renamed", async ({ page }) => {
   expect(await argsOf(page, "rename_template")).toEqual([{ key: "other 2/", title: "Fog", game: null }]);
 
   // The copy of one of Plinth too, and nothing else opens a row by itself.
-  await duplicate(row(page, "Built-in", "Desktop")).click();
-  await expect(titleIn(library(page))).toHaveValue("Desktop 2");
+  await duplicate(row(page, "Built-in", "Night Shift")).click();
+  await expect(titleIn(library(page))).toHaveValue("Night Shift 2");
   await page.keyboard.press("Enter");
   await expect(titleIn(library(page))).toHaveCount(0);
-  await expect(row(page, "My templates", "Desktop 2")).toBeVisible();
+  await expect(row(page, "My templates", "Night Shift 2")).toBeVisible();
   await library(page).getByRole("button", { name: "Reload templates", exact: true }).click();
   await expect(rows(page, "My templates")).toHaveCount(4);
   await expect(titleIn(library(page))).toHaveCount(0);
@@ -442,9 +443,9 @@ test("a_title_taken_is_told", async ({ page }) => {
 
   // One of Plinth's is nobody's: with it, there is nothing to say.
   if ((await titleIn(library(page)).count()) === 0) await rename(row(page, "My templates", "editor")).click();
-  await titleIn(library(page)).fill("Desktop");
+  await titleIn(library(page)).fill("Night Shift");
   await page.keyboard.press("Enter");
-  await expect(row(page, "My templates", "Desktop")).toBeVisible();
+  await expect(row(page, "My templates", "Night Shift")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -536,12 +537,12 @@ const said = (page: Page, text: string | RegExp): Locator => page.getByRole("sta
  */
 test("a_new_one_opens_in_the_buttons", async ({ page }) => {
   await openLibrary(page);
-  await createOne(page, "  Night Shift  ");
+  await createOne(page, "  Late Shift  ");
   await expect(newDialog(page)).toHaveCount(0);
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  await expect(picker(page)).toHaveValue("Night Shift/");
-  await expect(picker(page).locator("option:checked")).toHaveText("Night Shift");
-  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  await expect(picker(page)).toHaveValue("Late Shift/");
+  await expect(picker(page).locator("option:checked")).toHaveText("Late Shift");
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Late Shift", game: "", from: null }]);
   // What opens is the new one, and not what the panel had.
   for (const name of ["Back", "Lock", "Mouse", "Quit"]) await expect(onPanel(page, name)).toBeVisible();
   await expect(onPanel(page, "Map")).toHaveCount(0);
@@ -551,59 +552,59 @@ test("a_new_one_opens_in_the_buttons", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   await section(page, "Templates").click();
-  await expect(row(page, "My templates", "Night Shift")).toContainText(MARK);
+  await expect(row(page, "My templates", "Late Shift")).toContainText(MARK);
 });
 
 test("a_new_one_from_another_says_the_title_it_got", async ({ page }) => {
   await openLibrary(page);
   // One of Plinth, with its game as it is: nothing is sent of it.
-  await createOne(page, "Night Shift", { from: "Desktop" });
+  await createOne(page, "Late Shift", { from: "Night Shift" });
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  await expect(said(page, "Night Shift"), "it has the title that was asked for").toHaveCount(0);
+  await expect(said(page, "Late Shift"), "it has the title that was asked for").toHaveCount(0);
   await section(page, "Templates").click();
-  await expect(row(page, "My templates", "Night Shift")).toContainText("Windows");
+  await expect(row(page, "My templates", "Late Shift")).toContainText("Windows");
 
   // The title is taken now.
-  await createOne(page, "Night Shift", { from: "other/", game: " Palworld " });
+  await createOne(page, "Late Shift", { from: "other/", game: " Palworld " });
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  await expect(picker(page)).toHaveValue("Night Shift 2/");
-  await expect(said(page, "Night Shift 2")).toBeInViewport({ ratio: 1 });
+  await expect(picker(page)).toHaveValue("Late Shift 2/");
+  await expect(said(page, "Late Shift 2")).toBeInViewport({ ratio: 1 });
   await expect(onPanel(page, "Chart"), "the buttons of the other one").toBeVisible();
   await section(page, "Templates").click();
-  await expect(row(page, "My templates", "Night Shift 2")).toContainText("Palworld");
+  await expect(row(page, "My templates", "Late Shift 2")).toContainText("Palworld");
   await expect(row(page, "My templates", "other/")).toContainText("V Rising");
   expect(await argsOf(page, "create_template")).toEqual([
-    { title: "Night Shift", game: "", from: "builtin:desktop/" },
-    { title: "Night Shift", game: "Palworld", from: "other/" },
+    { title: "Late Shift", game: "", from: "builtin:desktop/" },
+    { title: "Late Shift", game: "Palworld", from: "other/" },
   ]);
 });
 
 test("with_changes_it_asks_before_creating", async ({ page }) => {
   await openWithChanges(page);
-  await createOne(page, "Night Shift");
+  await createOne(page, "Late Shift");
   await expect(question(page)).toBeVisible();
   expect(await argsOf(page, "create_template"), "it asks first").toEqual([]);
   await question(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  await expect(picker(page)).toHaveValue("Night Shift/");
+  await expect(picker(page)).toHaveValue("Late Shift/");
   await expect(onPanel(page, "Back")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Late Shift", game: "", from: null }]);
   expect(await argsOf(page, "save_edit")).toEqual([]);
 });
 
 test("with_changes_that_are_saved_it_is_created_after", async ({ page }) => {
   await openWithChanges(page);
-  await createOne(page, "Night Shift");
+  await createOne(page, "Late Shift");
   await question(page).getByRole("button", { name: "Save", exact: true }).click();
-  await expect(picker(page)).toHaveValue("Night Shift/");
+  await expect(picker(page)).toHaveValue("Late Shift/");
   const sent = (await calls(page)).map(({ cmd }) => cmd).filter((cmd) => cmd === "save_edit" || cmd === "create_template");
   expect(sent).toEqual(["save_edit", "create_template"]);
 });
 
 test("staying_creates_nothing", async ({ page }) => {
   await openWithChanges(page);
-  await createOne(page, "Night Shift");
+  await createOne(page, "Late Shift");
   await question(page).getByRole("button", { name: "Stay here", exact: true }).click();
   await expect(question(page)).toHaveCount(0);
   // The dialog of the new one may still be there, to go on with it or not.
@@ -619,7 +620,7 @@ test("the dialog of a new one is left with Escape, and creates nothing", async (
   await openLibrary(page);
   await newButton(page).click();
   await expect(titleIn(newDialog(page))).toBeFocused();
-  await page.keyboard.type("Night Shift");
+  await page.keyboard.type("Late Shift");
   await page.keyboard.press("Escape");
   await expect(newDialog(page)).toHaveCount(0);
   await expect(newButton(page)).toBeFocused();
@@ -631,13 +632,13 @@ test("a_locked_panel_asks_nothing_of_the_changes", async ({ page }) => {
   await openWithChanges(page);
   await emitLocked(page, true);
   await expect(put(row(page, "My templates", "other/"))).toBeDisabled();
-  await createOne(page, "Night Shift");
-  await expect(row(page, "My templates", "Night Shift")).toBeVisible();
+  await createOne(page, "Late Shift");
+  await expect(row(page, "My templates", "Late Shift")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Late Shift", game: "", from: null }]);
   // The panel has the one it had, and what to do to see the new one is said.
   await expect(row(page, "My templates", "editor")).toContainText(MARK);
-  await expect(row(page, "My templates", "Night Shift")).not.toContainText(MARK);
+  await expect(row(page, "My templates", "Late Shift")).not.toContainText(MARK);
   await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
   await expect(said(page, /\bunlock\b/i)).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -646,25 +647,25 @@ test("a_locked_panel_asks_nothing_of_the_changes", async ({ page }) => {
 
 test("with_an_application_the_draft_stays", async ({ page }) => {
   await openWithChanges(page, {
-    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Desktop" } },
+    templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Night Shift" } },
     applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }], inUse: "enshrouded.exe" },
   });
-  await createOne(page, "Night Shift");
-  await expect(line(page)).toHaveText("Answer on the panel: change to Night Shift?");
-  await expect(row(page, "My templates", "Night Shift")).not.toContainText(MARK);
+  await createOne(page, "Late Shift");
+  await expect(line(page)).toHaveText("Answer on the panel: change to Late Shift?");
+  await expect(row(page, "My templates", "Late Shift")).not.toContainText(MARK);
   await expect(row(page, "My templates", "editor")).toContainText(MARK);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
-  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Late Shift", game: "", from: null }]);
 
   // Neither the question nor its answer takes the changes away.
   await emitAnswered(page, true);
-  await expect(row(page, "My templates", "Night Shift")).toContainText(MARK);
+  await expect(row(page, "My templates", "Late Shift")).toContainText(MARK);
   // Not `expectTheDraft`: once undone with another one on the panel, the buttons open that one.
   await section(page, "Buttons").click();
   await expect(keyOfMap(page)).toHaveText("H");
   await expect(page.locator(".editor__status")).toHaveText("There are unsaved changes.");
-  await expect(page.locator(".editor__other")).toHaveText("You are changing editor. The panel shows Night Shift.");
+  await expect(page.locator(".editor__other")).toHaveText("You are changing editor. The panel shows Late Shift.");
   expect(await argsOf(page, "save_edit")).toEqual([]);
   // And they are saved in the one they were made in.
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -675,14 +676,14 @@ test("with_an_application_the_draft_stays", async ({ page }) => {
 test("a_new_one_that_cannot_be_on_the_panel_says_why", async ({ page }) => {
   await openLibrary(page);
   await newButton(page).click();
-  await titleIn(newDialog(page)).fill("Night Shift");
+  await titleIn(newDialog(page)).fill("Late Shift");
   await newDialog(page).getByRole("combobox", { name: "Start from", exact: true }).selectOption({ label: "other/" });
   // Its file was changed meanwhile, which tells nobody.
   const refuse = "components `a` and `b` share a cell on page main";
   await changeTemplates(page, { user: [EDITOR, { ...OTHER, refuse }] });
   await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
   // It is made, and it is not on the panel nor in the buttons.
-  await expect(row(page, "My templates", "Night Shift (invalid)")).toBeVisible();
+  await expect(row(page, "My templates", "Late Shift (invalid)")).toBeVisible();
   await expect(row(page, "My templates", "editor")).toContainText(MARK);
   await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("alert").or(page.getByRole("status")).filter({ hasText: asRead(refuse) })).toBeInViewport({ ratio: 1 });
@@ -692,18 +693,18 @@ test("a new one starts from any that loads and fits, and from no other", async (
   await openLibrary(page, { templates: { ...TWO.templates, user: [BROKEN, EDITOR, OTHER] } });
   await newButton(page).click();
   const from = newDialog(page).getByRole("combobox", { name: "Start from", exact: true });
-  await expect(from.locator("option")).toHaveText(["Blank", "Desktop", "editor", "other/"]);
+  await expect(from.locator("option")).toHaveText(["Blank", "Night Shift", "editor", "other/"]);
   // One that stops loading while it is chosen is not chosen any more.
   await from.selectOption({ label: "other/" });
   await changeTemplates(page, { user: [EDITOR, { ...OTHER, refuse: "its file is empty" }] });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(from.locator("option")).toHaveText(["Blank", "Desktop", "editor"]);
+  await expect(from.locator("option")).toHaveText(["Blank", "Night Shift", "editor"]);
   await expect(from.locator("option:checked")).toHaveText("Blank");
   // And what is asked for is what is seen.
-  await titleIn(newDialog(page)).fill("Night Shift");
+  await titleIn(newDialog(page)).fill("Late Shift");
   await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Late Shift", game: "", from: null }]);
 });
 
 test("the focus does not leave the dialog of a new one", async ({ page }) => {
@@ -724,9 +725,9 @@ test("the focus does not leave the dialog of a new one", async ({ page }) => {
 
 test("staying goes back to what was written of the new one", async ({ page }) => {
   await openWithChanges(page);
-  await createOne(page, "Night Shift", { game: "Palworld", from: "other/" });
+  await createOne(page, "Late Shift", { game: "Palworld", from: "other/" });
   await question(page).getByRole("button", { name: "Stay here", exact: true }).click();
-  await expect(titleIn(newDialog(page))).toHaveValue("Night Shift");
+  await expect(titleIn(newDialog(page))).toHaveValue("Late Shift");
   await expect(gameIn(newDialog(page))).toHaveValue("Palworld");
   await expect(newDialog(page).locator("option:checked")).toHaveText("other/");
 });
@@ -734,7 +735,7 @@ test("staying goes back to what was written of the new one", async ({ page }) =>
 test("one that could not be made says why, and leaves all as it was", async ({ page }) => {
   await openLibrary(page);
   await newButton(page).click();
-  await titleIn(newDialog(page)).fill("Night Shift");
+  await titleIn(newDialog(page)).fill("Late Shift");
   await newDialog(page).getByRole("combobox", { name: "Start from", exact: true }).selectOption({ label: "other/" });
   await changeTemplates(page, { user: [EDITOR] });
   await newDialog(page).getByRole("button", { name: "Create", exact: true }).click();
@@ -746,17 +747,17 @@ test("one that could not be made says why, and leaves all as it was", async ({ p
 
 test("what is said of a new one goes with the next thing that is done", async ({ page }) => {
   await openLibrary(page);
-  await createOne(page, "Desktop");
+  await createOne(page, "Night Shift");
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  await expect(said(page, "There was already a template called Desktop: the new one is Desktop 2.")).toBeInViewport({ ratio: 1 });
+  await expect(said(page, "There was already a template called Night Shift: the new one is Night Shift 2.")).toBeInViewport({ ratio: 1 });
   await section(page, "Templates").click();
-  await expect(said(page, "Desktop 2")).toHaveCount(0);
+  await expect(said(page, "Night Shift 2")).toHaveCount(0);
 
   await emitLocked(page, true);
-  await createOne(page, "Desktop");
-  await expect(said(page, "the new one is Desktop 3. Desktop 3 is in your templates. Unlock the panel")).toBeVisible();
+  await createOne(page, "Night Shift");
+  await expect(said(page, "the new one is Night Shift 3. Night Shift 3 is in your templates. Unlock the panel")).toBeVisible();
   await duplicate(row(page, "My templates", "editor")).click();
-  await expect(said(page, "Desktop 3")).toHaveCount(0);
+  await expect(said(page, "Night Shift 3")).toHaveCount(0);
 });
 
 /** The button that deletes the template of a row, and the question before it. */
@@ -785,7 +786,7 @@ const inGame = (template: string): FakeOptions => ({
 test("the_question_says_what_will_happen", async ({ page }) => {
   await openWithChanges(page, inGame("other/"));
   // Those of Plinth stay.
-  await expect(remove(row(page, "Built-in", "Desktop"))).toHaveCount(0);
+  await expect(remove(row(page, "Built-in", "Night Shift"))).toHaveCount(0);
 
   // On the panel, with changes, and no application has it.
   await remove(row(page, "My templates", "editor")).click();
@@ -872,8 +873,8 @@ test("deleting_the_one_with_changes_lets_them_go", async ({ page }) => {
   await deleteOne(page, "editor");
   await expect(row(page, "My templates", "editor")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // The panel goes to `Desktop`, and so do the buttons, with nothing to undo or to save.
-  await expect(row(page, "Built-in", "Desktop")).toContainText(MARK);
+  // The panel goes to `Night Shift`, and so do the buttons, with nothing to undo or to save.
+  await expect(row(page, "Built-in", "Night Shift")).toContainText(MARK);
   await expect(picker(page)).toHaveValue("builtin:desktop/");
   await section(page, "Buttons").click();
   await onPanel(page, "Map").click();
@@ -935,17 +936,17 @@ test("deleting the choice behind an application leaves the panel, and says what 
   await emitInUse(page, "game.exe");
   await expect(row(page, "My templates", "Raid")).toContainText(MARK);
   await remove(row(page, "My templates", "other/")).click();
-  await expect(deleteDialog(page, "other")).not.toContainText("Desktop");
+  await expect(deleteDialog(page, "other")).not.toContainText("Night Shift");
   await page.keyboard.press("Escape");
 
   await remove(row(page, "My templates", "editor")).click();
-  await expect(deleteDialog(page, "editor")).toContainText("Desktop");
+  await expect(deleteDialog(page, "editor")).toContainText("Night Shift");
   await confirmDelete(page, "editor").click();
   await expect(row(page, "My templates", "editor")).toHaveCount(0);
   await expect(row(page, "My templates", "Raid")).toContainText(MARK);
   await expect(line(page)).not.toContainText("editor");
   await emitInUse(page, null);
-  await expect(row(page, "Built-in", "Desktop")).toContainText(MARK);
+  await expect(row(page, "Built-in", "Night Shift")).toContainText(MARK);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -999,22 +1000,22 @@ test("a new one waits for what is being done", async ({ page }) => {
     page,
     async () => {
       await newButton(page).click();
-      await titleIn(newDialog(page)).fill("Night Shift");
+      await titleIn(newDialog(page)).fill("Late Shift");
     },
     async () => {
       await expect(create).toBeDisabled();
       await titleIn(newDialog(page)).press("Enter");
       await expect(newDialog(page)).toBeVisible();
       expect(await argsOf(page, "create_template")).toEqual([]);
-      await expect(titleIn(newDialog(page))).toHaveValue("Night Shift");
+      await expect(titleIn(newDialog(page))).toHaveValue("Late Shift");
     },
     async () => {
       await expect(create).toBeEnabled();
       await create.click();
     },
   );
-  await expect(picker(page)).toHaveValue("Night Shift/");
-  expect(await argsOf(page, "create_template")).toEqual([{ title: "Night Shift", game: "", from: null }]);
+  await expect(picker(page)).toHaveValue("Late Shift/");
+  expect(await argsOf(page, "create_template")).toEqual([{ title: "Late Shift", game: "", from: null }]);
 });
 
 test("one is deleted once what is being done ends", async ({ page }) => {
@@ -1106,7 +1107,7 @@ test("the question says which one the panel changes to", async ({ page }) => {
   await expect(row(page, "My templates", "Raid")).toContainText(MARK);
   // That of the application, and then that of the user.
   await asks("Raid", "editor");
-  await asks("editor", "Desktop");
+  await asks("editor", "Night Shift");
 });
 
 test("the focus does not leave the question of deleting one, and goes back to its row", async ({ page }) => {
@@ -1212,7 +1213,7 @@ for (const { tag } of LANGUAGES) {
 
 for (const { tag } of LANGUAGES) {
   test(`deleting a template is asked whole in ${tag}`, async ({ page }) => {
-    const longest = [..."Night Shift of the mist ".repeat(2)].slice(0, 40).join("").replace(/ $/, "n");
+    const longest = [..."Late Shift of the mist ".repeat(2)].slice(0, 40).join("").replace(/ $/, "n");
     const long = { key: "long/", label: longest, game: longest };
     await installFakeBackend(page, {
       language: { system: tag, offered: LANGUAGES },
@@ -1239,16 +1240,13 @@ for (const { tag } of LANGUAGES) {
   });
 }
 
-/** As with the letters of Windows, a 4 % wider than these: a letter is as wide as it is tall in some alphabets, and half of it in the rest. */
-const widen = (page: Page, tag: string) =>
-  page.addStyleTag({ content: `* { letter-spacing: ${["ja", "ko", "zh-Hans"].includes(tag) ? "0.04em" : "0.02em"} !important; }` });
-
 /** A title as long as it can be. */
-const LONGEST = "Night Shift of the mist, for the hunters";
+const LONGEST = "Late Shift of the mist, for the hunters";
 const lastDay = (n: number): FakeTemplate => ({ key: `old-${n}/`, label: `The last day of the village ${n}`, game: "V Rising" });
 
 for (const { tag } of LANGUAGES) {
   test(`nothing_is_cut_in_the_library in ${tag}`, async ({ page, context }) => {
+    test.setTimeout(60_000);
     const { library: texts } = CATALOGUES[tag];
     const applications = {
       saved: ["Enshrouded", "V Rising", "Discord"].map((name) => ({ program: `${name}.exe`, name, template: "editor.yaml" })),
@@ -1256,9 +1254,13 @@ for (const { tag } of LANGUAGES) {
     const mine: FakeTemplate = { ...EDITOR, label: LONGEST, game: LONGEST };
     /** The templates in `tag`, with the letters of Windows and, if it is said, with a change not saved in that of the buttons. */
     const openIn = async (one: Page, options: FakeOptions, changed = false) => {
+      await widenFromTheStart(one, tag);
+      await giveWindow(one);
       await installFakeBackend(one, { language: { system: tag, offered: LANGUAGES }, applications, ...options });
       await one.goto(`/?lang=${tag}#settings`);
       const entries = one.locator(".settings-window__menu button");
+      await expect(entries).toHaveCount(4);
+      await leaveSection(one);
       if (changed) {
         await entries.nth(2).click();
         await one.locator('.editor-panel [data-button="map"]').click();
@@ -1267,9 +1269,8 @@ for (const { tag } of LANGUAGES) {
       }
       await entries.nth(1).click();
       await expect(one.locator(".template-row").first()).toBeVisible();
-      await widen(one, tag);
     };
-    const looksRight = async (one: Page, what: string) => expect.soft(await one.evaluate(drawnWrong), `${tag}: ${what}`).toEqual([]);
+    const looksRight = (one: Page, what: string) => expectFits(one, `${tag}: Templates, ${what}`);
 
     await test.step("more templates than fit: only their list scrolls", async () => {
       const many = Array.from({ length: 30 }, (_, n) => lastDay(n));
@@ -1332,6 +1333,28 @@ for (const { tag } of LANGUAGES) {
     }
   });
 }
+
+test("the window is as large for thirty templates as for three, and for a long name as for a short one", async ({ context }) => {
+  const sizes: Record<string, Size> = {};
+  for (const [what, count, name] of [
+    ["few", 3, "Mist"],
+    ["many", 30, "Mist"],
+    ["long names", 3, "W".repeat(40)],
+  ] as const) {
+    const page = await context.newPage();
+    await giveWindow(page);
+    const user = Array.from({ length: count }, (_, n): FakeTemplate => ({ key: `one-${n}/`, label: `${name.slice(0, 37)} ${n}`, game: name }));
+    await openLibrary(page, { templates: { active: user[0], builtin: [DESKTOP], user } });
+    await expect(rows(page, "My templates")).toHaveCount(count);
+    await settled(page);
+    sizes[what] = await sizeOf(page);
+    // The long ones are read whole by pointing at them, but for the one at the head, which ends in an ellipsis.
+    const wrong = (await page.evaluate(drawnWrong)).filter((one) => !one.startsWith(".settings-window__select"));
+    expect(wrong).toEqual([]);
+    await page.close();
+  }
+  expect(sizes).toEqual({ few: sizes.few, many: sizes.few, "long names": sizes.few });
+});
 
 /** The pages of the template in the buttons, and what is in them. */
 const inPages = (page: Page): Locator => page.getByRole("region", { name: "Pages and folders", exact: true });
@@ -1498,7 +1521,7 @@ async function turnOn(page: Page): Promise<void> {
 /** `editor`, there for the application in use as the panel was taken off. */
 const OFF_IN_USE: FakeOptions = {
   saved: { onScreen: false },
-  templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Desktop" } },
+  templates: { ...TWO.templates, app: "Enshrouded", waiting: { key: "builtin:desktop/", label: "Night Shift" } },
   applications: { saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "editor.yaml" }], inUse: "enshrouded.exe" },
 };
 
@@ -1524,17 +1547,17 @@ test("with the panel off one is put for when it is back, and nothing says that i
 /** The panel asks nothing, so the new one takes the place of the changes at once: they are asked about first. */
 test("with the panel off a new one asks of the changes, whatever is in use", async ({ page }) => {
   await openWithChanges(page, OFF_IN_USE);
-  await createOne(page, "Night Shift");
+  await createOne(page, "Late Shift");
   await expect(question(page)).toBeVisible();
   expect(await argsOf(page, "create_template"), "it asks first").toEqual([]);
   await question(page).getByRole("button", { name: "Discard", exact: true }).click();
 
   await expect(section(page, "Buttons")).toHaveAttribute("aria-current", "page");
-  await expect(picker(page)).toHaveValue("Night Shift/");
+  await expect(picker(page)).toHaveValue("Late Shift/");
   await expect(onPanel(page, "Back")).toBeVisible();
   await expect(line(page)).toHaveCount(0);
   await goToLibrary(page);
-  await expect(row(page, "My templates", "Night Shift")).toContainText(READY);
+  await expect(row(page, "My templates", "Late Shift")).toContainText(READY);
   await expect(library(page).getByText(MARK, { exact: true })).toHaveCount(0);
 
   await turnOn(page);
@@ -1556,7 +1579,7 @@ test("with the panel off the one deleted gives way to the choice, and not to tha
   });
   for (const [label, name, next, group] of [
     ["other/", "other", "editor", "My templates"],
-    ["editor", "editor", "Desktop", "Built-in"],
+    ["editor", "editor", "Night Shift", "Built-in"],
   ] as const) {
     await remove(row(page, "My templates", label)).click();
     await expect(deleteDialog(page, name)).toContainText(`It is ready for the panel, which will have ${next} instead.`);
@@ -1581,7 +1604,7 @@ test("with the panel off what is saved is said to wait for it", async ({ page })
 
 /** The application is no longer in use, and its template is still there: the choice is not refused, it waits. */
 test("with the panel off the choice that waits is not said to be refused", async ({ page }) => {
-  const waiting = { templates: { ...TWO.templates, waiting: { key: "builtin:desktop/", label: "Desktop" } } };
+  const waiting = { templates: { ...TWO.templates, waiting: { key: "builtin:desktop/", label: "Night Shift" } } };
   await openLibrary(page, { ...waiting, saved: { onScreen: false } });
   await expect(row(page, "My templates", "editor")).toContainText(READY);
   await expect(line(page)).toHaveCount(0);
@@ -1600,7 +1623,7 @@ for (const { tag } of LANGUAGES) {
     expect(await page.evaluate(drawnWrong)).toEqual([]);
 
     await page.getByRole("button", { name: deletes("mist/"), exact: true }).click();
-    await expect(page.getByRole("dialog")).toContainText(CATALOGUES[tag].library.deleteReady("Desktop").replaceAll("`", ""));
+    await expect(page.getByRole("dialog")).toContainText(CATALOGUES[tag].library.deleteReady("Night Shift").replaceAll("`", ""));
     expect(await page.evaluate(drawnWrong)).toEqual([]);
   });
 }

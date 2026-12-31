@@ -272,7 +272,7 @@ export const LongLabelEllipsis: Story = {
     // clips what it cuts.
     const style = getComputedStyle(label);
     await expect(style.textOverflow).toBe("ellipsis");
-    await expect(style.overflowX).toBe("hidden");
+    await expect(style.overflowX).toBe("clip");
   },
 };
 

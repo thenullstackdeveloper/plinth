@@ -27,6 +27,8 @@ export interface EditorPanelProps {
   saved?: EditTemplate | null;
   /** The page shown, by its `placeKey`. */
   page: string;
+  /** The size of the real panel, in its own pixels. */
+  real?: { width: number; height: number };
   /** The button chosen, by its id. */
   chosen: string | null;
   /** The state the one chosen is seen in, or null for the button itself. */
@@ -60,6 +62,30 @@ const ARROWS: Record<string, [rows: number, cols: number]> = {
   ArrowRight: [0, 1],
 };
 
+/** The panel in its window: `panel_window_spec` in crates/plinth-tauri/src/window.rs. */
+const WINDOW = { width: 900, height: 300 };
+/** The token of how large the names are at least on the panel, and what it is without it, in its pixels. */
+const LABEL_SIZE = "--plinth-font-label-size";
+const LABEL = 16;
+
+/** The least a cell measures, of the page and of the sidebar, for it to be easily pressed. */
+const LEAST_CELL = 24;
+/** The width of the sidebar, as `panel.css` has it: at least this, or this part of the small panel. */
+const SIDEBAR = { least: 28, part: 0.05 };
+type Grid = { rows: number; cols: number };
+
+/** Whether a page has so many cells that what is between them, and in them, is less. */
+const isDensePage = ({ rows, cols }: Grid): boolean => rows > 4 || cols > 10;
+
+/** The least the small panel measures for a page of `grid`, beside `slots` of the sidebar, in pixels. */
+export function leastSize(grid: Grid, slots: number): { width: number; height: number } {
+  const gap = isDensePage(grid) ? 2 : 4;
+  const around = 2 * gap + 2;
+  const cells = (count: number) => count * LEAST_CELL + (count - 1) * gap;
+  const page = cells(grid.cols) + gap + around;
+  return { width: Math.ceil(Math.max(page + SIDEBAR.least, (page + 2) / (1 - SIDEBAR.part))), height: cells(Math.max(grid.rows, slots)) + around };
+}
+
 /** How far into a cell the corner goes to take it, as a part of the cell: it starts beside the next one. */
 const INTO = 0.25;
 
@@ -78,7 +104,7 @@ export function spotOf(key: string): Spot {
  * double tap.
  */
 export function EditorPanel(props: EditorPanelProps) {
-  const { template, images, launchers, saved, page, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
+  const { template, images, launchers, saved, page, real = WINDOW, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
   const { looks = null, isPending, pressed = null, face: chosenFace = null } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
@@ -90,7 +116,8 @@ export function EditorPanel(props: EditorPanelProps) {
   const freeSlot = Array.from({ length: slots }, (_, row) => row).find((row) => !sidebar.some((one) => one.row === row));
   const rows = shown?.rows ?? 1;
   const cols = shown?.cols ?? 1;
-  const isDense = rows > 4 || cols > 10;
+  const isDense = isDensePage({ rows, cols });
+  const least = leastSize({ rows, cols }, slots);
 
   /** What was seen of each picture, by its `pictureKey`: to look at one of several megabytes takes longer than to draw the rest. */
   const seen = useRef(new Map<string, { uri: string; src: string | null; behind: CSSProperties }>());
@@ -236,7 +263,18 @@ export function EditorPanel(props: EditorPanelProps) {
       aria-label={say.panel}
       data-dense={isDense || undefined}
       data-panel-background={lookAt(template.panelBackground)?.src != null || undefined}
-      style={{ ...looks?.panel, ...behind(template.panelBackground) }}
+      data-least={least.width}
+      style={{
+        ...looks?.panel,
+        ...behind(template.panelBackground),
+        ...({
+          "--editor-shape": real.width / real.height,
+          "--editor-real-width": real.width,
+          "--editor-label": parseFloat(looks?.panel[LABEL_SIZE] ?? "") || LABEL,
+          "--editor-least-width": `${least.width}px`,
+          "--editor-least-height": `${least.height}px`,
+        } as CSSProperties),
+      }}
     >
       <div
         ref={grid}

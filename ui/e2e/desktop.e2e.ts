@@ -13,6 +13,7 @@ import {
   TEN_LANGUAGES,
   viewKey,
 } from "./fakeBackend";
+import { FOOT, footRoom } from "./footRoom";
 import { box } from "./gestures";
 
 /** What a button says, once as it starts and once more for each state with its own: its label and its second line. */
@@ -198,7 +199,7 @@ function textsOf(page: Page): Promise<{ wrong: string[]; dotted: string[] }> {
         range.selectNodeContents(line);
         if (range.getBoundingClientRect().width <= at.width + 0.5) continue;
         const { overflowX, textOverflow, whiteSpace } = getComputedStyle(line);
-        if (overflowX === "hidden" && textOverflow === "ellipsis" && whiteSpace === "nowrap") dotted.push(text);
+        if (overflowX === "clip" && textOverflow === "ellipsis" && whiteSpace === "nowrap") dotted.push(text);
         else wrong.push(`${text} is cut without dots`);
       }
     }
@@ -228,6 +229,22 @@ for (const size of [WINDOW, TOUCH]) {
     // A long one is cut, and a short one is not: both are looked at.
     if (size === WINDOW) expect(dotted.es).toContain("Admin. de tareas");
     expect(dotted.es).not.toContain("Copiar");
+  });
+}
+
+for (const size of [WINDOW, TOUCH]) {
+  test(`the foot of the letters of every name of the desktop is seen at ${size.width} × ${size.height}`, async ({ page }) => {
+    await open(page, desktop(), size);
+    const cut: string[] = [];
+    let onPictures = 0;
+    for (const key of [HOME, ...FOLDERS]) {
+      await show(page, desktop(), key);
+      const names = keysOf(page).locator(".plinth-button__label, .plinth-button__sublabel");
+      for (const { text, room } of await footRoom(names)) if (room < FOOT) cut.push(`${key}: ${text}, ${room.toFixed(3)}`);
+      onPictures += await page.locator(".page-slide .plinth-button--image:not(.plinth-button--icon) .plinth-button__label").count();
+    }
+    expect(onPictures, "or those at the end of their button are not looked at").toBeGreaterThan(0);
+    expect(cut).toEqual([]);
   });
 }
 

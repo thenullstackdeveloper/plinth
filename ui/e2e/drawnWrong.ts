@@ -118,6 +118,44 @@ export function drawnWrong(): string[] {
   ].map((text) => said(text).toLowerCase());
   const isWhole = (text: string) => whole.some((one) => one.includes(said(text).toLowerCase()));
 
+  const pen = document.createElement("canvas").getContext("2d")!;
+  /**
+   * Whether all that goes over the end of `element` is the box of its letters, which in some fonts, as Segoe UI, is taller
+   * than their line, and the letters themselves are inside.
+   */
+  const isOnlyTheirBox = (element: Element): boolean => {
+    const texts = [...element.childNodes].filter((node) => (node.textContent ?? "").trim() !== "");
+    if (texts.length === 0 || texts.some((node) => node.nodeType !== Node.TEXT_NODE)) return false;
+    const { fontStyle, fontWeight, fontFamily, fontSize, overflowY, overflowClipMargin } = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    // What is clipped may be drawn a little further than its box, which may be in small.
+    const further = overflowY === "clip" ? (parseFloat(overflowClipMargin) || 0) * (box.height / (element as HTMLElement).offsetHeight) : 0;
+    // But no further than what holds it lets be seen.
+    const holders = around(element).slice(1).filter(clips).map((one) => one.getBoundingClientRect());
+    const top = Math.min(box.top, Math.max(box.top - further, ...holders.map((one) => one.top)));
+    const bottom = Math.max(box.bottom, Math.min(box.bottom + further, ...holders.map((one) => one.bottom)));
+    // As large as this, a letter is measured to a part of a thousand of its size. At its own, Windows gives it in whole pixels
+    // taken outwards, which can be one more than it has at each side.
+    const LARGE = 1000;
+    pen.font = `${fontStyle} ${fontWeight} ${LARGE}px ${fontFamily}`;
+    const size = parseFloat(fontSize);
+    return texts.every((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const lines = [...range.getClientRects()];
+      const all = pen.measureText(node.textContent ?? "");
+      const [inkOver, inkUnder] = [all.actualBoundingBoxAscent, all.actualBoundingBoxDescent].map((ink) => (ink / LARGE) * size);
+      // The box of the letters is of whole pixels, over the line they stand on and under it.
+      const [over, under] = [all.fontBoundingBoxAscent, all.fontBoundingBoxDescent].map((part) => Math.round((part / LARGE) * size));
+      // It may be drawn at another size, as the panel in small is.
+      return lines.every((line) => {
+        const drawn = line.height / (over + under);
+        const foot = line.top + over * drawn;
+        return foot - inkOver * drawn >= top - 0.5 && foot + inkUnder * drawn <= bottom + 0.5;
+      });
+    });
+  };
+
   const root = document.documentElement;
   if (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight) wrong.push("the page scrolls");
   for (const element of elements) {
@@ -133,7 +171,7 @@ export function drawnWrong(): string[] {
         if (!isWhole(element.textContent ?? "")) wrong.push(`${nameOf(element)} ends in an ellipsis by ${over} px, and is whole nowhere`);
       } else if (overflow === "auto" || overflow === "scroll") {
         wrong.push(`${nameOf(element)} scrolls ${direction}, by ${over} px`);
-      } else if (over > 1) {
+      } else if (over > 1 && !(direction === "down" && isOnlyTheirBox(element))) {
         // A pixel may be the rounding of its box.
         wrong.push(`${nameOf(element)} cuts what is in it ${direction}, by ${over} px`);
       }
@@ -141,7 +179,6 @@ export function drawnWrong(): string[] {
   }
 
   // What is in a field has no box of its own to be measured.
-  const pen = document.createElement("canvas").getContext("2d")!;
   for (const field of elements) {
     if (field instanceof HTMLSelectElement) {
       const text = field.selectedOptions[0]?.text ?? "";
@@ -155,7 +192,7 @@ export function drawnWrong(): string[] {
       alone.remove();
       const over = width - field.getBoundingClientRect().width;
       if (over > 0.5 && !isWhole(text)) wrong.push(`${nameOf(field)} cuts its choice «${text}» by ${px(over)}`);
-    } else if (field instanceof HTMLInputElement && !["checkbox", "color"].includes(field.type)) {
+    } else if (field instanceof HTMLInputElement && !["checkbox", "radio", "color"].includes(field.type)) {
       const text = field.value || field.placeholder;
       const { font, paddingLeft, paddingRight } = getComputedStyle(field);
       pen.font = font;
@@ -184,6 +221,8 @@ export function drawnWrong(): string[] {
   inSight.forEach((one, index) => {
     for (const other of inSight.slice(index + 1)) {
       if (one.element.contains(other.element) || other.element.contains(one.element)) continue;
+      // The radio of a choice covers the label that is drawn for it.
+      if ([[one, other], [other, one]].some(([{ element }, { element: said }]) => (element as HTMLInputElement).labels?.[0]?.contains(said))) continue;
       // What is under a dialog is under all of it.
       if (one.element.closest("dialog") !== other.element.closest("dialog")) continue;
       const isInOneList = one.list !== null && one.list.of === other.list?.of;

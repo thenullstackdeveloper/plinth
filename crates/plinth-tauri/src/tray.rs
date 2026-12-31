@@ -730,13 +730,18 @@ pub(crate) fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
     });
 }
 
-/// Tells why something asked for in the tray did not load: on the panel, or, with
-/// it off this computer, in Plinth settings, which opens for it.
-fn tell_failure<R: Runtime>(app: &AppHandle<R>, error: StartupError) {
+/// Tells why something asked for in the tray did not load, or was not all deleted once
+/// the settings were closed: on the panel, or, with it off this computer, in Plinth
+/// settings, which opens for it.
+pub(crate) fn tell_failure<R: Runtime>(app: &AppHandle<R>, error: StartupError) {
     let card = error.card(language_now(app));
     let log = match &error {
         StartupError::Template(refusal) => log_line(refusal),
         StartupError::Launchers(error) => format!("plinth: {error}"),
+        StartupError::NotDeleted { name, reason, .. } => {
+            let why = reason.original.as_ref().unwrap_or(&reason.message);
+            format!("plinth: {name}: {why}")
+        }
     };
     let is_kept = {
         let screen = app.state::<Mutex<AppPanel>>();
@@ -882,6 +887,23 @@ sidebar:
         panel.set_startup_errors(vec![error("start")]);
         assert!(keep_if_off(&mut panel, error("tray")));
         assert_eq!(panel.take_startup_errors(), [error("start"), error("tray")]);
+    }
+
+    /// So is what was not all deleted, which is of the settings that were closed.
+    #[test]
+    fn what_was_not_deleted_waits_for_the_settings_with_the_panel_off() {
+        for on in [true, false] {
+            let mut panel = demo_panel();
+            panel.set_on_screen(on);
+            let error = StartupError::NotDeleted {
+                name: "Mist".into(),
+                reason: "The disk is full".to_string().into(),
+                deleting: vec!["Enshrouded".into()],
+            };
+            assert_eq!(keep_if_off(&mut panel, error.clone()), !on);
+            let kept = if on { vec![] } else { vec![error] };
+            assert_eq!(panel.take_startup_errors(), kept, "{on}");
+        }
     }
 
     /// The panel hears nothing while it is off: it would have the card waiting for
@@ -1063,6 +1085,7 @@ sidebar:
                 name: "broken".into(),
                 message: "components `a` and `b` share a cell on page main".into(),
                 original: None,
+                deleting: None,
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -1079,6 +1102,7 @@ sidebar:
                 name: "gone".into(),
                 message: "`gone` is no longer in its folder".into(),
                 original: None,
+                deleting: None,
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -1119,6 +1143,7 @@ sidebar:
                 name: "ten".into(),
                 message: reason,
                 original: None,
+                deleting: None,
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -1212,6 +1237,7 @@ sidebar:
                     name: "eleven".into(),
                     message: reason.clone(),
                     original: None,
+                    deleting: None,
                 })
             );
             assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");
@@ -1780,6 +1806,26 @@ sidebar:
             ],
             expected
         );
+    }
+
+    /// The one Plinth opens with has a name of its own, which is not translated.
+    #[test]
+    fn the_menu_says_night_shift_in_every_language() {
+        let (root, mut folders) = folders("night-shift", &[], &[]);
+        folders.builtin =
+            TemplateDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates"));
+        for language in UiLanguage::ALL {
+            let label = templates_menu_for(&folders, None, PANEL_SIZE, false, language)
+                .into_iter()
+                .find_map(|line| match line {
+                    MenuLine::Template(entry) if entry.id == "template:builtin:desktop/" => {
+                        Some(entry.label)
+                    }
+                    _ => None,
+                });
+            assert_eq!(label.as_deref(), Some("Night Shift"), "{language:?}");
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

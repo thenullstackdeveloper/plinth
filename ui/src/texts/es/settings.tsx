@@ -37,7 +37,7 @@ export const settings: Texts["settings"] = {
   },
   windows: {
     title: "Mantener las ventanas fuera del panel",
-    hint: "Con el panel a pantalla completa, van a la principal",
+    hint: "Con el panel a pantalla completa, van a la pantalla principal",
   },
   layout: { title: "Distribución", fill: "Llenar pantalla", fixed: "Teclas fijas" },
   keySize: {
@@ -54,8 +54,9 @@ export const settings: Texts["settings"] = {
     notMediumNow: "Solo cabe Pequeño. Mediano vuelve si cabe",
     notLargeNorMediumNow: "Solo cabe Pequeño. Grande vuelve si cabe",
     fits: (rows, cols) => {
+      const row = plural("es", rows, { one: "fila", other: "filas" });
       const key = plural("es", cols, { one: "tecla", other: "teclas" });
-      return `Máx.: ${rows} × ${cols} ${key}`;
+      return `Máximo: ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {

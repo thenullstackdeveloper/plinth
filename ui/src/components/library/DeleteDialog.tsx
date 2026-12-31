@@ -106,7 +106,7 @@ export function DeleteDialog(props: DeleteDialogProps) {
 
 /**
  * What the panel changes to if the template on it, `key`, goes, as Rust decides it: the one of the application
- * in use, for one put there by hand, the one the user chose or `Desktop`; each only if it loads and fits. Null
+ * in use, for one put there by hand, the one the user chose or `Night Shift`; each only if it loads and fits. Null
  * when the list does not say it, with two applications called the same. Off this computer the panel follows
  * no application.
  */

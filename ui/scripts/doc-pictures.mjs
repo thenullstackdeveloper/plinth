@@ -20,17 +20,20 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
+import { SETTINGS_PICTURE } from "./settings-picture.mjs";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const STORYBOOK = join(ROOT, "ui/storybook-static");
 
 /**
  * Each picture: its story, what of it is drawn, and how. A window, small and with thin text, is
- * drawn at twice its size.
+ * drawn at twice its size. One that `opens` with a size grows from it to what its page asks for, as the window
+ * does, which has to be `size`.
  */
 const PICTURES = {
   niebla: { story: "views-panel--niebla-stands-still", part: ".panel[data-side]", type: "jpeg", quality: 88 },
   desktop: { story: "views-panel--desktop", part: ".panel[data-side]", type: "png", scale: 2 },
-  settings: { story: "views-settingsview--with-a-touch-screen", part: "main", type: "png", scale: 2 },
+  settings: { story: "views-settingsview--with-a-touch-screen", part: "main", type: "png", scale: 2, opens: { width: 1040, height: 660 }, size: SETTINGS_PICTURE },
   import: { story: "views-importview--losses-and-changes", part: "main", type: "png", scale: 2 },
 };
 
@@ -86,14 +89,24 @@ const server = await serve();
 const browser = await chromium.launch();
 try {
   for (const name of names.length > 0 ? names : Object.keys(PICTURES)) {
-    const { story, part, type, quality, scale = 1 } = PICTURES[name];
-    const page = await browser.newPage({ viewport: { width: 2000, height: 760 }, deviceScaleFactor: scale });
+    const { story, part, type, quality, scale = 1, opens, size } = PICTURES[name];
+    const page = await browser.newPage({ viewport: opens ?? { width: 2000, height: 760 }, deviceScaleFactor: scale });
     await page.goto(`http://127.0.0.1:${server.address().port}/iframe.html?id=${story}&viewMode=story`);
     // The story is played too: once it has, what it shows is there to stay.
     await page.waitForFunction(() => document.body.classList.contains("sb-show-main"));
     await page.locator(part).first().waitFor();
     await page.waitForLoadState("networkidle");
     await page.evaluate(drawn);
+    if (opens !== undefined) {
+      // It asks for it a few pictures after the last thing that changed in it.
+      await page.waitForTimeout(500);
+      const { width, height } = await page.locator(part).first().boundingBox();
+      if (width !== size.width || height !== size.height) {
+        throw new Error(`${name} opens at ${width} × ${height}: write it in ui/scripts/settings-picture.mjs`);
+      }
+      await page.setViewportSize({ width: 2000, height: 760 });
+      await page.evaluate(drawn);
+    }
     const path = join(folder, `${name}.${type === "jpeg" ? "jpg" : type}`);
     await page.locator(part).first().screenshot({ path, type, quality, animations: "disabled" });
     await page.close();

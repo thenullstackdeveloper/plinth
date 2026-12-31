@@ -13,7 +13,7 @@ const meta = {
   parameters: { window: "settings" },
   args: {
     templates: {
-      builtin: [{ ...named("builtin:desktop/", "Desktop"), game: "Windows" }],
+      builtin: [{ ...named("builtin:desktop/", "Night Shift"), game: "Windows" }],
       user: [{ ...named("raid/", "Raid"), game: "V Rising" }],
     },
     onCreate: fn(),
@@ -41,10 +41,10 @@ export const Blank: Story = {
     const from = canvas.getByRole("combobox", { name: "Start from" });
     await expect(from).toHaveDisplayValue("Blank");
     const options = within(from).getAllByRole("option");
-    await expect(options.map((option) => option.textContent)).toEqual(["Blank", "Desktop", "Raid"]);
+    await expect(options.map((option) => option.textContent)).toEqual(["Blank", "Night Shift", "Raid"]);
 
-    await userEvent.type(title, "  Night Shift  {Enter}");
-    await expect(mocked(args.onCreate).mock.calls).toEqual([["Night Shift", "", null]]);
+    await userEvent.type(title, "  Late Shift  {Enter}");
+    await expect(mocked(args.onCreate).mock.calls).toEqual([["Late Shift", "", null]]);
     await expect(mocked(args.onClose)).not.toHaveBeenCalled();
   },
 };
@@ -54,8 +54,8 @@ export const FromAnother: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const create = canvas.getByRole("button", { name: "Create" });
     const game = canvas.getByRole("textbox", { name: GAME });
-    await userEvent.type(canvas.getByRole("textbox", { name: TITLE }), "Night Shift");
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Start from" }), "Desktop");
+    await userEvent.type(canvas.getByRole("textbox", { name: TITLE }), "Late Shift");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Start from" }), "Night Shift");
     // The game of the other one is its own until another is written, and spaces are none.
     await userEvent.click(create);
     await userEvent.type(game, "  ");
@@ -64,9 +64,9 @@ export const FromAnother: Story = {
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Start from" }), "Raid");
     await userEvent.click(create);
     await expect(mocked(args.onCreate).mock.calls).toEqual([
-      ["Night Shift", "", "builtin:desktop/"],
-      ["Night Shift", "", "builtin:desktop/"],
-      ["Night Shift", "Palworld", "raid/"],
+      ["Late Shift", "", "builtin:desktop/"],
+      ["Late Shift", "", "builtin:desktop/"],
+      ["Late Shift", "Palworld", "raid/"],
     ]);
   },
 };
@@ -97,7 +97,7 @@ export const TitleTooLong: Story = {
 export const Left: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: TITLE }), "Night Shift");
+    await userEvent.type(canvas.getByRole("textbox", { name: TITLE }), "Late Shift");
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
     await expect(mocked(args.onClose)).toHaveBeenCalledOnce();
     await expect(mocked(args.onCreate)).not.toHaveBeenCalled();

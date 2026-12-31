@@ -37,7 +37,7 @@ use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
 use crate::device_fit::Fit;
 use crate::readings::Schedule;
-use crate::say::{Failure, UiLanguage};
+use crate::say::{Failure, ReasonDto, UiLanguage};
 use crate::templates::{Refusal as NotShown, TemplateRefusal};
 use crate::window::{monitor_of, MonitorInfo};
 
@@ -164,6 +164,13 @@ pub enum StartupError {
     Template(TemplateRefusal),
     /// The user's launchers.
     Launchers(LaunchersFileError),
+    /// A template called `name` that was not all deleted, once the settings where it was
+    /// asked for were closed; `deleting`, the applications that still have it, if it is gone.
+    NotDeleted {
+        name: String,
+        reason: ReasonDto,
+        deleting: Vec<String>,
+    },
 }
 
 impl From<TemplateRefusal> for StartupError {
@@ -182,12 +189,24 @@ impl StartupError {
                     name: refusal.shown(language).to_string(),
                     message: reason.message,
                     original: reason.original,
+                    deleting: None,
                 }
             }
             Self::Launchers(error) => TemplateErrorPayload {
                 name: LAUNCHERS_FILE.to_string(),
                 message: language.explain(&Failure::LaunchersIgnored(error)),
                 original: None,
+                deleting: None,
+            },
+            Self::NotDeleted {
+                name,
+                reason,
+                deleting,
+            } => TemplateErrorPayload {
+                name: name.clone(),
+                message: reason.message.clone(),
+                original: reason.original.clone(),
+                deleting: Some(deleting.clone()),
             },
         }
     }
@@ -2672,6 +2691,33 @@ folders:
         }
     }
 
+    /// The panel gets which applications still have it, or none if it is where it was: its card
+    /// says of that one that it was not deleted, and not that it did not load. The rest say
+    /// nothing of deleting.
+    #[test]
+    fn what_was_not_deleted_is_told_with_who_still_has_it() {
+        for deleting in [vec![], vec!["Enshrouded".to_string()]] {
+            let error = StartupError::NotDeleted {
+                name: "Mist".into(),
+                reason: ReasonDto {
+                    message: "El disco está lleno".into(),
+                    original: Some("The disk is full".into()),
+                },
+                deleting: deleting.clone(),
+            };
+            assert_eq!(
+                serde_json::to_value(error.card(UiLanguage::Spanish)).unwrap(),
+                serde_json::json!({
+                    "name": "Mist", "message": "El disco está lleno", "original": "The disk is full",
+                    "deleting": deleting,
+                })
+            );
+        }
+        let launchers = StartupError::Launchers(LaunchersFileError::NotValid("x".into()));
+        let card = serde_json::to_value(launchers.card(UiLanguage::English)).unwrap();
+        assert_eq!(card.get("deleting"), None, "{card}");
+    }
+
     /// Refused with Plinth in English and asked for once it is in Spanish.
     #[test]
     fn a_refusal_kept_is_told_in_the_language_of_now() {
@@ -2705,6 +2751,7 @@ folders:
                 name: "raid".into(),
                 message: "`raid` ya no está en su carpeta".into(),
                 original: None,
+                deleting: None,
             }]
         );
     }
@@ -2723,6 +2770,7 @@ folders:
             name: "raid".into(),
             message: message.into(),
             original: original.map(str::to_string),
+            deleting: None,
         };
         assert_eq!(
             error.card(UiLanguage::Spanish),

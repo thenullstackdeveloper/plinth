@@ -339,6 +339,8 @@ export const TEN_LANGUAGES: LanguageSettings["offered"] = [
 /** A command whose answers a test can keep until it lets each go. */
 export type HeldCommand =
   | "display_settings"
+  | "template_checks"
+  | "language_settings"
   | "list_templates"
   | "set_template"
   | "duplicate_template"
@@ -430,12 +432,12 @@ export const DEFAULT_APPLICATIONS: FakeApplications = {
   inUse: null,
 };
 
-/** Plinth's own, by their titles, with `Desktop` on the panel, and none of the user's. */
+/** Plinth's own, by their titles, with `Night Shift` on the panel, and none of the user's. */
 export const DEFAULT_TEMPLATES: FakeTemplates = {
-  active: { key: "builtin:desktop/", label: "Desktop" },
+  active: { key: "builtin:desktop/", label: "Night Shift" },
   waiting: null,
   builtin: [
-    { key: "builtin:desktop/", label: "Desktop" },
+    { key: "builtin:desktop/", label: "Night Shift" },
     { key: "builtin:features.yaml", label: "Features" },
   ],
   user: [],
@@ -913,7 +915,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
  * view unchanged. `template_checks` answers with the template's `options.contrast` and `options.languages`, and
  * `default_theme` with the default theme, whatever the template's. `fit_settings_window` answers
- * with nothing, and the page keeps its size. The import window's `import_summary` answers with
+ * with nothing, and the page keeps its size, unless it has the window of `giveWindow`. The import window's `import_summary` answers with
  * `options.importSummary`, `import_accept` and `import_save_report` with
  * `options.importDone`, and `import_cancel` with nothing.
  * `list_templates` answers with `options.templates`. `set_template` puts one of them on the panel,
@@ -1759,7 +1761,7 @@ export function fakeWindow(
 
   /** Whether the template the user chose was deleted, and no other has been chosen: Rust's `last_template` is none. */
   let hasNoChoice = false;
-  /** The template that comes back once no application has its own on the panel: the user's, or `Desktop`. */
+  /** The template that comes back once no application has its own on the panel: the user's, or `Night Shift`. */
   const ownNow = (): NamedTemplate | null => {
     if (!hasNoChoice) return templates.waiting ?? templates.active;
     const desktop = entryOf("builtin:desktop/");
@@ -2053,13 +2055,16 @@ export function fakeWindow(
           state.sidebarSide = (args as { side: SidebarSide }).side;
           return changed();
         case "language_settings":
+          await whileHeld(cmd);
           return language;
         case "set_language":
           return chooseLanguage((args as { tag: string | null }).tag);
         case "fit_settings_window":
-          // Rust would make the window taller: a page has no window to change.
+          // Rust would make the window larger: a page has none to change, but that of `giveWindow` in `windowSize.ts`.
+          (window as unknown as { plinthFitWindow?: (size: unknown) => void }).plinthFitWindow?.(args);
           return null;
         case "template_checks":
+          await whileHeld(cmd);
           return { contrast: data.contrast, languages: data.languages };
         case "default_theme":
           return setup.defaultTheme;
@@ -2423,7 +2428,7 @@ export function fakeWindow(
           });
           // Those of the tones go apart.
           const colours = Object.entries(theme.vars).filter(
-            ([name]) => name.startsWith("--plinth-color-") && !name.startsWith("--plinth-color-tone-"),
+            ([name]) => name === "--plinth-font-label-size" || (name.startsWith("--plinth-color-") && !name.startsWith("--plinth-color-tone-")),
           );
           return {
             panel: Object.fromEntries(colours),
@@ -2685,6 +2690,8 @@ export function fakeWindow(
     if (patch.sidebarSide !== undefined) state.sidebarSide = patch.sidebarSide;
     emit("settings-changed", null);
   };
+  /** The window of the settings may have more room, as Rust tells it alone. */
+  w.__plinthSettingsRoom = () => emit("settings-room", null, "settings");
   /** Other displays, with the panel at `placed` when given: announced as Rust does, whether the panel moved or not. */
   w.__plinthDisplaysChanged = (next: Display[], placed?: DisplaySettings["placed"]) => {
     displays = next;
@@ -2823,6 +2830,11 @@ export async function emitSettingsChanged(
       ).__plinthSettingsChanged(p),
     patch,
   );
+}
+
+/** Tells the settings that their window may have room it did not have, as Rust does when it is restored or on another display. */
+export async function emitSettingsRoom(page: Page): Promise<void> {
+  await page.evaluate(() => (window as unknown as { __plinthSettingsRoom: () => void }).__plinthSettingsRoom());
 }
 
 /**

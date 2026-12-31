@@ -566,6 +566,7 @@ pub fn run() {
                     }
                     _ => {}
                 }
+                window::on_settings_event(window, event);
             }
             if window.label() == window::IMPORT_WINDOW_LABEL
                 && matches!(event, tauri::WindowEvent::Destroyed)

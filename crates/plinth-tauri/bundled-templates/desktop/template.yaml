@@ -3,8 +3,7 @@
 # templates/desktop-fallback.yaml the same.
 schema_version: "1"
 metadata:
-  name: { en: "Desktop", es: "Escritorio", pt-BR: "Área de trabalho", fr: "Bureau", de: "Desktop", pl: "Pulpit",
-      ru: "Рабочий стол", zh-Hans: "桌面", ja: "デスクトップ", ko: "바탕 화면" }
+  name: "Night Shift"
   game: "Windows"
   version: "desktop"
   author: "thenullstackdeveloper"

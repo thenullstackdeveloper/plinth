@@ -1265,13 +1265,13 @@ const mine = (name: string, button: string): FakeTemplate => ({
   shows: { pages: [[game("only", button, 0, 0)]] },
 });
 
-/** Enshrouded in use with `niebla/`, `LOOP_TEMPLATE`, on the panel; the user's own is `Desktop`. */
+/** Enshrouded in use with `niebla/`, `LOOP_TEMPLATE`, on the panel; the user's own is `Night Shift`. */
 const IN_ENSHROUDED: FakeOptions = {
   ...LOOP_TEMPLATE,
   templates: {
     active: { key: "niebla/", label: "niebla/" },
     app: "Enshrouded",
-    waiting: { key: "builtin:desktop/", label: "Desktop" },
+    waiting: { key: "builtin:desktop/", label: "Night Shift" },
     user: [{ key: "niebla/", label: "niebla/", shows: LOOP_TEMPLATE }, mine("raid", "Ready check"), mine("work", "Mute")],
   },
   applications: {

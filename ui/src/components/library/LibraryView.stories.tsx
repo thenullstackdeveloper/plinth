@@ -13,7 +13,7 @@ const BROKEN: FakeTemplate = {
   game: "Enshrouded",
   refuse: "components `a` and `b` share a cell on page main",
 };
-const DESKTOP: FakeTemplate = { key: "builtin:desktop/", label: "Desktop", game: "Windows" };
+const DESKTOP: FakeTemplate = { key: "builtin:desktop/", label: "Night Shift", game: "Windows" };
 
 const PUT = /^Put\b.*\bon the panel\b/;
 

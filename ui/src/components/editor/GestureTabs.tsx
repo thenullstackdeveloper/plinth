@@ -51,7 +51,7 @@ export function GestureTabs({ template, button, face = null, gesture, onGesture,
             aria-disabled={whyNot(button, one, A_KEY, face) !== null || undefined}
             onClick={() => onGesture(one)}
           >
-            <span>{names[one]}</span> <span className="editor-gestures__does">{actionSummary(shown[one], template, say)}</span>
+            <span>{names[one]}</span> <span className="editor-gestures__does" data-whole={shown[one] === null || undefined}>{actionSummary(shown[one], template, say)}</span>
           </button>
         ))}
         <button
@@ -62,7 +62,7 @@ export function GestureTabs({ template, button, face = null, gesture, onGesture,
           onClick={() => onGesture("look")}
         >
           <span>{names.look}</span>{" "}
-          <span className="editor-gestures__does" title={look}>
+          <span className="editor-gestures__does" data-whole title={look}>
             {look}
           </span>
         </button>

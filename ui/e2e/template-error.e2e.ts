@@ -349,6 +349,50 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.5]) {
   });
 }
 
+/**
+ * Letters as tall as those of Segoe UI, that of Windows, on any computer: 1.079 of their size over the line they stand
+ * on and 0.251 under it, more than the 1.25 of a line of the card. What is under the last line is what would scroll.
+ */
+const AS_TALL_AS_SEGOE = `
+  @font-face {
+    font-family: TallAsSegoe;
+    src: local("Segoe UI"), local("Arial"), local("Liberation Sans"), local("DejaVu Sans"), local("Helvetica");
+    ascent-override: 107.9%;
+    descent-override: 25.1%;
+    line-gap-override: 0%;
+  }`;
+
+for (const scale of [1, 1.5, 2]) {
+  test.describe(`with letters as tall as those of Windows, at a scale of ${scale * 100} %`, () => {
+    test.use({ deviceScaleFactor: scale });
+
+    for (const letters of ["16px", "19px", "24px"]) {
+      test(`the room under a short reason keeps it from scrolling, at ${letters}`, async ({ page }) => {
+        await installFakeBackend(page, {
+          theme: { ...defaultTheme.vars, "--plinth-font-label-size": letters, "--plinth-font-label-family": "TallAsSegoe" },
+        });
+        await page.goto("/");
+        await page.addStyleTag({ content: AS_TALL_AS_SEGOE });
+        await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
+        for (const error of [broken, { ...broken, original: "`a` and `b` share a cell" }]) {
+          await emitTemplateError(page, error);
+          await expect(page.getByRole("alert").locator("[lang]")).toHaveCount(error.original === null ? 0 : 1);
+          await page.evaluate(() => document.fonts.ready);
+          // They are those, or this would say nothing: the box of the letters is taller than their line.
+          const letter = await page.locator(".template-error-card__message").evaluate((message) => {
+            const range = document.createRange();
+            range.selectNodeContents(message.firstChild!);
+            return range.getClientRects()[0].height / parseFloat(getComputedStyle(message).fontSize);
+          });
+          expect(letter).toBeGreaterThan(1.28);
+          const { height, seen } = await scrolled(page);
+          expect(height).toBe(seen);
+        }
+      });
+    }
+  });
+}
+
 test("the names in a reason are code, without their marks, and a mark without its pair stays", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");

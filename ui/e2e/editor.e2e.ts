@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { Look as ButtonLook, ContrastFailure, EditAction, EditButton, Editor, EditTemplate, LooksDto } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
+import { CATALOGUES } from "../src/texts";
 import type { UiLanguage } from "../src/texts/languages";
 import statesFixture from "../src/testing/fixtures/editor-states.json" with { type: "json" };
 import themeFixture from "../src/testing/fixtures/editor-theme.json" with { type: "json" };
@@ -13,6 +14,7 @@ import neon from "../src/testing/fixtures/themes/neon.json" with { type: "json" 
 import { saidBadly } from "../src/testing/readsBadly";
 import { asRead } from "../src/testing/saying";
 import { drawnWrong } from "./drawnWrong";
+import { endWriting, expectFits, giveWindow, leaveSection, settled, type Size, sizeOf as windowSizeOf, sizesAsked, widenLetters, widenNow } from "./windowSize";
 import {
   calls,
   DEFAULT_EDITOR,
@@ -6385,6 +6387,7 @@ async function openButtonsIn(page: Page, tag: UiLanguage, options: FakeOptions):
   });
   await page.goto(`/?lang=${tag}#settings`);
   // The templates have their section between the panel and the buttons now, so this is the third.
+  await leaveSection(page);
   await page.locator(".settings-window__menu button").nth(2).click();
   await expect(page.locator(".editor-card")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", tag);
@@ -6397,48 +6400,68 @@ const isPainted = (page: Page): Promise<void> =>
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
 
-/** The height that is left in the card under all it has, in pixels: less than none when something goes over its end. */
-const roomLeft = (page: Page): Promise<number> =>
-  page.locator(".editor-card").evaluate((card) => {
-    const lowest = [...card.querySelectorAll("*")]
-      .filter((one) => one.checkVisibility() && getComputedStyle(one).position !== "absolute" && !one.matches(".editor-gestures__panel"))
-      .map((one) => one.getBoundingClientRect())
-      .filter(({ width, height }) => width > 1 && height > 1);
-    return card.getBoundingClientRect().bottom - Math.max(...lowest.map(({ bottom }) => bottom));
-  });
-/** What has to be left with the letters of this computer, for those of another one. */
-const LEAST_ROOM = 6;
-/** Letters a 4 % wider, as those of Windows can be: a letter of the Far East is twice as wide. */
-const widerIn = (tag: string): string =>
-  `* { letter-spacing: ${["ja", "ko", "zh-Hans"].includes(tag) ? "0.04em" : "0.02em"} !important }`;
 const isFull = ({ name, isFull = false }: Look): boolean => isFull || /everything (a card can say|hard to read)/.test(name);
 
-test("the cards with the most in them are looked at for their room", () => {
+test("the cards with the most in them are looked at with both letters", () => {
   expect(LOOKS.filter(isFull).length).toBeGreaterThan(35);
 });
 
+// The premise was a window of 1040 × 660 that all of this had to fit in, and a room to be left in it: now the window is as
+// large as each one needs, and at 1040 × 660 it is reached by scrolling.
 for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
   test(`nothing_is_cut_and_only_the_lists_scroll in ${tag}`, async ({ context }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(600_000);
     for (const one of LOOKS) {
       const { name, options, reach } = one;
       await test.step(name, async () => {
         const page = await context.newPage();
+        const isWithBoth = isFull(one);
+        if (!isWithBoth) await widenLetters(page, tag);
+        await giveWindow(page);
         await openButtonsIn(page, tag, options(tag));
         await reach(page);
-        await isPainted(page);
-        expect.soft(await page.evaluate(drawnWrong), `${tag}: ${name}`).toEqual([]);
-        if (isFull(one)) {
-          expect.soft(await roomLeft(page), `${tag}: ${name}: the room that is left`).toBeGreaterThanOrEqual(LEAST_ROOM);
-          await page.addStyleTag({ content: widerIn(tag) });
-          await isPainted(page);
-          expect.soft(await roomLeft(page), `${tag}: ${name}: the room with wider letters`).toBeGreaterThanOrEqual(0);
+        if (isWithBoth) {
+          await expectFits(page, `${tag}: Buttons, ${name}, with these letters`, false);
+          await widenNow(page, tag);
         }
+        await expectFits(page, `${tag}: Buttons, ${name}, with wider ones`);
         await page.close();
       });
     }
   });
 }
+
+test("the window does not change its size while something is written, and it does once after it", async ({ page }) => {
+  // The card that takes the most, so whatever else is said asks for more.
+  const full = LOOKS.find(({ name }) => name.startsWith("the look of a button of the same limit twice"))!;
+  await widenLetters(page, "es");
+  // Upright, so it has to be taller.
+  await giveWindow(page, { room: { width: 1040, height: 1361 } });
+  const options = full.options("es");
+  // What is written is wrong, and that is said in the card and at the foot.
+  const problem = { ...BAD_KEY, message: rustSays.es.tooSlow, button: "map" };
+  await openButtonsIn(page, "es", { ...options, editor: { ...options.editor, problem } });
+  await full.reach(page);
+  await settled(page);
+  const [before, size] = [(await sizesAsked(page)).length, await windowSizeOf(page)];
+  expect(size.height, "it has grown for the card").toBeGreaterThan(660);
+
+  await page.locator(".editor__name").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  for (const letter of "Mapa") {
+    await page.keyboard.type(letter);
+    await settled(page);
+  }
+  await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+  await settled(page);
+  expect(await windowSizeOf(page)).toEqual(size);
+  expect((await sizesAsked(page)).length).toBe(before);
+
+  await endWriting(page);
+  expect((await sizesAsked(page)).length).toBe(before + 1);
+  expect((await windowSizeOf(page)).height).toBeGreaterThan(size.height);
+  expect((await page.evaluate(drawnWrong)).filter((one) => one.includes("scrolls down"))).toEqual([]);
+});
 
 // --- How it looks ---
 
@@ -10508,42 +10531,78 @@ const HALF_ITS_OWN: Partial<EditButton> = {
   faces: [face("on", { look: { ...NO_LOOK, image: FIRE } })],
 };
 
-test("what an icon and an image are called is read by pointing at them", async ({ page }) => {
+test("what an icon and an image are called is written beside them", async ({ page }) => {
+  await giveWindow(page);
   await openButtons(page, withButton("build", HALF_ITS_OWN));
   await openLookOf(page, "build");
-  const tile = (name: string) => partOf(page, name).locator("[title]").first();
-  await expect(tile("Icon")).toHaveAttribute("title", "lucide:sword");
-  await expect(tile("Image")).toHaveAttribute("title", "No image");
+  /** The row says `text` where all can read it, between its picture and what changes it; whole in its title if it is cut. */
+  const says = async (row: string, text: string) => {
+    const said = partOf(page, row).getByText(text, { exact: true });
+    await expect(said, text).toHaveCount(1);
+    await expect(said).toBeInViewport({ ratio: 1 });
+    const [box, tile, choose] = [said, partOf(page, row).locator(".look-panel__tile"), partOf(page, row).getByRole("button").first()].map((one) => one.boundingBox());
+    const [its, before, after] = [(await box)!, (await tile)!, (await choose)!];
+    expect(its.width, "it is drawn").toBeGreaterThan(20);
+    expect(its.x).toBeGreaterThanOrEqual(before.x + before.width);
+    expect(its.x + its.width).toBeLessThanOrEqual(after.x);
+    const isCut = await said.evaluate((one) => one.scrollWidth > one.clientWidth);
+    if (isCut) await expect(said).toHaveAttribute("title", text);
+  };
+  await says("Icon", "lucide:sword");
+  await says("Image", "No image");
+  for (const row of ["Icon", "Image"]) await expect(partOf(page, row)).not.toContainText("Like the button");
   await chooseState(page, "On");
-  await expect(tile("Icon")).toHaveAttribute("title", "lucide:sword · Like the button");
-  await expect(tile("Image")).toHaveAttribute("title", "the-gates-of-the-burning-fortress.png");
+  await says("Icon", "lucide:sword");
+  await says("Icon", "Like the button");
+  await says("Image", "the-gates-of-the-burning-fortress.png");
+  await expect(partOf(page, "Image")).not.toContainText("Like the button");
 });
 
-// What goes over the edge by less than the margin of the card is not cut, and the window does not scroll for it.
+// They shared a row, with the names only in their titles, and what a state does not have was cut to a line: the window was
+// taken for one that does not grow.
 for (const { tag } of TEN_LANGUAGES) {
-  test(`the icon and the image fit in a row, and what a state does not have in a line, in ${tag}`, async ({ page }) => {
+  test(`the icon and the image have a row each, and what a state does not have is said whole, in ${tag}`, async ({ page }) => {
+    const say = CATALOGUES[tag as UiLanguage].editor;
+    await widenLetters(page, tag);
+    await giveWindow(page);
     await openButtonsIn(page, tag as UiLanguage, withButton("map", HALF_ITS_OWN));
     await reachLook(page);
     await stateButtons(page).last().click();
-    await expect(page.locator(".look-panel__why")).toBeVisible();
-    // The letters of Windows can be wider than those of this computer.
-    await page.addStyleTag({ content: widerIn(tag) });
-    await isPainted(page);
-    const { over, tops, lines } = await page.evaluate(() => {
+    await expect(page.locator(".look-panel__why")).toHaveText(say.lookOfState);
+    await settled(page);
+    const { rows, starts, over } = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      const said = document.createRange();
-      said.selectNodeContents(document.querySelector(".look-panel__why")!);
+      const [icon, image] = [".look-panel__icon", ".look-panel__image"];
       return {
-        over: box(".look-panel__image").right - box(".editor-card").right,
-        tops: [box(".look-panel__icon").top, box(".look-panel__image").top],
-        lines: new Set([...said.getClientRects()].map(({ top }) => top)).size,
+        rows: box(image).top - box(icon).bottom,
+        starts: box(`${image} .look-panel__tile`).left - box(`${icon} .look-panel__tile`).left,
+        over: Math.max(box(icon).right, box(image).right) - box(".editor-card").right,
       };
     });
+    expect(rows, "one under the other").toBeGreaterThanOrEqual(0);
+    expect(Math.abs(starts), "in line").toBeLessThanOrEqual(0.5);
     expect(over).toBeLessThanOrEqual(0.5);
-    expect(tops[0]).toBe(tops[1]);
-    expect(lines).toBe(1);
+    await expectFits(page, `${tag}: Buttons, the look of a state`);
   });
 }
+
+/** Buttons with a name as long as people write: the window is for what Plinth says, and these are cut or go on under. */
+test("a name of the user does not make the window wider", async ({ context }) => {
+  const sizes: Record<string, Size> = {};
+  for (const [what, its] of [
+    ["short", {}],
+    ["long", { label: "W".repeat(60), look: { ...NO_LOOK, image: { kind: "file" as const, path: `images/${"w".repeat(120)}.png` } } }],
+  ] as [string, Partial<EditButton>][]) {
+    const page = await context.newPage();
+    await giveWindow(page);
+    await openButtonsIn(page, "en", withButton("map", its));
+    await reachLook(page);
+    await settled(page);
+    sizes[what] = await windowSizeOf(page);
+    await page.close();
+  }
+  expect(sizes.long.width).toBe(sizes.short.width);
+});
 
 // --- The theme ---
 
@@ -11673,22 +11732,18 @@ const PAGE_LOOKS: Look[] = [
   },
 ];
 
-/** As with the letters of Windows, a 4 % wider than these: a letter is as wide as it is tall in some alphabets, and half of it in the rest. */
-const widen = (page: Page, tag: UiLanguage) =>
-  page.addStyleTag({ content: `* { letter-spacing: ${["ja", "ko", "zh-Hans"].includes(tag) ? "0.04em" : "0.02em"} !important }` });
-
 for (const tag of TEN_LANGUAGES.map((one) => one.tag as UiLanguage)) {
   test(`nothing_is_cut_in_the_pages in ${tag}`, async ({ context }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(300_000);
     for (const { name, options, reach } of PAGE_LOOKS) {
       await test.step(name, async () => {
         const page = await context.newPage();
         page.setDefaultTimeout(5_000);
+        await widenLetters(page, tag);
+        await giveWindow(page);
         await openButtonsIn(page, tag, options(tag));
-        await widen(page, tag);
         await reach(page).catch((why: Error) => expect.soft(why.message.split("\n")[0], `${tag}: ${name}`).toBeNull());
-        await isPainted(page);
-        expect.soft(await page.evaluate(drawnWrong), `${tag}: ${name}`).toEqual([]);
+        await expectFits(page, `${tag}: Buttons, ${name}`);
         await page.close();
       });
     }

@@ -193,7 +193,7 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   comments, the order and the rest stay as you wrote them. The tray's
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
-**Desktop**, in the folder `desktop/`, is the template Plinth opens when none has been chosen yet, a template for everyday
+**Night Shift**, in the folder `desktop/`, is the template Plinth opens when none has been chosen yet, a template for everyday
 use, drawn as the cabin of a loading station at night: a picture behind the panel, one on each key,
 and an icon of [Lucide](https://lucide.dev) on those of its folders and the volume, named as
 `lucide:<name>` (see [Icons Plinth brings](#icons-plinth-brings)). It opens on
@@ -274,7 +274,7 @@ metadata:
 - It has nothing to do with the name of the folder, which is how Plinth remembers the template: to change
   the title changes neither the one you chose nor the ones of your applications.
 - **What Plinth copies, imports or saves in a copy never repeats a title**, whatever its capitals and in
-  every language they have one in: it has the first number that is free, `Desktop 2`, and its folder has the same one. A copy has its title in one text,
+  every language they have one in: it has the first number that is free, `Night Shift 2`, and its folder has the same one. A copy has its title in one text,
   for every language. Two of yours to which you give the same title by hand are told apart by their folder:
   `Mist (mist-raid/)`.
 

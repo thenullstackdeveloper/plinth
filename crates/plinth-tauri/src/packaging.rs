@@ -1082,3 +1082,42 @@ fn a_template_with_the_old_languages_still_loads() {
         find(&template.in_language(None, Some(&spanish)))
     );
 }
+
+/// The guides call the template Plinth opens with by its title, which is the same in every
+/// language; `Desktop` is only the plain one compiled into it, which they do not tell of.
+#[test]
+fn the_guides_call_the_first_template_night_shift() {
+    for guide in [
+        "docs/templates.md",
+        "docs/your-templates.md",
+        "docs/using-plinth.md",
+        "docs/status.md",
+        "docs/assistant/plinth-templates/SKILL.md",
+    ] {
+        let text = repo_file(guide).unwrap_or_else(|| panic!("{guide} is read"));
+        assert!(text.contains("Night Shift"), "{guide} does not name it");
+        for old in [
+            "**Desktop**",
+            "### Desktop",
+            "`Desktop 2`",
+            "\"Desktop\" (`builtin:desktop/`)",
+            "the template is «Escritorio»",
+        ] {
+            assert!(!text.contains(old), "{guide} still says {old}");
+        }
+    }
+}
+
+/// Who translates is not told to write less for the window: it grows with what it says.
+#[test]
+fn who_translates_is_told_that_the_window_grows() {
+    let text = repo_file("docs/translating.md").expect("the guide is read");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for old in ["is written shorter", "does not grow"] {
+        assert!(!text.contains(old), "it still says «{old}»");
+    }
+    assert!(
+        text.contains("the settings window grows"),
+        "it does not say it"
+    );
+}

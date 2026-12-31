@@ -58,7 +58,7 @@ export function ButtonsView() {
    * How the user chose that the panel moves, which is chosen in another section: until it is known, no copy is asked
    * for and nothing that moves is painted. If it cannot be read, it moves as it does before anything is chosen.
    */
-  const [moves, setMoves] = useState<Pick<DisplaySettings, "motion" | "movingPictures"> | null>(null);
+  const [moves, setMoves] = useState<(Pick<DisplaySettings, "motion" | "movingPictures"> & Partial<Pick<DisplaySettings, "panelWidth" | "panelHeight">>) | null>(null);
   useEffect(() => {
     /** The last time it was asked: an answer to one before is late. */
     let last = 0;
@@ -275,6 +275,7 @@ export function ButtonsView() {
             launchers={editor.launchers}
             saved={editor.template}
             page={state.page}
+            real={moves?.panelWidth && moves.panelHeight ? { width: moves.panelWidth, height: moves.panelHeight } : undefined}
             chosen={state.chosen}
             face={face}
             onChoose={chooseButton}

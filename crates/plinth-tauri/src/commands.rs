@@ -28,7 +28,8 @@ use plinth_infra::launchers::TableLaunchers;
 use plinth_infra::record::{Record, RecordedLaunchers};
 use plinth_infra::template_head::{head_of, TemplateHead};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::async_runtime::spawn_blocking;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
 
 use crate::applications::{
     app_on_panel, associations_of, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now,
@@ -56,7 +57,7 @@ use crate::templates::{
 };
 use crate::tray::{keys_in, marked, rebuild_templates_menu};
 use crate::window::{
-    grow_settings_window, monitor_infos, panel_size, placement, retitle, MonitorInfo,
+    grow_settings_window, monitor_infos, panel_size, placement, retitle, turn_of, MonitorInfo,
 };
 
 /// The input adapter of the running platform. Only Windows sends real keys;
@@ -186,6 +187,10 @@ pub struct TemplateErrorPayload {
     pub message: String,
     /// The reason in English, when it is said in another language.
     pub original: Option<String>,
+    /// Of one that was not all deleted: the applications that still have it, if it is
+    /// gone. The rest say nothing of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleting: Option<Vec<String>>,
 }
 
 /// The panel as the app manages it. The same type is used in `manage` and in
@@ -1207,11 +1212,24 @@ where
     Ok(settings)
 }
 
-/// Makes the settings window tall enough for a page of `height` logical
-/// pixels, if its display has room and the user did not size it.
+/// Makes the settings window large enough for a page of `width` × `height`
+/// logical pixels, if its display has room and the user did not size it. If it
+/// cannot be so wide, nothing changes, and it answers with the width it can have.
 #[tauri::command]
-pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), String> {
-    grow_settings_window(&app, height).map_err(|e| e.to_string())
+pub async fn fit_settings_window(
+    width: f64,
+    height: f64,
+    window: WebviewWindow,
+) -> Result<Option<f64>, String> {
+    let Some(turn) = turn_of(&window) else {
+        return Ok(None);
+    };
+    // The window is asked how it is, which the main thread answers: not where the other
+    // commands are answered.
+    spawn_blocking(move || grow_settings_window(&window, turn, (width, height)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 /// Takes the language the user chose, by its tag, or `None` for the
@@ -2080,6 +2098,7 @@ sidebar:
             name: "broken".into(),
             message: "vaya".into(),
             original: Some("boom".into()),
+            deleting: None,
         };
         assert_eq!(
             serde_json::to_string(&payload).unwrap(),

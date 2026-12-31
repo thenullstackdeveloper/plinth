@@ -48,18 +48,18 @@ export const settings = {
     medium: "Medium",
     large: "Large",
     /** What it means now, one line for each case. */
-    onlyFixed: "Only for Fixed keys",
+    onlyFixed: "Only for Fixed keys: Fill screen sizes keys itself",
     byTemplate: "This template sets its own key size",
     any: "The size of every key",
     notLarge: "Large is too big here",
-    notLargeNow: "Large is too big here. It returns if it fits",
+    notLargeNow: "Large is too big here. It returns where it fits",
     onlySmall: "Only Small fits here",
-    notMediumNow: "Only Small fits. Medium returns if it fits",
-    notLargeNorMediumNow: "Only Small fits. Large returns if it fits",
+    notMediumNow: "Only Small fits here. Medium returns where it fits",
+    notLargeNorMediumNow: "Only Small fits here. Large returns where it fits",
     fits: (rows: number, cols: number): string => {
       const row = plural("en", rows, { one: "row", other: "rows" });
       const key = plural("en", cols, { one: "key", other: "keys" });
-      return `Up to ${rows} ${row} × ${cols} ${key}`;
+      return `Your panel fits up to ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {

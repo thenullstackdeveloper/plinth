@@ -49,13 +49,14 @@ export const settings: Texts["settings"] = {
     byTemplate: "Este modelo define o tamanho",
     any: "O tamanho de todas as teclas",
     notLarge: "Grande não cabe aqui",
-    notLargeNow: "Grande não cabe aqui. Volta se couber",
+    notLargeNow: "Grande não cabe aqui. Volta quando couber",
     onlySmall: "Aqui só cabe Pequeno",
-    notMediumNow: "Só cabe Pequeno. Médio volta se couber",
-    notLargeNorMediumNow: "Só cabe Pequeno. Grande volta se couber",
+    notMediumNow: "Só cabe Pequeno. Médio volta quando couber",
+    notLargeNorMediumNow: "Só cabe Pequeno. Grande volta quando couber",
     fits: (rows, cols) => {
+      const row = plural("pt-BR", rows, { one: "linha", other: "linhas" });
       const key = plural("pt-BR", cols, { one: "tecla", other: "teclas" });
-      return `Máx.: ${rows} × ${cols} ${key}`;
+      return `Espaço para até ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {

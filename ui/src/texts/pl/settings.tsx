@@ -45,17 +45,18 @@ export const settings: Texts["settings"] = {
     small: "Mały",
     medium: "Średni",
     large: "Duży",
-    onlyFixed: "Tylko z układem „Stały rozmiar”",
+    onlyFixed: "Działa tylko z układem „Stały rozmiar”",
     byTemplate: "Rozmiar ustala ten szablon",
     any: "Rozmiar wszystkich przycisków",
     notLarge: "Duży się tu nie mieści",
-    notLargeNow: "Duży się nie mieści. Wróci, gdy się da",
+    notLargeNow: "Duży się tu nie mieści. Wróci, gdy się zmieści",
     onlySmall: "Tu mieści się tylko Mały",
-    notMediumNow: "Tylko Mały. Średni wróci, gdy się da",
-    notLargeNorMediumNow: "Tylko Mały. Duży wróci, gdy się da",
+    notMediumNow: "Mieści się tylko Mały. Średni wróci, gdy się zmieści",
+    notLargeNorMediumNow: "Mieści się tylko Mały. Duży wróci, gdy się zmieści",
     fits: (rows, cols) => {
+      const row = plural("pl", rows, { one: "wiersz", few: "wiersze", many: "wierszy", other: "wiersza" });
       const key = plural("pl", cols, { one: "przycisk", few: "przyciski", many: "przycisków", other: "przycisku" });
-      return `Maks. ${rows} × ${cols} ${key}`;
+      return `Maksymalnie ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {

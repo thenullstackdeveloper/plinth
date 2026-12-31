@@ -13,18 +13,18 @@ making your own.
 
 To put one on the panel, pick it in the tray's **Templates** menu or in
 [Plinth settings](using-plinth.md#template). Plinth opens with the template you chose last, or with the
-built-in **Desktop** the first time.
+built-in **Night Shift** the first time.
 
 ## The templates that come with Plinth
 
 They are listed under **Built-in**. Plinth keeps them in the `templates` folder next to the program and
 every new version replaces them, so to change one, [copy it into your folder](#your-own-templates).
 
-They are in the ten languages of Plinth, their titles too, and shown in [the one it speaks](using-plinth.md#language). Their
+They are in the ten languages of Plinth, and shown in [the one it speaks](using-plinth.md#language). Their
 keys are the same in all of them. Yours can do it too: write `label: { en: "Jump", es: "Saltar" }`. See
 [Languages](templates.md#languages).
 
-### Desktop
+### Night Shift
 
 For everyday use, drawn as the cabin of a loading station at night, with a picture on each key. The keys,
 those of the sidebar too, sink a little while you touch them, but for **Reduce motion**.
@@ -50,7 +50,8 @@ open after a key until `Back`, the first button of the sidebar, leaves it.
   counts its own taps: if you change full screen with the keyboard, it says the opposite until you do so
   again or the template is loaded again.
 - **The media and volume keys** act on what Windows plays, not on the game.
-- In Spanish, the template is «Escritorio», `Windows` is «Escritorio» and `Media` is «Multimedia».
+- In Spanish, `Windows` is «Escritorio» and `Media` is «Multimedia». The template is called **Night Shift** in every
+  language.
 
 The icons are from [Lucide](https://lucide.dev), each named in the template
 (`icon: "lucide:globe"`): see [Icons Plinth brings](templates.md#icons-plinth-brings). It fits the
@@ -77,7 +78,7 @@ there.
 | `Launchers` | The calculator and the file explorer |
 | `Icons` | The time, the CPU load and the memory, with an icon of Lucide and two of game-icons.net; the memory's is blue, like its text |
 
-Each new function of a button gets a page here, not in **Desktop**: see
+Each new function of a button gets a page here, not in **Night Shift**: see
 [The built-in templates](templates.md#the-built-in-templates).
 
 ### V Rising

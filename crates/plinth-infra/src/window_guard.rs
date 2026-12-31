@@ -388,7 +388,7 @@ impl Looks {
 }
 
 #[cfg(target_os = "windows")]
-pub use win::{displays, WindowsWindowGuard};
+pub use win::{displays, is_held, WindowsWindowGuard};
 
 #[cfg(target_os = "windows")]
 mod win {
@@ -1042,6 +1042,12 @@ mod win {
         info.flags
             .contains(GUI_INMOVESIZE)
             .then_some(info.hwndMoveSize)
+    }
+
+    /// Whether the user is moving or sizing the window `hwnd` with the mouse: until they
+    /// let go of it Windows puts it where the mouse says, whatever another gives it.
+    pub fn is_held(hwnd: isize) -> bool {
+        is_dragged(HWND(hwnd as *mut _))
     }
 
     /// Whether the window `hwnd` is snapped to a side of its display. Windows

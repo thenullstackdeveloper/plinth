@@ -5,12 +5,17 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import { shot, startPlinth } from "./plinth.mjs";
+import { atRest, wrapped } from "./settingsSize.mjs";
 import {
+  chord,
+  click,
   closeDialogs,
   closeWindow,
   dialogTexts,
+  drag,
   fileDialog,
   isAbove,
+  maximize,
   monitorNames,
   panelIsVisible,
   pickFile,
@@ -19,6 +24,7 @@ import {
   setResolution,
   settingsWindow,
   toFront,
+  watchOpening,
   windowSize,
 } from "./windows.mjs";
 
@@ -92,20 +98,23 @@ test("the settings open whole where they fit, and as large as the display where 
     await setResolution(OTHER.width, OTHER.height);
     const again = await plinth.restart();
     const { settingsPage } = again;
-    // Too low for the 660 with a title bar and a taskbar: the window takes the height there is.
-    await expect.poll(async () => (await inner(settingsPage)).width, DONE).toBe(1040);
-    const { height, frame, room } = await heights(again);
-    expect(Math.abs(height - Math.min(660, room - frame))).toBeLessThanOrEqual(1);
+    // Too low for the 660 with a title bar and a taskbar: the window takes the height there is, and the width it needs.
+    const { inner, room, out } = await atRest(again);
+    expect(inner.width).toBeGreaterThanOrEqual(1040);
+    expect(Math.abs(inner.height - Math.min(660, room.height))).toBeLessThanOrEqual(1);
+    expect(out).toBeLessThanOrEqual(1);
+    expect(await wrapped(settingsPage)).toEqual([]);
     await shot(settingsPage, "settings-whole");
   } finally {
     await setResolution(before.width, before.height);
   }
 
-  const { settingsPage: settings } = await plinth.restart();
-  await expect.poll(async () => (await inner(settings)).height, DONE).toBe(660);
-  const { width } = await inner(settings);
-  expect(width).toBeLessThanOrEqual(Math.min(1040, before.width));
-  expect(width).toBeGreaterThan(Math.min(1040, before.width) - 40);
+  const last = await plinth.restart();
+  const { settingsPage: settings } = last;
+  const { inner, room, out } = await atRest(last);
+  expect(inner.height).toBeGreaterThanOrEqual(Math.min(660, room.height) - 1);
+  expect(inner.width).toBeGreaterThanOrEqual(Math.min(1040, room.width) - 1);
+  expect(out).toBeLessThanOrEqual(1);
 
   const size = await resolution();
   const main = mainDisplay(settings, size);
@@ -149,13 +158,15 @@ for (const [language, tag] of [
       plinth = await startPlinth({ template: TEMPLATE, settings: true, language });
       const { settingsPage: settings } = plinth;
       await expect(settings.locator("html")).toHaveAttribute("lang", tag);
-      await expect.poll(() => inner(settings), DONE).toEqual({ width: 1040, height: 660 });
       await settings.evaluate(() => document.fonts.ready);
+      const opened = await atRest(plinth);
+      console.log(`${tag}: the panel asks for ${opened.inner.width} × ${opened.inner.height}`);
+      expect.soft(opened.out).toBeLessThanOrEqual(1);
+      expect.soft(await wrapped(settings)).toEqual([]);
       await shot(settings, `settings-${tag}`);
       expect.soft(await scrolling(settings)).toEqual([]);
-      // As many as with any other letters: that of the mouse is of two in these four.
-      const long = ["en", "es", "pt-BR", "fr"].includes(tag);
-      for (const [id, most] of [["mouse-hint", long ? 2 : 1], ["windows-hint", 1]]) {
+      // That of the mouse was of two in four of them, while the window did not grow across.
+      for (const [id, most] of [["mouse-hint", 1], ["windows-hint", 1]]) {
         const lines = await settings.locator(`#${id}`).evaluate((hint) => hint.getBoundingClientRect().height / 16);
         expect.soft(lines, `lines of ${id}`).toBe(most);
       }
@@ -168,7 +179,9 @@ for (const [language, tag] of [
           await lists.nth(1).selectOption(pictures);
           await expect(lists.nth(0)).toHaveValue(motion);
           await expect(lists.nth(1)).toHaveValue(pictures);
+          await atRest(plinth);
           expect.soft(await scrolling(settings), `${motion} and ${pictures}`).toEqual([]);
+          expect.soft(await wrapped(settings), `${motion} and ${pictures}`).toEqual([]);
           spare.push(
             await settings.locator(".settings-window__options").evaluate((options) => {
               const last = options.lastElementChild.getBoundingClientRect().bottom;
@@ -309,21 +322,21 @@ test("off_a_template_made_and_deleted_does_not_show_it", async ({ plinth }) => {
 
   await library.getByRole("button", { name: "New template", exact: true }).click();
   const asked = settings.getByRole("dialog");
-  await asked.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+  await asked.getByRole("textbox", { name: /^Title\b/ }).fill("Late Shift");
   await asked.getByRole("button", { name: "Create", exact: true }).click();
-  await expect.poll(() => shownTemplate(settings), DONE).toBe("Night Shift");
+  await expect.poll(() => shownTemplate(settings), DONE).toBe("Late Shift");
   await expectStaysHidden(plinth, "one was made");
 
   // The folder goes to the Recycle Bin, and the panel, which is not there, to another one.
   library = await openLibrary(settings);
-  const made = library.getByRole("listitem").filter({ hasText: "Night Shift" });
+  const made = library.getByRole("listitem").filter({ hasText: "Late Shift" });
   await expect(made).toContainText("Ready for the panel");
   await made.getByRole("button", { name: /^Delete\b/ }).click();
   await settings.getByRole("dialog").getByRole("button", { name: /^Delete\b/ }).click();
   await expect(made).toHaveCount(0, { timeout: 15_000 });
   await expect(settings.getByRole("alert")).toHaveCount(0);
   await expect.poll(() => shownTemplate(settings), DONE).toMatch(DESKTOP);
-  expect(existsSync(join(dir, "templates", "Night Shift"))).toBe(false);
+  expect(existsSync(join(dir, "templates", "Late Shift"))).toBe(false);
   await expectStaysHidden(plinth, "it was deleted");
 
   await settings
@@ -461,7 +474,7 @@ const listed = (settings, name) =>
 const BUTTON = { panel: /^Chord$/, desktop: /^(Browser|Navegador)$/ };
 
 /** Plinth's own by its title, which is in the language of Windows. */
-const DESKTOP = /^(Desktop|Escritorio)$/;
+const DESKTOP = /^Night Shift$/;
 
 /** Until the panel and the small one of the settings show the template `name`, and the picker says `label`. */
 async function expectTemplate({ page, settingsPage: settings }, name, label) {
@@ -653,10 +666,10 @@ const scrolling = (settings) =>
       .map(([selector]) => selector),
   );
 
-/** Displays with room for a window taller than the one that opens, from the most common. */
+/** Displays with room for a window taller than the one that opens, the tallest first: twelve problems take 1028 px of page. */
 const TALL = [
-  { width: 1920, height: 1080 },
   { width: 1600, height: 1200 },
+  { width: 1920, height: 1080 },
   { width: 1280, height: 1024 },
   { width: 1280, height: 960 },
 ];
@@ -700,13 +713,31 @@ test("the settings grow until nothing in them scrolls, and never out of the disp
       files: { "templates/dim.yaml": dim(1), "templates/dimmer.yaml": dim(5) },
     });
     const { settingsPage: settings } = plinth;
-    await expect.poll(() => inner(settings), DONE).toEqual({ width: 1040, height: 660 });
+    // What is under the name of each setting takes more than the 1040 it opens with: it grows across, from its middle.
+    const opened = await atRest(plinth);
+    expect(opened.inner.width).toBeGreaterThan(1040);
+    expect(opened.inner.width).toBeLessThan(opened.room.width);
+    expect(opened.out).toBeLessThanOrEqual(1);
+    const across = await settings.evaluate(() => screen.availLeft + screen.availWidth / 2);
+    expect(Math.abs(opened.middle.x - across)).toBeLessThanOrEqual(2);
 
     await picker(settings).selectOption({ label: "dim" });
     await expect(problems(settings)).toHaveCount(6, DONE);
-    await expect.poll(async () => (await inner(settings)).height, DONE).toBeGreaterThan(660);
+    await expect.poll(async () => (await inner(settings)).height, DONE).toBeGreaterThan(opened.inner.height);
     await expect.poll(() => scrolling(settings), DONE).toEqual([]);
-    expect((await inner(settings)).width).toBe(1040);
+    const taller = await atRest(plinth);
+    expect(taller.out).toBeLessThanOrEqual(1);
+    // It never gets smaller: with the sections, the lists and the dialogs, and back.
+    const menu = settings.locator(".settings-window__menu button");
+    let last = taller.inner;
+    for (const section of [2, 1, 3, 0]) {
+      await menu.nth(section).click();
+      const { inner: now, out } = await atRest(plinth);
+      expect(now.width).toBeGreaterThanOrEqual(last.width);
+      expect(now.height).toBeGreaterThanOrEqual(last.height);
+      expect(out).toBeLessThanOrEqual(1);
+      last = now;
+    }
     await shot(settings, "settings-grown");
 
     // More than any display holds: it takes the height there is, and what is left scrolls.
@@ -722,13 +753,7 @@ test("the settings grow until nothing in them scrolls, and never out of the disp
     };
     await expect.poll(missing, DONE).toBeLessThanOrEqual(1);
     expect(await scrolling(settings)).toEqual([".settings-window__options"]);
-    expect((await inner(settings)).width).toBe(1040);
-    const { y, height } = await windowSize(await settingsWindow(plinth.child.pid));
-    const [top, bottom] = await settings.evaluate(() =>
-      [screen.availTop, screen.availTop + screen.availHeight].map((edge) => edge * devicePixelRatio),
-    );
-    expect(y).toBeGreaterThanOrEqual(top - 1);
-    expect(y + height).toBeLessThanOrEqual(bottom + 1);
+    expect((await atRest(plinth)).out).toBeLessThanOrEqual(1);
     await shot(settings, "settings-grown-most");
   } finally {
     await plinth?.stop();
@@ -761,7 +786,134 @@ test("the settings open as tall as their template needs, and keep the size the u
     await expect(problems(settings)).toHaveCount(12, DONE);
     // The page has asked for more by now: it does as soon as they are there.
     await expect.poll(() => scrolling(settings), DONE).toEqual([".settings-window__options"]);
-    expect((await windowSize(hwnd)).height).toBe(700);
+    expect(await windowSize(hwnd)).toMatchObject({ width, height: 700 });
+    // Nor with another section, whatever it needs.
+    for (const section of [2, 1, 3, 0]) {
+      await settings.locator(".settings-window__menu button").nth(section).click();
+      await atRest(plinth);
+      expect(await windowSize(hwnd)).toMatchObject({ width, height: 700 });
+    }
+
+    // Closed and opened again, it is another one: it grows as the first time.
+    const again = await plinth.restart();
+    await expect(problems(again.settingsPage)).toHaveCount(12, DONE);
+    // With room for more: what does not scroll is for having all it needs.
+    const { inner: whole, room } = await atRest(again);
+    expect(whole.height, "the display has room for it").toBeLessThan(room.height);
+    expect(await scrolling(again.settingsPage)).toEqual([]);
+  } finally {
+    await plinth?.stop();
+    await setResolution(before.width, before.height);
+  }
+});
+
+test("the settings are seen once they have their size, and not after a while for nothing", async ({ plinth }) => {
+  const { child } = plinth;
+  const waits = [];
+  // A slow turn of the computer is not of the window: the shortest of three says it.
+  for (let turn = 0; turn < 3; turn += 1) {
+    await closeWindow(await settingsWindow(child.pid));
+    await expect.poll(() => plinth.page.context().pages().some((one) => one.url().endsWith("#settings")), DONE).toBe(false);
+    const all = await watchOpening(child.pid, "Plinth settings", () => plinth.pickInTray("settings"), 1_500);
+    const shown = all.findIndex(({ visible }) => visible);
+    expect(shown, "it is seen").toBeGreaterThan(-1);
+    const { place } = all[shown];
+    console.log(`the settings: seen ${all[shown].at - all[0].at} ms after there is a window, at ${place.width} × ${place.height}`);
+    for (const later of all.slice(shown)) expect(later, "and nothing of it changes after it").toMatchObject({ visible: true, place });
+    waits.push(all[shown].at - all[0].at);
+  }
+  // It waits a second for a page that never says its size.
+  expect(Math.min(...waits)).toBeLessThan(1_000);
+});
+
+test("maximized the settings stay so, and restored they grow to what they need by then", async () => {
+  const before = await resolution();
+  let plinth;
+  try {
+    await setTallResolution();
+    plinth = await startPlinth({ template: TEMPLATE, settings: true, files: { "templates/dim.yaml": dim(1) } });
+    const { settingsPage: settings } = plinth;
+    const opened = await atRest(plinth);
+    const hwnd = await settingsWindow(plinth.child.pid);
+    await maximize(hwnd);
+    await atRest(plinth);
+    const whole = await windowSize(hwnd);
+    await picker(settings).selectOption({ label: "dim" });
+    await expect(problems(settings)).toHaveCount(6, DONE);
+    await settings.locator(".settings-window__menu button").nth(2).click();
+    await atRest(plinth);
+    await settings.locator(".settings-window__menu button").nth(0).click();
+    await atRest(plinth);
+    expect(await windowSize(hwnd)).toEqual(whole);
+
+    await maximize(hwnd, false);
+    await expect.poll(async () => (await inner(settings)).height, DONE).toBeGreaterThan(opened.inner.height);
+    const restored = await atRest(plinth);
+    expect(await scrolling(settings)).toEqual([]);
+    expect(restored.out).toBeLessThanOrEqual(1);
+    expect(Math.abs(restored.middle.x - opened.middle.x)).toBeLessThanOrEqual(2);
+
+    // One the user sized is restored as it was, and stays.
+    await resize(hwnd, 1000, 700);
+    await expect.poll(async () => (await windowSize(hwnd)).height, DONE).toBe(700);
+    const theirs = await windowSize(hwnd);
+    await maximize(hwnd);
+    await atRest(plinth);
+    await maximize(hwnd, false);
+    await atRest(plinth);
+    expect(await windowSize(hwnd)).toEqual(theirs);
+  } finally {
+    await plinth?.stop();
+    await setResolution(before.width, before.height);
+  }
+});
+
+test("what is chosen in a list with the real mouse makes the settings grow", async () => {
+  const before = await resolution();
+  let plinth;
+  try {
+    await setTallResolution();
+    plinth = await startPlinth({ template: TEMPLATE, settings: true, language: "de-DE" });
+    const { settingsPage: settings } = plinth;
+    const opened = await atRest(plinth);
+    const box = await settings.locator(".settings-window__language select").boundingBox();
+    const [left, top, scale] = await settings.evaluate(() => [screenX, screenY, devicePixelRatio]);
+    // `screenX` and `screenY` are of the page in WebView2, as `centerOf` takes them.
+    await click(Math.round((left + box.x + box.width / 2) * scale), Math.round((top + box.y + box.height / 2) * scale));
+    // The list is another window: the keys are real too. The first one with a P is the Portuguese, which takes more.
+    const [P, ENTER] = [0x19, 0x1c];
+    await chord(P);
+    await chord(ENTER);
+    await expect(settings.locator("html")).toHaveAttribute("lang", "pt-BR", DONE);
+    // The mouse stays where it was: nothing else is pressed.
+    await expect.poll(async () => (await inner(settings)).width, DONE).toBeGreaterThan(opened.inner.width);
+    expect(await wrapped(settings)).toEqual([]);
+  } finally {
+    await plinth?.stop();
+    await setResolution(before.width, before.height);
+  }
+});
+
+test("what the settings need while they are dragged is given to them once they are dropped", async () => {
+  const before = await resolution();
+  let plinth;
+  try {
+    await setTallResolution();
+    plinth = await startPlinth({ template: TEMPLATE, settings: true, files: { "templates/dim.yaml": dim(1) } });
+    const { settingsPage: settings } = plinth;
+    const opened = await atRest(plinth);
+    const hwnd = await settingsWindow(plinth.child.pid);
+    const { x, y } = await windowSize(hwnd);
+    const from = await settings.evaluate(() => screenX);
+    const dragged = drag(hwnd, { x: x + 60, y }, { hold: 6_000, ms: 5_000 });
+    await settings.waitForFunction((left) => screenX > left + 40, from, DONE);
+    await picker(settings).selectOption({ label: "dim" });
+    await expect(problems(settings), "with the button still down").toHaveCount(6, { timeout: 4_000 });
+    const { strayed, after } = await dragged;
+    expect(strayed, "it stays as it is in the hand").toBe(false);
+    expect(after, "it grows once it is dropped").not.toBeNull();
+    expect((await atRest(plinth)).inner.height).toBeGreaterThan(opened.inner.height);
+    expect(await scrolling(settings)).toEqual([]);
   } finally {
     await plinth?.stop();
     await setResolution(before.width, before.height);
@@ -795,7 +947,7 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
     await pick(settings, "Fixed keys");
     await expect.poll(() => keySides(page), DONE).toEqual(["64 × 64"]);
     await expect(radio(settings, "Small")).toBeChecked();
-    await expect(keySizeLine(settings)).toHaveText("Only Small fits. Large returns if it fits");
+    await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits");
     await expect(radio(settings, "Small")).toBeEnabled();
     await expect(radio(settings, "Medium")).toBeDisabled();
     await expect(radio(settings, "Large")).toBeDisabled();
@@ -817,7 +969,7 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
 
       // Back in the window, the one in use is picked: it is the chosen one from then on.
       await pick(settings, "Window");
-      await expect(keySizeLine(settings)).toHaveText("Only Small fits. Large returns if it fits", DONE);
+      await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits", DONE);
       await expect(radio(settings, "Small")).toBeChecked();
       await pick(settings, "Small");
       await expect(keySizeLine(settings)).toHaveText("Only Small fits here", DONE);

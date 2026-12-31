@@ -179,7 +179,7 @@ export const sameInSeveral: Record<string, string[]> = {
     "editor.keyGroups.numpad", "editor.launchers.browser", "editor.launchers.calculator", "importing.cancel",
     "importing.accept", "library.edit", "library.editOne", "library.duplicate", "library.duplicateOne",
     "library.titleField", "library.cancel", "panel.quit.cancel", "panel.question.text", "panel.page", "panel.sidebar",
-    "panel.where.page", "panel.where.pageNamed", "settings.shownAs.title", "settings.keySize.fits", "settings.movingPictures.balanced", "settings.language.title",
+    "panel.where.page", "panel.where.pageNamed", "settings.shownAs.title", "settings.movingPictures.balanced", "settings.language.title",
     "settings.check.languages", "settings.check.missing",
   ],
   "zh-Hans,ja": [

@@ -6,6 +6,7 @@ import { expect, test as base } from "@playwright/test";
 
 import { drawnWrong } from "../drawnWrong.ts";
 import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
+import { atRest, wrapped } from "./settingsSize.mjs";
 import {
   altTab,
   chord,
@@ -22,19 +23,19 @@ import {
   openCharmap,
   openNotepad,
   openStart,
+  panelIsVisible,
   pickFile,
-  resize,
   resolution,
   setResolution,
   settingsWindow,
   spanishKeyboard,
   toFront,
   undelete,
-  windowSize,
 } from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
 const NIEBLA = fileURLToPath(new URL("../../../crates/plinth-tauri/tests/reference/niebla", import.meta.url));
+const NIGHT_SHIFT = fileURLToPath(new URL("../../../crates/plinth-tauri/bundled-templates/desktop", import.meta.url));
 
 /** Scan codes, as a keyboard sends them. */
 const [ESC, TAB, R, CTRL, H, F5, X] = [0x01, 0x0f, 0x13, 0x1d, 0x23, 0x3f, 0x2d];
@@ -199,6 +200,29 @@ test("a template with large pictures is opened in time, with those of its button
   const mist = readFileSync(join(NIEBLA, "images", "mist.webp")).length;
   expect(behind).toBeGreaterThan((mist * 4) / 3);
   expect(bytes).toBeGreaterThan(behind);
+  expect(Math.min(...times)).toBeLessThan(1_000);
+});
+
+test("night_shift_is_opened_in_time", async ({ editor }) => {
+  // The one most will change, with a picture that moves in each key and one behind them all.
+  const { settingsPage: settings } = await editor(NIGHT_SHIFT);
+  const { times, bytes, count } = await settings.evaluate(async () => {
+    const times = [];
+    let [bytes, count] = [0, 0];
+    for (let turn = 0; turn < 5; turn += 1) {
+      const from = performance.now();
+      const { images } = await window.__TAURI_INTERNALS__.invoke("open_editor");
+      times.push(Math.round(performance.now() - from));
+      count = Object.keys(images).length;
+      bytes = Object.values(images).reduce((all, { uri }) => all + uri.length, 0);
+    }
+    return { times, bytes, count };
+  });
+  console.log(`open_editor with Night Shift: ${times.join(", ")} ms, ${count} pictures of ${Math.round(bytes / 1024)} KB`);
+  // All of them are there, in letters: four for each three bytes.
+  const folder = join(NIGHT_SHIFT, "images");
+  const all = readdirSync(folder).reduce((sum, name) => sum + readFileSync(join(folder, name)).length, 0);
+  expect(bytes).toBeGreaterThan(all);
   expect(Math.min(...times)).toBeLessThan(1_000);
 });
 
@@ -481,8 +505,11 @@ test("the colours of a template with large pictures are answered in time", async
   expect(times.sort((a, b) => a - b)[10]).toBeLessThan(100);
 });
 
-/** A picture of 2080 × 1320, and one that is of 1024 at most already, from the repository. */
+/** A picture that is over 2048 across, with its size as Plinth says it, and one that is of 1024 at most already, from the repository. */
 const PHOTO = fileURLToPath(new URL("../../../docs/images/settings.png", import.meta.url));
+// After the name of the format and that of its header.
+const [PHOTO_WIDTH, PHOTO_HEIGHT] = [16, 20].map((at) => readFileSync(PHOTO).readUInt32BE(at));
+const PHOTO_SIZE = `${PHOTO_WIDTH} × ${PHOTO_HEIGHT}`;
 const BONFIRE = join(NIEBLA, "images", "bonfire.webp");
 
 /** Chooses the file `path` in the dialog that `open` brings, as a person does. */
@@ -523,7 +550,7 @@ test("a_picture_is_on_the_panel_after_saving", async ({ editor }) => {
   const photo = readFileSync(PHOTO);
   const images = join(dir, "templates", "panel", "images");
   await putPicture(plinth, "Key", PHOTO);
-  await expect(settings.locator(".editor-card")).toContainText("2080 × 1320");
+  await expect(settings.locator(".editor-card")).toContainText(PHOTO_SIZE);
   await shot(settings, "editor-picture");
   expect(text(plinth), "nothing is written before it is saved").toBe(before);
   expect(existsSync(images), "nor is the picture").toBe(false);
@@ -532,8 +559,8 @@ test("a_picture_is_on_the_panel_after_saving", async ({ editor }) => {
   await save(settings).click();
   await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
   await expect.poll(() => filling(page, "Key"), TAKEN).toEqual([1024, expect.any(Number)]);
-  // 649.8: which way the last line goes says nothing.
-  expect([649, 650]).toContain((await filling(page, "Key"))[1]);
+  // As tall as its shape asks for: which way the last line goes says nothing.
+  expect(Math.abs((await filling(page, "Key"))[1] - (1024 * PHOTO_HEIGHT) / PHOTO_WIDTH)).toBeLessThan(1);
   await shot(page, "panel-picture");
   // It is a JPEG now, and its name says so.
   expect(readdirSync(images)).toEqual([expect.stringMatching(/^settings\.jpe?g$/)]);
@@ -577,7 +604,7 @@ test("the_background_is_drawn_after_saving", async ({ editor }) => {
   await test.step("chosen, it is seen in the settings and nowhere else", async () => {
     await choosePicture(plinth, PHOTO, () => row.getByRole("button", { name: "Choose an image…", exact: true }).click());
     await expect(row).toContainText("settings.png", TAKEN);
-    await expect(pane, "it is over 2048").toContainText("2080 × 1320");
+    await expect(pane, "it is over 2048").toContainText(PHOTO_SIZE);
     await expect.poll(() => behindIt(settings, ".editor-panel"), TAKEN).toEqual(JPEG);
     await shot(settings, "editor-background");
     expect(text(plinth), "nothing is written before it is saved").toBe(before);
@@ -825,7 +852,7 @@ test("a_blank_one_is_on_the_panel", async ({ editor }) => {
   const library = settings.getByRole("region", { name: "Templates", exact: true });
   await library.getByRole("button", { name: "New template", exact: true }).click();
   const dialog = settings.getByRole("dialog", { name: "New template", exact: true });
-  await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+  await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Late Shift");
   await shot(settings, "library-new");
   // It is the button of the dialog, which goes with it.
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
@@ -840,16 +867,16 @@ test("a_blank_one_is_on_the_panel", async ({ editor }) => {
   await shot(page, "blank");
 
   // It is open in the buttons, and it can be changed.
-  await expect(settings.getByRole("combobox", { name: "Template", exact: true })).toHaveValue("Night Shift/");
+  await expect(settings.getByRole("combobox", { name: "Template", exact: true })).toHaveValue("Late Shift/");
   const small = settings.locator(".editor-panel");
   await expect(small.getByRole("button", { name: "Mouse", exact: true })).toBeVisible(TAKEN);
   await expect(small.getByRole("button", { name: "Key", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("alert")).toHaveCount(0);
 
   // It is the one Plinth starts with, and the other is as it was.
-  expect(readdirSync(join(dir, "templates")).sort()).toEqual(["Night Shift", "panel"]);
-  expect(readFileSync(join(dir, "templates", "Night Shift", "template.yaml"), "utf8")).toContain('name: "Night Shift"');
-  expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template).toBe("Night Shift/");
+  expect(readdirSync(join(dir, "templates")).sort()).toEqual(["Late Shift", "panel"]);
+  expect(readFileSync(join(dir, "templates", "Late Shift", "template.yaml"), "utf8")).toContain('name: "Late Shift"');
+  expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).last_template).toBe("Late Shift/");
   expect(text(plinth)).toBe(before);
 });
 
@@ -862,7 +889,7 @@ test("from_nothing_to_a_template_with_a_folder", async ({ editor }) => {
   const plinth = await editor();
   const { page, dir, settingsPage: settings } = plinth;
   const other = text(plinth);
-  const folder = join(dir, "templates", "Night Shift");
+  const folder = join(dir, "templates", "Late Shift");
   const yaml = () => readFileSync(join(folder, "template.yaml"), "utf8");
   const said = settings.locator(".editor__status");
   const small = settings.locator(".editor-panel");
@@ -876,9 +903,9 @@ test("from_nothing_to_a_template_with_a_folder", async ({ editor }) => {
     await goTo(settings, "Templates");
     await library.getByRole("button", { name: "New template", exact: true }).click();
     const dialog = settings.getByRole("dialog", { name: "New template", exact: true });
-    await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Night Shift");
+    await dialog.getByRole("textbox", { name: /^Title\b/ }).fill("Late Shift");
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(picked).toHaveValue("Night Shift/", TAKEN);
+    await expect(picked).toHaveValue("Late Shift/", TAKEN);
     await expect(small.getByRole("button", { name: "Mouse", exact: true })).toBeVisible(TAKEN);
   });
   const blank = yaml();
@@ -901,7 +928,7 @@ test("from_nothing_to_a_template_with_a_folder", async ({ editor }) => {
     await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
   });
   const whole = yaml();
-  for (const has of ['name: "Night Shift"', 'name: "Fishing"', 'name: "Spells"', "app.open_folder:folder_1", "neon"]) expect(whole).toContain(has);
+  for (const has of ['name: "Late Shift"', 'name: "Fishing"', 'name: "Spells"', "app.open_folder:folder_1", "neon"]) expect(whole).toContain(has);
 
   await test.step("the panel has all of it", async () => {
     // It is asked as its page does, and told to read again what it draws: the settings go over it.
@@ -919,12 +946,12 @@ test("from_nothing_to_a_template_with_a_folder", async ({ editor }) => {
   const row = (name) => library.getByRole("listitem").filter({ has: settings.getByText(name, { exact: true }) });
   await test.step("it is called in another way", async () => {
     await goTo(settings, "Templates");
-    await row("Night Shift").getByRole("button", { name: "Rename Night Shift", exact: true }).click();
+    await row("Late Shift").getByRole("button", { name: "Rename Late Shift", exact: true }).click();
     await library.getByRole("textbox", { name: /^Title\b/ }).fill("Day Shift");
     await settings.keyboard.press("Enter");
     await expect(row("Day Shift")).toContainText("On the panel", TAKEN);
-    await expect(picked).toHaveValue("Night Shift/");
-    expect(yaml()).toBe(whole.replace('name: "Night Shift"', 'name: "Day Shift"'));
+    await expect(picked).toHaveValue("Late Shift/");
+    expect(yaml()).toBe(whole.replace('name: "Late Shift"', 'name: "Day Shift"'));
     const inTray = async () => (await plinth.trayTemplates()).map(({ name }) => name);
     await expect.poll(inTray, TAKEN).toContain("Day Shift");
   });
@@ -972,7 +999,7 @@ test("one_restored_is_listed_again", async ({ editor }) => {
   await shot(settings, "library-delete");
   await dialog.getByRole("button", { name: /^Delete\b/ }).click();
 
-  // It is not asked again: it went to the bin, and the panel to `Desktop`.
+  // It is not asked again: it went to the bin, and the panel to `Night Shift`.
   await expect(dialog).toHaveCount(0, { timeout: 15_000 });
   await expect(settings.getByRole("alert")).toHaveCount(0);
   await expect(row).toHaveCount(0);
@@ -1043,6 +1070,40 @@ for (const [what, isClosed, isOpenAgain] of [
     }
   });
 }
+
+// The panel is not there to say it: the settings that were closed open again, as for what fails in the tray.
+test("what_fails_of_deleting_is_told with the panel off and the settings closed, in the settings", async () => {
+  const applications = [{ program: "notepad.exe", name: "Notepad", template: "panel/" }];
+  const plinth = await startPlinth({ template: TEMPLATE, files: { "applications.json": JSON.stringify({ applications }), "hold-the-bin": "" }, settings: true });
+  const { page, dir, child, settingsPage: settings } = plinth;
+  const folder = join(dir, "templates", "panel");
+  try {
+    await settings.getByRole("checkbox", { name: "Show the panel on this PC", exact: true }).click();
+    await expect.poll(() => panelIsVisible(child.pid), TAKEN).toBe(false);
+    mkdirSync(join(dir, "applications.json.new"));
+    await goTo(settings, "Templates");
+    const library = settings.getByRole("region", { name: "Templates", exact: true });
+    await library.getByRole("button", { name: /^Delete panel\b/ }).click();
+    await settings.getByRole("dialog", { name: /^Delete\b.*\bpanel\b/ }).getByRole("button", { name: /^Delete\b/ }).click();
+    await expect.poll(() => existsSync(join(dir, "bin-held")), TAKEN).toBe(true);
+    await closeWindow(await settingsWindow(child.pid));
+    rmSync(join(dir, "hold-the-bin"));
+
+    const context = page.context();
+    const now = () => context.pages().find((one) => !one.isClosed() && one.url().endsWith("#settings"));
+    await expect.poll(() => now() !== undefined, { timeout: 15_000 }).toBe(true);
+    const said = now().getByRole("alert");
+    await expect(said).toContainText("Notepad", { timeout: 15_000 });
+    await expect(said).toContainText("Delete panel");
+    await expect(said).not.toContainText("did not load");
+    expect(await panelIsVisible(child.pid), "the panel stays off").toBe(false);
+    await expect(page.getByRole("alert"), "nor does it wait for it").toHaveCount(0);
+    expect(existsSync(folder)).toBe(false);
+    await undelete(folder);
+  } finally {
+    await plinth.stop();
+  }
+});
 
 const question = (settings, name = "panel") =>
   settings.getByRole("dialog", { name: new RegExp(`^There are unsaved changes in \`${name}/?\`$`) });
@@ -1946,8 +2007,8 @@ sidebar:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
 `;
 
-/** Displays where the settings open as large as they are made, with their title and the taskbar. */
-const ROOMS = [[1280, 800], [1280, 960], [1280, 1024], [1440, 900], [1600, 900], [1600, 1200], [1920, 1080]];
+/** Displays with room for the settings to grow to what they need, the tallest first. */
+const ROOMS = [[1600, 1200], [1920, 1080], [1280, 1024], [1280, 960], [1440, 900], [1600, 900], [1280, 800]];
 
 /** Gives the display one of `ROOMS`, the first it has. */
 async function makeRoom() {
@@ -1958,18 +2019,18 @@ async function makeRoom() {
   throw new Error("the display has none of the sizes where the settings fit");
 }
 
-for (const [language, tag, title] of [
-  ["de-DE", "de", "Plinth-Einstellungen"],
-  ["ru-RU", "ru", "Настройки Plinth"],
-  ["ja-JP", "ja", "Plinth の設定"],
+for (const [language, tag] of [
+  ["de-DE", "de"],
+  ["ru-RU", "ru"],
+  ["ja-JP", "ja"],
   // The longest names for the tabs of the card.
-  ["pl-PL", "pl", "Ustawienia Plinth"],
+  ["pl-PL", "pl"],
 ]) {
   test(`the_editor_fits_with_the_letters_of_windows in ${tag}`, async () => {
     const before = await resolution();
     let plinth;
     try {
-      if (before.width < ROOMS[0][0] || before.height < ROOMS[0][1]) await makeRoom();
+      if (before.width < 1280 || before.height < 1024) await makeRoom();
       plinth = await startPlinth({
         template: TEMPLATE,
         files: { "templates/whole.yaml": WHOLE },
@@ -1978,39 +2039,31 @@ for (const [language, tag, title] of [
         language,
       });
       const { settingsPage: settings } = plinth;
-      const hwnd = await settingsWindow(plinth.child.pid, title);
+      const hwnd = await settingsWindow(plinth.child.pid);
       await toFront(hwnd);
       // Nothing is looked for by its text: it is in another language.
       await expect(settings.locator("html")).toHaveAttribute("lang", tag);
       // The templates have their section between the panel and the buttons now, so this is the third.
       await settings.locator(".settings-window__menu button").nth(2).click();
       await expect(settings.locator(".editor-card")).toBeVisible();
-      // Opened at the panel, where all that is hard to read is listed, the window grew for it: it goes
-      // back to the size it is made with, and one that the user gives stays.
-      // It can still grow by itself later, so each step looks at its size again.
-      const SIZE = { width: 1040, height: 660 };
-      const inner = () => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-      const giveItsSize = () =>
-        expect(async () => {
-          const [outer, { width, height }] = [await windowSize(hwnd), await inner()];
-          if (width !== SIZE.width || height !== SIZE.height) {
-            await resize(hwnd, outer.width + SIZE.width - width, outer.height + SIZE.height - height);
-          }
-          await expect.poll(inner, { timeout: 1_000 }).toEqual(SIZE);
-        }).toPass(TAKEN);
-      await giveItsSize();
+      /** The window has the size this needs, once nothing is being written: it was one of 1040 × 660 all had to fit in. */
+      const itsSize = async (state) => {
+        await settings.evaluate(() => document.activeElement?.blur());
+        const { inner, out } = await atRest(plinth);
+        console.log(`${tag}: ${state}: ${inner.width} × ${inner.height}`);
+        expect.soft(out, `${tag}: ${state}: out of the display`).toBeLessThanOrEqual(1);
+      };
 
       const choose = (id) => settings.locator(`.editor-panel [data-button="${id}"]`).click();
       const look = async (state, name) => {
-        await giveItsSize();
+        await itsSize(state);
         await settings.evaluate(async () => {
           await document.fonts.ready;
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         });
         await shot(settings, `editor-${tag}-${name}`);
         expect.soft(await settings.evaluate(drawnWrong), `${tag}: ${state}`).toEqual([]);
-        // In a larger one all would fit.
-        expect(await inner(), `${tag}: ${state}, in a window of its size`).toEqual(SIZE);
+        expect.soft(await wrapped(settings), `${tag}: ${state}`).toEqual([]);
       };
       /** How many things are said to read badly: the contrast of each is 1 or 1.1, and what they take, 3 and 4.5. */
       const saidBadly = async () =>
@@ -2127,17 +2180,17 @@ const LONGEST = "Night Shift of the mist, for the hunters";
 const longest = (yaml) =>
   yaml.replace(/metadata:\s*\{[^}]*\}/, `metadata: { name: "${LONGEST}", game: "${LONGEST}", version: "1", author: "plinth" }`);
 
-for (const [language, tag, title] of [
-  ["de-DE", "de", "Plinth-Einstellungen"],
-  ["ru-RU", "ru", "Настройки Plinth"],
-  ["ja-JP", "ja", "Plinth の設定"],
-  ["pl-PL", "pl", "Ustawienia Plinth"],
+for (const [language, tag] of [
+  ["de-DE", "de"],
+  ["ru-RU", "ru"],
+  ["ja-JP", "ja"],
+  ["pl-PL", "pl"],
 ]) {
   test(`the_library_fits_with_the_letters_of_windows in ${tag}`, async () => {
     const before = await resolution();
     let plinth;
     try {
-      if (before.width < ROOMS[0][0] || before.height < ROOMS[0][1]) await makeRoom();
+      if (before.width < 1280 || before.height < 1024) await makeRoom();
       const others = Array.from({ length: 14 }, (_, n) => [`templates/old-${n}.yaml`, WHOLE]);
       const applications = ["Enshrouded", "V Rising", "Discord"].map((name) => ({ program: `${name}.exe`, name, template: "whole.yaml" }));
       plinth = await startPlinth({
@@ -2148,7 +2201,7 @@ for (const [language, tag, title] of [
         language,
       });
       const { settingsPage: settings } = plinth;
-      const hwnd = await settingsWindow(plinth.child.pid, title);
+      const hwnd = await settingsWindow(plinth.child.pid);
       await toFront(hwnd);
       await expect(settings.locator("html")).toHaveAttribute("lang", tag);
       const entries = settings.locator(".settings-window__menu button");
@@ -2161,17 +2214,11 @@ for (const [language, tag, title] of [
       // Those of Plinth are in it too.
       await expect.poll(() => settings.locator(".template-row").count(), TAKEN).toBeGreaterThan(15);
 
-      const SIZE = { width: 1040, height: 660 };
-      const inner = () => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
       const look = async (state, name) => {
-        // The window can grow by itself, so its size is looked at each time.
-        await expect(async () => {
-          const [outer, { width, height }] = [await windowSize(hwnd), await inner()];
-          if (width !== SIZE.width || height !== SIZE.height) {
-            await resize(hwnd, outer.width + SIZE.width - width, outer.height + SIZE.height - height);
-          }
-          await expect.poll(inner, { timeout: 1_000 }).toEqual(SIZE);
-        }).toPass(TAKEN);
+        await settings.evaluate(() => document.activeElement?.blur());
+        const { inner, out } = await atRest(plinth);
+        console.log(`${tag}: ${state}: ${inner.width} × ${inner.height}`);
+        expect.soft(out, `${tag}: ${state}: out of the display`).toBeLessThanOrEqual(1);
         await settings.evaluate(async () => {
           await document.fonts.ready;
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));

@@ -518,9 +518,18 @@ boundary and **only sends intent, never keys**.
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`, which opens at 1040×660, cut to the work area of its display
-  when that is smaller (`settings_size`). When the settings of the panel need more height the UI asks for it
-  (`fit_settings_window`), and the window grows up to that work area, unless the user gave it another size
-  (`grown_height`). The applications are a list, and scroll.
+  when that is smaller (`settings_size`). It grows both ways with what the section in sight and its
+  dialogs need: the page measures it (`neededSize`) and asks for it once nothing is left to come from Rust,
+  nor to be written (`useWindowFitsContent`, `fit_settings_window`). It never gets smaller by itself, keeps its
+  middle and stays in the work area of the display it is on, in the scale of that one (`grown_size`,
+  `grown_corner`); one the user gave another size, or maximized, stays as it is. A page that asks for more
+  width than there is is told how much there is, and asks again for the height it needs with it (`narrower`). It
+  is shown once its page has asked, or after a second. The lists scroll, and ask for nothing. In the
+  buttons the card has a width of its own and the template in small takes the rest, with the shape of the real panel;
+  it says in `data-least` how wide it has to be for no cell of it to be under 24 px (`leastSize`). Restored, or on
+  another display, it may have more room: the page is told with `settings-room` and asks again (`Place`); while the
+  user drags it, it stays as it is, and the page is told once it is let go of. The size that another scale leaves it with is not of the user (`SizeGiven::rescaled`),
+  and a page that is closed asks for nothing in the next window (`SizeGiven::ask`).
 - `applications` — the panel follows the application in use. A thread, `plinth-front-app`, looks at
   what is in front every 100 ms; Windows tells nobody that a program closed behind the taskbar, so
   it is asked instead of waited for. When the application in use changes, `settle_panel` puts its
@@ -584,8 +593,8 @@ boundary and **only sends intent, never keys**.
   forgotten. `WindowsBin` (`plinth_infra::recycle_bin`) is an `IFileOperation` on a thread of its own, whose
   `PreDeleteItem` refuses what Windows would destroy instead of recycling: the answer is `noBin`, and the window
   asks again before it sends `for_good`, which is `TemplateDir::remove`: a rename to `.x.deleting`, which fails
-  whole if something is open, and then the delete. What fails once the settings are closed is told on the panel, with
-  `template-error` (`untold`). Elsewhere the bin is the folder `deleted` of the data
+  whole if something is open, and then the delete. What fails once the settings are closed is told
+  as what fails in the tray (`untold_error`, `tray::tell_failure`): on the panel or, with it off, in the settings, which open. Elsewhere the bin is the folder `deleted` of the data
   (`FolderBin`). The rest asks for
   what the tray does; the dialog of the import belongs to the settings, which are always on top, so it opens
   over them (`import::start_import_over_settings`).
@@ -615,7 +624,7 @@ boundary and **only sends intent, never keys**.
   or was cancelled: its repeat stops), `touch_ended` (the last finger left the panel),
   `navigate` (an intent, such as the next page) and `startup_errors` (what did not load at start,
   once: the last template, then `launchers.json`; the UI asks as it starts, since nothing could
-  tell it then, and shows one card after another; what the tray tries later is told with
+  tell it then, and shows one card after another; what the tray tries later, or was not all deleted, is told with
   `template-error`, to the one window that shows it: each listens with its own label, since one that listens for
   any hears what is told to another. With the panel off this computer that is Plinth settings, which open, and
   ask for all that Rust kept, `tray::tell_failure`. What fails at start with it off waits for them, and does not open
@@ -907,7 +916,7 @@ second game = a new implementation of the port, without touching the core.
   Windows with a data folder of its own and driven through the debugging port of its WebView2,
   which the tests open and Plinth never does. A real click and an injected finger
   (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
-  the `Windows` workflow runs them on every push, in four parts at once
+  the `Windows` workflow runs them on every push, in parts at once
   (`ui/playwright.real.config.mjs`); anywhere else they refuse to start without
   `PLINTH_TAKES_OVER_THIS_PC=1`. `lock.last.mjs` locks the session for real, which nothing there can
   undo, so it runs once all the others of its part have passed.

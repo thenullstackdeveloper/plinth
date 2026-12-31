@@ -128,7 +128,7 @@ export const editor = {
   /** Where a state has an empty name of its own, instead of the one of the button. */
   emptyName: "Empty: nothing is read",
   sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
-  lookOfState: "Size and hiding the name are the same in all. What is not set is the button’s.",
+  lookOfState: "The size, and whether the name is seen, are the same in every state. Taking away its icon, its image or its tone goes back to the button’s.",
   /** How the lock or the mouse button is while it is on, until it has something of its own. */
   onOfTemplate: "It has the colours the template gives to what is on. The border, the shadow and the rest are the button’s.",
   /** How the lock or the mouse button is while it is on, once it has something of its own. */

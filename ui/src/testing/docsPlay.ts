@@ -68,7 +68,7 @@ export async function playWithATouchScreen({ canvas, canvasElement }: Drawn): Pr
   await expect(language).toHaveDisplayValue("System default (English)");
   await expect(await canvas.findByText(/^Languages: English, Spanish, .*, Korean$/)).toBeVisible();
   await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
-  await expect(canvas.getByText("Up to 6 rows × 24 keys")).toBeVisible();
+  await expect(canvas.getByText("Your panel fits up to 6 rows × 24 keys")).toBeVisible();
 
   // The small panel is hidden from the roles: it is only to look at.
   const small = await waitFor(() => {

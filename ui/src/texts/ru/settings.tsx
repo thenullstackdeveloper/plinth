@@ -57,7 +57,7 @@ export const settings: Texts["settings"] = {
       // After "до", the genitive.
       const row = plural("ru", rows, { one: "ряда", few: "рядов", many: "рядов", other: "ряда" });
       const key = plural("ru", cols, { one: "кнопки", few: "кнопок", many: "кнопок", other: "кнопки" });
-      return `До ${rows} ${row} × ${cols} ${key}`;
+      return `Помещается до ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {

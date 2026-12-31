@@ -60,11 +60,13 @@ public static class Desk {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
   [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint how);
 
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
   [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder title, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder kind, int size);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
   [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessageW(IntPtr window, uint message, IntPtr size, IntPtr value);
@@ -529,7 +531,30 @@ public static class Desk {
     throw new Exception("process " + process + " has no panel, in view or hidden");
   }
 
-  public static long Settings(long process, string title) { return WindowOf(process, null, title).ToInt64(); }
+  static string TitleOf(IntPtr window) {
+    var title = new StringBuilder(256);
+    GetWindowTextW(window, title, title.Capacity);
+    return title.ToString();
+  }
+
+  // The window of the settings, whose title is of the language Plinth speaks: the one in view of the class Tauri gives that is not
+  // the panel, or the one called `title` if there is one. It is waited for: it is only seen once it has its size.
+  public static long Settings(long process, string title) {
+    IntPtr found = IntPtr.Zero;
+    Wait(() => {
+      IntPtr window = IntPtr.Zero;
+      while ((window = FindWindowEx(IntPtr.Zero, window, "Tauri Window", null)) != IntPtr.Zero) {
+        uint owner;
+        GetWindowThreadProcessId(window, out owner);
+        if (owner != process || !IsWindowVisible(window)) continue;
+        string called = TitleOf(window);
+        if (title == "" ? called != "Plinth" : called == title) { found = window; return true; }
+      }
+      return false;
+    }, 5000);
+    if (found == IntPtr.Zero) throw new Exception("process " + process + " has no window of the settings in view " + title);
+    return found.ToInt64();
+  }
 
   public static bool Minimized(long window) {
     if (!IsWindow(new IntPtr(window))) throw new Exception("there is no window " + window);
@@ -638,6 +663,42 @@ public static class Desk {
     ShowWindow(new IntPtr(window), minimized ? 7 : 4);
     if (Minimized(window) != minimized) {
       throw new Exception("the window " + window + (minimized ? " was not minimized" : " was not restored"));
+    }
+  }
+
+  // SW_SHOWMAXIMIZED and SW_RESTORE, as the button of its title does.
+  public static void Maximize(long window, bool maximized) {
+    ShowWindow(new IntPtr(window), maximized ? 3 : 9);
+    if (IsZoomed(new IntPtr(window)) != maximized) {
+      throw new Exception("the window " + window + (maximized ? " was not maximized" : " was not restored"));
+    }
+  }
+
+  // The next window called `title` of the class Tauri gives that the Plinth `process` opens: a line once it is being looked
+  // for, and one for each thing that changes in it for `ms` since it is in view, with whether it is and where.
+  public static void WatchOpening(long process, string title, int ms) {
+    Console.WriteLine("{\"at\":" + Now() + "}");
+    IntPtr window = IntPtr.Zero;
+    string last = null;
+    long end = Now() + 30000;
+    bool seen = false;
+    while (Now() < end) {
+      if (window == IntPtr.Zero) {
+        IntPtr next = IntPtr.Zero;
+        while ((next = FindWindowEx(IntPtr.Zero, next, "Tauri Window", title)) != IntPtr.Zero) {
+          uint owner;
+          GetWindowThreadProcessId(next, out owner);
+          if (owner == process) window = next;
+        }
+      }
+      if (window != IntPtr.Zero) {
+        bool visible = IsWindowVisible(window);
+        string now = "\"visible\":" + (visible ? "true" : "false") + ",\"place\":" + WindowSize(window.ToInt64());
+        if (now != last) Console.WriteLine("{\"at\":" + Now() + "," + now + "}");
+        last = now;
+        if (visible && !seen) { seen = true; end = Now() + ms; }
+      }
+      Thread.Sleep(2);
     }
   }
 
@@ -781,6 +842,9 @@ switch ($What) {
   'settings-window' { "$([Desk]::Settings($A, $Text))" }
   'minimize' { [Desk]::Minimize($A, $true) }
   'restore' { [Desk]::Minimize($A, $false) }
+  'maximize' { [Desk]::Maximize($A, $true) }
+  'unmaximize' { [Desk]::Maximize($A, $false) }
+  'watch-opening' { [Desk]::WatchOpening($A, $Text, $B) }
   'minimized' { "$([Desk]::Minimized($A))" }
   'lock-session' { [Desk]::LockSession() }
   'tell-session' { [Desk]::TellSession($A, $B) }

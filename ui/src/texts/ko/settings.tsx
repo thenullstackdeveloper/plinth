@@ -50,9 +50,9 @@ export const settings: Texts["settings"] = {
     notLarge: "‘크게’는 안 들어가요",
     notLargeNow: "‘크게’는 안 들어가요. 공간이 되면 돌아와요",
     onlySmall: "여기엔 ‘작게’만 들어가요",
-    notMediumNow: "‘작게’만 들어가요. ‘보통’은 공간이 되면 돌아와요",
-    notLargeNorMediumNow: "‘작게’만 들어가요. ‘크게’는 공간이 되면 돌아와요",
-    fits: (rows, cols) => `최대 ${rows}행 × ${cols}열`,
+    notMediumNow: "여기엔 ‘작게’만 들어가요. ‘보통’은 공간이 되면 돌아와요",
+    notLargeNorMediumNow: "여기엔 ‘작게’만 들어가요. ‘크게’는 공간이 되면 돌아와요",
+    fits: (rows, cols) => `버튼이 최대 ${rows}행 × ${cols}열까지 들어가요`,
   },
   motion: {
     title: "애니메이션",

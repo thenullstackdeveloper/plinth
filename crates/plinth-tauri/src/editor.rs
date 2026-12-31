@@ -1559,9 +1559,12 @@ pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String>
         }
     }
     let mut panel = theme_vars(theme);
-    // Those of the tones go apart, by the names a button has them with.
+    // Those of the tones go apart, by the names a button has them with. Of the rest, only how
+    // large the names are at least: they are drawn in small too.
     panel.retain(|var| {
-        var.name.starts_with("--plinth-color-") && !var.name.starts_with("--plinth-color-tone-")
+        var.name == "--plinth-font-label-size"
+            || var.name.starts_with("--plinth-color-")
+                && !var.name.starts_with("--plinth-color-tone-")
     });
     let tones = Tone::ALL.map(|tone| {
         let vars = by_name(button_vars(theme, &theme.tone_style(tone)));
@@ -4074,8 +4077,8 @@ mod tests {
         let bench = Bench::showing("embedded", None, None, &[]);
         let (dto, opened) = bench.open_shown();
         assert_eq!((dto.key, dto.own), (None, false));
-        // As the `desktop/` it stands for is called, and not after its folder:
-        // that title is one of Plinth's, so the copy has the next one.
+        // As it is called itself, which is not as the `desktop/` it stands for: that
+        // title is one of Plinth's, so the copy has the next one.
         let title = dto.copy_name.expect("it goes to a copy");
         assert_eq!(title, "Desktop 2");
         let spanish = UiLanguage::Spanish;
@@ -7489,7 +7492,7 @@ sidebar:
             .unwrap();
 
         // It has the title of the original, with its number.
-        assert_eq!(saved.key, "Desktop 2/");
+        assert_eq!(saved.key, "Night Shift 2/");
         let pictures = |root: &Path| -> BTreeMap<String, Vec<u8>> {
             let of = |(path, bytes): (std::path::PathBuf, Vec<u8>)| {
                 (
@@ -7502,9 +7505,9 @@ sidebar:
         let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop");
         let mut wanted = pictures(&bundled);
         wanted.insert("tape.webp".into(), tape().bytes.to_vec());
-        assert!(pictures(&bench.root.join("user/Desktop 2")) == wanted);
+        assert!(pictures(&bench.root.join("user/Night Shift 2")) == wanted);
         let (now, _) = bench.open_shown();
-        assert_eq!(now.key.as_deref(), Some("Desktop 2/"));
+        assert_eq!(now.key.as_deref(), Some("Night Shift 2/"));
         let mut template = EditTemplate::from(now.template);
         let image = Some(Picture::File("images/tape.webp".into()));
         assert_eq!(button(&mut template, "open_games").look.image, image);
@@ -12192,6 +12195,8 @@ sidebar:
             let vars = by_name(theme_vars(written.theme()));
             let sidebar = var("color.sidebar.background");
             assert_eq!(looks.panel[&sidebar], vars[&sidebar], "{theme}");
+            let names = var("font.label.size");
+            assert_eq!(looks.panel[&names], vars[&names], "{theme}");
             let red = &look(&looks, "quit", None).vars[&var(REST)];
             assert_eq!(red, &vars[&var("color.quit.background")], "{theme}");
             let on = &look(&looks, "lock", Some(0)).vars[&var(REST)];
@@ -12319,7 +12324,7 @@ sidebar:
             "it is behind a page"
         );
         desk.save(&(changed.0, as_sent(&changed.1))).unwrap();
-        assert_eq!(desk.now.key.as_deref(), Some("Desktop 2/"));
+        assert_eq!(desk.now.key.as_deref(), Some("Night Shift 2/"));
         let mut now = desk.moment().1;
         assert_eq!(now.theme, themed(Some("neon"), has));
         assert_eq!(now.panel_background, None);
@@ -12344,7 +12349,7 @@ sidebar:
         desk.save(&first).unwrap();
         let bundled =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop/template.yaml");
-        let titled = retitled(&std::fs::read_to_string(bundled).unwrap(), "Desktop 2").unwrap();
+        let titled = retitled(&std::fs::read_to_string(bundled).unwrap(), "Night Shift 2").unwrap();
         assert_eq!(desk.text(), titled);
     }
 
@@ -12590,7 +12595,10 @@ sidebar:
             assert_eq!(bench.devices.chosen(n), None);
         }
         bench.devices.panels.remove(&device_desk::id(2)).unwrap();
-        let (copy, from) = ("Desktop 2/", Some(crate::templates::DEFAULT_TEMPLATE_KEY));
+        let (copy, from) = (
+            "Night Shift 2/",
+            Some(crate::templates::DEFAULT_TEMPLATE_KEY),
+        );
         let package = TemplatePackage::single_file(device_desk::KEEPS_RUNNING);
 
         bench.devices.kept.rename_template(from, copy).unwrap();

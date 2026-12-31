@@ -24,8 +24,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** `text` is read beside its picture, by everybody. */
+async function expectWritten(row: HTMLElement, text: string) {
+  const said = within(row).getByText(text, { exact: true });
+  await expect(said).toBeVisible();
+  await expect(said.getBoundingClientRect().width).toBeGreaterThan(20);
+}
+
 export const WithAnIcon: Story = {
   play: async ({ canvas, canvasElement }) => {
+    await expectWritten(canvas.getByRole("group", { name: "Icon" }), "lucide:map");
     await expect(canvas.getByRole("group", { name: "Icon" })).toHaveTextContent("lucide:map");
     await expect(canvasElement.querySelector(".look-panel__icon .editor-icon")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Remove the icon" })).toBeEnabled();
@@ -74,8 +82,8 @@ export const InAState: Story = {
   args: { button: lit({}), face: 0 },
   play: async ({ canvas }) => {
     const icon = canvas.getByRole("group", { name: "Icon" });
-    await expect(icon).toHaveTextContent("lucide:map");
-    await expect(icon).toHaveTextContent("Like the button");
+    await expectWritten(icon, "lucide:map");
+    await expectWritten(icon, "Like the button");
     await expect(within(icon).getByRole("button", { name: "Back to the button’s" })).toBeDisabled();
     await expect(canvas.getByRole("group", { name: "Image" })).not.toHaveTextContent("Like the button");
     await expect(canvas.getByRole("button", { name: "Like the button" })).toHaveAttribute("aria-pressed", "true");

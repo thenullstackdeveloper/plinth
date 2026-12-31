@@ -59,6 +59,7 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
       <ul className="editor-list" aria-label={say.list}>
         {listed.map((button) => {
           const absent = whyAbsent(button, launchers, say, saved);
+          const name = calledAs(button, say);
           return (
           <li key={button.id}>
             <button
@@ -72,13 +73,16 @@ export function ButtonList({ template, images, launchers, saved, page, chosen, f
               <span className="editor-list__icon">
                 <ButtonIcon image={drawingOf(images, button.look)} />
               </span>
-              <span className="editor-list__name" title={calledAs(button, say)}>{calledAs(button, say)}</span>{" "}
+              {/* Without a name of the user, it is called with words of Plinth. */}
+              <span className="editor-list__name" data-whole={(button.label.trim() === "" && name !== button.id) || undefined} title={name}>
+                {name}
+              </span>{" "}
               <span className="editor-list__does">
                 {does(button).map((line) => (
                   <span key={line}>{line}</span>
                 ))}
                 {absent !== null && (
-                  <span>
+                  <span data-whole>
                     <WithNames text={absent} />
                   </span>
                 )}

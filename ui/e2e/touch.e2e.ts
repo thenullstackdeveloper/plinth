@@ -278,13 +278,13 @@ test("a finger held on a repeat button sends while held", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 });
 
-/** Enshrouded in use with `niebla/`, `REPEAT_TEMPLATE`, on the panel, and `raid` to pick; the user's own is `Desktop`. */
+/** Enshrouded in use with `niebla/`, `REPEAT_TEMPLATE`, on the panel, and `raid` to pick; the user's own is `Night Shift`. */
 const IN_ENSHROUDED: FakeOptions = {
   ...REPEAT_TEMPLATE,
   templates: {
     active: { key: "niebla/", label: "niebla/" },
     app: "Enshrouded",
-    waiting: { key: "builtin:desktop/", label: "Desktop" },
+    waiting: { key: "builtin:desktop/", label: "Night Shift" },
     user: [
       { key: "niebla/", label: "niebla/", shows: REPEAT_TEMPLATE },
       { key: "raid.yaml", label: "raid", shows: { pages: [[game("ready", "Ready check", 0, 0)]] } },

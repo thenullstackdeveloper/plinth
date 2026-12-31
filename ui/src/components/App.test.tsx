@@ -495,16 +495,16 @@ test("stops listening when unmounted before listen resolves", async () => {
   expect(unlisten).toHaveBeenCalledTimes(5);
 });
 
-/** What `list_templates` answers: Plinth's two, `Desktop` on the panel, and one of the user. */
+/** What `list_templates` answers: Plinth's two, `Night Shift` on the panel, and one of the user. */
 const templates: TemplateList = {
-  active: named("builtin:desktop/", "Desktop"),
+  active: named("builtin:desktop/", "Night Shift"),
   app: null,
   waiting: null,
   locked: false,
   panelOff: false,
   question: null,
   builtin: [
-    named("builtin:desktop/", "Desktop"),
+    named("builtin:desktop/", "Night Shift"),
     named("builtin:features.yaml", "Features"),
   ],
   user: [named("raid.yaml", "raid")],
@@ -563,15 +563,16 @@ test("renders the settings view on #settings, with the panel only as a picture",
   // The templates have their section between the panel and the buttons now.
   expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Templates", "Buttons"]);
   expect(screen.queryByRole("alert")).toBeNull();
-  // It listens only to the language, to what asks before losing changes, and to what makes it read the settings, or the picture, again: its window may
+  // It listens only to the language, to what asks before losing changes, and to what makes it read the settings, or the picture, again, and to whether it may be larger: its window may
   // listen, and nothing else (`capabilities/settings.json`).
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(9));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(10));
   expect([...new Set(listenMock.mock.calls.map(([event]) => event))].sort()).toEqual([
     "language-changed",
     "panel-changed",
     "panel-readings",
     "settings-changed",
     "settings-close-asked",
+    "settings-room",
   ]);
 });
 
@@ -654,7 +655,7 @@ test("the settings window has the templates over the settings", async () => {
   settingsBackend();
   const { container } = render(<App />);
   const picker = await templatePicker();
-  expect(shownIn(picker)).toBe("Desktop");
+  expect(shownIn(picker)).toBe("Night Shift");
   const head = picker.closest("main.settings-window > header.settings-window__head");
   expect(head).not.toBeNull();
   const body = container.querySelector(".settings-window__body")!;
@@ -671,7 +672,7 @@ test("the settings window shows a refused template at its foot, and another choi
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toBe("raid did not load: page grid width");
   expect(alert.closest(".settings-window__head, .settings-window__body")).toBeNull();
-  await waitFor(() => expect(shownIn(picker)).toBe("Desktop"));
+  await waitFor(() => expect(shownIn(picker)).toBe("Night Shift"));
 
   // Any choice of the window clears it.
   await userEvent.click(screen.getByRole("radio", { name: "Window" }));
@@ -771,7 +772,7 @@ test("the template picked is shown while it is answered, and the one there was i
   expect(picker.getAttribute("aria-busy")).toBe("true");
 
   await act(async () => refuse("`raid` did not load"));
-  expect(shownIn(picker)).toBe("Desktop");
+  expect(shownIn(picker)).toBe("Night Shift");
   expect(picker.getAttribute("aria-busy")).toBe("false");
 });
 
@@ -837,7 +838,7 @@ test("a template that waits is not said to wait for a display when the displays 
     list_displays: () => Promise.reject("no displays"),
   });
   const { container } = render(<App />);
-  expect(shownIn(await templatePicker())).toBe("Desktop");
+  expect(shownIn(await templatePicker())).toBe("Night Shift");
   await waitFor(() =>
     expect(container.querySelector(".settings-window__waiting")?.textContent).toBe(
       "raid is not on the panel: it does not load or fit.",
@@ -849,7 +850,7 @@ test("the settings window stops listening, to its focus too, on unmount", async 
   settingsBackend();
   const { unmount } = render(<App />);
   await templatePicker();
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(9));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(10));
   const lists = () => invokeMock.mock.calls.filter(([command]) => command === "list_templates").length;
   const before = lists();
   await act(async () => void window.dispatchEvent(new Event("focus")));

@@ -35,7 +35,7 @@ Mode → Windowed (Fullscreen)*. It is how Plinth is tested.
   that stays down until you touch it again, or keys that repeat. Without that, holding a button does
   the same as a tap. Nothing fires on its own: it all starts with your gesture and stops when you stop
   it. See [The template format](templates.md#pages-and-buttons).
-- The shortcuts of the built-in **Desktop** template are those of Windows in English. An app with
+- The shortcuts of the built-in **Night Shift** template are those of Windows in English. An app with
   translated shortcuts, such as Notepad in Spanish, may use others.
 
 ### Pages and folders
@@ -112,6 +112,10 @@ a menu with **Panel**, where the panel goes and how it looks, **[Templates](#tem
 at once and is kept for next time, except those of the buttons, which wait for **Save**. If one is refused, the reason is read
 at the foot of the window.
 
+It grows by itself when what is in it needs more room, up to that of your display. Make it larger and, in
+**Buttons**, your template is drawn larger too, to press and drag on it. Give it another size and it keeps
+yours until you close it: what does not fit is reached by scrolling.
+
 ### Template
 
 The one on the panel, and the way to change it. It lists the same templates as the tray, with the
@@ -131,7 +135,7 @@ Under the map, a line says where the panel is now, and your panel is drawn small
 with the settings chosen. It is only to look at.
 
 If the display you chose is not connected, the panel is a window on the main display. It is also when
-neither your template nor **Desktop**, which Plinth tries next, fits it. A line under the map says so
+neither your template nor **Night Shift**, which Plinth tries next, fits it. A line under the map says so
 and your choice is kept.
 
 **The size of the panel** is 900×300 as a window. In full screen it is the size of the display in
@@ -313,7 +317,7 @@ does not fit says why. What is done here is done at once.
   not saved stay too. Its folder keeps its name. Two of yours cannot have the same title. Those of Plinth
   keep theirs.
 - **Duplicate** makes a copy of one, with its images, among yours, and leaves it ready to be given a title.
-  Meanwhile it has the one of the other with a number: `Desktop 2`. One that does not load or does not fit
+  Meanwhile it has the one of the other with a number: `Night Shift 2`. One that does not load or does not fit
   the panel cannot be copied here. The panel keeps the one it has, and the applications theirs. A template with changes that are not saved is copied as it is saved, and a
   line says so.
 - **Delete**, the bin on each one of yours, asks first. The question says whether it is on the panel and what comes
@@ -321,9 +325,9 @@ does not fit says why. What is done here is done at once.
   Recycle Bin of Windows with its images. **To take it back,** restore it there: it is in the list again when you
   come back to the window. The applications that used it do not get it back.
   - If it was on the panel, the panel changes to the one of the application in use, for one you put there by hand,
-    or to the one you had chosen; if it was that one, to **Desktop**. With the panel
+    or to the one you had chosen; if it was that one, to **Night Shift**. With the panel
     [off](#show-the-panel-on-this-pc) it is always one of these two, and that of the application comes when it is back. If an application has its own on the panel,
-    the panel stays as it is, and **Desktop** comes when you leave the application.
+    the panel stays as it is, and **Night Shift** comes when you leave the application.
   - The applications that used it are left without a template and leave [Applications](#applications). If their list
     cannot be written, Plinth says which ones are still in it.
   - If Windows cannot take it to the Recycle Bin, as with the bin turned off or on a network drive, nothing is
@@ -491,7 +495,7 @@ disconnected, you go on with yours: a line says which one you are changing and w
 Saving writes it, and the panel shows it when its turn comes. Without changes, you see the one on the panel.
 
 **A template that comes with Plinth is not written.** What you change goes to a copy in **My templates**: the
-foot of the window says its title before you save, `Desktop 2`. The copy takes its place: it is the one you chose, also the
+foot of the window says its title before you save, `Night Shift 2`. The copy takes its place: it is the one you chose, also the
 next time you open Plinth, and every application that used the other uses the copy. If the one you had chosen
 is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
 If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
@@ -617,4 +621,4 @@ Plinth behaves like a hardware macro keypad, never like a bot:
   closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
   a Plinth still running in the background, and end it.
 - **The panel is a window on the main display.** The one you chose is not connected, or neither your
-  template nor **Desktop** fits it. See [Where the panel goes](#where-the-panel-goes).
+  template nor **Night Shift** fits it. See [Where the panel goes](#where-the-panel-goes).

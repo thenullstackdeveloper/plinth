@@ -96,7 +96,7 @@ export function MadeSmaller({ picked }: { picked: Picked | null }) {
   );
 }
 
-export interface PictureTileProps {
+export interface PictureShownProps {
   /** The icon or the image there is. */
   picture: Picture | null;
   /** In a state, the one of the button, which is seen without one of its own. */
@@ -109,17 +109,22 @@ export interface PictureTileProps {
   vars?: Record<string, string>;
 }
 
-/** The icon or the image there is, in small. There is no room for what it is called: that is read by pointing at it, and by a screen reader. */
-export function PictureTile({ picture, ofButton = null, none, images, vars }: PictureTileProps) {
+/** The icon or the image there is: in small, and what it is called beside it, which is whole in its title when it is cut. */
+export function PictureShown({ picture, ofButton = null, none, images, vars }: PictureShownProps) {
   const say = useSay();
   const seen = picture ?? ofButton;
   const isOfButton = picture === null && seen !== null;
-  const name = seen === null ? none : isOfButton ? `${pictureName(seen)} · ${say.likeTheButton}` : pictureName(seen);
+  const name = seen === null ? none : pictureName(seen);
   return (
-    <span className="look-panel__tile" title={name} data-of-button={isOfButton || undefined} style={vars}>
-      <ButtonIcon image={seen === null ? undefined : images[pictureKey(seen)]} />
-      <span className="plinth-visually-hidden">{name}</span>
-    </span>
+    <>
+      <span className="look-panel__tile" data-of-button={isOfButton || undefined} style={vars}>
+        <ButtonIcon image={seen === null ? undefined : images[pictureKey(seen)]} />
+      </span>
+      <span className="look-panel__what" data-whole={seen === null || undefined} title={name}>
+        {name}
+      </span>
+      {isOfButton && <span className="look-panel__like">{say.likeTheButton}</span>}
+    </>
   );
 }
 
@@ -157,7 +162,7 @@ export function PictureField({ image, ofButton, images, readOnly, onImage, onPic
         <span id={id} className="look-panel__label">
           {say.image}
         </span>
-        <PictureTile picture={image} ofButton={ofButton} none={say.noImage} images={images} />
+        <PictureShown picture={image} ofButton={ofButton} none={say.noImage} images={images} />
         <button
           ref={choose}
           type="button"

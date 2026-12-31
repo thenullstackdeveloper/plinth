@@ -4,7 +4,7 @@ import { act, render } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { Reason, TemplateError, TemplateList } from "../adapters/panelApi";
-import { TextsProvider } from "../texts";
+import { CATALOGUES, TextsProvider } from "../texts";
 import { TemplatePicker } from "./TemplatePicker";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -90,6 +90,26 @@ test("one that was said already is not said alone when it is told", async () => 
   // The same one failing again is.
   await failsInTheTray("raid");
   expect(says().at(-1)).toEqual([said("raid")]);
+});
+
+test("one that was not deleted is said to be so, and not that it did not load", async () => {
+  const { deleteOne, stillUsed } = CATALOGUES.en.library;
+  // Where it was, and gone with an application that still has it.
+  for (const deleting of [[], ["Enshrouded", "Discord"]]) {
+    const undeleted: TemplateError = { ...failed("raid"), deleting };
+    kept = [failed("launchers.json"), undeleted];
+    const says = await open();
+    await act(async () => listening());
+    const still = deleting.length === 0 ? "" : `${stillUsed(deleting)} `;
+    const wanted = { message: `${deleteOne("`raid`")}: ${still}raid is wrong`, original: "raid in English" };
+    expect(says()).toEqual([[said("launchers.json"), wanted]]);
+    // And when it is told with the settings open again, as Rust keeps it and tells it.
+    await act(async () => {
+      kept.push(undeleted);
+      tell(undeleted);
+    });
+    expect(says().at(-1)).toEqual([wanted]);
+  }
 });
 
 test("it hears only what is told to its window", async () => {

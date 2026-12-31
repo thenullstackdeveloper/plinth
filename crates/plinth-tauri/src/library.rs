@@ -25,19 +25,17 @@ use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use crate::applications::{
     change_associations, pick_in_turn, tell_question, ApplicationError, Picked,
 };
-use crate::commands::{
-    is_listed, pick_template, AppPanel, SETTINGS_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
-};
+use crate::commands::{is_listed, pick_template, AppPanel, SETTINGS_CHANGED_EVENT};
 use crate::displays::{follow_now, in_turn};
 use crate::editor::{not_written, write_over, OpenedTemplates, Places, StillDto};
 use crate::import::start_import_over_settings;
-use crate::panel::Panel;
+use crate::panel::{Panel, StartupError};
 use crate::panels::{KeptDevices, Panels};
 use crate::say::{language_now, Failure, Label, ReasonDto, UiLanguage};
 use crate::templates::{
     parse_template_key, same_title, Refusal, TemplateFolders, TemplateRefusal, TemplateSource,
 };
-use crate::tray::{open_templates_folder, rebuild_templates_menu, reload_templates};
+use crate::tray::{open_templates_folder, rebuild_templates_menu, reload_templates, tell_failure};
 use crate::window::SETTINGS_WINDOW_LABEL;
 
 /// Why something was not done to a whole template.
@@ -536,11 +534,8 @@ pub async fn delete_template(
     let deleted = deleted.await.unwrap_or_else(|error| {
         Err(language_now(&app).reason(&Failure::Technical(&error.to_string())))
     });
-    if let Some(reason) = untold(&deleted, hears()) {
-        let card = NotDeletedPayload::of(name, &deleted, reason);
-        if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
-            eprintln!("plinth: could not tell the panel what was not deleted: {e}");
-        }
+    if let Some(error) = untold_error(&name, &deleted, hears()) {
+        tell_failure(&app, error);
     }
     deleted
 }
@@ -569,7 +564,7 @@ fn asker_of(app: &AppHandle) -> impl Fn() -> bool {
     }
 }
 
-/// What [`TEMPLATE_ERROR_EVENT`] carries of a template that was not all deleted.
+/// What the event `template-error` carries of a template that was not all deleted.
 /// Same shape as `TemplateError` in `ui/src/adapters/panelApi.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NotDeletedPayload {
@@ -596,7 +591,7 @@ impl NotDeletedPayload {
 }
 
 /// Why `deleted` was not all done, if nobody hears it: with the settings closed since
-/// it was asked for, it is for the panel to say.
+/// it was asked for, it is for [`untold_error`] to say.
 pub fn untold(deleted: &Result<DeletedDto, ReasonDto>, has_settings: bool) -> Option<ReasonDto> {
     if has_settings {
         return None;
@@ -607,6 +602,26 @@ pub fn untold(deleted: &Result<DeletedDto, ReasonDto>, has_settings: bool) -> Op
         // Where it was, as the user wanted or as they will find it.
         Ok(DeletedDto::Done { still: None } | DeletedDto::NoBin | DeletedDto::Kept) => None,
     }
+}
+
+/// [`untold`], of the template called `name`, as `tell_failure` takes it: on the panel or,
+/// with it off this computer, in the settings, which open for it.
+pub fn untold_error(
+    name: &str,
+    deleted: &Result<DeletedDto, ReasonDto>,
+    has_settings: bool,
+) -> Option<StartupError> {
+    let reason = untold(deleted, has_settings)?;
+    let NotDeletedPayload {
+        name,
+        reason,
+        deleting,
+    } = NotDeletedPayload::of(name.to_string(), deleted, reason);
+    Some(StartupError::NotDeleted {
+        name,
+        reason,
+        deleting,
+    })
 }
 
 fn delete_now(app: &AppHandle, key: &str, for_good: bool) -> Result<DeletedDto, ReasonDto> {
@@ -1273,6 +1288,22 @@ mod tests {
             .folders
             .title_of(Some("builtin:desktop/"), UiLanguage::English);
         assert_eq!(title, "Desktop");
+    }
+
+    /// The one Plinth opens with is called the same in every language, and so is its copy.
+    #[test]
+    fn the_copy_of_night_shift_is_night_shift_2_in_every_language() {
+        let bundled =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop/template.yaml");
+        let yaml = std::fs::read(bundled).unwrap();
+        for language in UiLanguage::ALL {
+            let desk = Desk::new(
+                &format!("night-shift-{}", language.tag()),
+                &[("builtin/desktop/template.yaml", yaml.as_slice())],
+            );
+            let made = duplicate_on(&desk.folders, "builtin:desktop/", language);
+            assert_eq!(made.as_deref(), Ok("Night Shift 2/"), "{language:?}");
+        }
     }
 
     // --- A new one ---
@@ -2126,6 +2157,37 @@ mod tests {
             let said = untold(&deleted, false).map(|reason| reason.message);
             assert_eq!(said.is_some(), told, "{what}: {said:?}");
             assert!(said.is_none_or(|said| said.contains("The disk is full.")));
+        }
+    }
+
+    /// It is told as what fails in the tray is, so with the panel off this computer it waits
+    /// for the settings and opens them, instead of going to a panel nobody sees.
+    #[test]
+    fn what_was_not_all_deleted_is_told_as_what_fails_in_the_tray() {
+        let reason = || UiLanguage::Spanish.reason(&Failure::Technical("full"));
+        let still = StillDto {
+            applications: vec!["The game".into()],
+            reason: reason(),
+        };
+        let error = |deleting: &[&str]| StartupError::NotDeleted {
+            name: "Mist".into(),
+            reason: reason(),
+            deleting: deleting.iter().map(|one| one.to_string()).collect(),
+        };
+        let done = |still| Ok(DeletedDto::Done { still });
+        for (what, deleted, told) in [
+            ("it failed", Err(reason()), Some(error(&[]))),
+            (
+                "some go on with it",
+                done(Some(still)),
+                Some(error(&["The game"])),
+            ),
+            ("it is gone", done(None), None),
+            ("no bin", Ok(DeletedDto::NoBin), None),
+            ("the user said no", Ok(DeletedDto::Kept), None),
+        ] {
+            assert_eq!(untold_error("Mist", &deleted, false), told, "{what}");
+            assert_eq!(untold_error("Mist", &deleted, true), None, "{what}");
         }
     }
 

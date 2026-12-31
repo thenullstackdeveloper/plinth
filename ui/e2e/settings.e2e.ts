@@ -37,8 +37,10 @@ import {
   TEN_LANGUAGES,
   THREE_DISPLAYS,
 } from "./fakeBackend";
+import { expectFits, giveWindow, leaveSection, resizeByHand, settled, type Size, sizeOf, sizesAsked, SMALL, unreached, widenLetters } from "./windowSize";
 
-// The page of the settings window as it opens: `settings_window_spec` in crates/plinth-tauri/src/window.rs.
+// The page of the settings window as it opens: `settings_window_spec` in crates/plinth-tauri/src/window.rs. It only grows with
+// `giveWindow`.
 test.use({ viewport: { width: 1040, height: 660 } });
 
 test.beforeEach(async ({ page }) => {
@@ -63,7 +65,7 @@ function choice(page: Page, name: string): Locator {
 }
 
 /** What the settings say under `Key size` with `Fill screen`. */
-const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys";
+const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys: Fill screen sizes keys itself";
 
 /** How the panel moves: a list, since its choices are too long for a row. */
 const animations = (page: Page): Locator => page.getByRole("combobox", { name: "Animations", exact: true });
@@ -72,24 +74,19 @@ const animations = (page: Page): Locator => page.getByRole("combobox", { name: "
 const movingPictures = (page: Page): Locator => page.getByRole("combobox", { name: "Moving pictures", exact: true });
 
 /**
- * `control` is explained by `text` for a screen reader only: it is not drawn, and takes no room. Some were lines
- * under the name of their setting, and there were tests that they were seen: with the moving pictures the column
- * has no room for them.
+ * `control` is explained by `text` in a line under the name of its setting, for everybody. For a time some were only for a
+ * screen reader, when the window was taken for one that could not grow.
  */
-async function expectOnlySaid(control: Locator, text: string): Promise<void> {
+async function expectExplained(control: Locator, text: string): Promise<void> {
   await expect(control).toHaveAccessibleDescription(text);
   const hint = control.page().getByText(text, { exact: true });
-  await expect(hint).toHaveClass("plinth-visually-hidden");
-  const room = await hint.evaluate((element) => {
-    const setting = element.closest<HTMLElement>(".settings-window__setting")!;
-    const { width, height } = element.getBoundingClientRect();
-    const before = setting.offsetHeight;
-    element.style.display = "none";
-    const without = setting.offsetHeight;
-    element.style.display = "";
-    return { isADot: width <= 1 && height <= 1, taken: before - without };
+  await expect(hint).toBeVisible();
+  const { drawn, under } = await hint.evaluate((element) => {
+    const name = element.closest(".settings-window__setting")!.querySelector(".settings-window__label")!.getBoundingClientRect();
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { drawn: width > 20 && height >= 16, under: top >= name.bottom - 1 && Math.abs(left - name.left) < 1 };
   });
-  expect(room, text).toEqual({ isADot: true, taken: 0 });
+  expect({ drawn, under }, text).toEqual({ drawn: true, under: true });
 }
 
 /** The templates to choose from, over the settings. */
@@ -193,6 +190,12 @@ const SCROLLERS = [
   ".settings-window__options",
 ];
 
+/** With the size its window has by now, all is in view: nothing scrolls. */
+async function expectNothingOverflows(page: Page): Promise<void> {
+  await settled(page);
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+}
+
 test("the settings view draws the displays and saves a choice", async ({ page }) => {
   await page.goto("/#settings");
   const main = page.getByRole("radio", { name: MAIN });
@@ -248,21 +251,23 @@ const DESKS: { name: string; options: FakeOptions; displays: number }[] = [
 
 for (const { name, options, displays } of DESKS) {
   test(`every setting is in view with ${name}`, async ({ page }) => {
+    await giveWindow(page);
     await openSettings(page, options);
     const map = page.getByRole("group", { name: "Where the panel goes" });
     await expect(map.getByRole("radio")).toHaveCount(displays);
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    await expectNothingOverflows(page);
     expect(await cutTexts(page)).toEqual([]);
     await expect(page.getByText("No contrast problems")).toBeInViewport({ ratio: 1 });
   });
 }
 
-test("on a display of 1024 pixels of width the menu gives way, and every setting is still in view", async ({ page }) => {
+test("on a display of 1024 pixels of width the menu gives way, and every setting is still reached", async ({ page }) => {
   // What is left of 1024 without the frame of the window.
-  await page.setViewportSize({ width: 1008, height: 660 });
+  await giveWindow(page, { opened: SMALL, room: SMALL });
   await openSettings(page, { displays: THREE_DISPLAYS });
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
-  expect(await cutTexts(page)).toEqual([]);
+  await settled(page);
+  expect(await page.evaluate(unreached)).toEqual([]);
+  for (const selector of SCROLLERS) expect((await overflowOf(page, selector)).across, selector).toBe(0);
   const menu = page.getByRole("navigation", { name: "Sections", exact: true });
   const { width } = (await menu.boundingBox())!;
   expect(width).toBeLessThan(160);
@@ -293,13 +298,12 @@ test("the choices of each setting are in one row", async ({ page }) => {
       if (index > 0) expect(box.left, `${name}, choice ${index + 1}`).toBeGreaterThanOrEqual(boxes[index - 1].right - 1);
     }
   }
-  // The animations, which were three buttons, are a list: its choices, beside its name. What the chosen one does was
-  // under the name, and now is only said: the column has no room to draw it.
+  // The animations, which were three buttons, are a list: its choices, beside its name, and what the chosen one does under it.
   await expect(animations(page).locator("option")).toHaveText(["Always animate", "Follow Windows", "Reduce motion"]);
   const list = (await animations(page).boundingBox())!;
   const name = (await page.locator(".settings-window__listed").getByText("Animations", { exact: true }).boundingBox())!;
   expect(name.x + name.width).toBeLessThanOrEqual(list.x);
-  await expectOnlySaid(animations(page), "Slides and zooms even when Windows asks for less motion");
+  await expectExplained(animations(page), "Slides and zooms even when Windows asks for less motion");
 });
 
 const REFUSAL =
@@ -534,18 +538,18 @@ test("the settings view says the grid that fits with each key size", async ({ pa
   const keySize = page.getByRole("group", { name: "Key size" });
   await expect(page.getByRole("radio", { name: "Medium", exact: true })).toBeChecked();
   // With `Fill screen`, the smallest keys are the ones that count.
-  await expect(keySize.getByText("Up to 4 rows × 10 keys")).toBeVisible();
+  await expect(keySize.getByText("Your panel fits up to 4 rows × 10 keys")).toBeVisible();
   await choice(page, "Fixed keys").click();
-  await expect(keySize.getByText("Up to 3 rows × 8 keys")).toBeVisible();
-  await expect(page.getByText("Up to 4 rows × 10 keys")).toHaveCount(0);
+  await expect(keySize.getByText("Your panel fits up to 3 rows × 8 keys")).toBeVisible();
+  await expect(page.getByText("Your panel fits up to 4 rows × 10 keys")).toHaveCount(0);
 
   await page.getByRole("radio", { name: "Large", exact: true }).click();
-  await expect(keySize.getByText("Up to 2 rows × 7 keys")).toBeVisible();
-  await expect(page.getByText("Up to 3 rows × 8 keys")).toHaveCount(0);
+  await expect(keySize.getByText("Your panel fits up to 2 rows × 7 keys")).toBeVisible();
+  await expect(page.getByText("Your panel fits up to 3 rows × 8 keys")).toHaveCount(0);
 
   await page.getByRole("radio", { name: "Small", exact: true }).click();
-  await expect(keySize.getByText("Up to 4 rows × 10 keys")).toBeVisible();
-  await expect(page.getByText("Up to 2 rows × 7 keys")).toHaveCount(0);
+  await expect(keySize.getByText("Your panel fits up to 4 rows × 10 keys")).toBeVisible();
+  await expect(page.getByText("Your panel fits up to 2 rows × 7 keys")).toHaveCount(0);
 });
 
 test("the settings view changes the layout", async ({ page }) => {
@@ -573,15 +577,14 @@ test("settings saves the animations choice", async ({ page }) => {
   const list = animations(page);
   await expect(list).toBeVisible();
   await expect(list.locator("option:checked")).toHaveText(["Always animate"]);
-  // It was seen under the name, and now is only said.
-  await expectOnlySaid(list, "Slides and zooms even when Windows asks for less motion");
+  await expectExplained(list, "Slides and zooms even when Windows asks for less motion");
 
   await list.selectOption({ label: "Reduce motion" });
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_motion").at(-1)?.args)
     .toEqual({ motion: "reduced" });
   await expect(list.locator("option:checked")).toHaveText(["Reduce motion"]);
-  await expectOnlySaid(list, "Fades instead of sliding or zooming");
+  await expectExplained(list, "Fades instead of sliding or zooming");
   await expect(page.getByText("Slides and zooms even when Windows asks for less motion")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -616,7 +619,7 @@ test("settings saves how much the pictures move, and keeps it", async ({ page })
 test("the_switch_is_on_and_is_kept", async ({ page }) => {
   await openSettings(page);
   const box = page.getByRole("checkbox", { name: "Show the panel on this PC" });
-  await expectOnlySaid(box, "Off, Plinth goes on in the tray");
+  await expectExplained(box, "Off, Plinth goes on in the tray");
   await expect(box).toBeChecked();
   await expect(box).toBeInViewport({ ratio: 1 });
 
@@ -930,6 +933,8 @@ async function openListening(page: Page, options: FakeOptions): Promise<void> {
       "panel-readings",
       ...Array(3).fill("settings-changed"),
       "settings-close-asked",
+      // That its window may have more room.
+      "settings-room",
     ]);
 }
 
@@ -1093,6 +1098,7 @@ test("a display that goes away is missed by its number, since its name is not sa
 test("a name of 40 letters stays inside its display", async ({ page }) => {
   const long = "Ultrawide Curved Gaming Monitor UltraHDR";
   expect(long).toHaveLength(40);
+  await giveWindow(page);
   await openSettings(page, { displays: THREE_DISPLAYS.map((display) => ({ ...display, name: long })) });
 
   const displays = page.locator(".display-map__display");
@@ -1126,7 +1132,7 @@ test("a name of 40 letters stays inside its display", async ({ page }) => {
   }
   // And the line under the map says it whole.
   await expect(page.getByText(`Window on ${long}`, { exact: true })).toBeInViewport({ ratio: 1 });
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  await expectNothingOverflows(page);
 });
 
 test("settings uses the default theme whatever the template", async ({ page }) => {
@@ -1385,7 +1391,7 @@ test("another layout or another template changes the keys that fit and those of 
   // Seven keys in a row fit the window with `Large` keys, and nine only with `Small` ones.
   await openListening(page, { ...inARow(7), saved: { keySize: "large", layout: "fill" } });
   const size = (name: string) => page.getByRole("radio", { name, exact: true });
-  const fits = (text: string) => expect(page.locator("#fit-hint")).toHaveText(`Up to ${text}`);
+  const fits = (text: string) => expect(page.locator("#fit-hint")).toHaveText(`Your panel fits up to ${text}`);
 
   // Seven keys share the 756px inside the page's padding: 6 gaps of 8px and 101px each.
   await fits("4 rows × 10 keys");
@@ -1444,16 +1450,16 @@ async function expectKeySize(page: Page, line: string, checked: string, enabled:
 
 test("the key sizes that fit and their line follow the template", async ({ page }) => {
   await openListening(page, { ...inARow(9), saved: { keySize: "large", layout: "fixed" } });
-  await expectKeySize(page, "Only Small fits. Large returns if it fits", "Small", ["Small"]);
+  await expectKeySize(page, "Only Small fits here. Large returns where it fits", "Small", ["Small"]);
 
   await emitPanelChanged(page, inARow(8));
-  await expectKeySize(page, "Large is too big here. It returns if it fits", "Medium", ["Small", "Medium"]);
+  await expectKeySize(page, "Large is too big here. It returns where it fits", "Medium", ["Small", "Medium"]);
   await emitPanelChanged(page, inARow(7));
   await expectKeySize(page, "The size of every key", "Large", ["Small", "Medium", "Large"]);
   await emitPanelChanged(page, withItsOwnKeys(7));
   await expectKeySize(page, "This template sets its own key size", "Large", []);
   await emitPanelChanged(page, inARow(9));
-  await expectKeySize(page, "Only Small fits. Large returns if it fits", "Small", ["Small"]);
+  await expectKeySize(page, "Only Small fits here. Large returns where it fits", "Small", ["Small"]);
 
   // The window only followed, and the panel says nothing of it.
   expect(await sizesSent(page)).toEqual([]);
@@ -1470,13 +1476,13 @@ test("the key sizes that fit and their line follow the display", async ({ page }
 
   // Its display goes away, and the panel is the window meanwhile.
   await emitDisplaysChanged(page, [WIDE, ABOVE]);
-  await expectKeySize(page, "Only Small fits. Medium returns if it fits", "Small", ["Small"]);
+  await expectKeySize(page, "Only Small fits here. Medium returns where it fits", "Small", ["Small"]);
   await emitDisplaysChanged(page, THREE_DISPLAYS);
   await expectKeySize(page, "The size of every key", "Medium", ["Small", "Medium", "Large"]);
 
   // The same when it is the user who moves the panel.
   await choice(page, "Window").click();
-  await expectKeySize(page, "Only Small fits. Medium returns if it fits", "Small", ["Small"]);
+  await expectKeySize(page, "Only Small fits here. Medium returns where it fits", "Small", ["Small"]);
   await choice(page, "Full screen").click();
   await expectKeySize(page, "The size of every key", "Medium", ["Small", "Medium", "Large"]);
   expect(await sizesSent(page)).toEqual([]);
@@ -1494,7 +1500,7 @@ for (const [how, pickAgain] of [
 ] as const) {
   test(`the key size in use picked with ${how} is the chosen one from then on`, async ({ page }) => {
     await openListening(page, { ...inARow(9), saved: { keySize: "large", layout: "fixed" } });
-    await expectKeySize(page, "Only Small fits. Large returns if it fits", "Small", ["Small"]);
+    await expectKeySize(page, "Only Small fits here. Large returns where it fits", "Small", ["Small"]);
 
     await pickAgain(page);
     await expectKeySize(page, "Only Small fits here", "Small", ["Small"]);
@@ -1669,21 +1675,23 @@ for (const { name, options, told } of [
   },
 ] satisfies { name: string; options: FakeOptions; told: string }[]) {
   test(`with the column of the map full nothing overflows: ${name}`, async ({ page }) => {
+    await giveWindow(page);
     await openListening(page, options);
     await expect(page.getByText(told, { exact: true })).toBeVisible();
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    await expectNothingOverflows(page);
     expect(await cutTexts(page)).toEqual([]);
     await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
   });
 }
 
 test("with the column of the map full nothing overflows: no template fits", async ({ page }) => {
+  await giveWindow(page);
   await openListening(page, { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } });
   // The displays as high as the map gets, with two lines more and the panel as a window.
   await emitDisplaysChanged(page, THREE_DISPLAYS, { monitor: WIDE.id, fullScreen: false });
   await expect(page.getByText(/^No template fits DISPLAY2/)).toBeVisible();
   await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  await expectNothingOverflows(page);
   expect(await cutTexts(page)).toEqual([]);
   await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
 });
@@ -1727,8 +1735,8 @@ const comeBack = (page: Page) => page.evaluate(() => void window.dispatchEvent(n
 
 test("the templates are over the settings, in the two groups of the tray", async ({ page }) => {
   await openSettings(page, { templates: { user: [BROKEN, RAID] } });
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
-  expect(await listed(page, "Built-in")).toEqual(["Desktop", "Features"]);
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
+  expect(await listed(page, "Built-in")).toEqual(["Night Shift", "Features"]);
   expect(await listed(page, "My templates")).toEqual(["broken (invalid)", "raid"]);
   await expect(picker(page).locator("optgroup")).toHaveCount(2);
   // Its list, which the system draws, is dark as the window.
@@ -1761,7 +1769,7 @@ test("another template chosen is the one of the small panel at once", async ({ p
 
 test("a template picked in the tray is the one shown", async ({ page }) => {
   await openListening(page, { templates: { user: [RAID] } });
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
 
   await emitTemplatePicked(page, "raid.yaml");
   await expect.poll(() => shownTemplate(page)).toBe("raid");
@@ -1781,7 +1789,7 @@ test("a template that does not load says why at the foot, and nothing changes", 
   const body = (await page.locator(".settings-window__body").boundingBox())!;
   expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 0.5);
   expect(await picked(page)).toEqual([{ key: "broken.yaml" }]);
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
   await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
 
   // The next one is asked for with the reason gone, before it is known how it goes.
@@ -1801,7 +1809,7 @@ test("a new template is listed when the window comes back to the front", async (
   await changeTemplates(page, { user: [RAID] });
   await comeBack(page);
   await expect.poll(() => listed(page, "My templates")).toEqual(["raid"]);
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
 });
 
 test("a new template is listed when they are reloaded in the tray", async ({ page }) => {
@@ -1848,7 +1856,7 @@ test("the chosen template that is not on the panel is told, with what it waits f
   // Under the picker.
   const [over, under] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
   expect(under.y).toBeGreaterThanOrEqual(over.y + over.height);
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
 
   // The display is back, but too low for it now.
   await emitDisplaysChanged(page, [WIDE, ABOVE, { ...TOUCH, height: 160 }]);
@@ -1873,10 +1881,11 @@ for (const { name, options, told } of [
   },
 ] satisfies { name: string; options: FakeOptions; told: string }[]) {
   test(`with a template that waits nothing overflows: ${name}`, async ({ page }) => {
+    await giveWindow(page);
     await openListening(page, { ...options, templates: { waiting: RAID_NAMED, user: [RAID] } });
     await expect(waitingLine(page)).toHaveText(told);
     const nothingOverflows = async () => {
-      for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+      await expectNothingOverflows(page);
       expect(await cutTexts(page)).toEqual([]);
       await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
     };
@@ -1893,10 +1902,10 @@ for (const { name, options, told } of [
 const KEY_SIZE_LINES: { line: string; options: FakeOptions; keySize: KeySize }[] = [
   { line: "The size of every key", options: inARow(7), keySize: "large" },
   { line: "Large is too big here", options: inARow(8), keySize: "medium" },
-  { line: "Large is too big here. It returns if it fits", options: inARow(8), keySize: "large" },
+  { line: "Large is too big here. It returns where it fits", options: inARow(8), keySize: "large" },
   { line: "Only Small fits here", options: inARow(9), keySize: "small" },
-  { line: "Only Small fits. Medium returns if it fits", options: inARow(9), keySize: "medium" },
-  { line: "Only Small fits. Large returns if it fits", options: inARow(9), keySize: "large" },
+  { line: "Only Small fits here. Medium returns where it fits", options: inARow(9), keySize: "medium" },
+  { line: "Only Small fits here. Large returns where it fits", options: inARow(9), keySize: "large" },
   { line: "This template sets its own key size", options: withItsOwnKeys(7), keySize: "large" },
 ];
 
@@ -1911,6 +1920,7 @@ const fullColumns = ({ options, keySize }: (typeof KEY_SIZE_LINES)[number]): Fak
 for (const full of KEY_SIZE_LINES) {
   const { line } = full;
   test(`with the columns full nothing overflows: ${line}`, async ({ page }) => {
+    await giveWindow(page);
     await openListening(page, fullColumns(full));
     await expect(waitingLine(page)).toHaveText("raid comes back with its display.");
     await expect(page.getByText("The panel is a window on the main display until it is back.")).toBeVisible();
@@ -1918,13 +1928,13 @@ for (const full of KEY_SIZE_LINES) {
     await expect(hint).toHaveText(line);
     // Two lines of 16px at most.
     expect((await hint.boundingBox())!.height).toBeLessThanOrEqual(32);
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    await expectNothingOverflows(page);
     expect(await cutTexts(page)).toEqual([]);
     await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
   });
 }
 
-/** Enshrouded in use, with `raid` on the panel; the user's own is `Desktop`. */
+/** Enshrouded in use, with `raid` on the panel; the user's own is `Night Shift`. */
 const IN_ENSHROUDED: FakeOptions = {
   ...RAID.shows,
   templates: { active: RAID_NAMED, app: "Enshrouded", waiting: DEFAULT_TEMPLATES.active, user: [BROKEN, RAID, WORK] },
@@ -1934,20 +1944,21 @@ const IN_ENSHROUDED: FakeOptions = {
   },
 };
 
-const IN_USE = "Enshrouded is in use. Desktop comes back when you leave it.";
+const IN_USE = "Enshrouded is in use. Night Shift comes back when you leave it.";
 const LOCKED = "Panel locked: unlock it to change template";
 
 test("the application in use is told, with the template that comes back", async ({ page }) => {
+  await giveWindow(page);
   await openListening(page, IN_ENSHROUDED);
   await expect(waitingLine(page)).toHaveText(IN_USE);
   await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
   expect(await shownTemplate(page)).toBe("raid");
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  await expectNothingOverflows(page);
   expect(await cutTexts(page)).toEqual([]);
 
   await emitInUse(page, null);
   await expect(waitingLine(page)).toHaveCount(0);
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
 
   // Without an application, one picked is the user's own at once.
   await picker(page).selectOption({ label: "work" });
@@ -1958,6 +1969,7 @@ test("the application in use is told, with the template that comes back", async 
 });
 
 test("a template chosen with an application in use waits for the answer on the panel", async ({ page }) => {
+  await giveWindow(page);
   await openListening(page, IN_ENSHROUDED);
   await picker(page).selectOption({ label: "work" });
   await expect(waitingLine(page)).toHaveText("Answer on the panel: change to work?");
@@ -1970,7 +1982,7 @@ test("a template chosen with an application in use waits for the answer on the p
   // It is answered on the panel, not here.
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  await expectNothingOverflows(page);
 
   // The last one chosen is the one asked about.
   await picker(page).selectOption({ label: "Features" });
@@ -2013,7 +2025,7 @@ test("one picked in the tray is told to wait too, and leaving the application ta
   await expect(waitingLine(page)).toHaveText("Answer on the panel: change to work?");
   await emitInUse(page, null);
   await expect(waitingLine(page)).toHaveCount(0);
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
 });
 
 test("with an application in use, one that does not load is refused and nothing is asked", async ({ page }) => {
@@ -2025,10 +2037,11 @@ test("with an application in use, one that does not load is refused and nothing 
 });
 
 for (const { name, options, own } of [
-  { name: "with no application", options: { templates: { user: [RAID] } }, own: "Desktop" },
+  { name: "with no application", options: { templates: { user: [RAID] } }, own: "Night Shift" },
   { name: "with an application in use", options: IN_ENSHROUDED, own: "raid" },
 ] satisfies { name: string; options: FakeOptions; own: string }[]) {
   test(`with the panel locked the templates are greyed and it says why, until it is unlocked: ${name}`, async ({ page }) => {
+    await giveWindow(page);
     await openListening(page, options);
     await expect(picker(page)).toBeEnabled();
     const before = await waitingLine(page).allTextContents();
@@ -2039,7 +2052,7 @@ for (const { name, options, own } of [
     await expect(waitingLine(page)).toHaveCount(1);
     await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
     expect(await shownTemplate(page)).toBe(own);
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    await expectNothingOverflows(page);
     expect(await cutTexts(page)).toEqual([]);
 
     await emitLocked(page, false);
@@ -2065,7 +2078,7 @@ test("one chosen as the lock goes on is refused at the foot", async ({ page }) =
   await letAnswerGo(page, "set_template", 0);
 
   await expect(page.getByRole("alert")).toHaveText("The panel is locked: unlock it to change its template");
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
   await expect(picker(page)).toBeDisabled();
   await expect(waitingLine(page)).toHaveText(LOCKED);
   await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
@@ -2074,6 +2087,7 @@ test("one chosen as the lock goes on is refused at the foot", async ({ page }) =
 test("a template with a name of 80 letters stays inside the head", async ({ page }) => {
   const [shown, waiting] = ["RAIDS", "CALLS"].map((start) => start + " MAMMOTH WARBAND WOW MAIN".repeat(3));
   expect([shown.length, waiting.length]).toEqual([80, 80]);
+  await giveWindow(page);
   await openListening(page, {
     displays: THREE_DISPLAYS,
     templates: {
@@ -2086,7 +2100,7 @@ test("a template with a name of 80 letters stays inside the head", async ({ page
   await expect(waitingLine(page)).toContainText(waiting);
 
   const head = (await page.locator(".settings-window__head").boundingBox())!;
-  expect(head.x + head.width).toBeLessThanOrEqual(1040);
+  expect(head.x + head.width).toBeLessThanOrEqual((await sizeOf(page)).width);
   const [select, line] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
   for (const [what, box] of [["the picker", select], ["the line", line]] as const) {
     expect(box.x, what).toBeGreaterThanOrEqual(head.x);
@@ -2098,7 +2112,7 @@ test("a template with a name of 80 letters stays inside the head", async ({ page
   // Neither lies over the other.
   const apart = select.x + select.width <= line.x || select.y + select.height <= line.y;
   expect(apart, `${JSON.stringify(select)} and ${JSON.stringify(line)}`).toBe(true);
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  await expectNothingOverflows(page);
 });
 
 for (const { name, asked } of [
@@ -2107,6 +2121,7 @@ for (const { name, asked } of [
 ]) {
   test(`with names of 80 letters the line of ${name} stays inside the head`, async ({ page }) => {
     const [program, shown, own] = ["GAMES", "RAIDS", "CALLS"].map((start) => start + " MAMMOTH WARBAND WOW MAIN".repeat(3));
+    await giveWindow(page);
     await openListening(page, {
       templates: {
         active: { key: `${shown}.yaml`, label: shown },
@@ -2120,7 +2135,7 @@ for (const { name, asked } of [
       asked ? `Answer on the panel: change to ${own}?` : `${program} is in use. ${own} comes back when you leave it.`,
     );
     await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    await expectNothingOverflows(page);
   });
 }
 
@@ -2184,7 +2199,7 @@ test("of two lists that cross, the last one asked for is shown", async ({ page }
   await emitTemplatePicked(page, "work.yaml");
   await expect.poll(() => heldAnswers(page, "list_templates")).toBeGreaterThan(older);
   const all = await heldAnswers(page, "list_templates");
-  expect(await shownTemplate(page)).toBe("Desktop");
+  expect(await shownTemplate(page)).toBe("Night Shift");
 
   for (let index = older; index < all; index += 1) await letAnswerGo(page, "list_templates", index);
   await expect.poll(() => shownTemplate(page)).toBe("work");
@@ -2414,7 +2429,7 @@ test("each application is there with its name, its program and its template", as
       all.map((group) => [(group as HTMLOptGroupElement).label, ...[...group.children].map((one) => one.textContent)]),
     );
   expect(await groups(templateFor(page, "Notepad"))).toEqual([
-    ["Built-in", "Desktop", "Features"],
+    ["Built-in", "Night Shift", "Features"],
     ["My templates", "raid", "work"],
   ]);
   await expect(templateFor(page, "Notepad")).toHaveCSS("color-scheme", "dark");
@@ -2433,7 +2448,7 @@ test("another template for an application is saved at once, and the panel keeps 
     { cmd: "set_application", args: { program: "notepad.exe", name: "Notepad", template: "raid.yaml" } },
   ]);
   // It is not the one in use.
-  expect(await shownTemplate(page)).toBe("Desktop");
+  expect(await shownTemplate(page)).toBe("Night Shift");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -2453,7 +2468,7 @@ test("the panel changes at once with the application in use, and nothing is aske
 
   // Without it, the one the user chose is back.
   await removeButton(page, "Enshrouded").click();
-  await expect.poll(() => shownTemplate(page)).toBe("Desktop");
+  await expect.poll(() => shownTemplate(page)).toBe("Night Shift");
   await section(page, "Panel").click();
   await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
   expect(await picked(page)).toEqual([]);
@@ -3039,6 +3054,7 @@ test("an application with a name of 80 letters stays inside the window", async (
 /** Goes to the applications by the menu, whatever the language. */
 async function goToApplications(page: Page): Promise<void> {
   // The templates have their section between the panel and the buttons now, so this is the fourth.
+  await leaveSection(page);
   await menuEntries(page).nth(3).click();
   await expect(page.locator(".settings-window__applications button").first()).toBeVisible();
 }
@@ -3076,7 +3092,7 @@ const brokenRows = (page: Page): Promise<number[]> =>
 
 /** All of the settings of the panel is in the window: nothing scrolls, is cut or takes a line more than it has. */
 async function expectAllInView(page: Page): Promise<void> {
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  await expectNothingOverflows(page);
   expect(await cutTexts(page), "texts that are cut").toEqual([]);
   expect(await cutChoices(page), "choices that are cut").toEqual([]);
   // Without the animations and the moving pictures, two lists, which are in view as the others.
@@ -3101,7 +3117,6 @@ async function expectAllInView(page: Page): Promise<void> {
   expect(await brokenRows(page), "rows of choices in more than a line").toEqual([]);
   await expect(language(page)).toBeInViewport({ ratio: 1 });
   await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
-  expect(await heightsAsked(page), "heights asked for").toEqual([]);
 }
 
 /** The moving pictures in each language: the name of the setting, and its choices, each with what it does. */
@@ -3276,120 +3291,115 @@ for (const tag of SPOKEN) {
   });
 }
 
-// --- As tall as its content ---
-
-/** The heights the window asked to have, in order. */
-const heightsAsked = async (page: Page): Promise<unknown[]> =>
-  (await calls(page)).filter(({ cmd }) => cmd === "fit_settings_window").map(({ args }) => (args as { height: unknown }).height);
-
-/** Until the page has been painted a few times: what a change makes it ask for has been asked. */
-const painted = (page: Page): Promise<void> =>
-  page.evaluate(async () => {
-    for (let frame = 0; frame < 4; frame += 1) await new Promise((done) => requestAnimationFrame(done));
-  });
+// --- As large as its content ---
 
 /** How much more height than it has the window needs for nothing in it to scroll. */
 const heightMissing = async (page: Page): Promise<number> =>
   Math.max(...(await Promise.all(SCROLLERS.map(async (selector) => (await overflowOf(page, selector)).down))));
 
-/** Until the last height asked for is the one the content needs, to the pixel, and gives it. */
-async function expectAsksWhatItNeeds(page: Page): Promise<number> {
-  const needed = page.viewportSize()!.height + (await heightMissing(page));
-  // A part of a pixel may be rounded up.
-  await expect.poll(async () => (await heightsAsked(page)).at(-1), "the height asked for").toBeGreaterThanOrEqual(needed);
-  const height = (await heightsAsked(page)).at(-1) as number;
-  expect(height).toBeLessThanOrEqual(needed + 1);
-  return height;
-}
-
-/** Gives the page the height `height`, as Rust does with its window, and nothing scrolls in it. */
-async function growTo(page: Page, height: number): Promise<void> {
-  await page.setViewportSize({ width: page.viewportSize()!.width, height });
-  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(height);
-  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
-}
-
 /** More under `Template check` than the window opens with room for. */
 const TOO_MUCH: FakeOptions = { displays: THREE_DISPLAYS, contrast: contrastProblems(12) };
 
 for (const tag of SPOKEN) {
-  test(`in ${tag} the window asks for the height its content needs, and nothing scrolls with it`, async ({ page }) => {
+  test(`in ${tag} the window is as large as its content needs, and nothing scrolls with it`, async ({ page }) => {
+    await widenLetters(page, tag);
+    await giveWindow(page);
     await openSpeaking(page, tag, TOO_MUCH);
-    expect(await heightMissing(page)).toBeGreaterThan(0);
-    await growTo(page, await expectAsksWhatItNeeds(page));
-    expect(await cutTexts(page)).toEqual([]);
+    const { height } = await expectFits(page, `${tag}: Panel, with 12 contrast problems`);
+    expect(height).toBeGreaterThan(660);
     await expect(contrastCheck(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
-
-    // With what it asked for, it asks for nothing more.
-    const asked = await heightsAsked(page);
-    await painted(page);
-    expect(await heightsAsked(page)).toEqual(asked);
   });
 }
 
-test("the same height is not asked for twice in a row", async ({ page }) => {
-  await openSpeaking(page, "en", TOO_MUCH);
-  await expectAsksWhatItNeeds(page);
-  const asked = await heightsAsked(page);
-  for (const [index, height] of asked.entries()) if (index > 0) expect(height).not.toBe(asked[index - 1]);
+test("both sizes are asked for at once, in whole pixels, and once", async ({ page }) => {
+  await giveWindow(page);
+  await openSpeaking(page, "de", { ...fullColumns(KEY_SIZE_LINES[5]), contrast: contrastProblems(12) });
+  await settled(page);
+  const asked = await sizesAsked(page);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toEqual({ width: expect.any(Number), height: expect.any(Number) });
+  for (const side of Object.values(asked[0])) expect(Number.isInteger(side)).toBe(true);
+  // What it has is not asked for less than it is.
+  expect(asked[0].width).toBeGreaterThanOrEqual(1040);
+  expect(asked[0].height).toBeGreaterThan(660);
+  expect(await sizeOf(page)).toEqual(asked[0]);
+});
 
-  // The display has no room for more: the window stays as it was, and what changes in it takes the same.
+test("the same size is not asked for twice in a row", async ({ page }) => {
+  // The display has no room for more: the window stays as it was.
+  await giveWindow(page, { room: { width: 1040, height: 660 } });
+  await openSpeaking(page, "en", TOO_MUCH);
+  await settled(page);
+  const asked = await sizesAsked(page);
+  expect(asked).toHaveLength(1);
+
   await choice(page, "Left").click();
   await expect(page.getByRole("radio", { name: "Left", exact: true })).toBeChecked();
   await emitSettingsChanged(page, { keepMouseOff: false });
   await expect(page.getByRole("checkbox", { name: "Keep the mouse off the panel" })).not.toBeChecked();
-  await painted(page);
-  expect(await heightsAsked(page)).toEqual(asked);
+  await settled(page);
+  expect(await sizesAsked(page)).toEqual(asked);
 
-  // Nor when it changes its size, and the content is the same.
-  await page.setViewportSize({ width: 1040, height: 700 });
-  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(700);
-  await painted(page);
-  expect(await heightsAsked(page)).toEqual(asked);
+  // Nor when the user changes its size, and the content is the same.
+  await resizeByHand(page, { width: 1040, height: 700 });
+  await settled(page);
+  expect(await sizesAsked(page)).toEqual(asked);
 });
 
-test("a language that takes more height asks for it again", async ({ page }) => {
+test("a language that takes more room asks for it again, once", async ({ page }) => {
+  await giveWindow(page);
   await openSpeaking(page, "en", TOO_MUCH);
-  const inEnglish = await expectAsksWhatItNeeds(page);
-  await growTo(page, inEnglish);
+  await settled(page);
+  const [asked, inEnglish] = [await sizesAsked(page), await sizeOf(page)];
 
   await language(page).selectOption({ label: "Русский" });
   await expect(page.locator("html")).toHaveAttribute("lang", "ru");
-  await expect.poll(() => heightMissing(page)).toBeGreaterThan(0);
-  const inRussian = await expectAsksWhatItNeeds(page);
-  expect(inRussian).toBeGreaterThan(inEnglish);
-  await growTo(page, inRussian);
+  await expectNothingOverflows(page);
+  expect((await sizesAsked(page)).length).toBe(asked.length + 1);
+  const inRussian = await sizeOf(page);
+  expect(inRussian.width * inRussian.height).toBeGreaterThan(inEnglish.width * inEnglish.height);
+  // Back at the first one it stays as it is: there is room for both.
+  await language(page).selectOption({ label: "English" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await settled(page);
+  expect(await sizeOf(page)).toEqual(inRussian);
+  expect((await sizesAsked(page)).length).toBe(asked.length + 1);
 });
 
 test("a template that needs more height asks for it with the settings open", async ({ page }) => {
+  await giveWindow(page);
   await openSpeaking(page, "en", { displays: THREE_DISPLAYS });
   await expectAllInView(page);
+  const before = await sizesAsked(page);
 
   await emitPanelChanged(page, { contrast: contrastProblems(12) });
   await expect(contrastCheck(page).getByRole("listitem")).toHaveCount(12);
-  await growTo(page, await expectAsksWhatItNeeds(page));
+  await expectNothingOverflows(page);
+  expect((await sizesAsked(page)).length).toBe(before.length + 1);
 });
 
 test("a refusal at the foot asks for no more height", async ({ page }) => {
+  await giveWindow(page);
   await openSpeaking(page, "en", { ...TOO_MUCH, refuse: REFUSAL });
-  await growTo(page, await expectAsksWhatItNeeds(page));
-  const asked = await heightsAsked(page);
+  await expectNothingOverflows(page);
+  const asked = await sizesAsked(page);
 
   await choice(page, "DISPLAY2, 1920 × 480").click();
   await expect(page.getByRole("alert")).toHaveText(asRead(REFUSAL));
   // It takes its height from the settings, which scroll meanwhile.
+  await settled(page);
   expect(await heightMissing(page)).toBeGreaterThan(0);
-  await painted(page);
-  expect(await heightsAsked(page)).toEqual(asked);
+  expect(await sizesAsked(page)).toEqual(asked);
 
   // Nor does it as it goes.
   await choice(page, "Window").click();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await painted(page);
-  expect(await heightsAsked(page)).toEqual(asked);
+  await settled(page);
+  expect(await sizesAsked(page)).toEqual(asked);
 });
 
 test("the foot is not in the height asked for", async ({ page }) => {
+  await giveWindow(page);
   await openSpeaking(page, "en", { displays: THREE_DISPLAYS, refuse: REFUSAL });
   await choice(page, "DISPLAY2, 1920 × 480").click();
   const alert = page.getByRole("alert");
@@ -3399,31 +3409,28 @@ test("the foot is not in the height asked for", async ({ page }) => {
   await emitPanelChanged(page, { contrast: contrastProblems(12) });
   await expect(contrastCheck(page).getByRole("listitem")).toHaveCount(12);
   await expect(alert).toBeVisible();
-  await expect.poll(async () => (await heightsAsked(page)).length).toBeGreaterThan(0);
-  const height = (await heightsAsked(page)).at(-1) as number;
+  await settled(page);
 
   await choice(page, "Window").click();
   await expect(alert).toHaveCount(0);
-  const needed = 660 + (await heightMissing(page));
-  expect(height).toBeGreaterThanOrEqual(needed);
-  expect(height).toBeLessThanOrEqual(needed + 1);
+  await expectNothingOverflows(page);
+  const { width, height } = await sizeOf(page);
+  await resizeByHand(page, { width, height: height - 8 });
+  expect(await heightMissing(page), "and it is not taller than it needs").toBeGreaterThan(0);
 });
 
-test("a long list of applications scrolls, and asks for no more height", async ({ page }) => {
-  const many = Array.from({ length: 30 }, (_, index) =>
-    saved({ program: `game${index}.exe`, name: `Game ${index}`, title: "" }, "raid.yaml"),
-  );
-  await openApplicationsView(page, { applications: { saved: many } });
-  await expect(rows(page)).toHaveCount(30);
-  expect((await scrolling(page)).map(({ what }) => what)).toEqual(["settings-window__applications"]);
-  await painted(page);
-  expect(await heightsAsked(page)).toEqual([]);
-
-  // Back on the panel everything is in view as it was.
-  await section(page, "Panel").click();
-  await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
-  await painted(page);
-  expect(await heightsAsked(page)).toEqual([]);
+test("a long list of applications scrolls, and asks for no more than a short one", async ({ page, context }) => {
+  const sizes: Size[] = [];
+  for (const [of, count] of [[page, 3], [await context.newPage(), 30]] as const) {
+    const many = Array.from({ length: count }, (_, index) => saved({ program: `game${index}.exe`, name: `Game ${index}`, title: "" }, "raid.yaml"));
+    await giveWindow(of);
+    await openApplicationsView(of, { applications: { saved: many } });
+    await expect(rows(of)).toHaveCount(count);
+    await settled(of);
+    sizes.push(await sizeOf(of));
+    if (count === 30) expect((await scrolling(of)).map(({ what }) => what)).toEqual(["settings-window__applications"]);
+  }
+  expect(sizes[1]).toEqual(sizes[0]);
 });
 
 for (const tag of SPOKEN) {
@@ -3433,6 +3440,7 @@ for (const tag of SPOKEN) {
     const motion = page.getByRole("combobox", { name: CATALOGUES[tag].settings.motion.title, exact: true });
     // The most the column holds, with each of the two longest lines of `Key size`: which one is longer is of the language.
     for (const full of [KEY_SIZE_LINES[2], KEY_SIZE_LINES[5]]) {
+      await giveWindow(page);
       await openSpeaking(page, tag, fullColumns(full));
       await expect(pictures.locator("option")).toHaveText(choices.map(([name]) => name));
       for (const how of ["always", "system", "reduced"]) {
@@ -3440,7 +3448,7 @@ for (const tag of SPOKEN) {
         for (const [name, does] of choices) {
           await pictures.selectOption({ label: name });
           await expect(pictures.locator("option:checked")).toHaveText([name]);
-          await painted(page);
+          await settled(page);
           await expect.poll(() => isInSight(page, does), `what «${name}» does, in sight`).toBe(true);
           const over = await overflowOf(page, ".settings-window__options");
           expect(over, `${how} and ${name}: ${over.down}px too many`).toEqual(NO_OVERFLOW);
@@ -3454,47 +3462,21 @@ for (const tag of SPOKEN) {
     }
   });
 
-  test(`in ${tag} what is said of the key size is in one line`, async ({ page }) => {
-    await openSpeaking(page, tag, fullColumns(KEY_SIZE_LINES[2]));
-    const { fits, onlyFixed, byTemplate, any, notLarge, notLargeNow, onlySmall, notMediumNow, notLargeNorMediumNow } =
-      CATALOGUES[tag].settings.keySize;
-    const lines = [onlyFixed, byTemplate, any, notLarge, notLargeNow, onlySmall, notMediumNow, notLargeNorMediumNow];
-    // Two figures in both, and in the widest form of each word.
-    const most = [fits(24, 88), fits(22, 22), fits(25, 25), fits(21, 21)];
-    const room = await page.locator(".settings-window__setting", { has: page.locator("#fit-hint") }).evaluate(
-      (setting, [lines, most]) => {
-        const [line, fit] = ["#key-size-hint", "#fit-hint"].map((id) => setting.querySelector<HTMLElement>(id)!);
-        const width = (element: HTMLElement) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          return range.getBoundingClientRect().width;
-        };
-        return lines.flatMap((text) =>
-          most.map((fits) => {
-            [line.textContent, fit.textContent] = [text, fits];
-            const gap = parseFloat(getComputedStyle(line.parentElement!).columnGap);
-            // Letters a 6 % wider, as those of another computer may be.
-            const free = setting.clientWidth - gap - (width(line) + width(fit)) * 1.06;
-            const [one, other] = [line, fit].map((element) => element.getBoundingClientRect());
-            return { said: `${text} ${fits}`, free: Math.floor(free), isOneLine: one.top === other.top && one.height === 16 };
-          }),
-        );
-      },
-      [lines, most] as const,
-    );
-    expect(room.filter(({ free, isOneLine }) => free < 0 || !isOneLine)).toEqual([]);
-  });
-
   for (const full of KEY_SIZE_LINES) {
     test(`in ${tag} every setting is in view with the columns full: ${full.line}`, async ({ page }) => {
+      await widenLetters(page, tag);
+      await giveWindow(page);
       await openSpeaking(page, tag, fullColumns(full));
       await expect(waitingLine(page)).toBeVisible();
       await expectAllInView(page);
+      // What is said of the size of the keys is one line, whatever it is.
+      await expectFits(page, `${tag}: Panel, with the columns full: ${full.line}`);
     });
   }
 
   for (const { name, options, displays } of DESKS) {
     test(`in ${tag} every setting is in view with ${name}`, async ({ page }) => {
+      await giveWindow(page);
       await openSpeaking(page, tag, options);
       await expect(page.locator(".display-map__display")).toHaveCount(displays);
       await expectAllInView(page);
@@ -3503,21 +3485,27 @@ for (const tag of SPOKEN) {
 
   test(`in ${tag} every setting is in view with the panel off`, async ({ page }) => {
     const full = fullColumns(KEY_SIZE_LINES[2]);
+    await giveWindow(page);
     await openSpeaking(page, tag, { ...full, saved: { ...full.saved, onScreen: false } });
     await expect(page.locator(".settings-window__switch").first()).not.toBeChecked();
     await expectAllInView(page);
   });
 
   test(`in ${tag} every setting is in view under a template that waits`, async ({ page }) => {
+    await giveWindow(page);
     await openSpeaking(page, tag, { displays: THREE_DISPLAYS, templates: { waiting: RAID_NAMED, user: [RAID] } });
     await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
     await expectAllInView(page);
   });
 
-  test(`in ${tag} every setting is in view on a display of 1024 pixels of width`, async ({ page }) => {
-    await page.setViewportSize({ width: 1008, height: 730 });
+  test(`in ${tag} every setting is reached on a display of 1024 pixels of width`, async ({ page }) => {
+    // It has no room for more: what does not fit is reached by scrolling, and never sideways.
+    const room = { width: 1008, height: 730 };
+    await giveWindow(page, { opened: room, room });
     await openSpeaking(page, tag, { displays: THREE_DISPLAYS });
-    await expectAllInView(page);
+    await settled(page);
+    expect(await page.evaluate(unreached)).toEqual([]);
+    for (const selector of SCROLLERS) expect((await overflowOf(page, selector)).across, selector).toBe(0);
     for (const entry of await menuEntries(page).all()) {
       expect(await entry.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0);
     }
@@ -3552,9 +3540,12 @@ for (const tag of SPOKEN) {
 
   for (const { name, options, reach } of APPLICATION_STATES) {
     test(`in ${tag} the applications are whole: ${name}`, async ({ page }) => {
+      await widenLetters(page, tag);
+      await giveWindow(page);
       await openSpeaking(page, tag, options);
       await goToApplications(page);
       await reach?.(page);
+      await expectFits(page, `${tag}: Applications, ${name}`);
       expect(await scrolling(page)).toEqual([]);
       expect(await cutTexts(page)).toEqual([]);
       expect(await cutChoices(page)).toEqual([]);
@@ -3645,7 +3636,7 @@ const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) =>
 
 /** What is the same in every language: names of displays, languages, programs and templates, the tokens of a theme, and Rust's own texts. */
 const NAMES =
-  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|Desktop$|Features$|raid$|work$|old$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
+  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|Night Shift$|Desktop$|Features$|raid$|work$|old$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
 
 /** The texts of `tag` that its catalogue says are as in English. */
 function sameIn(tag: UiLanguage): unknown[] {

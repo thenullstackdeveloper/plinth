@@ -63,7 +63,7 @@ export const NotOnThePanel: Story = {
 
 export const OnThePanel: Story = {
   name: "On the panel",
-  args: { onPanel: true, template: { ...named("builtin:desktop/", "Desktop"), game: "Windows" }, own: false },
+  args: { onPanel: true, template: { ...named("builtin:desktop/", "Night Shift"), game: "Windows" }, own: false },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByRole("listitem")).toHaveTextContent("On the panel");
     await expect(canvas.queryByRole("button", { name: PUT })).toBeNull();

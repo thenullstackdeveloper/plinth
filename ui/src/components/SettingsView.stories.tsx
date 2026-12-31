@@ -145,7 +145,7 @@ function backend(
     if (cmd === "render_state") return panel?.view ?? panelNow();
     if (cmd === "template_images") return panel?.images ?? {};
     if (cmd === "list_templates") {
-      const desktop = named("builtin:desktop/", "Desktop");
+      const desktop = named("builtin:desktop/", "Night Shift");
       return { active: desktop, app: null, waiting: null, locked: false, panelOff: !settings.onScreen, question: null, builtin: [desktop], user: [], embedded: "Desktop" };
     }
     if (cmd === "list_applications") return { supported: followsApplications, applications: [], error: null };
@@ -264,8 +264,6 @@ export const TwoDisplays: Story = {
     await expect(small.left).toBeGreaterThanOrEqual(column.left);
     await expect(small.right).toBeLessThanOrEqual(column.right);
     await expect(Math.abs(small.width / small.height - 3)).toBeLessThan(0.05);
-    // The window keeps its size: it is not asked for another.
-    await expect(invoke).not.toHaveBeenCalledWith("fit_settings_window", expect.anything());
   },
 };
 
@@ -310,6 +308,12 @@ export const WithATouchScreen: Story = {
     const answer = mocked(invoke).getMockImplementation()!;
     mocked(invoke).mockImplementation(async (cmd, args) => {
       if (cmd === "language_settings") return { chosen: null, system: "en", offered: LANGUAGES };
+      // As Rust does with the window: its picture in the docs is as large as it opens.
+      if (cmd === "fit_settings_window") {
+        const { width, height } = args as { width: number; height: number };
+        Object.assign(document.querySelector<HTMLElement>("main.settings-window")!.parentElement!.style, { width: `${width}px`, height: `${height}px` });
+        return null;
+      }
       // The built-in templates are whole in the ten.
       if (cmd === "template_checks") return { contrast: [], languages: LANGUAGES.map(({ tag }) => ({ tag, missing: 0 })) };
       return answer(cmd, args);
@@ -545,7 +549,7 @@ export const ChoosingAKeySizeCallsSet: Story = {
 };
 
 /** What the settings say under `Key size` with `Fill screen`. */
-const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys";
+const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys: Fill screen sizes keys itself";
 
 export const WithFillScreenTheKeySizeDoesNotCount: Story = {
   name: "Greyed key size",
@@ -559,7 +563,7 @@ export const WithFillScreenTheKeySizeDoesNotCount: Story = {
     await expect(size("Large")).not.toBeChecked();
     await expect(within(group).getByText(ONLY_FOR_FIXED_KEYS)).toBeVisible();
     await expect(group).toHaveAccessibleDescription(
-      `${ONLY_FOR_FIXED_KEYS} Up to 4 rows × 10 keys`,
+      `${ONLY_FOR_FIXED_KEYS} Your panel fits up to 4 rows × 10 keys`,
     );
 
     // A press on one sends nothing.
@@ -575,7 +579,7 @@ export const WithFillScreenTheKeySizeDoesNotCount: Story = {
     await expect(size("Large")).toBeEnabled();
     await expect(size("Medium")).toBeChecked();
     await expect(within(group).queryByText(ONLY_FOR_FIXED_KEYS)).toBeNull();
-    await expect(group).toHaveAccessibleDescription("The size of every key Up to 3 rows × 8 keys");
+    await expect(group).toHaveAccessibleDescription("The size of every key Your panel fits up to 3 rows × 8 keys");
     await expect(invoke).not.toHaveBeenCalledWith("set_key_size", expect.anything());
 
     // And back: this is the state `axe` looks at.
@@ -602,7 +606,7 @@ async function expectKeySize(canvas: Pick<ReturnType<typeof within>, "findByRole
       large: shown.large,
     }),
   );
-  await waitFor(() => expect(group).toHaveAccessibleDescription(`${shown.line} Up to ${shown.fits}`));
+  await waitFor(() => expect(group).toHaveAccessibleDescription(`${shown.line} Your panel fits up to ${shown.fits}`));
   await expect(within(group).getByText(shown.line, { exact: true })).toBeVisible();
   // It explains, it does not warn.
   await expect(within(group).queryByRole("alert")).toBeNull();
@@ -646,7 +650,7 @@ export const LargeIsTooBig: Story = {
     backend(twoDisplays, { layout: "fixed", keySize: "large", keysThatFit: ["small", "medium"] });
   },
   play: async ({ canvas }) => {
-    const line = "Large is too big here. It returns if it fits";
+    const line = "Large is too big here. It returns where it fits";
     await expectKeySize(canvas, { small: "", medium: "checked", large: "greyed", line, fits: FITS_MEDIUM });
   },
 };
@@ -672,7 +676,7 @@ export const OnlySmallFits: Story = {
       small: "checked",
       medium: "greyed",
       large: "greyed",
-      line: "Only Small fits. Large returns if it fits",
+      line: "Only Small fits here. Large returns where it fits",
       fits: FITS_SMALL,
     };
     await expectKeySize(canvas, shown);
@@ -691,7 +695,7 @@ export const OnlySmallFitsWithMedium: Story = {
     backend(twoDisplays, { layout: "fixed", keySize: "medium", keysThatFit: ["small"] });
   },
   play: async ({ canvas }) => {
-    const line = "Only Small fits. Medium returns if it fits";
+    const line = "Only Small fits here. Medium returns where it fits";
     await expectKeySize(canvas, { small: "checked", medium: "greyed", large: "greyed", line, fits: FITS_SMALL });
   },
 };
@@ -808,9 +812,10 @@ export const AnimationsAlwaysAnimateByDefault: Story = {
     await expect(list).toBeVisible();
     await expect([...list.options].map(({ text }) => text)).toEqual(["Always animate", "Follow Windows", "Reduce motion"]);
     await expect(list).toHaveDisplayValue("Always animate");
-    // What the chosen one does was a line under the name: with the moving pictures there is no room to draw it, and
-    // only a screen reader says it.
-    await expect(canvas.getByText("Slides and zooms even when Windows asks for less motion")).toHaveClass("plinth-visually-hidden");
+    // What the chosen one does is a line under the name, for everybody.
+    const hint = canvas.getByText("Slides and zooms even when Windows asks for less motion");
+    await expect(hint).toBeVisible();
+    await expect(hint.getBoundingClientRect().width).toBeGreaterThan(20);
     await expect(list).toHaveAccessibleDescription("Slides and zooms even when Windows asks for less motion");
   },
 };
@@ -1014,7 +1019,7 @@ export const InSpanish: Story = {
     await expect(windows).toBeChecked();
     await expect(windows).toHaveAccessibleDescription(/pantalla completa/);
     await expect(canvas.getByRole("group", { name: "Tamaño de tecla" })).toHaveAccessibleDescription(
-      "El tamaño de todas las teclas Máx.: 3 × 8 teclas",
+      "El tamaño de todas las teclas Máximo: 3 filas × 8 teclas",
     );
 
     const check = await canvas.findByRole("region", { name: "Revisión de la plantilla" });

@@ -512,6 +512,12 @@ main:has(> .panel) {
   background-color: color-mix(in srgb, var(--plinth-color-button-background-rest) 75%, transparent);
 }
 
+/* The button ends there, and cuts what goes over: the last line has the room
+   for the foot of its letters in the strip. */
+.plinth-button--image:not(.plinth-button--icon) > .plinth-button__text > :last-child {
+  padding-bottom: 0.08em;
+}
+
 /* With an icon as well, the icon and the label are laid out as on a button
    with an icon and drawn over the image, which stays under them, with no
    strip: `color.label.shadow` makes them read on it. Over a long press's
@@ -796,10 +802,13 @@ main:has(> .panel) {
 
 /* A label longer than its button is cut on one line with an ellipsis, so it
    never stretches the cell or spills out of it. Under it, `color.label.shadow`,
-   transparent unless the theme gives it a colour. */
+   transparent unless the theme gives it a colour. The foot of a `p` can go
+   under the line, more so in Segoe UI, that of Windows: it is drawn a
+   little further, which changes no size. */
 .plinth-button__label {
   display: block;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 0.08em;
   white-space: nowrap;
   text-overflow: ellipsis;
   text-shadow: 0 1px 3px var(--plinth-color-label-shadow);
@@ -811,7 +820,8 @@ main:has(> .panel) {
    layer that changes the text, as the icon's. With the label's shadow. */
 .plinth-button__sublabel {
   display: block;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 0.08em;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: var(--plinth-font-sublabel-size);
@@ -1912,24 +1922,35 @@ main:has(> .panel) {
 }
 
 .editor__side {
+  --editor-side: 352px;
+
+  /* The small panel is as large as this leaves it. */
+  container: editor-side / size;
   box-sizing: border-box;
   display: flex;
-  flex: none;
+  flex: 1 1 var(--editor-side);
   flex-direction: column;
   gap: 10px;
-  width: 352px;
+  min-width: min(var(--editor-side), 40%);
   padding: 12px 12px 12px 16px;
+  overflow: hidden auto;
   background-color: var(--plinth-color-surface-raised);
 }
 
+/* As wide as its card is easily read: what the window has over it is of the template. */
 .editor__main {
+  container: editor-main / inline-size;
   box-sizing: border-box;
   display: flex;
-  flex: 1;
+  flex: 0 9999 608px;
   flex-direction: column;
-  min-width: 0;
-  padding: 12px var(--settings-side);
+  min-width: min(528px, 60%);
+  padding: 12px var(--settings-side) 10px;
   overflow: auto;
+}
+
+.editor__side > * {
+  flex-shrink: 0;
 }
 
 .editor__top {
@@ -1982,15 +2003,30 @@ main:has(> .panel) {
   color: var(--plinth-color-text-on-accent);
 }
 
+/* What a pixel of the real panel measures in the small one. */
+@property --editor-px {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1px;
+}
+
 .editor-panel {
   --editor-gap: 4px;
   --editor-line: 2px;
 
+  /* What is under it in its column: how many rows it has, what adds a button and what looks for one, and four lines of the list. */
+  --editor-under: 270px;
+
   box-sizing: border-box;
   display: flex;
   flex: none;
+  align-self: center;
+  container: editor-panel / inline-size;
   gap: var(--editor-gap);
-  height: 104px;
+  /* As the real one, across the column; but not so tall that the list has no room, nor with cells too small to press. */
+  width: min(100%, max(var(--editor-least-width), (100cqh - var(--editor-under)) * var(--editor-shape)));
+  aspect-ratio: var(--editor-shape);
+  min-height: var(--editor-least-height);
   padding: var(--editor-gap);
   border: 1px solid var(--plinth-color-border-default);
   border-radius: 8px;
@@ -2009,6 +2045,8 @@ main:has(> .panel) {
 
 .editor-panel__page,
 .editor-panel__sidebar {
+  --editor-px: calc(100cqw / var(--editor-real-width));
+
   display: grid;
   gap: var(--editor-gap);
 }
@@ -2022,7 +2060,8 @@ main:has(> .panel) {
 
 .editor-panel__sidebar {
   flex: none;
-  width: 28px;
+  /* Of the small panel, which can be narrower than its column. */
+  width: max(28px, 5cqw);
   background-color: var(--plinth-color-sidebar-background);
 }
 
@@ -2080,8 +2119,9 @@ main:has(> .panel) {
   display: grid;
   flex: none;
   place-items: center;
-  width: min(16px, 80cqw);
-  height: min(16px, 80cqh);
+  --editor-icon: clamp(16px, 36cqmin, 48px);
+  width: min(var(--editor-icon), 80cqw);
+  height: min(var(--editor-icon), 80cqh);
   color: var(--plinth-color-button-icon-rest);
 }
 
@@ -2094,13 +2134,13 @@ main:has(> .panel) {
 }
 
 .editor-panel__icon:has(+ .editor-panel__name) {
-  height: min(16px, 100cqh - 12px);
+  height: min(var(--editor-icon), 100cqh - 1.2em);
 }
 
 /* With less, the icon and the name do not go one under the other, and the icon says more. */
 @container (height < 26px) {
   .editor-panel__icon:has(+ .editor-panel__name) {
-    height: min(16px, 80cqh);
+    height: min(var(--editor-icon), 80cqh);
   }
 
   .editor-panel__icon + .editor-panel__name {
@@ -2210,8 +2250,8 @@ main:has(> .panel) {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: min(14px, 50%);
-  height: min(14px, 50%);
+  width: min(clamp(14px, 24cqmin, 22px), 55%);
+  height: min(clamp(14px, 24cqmin, 22px), 55%);
   background: linear-gradient(135deg, transparent 50%, var(--editor-chosen-edge) 50% calc(50% + 1.5px), var(--editor-chosen) calc(50% + 1.5px));
   cursor: nwse-resize;
   touch-action: none;
@@ -2239,12 +2279,28 @@ main:has(> .panel) {
   opacity: 0.6;
 }
 
+/* As large for its button as `.plinth-button__label` is on the panel, but no smaller than can be read. */
 .editor-panel__name {
   position: relative;
   max-width: 100%;
-  overflow: hidden;
+  font-size: max(10px, clamp(var(--editor-px) * var(--editor-label), 14cqmin, var(--editor-px) * 48));
+  line-height: 1.2;
+  overflow: clip;
+  overflow-clip-margin: 0.08em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* With room for them, up to two lines, as there: in a narrow one a word would be broken for a letter. */
+@container (width >= 60px) and (height >= 60px) {
+  .editor-panel__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Over an image without an icon, at the bottom on a strip, as in the panel. */
@@ -2253,6 +2309,7 @@ main:has(> .panel) {
   right: 0;
   bottom: 0;
   left: 0;
+  padding-bottom: 0.08em;
   background-color: color-mix(in srgb, var(--plinth-color-button-background-rest) 75%, transparent);
 }
 
@@ -2292,10 +2349,9 @@ main:has(> .panel) {
 
 .editor-list {
   display: flex;
-  flex: 1;
+  flex: 1 0 96px;
   flex-direction: column;
   gap: 1px;
-  min-height: 0;
   margin: 0;
   padding: 2px;
   overflow: auto;
@@ -2335,7 +2391,7 @@ main:has(> .panel) {
 
 .editor-list__name {
   flex: none;
-  width: 86px;
+  width: clamp(86px, 20cqw, 220px);
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -2595,8 +2651,7 @@ main:has(> .panel) {
 
 .editor-card {
   display: flex;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
@@ -2635,7 +2690,7 @@ main:has(> .panel) {
 
 .editor-gestures__one {
   min-width: 0;
-  padding: 6px 10px;
+  padding: 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -2643,6 +2698,12 @@ main:has(> .panel) {
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+@container editor-main (width >= 540px) {
+  .editor-gestures__one {
+    padding: 6px 10px;
+  }
 }
 
 .editor-gestures__one > span {
@@ -2660,12 +2721,26 @@ main:has(> .panel) {
   border-bottom-color: var(--plinth-color-surface-accent);
 }
 
-/* It takes the room its name leaves, and asks for none. */
+/* What a gesture does takes the room its name leaves, and asks for none. */
 .editor-gestures__does {
   width: 0;
   min-width: 100%;
   color: var(--plinth-color-button-secondary-text-rest);
   font-size: var(--settings-hint);
+}
+
+/* A text of Plinth, and not a name nor what a button does: it is never cut, and has the room it needs. */
+.editor-gestures__does[data-whole] {
+  width: auto;
+}
+
+.look-panel__what[data-whole] {
+  min-width: max-content;
+}
+
+.editor-list__name[data-whole],
+.editor-list__does > [data-whole] {
+  white-space: normal;
 }
 
 .editor-gestures__panel {
@@ -2723,34 +2798,24 @@ main:has(> .panel) {
   border-style: dashed;
 }
 
-/* The icon and the image share a row, and under them goes what there is to say of either. */
-.look-panel__pictures {
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) max-content;
-  align-self: stretch;
-  gap: 8px 16px;
-}
-
-/* The one of the icon is as wide as those under it, if the image leaves room. */
-.look-panel__pictures .look-panel__label {
-  flex: 0 1 84px;
-  width: auto;
-  min-width: max-content;
-}
-
-.look-panel__image > .look-panel__label {
-  flex: none;
-}
-
 .look-panel__told {
-  grid-column: 1 / -1;
+  align-self: stretch;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-/* The icon and the image share a row: what is said of either goes under it. */
-.look-panel__pictures > .look-panel__told {
-  order: 1;
+/* What the icon or the image is called: a name of the user, which is cut and asks for no room. */
+.look-panel__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--plinth-color-button-secondary-text-rest);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-panel__like {
+  flex: none;
 }
 
 .look-panel__row > .page-size__side + .page-size__side {
@@ -3125,13 +3190,20 @@ main:has(> .panel) {
   flex-shrink: 0;
 }
 
-/* It scrolls by itself in the room that is left, so what adds a step is always in sight. */
-.editor-card > .editor-gestures__panel,
-.editor-gestures__panel > .step-list {
+/* It scrolls by itself in the room that is left, so what adds a step is always in sight. Its panel is as if it
+   were not there, for the list to be all that gives way: with less room than the rest needs, the card is
+   scrolled, and nothing goes over what is under it. */
+.editor-card:has(.step-list) {
   flex-shrink: 1;
+  min-height: 0;
+}
+
+.editor-gestures__panel:has(> .step-list) {
+  display: contents;
 }
 
 .step-list {
+  flex-shrink: 1;
   align-self: stretch;
   min-height: 84px;
   margin: 0;

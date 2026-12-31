@@ -111,7 +111,7 @@ export const editor: Texts["editor"] = {
   backToItsColours: "버튼의 색으로 되돌리기",
   emptyName: "비어 있음: 이름 없음",
   sendsAsButton: "버튼과 같은 것을 보내요. 여기서 고른 것은 이 상태에만 적용돼요.",
-  lookOfState: "크기와 이름 표시는 버튼과 같아요. 여기서 제거한 것도 버튼의 것으로 돌아가요.",
+  lookOfState: "크기와 이름 표시 여부는 모든 상태에서 같아요. 아이콘, 이미지, 톤을 제거하면 버튼의 것으로 돌아가요.",
   onOfTemplate: "템플릿이 켜짐에 정한 색을 써요. 테두리, 그림자와 나머지는 버튼과 같아요.",
   restAsOff: "나머지는 ‘꺼짐’과 같아 보여요.",
   onNotPressed: "켜져 있는 동안에는 눌러도 배경이 바뀌지 않아요.",

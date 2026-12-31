@@ -1158,6 +1158,7 @@ mod tests {
             name: name.into(),
             message: reason.into(),
             original: None,
+            deleting: None,
         })
     }
 
@@ -3901,8 +3902,14 @@ sidebar:
         };
         assert_eq!(pages(&fallback), pages(&desktop));
         assert_eq!(fallback.metadata().game, desktop.metadata().game);
-        assert_eq!(fallback.metadata().title, desktop.metadata().title);
-        assert_eq!(fallback.metadata().titles, desktop.metadata().titles);
+        // It is not Night Shift, which is only the one with the pictures: it says what it is, in each language.
+        let title = |template: &Template| {
+            let title = template.metadata().title.as_ref();
+            title.map(|title| title.as_str().to_string())
+        };
+        assert_eq!(title(&fallback).as_deref(), Some("Desktop"));
+        assert_eq!(title(&desktop).as_deref(), Some("Night Shift"));
+        assert_ne!(fallback.metadata().titles, desktop.metadata().titles);
         let home = fallback.pages()[0].grid_size();
         assert_eq!((home.rows, home.cols), (2, 5));
         fits_from_496_by_248(&fallback);
@@ -4454,8 +4461,8 @@ sidebar:
         }
     }
 
-    /// What Plinth calls its own, and the one compiled into it as the one it is
-    /// a copy of. A title can be one text for all, as the name of a game is.
+    /// What Plinth calls its own, and the one compiled into it. A title can be one
+    /// text for all, as the name of a game is, and that of Night Shift.
     #[test]
     fn the_built_in_titles_are_in_the_ten_languages() {
         let folders = TemplateFolders {
@@ -4468,7 +4475,7 @@ sidebar:
             ten
         };
         for (key, english, spanish) in [
-            ("builtin:desktop/", "Desktop", "Escritorio"),
+            ("builtin:desktop/", "Night Shift", "Night Shift"),
             ("builtin:v-rising/", "V Rising", "V Rising"),
             ("builtin:features.yaml", "Features", "Funciones"),
         ] {
@@ -4489,13 +4496,20 @@ sidebar:
         for language in UiLanguage::ALL {
             let of = |key| folders.title_of(key, language);
             assert_eq!(of(Some("builtin:v-rising/")), "V Rising", "{language:?}");
-            assert_eq!(of(None), of(Some(DEFAULT_TEMPLATE_KEY)), "{language:?}");
+            assert_eq!(
+                of(Some(DEFAULT_TEMPLATE_KEY)),
+                "Night Shift",
+                "{language:?}"
+            );
         }
+        // The one compiled into Plinth is not Night Shift, but a plain one.
+        assert_eq!(folders.title_of(None, UiLanguage::English), "Desktop");
+        assert_eq!(folders.title_of(None, UiLanguage::Spanish), "Escritorio");
         // With other letters, it is not left in English.
         for language in [UiLanguage::Russian, UiLanguage::Japanese] {
-            for key in ["builtin:desktop/", "builtin:features.yaml"] {
-                let title = folders.title_of(Some(key), language);
-                assert!(!title.is_ascii(), "{key}, {language:?}: {title}");
+            for key in [None, Some("builtin:features.yaml")] {
+                let title = folders.title_of(key, language);
+                assert!(!title.is_ascii(), "{key:?}, {language:?}: {title}");
             }
         }
         // It is there with no folder at all.
