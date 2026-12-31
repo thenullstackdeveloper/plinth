@@ -484,7 +484,8 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `from_system` and gives them to the panel (`Panel::set_languages`), which shows every template
   in the languages it takes for them before `shown`; `set_languages`, `set_own_language` and `set_launchers`
   recompute what is on screen with `refresh_shown`, which keeps the lock, the side, the view and
-  what the buttons keep running.
+  what the buttons keep running; the lock goes off if nobody could take it off any more
+  (`usecases::can_unlock`), as when a template is saved.
 - `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
   `.streamDeckProfile` within limits (64 MiB, 4096 entries, 16 MiB an entry, 1 MiB a manifest,
   no path outside its folder, `__MACOSX/` and `.DS_Store` skipped); `translate` makes the YAML
@@ -713,7 +714,10 @@ boundary and **only sends intent, never keys**.
   templates`), never otherwise. The panel opens on the pruned template's `home`. New launchers
   keep the lock, the sidebar side and what the buttons run, and the view; they go home if any
   view of the navigation is gone: the one on screen, the page of each folder open under it, or
-  the page of the root under them, so the state never points at a page that is not there. The
+  the page of the root under them, so the state never points at a page that is not there. If the
+  lock cannot be got to from there it goes off, so the launchers are read again in one place
+  (`tray::read_launchers_again`, for `Reload templates` and for an import), which then puts up to date the tray,
+  the settings and what the lock kept waiting. The
   fit checks always go on
   `full_template`, so a template that fits keeps fitting whatever launchers show. They ask for
   `Small` keys, whatever the user chose: the key size refuses no template and no display.

@@ -574,6 +574,22 @@ fn every_ms_of(component: &Component) -> Option<u64> {
     })
 }
 
+/// Does `put` to `panel`, and says too whether that unlocked it.
+pub(crate) fn unlocking<I, P, C, S, T>(
+    panel: &mut Panel<I, P, C, S>,
+    put: impl FnOnce(&mut Panel<I, P, C, S>) -> T,
+) -> (T, bool)
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let was_locked = panel.is_locked();
+    let done = put(panel);
+    (done, was_locked && !panel.is_locked())
+}
+
 pub struct Panel<I, P, C, S>
 where
     I: InputSender,
@@ -909,11 +925,17 @@ where
         if self.leads_to_a_gone_view() {
             self.state = fresh;
         }
-        // From where it is now, with what is on screen: nobody could take it off.
-        if locked && !can_unlock(&self.state, &self.template, &self.provider) {
+        self.unlock_if_stuck();
+        Ok(())
+    }
+
+    /// Unlocks the panel if, from where it is and with what it shows now, nobody
+    /// could get to a button that does it ([`can_unlock`]). For when what it shows
+    /// changes under the lock.
+    fn unlock_if_stuck(&mut self) {
+        if self.is_locked() && !can_unlock(&self.state, &self.template, &self.provider) {
             self.state.toggle_lock();
         }
-        Ok(())
     }
 
     /// The template the user last chose, as saved in the prefs. It can
@@ -1397,9 +1419,9 @@ where
     }
 
     /// Shows the template again with the panel's languages and launchers.
-    /// The lock, the sidebar side, what the buttons keep running and the
-    /// readings of the buttons that stay, stay;
-    /// the panel stays on its view, or goes home if that view is gone, or
+    /// The lock, unless nobody could take it off any more, the sidebar side,
+    /// what the buttons keep running and the readings of the buttons that stay,
+    /// stay; the panel stays on its view, or goes home if that view is gone, or
     /// one it would go back to. Returns whether what is on screen changed.
     fn refresh_shown(&mut self) -> bool {
         let (shown, spoken) = shown_with(
@@ -1441,6 +1463,7 @@ where
             }
             self.state = state;
         }
+        self.unlock_if_stuck();
         true
     }
 
@@ -1975,6 +1998,7 @@ fn app_action_name(action: &AppAction) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device_desk::LOCK_IN_TOOLS;
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{
         Entry, FakeClock, FakeInputSender, InMemoryConfigStore, RecordingBackground,
@@ -3342,6 +3366,84 @@ sidebar:
         assert_eq!(after["view"]["key"], "root/main");
         assert_eq!(after["view"]["location"]["pageCount"], 2);
         assert_eq!(after["locked"], true);
+    }
+
+    /// [`LOCK_IN_TOOLS`], or `yaml`, locked in the folder, with `notes` shown.
+    fn locked_in_tools(yaml: &str) -> TestPanel<InMemoryConfigStore> {
+        let mut panel = panel_with(yaml);
+        panel.set_launchers(launchers_of(&[("notes", true)]));
+        press_here(&mut panel, "tools").unwrap();
+        press_here(&mut panel, "lock").unwrap();
+        assert!(panel.is_locked());
+        panel
+    }
+
+    #[test]
+    fn new_launchers_that_take_the_lock_away_unlock_the_panel() {
+        let second = r#"{ id: lock2, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: "Lock" }"#;
+        let main = r#"label: "Map" }"#;
+        let sidebar = LOCK_IN_TOOLS.replace("components: []", &format!("components: [{second}]"));
+        let on_page = LOCK_IN_TOOLS.replace(main, &format!("{main}\n      - {second}"));
+        for (what, yaml, stays) in [
+            ("nowhere", LOCK_IN_TOOLS, false),
+            ("in the sidebar", &sidebar, true),
+            ("on the page it goes to", &on_page, true),
+        ] {
+            // On the view that goes, and on one that stays.
+            for walks in [false, true] {
+                let mut panel = locked_in_tools(yaml);
+                if walks {
+                    press_here(&mut panel, "out").unwrap();
+                    let seen = panel.render().view.key;
+                    panel
+                        .press("notes", &seen, false, Gesture::LongPress)
+                        .unwrap();
+                    assert_eq!(view_key(&panel), "root/main");
+                }
+                // What shows the same changes nothing.
+                assert!(!panel.set_launchers(launchers_of(&[("notes", true)])));
+                assert!(panel.is_locked());
+
+                assert!(panel.set_launchers(launchers_of(&[])));
+
+                assert_eq!(view_key(&panel), "root/main", "{what}, {walks}");
+                assert_eq!(panel.is_locked(), stays, "{what}, {walks}");
+                assert_eq!(panel.render().locked, stays, "{what}, {walks}");
+                // Back, they do not lock it.
+                panel.set_launchers(launchers_of(&[("notes", true)]));
+                assert_eq!(panel.is_locked(), stays, "{what}, {walks}");
+            }
+        }
+    }
+
+    /// The keys of another language can take away the way to the lock.
+    #[test]
+    fn other_keys_that_lead_nowhere_unlock_the_panel() {
+        for (spanish, stays) in [(r#"keys: "x""#, false), (r#"label: "Ir""#, true)] {
+            let yaml = format!(
+                r#"schema_version: "1.0"
+metadata: {{ game: "World of Warcraft", version: "1.0", author: "plinth" }}
+pages:
+  - id: main
+    components:
+      - {{ id: go, position: {{ row: 0, col: 0 }}, steps: [{{ keys: "m" }}, {{ action: "app.next_page" }}], disabled_when_locked: false, label: "Go", languages: {{ es: {{ {spanish} }} }} }}
+  - id: more
+    components:
+      - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+      - {{ id: home, position: {{ row: 0, col: 1 }}, action: "app.go_to_page:main", disabled_when_locked: false, label: "Main" }}
+sidebar: {{ default_side: right, components: [] }}
+"#
+            );
+            let mut panel = panel_with(&yaml);
+            go_to(&mut panel, 1);
+            press_here(&mut panel, "lock").unwrap();
+            press_here(&mut panel, "home").unwrap();
+
+            assert!(panel.set_languages(languages(&["es-ES"]), first(&["es-ES"])));
+
+            assert_eq!(view_key(&panel), "root/main");
+            assert_eq!(panel.is_locked(), stays, "{spanish}");
+        }
     }
 
     #[test]

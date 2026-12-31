@@ -447,23 +447,38 @@ pub(crate) fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
 }
 
 fn reload_templates_now<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(error) = read_launchers_again(app) {
+        tell_failure(app, StartupError::Launchers(error));
+    }
+}
+
+/// Reads `launchers.json` again for every panel of `app`, and puts up to date all
+/// that depends on it ([`reload_launchers_in_all`]), with the templates read again
+/// too: for `Reload templates` and for an import that wrote launchers. Returns why
+/// the file was not read.
+pub(crate) fn read_launchers_again<R: Runtime>(app: &AppHandle<R>) -> Option<LaunchersFileError> {
     let screen = app.state::<Mutex<AppPanel>>();
-    let error = reload_launchers_in_all(
+    reload_launchers_in_all(
         (&screen, &|what| tell_screen(app, what)),
         &app.state::<Panels>(),
         Some(&launchers_path(app.state::<DataDir>().inner())),
         &app.state::<Outputs>(),
-    );
-    rebuild_templates_menu(app, &screen.lock().unwrap_or_else(PoisonError::into_inner));
-    if let Some(error) = error {
-        tell_failure(app, StartupError::Launchers(error));
-    }
-    // Plinth settings lists the templates too.
-    if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
-        eprintln!("plinth: could not tell the settings the templates were read again: {e}");
-    }
-    // The template of the application in use may have been mended.
-    reload_apart(app);
+        UpToDate {
+            tray: &|| {
+                rebuild_templates_menu(app, &screen.lock().unwrap_or_else(PoisonError::into_inner));
+            },
+            // Plinth settings lists the templates too.
+            settings: &|| {
+                if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
+                    eprintln!(
+                        "plinth: could not tell the settings the templates were read again: {e}"
+                    );
+                }
+            },
+            // The template of the application in use may have been mended.
+            waiting: &|| reload_apart(app),
+        },
+    )
 }
 
 /// The launchers of the `launchers.json` at `path`, and why it was not read
@@ -496,7 +511,7 @@ pub fn user_launchers(path: Option<&Path>) -> LoadedLaunchers {
 /// `panel` ([`Panel::set_launchers`]), to open as `outputs` says. Returns whether what the panel shows
 /// changed, and why the file was not read, if so, to tell the UI now; the
 /// panel keeps no reason of an earlier read.
-pub fn reload_launchers<I, P, C, S>(
+fn reload_launchers<I, P, C, S>(
     panel: &mut Panel<I, P, C, S>,
     path: Option<&Path>,
     outputs: &Outputs,
@@ -514,15 +529,27 @@ where
     )
 }
 
+/// What has to be put up to date once the launchers are others, since they can
+/// unlock a panel (`Panel::set_launchers`): the menu of the tray, Plinth settings
+/// and, on every panel, what the lock kept waiting.
+#[derive(Clone, Copy)]
+pub(crate) struct UpToDate<'a> {
+    pub tray: &'a dyn Fn(),
+    pub settings: &'a dyn Fn(),
+    pub waiting: &'a dyn Fn(),
+}
+
 /// Reads the `launchers.json` at `path` again and gives its launchers to every
 /// panel, that of this computer, `screen`, and then those of the devices: one
 /// after the other, each let go before it is told, if what it shows changed.
-/// Returns why the file was not read, as [`reload_launchers`].
-pub fn reload_launchers_in_all(
+/// Then, with none of them held, puts the rest `up_to_date`. Returns why the file
+/// was not read, as [`reload_launchers`].
+pub(crate) fn reload_launchers_in_all(
     (screen, tell_screen): (&Mutex<AppPanel>, &dyn Fn(Changed)),
     panels: &Panels,
     path: Option<&Path>,
     outputs: &Outputs,
+    up_to_date: UpToDate<'_>,
 ) -> Option<LaunchersFileError> {
     // Read once: every panel has the same ones.
     let (changed, error, launchers) = {
@@ -537,6 +564,9 @@ pub fn reload_launchers_in_all(
         let launchers = Arc::clone(&launchers);
         device.change(Changed::View, |panel| panel.set_launchers(launchers));
     }
+    (up_to_date.tray)();
+    (up_to_date.settings)();
+    (up_to_date.waiting)();
     error
 }
 

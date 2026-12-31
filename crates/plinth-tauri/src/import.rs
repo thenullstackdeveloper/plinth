@@ -42,13 +42,12 @@ use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::commands::{AppPanel, ContrastFailureDto, Outputs};
+use crate::commands::{AppPanel, ContrastFailureDto};
 use crate::displays::in_turn;
 use crate::panel::Panel;
-use crate::panels::{tell_screen, Panels};
 use crate::say::{language_now, Failure, Label, UiLanguage};
 use crate::templates::{FreeTitle, TemplateFolders};
-use crate::tray::{rebuild_templates_menu, reload_launchers_in_all};
+use crate::tray::{read_launchers_again, rebuild_templates_menu};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
 
 /// The report written next to an imported template.
@@ -971,7 +970,6 @@ pub async fn accept_import<R: Runtime>(
     let proposes_launchers = !pending.translation.launchers.is_empty();
     let my_templates = app.state::<TemplateFolders>().user.root().to_path_buf();
     let launchers = launchers_path(app.state::<DataDir>().inner());
-    let written = launchers.clone();
     let handle = app.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
         let start = my_templates.is_dir().then(|| my_templates.clone());
@@ -983,7 +981,7 @@ pub async fn accept_import<R: Runtime>(
                     &dest,
                     &handle.state::<TemplateFolders>(),
                     &accepted,
-                    Some(&written),
+                    Some(&launchers),
                     language_now(&handle),
                 )
             }),
@@ -998,17 +996,13 @@ pub async fn accept_import<R: Runtime>(
     .map_err(|e| e.to_string())??;
     if done.path.is_some() {
         discard_pending(app);
-        let screen = app.state::<Mutex<AppPanel>>();
         if proposes_launchers && done.launchers_error.is_none() {
             // Just written, so there is nothing wrong with it to tell.
-            let _ = reload_launchers_in_all(
-                (&screen, &|what| tell_screen(app, what)),
-                &app.state::<Panels>(),
-                Some(&launchers),
-                &app.state::<Outputs>(),
-            );
+            let _ = read_launchers_again(app);
+        } else {
+            let screen = app.state::<Mutex<AppPanel>>();
+            rebuild_templates_menu(app, &screen.lock().unwrap_or_else(PoisonError::into_inner));
         }
-        rebuild_templates_menu(app, &screen.lock().unwrap_or_else(PoisonError::into_inner));
     }
     Ok(done)
 }

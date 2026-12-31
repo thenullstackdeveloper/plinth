@@ -11,6 +11,8 @@ import {
   LOCK_RULES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
+import type { EditTemplate } from "../adapters/panelApi";
+import unlocking from "./fixtures/unlocking.json";
 import contract from "./fixtures/view-contract.json";
 import defaultTheme from "./fixtures/themes/default.json";
 
@@ -65,6 +67,39 @@ describe("the e2e fake backend", () => {
         const answer = await fake.__TAURI_INTERNALS__.invoke(step.call, step.args);
         expect(JSON.parse(JSON.stringify(answer)), `${name} step ${i}`).toEqual(step.answer);
       }
+    },
+  );
+
+  // Recorded by `the_fake_backend_unlocks_as_the_panel_does` in crates/plinth-tauri/src/editor.rs.
+  test.each(unlocking.map((one) => [one.name, one] as const))(
+    "a save leaves the lock on, or takes it off, as Rust does: %s",
+    async (_, { draft, moves, swipes, lockRules, stays }) => {
+      const template = draft as unknown as EditTemplate;
+      const inDeck = (folder: string | null) =>
+        template.pages.flatMap(({ place }) => (place.kind === "page" && place.folder === folder ? [place.page] : []));
+      const pages = (ids: string[]) => ids.map((id) => [game(id, id, 0, 0)]);
+      const [root, folder] = [inDeck(null), inDeck("in")];
+      const w: Record<string, unknown> = {};
+      fakeWindow(
+        fakeSetup({
+          pages: pages(root),
+          pageIds: root,
+          folders: [{ id: "in", afterPress: "stay", pages: pages(folder), pageIds: folder }],
+          swipeWhenLocked: swipes,
+          lockRules: lockRules as unknown as Record<string, boolean>,
+          editor: { template },
+        }),
+        w,
+      );
+      const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+      for (const move of moves) {
+        const intent = move === "open" ? { kind: "openFolder", folder: "in" } : { kind: "nextPage" };
+        await invoke("navigate", { intent });
+      }
+      (w.__plinthLocked as (on: boolean) => void)(true);
+      const { key, revision } = (await invoke("open_editor", {})) as { key: string | null; revision: number };
+      await invoke("save_edit", { key, revision, base: revision, draft: template, asCopy: false, folder: null });
+      expect(await invoke("render_state", {})).toMatchObject({ locked: stays });
     },
   );
 

@@ -1368,6 +1368,76 @@ export function fakeWindow(
     return "none";
   };
 
+  /**
+   * Whether somebody could take the lock off once `draft` is on the panel, as Rust's `can_unlock`: from the
+   * view on screen, or the first one if it is gone, wherever the lock lets a swipe or a button lead.
+   */
+  const canUnlock = (draft: EditTemplate): boolean => {
+    type Place = { page: string; stack: { folder: string; page: string }[] };
+    type Action = NonNullable<EditTemplate["buttons"][number]["tap"]>;
+    const pagesOf = (folder: string | null) =>
+      draft.pages.flatMap(({ place }) => (place.kind === "page" && place.folder === folder ? [place.page] : []));
+    const at = ({ page, stack }: Place) => stack.at(-1) ?? { folder: null, page };
+    const showing = ({ page, stack }: Place, to: string): Place =>
+      stack.length === 0 ? { page: to, stack } : { page, stack: [...stack.slice(0, -1), { ...stack[stack.length - 1], page: to }] };
+    const closed = ({ page, stack }: Place): Place | null => (stack.length === 0 ? null : { page, stack: stack.slice(0, -1) });
+    /** Where the action `app.…` leads from `place`: null if it is refused, and the same place if it does not move. */
+    const moved = (place: Place, action: string): Place | null => {
+      const [name, target = ""] = action.replace(/^app\./, "").split(":");
+      const { folder, page } = at(place);
+      const pages = pagesOf(folder);
+      const now = pages.indexOf(page);
+      if (name === "next_page") return now + 1 < pages.length ? showing(place, pages[now + 1]) : null;
+      if (name === "prev_page") return now > 0 ? showing(place, pages[now - 1]) : closed(place);
+      if (name === "back") return closed(place);
+      if (name === "home") return place.stack.length === 0 ? null : { page: place.page, stack: [] };
+      if (name === "go_to_page") return pagesOf(null).includes(target) ? { page: target, stack: [] } : null;
+      if (name !== "open_folder") return place;
+      const [first] = pagesOf(target);
+      if (first === undefined) return null;
+      const open = place.stack.findIndex((frame) => frame.folder === target);
+      const stack = open === -1 ? [...place.stack, { folder: target, page: first }] : place.stack.slice(0, open + 1);
+      return { page: place.page, stack };
+    };
+    const moves = (action: string) => /^app\.(next_page|prev_page|back|home|go_to_page:|open_folder:)/.test(action);
+    const appsOf = (action: Action): string[] => {
+      if (action.kind === "app") return [action.action];
+      return action.kind === "steps" ? action.steps.flatMap((step) => (step.kind === "app" ? [step.action] : [])) : [];
+    };
+
+    const start: Place = {
+      page: data.pageIds[state.page],
+      stack: state.stack.map(({ folder, page }) => ({ folder, page: folderOf(folder)?.pageIds[page] ?? "" })),
+    };
+    const isThere = pagesOf(null).includes(start.page) && start.stack.every(({ folder, page }) => pagesOf(folder).includes(page));
+    const places = [isThere ? start : { page: pagesOf(null)[0], stack: [] }];
+    const seen = new Set(places.map((place) => JSON.stringify(place)));
+    // It grows as it goes, up to as many as Rust looks at.
+    for (let n = 0; n < places.length && n < 500; n += 1) {
+      const here = places[n];
+      const { folder, page } = at(here);
+      const ledTo = data.swipeWhenLocked ? [moved(here, "app.next_page"), moved(here, "app.prev_page")] : [];
+      for (const { id, place, tap, longPress, doubleTap, faces, onPanel } of draft.buttons) {
+        const isSeen = place.kind === "sidebar" || (place.folder === folder && place.page === page);
+        if (!isSeen || onPanel.kind !== "shown") continue;
+        const steady = faces.some((face) => face.tap !== null) ? null : tap;
+        for (const action of [steady, longPress, doubleTap]) {
+          if (action === null) continue;
+          const apps = appsOf(action);
+          if (apps.includes("app.toggle_lock")) return true;
+          if (data.lockRules[id] ?? apps.some(moves)) continue;
+          ledTo.push(apps.reduce<Place | null>((from, app) => from && moved(from, app), here));
+        }
+      }
+      for (const there of ledTo) {
+        if (there === null || seen.has(JSON.stringify(there))) continue;
+        seen.add(JSON.stringify(there));
+        places.push(there);
+      }
+    }
+    return false;
+  };
+
   /** A new template on the panel, a new generation on page 0 of the root and unlocked, as Rust's `put_template`. */
   const putTemplate = (next: TemplateData) => {
     data = next;
@@ -2152,9 +2222,7 @@ export function fakeWindow(
             emit("settings-changed", null);
           }
           emit("panel-changed", null);
-          // Without its button nobody could take the lock off.
-          const unlocks = ({ tap }: EditTemplate["buttons"][number]) => tap?.kind === "app" && tap.action === "app.toggle_lock";
-          if (isShown && state.locked && !draft.buttons.some(unlocks)) {
+          if (isShown && state.locked && !canUnlock(draft)) {
             state.locked = false;
             lockTurned();
           }

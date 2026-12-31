@@ -769,8 +769,9 @@ pub(crate) fn catch_up(screen: &Mutex<AppPanel>, follow: impl FnOnce(), settle: 
     settle();
 }
 
-/// Reads the associations again, then [`settle`]s, on a thread of its own: a
-/// template that has been mended comes up without leaving its application.
+/// Reads the associations again, then [`catch_up`], on a thread of its own: a
+/// template that has been mended comes up without leaving its application, and
+/// new launchers may have unlocked a panel.
 pub(crate) fn reload_apart<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -781,7 +782,11 @@ pub(crate) fn reload_apart<R: Runtime>(app: &AppHandle<R>) {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .set_associations(associations);
-            settle_now(&app);
+            catch_up(
+                &app.state::<Mutex<AppPanel>>(),
+                || follow_now(&app),
+                || settle_now(&app),
+            );
         });
     });
 }

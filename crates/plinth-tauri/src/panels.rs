@@ -214,13 +214,13 @@ mod tests {
 
     use crate::applications::{catch_up, pick_on, settle_all, Picked};
     use crate::commands::{change_language, Outputs, Sender};
-    use crate::device_desk::{self, follows, has, Has, Paired, KEEPS_RUNNING};
+    use crate::device_desk::{self, follows, has, Has, Paired, KEEPS_RUNNING, LOCK_IN_TOOLS};
     use crate::device_fit::Fit;
     use crate::panel::{NavIntentDto, PANEL_SIZE};
     use crate::readings::{read_all, RoundReadings};
     use crate::say::{Language, UiLanguage};
     use crate::templates::ten_columns_template;
-    use crate::tray::{reload_launchers_in_all, switch_or_explain};
+    use crate::tray::{reload_launchers_in_all, switch_or_explain, UpToDate};
     use crate::{leave_all, look_at_all, Watching};
 
     const TEMPLATE: &str = r#"schema_version: "1.0"
@@ -859,6 +859,123 @@ sidebar: { default_side: right, components: [] }
         }
     }
 
+    /// `Reload templates` with other launchers can leave a locked panel without its
+    /// lock, this one and that of a device: what waited comes then, and one that
+    /// still has it stays as it was.
+    #[test]
+    fn a_panel_the_launchers_unlock_catches_up() {
+        for waits in [false, true] {
+            let desk = Desk::new("reload", &[follows("own.yaml"), follows("other.yaml")]);
+            let devices = [1, 2].map(|n| desk.paired.device(n));
+            let panels = [&*desk.screen, &devices[0].panel, &devices[1].panel];
+            let tools = TemplatePackage::single_file(LOCK_IN_TOOLS);
+            for (n, panel) in panels.into_iter().enumerate() {
+                let mut panel = panel.lock().unwrap();
+                let press = |panel: &mut AppPanel, id: &str| {
+                    let seen = panel.render().view.key;
+                    panel.press(id, &seen, false, Gesture::Tap).unwrap();
+                };
+                if n < 2 {
+                    panel.put_edited(&tools).unwrap();
+                    press(&mut panel, "tools");
+                }
+                press(&mut panel, "lock");
+            }
+            desk.screen.lock().unwrap().set_held_back(waits);
+            desk.go_to(Some("game.exe"));
+            assert_eq!(desk.shown(), ["own.yaml", "own.yaml", "other.yaml"]);
+            desk.paired.told();
+
+            let tell = |what| desk.tell_screen(what);
+            // Without a file, the ones of Plinth: `notes` is none of them.
+            let none = desk.root.join("launchers.json");
+            let outputs = Outputs::default();
+            // With none held: whoever is told may ask any of them.
+            let locked = || panels.map(|panel| panel.try_lock().unwrap().is_locked());
+            let seen = RefCell::new(Vec::new());
+            let see = |who| seen.borrow_mut().push((who, locked()));
+            let followed = Cell::new(false);
+            reload_launchers_in_all(
+                (&desk.screen, &tell),
+                &desk.paired.panels,
+                Some(&none),
+                &outputs,
+                UpToDate {
+                    tray: &|| see("tray"),
+                    settings: &|| see("settings"),
+                    waiting: &|| {
+                        see("waiting");
+                        assert_eq!(
+                            desk.paired.told(),
+                            [0, 1, 2].map(|n| (n, Changed::View)),
+                            "each shows its lock as it is now"
+                        );
+                        catch_up(&desk.screen, || followed.set(true), || desk.settle());
+                    },
+                },
+            );
+            let all = ["tray", "settings", "waiting"];
+            assert_eq!(seen.take(), all.map(|who| (who, [false, false, true])));
+            assert_eq!(followed.get(), waits);
+            assert_eq!(desk.shown(), ["game.yaml", "game.yaml", "other.yaml"]);
+            assert_eq!(locked(), [false, false, true]);
+        }
+    }
+
+    /// One that went, locked, to a page with no way back is unlocked as it shows
+    /// itself again in another language: what waited comes then too.
+    #[test]
+    fn a_panel_the_language_unlocks_catches_up() {
+        // The way back works only unlocked.
+        let trap = LOCK_IN_TOOLS
+            .replace("app.go_to_page:apps", "app.go_to_page:main")
+            .replace(r#"label: "Map""#, r#"label: { en: "Map", es: "Mapa" }"#);
+        for (screen_is_stuck, device_is_stuck) in [(true, false), (false, true), (false, false)] {
+            let desk = Desk::new("language-lock", &[follows("own.yaml")]);
+            let device = desk.paired.device(1);
+            let panels = [&*desk.screen, &device.panel];
+            for (panel, is_stuck) in panels.into_iter().zip([screen_is_stuck, device_is_stuck]) {
+                let mut panel = panel.lock().unwrap();
+                panel
+                    .put_edited(&TemplatePackage::single_file(&trap))
+                    .unwrap();
+                let presses: &[&str] = match is_stuck {
+                    true => &["tools", "lock", "out"],
+                    false => &["tools", "lock"],
+                };
+                for id in presses {
+                    let seen = panel.render().view.key;
+                    panel.press(id, &seen, false, Gesture::Tap).unwrap();
+                }
+                assert!(panel.is_locked());
+            }
+            desk.go_to(Some("game.exe"));
+            assert_eq!(desk.shown(), ["own.yaml", "own.yaml"]);
+
+            let caught_up = Cell::new(false);
+            let language = in_english();
+            let catch_up = || {
+                caught_up.set(true);
+                desk.settle();
+            };
+            change_language(
+                &desk.screen,
+                &desk.paired.panels,
+                &language,
+                Some("es"),
+                catch_up,
+            )
+            .unwrap();
+
+            assert_eq!(caught_up.get(), screen_is_stuck || device_is_stuck);
+            let shown = [screen_is_stuck, device_is_stuck].map(|is_stuck| match is_stuck {
+                true => "game.yaml",
+                false => "own.yaml",
+            });
+            assert_eq!(desk.shown(), shown);
+        }
+    }
+
     /// Taken off this computer, its panel follows nothing, and the devices do.
     #[test]
     fn the_devices_follow_with_no_panel_on_this_computer() {
@@ -1019,7 +1136,8 @@ sidebar: { default_side: right, components: [] }
         }
         let kept = desk.paired.store.kept();
         desk.paired.eyes.close();
-        let change = |tag| change_language(&desk.screen, &desk.paired.panels, &language, tag);
+        let change =
+            |tag| change_language(&desk.screen, &desk.paired.panels, &language, tag, || {});
         let labels = || {
             devices
                 .each_ref()
@@ -1081,7 +1199,8 @@ sidebar: { default_side: right, components: [] }
             assert!(panel.read_due(Instant::now()));
         }
         let language = in_english();
-        let change = |tag| change_language(&desk.screen, &desk.paired.panels, &language, tag);
+        let change =
+            |tag| change_language(&desk.screen, &desk.paired.panels, &language, tag, || {});
         let shown = || device_desk::page_of(&device.panel).1.pop();
         change(Some("es")).unwrap();
         assert_eq!(shown().as_deref(), Some("24,0"));
@@ -1102,7 +1221,13 @@ sidebar: { default_side: right, components: [] }
                 let tell = |what| desk.tell_screen(what);
                 let screen: (&Mutex<AppPanel>, &dyn Fn(Changed)) = (&desk.screen, &tell);
                 let outputs = Outputs::default();
-                reload_launchers_in_all(screen, &desk.paired.panels, Some(&path), &outputs)
+                let nothing = UpToDate {
+                    tray: &|| {},
+                    settings: &|| {},
+                    waiting: &|| {},
+                };
+                let panels = &desk.paired.panels;
+                reload_launchers_in_all(screen, panels, Some(&path), &outputs, nothing)
             };
             let labels = || {
                 let devices = [1, 2].map(|n| desk.paired.device(n));

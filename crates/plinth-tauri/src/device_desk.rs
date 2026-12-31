@@ -42,6 +42,29 @@ sidebar:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
 "#;
 
+/// The way out of `tools`, where the lock is, is `apps`, which goes with the
+/// launcher `notes`, and the folder with it.
+pub(crate) const LOCK_IN_TOOLS: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: tools, position: { row: 0, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+  - id: apps
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", long_press: { action: "app.go_to_page:main" }, disabled_when_locked: false, label: "Notes" }
+folders:
+  - id: tools
+    after_press: stay
+    pages:
+      - id: first
+        components:
+          - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+          - { id: out, position: { row: 0, col: 1 }, action: "app.go_to_page:apps", disabled_when_locked: false, label: "Out" }
+sidebar: { default_side: right, components: [] }
+"#;
+
 /// Whether a panel is taken now; `None` once it is gone.
 type IsTaken = Box<dyn Fn() -> Option<bool> + Send + Sync>;
 

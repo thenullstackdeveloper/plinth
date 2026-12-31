@@ -1118,3 +1118,55 @@ test("a template that cannot be on the panel is told in Spanish, in the settings
     await plinth.stop();
   }
 });
+
+/** The lock is in a folder whose way out is a page with a launcher alone: without it, all of that goes. */
+const LOCK_IN_TOOLS = `schema_version: "1.0"
+metadata: { game: "Demo", version: "1", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: tools, position: { row: 0, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+  - id: apps
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+folders:
+  - id: tools
+    after_press: stay
+    pages:
+      - id: first
+        components:
+          - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+          - { id: out, position: { row: 0, col: 1 }, action: "app.go_to_page:apps", label: "Out" }
+sidebar: { default_side: right, components: [] }
+`;
+
+test("a panel that loses its lock as the launchers are read again is unlocked, and it is said at once", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/tools.yaml": LOCK_IN_TOOLS },
+    launchers: { launchers: [{ name: "notes", target: "notepad.exe" }] },
+    prefs: { last_template: "tools.yaml" },
+    settings: true,
+  });
+  try {
+    const { page, settingsPage: settings, dir } = plinth;
+    const ask = (cmd, args) => page.evaluate(([cmd, args]) => window.__TAURI_INTERNALS__.invoke(cmd, args), [cmd, args]);
+    const inTray = async () => [...new Set((await plinth.trayTemplates()).map(({ enabled }) => enabled))];
+    const picker = settings.locator(".settings-window__template select");
+    await ask("press", { componentId: "tools", viewKey: "root/main" });
+    await ask("press", { componentId: "lock", viewKey: "tools/first" });
+    await expect.poll(inTray, DONE).toEqual([false]);
+    await expect(picker).toBeDisabled(DONE);
+
+    writeFileSync(join(dir, "launchers.json"), JSON.stringify({ launchers: [] }));
+    plinth.pickInTray("reload-templates");
+
+    await expect.poll(inTray, DONE).toEqual([true]);
+    await expect(picker).toBeEnabled(DONE);
+    const { view, locked } = await ask("render_state");
+    expect([view.key, locked]).toEqual(["root/main", false]);
+  } finally {
+    await plinth.stop();
+  }
+});

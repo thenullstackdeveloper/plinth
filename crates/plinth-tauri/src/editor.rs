@@ -34,7 +34,7 @@ use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT, SETTING
 use crate::data_uri;
 use crate::displays::in_turn;
 use crate::import::pick_picture_file;
-use crate::panel::{Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
+use crate::panel::{unlocking, Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::panels::{is_same_choice, Changed, KeptDevices, Panels};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{parse_template_key, Refusal, TemplateFolders, TemplateSource};
@@ -954,22 +954,6 @@ pub struct Checked {
     /// Whether putting it on a panel, of this computer or of a device, left it
     /// unlocked: it has something to catch up with.
     pub unlocked: bool,
-}
-
-/// Does `put` to `panel`, and says too whether that unlocked it.
-fn unlocking<I, P, C, S, T>(
-    panel: &mut Panel<I, P, C, S>,
-    put: impl FnOnce(&mut Panel<I, P, C, S>) -> T,
-) -> (T, bool)
-where
-    I: InputSender,
-    P: GameKeybindProvider,
-    C: Clock,
-    S: ConfigStore,
-{
-    let was_locked = panel.is_locked();
-    let done = put(panel);
-    (done, was_locked && !panel.is_locked())
 }
 
 impl Checked {
@@ -2203,6 +2187,7 @@ mod tests {
     use crate::applications::settle_panel;
     use crate::device_desk::{self, follows, has, is_running, next_page, page_of, Has, Paired};
     use crate::library::{create_on, duplicate_on, forget_on, rename_on, to_delete, LibraryError};
+    use crate::panel::NavIntentDto;
     use crate::panels::{settle_device, Changed};
     use crate::templates::{check_template, pick_startup_template, titled};
     use crate::tray::{templates_menu_for, MenuLine};
@@ -3967,6 +3952,183 @@ mod tests {
             !is_locked() && !fifth.unlocked,
             "it is back, and locks nothing"
         );
+    }
+
+    /// The fake backend of the UI decides as the panel does when a save leaves the
+    /// lock out of reach: `ui/src/testing/fakeConformance.test.ts` saves each of
+    /// these drafts, from the place the moves lead to.
+    #[test]
+    fn the_fake_backend_unlocks_as_the_panel_does() {
+        const LOCK: &str = r#"action: "app.toggle_lock""#;
+        const FREE: &str = "disabled_when_locked: false";
+        let page = |id: &str, buttons: &[(&str, &str)]| {
+            let mut yaml = format!("  - id: {id}\n    components:\n");
+            for (col, (id, does)) in buttons.iter().enumerate() {
+                yaml += &format!(
+                    "      - {{ id: {id}, position: {{ row: 0, col: {col} }}, label: \"{id}\", {does} }}\n"
+                );
+            }
+            yaml
+        };
+        let goes = |to: &str| format!(r#"action: "app.{to}""#);
+        let free = |to: &str| format!("{}, {FREE}", goes(to));
+        // `one` with `one_does`; `two` with the lock; and the folder `in`, whose
+        // second page has `last_does` beside the way back.
+        let template = |one: &[(&str, &str)], two: &[(&str, &str)], last: &[(&str, &str)]| {
+            let opens = goes("open_folder:in");
+            let back = free("back");
+            let one = [&[("opens", opens.as_str())], one].concat();
+            let two = [&[("key", r#"keys: "k""#)], two].concat();
+            let last = [&[("back", back.as_str())], last].concat();
+            let first = page("first", &[("first_back", &goes("back"))]);
+            let inside = (first + &page("last", &last)).replace("\n", "\n    ");
+            format!(
+                "schema_version: \"1.0\"\nmetadata: {{ game: \"Demo\", version: \"1\", author: \"plinth\" }}\npages:\n{}{}folders:\n  - id: in\n    after_press: stay\n    pages:\n    {}\nsidebar: {{ default_side: right, components: [] }}\n",
+                page("one", &one),
+                page("two", &two),
+                inside.trim_end(),
+            )
+        };
+        let swipes = |yaml: String| format!("swipe_disabled_when_locked: false\n{yaml}");
+        let (next, blocked) = (free("next_page"), goes("next_page"));
+        let steps = |rule: &str| format!(r#"steps: [{{ keys: "m" }}, {{ {} }}]{rule}"#, blocked);
+        let (steps_free, steps_blocked) = (steps(&format!(", {FREE}")), steps(""));
+        let held = format!(r#"keys: "m", long_press: {{ {blocked} }}, {FREE}"#);
+        let shows = format!(
+            r#"{steps_free}, show: {{ source: system.cpu, states: [{{ when: {{ above: 80 }}, keys: "x" }}] }}"#
+        );
+        let lock = [("lock", LOCK)];
+        let to_two = free("go_to_page:two");
+        let in_the_bar = |yaml: String, button: &str| {
+            let bar = format!("components: [{{ id: bar, position: {{ row: 0, col: 0 }}, label: \"bar\", {button} }}] }}");
+            yaml.replace("components: [] }", &bar)
+        };
+        let root: &[&str] = &[];
+        let last: &[&str] = &["open", "next"];
+        let all = [
+            ("no lock at all", template(&[], &[], &[]), root),
+            ("on the page on screen", template(&lock, &[], &[]), root),
+            (
+                "in the sidebar",
+                in_the_bar(template(&[], &[], &[]), LOCK),
+                last,
+            ),
+            ("on another page", template(&[], &lock, &[]), root),
+            (
+                "on another page, with swipes",
+                swipes(template(&[], &lock, &[])),
+                root,
+            ),
+            (
+                "on another page, by a button",
+                template(&[("go", &next)], &lock, &[]),
+                root,
+            ),
+            (
+                "by a button the lock blocks",
+                template(&[("go", &blocked)], &lock, &[]),
+                root,
+            ),
+            (
+                "by steps",
+                template(&[("go", &steps_free)], &lock, &[]),
+                root,
+            ),
+            (
+                "by steps the lock blocks",
+                template(&[("go", &steps_blocked)], &lock, &[]),
+                root,
+            ),
+            (
+                "by a long press",
+                template(&[("go", &held)], &lock, &[]),
+                root,
+            ),
+            (
+                "by a tap that changes",
+                template(&[("go", &shows)], &lock, &[]),
+                root,
+            ),
+            (
+                "by the sidebar",
+                in_the_bar(template(&[], &lock, &[]), &to_two),
+                last,
+            ),
+            ("in the folder, seen", template(&[], &[], &lock), last),
+            (
+                "in the folder, not open",
+                swipes(template(&[], &[], &lock)),
+                root,
+            ),
+            ("under the folder", template(&lock, &[], &[]), last),
+            (
+                "under it and further",
+                template(&[("go", &next)], &lock, &[]),
+                last,
+            ),
+            (
+                "out of the folder",
+                template(&[], &lock, &[("out", &to_two)]),
+                last,
+            ),
+        ];
+        let cases: Vec<serde_json::Value> = all
+            .iter()
+            .map(|(name, yaml, moves)| {
+                let package = TemplatePackage::single_file(yaml);
+                // As it was before: the same, with a lock always in sight.
+                let before = match yaml.contains("components: [] }") {
+                    true => in_the_bar(yaml.clone(), LOCK),
+                    false => yaml.replace(&to_two, LOCK),
+                };
+                let bench = Bench::new("fake-unlocks", &before);
+                let mut panel = bench.panel.lock().unwrap();
+                for step in *moves {
+                    let intent = match *step {
+                        "open" => NavIntentDto::OpenFolder {
+                            folder: "in".into(),
+                        },
+                        _ => NavIntentDto::NextPage,
+                    };
+                    panel.navigate(&intent).expect(name);
+                }
+                let seen = panel.render().view.key;
+                let tap = plinth_domain::Gesture::Tap;
+                panel.press("bar", &seen, false, tap).expect(name);
+                assert!(panel.is_locked(), "{name}");
+                panel.put_edited(&package).expect(name);
+                let template = open(&package, &EditLanguages::default()).unwrap().template;
+                let loaded = panel.loaded_template();
+                let rules: BTreeMap<&str, bool> = loaded
+                    .views()
+                    .flat_map(|view| view.page().components())
+                    .chain(&loaded.sidebar().components)
+                    .filter_map(|one| Some((one.id.as_str(), one.disabled_when_locked?)))
+                    .collect();
+                serde_json::json!({
+                    "name": name,
+                    "moves": moves,
+                    "swipes": yaml.starts_with("swipe"),
+                    "lockRules": rules,
+                    "draft": EditTemplateDto::from(template),
+                    "stays": panel.is_locked(),
+                })
+            })
+            .collect();
+        let stay = cases.iter().filter(|case| case["stays"] == true).count();
+        assert_eq!((stay, cases.len()), (11, 17));
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ui/src/testing/fixtures/unlocking.json"
+        );
+        let sent = serde_json::Value::from(cases);
+        if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
+            let text = serde_json::to_string_pretty(&sent).unwrap();
+            std::fs::write(path, format!("{text}\n")).unwrap();
+        }
+        let shared: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(sent, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
     }
 
     // --- Undoing what was saved ---

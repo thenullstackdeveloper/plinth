@@ -91,7 +91,8 @@ Plinth has an icon in the Windows notification area. Its menu has:
 - **Import Stream Deck profile…**, inside **Templates**: see
   [Importing a Stream Deck profile](your-templates.md#importing-a-stream-deck-profile).
 - **Reload templates**, also there, reads both folders again, so a template you have just added or
-  fixed is listed without restarting Plinth.
+  fixed is listed without restarting Plinth, and your launchers too. If the panel is locked and that takes away
+  the way to its button to unlock it, it is unlocked.
 - **Open templates folder**, also there, opens your folder in the Explorer, and creates it if it
   does not exist yet.
 - **Settings…** opens Plinth settings.
