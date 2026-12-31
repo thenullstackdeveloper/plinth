@@ -1281,6 +1281,12 @@ impl Template {
         page.background.or(self.background)
     }
 
+    /// The background of the pages that have none of their own, even if all of
+    /// them have one.
+    pub fn every_page_background(&self) -> Option<ImageRef> {
+        self.background
+    }
+
     /// The one image behind the whole panel, pages and sidebar alike, that
     /// stays still when the page changes. `None` when the template has none.
     pub fn panel_background(&self) -> Option<ImageRef> {

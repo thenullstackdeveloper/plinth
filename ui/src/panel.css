@@ -1755,6 +1755,8 @@ main:has(> .panel) {
   border: 1px solid var(--plinth-color-border-default);
   border-radius: 8px;
   background-color: var(--plinth-color-panel-background);
+  background-size: cover;
+  background-position: center;
   color: var(--plinth-color-text-default);
   /* A halo at its edge does not go over what is around. */
   overflow: clip;
@@ -1774,6 +1776,8 @@ main:has(> .panel) {
 .editor-panel__page {
   flex: 1;
   min-width: 0;
+  background-size: cover;
+  background-position: center;
 }
 
 .editor-panel__sidebar {
@@ -2214,6 +2218,64 @@ main:has(> .panel) {
   flex: none;
   width: 100%;
   max-width: none;
+}
+
+.background-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 3px;
+}
+
+.background-choice__top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 16px;
+}
+
+/* With the theme, its own values and what is said of a picture there is no line to spare. */
+.background-choice > .editor-choices {
+  padding: 2px;
+}
+
+.background-choice__row {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 8px;
+}
+
+.background-choice__row > button {
+  flex: none;
+}
+
+.background-choice__tile {
+  box-sizing: border-box;
+  flex: none;
+  width: 48px;
+  height: 32px;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+/* As it covers the panel. */
+.background-choice__tile > .editor-icon {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+
+.background-choice__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pages-pane__add,

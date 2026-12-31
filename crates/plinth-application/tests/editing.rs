@@ -1,8 +1,8 @@
 //! What was done to a template, as the list of changes to write in its file.
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditApart, EditButton, EditFace, EditFolder, EditGesture,
-    EditPage, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
+    changes, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditFace, EditFolder,
+    EditGesture, EditPage, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{AfterPress, LanguageTag};
 
@@ -56,6 +56,7 @@ fn sized(place: Place, rows: u16, cols: u16) -> EditPage {
         cols,
         min_rows: 1,
         min_cols: 1,
+        background: None,
     }
 }
 
@@ -84,6 +85,8 @@ fn template() -> EditTemplate {
             button("lock", Place::Sidebar, cell(0, 0), "l"),
         ],
         theme: EditTheme::default(),
+        background: None,
+        panel_background: None,
         long_press_ms: 500,
         double_tap_ms: 300,
     }
@@ -1379,5 +1382,134 @@ fn the_theme_goes_after_the_folders_and_before_the_sizes() {
                 cols: 4,
             },
         ]
+    );
+}
+
+// --- The backgrounds ---
+
+fn picture(path: &str) -> Option<Picture> {
+    Some(Picture::File(path.into()))
+}
+
+fn background(of: BackgroundOf, image: Option<Picture>) -> Change {
+    Change::Background { of, image }
+}
+
+/// Where the picture of `of` is in `template`.
+fn behind<'a>(template: &'a mut EditTemplate, of: &BackgroundOf) -> &'a mut Option<Picture> {
+    match of {
+        BackgroundOf::Panel => &mut template.panel_background,
+        BackgroundOf::EveryPage => &mut template.background,
+        BackgroundOf::Page(place) => {
+            let mut pages = template.pages.iter_mut();
+            let page = pages.find(|page| page.place == *place).unwrap();
+            &mut page.background
+        }
+    }
+}
+
+/// Every place a background has in [`five_pages`], as many as are told apart.
+fn backgrounds() -> [BackgroundOf; 4] {
+    [
+        BackgroundOf::Panel,
+        BackgroundOf::EveryPage,
+        BackgroundOf::Page(page("second")),
+        BackgroundOf::Page(page_in(Some("tools"), "two")),
+    ]
+}
+
+/// In every place: put where there was none, changed for another one, and taken away; a new one that is not a
+/// file yet too. What is in the other places is no change.
+#[test]
+fn each_background_is_one_change_of_its_place() {
+    let news = [picture("a.png"), Some(Picture::New(7)), None];
+    for of in backgrounds() {
+        for was in [picture("a.png"), picture("b.png"), None] {
+            for is in &news {
+                let mut from = five_pages();
+                for other in backgrounds() {
+                    *behind(&mut from, &other) = picture("other.png");
+                }
+                behind(&mut from, &of).clone_from(&was);
+                let mut to = from.clone();
+                behind(&mut to, &of).clone_from(is);
+                let wanted = match was == *is {
+                    true => Vec::new(),
+                    false => vec![background(of.clone(), is.clone())],
+                };
+                assert_eq!(changes(&from, &to), wanted, "{of:?} from {was:?}");
+            }
+        }
+    }
+}
+
+/// From one place to the other there are two: what it leaves and where it goes.
+#[test]
+fn a_background_that_moves_leaves_its_place() {
+    let places = [BackgroundOf::Panel, BackgroundOf::EveryPage];
+    for (at, of) in places.iter().enumerate() {
+        let other = &places[1 - at];
+        let mut from = five_pages();
+        *behind(&mut from, of) = picture("a.png");
+        let mut to = from.clone();
+        *behind(&mut to, other) = behind(&mut to, of).take();
+        let all = changes(&from, &to);
+        assert_eq!(all.len(), 2, "{all:?}");
+        for wanted in [
+            background(of.clone(), None),
+            background(other.clone(), picture("a.png")),
+        ] {
+            assert!(all.contains(&wanted), "{wanted:?} is not in {all:?}");
+        }
+    }
+}
+
+#[test]
+fn the_backgrounds_go_after_the_theme_and_before_the_sizes() {
+    let all = after(|to| {
+        for of in backgrounds() {
+            *behind(to, &of) = picture("a.png");
+        }
+        to.theme = themed(Some("neon"), 0);
+        to.pages[0].cols = 4;
+        to.folders[0].after_press = AfterPress::Stay;
+    });
+    let kinds: Vec<&str> = all
+        .iter()
+        .map(|change| match change {
+            Change::FolderAfterPress { .. } => "folder",
+            Change::Theme { .. } => "theme",
+            Change::Background { .. } => "background",
+            Change::Grid { .. } => "size",
+            _ => "another",
+        })
+        .collect();
+    let four = ["background"; 4];
+    assert_eq!(kinds, [&["folder", "theme"][..], &four, &["size"]].concat());
+}
+
+/// That of a page that goes, alone or with its folder, goes with it.
+#[test]
+fn the_background_of_what_goes_is_no_change() {
+    let mut from = five_pages();
+    for of in backgrounds() {
+        *behind(&mut from, &of) = picture("a.png");
+    }
+    let mut to = from.clone();
+    take_away(&mut to, &page("second"));
+    assert_eq!(
+        changes(&from, &to),
+        [Change::RemovePage {
+            place: page("second")
+        }]
+    );
+    let mut to = from.clone();
+    for id in ["one", "two"] {
+        take_away(&mut to, &page_in(Some("tools"), id));
+    }
+    to.folders.clear();
+    assert_eq!(
+        changes(&from, &to),
+        [Change::RemoveFolder { id: "tools".into() }]
     );
 }

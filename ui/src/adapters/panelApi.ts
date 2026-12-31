@@ -729,6 +729,8 @@ export type EditPage = {
   cols: number;
   minRows: number;
   minCols: number;
+  /** The picture behind its buttons, or null for that of the template. */
+  background: Picture | null;
 };
 
 /** What a folder does once a button of its pages has sent its keys: it closes, goes back to the first page or stays open. */
@@ -746,6 +748,10 @@ export type EditTemplate = {
   folders: EditFolder[];
   buttons: EditButton[];
   theme: EditTheme;
+  /** The picture behind every page that has none of its own. */
+  background: Picture | null;
+  /** The one behind the whole panel, the sidebar too. */
+  panelBackground: Picture | null;
   longPressMs: number;
   doubleTapMs: number;
 };
@@ -825,7 +831,7 @@ export type NotSaved = Reason & { changed: boolean; becomesFolder: string | null
 export type Picked = { id: number; name: string; uri: string; width: number; height: number; was: [number, number] | null };
 
 /** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
-export function pickPicture(use: "icon" | "image"): Promise<Picked | null> {
+export function pickPicture(use: "icon" | "image" | "background"): Promise<Picked | null> {
   return invoke<Picked | null>("pick_picture", { use });
 }
 

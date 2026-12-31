@@ -22,6 +22,7 @@ const pageOf = (place: EditPlace, rows: number, cols: number): EditPage => ({
   cols,
   minRows: 0,
   minCols: 0,
+  background: null,
 });
 
 const at = (place: EditPlace, row: number, col: number): Spot => ({ place, row, col });

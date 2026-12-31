@@ -220,6 +220,8 @@ export const editor = {
     border: (now: string, least: string): string => `border ${now} (needs ${least})`,
   },
   notOverImage: "Over an image Plinth cannot measure whether something can be read.",
+  /** After what reads badly of a button with a picture behind it. */
+  notOverBackground: "The background is not measured.",
   blankKey: "The key will be blank: its name is hidden, and it has no icon or image.",
   onlyInPages: "In the sidebar a button only has an icon and a name: it takes no image, tone, colours or size.",
   icon: "Icon",
@@ -306,7 +308,7 @@ export const editor = {
   backButton: "Back",
   /** What is of the whole template, before its pages, and what there is of it, said beside its name. */
   wholeTemplate: "The whole template",
-  itsTheme: "theme",
+  itsTheme: "theme and background",
   theme: "Theme",
   /** The themes of Plinth, by their names in the format. */
   themes: {
@@ -326,6 +328,16 @@ export const editor = {
       other: `This template has ${n} colours and sizes of its own. They stay with any theme.`,
     }),
   dropOwnValues: "Remove them",
+  /** What is behind the panel or a page: a picture, to choose it or to change it. */
+  background: "Background",
+  chooseImage: "Choose an image…",
+  changeIt: "Change…",
+  /** What a page has behind it, without one of its own. */
+  likeTheTemplate: "That of the template",
+  /** Where that of the template goes: what is chosen, and each of the two. */
+  whereItGoes: "Where it goes",
+  behindPanel: "Behind the whole panel",
+  behindPages: "Only behind the pages",
   /** What a gesture does, copied to another place. */
   copy: "Copy",
   paste: "Paste",

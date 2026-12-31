@@ -399,6 +399,8 @@ components/editor/ColourList.stories.tsx#OneThatWasNotSeenComesInSight
 components/editor/ColourList.stories.tsx#AllGoBackAndTheFocusStays
 components/editor/LookWarnings.stories.tsx#FourThings
 components/editor/LookWarnings.stories.tsx#OverAnImage
+components/editor/LookWarnings.stories.tsx#OverABackground
+components/editor/LookWarnings.stories.tsx#BackgroundAlone
 components/editor/LookWarnings.stories.tsx#ABlankKey
 components/editor/PageTree.stories.tsx#PagesAndAFolder
 components/editor/PageTree.stories.tsx#FromTheSidebar
@@ -445,3 +447,10 @@ components/editor/TemplateCard.stories.tsx#ReadOnly
 components/editor/TemplateCard.stories.tsx#EachThingCallsItsOwn
 components/editor/PagesPane.stories.tsx#TheWholeTemplateChosen
 components/editor/PageTree.stories.tsx#TheWholeTemplate
+components/editor/BackgroundChoice.stories.tsx#WithoutOne
+components/editor/BackgroundChoice.stories.tsx#BehindThePages
+components/editor/BackgroundChoice.stories.tsx#OneOfTwo
+components/editor/BackgroundChoice.stories.tsx#OfAPage
+components/editor/BackgroundChoice.stories.tsx#LongName
+components/editor/BackgroundChoice.stories.tsx#ReadOnly
+components/editor/BackgroundChoice.stories.tsx#EachThingCallsItsOwn

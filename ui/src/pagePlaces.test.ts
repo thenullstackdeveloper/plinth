@@ -35,7 +35,7 @@ const button = (id: string, place: EditPlace, its: Partial<EditButton> = {}): Ed
 /** A template with those pages, in their order, those folders and those buttons; the columns are the order of the buttons. */
 const templateOf = (pages: EditPlace[], folders: string[], ...buttons: EditButton[]): EditTemplate => ({
   ...FIXTURE.template,
-  pages: pages.map((place): EditPage => ({ place, name: null, nameLanguage: null, rows: 1, cols: 9, minRows: 0, minCols: 0 })),
+  pages: pages.map((place): EditPage => ({ place, name: null, nameLanguage: null, rows: 1, cols: 9, minRows: 0, minCols: 0, background: null })),
   folders: folders.map((id): EditFolder => ({ id, name: null, nameLanguage: null, afterPress: "close", parent: null })),
   buttons: buttons.map((one, col) => ({ ...one, row: 0, col })),
 });

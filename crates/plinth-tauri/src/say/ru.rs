@@ -356,7 +356,7 @@ fn template(name: &str, why: &Refusal) -> String {
     }
 }
 
-/// Why a picture the user chose is not put on a button.
+/// Why a picture the user chose is not put on a button or behind it.
 fn picture(problem: &PictureProblem) -> String {
     match problem {
         PictureProblem::NotAPicture { file } => format!("Plinth не может использовать формат файла `{file}`: подходят PNG, JPG, WebP, GIF и SVG."),
@@ -371,7 +371,8 @@ fn picture(problem: &PictureProblem) -> String {
         } => {
             let what = match use_ {
                 ImageUse::Icon => "значка",
-                ImageUse::ButtonImage | ImageUse::Background => "изображения кнопки",
+                ImageUse::ButtonImage => "изображения кнопки",
+                ImageUse::Background => "фона",
             };
             let is_size = matches!(measured, ImageMeasure::Pixels { .. });
             let (measured, limit) = (measure(measured), measure(limit));

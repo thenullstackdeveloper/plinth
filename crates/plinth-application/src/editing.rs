@@ -200,6 +200,8 @@ pub struct EditPage {
     pub cols: u16,
     pub min_rows: u16,
     pub min_cols: u16,
+    /// The picture behind its buttons; without one of its own, that of every page.
+    pub background: Option<Picture>,
 }
 
 /// A folder, and the one it is opened from, if it is not the root.
@@ -241,8 +243,23 @@ pub struct EditTemplate {
     pub folders: Vec<EditFolder>,
     pub buttons: Vec<EditButton>,
     pub theme: EditTheme,
+    /// The picture behind the buttons of every page that has none of its own.
+    pub background: Option<Picture>,
+    /// The one behind the whole panel, the sidebar too.
+    pub panel_background: Option<Picture>,
     pub long_press_ms: u32,
     pub double_tap_ms: u32,
+}
+
+/// Where a background goes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BackgroundOf {
+    /// Behind the whole panel, the sidebar too.
+    Panel,
+    /// Behind the pages without one of their own.
+    EveryPage,
+    /// Behind that page.
+    Page(Place),
 }
 
 /// One thing to change in the file of a template.
@@ -357,6 +374,11 @@ pub enum Change {
     Theme {
         base: Option<String>,
         keep_own: bool,
+    },
+    /// The picture of a background; `None` takes it away.
+    Background {
+        of: BackgroundOf,
+        image: Option<Picture>,
     },
     /// The size of a page.
     Grid {
@@ -529,6 +551,7 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     );
     all.extend(page_changes(from, to));
     all.extend(theme_change(&from.theme, &to.theme));
+    all.extend(background_changes(from, to));
     all.extend(
         to.pages
             .iter()
@@ -684,6 +707,32 @@ fn theme_change(was: &EditTheme, is: &EditTheme) -> Option<Change> {
     })
 }
 
+/// The backgrounds that are another one in `to`: that of the panel, that of every
+/// page and those of the pages both have. A new page is written with its own.
+fn background_changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
+    let pages = to.pages.iter().filter_map(|page| {
+        let was = page_at(from, &page.place)?;
+        let of = BackgroundOf::Page(page.place.clone());
+        Some((of, &was.background, &page.background))
+    });
+    [
+        (
+            BackgroundOf::Panel,
+            &from.panel_background,
+            &to.panel_background,
+        ),
+        (BackgroundOf::EveryPage, &from.background, &to.background),
+    ]
+    .into_iter()
+    .chain(pages)
+    .filter(|(_, was, is)| was != is)
+    .map(|(of, _, image)| Change::Background {
+        of,
+        image: image.clone(),
+    })
+    .collect()
+}
+
 /// The folder of the page at `place`, none for one of the root, and its id.
 fn in_deck(place: &Place) -> Option<(Option<&str>, &str)> {
     match place {
@@ -749,7 +798,7 @@ fn natural_size(page: &EditPage, from: &EditTemplate, to: &EditTemplate) -> (u16
         })
 }
 
-/// Why a picture the user chose is not put on a button. `file` is its name.
+/// Why a picture the user chose is not put on a button or behind it. `file` is its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PictureProblem {
     /// It is in no format Plinth reads, or is no picture.
@@ -892,6 +941,7 @@ mod tests {
                 cols: 3,
                 min_rows: 0,
                 min_cols: 0,
+                background: None,
             }],
             folders: Vec::new(),
             buttons: vec![
@@ -900,6 +950,8 @@ mod tests {
                 button("far", 1, 2),
             ],
             theme: EditTheme::default(),
+            background: None,
+            panel_background: None,
             long_press_ms: 400,
             double_tap_ms: 300,
         }

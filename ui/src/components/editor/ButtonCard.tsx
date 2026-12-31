@@ -7,7 +7,7 @@ import { changedFace, shownFace, stateCalled, statesOf } from "../../buttonState
 import type { Gesture } from "../../editorRules";
 import { type Say, useSay } from "../../keyNames";
 import { leaving } from "../../pagePlaces";
-import { asSeen, type Told } from "../../store/editorStore";
+import { asSeen, placeKey, type Told } from "../../store/editorStore";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
@@ -156,6 +156,7 @@ export function ButtonCard({
   // The question goes with it, and is not asked again on its own.
   if (asks && lost === undefined) setAsks(false);
   const going = asks && lost !== undefined ? leaving(template, { folder: lost.id }) : null;
+  const page = template.pages.find(({ place }) => placeKey(place) === placeKey(button.place));
   const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section ref={tabs} className="editor-card" aria-label={name}>
@@ -248,6 +249,7 @@ export function ButtonCard({
             onSize={onSize}
             looks={looks}
             onTouched={onTouched}
+            isOverBackground={(page?.background ?? template.background ?? template.panelBackground) !== null}
           />
         ) : (
           <>

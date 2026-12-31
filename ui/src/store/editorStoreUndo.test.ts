@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { EditProblem, Editor, EditTemplate, Picture } from "../adapters/panelApi";
+import type { EditPlace, EditProblem, Editor, EditTemplate, Picture } from "../adapters/panelApi";
 import { drawingOf, NO_LOOK, pictureKey } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
-import { changeButton, useEditorStore } from "./editorStore";
+import { type BackgroundOf, changeButton, placeKey, useEditorStore } from "./editorStore";
 
 // What a draft does not know of a button is in the text it is made of: each draft goes with the number of its own.
 
@@ -42,7 +42,9 @@ function withFiles(template: EditTemplate): { draft: EditTemplate; pictures: Rec
     ...button,
     look: { ...button.look, icon: one(button.look.icon), image: one(button.look.image) },
   }));
-  return { draft: { ...template, buttons }, pictures };
+  const pages = template.pages.map((page) => ({ ...page, background: one(page.background) }));
+  const [background, panelBackground] = [one(template.background), one(template.panelBackground)];
+  return { draft: { ...template, pages, buttons, background, panelBackground }, pictures };
 }
 
 async function backend(cmd: string, args: unknown): Promise<unknown> {
@@ -433,5 +435,90 @@ test("a name of a state that is taken away is as it was saved once it is done ag
   store().undo();
   expect(store().dirty).toBe(true);
   store().redo();
+  expect(store().dirty).toBe(false);
+});
+
+const COMBAT: EditPlace = { kind: "page", folder: null, page: "combat" };
+const MARKS: EditPlace = { kind: "page", folder: "raid", page: "marks" };
+
+/** What is behind `of` in the draft. */
+const behind = (of: BackgroundOf): Picture | null | undefined => {
+  const { template } = store();
+  if (of === "panel") return template?.panelBackground;
+  if (of === "pages") return template?.background;
+  return template?.pages.find(({ place }) => placeKey(place) === placeKey(of))?.background;
+};
+
+test.each<[string, BackgroundOf]>([
+  ["the whole panel", "panel"],
+  ["the pages", "pages"],
+  ["a page", COMBAT],
+  ["a page of a folder", MARKS],
+])("a_background_saved_undone_and_redone_has_nothing_to_save: behind %s", async (_, of) => {
+  const uri = "data:image/png;base64,RklSRQ==";
+  store().keepPicture("new:7", { uri, mask: false });
+  store().setBackground(of, { kind: "new", id: 7 });
+  expect(behind(of)).toEqual({ kind: "new", id: 7 });
+  expect(store()).toMatchObject({ dirty: true, canUndo: true });
+  await store().save();
+  const file = { kind: "file", path: "images/fire-7.png" };
+  expect(behind(of)).toEqual(file);
+  expect(store().dirty).toBe(false);
+  expect(store().editor?.images["images/fire-7.png"]?.uri, "it goes on being drawn").toBe(uri);
+
+  store().undo();
+  expect(behind(of)).toBeNull();
+  expect(store()).toMatchObject({ dirty: true, canUndo: false });
+  store().redo();
+  expect(behind(of), "with its file, and not the number it had").toEqual(file);
+  expect(store().dirty).toBe(false);
+
+  // Undone and saved so, and done again.
+  store().undo();
+  await store().save();
+  expect(sent("save_edit").at(-1)).toMatchObject({ base: 1 });
+  expect(store()).toMatchObject({ dirty: false });
+  store().redo();
+  expect(behind(of)).toEqual(file);
+  await store().save();
+  expect(bases("save_edit")).toEqual([
+    [1, 1],
+    [2, 1],
+    [3, 1],
+  ]);
+  expect(store().dirty).toBe(false);
+});
+
+test("a page and a folder that come back have their background, once they were saved without it", async () => {
+  const [glow, cave]: Picture[] = ["images/glow.png", "images/cave.png"].map((path) => ({ kind: "file", path }));
+  onPanel = {
+    ...onPanel,
+    template: { ...onPanel.template, pages: onPanel.template.pages.map((page) => ({ ...page, background: page.place.kind === "page" && page.place.folder !== null ? cave : glow })) },
+  };
+  await store().open();
+  const before = structuredClone(store().template);
+  for (const take of [() => store().removePage(COMBAT), () => store().removeFolder("raid")]) {
+    await take();
+    expect(store().template?.pages).toHaveLength(2);
+    store().undo();
+    expect(store().template).toEqual(before);
+    store().redo();
+    await store().save();
+    store().undo();
+    expect(store().template).toEqual(before);
+    await store().save();
+    expect(sent("save_edit").at(-1)?.draft.pages).toEqual(before?.pages);
+  }
+});
+
+test("one chosen behind the panel while it is being saved is still to be saved", async () => {
+  store().setBackground("panel", { kind: "new", id: 7 });
+  const saving = store().save();
+  store().setBackground("panel", { kind: "new", id: 8 });
+  await saving;
+  expect(behind("panel")).toEqual({ kind: "new", id: 8 });
+  expect(store().dirty).toBe(true);
+  store().undo();
+  expect(behind("panel")).toEqual({ kind: "file", path: "images/fire-7.png" });
   expect(store().dirty).toBe(false);
 });

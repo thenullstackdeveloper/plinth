@@ -16,10 +16,10 @@
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
 //!
-//! The images they put on a button go in the `images` of its folder, and never
-//! over a file that is there. For the first one of a template that is a file
+//! The images they put on a button or behind the panel and its pages go in the
+//! `images` of its folder, and never over a file that is there. For the first one of a template that is a file
 //! alone, with their yes, a folder is made with all of it, and the file goes
-//! last. An image no button has any more stays.
+//! last. An image nothing has any more stays.
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;

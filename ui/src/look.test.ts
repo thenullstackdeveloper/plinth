@@ -97,3 +97,22 @@ test("each new picture is its file once it is saved, in the buttons and in their
   expect(template).toEqual(before);
   expect(settled(template, {})).toEqual(template);
 });
+
+test("each new picture behind the panel or a page is its file once it is saved", () => {
+  const template = structuredClone(editTemplate) as EditTemplate;
+  // One of them is a file already, the same new one is in two places, and one was not saved.
+  template.pages[0].background = { kind: "new", id: 7 };
+  template.background = { kind: "new", id: 9 };
+  const before = structuredClone(template);
+  expect(before.panelBackground).toEqual({ kind: "new", id: 8 });
+  const after = settled(template, { "7": "images/fire.png", "8": "images/water.svg" });
+  expect(after.pages.map(({ background }) => background)).toEqual([{ kind: "file", path: "images/fire.png" }, before.pages[1].background]);
+  expect(after.panelBackground).toEqual({ kind: "file", path: "images/water.svg" });
+  expect(after.background).toEqual({ kind: "new", id: 9 });
+  expect(template, "what it was made of is as it was").toEqual(before);
+  expect(settled(template, {})).toBe(template);
+  // Without any there is none, and not something else.
+  const bare: EditTemplate = { ...before, background: null, panelBackground: null, pages: before.pages.map((page) => ({ ...page, background: null })) };
+  const { background, panelBackground, pages } = settled(bare, { "7": "images/fire.png" });
+  expect({ background, panelBackground, pages }).toEqual({ background: null, panelBackground: null, pages: bare.pages });
+});

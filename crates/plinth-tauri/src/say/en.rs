@@ -132,7 +132,7 @@ fn template(name: &str, why: &Refusal) -> String {
     }
 }
 
-/// Why a picture the user chose is not put on a button.
+/// Why a picture the user chose is not put on a button or behind it.
 fn picture(problem: &PictureProblem) -> String {
     match problem {
         PictureProblem::NotAPicture { file } => {
@@ -149,7 +149,8 @@ fn picture(problem: &PictureProblem) -> String {
         } => {
             let what = match use_ {
                 ImageUse::Icon => "an icon",
-                ImageUse::ButtonImage | ImageUse::Background => "an image of a button",
+                ImageUse::ButtonImage => "an image of a button",
+                ImageUse::Background => "a background",
             };
             let is_size = matches!(measured, ImageMeasure::Pixels { .. });
             let (measured, limit) = (measure(measured), measure(limit));

@@ -84,6 +84,9 @@ export function settled(template: EditTemplate, pictures: Record<string, string>
   const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
   return {
     ...template,
+    pages: template.pages.map((page) => ({ ...page, background: one(page.background) })),
+    background: one(template.background),
+    panelBackground: one(template.panelBackground),
     buttons: template.buttons.map((button) => ({
       ...button,
       look: look(button.look),

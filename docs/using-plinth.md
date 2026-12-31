@@ -304,7 +304,8 @@ or moves the panel.
   page has the colours of the template, and shows the one of the touch while you choose it.
 - If the name, the second text, the icon or the border is hard to see in those colours, it says so under them, in
   one sentence, with the contrast there is and the one each needs. It warns, and lets you save. Over an image it cannot be measured, and it
-  says that. A button of the sidebar only has its icon and its name, in the colours of the template.
+  says that. With a background behind the button, what reads badly comes with a word that the background is not measured.
+  A button of the sidebar only has its icon and its name, in the colours of the template.
 - **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
   corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
   another button, which it names, nor out of the page. The buttons of the sidebar are all of one size. The one that
@@ -366,6 +367,14 @@ or moves the panel.
   - If the template has colours and sizes of its own over the theme, it says how many. They stay with any theme;
     **Remove them** takes them all away, and undoing brings them back. In the file, a comment in a line of its own
     stays, and one beside a value goes with it. If a page no longer fits without them, the foot says so.
+  - There too, its **Background**: a picture of yours, still or animated, of the same formats as on a button. It goes
+    **Behind the whole panel**, the sidebar too, or **Only behind the pages**, and you can take it from one to the
+    other. A template whose file has the two shows both, and each is changed or removed on its own.
+  - A page can have a background of its own: choose the page, and there it is. Without one it has that of the
+    template, and **Remove** goes back to it.
+  - The small page shows them at once. The most for a background is 2048 × 2048 pixels and 4 MB: a still one over that is
+    made smaller, and it says so, and an animated one or an SVG is not put. They count among the 64 pictures and
+    16 MB of the template. It is copied when you save, and yours is only read.
 - **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
   page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
   fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.
@@ -397,7 +406,7 @@ save, and says how the folder will be called: as the file, unless that name does
 called so. **Cancel** saves nothing, and your changes are still there.
 
 It is the same template, with its applications, and the file goes at the end. If the list of applications cannot be
-written, the file stays for them, and it says so. Undoing takes the picture off the button, and the template is still
+written, the file stays for them, and it says so. Undoing takes the picture away, and the template is still
 a folder. A picture you no longer use stays in it: Plinth deletes none of yours.
 
 If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it

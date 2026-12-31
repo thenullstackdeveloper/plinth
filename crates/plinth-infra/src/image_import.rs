@@ -458,8 +458,12 @@ pub fn resolve(
         let faces = button.faces.iter_mut().map(|face| &mut face.look);
         std::iter::once(&mut button.look).chain(faces)
     });
+    let backgrounds = [&mut template.background, &mut template.panel_background]
+        .into_iter()
+        .chain(template.pages.iter_mut().map(|page| &mut page.background));
     let mut places: Vec<&mut Picture> = looks
-        .flat_map(|look| [look.icon.as_mut(), look.image.as_mut()])
+        .flat_map(|look| [&mut look.icon, &mut look.image])
+        .chain(backgrounds)
         .flatten()
         .filter(|picture| matches!(picture, Picture::New(_)))
         .collect();
@@ -1112,6 +1116,62 @@ mod tests {
         );
     }
 
+    /// Behind the panel there is room for more than on a button: up to 2048 × 2048 and 4 MiB, and not one more.
+    #[test]
+    fn a_background_that_moves_or_is_an_svg_has_its_own_limit() {
+        let use_ = ImageUse::Background;
+        let limit = pixels(2048, 2048);
+        for (file, whole) in [
+            ("a.gif", gif(2048, 2048, 2)),
+            ("a.png", png_of(4 * MIB, true)),
+            ("a.webp", webp(&[(b"VP8X", vp8x(0b10, 2048, 2048))])),
+            ("a.svg", svg(2048, 2048, 0)),
+            ("a.svg", svg(10, 10, 4 * MIB - svg(10, 10, 0).len())),
+        ] {
+            assert_kept(&fits(file, &whole, use_), &whole, file);
+        }
+        for (width, height) in [(2049u16, 10), (10, 2049)] {
+            let measured = || pixels(width.into(), height.into());
+            assert_too_large("a.gif", gif(width, height, 2), use_, measured(), limit);
+            let moving = webp(&[(b"VP8X", vp8x(0b10, width.into(), height.into()))]);
+            assert_too_large("a.webp", moving, use_, measured(), limit);
+            let drawn = svg(width.into(), height.into(), 0);
+            assert_too_large("a.svg", drawn, use_, measured(), limit);
+        }
+        let most = bytes(4 * MIB);
+        let over = png_of(4 * MIB + 1, true);
+        assert_too_large("a.png", over, use_, bytes(4 * MIB + 1), most);
+        let over = svg(10, 10, 4 * MIB + 1 - svg(10, 10, 0).len());
+        assert_too_large("a.svg", over, use_, bytes(4 * MIB + 1), most);
+    }
+
+    #[test]
+    fn a_background_is_made_smaller_to_its_own_limit() {
+        let use_ = ImageUse::Background;
+        // What a button would not take is kept as it is, up to the last pixel.
+        for (width, height) in [(2048, 2048), (1500, 1000), (2048, 1)] {
+            let whole = as_jpeg(&scene(width, height), None);
+            assert_kept(&fits("a.jpg", &whole, use_), &whole, "one that fits");
+        }
+        for (width, height, is) in [
+            (2049, 2049, (2048, 2048)),
+            (2049, 1025, (2048, 1024)),
+            (4096, 2048, (2048, 1024)),
+            (1500, 3000, (1024, 2048)),
+        ] {
+            let large = as_jpeg(&scene(width, height), None);
+            let small = fits("a.jpg", &large, use_);
+            assert_eq!((small.width, small.height), is, "{width}x{height}");
+            assert_eq!(small.was, Some((width, height)));
+            assert!(is_the_scene(&small.bytes), "{width}x{height}");
+        }
+        // One that only weighs too much too, and one of a byte less is not touched.
+        let whole = png_of(4 * MIB, false);
+        assert_kept(&fits("a.png", &whole, use_), &whole, "one that fits");
+        let small = fits("a.png", &png_of(4 * MIB + 1, false), use_);
+        assert!(small.bytes.len() <= 4 * MIB);
+    }
+
     #[test]
     fn an_svg_too_large_is_refused_with_its_limit() {
         let use_ = ImageUse::ButtonImage;
@@ -1435,6 +1495,8 @@ mod tests {
             folders: Vec::new(),
             buttons: buttons.map(|(n, look)| button(n, look)).collect(),
             theme: EditTheme::default(),
+            background: None,
+            panel_background: None,
             long_press_ms: 400,
             double_tap_ms: 300,
         }
@@ -1620,6 +1682,118 @@ mod tests {
         wanted.buttons[0].faces[1].look.image = file(2);
         assert_eq!(done.template, wanted);
         assert_eq!(done.files.len(), 2);
+    }
+
+    /// A draft with `pictures` behind the whole panel, behind every page, and behind a page of the root and one of a
+    /// folder.
+    fn backed(pictures: [Option<Picture>; 4]) -> EditTemplate {
+        let [panel, every, root, inside] = pictures;
+        let page = |folder: Option<&str>, background| EditPage {
+            place: Place::Page {
+                folder: folder.map(str::to_string),
+                page: "main".into(),
+            },
+            name: None,
+            name_language: None,
+            rows: 1,
+            cols: 1,
+            min_rows: 0,
+            min_cols: 0,
+            background,
+        };
+        EditTemplate {
+            pages: vec![page(None, root), page(Some("tools"), inside)],
+            background: every,
+            panel_background: panel,
+            ..draft(Look::default())
+        }
+    }
+
+    #[test]
+    fn a_background_is_resolved_as_a_button_is() {
+        let new = |id| Some(Picture::New(id));
+        let file = |path: &str| Some(Picture::File(path.into()));
+        let pictures = || all([picture("fire.svg", "one"), picture("fire.svg", "two")]);
+        // At each place alone, and nothing of the others changes.
+        for at in 0..4 {
+            let mut from = [None, None, None, None];
+            from[at] = new(1);
+            let mut wanted = [None, None, None, None];
+            wanted[at] = file("images/fire.svg");
+            let done = resolve(&backed(from), &TemplateAssets::None, &pictures()).unwrap();
+            assert_eq!(done.template, backed(wanted), "at {at}");
+            assert_eq!(done.names.keys().collect::<Vec<_>>(), [&1], "at {at}");
+            assert_eq!(done.files.len(), 1, "at {at}");
+        }
+        // At all of them, with one that is a file already and the same one on a button: each picture is one file.
+        let mut from = backed([new(1), new(2), file("img/old.png"), new(1)]);
+        from.buttons[0].look.image = new(1);
+        let done = resolve(&from, &TemplateAssets::None, &pictures()).unwrap();
+        let (one, two) = (file("images/fire.svg"), file("images/fire-2.svg"));
+        let names = [&done.names[&1], &done.names[&2]].map(|path| file(path.as_str()));
+        assert!(
+            names == [one.clone(), two.clone()] || names == [two, one],
+            "{names:?}"
+        );
+        let [one, two] = names;
+        let mut wanted = backed([one.clone(), two, file("img/old.png"), one.clone()]);
+        wanted.buttons[0].look.image = one;
+        assert_eq!(done.template, wanted);
+        assert_eq!(done.files.len(), 2);
+
+        // One the folder has already is not written again, and another one with its name stays.
+        let (same, other) = (picture("fire.svg", "one"), picture("fire.svg", "other"));
+        for (there, name, files) in [
+            (&same, "images/fire.svg", 0),
+            (&other, "images/fire-2.svg", 1),
+        ] {
+            let (root, assets) = folder_with("background", &[("fire.svg", &there.bytes)]);
+            let done = resolve(&backed([None, new(1), None, None]), &assets, &pictures());
+            let done = done.unwrap();
+            assert_eq!(done.template, backed([None, file(name), None, None]));
+            assert_eq!(done.files.len(), files);
+            assert_eq!(
+                std::fs::read(root.join("images/fire.svg")).unwrap(),
+                *there.bytes
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
+        // One nobody has any more.
+        let gone = resolve(
+            &backed([None, None, None, new(9)]),
+            &TemplateAssets::None,
+            &pictures(),
+        );
+        assert_eq!(gone, Err(EditError::OriginalGone));
+    }
+
+    /// The same photo behind the panel and on a button is two files, each as large as its use takes; one that fits both
+    /// is one.
+    #[test]
+    fn each_use_of_a_picture_has_its_own_limit() {
+        for (side, files) in [
+            (3000, [2048, 1024]),
+            (1500, [1500, 1024]),
+            (1000, [1000, 1000]),
+        ] {
+            let photo = as_jpeg(&scene(side, side), None);
+            let behind = fits("photo.jpg", &photo, ImageUse::Background);
+            let on_it = fits("photo.jpg", &photo, ImageUse::ButtonImage);
+            assert_eq!([behind.width, on_it.width], files);
+            let is_same = behind.bytes == on_it.bytes;
+            assert_eq!(is_same, side == 1000);
+            let mut from = backed([Some(Picture::New(1)), None, None, None]);
+            from.buttons[0].look.image = Some(Picture::New(2));
+            let pictures = all([behind.clone(), on_it.clone()]);
+            let done = resolve(&from, &TemplateAssets::None, &pictures).unwrap();
+            assert_eq!(done.files.len(), if is_same { 1 } else { 2 }, "{side}");
+            for (id, picture) in [(1, &behind), (2, &on_it)] {
+                assert!(
+                    done.files[&done.names[&id]] == picture.bytes,
+                    "{side}: {id}"
+                );
+            }
+        }
     }
 
     #[test]

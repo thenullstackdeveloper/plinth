@@ -31,6 +31,8 @@ export interface LookPanelProps {
   looks?: LooksDto | null;
   /** Whether the colour it has while it is touched is being chosen. */
   onTouched?: (isTouched: boolean) => void;
+  /** Whether there is a picture behind the button, of the panel or of its page. */
+  isOverBackground?: boolean;
 }
 
 /**
@@ -132,7 +134,7 @@ function NameRow({ look, readOnly, onLook }: Pick<RowProps, "look" | "readOnly" 
 const ownLook = (button: EditButton, face: number | null): Look => (face === null ? button.look : button.faces[face].look);
 
 /** The tone, the colours and what of them reads badly. */
-function ColourRows({ button, face = null, looks = null, readOnly, onChange, onTouched }: LookPanelProps) {
+function ColourRows({ button, face = null, looks = null, readOnly, onChange, onTouched, isOverBackground }: LookPanelProps) {
   const say = useSay();
   const id = useId();
   const look = ownLook(button, face);
@@ -157,7 +159,7 @@ function ColourRows({ button, face = null, looks = null, readOnly, onChange, onT
         isOfState={face !== null}
         onOpen={(token) => onTouched?.(token === PRESSED)}
       />
-      <LookWarnings look={shownFace(button, face).look} failures={shown?.failures ?? []} />
+      <LookWarnings look={shownFace(button, face).look} failures={shown?.failures ?? []} isOverBackground={isOverBackground} />
     </>
   );
 }

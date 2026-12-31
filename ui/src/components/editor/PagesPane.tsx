@@ -43,6 +43,8 @@ export function PagesPane() {
 
   if (editor === null || template === null) return null;
   const readOnly = editor.readOnly !== null;
+  // What was just read goes before what was kept of when it was chosen.
+  const images = { ...state.pictures, ...editor.images };
   const other = apart?.page === shown ? apart.key : null;
   const chosenFolder = template.folders.find(({ id }) => folderKey(id) === other);
   const isWhole = other === TEMPLATE_KEY;
@@ -140,6 +142,12 @@ export function PagesPane() {
           readOnly={readOnly}
           onTheme={state.setTheme}
           onDropOwn={state.dropOwnValues}
+          panelBackground={template.panelBackground}
+          background={template.background}
+          images={images}
+          onBackground={state.setBackground}
+          onMoveBackground={state.moveBackground}
+          onPicture={state.keepPicture}
         />
       )}
       {page !== undefined && (
@@ -149,6 +157,9 @@ export function PagesPane() {
           readOnly={readOnly}
           onRename={(name) => renamePage(page.place, name)}
           onRemove={() => ask({ page: page.place })}
+          images={images}
+          onBackground={(picture) => state.setBackground(page.place, picture)}
+          onPicture={state.keepPicture}
         />
       )}
       {chosenFolder !== undefined && (

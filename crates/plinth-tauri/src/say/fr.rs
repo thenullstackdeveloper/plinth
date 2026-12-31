@@ -363,7 +363,7 @@ fn not_loaded(name: &str, why: &str) -> String {
     format!("`{name}` n’a pas pu être chargé : {why}")
 }
 
-/// Why a picture the user chose is not put on a button.
+/// Why a picture the user chose is not put on a button or behind it.
 fn picture(problem: &PictureProblem) -> String {
     match problem {
         PictureProblem::NotAPicture { file } => format!("`{file}` n’est pas dans un format que Plinth peut utiliser : PNG, JPG, WebP, GIF ou SVG."),
@@ -378,7 +378,8 @@ fn picture(problem: &PictureProblem) -> String {
         } => {
             let what = match use_ {
                 ImageUse::Icon => "une icône",
-                ImageUse::ButtonImage | ImageUse::Background => "une image de bouton",
+                ImageUse::ButtonImage => "une image de bouton",
+                ImageUse::Background => "un fond",
             };
             let is_size = matches!(measured, ImageMeasure::Pixels { .. });
             let (measured, limit) = (measure(measured), measure(limit));

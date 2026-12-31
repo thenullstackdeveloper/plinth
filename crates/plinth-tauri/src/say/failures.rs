@@ -978,6 +978,40 @@ mod tests {
         }
     }
 
+    /// Of a background it is not said that it is of a button, nor the other way round: the limits are others.
+    #[test]
+    fn what_a_background_is_over_is_said_of_a_background() {
+        let of = |use_, bytes: bool| PictureProblem::TooLarge {
+            file: "mist.gif".into(),
+            use_,
+            measured: match bytes {
+                true => ImageMeasure::Bytes(5 << 20),
+                false => ImageMeasure::Pixels {
+                    width: 2049,
+                    height: 10,
+                },
+            },
+            limit: match bytes {
+                true => ImageMeasure::Bytes(4 << 20),
+                false => ImageMeasure::Pixels {
+                    width: 2048,
+                    height: 2048,
+                },
+            },
+        };
+        for language in UiLanguage::ALL {
+            for (bytes, parts) in [(true, ["5", "4"]), (false, ["2049", "2048"])] {
+                let said = |use_| say(language, &Failure::Picture(&of(use_, bytes)));
+                let behind = said(ImageUse::Background);
+                for part in ["`mist.gif`", parts[0], parts[1]] {
+                    assert!(behind.contains(part), "{language:?}, `{part}`: {behind}");
+                }
+                assert_ne!(behind, said(ImageUse::ButtonImage), "{language:?}");
+                assert_ne!(behind, said(ImageUse::Icon), "{language:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_folder_a_template_would_be_is_said_in_each_language() {
         let error = EditError::NeedsFolder("Nebla".into());

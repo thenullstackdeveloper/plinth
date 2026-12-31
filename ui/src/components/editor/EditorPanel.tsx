@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { type CSSProperties, useRef } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto, Picture } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { shownFace } from "../../buttonStates";
 import { type Say, useSay } from "../../keyNames";
@@ -88,6 +88,12 @@ export function EditorPanel(props: EditorPanelProps) {
   const rows = shown?.rows ?? 1;
   const cols = shown?.cols ?? 1;
   const isDense = rows > 4 || cols > 10;
+
+  /** A picture behind all or behind the page, if it is one that may be drawn. */
+  const behind = (picture: Picture | null | undefined): CSSProperties => {
+    const uri = picture == null ? null : safeImageSrc(images[pictureKey(picture)]?.uri);
+    return uri === null ? {} : { backgroundImage: `url("${uri}")` };
+  };
 
   const grid = useRef<HTMLDivElement>(null);
   const corner = usePointerDrag<{ button: EditButton; size: Size; fits: boolean }>({
@@ -209,13 +215,14 @@ export function EditorPanel(props: EditorPanelProps) {
     </button>
   );
   return (
-    <div className="editor-panel" role="group" aria-label={say.panel} data-dense={isDense || undefined} style={looks?.panel}>
+    <div className="editor-panel" role="group" aria-label={say.panel} data-dense={isDense || undefined} style={{ ...looks?.panel, ...behind(template.panelBackground) }}>
       <div
         ref={grid}
         className="editor-panel__page"
         style={{
           gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
           gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          ...behind(shown?.background ?? template.background),
         }}
       >
         {on(page).map(drawn)}

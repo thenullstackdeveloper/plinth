@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder, EditGesture,
-    EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
+    changes, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder,
+    EditGesture, EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, AfterPress, LanguageTag};
 use plinth_infra::design_tokens::embedded_catalog;
@@ -790,6 +790,27 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
                 }
             }
         }
+        Change::Background { of, image } => {
+            let (holder, field) = match of {
+                BackgroundOf::Panel => (root, "panel_background"),
+                BackgroundOf::EveryPage => (root, "background"),
+                BackgroundOf::Page(place) => {
+                    let id = page_id(place).to_string();
+                    let mut deck = deck_of(root, folder_of(place)).iter_mut();
+                    (deck.find(|page| page["id"] == id).unwrap(), "background")
+                }
+            };
+            let holder = holder.as_object_mut().unwrap();
+            match image {
+                None => {
+                    holder.remove(field);
+                }
+                Some(Picture::File(path)) => {
+                    holder.insert(field.into(), json!({ "image": path }));
+                }
+                Some(other) => panic!("{other:?} is not written here"),
+            }
+        }
         Change::Title { text, language } => match language {
             None => root["metadata"]["name"] = json!(text),
             Some(tag) => root["metadata"]["name"][tag.as_str()] = json!(text),
@@ -1139,7 +1160,7 @@ fn rank(change: &Change) -> usize {
         Change::RemovePage { .. } | Change::RemoveFolder { .. } => 5,
         Change::OrderPages { .. } | Change::PageName { .. } => 5,
         Change::FolderName { .. } | Change::FolderAfterPress { .. } => 5,
-        Change::Theme { .. } => 5,
+        Change::Theme { .. } | Change::Background { .. } => 5,
         Change::Grid { .. } => 5,
         // Of the whole template: never in the changes of a draft.
         Change::Title { .. } | Change::Game(_) => 6,
@@ -1168,7 +1189,8 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::RemoveFolder { .. }
         | Change::OrderPages { .. }
         | Change::PageName { .. } => None,
-        Change::Theme { .. } | Change::Title { .. } | Change::Game(_) => None,
+        Change::Theme { .. } | Change::Background { .. } => None,
+        Change::Title { .. } | Change::Game(_) => None,
     }
 }
 
@@ -3488,6 +3510,7 @@ fn new_page(place: Place, name: Option<&str>, rows: u16, cols: u16) -> EditPage 
         cols,
         min_rows: 0,
         min_cols: 0,
+        background: None,
     }
 }
 
@@ -5832,5 +5855,517 @@ fn own_values_that_cannot_be_are_told() {
         "theme: [",
     ] {
         assert!(own_values(&with_theme(wrong)).is_err(), "{wrong}");
+    }
+}
+
+// --- The backgrounds ---
+
+const NEW: &str = "images/b.png";
+
+fn background(of: &BackgroundOf, image: Option<Picture>) -> Change {
+    Change::Background {
+        of: of.clone(),
+        image,
+    }
+}
+
+/// The places a background has in [`backed`]: behind the whole panel, behind every page, behind the page `main` and
+/// behind a page of a folder.
+fn behind_what() -> [BackgroundOf; 4] {
+    [
+        BackgroundOf::Panel,
+        BackgroundOf::EveryPage,
+        BackgroundOf::Page(page(None, "main")),
+        BackgroundOf::Page(page(Some("tools"), "main")),
+    ]
+}
+
+/// The ways a background is written, with `F` for the name of its field; its picture is `images/a.png`.
+const BACKGROUNDS: [&str; 7] = [
+    "F: { image: \"images/a.png\" }",
+    "F:   { image:   'images/a.png' }   # the stone",
+    "F:\n  image: images/a.png",
+    "F:   # behind\n  # Of the old one.\n  image:   'images/a.png'   # the stone",
+    "\"F\": { \"image\": \"images/a.png\" }",
+    "F: {\n  image: \"images/a.png\",  # the stone\n}",
+    "F: {image: images/a.png}",
+];
+
+/// How `images/a.png` is written in `lines`, quotes and all.
+fn as_written(lines: &str) -> &'static str {
+    ["\"images/a.png\"", "'images/a.png'", "images/a.png"]
+        .into_iter()
+        .find(|one| lines.contains(one))
+        .unwrap()
+}
+
+/// A template with each of `lines` as the background of the place of [`behind_what`] it is of, between comments of its
+/// author; nothing for one that has none.
+fn backed(lines: [&str; 4]) -> String {
+    let at = |lines: &str, field: &str, indent: usize| -> String {
+        let lines = lines.replace('F', field);
+        let lines = lines.lines().map(|line| format!("{:indent$}{line}\n", ""));
+        lines.collect()
+    };
+    let [panel, every, main, inside] = lines;
+    format!(
+        r##"schema_version: "1"
+# Made by hand.
+metadata: {{ game: 'Game', version: "1", author: "me" }}   # mine
+# What is behind.
+{}{}# What it has.
+pages:
+  - id: main   # the first
+{}    # Its buttons.
+    components:
+      - {{ id: map, position: {{ row: 0, col: 0 }}, keys:   "m", label: 'Map' }}  # as in the game
+  - id: more
+    components:
+      - {{ id: run, position: {{ row: 0, col: 0 }}, hold: "w", label: "Run" }}
+folders:
+  - id: tools
+    name: 'Tools'
+    pages:
+      - id: main
+{}        components:
+          - {{ id: back, position: {{ row: 0, col: 0 }}, action: "app.back", label: "Back" }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: open_tools, position: {{ row: 0, col: 0 }}, action: "app.open_folder:tools", label: "Tools" }}
+"##,
+        at(panel, "panel_background", 0),
+        at(every, "background", 0),
+        at(main, "background", 4),
+        at(inside, "background", 8),
+    )
+}
+
+/// [`backed`] with `lines` only at the place `n`, and nothing or something else in the others.
+fn backed_at(n: usize, lines: &str, others: bool) -> String {
+    let mut all = match others {
+        true => [
+            "F: { image: 'o/panel.png' }  # 1",
+            "F: { image: o/every.png }  # 2",
+            "F:\n  image: \"o/main.png\"",
+            "F: { image: \"o/in.png\" }  # 4",
+        ],
+        false => [""; 4],
+    };
+    all[n] = lines;
+    backed(all)
+}
+
+/// What a draft has at each place of [`behind_what`].
+fn backgrounds_of(template: &EditTemplate) -> [Option<Picture>; 4] {
+    let of = |place: Place| {
+        let mut pages = template.pages.iter();
+        pages
+            .find(|page| page.place == place)
+            .unwrap()
+            .background
+            .clone()
+    };
+    [
+        template.panel_background.clone(),
+        template.background.clone(),
+        of(page(None, "main")),
+        of(page(Some("tools"), "main")),
+    ]
+}
+
+fn put_backgrounds(template: &mut EditTemplate, all: [Option<Picture>; 4]) {
+    let [panel, every, main, inside] = all;
+    template.panel_background = panel;
+    template.background = every;
+    for (place, image) in [
+        (page(None, "main"), main),
+        (page(Some("tools"), "main"), inside),
+    ] {
+        let mut pages = template.pages.iter_mut();
+        pages.find(|page| page.place == place).unwrap().background = image;
+    }
+}
+
+/// `yaml` as the settings leave it with `image` at the place `n`.
+fn with_background(yaml: &str, n: usize, image: Option<Picture>) -> String {
+    after(yaml, "en", |draft| {
+        let mut all = backgrounds_of(draft);
+        all[n] = image;
+        put_backgrounds(draft, all);
+    })
+}
+
+#[test]
+fn a_background_is_opened_as_it_is_written() {
+    for n in 0..4 {
+        for lines in BACKGROUNDS {
+            for (end, yaml) in both_ends(&backed_at(n, lines, false)) {
+                let mut wanted = [None, None, None, None];
+                wanted[n] = file("images/a.png");
+                let read = opened_in(&yaml, "en");
+                assert_eq!(backgrounds_of(&read), wanted, "{lines} at {n} ({end})");
+                // No other page has it: they only show that of the template.
+                let more = read
+                    .pages
+                    .iter()
+                    .find(|one| one.place == page(None, "more"));
+                assert_eq!(more.unwrap().background, None);
+            }
+        }
+    }
+    let all = opened_in(&backed_at(0, BACKGROUNDS[0], true), "en");
+    let wanted = ["images/a.png", "o/every.png", "o/main.png", "o/in.png"];
+    assert_eq!(backgrounds_of(&all), wanted.map(file));
+}
+
+/// The path of its picture and nothing else: not its quotes, but for its own, nor what is said beside it.
+#[test]
+fn only_the_picture_of_a_background_changes_in_the_file() {
+    for n in 0..4 {
+        for lines in BACKGROUNDS {
+            for others in [false, true] {
+                let yaml = backed_at(n, lines, others);
+                let changed = once(&yaml, as_written(lines), &format!("\"{NEW}\""));
+                for (end, yaml, wanted) in ends_of(&yaml, &changed) {
+                    let text = with_background(&yaml, n, file(NEW));
+                    is_whole(&text, &wanted, &format!("{lines} at {n} ({end})"));
+                    // The one it has already writes nothing, however it is written.
+                    assert_eq!(with_background(&yaml, n, file("images/a.png")), yaml);
+                }
+            }
+        }
+    }
+}
+
+/// All of it goes, and nothing else. What is said in a line of its own stays: it may say more than that.
+#[test]
+fn a_background_that_is_taken_away_takes_its_lines() {
+    for n in 0..4 {
+        for lines in BACKGROUNDS {
+            for others in [false, true] {
+                let (yaml, bare) = (backed_at(n, lines, others), backed_at(n, "", others));
+                for (end, yaml, bare) in ends_of(&yaml, &bare) {
+                    let what = format!("{lines} at {n} ({end})");
+                    let text = with_background(&yaml, n, None);
+                    let said = "# Of the old one.";
+                    assert_eq!(text.contains(said), lines.contains(said), "{what}");
+                    let left = without_lines(&text, &[said]);
+                    is_whole(&left, &bare, &what);
+                }
+            }
+        }
+    }
+}
+
+/// What `text` has that `yaml` has not, which is all together.
+fn put_in<'a>(yaml: &str, text: &'a str) -> &'a str {
+    let is_same = |(a, b): &(char, char)| a == b;
+    let before = yaml.chars().zip(text.chars()).take_while(is_same);
+    let before: usize = before.map(|(c, _)| c.len_utf8()).sum();
+    let added = text.len() - yaml.len();
+    // What is added can end as what is before it does.
+    let start = (0..=before).rev().find(|at| {
+        yaml.is_char_boundary(*at)
+            && text.is_char_boundary(at + added)
+            && text[at + added..] == yaml[*at..]
+    });
+    let start = start.unwrap_or_else(|| panic!("more than that has changed:\n{text}"));
+    &text[start..start + added]
+}
+
+/// Where there is none it is written in lines of its own, and all the others are as they were. Taken away again, it is
+/// the file it was.
+#[test]
+fn a_new_background_only_adds_its_lines() {
+    for n in 0..4 {
+        for others in [false, true] {
+            for (end, yaml) in both_ends(&backed_at(n, "", others)) {
+                let text = with_background(&yaml, n, file(NEW));
+                let what = format!("at {n}, {others} ({end})\n{text}");
+                let added = put_in(&yaml, &text);
+                assert_eq!(added.matches(NEW).count(), 1, "{what}");
+                assert_eq!(added.matches("background").count(), 1, "{what}");
+                assert!(!added.contains('#'), "{what}");
+                let bare = text.replace("\r\n", "");
+                assert!(
+                    !bare.contains('\r') && !(end == "CRLF" && bare.contains('\n')),
+                    "{what}"
+                );
+                assert_eq!(with_background(&text, n, None), yaml, "{what}");
+            }
+        }
+    }
+}
+
+/// From any of what the four places can have to any other: 81 ways each, with every pair of them.
+#[test]
+fn every_background_reads_back() {
+    let news = [None, file("images/a.png"), file(NEW)];
+    let every: Vec<[Option<Picture>; 4]> = (0..81)
+        .map(|n: usize| [0, 1, 2, 3].map(|at| news[n / 3usize.pow(at) % 3].clone()))
+        .collect();
+    let bare = backed([""; 4]);
+    on_every(&every, |from| {
+        for yaml in both_ends(&bare).map(|(_, yaml)| yaml) {
+            let was = after(&yaml, "en", |draft| put_backgrounds(draft, from.clone()));
+            assert_eq!(&backgrounds_of(&opened_in(&was, "en")), from);
+            for to in &every {
+                let text = after(&was, "en", |draft| put_backgrounds(draft, to.clone()));
+                let read = opened_in(&text, "en");
+                assert_eq!(&backgrounds_of(&read), to, "from {from:?}");
+                // It is what the panel would read too.
+                let doc = read_backgrounds(&text);
+                let wanted = to.clone().map(|picture| match picture {
+                    Some(Picture::File(path)) => json!({ "image": path }),
+                    _ => Value::Null,
+                });
+                assert_eq!(doc, wanted, "from {from:?}");
+            }
+        }
+        Ok(())
+    });
+}
+
+/// The backgrounds of `yaml` as they are in the file, in the order of [`behind_what`].
+fn read_backgrounds(yaml: &str) -> [Value; 4] {
+    let doc = read(yaml);
+    [
+        doc["panel_background"].clone(),
+        doc["background"].clone(),
+        doc["pages"][0]["background"].clone(),
+        doc["folders"][0]["pages"][0]["background"].clone(),
+    ]
+}
+
+#[test]
+fn moving_it_leaves_one() {
+    for (from, to) in [(0, 1), (1, 0)] {
+        for lines in BACKGROUNDS {
+            let bare = backed([""; 4]);
+            for (end, yaml, bare) in ends_of(&backed_at(from, lines, false), &bare) {
+                let what = format!("{lines} from {from} ({end})");
+                let move_it = |yaml: &str| {
+                    after(yaml, "en", |draft| {
+                        let mut all = backgrounds_of(draft);
+                        all.swap(0, 1);
+                        put_backgrounds(draft, all);
+                    })
+                };
+                let text = move_it(&yaml);
+                let mut wanted = [Value::Null, Value::Null, Value::Null, Value::Null];
+                wanted[to] = json!({ "image": "images/a.png" });
+                assert_eq!(read_backgrounds(&text), wanted, "{what}\n{text}");
+                // Only it: the rest of the file is that of one without any.
+                let without = without_lines(&text, &["# Of the old one."]);
+                let added = put_in(&bare, &without);
+                assert_eq!(added.matches("images/a.png").count(), 1, "{what}\n{text}");
+                assert_eq!(
+                    text.contains("# Of the old one."),
+                    lines.contains("# Of the old one.")
+                );
+                // And back, there is one still.
+                let mut back = [Value::Null, Value::Null, Value::Null, Value::Null];
+                back[from] = json!({ "image": "images/a.png" });
+                assert_eq!(read_backgrounds(&move_it(&text)), back, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn one_of_two_changes_alone() {
+    // The same picture in both, so that only its place tells one from the other.
+    for lines in BACKGROUNDS {
+        for (n, other) in [(0, 1), (1, 0), (2, 1), (1, 2), (3, 2), (2, 0)] {
+            let mut both = [""; 4];
+            (both[n], both[other]) = (lines, lines);
+            let mut alone = [""; 4];
+            alone[other] = lines;
+            let new = lines.replace(as_written(lines), &format!("\"{NEW}\""));
+            let mut changed = both;
+            changed[n] = &new;
+            for (end, yaml, wanted) in ends_of(&backed(both), &backed(changed)) {
+                let what = format!("{lines} at {n} and {other} ({end})");
+                is_whole(&with_background(&yaml, n, file(NEW)), &wanted, &what);
+            }
+            if lines.contains("# Of the old one.") {
+                continue;
+            }
+            for (end, yaml, wanted) in ends_of(&backed(both), &backed(alone)) {
+                let what = format!("without {lines} at {n} and {other} ({end})");
+                is_whole(&with_background(&yaml, n, None), &wanted, &what);
+            }
+        }
+    }
+}
+
+/// Checks that `yaml`, which says `root`, says it with `all` once they are done, that each comment in a line of its own
+/// is where it was, and that no end of line is another one.
+fn is_all_that_changes(name: &str, yaml: &str, root: &Value, all: &[Change]) -> Result<(), String> {
+    let name = format!("{name}, {all:?}");
+    let text = edited(&Revision::new(yaml), all, &EditLanguages::default())
+        .map_err(|error| format!("{name}: {error:?}"))?;
+    let mut expected = root.clone();
+    for change in all {
+        expect(&mut expected, change, None);
+    }
+    if let Some(why) = difference("", &expected, &read(&text)) {
+        return Err(format!("{name}: {why}"));
+    }
+    let whole = |text: &str| texts(&comments(text), true);
+    if whole(yaml) != whole(&text) {
+        return Err(format!(
+            "{name}: a comment is lost, new or in another place\n{text}"
+        ));
+    }
+    let bare = text.replace("\r\n", "");
+    if bare.contains('\r') || (yaml.contains('\r') && bare.contains('\n')) {
+        return Err(format!("{name}: the ends of line are mixed"));
+    }
+    Ok(())
+}
+
+/// Every place of every template there is, commented or not: put, changed for another one and taken away.
+#[test]
+fn a_background_goes_in_every_template() {
+    let done = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        if TemplateText::parse(&found.yaml).is_err() || !root["pages"].is_array() {
+            return Ok(());
+        }
+        let pages = places(root).into_iter().map(|(place, _)| place);
+        let pages = pages.filter(|place| *place != Place::Sidebar);
+        let mut all = vec![BackgroundOf::Panel, BackgroundOf::EveryPage];
+        all.extend(pages.map(BackgroundOf::Page));
+        for (how, yaml) in [
+            ("", found.yaml.clone()),
+            (" commented", commented(&found.yaml)),
+        ] {
+            for (end, yaml) in both_ends(&yaml) {
+                let name = format!("{}{how} ({end})", found.name());
+                for image in [file("images/a.png"), None] {
+                    let each = all.iter().map(|of| background(of, image.clone()));
+                    let each: Vec<Change> = each.collect();
+                    let alone = each.iter().map(std::slice::from_ref);
+                    for some in alone.chain([&each[..]]) {
+                        is_all_that_changes(&name, &yaml, root, some)?;
+                    }
+                    done.fetch_add(each.len(), Ordering::SeqCst);
+                }
+            }
+        }
+        Ok(())
+    });
+    let done = done.into_inner();
+    assert!(done > 3_000, "only {done}");
+}
+
+/// One Plinth brings by its name is an icon, and no template with it as a background loads; one that is not a file yet
+/// cannot be written; and the sidebar, or a page that is not there, has none.
+#[test]
+fn a_background_that_cannot_be_written_is_told() {
+    let languages = EditLanguages::default();
+    let yaml = backed_at(1, BACKGROUNDS[3], false);
+    let refused = |change: Change| edited(&Revision::new(&yaml), &[change], &languages).err();
+    for of in behind_what() {
+        for picture in [Picture::Named("lucide:map".into()), Picture::New(7)] {
+            let why = refused(background(&of, Some(picture.clone())));
+            assert_eq!(
+                why,
+                Some(EditError::NotWhatWasAsked),
+                "{picture:?} at {of:?}"
+            );
+        }
+    }
+    for place in [
+        Place::Sidebar,
+        page(None, "gone"),
+        page(Some("gone"), "main"),
+        page(Some("tools"), "more"),
+    ] {
+        for image in [file(NEW), None] {
+            let why = refused(background(&BackgroundOf::Page(place.clone()), image));
+            assert_eq!(why, Some(EditError::NotWhatWasAsked), "{place:?}");
+        }
+    }
+}
+
+/// A page that is made with a background has it, in the root and in a folder, and it is the only one that does.
+#[test]
+fn a_new_page_has_its_background() {
+    for folder in [None, Some("tools")] {
+        let place = page(folder, "page_1");
+        for (end, yaml) in both_ends(&backed([""; 4])) {
+            let text = after(&yaml, "en", |draft| {
+                let mut new = new_page(place.clone(), Some("Fishing"), 2, 3);
+                new.background = file(NEW);
+                // At the end of those of its place.
+                let last = draft
+                    .pages
+                    .iter()
+                    .rposition(|page| folder_of(&page.place) == folder);
+                draft.pages.insert(last.unwrap() + 1, new);
+                let mut one = small_button("button_1", place.clone(), cell(0, 0));
+                one.tap = Some(EditAction::App("app.home".into()));
+                draft.buttons.push(one);
+            });
+            let new = page_read(&text, "en", &place);
+            assert_eq!(new.background, file(NEW), "{folder:?} ({end})\n{text}");
+            assert_eq!((new.rows, new.cols), (2, 3));
+            assert_eq!(text.matches(NEW).count(), 1);
+            assert_eq!(
+                backgrounds_of(&opened_in(&text, "en")),
+                [None, None, None, None]
+            );
+        }
+    }
+}
+
+/// With the page go its lines, and with the folder those of its pages; those of the others stay.
+#[test]
+fn the_background_of_a_page_goes_with_it() {
+    let yaml = backed([
+        "F: { image: p.png }",
+        "F: { image: e.png }",
+        BACKGROUNDS[3],
+        "F:\n  image: 'in.png'",
+    ]);
+    for (end, yaml) in both_ends(&yaml) {
+        let text = after(&yaml, "en", |draft| {
+            draft.pages.retain(|one| one.place != page(None, "main"));
+            draft.buttons.retain(|one| one.place != page(None, "main"));
+        });
+        assert!(!text.contains("images/a.png"), "{end}\n{text}");
+        let doc = read(&text);
+        assert_eq!(doc["pages"][0]["id"], "more");
+        assert_eq!(doc["background"]["image"], "e.png");
+        assert_eq!(doc["panel_background"]["image"], "p.png");
+        assert_eq!(
+            doc["folders"][0]["pages"][0]["background"]["image"],
+            "in.png"
+        );
+        // And the pages in another order take each its own.
+        let text = after(&yaml, "en", |draft| draft.pages.swap(0, 1));
+        let doc = read(&text);
+        assert_eq!(doc["pages"][0].get("background"), None);
+        assert_eq!(doc["pages"][1]["background"]["image"], "images/a.png");
+    }
+}
+
+/// A comma after the last thing between braces of several lines, with a comment or not: all of them go, and no brace is
+/// left behind.
+#[test]
+fn a_theme_with_a_comma_at_its_end_goes_whole() {
+    let own = "\n  size.button.radius: '12px',";
+    for comment in ["", "  # the frames"] {
+        for own in ["", own] {
+            let was = format!("theme: {{{own}\n  base: 'arte',{comment}\n}}  # mine");
+            becomes(&was, None, false, "");
+            becomes(&was, Some("neon"), false, "theme: \"neon\"  # mine");
+        }
+        let was = format!("theme: {{{own}\n  base: 'arte',{comment}\n}}");
+        let is = was.replace("'arte'", "\"neon\"");
+        becomes(&was, Some("neon"), true, &is);
     }
 }

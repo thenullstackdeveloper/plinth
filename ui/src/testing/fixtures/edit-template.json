@@ -1,4 +1,8 @@
 {
+  "background": {
+    "kind": "file",
+    "path": "img/stone.png"
+  },
   "buttons": [
     {
       "apart": [
@@ -416,6 +420,7 @@
   "longPressMs": 400,
   "pages": [
     {
+      "background": null,
       "cols": 6,
       "minCols": 6,
       "minRows": 1,
@@ -429,6 +434,10 @@
       "rows": 2
     },
     {
+      "background": {
+        "kind": "file",
+        "path": "img/marks.png"
+      },
       "cols": 1,
       "minCols": 0,
       "minRows": 0,
@@ -442,6 +451,10 @@
       "rows": 1
     }
   ],
+  "panelBackground": {
+    "id": 8,
+    "kind": "new"
+  },
   "theme": {
     "base": "neon",
     "own": 3

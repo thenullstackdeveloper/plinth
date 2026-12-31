@@ -12,6 +12,7 @@ import {
   type FakeOptions,
 } from "../../e2e/fakeBackend";
 import type { EditProblem, EditTemplate, EditTheme, LooksDto } from "../adapters/panelApi";
+import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
 import pageEdits from "./fixtures/page-edits.json";
 import contract from "./fixtures/view-contract.json";
@@ -108,6 +109,33 @@ describe("the e2e fake backend", () => {
     const undone = (await invoke("look_edit", { key, revision: saved.revision, base: revision, draft: opened })) as LooksDto;
     const was = asked.find((one) => one.theme.base === opened.theme.base && one.theme.own === opened.theme.own);
     expect(undone.panel).toEqual(was?.looks.panel);
+  });
+
+  // `what_the_page_sends_of_its_backgrounds_is_answered` of the same file.
+  const backgrounds = backgroundEdits as unknown as {
+    bare: EditTemplate;
+    backed: EditTemplate;
+    asked: { name: string; backed: boolean; draft: EditTemplate; problem: EditProblem | null; becomesFolder: string | null; pictures: Record<string, string>; after: EditTemplate }[];
+  };
+  test.each(backgrounds.asked.map((one) => [one.name, one] as const))("the fake answers of the backgrounds as Rust does: %s", async (_, one) => {
+    const w: Record<string, unknown> = {};
+    const active = one.backed ? { key: "full/", label: "full/" } : { key: "mine.yaml", label: "mine" };
+    const picks = ["fire.svg", "water.svg"].map((name) => ({ name, uri: `drawing of ${name}`, width: 8, height: 8 }));
+    const editor = { template: one.backed ? backgrounds.backed : backgrounds.bare, picks, folders: ["mine"] };
+    fakeWindow(fakeSetup({ templates: { active, user: [active] }, editor }), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    for (const { name } of picks) expect(await invoke("pick_picture", { use: "background" })).toMatchObject({ name });
+    const { key, revision } = (await invoke("open_editor", {})) as { key: string; revision: number };
+    const sent = { key, revision, base: revision, draft: one.draft };
+    expect(await invoke("check_edit", sent)).toEqual(one.problem);
+    if (one.becomesFolder !== null) {
+      await expect(invoke("save_edit", { ...sent, asCopy: false, folder: null })).rejects.toMatchObject({ becomesFolder: one.becomesFolder });
+    }
+    const saved = await invoke("save_edit", { ...sent, asCopy: false, folder: one.becomesFolder });
+    expect(saved).toMatchObject({ key: one.backed ? "full/" : one.becomesFolder === null ? "mine.yaml" : "mine/", pictures: one.pictures });
+    const { template, images } = (await invoke("open_editor", {})) as { template: EditTemplate; images: Record<string, unknown> };
+    expect(template).toEqual(one.after);
+    for (const path of Object.values(one.pictures)) expect(Object.keys(images)).toContain(path);
   });
 
   test("the fake knows no theme that Plinth does not have", async () => {

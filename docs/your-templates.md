@@ -115,8 +115,8 @@ never over a folder that exists, when you make a new template or duplicate one i
 [Plinth settings](using-plinth.md#templates), which makes a new folder and leaves the original as it is,
 when you change its title or its game there, and when you change one [there](using-plinth.md#buttons-1)
 and save it: it then writes only what you changed, and your comments and the rest of the file stay as
-they are. The pictures you put on its buttons are copied to its `images` folder, never over a file that is
-there, and stay when you no longer use them.
+they are. The pictures you put on its buttons and behind its pages are copied to its `images` folder, never
+over a file that is there, and stay when you no longer use them.
 
 **The name of the folder or of the file changes in one case only:** the first picture you put in a template that
 was a single file makes a folder of it, called as the file was. It asks before, and its title stays.

@@ -147,6 +147,8 @@ fn template_of(doc: &Value, languages: &EditLanguages) -> EditTemplate {
         folders,
         buttons,
         theme: theme_of(doc),
+        background: background_of(doc, "background"),
+        panel_background: background_of(doc, "panel_background"),
         long_press_ms: times("long_press_ms", default.long_press().as_millis()),
         double_tap_ms: times("double_tap_ms", default.double_tap().as_millis()),
     }
@@ -188,7 +190,13 @@ fn page_of(
         cols: cols.unwrap_or(0).max(min_cols),
         min_rows,
         min_cols,
+        background: background_of(node, "background"),
     }
+}
+
+/// The picture of the background `field` of `node`, which is always a file.
+fn background_of(node: &Value, field: &str) -> Option<Picture> {
+    text(node.get(field)?, "image").map(Picture::File)
 }
 
 fn number(node: &Value, field: &str) -> Option<u16> {

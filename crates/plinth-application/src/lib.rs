@@ -27,9 +27,9 @@ pub use dto::{
     ThemeVar,
 };
 pub use editing::{
-    changes, tells, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFace,
-    EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture,
-    PictureProblem, Place,
+    changes, tells, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError,
+    EditFace, EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel,
+    Picture, PictureProblem, Place,
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{

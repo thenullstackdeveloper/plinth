@@ -16,7 +16,8 @@
         "rows": 2,
         "cols": 3,
         "minRows": 0,
-        "minCols": 0
+        "minCols": 0,
+        "background": null
       },
       {
         "place": {
@@ -29,7 +30,8 @@
         "rows": 1,
         "cols": 1,
         "minRows": 0,
-        "minCols": 0
+        "minCols": 0,
+        "background": null
       },
       {
         "place": {
@@ -42,7 +44,8 @@
         "rows": 1,
         "cols": 2,
         "minRows": 0,
-        "minCols": 0
+        "minCols": 0,
+        "background": null
       }
     ],
     "folders": [
@@ -376,6 +379,8 @@
       "base": null,
       "own": 0
     },
+    "background": null,
+    "panelBackground": null,
     "longPressMs": 400,
     "doubleTapMs": 300
   },

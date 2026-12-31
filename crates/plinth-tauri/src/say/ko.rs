@@ -327,7 +327,7 @@ fn did_not_load(name: &str, why: &str) -> String {
     format!("`{name}` 템플릿을 불러오지 못했어요: {why}")
 }
 
-/// Why a picture the user chose is not put on a button.
+/// Why a picture the user chose is not put on a button or behind it.
 fn picture(problem: &PictureProblem) -> String {
     match problem {
         PictureProblem::NotAPicture { file } => format!("`{file}` 파일은 Plinth가 쓸 수 있는 형식이 아니에요. PNG, JPG, WebP, GIF, SVG만 쓸 수 있어요."),
@@ -342,7 +342,8 @@ fn picture(problem: &PictureProblem) -> String {
         } => {
             let what = match use_ {
                 ImageUse::Icon => "아이콘",
-                ImageUse::ButtonImage | ImageUse::Background => "버튼 이미지",
+                ImageUse::ButtonImage => "버튼 이미지",
+                ImageUse::Background => "배경",
             };
             let is_size = matches!(measured, ImageMeasure::Pixels { .. });
             let (measured, limit) = (measure(measured), measure(limit));

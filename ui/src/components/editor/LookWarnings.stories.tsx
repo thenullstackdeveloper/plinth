@@ -61,6 +61,21 @@ export const OverAnImage: Story = {
   },
 };
 
+/** What reads badly is measured against the colours: that the picture behind is not is said with it, and at no other time. */
+export const OverABackground: Story = {
+  args: { isOverBackground: true, failures: [failure("text.rest", "button.background.rest", 3.1, 4.5)] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent(/3\.1.*The background is not measured\.$/);
+  },
+};
+
+export const BackgroundAlone: Story = {
+  args: { isOverBackground: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
+  },
+};
+
 export const ABlankKey: Story = {
   args: { look: { ...NO_LOOK, hideLabel: true } },
   play: async ({ canvas }) => {

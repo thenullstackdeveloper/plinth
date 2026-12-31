@@ -314,15 +314,16 @@ fn node<'a>(
 }
 
 /// Where a list or a map ends, its last child ending in `last`: with it, or in
-/// its bracket, which comes after spaces, a comma and comments. The parser may
-/// end it, `closed`, after a comment that follows it.
+/// its bracket, which comes after spaces, a comma and comments. The end the parser
+/// gives, `closed`, may be before it, with a comma after its last child, or after a
+/// comment that follows it.
 fn end_of(text: &str, inline: bool, last: usize, closed: usize) -> usize {
     if !inline {
         return last;
     }
     let mut in_comment = false;
     let from = last + usize::from(text[last..].starts_with(['{', '[']));
-    for (at, c) in text[from..closed].char_indices() {
+    for (at, c) in text[from..].char_indices() {
         match c {
             '\n' => in_comment = false,
             '#' => in_comment = true,

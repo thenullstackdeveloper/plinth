@@ -15,6 +15,7 @@ import {
   type EditTemplate,
   type LooksDto,
   type NotSaved,
+  type Picture,
   type Reason,
   reasonOf,
   type Saved,
@@ -147,6 +148,9 @@ function whereItGoes<A extends EditAction | null>(action: A, isApart: boolean): 
 
 /** What opens the folder `id`. */
 const toFolder = (id: string): EditAction => ({ kind: "app", action: `app.open_folder:${id}` });
+
+/** Where a background goes: behind the whole panel, behind every page without one of its own, or behind one page. */
+export type BackgroundOf = "panel" | "pages" | EditPlace;
 
 /** A button there, without a name or an action. */
 function newButton(id: string, place: EditPlace, row: number, col: number): EditButton {
@@ -406,6 +410,10 @@ type EditorState = {
   setTheme(base: string | null): void;
   /** Takes away every value the template has over its theme. */
   dropOwnValues(): void;
+  /** Puts a picture behind the whole panel, behind the pages or behind one of them, or takes away the one there is. */
+  setBackground(of: BackgroundOf, image: Picture | null): void;
+  /** Takes the only picture of the template there is behind the whole panel, or behind the pages. */
+  moveBackground(to: "panel" | "pages"): void;
   copy(action: EditAction): void;
   /** Keeps the drawing of a picture that was just chosen. */
   keepPicture(key: string, image: EditorImage): void;
@@ -798,7 +806,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (template === null || like === undefined) return;
       const id = freshPlaceId("page", template, saved, ...undoable());
       const place: EditPlace = { kind: "page", folder, page: id };
-      const page: EditPage = { place, name: null, nameLanguage: null, rows: like.rows, cols: like.cols, minRows: 0, minCols: 0 };
+      const page: EditPage = { place, name: null, nameLanguage: null, rows: like.rows, cols: like.cols, minRows: 0, minCols: 0, background: null };
       const last = template.pages.map((one) => inDeck(one.place, folder)).lastIndexOf(true);
       const pages = [...template.pages.slice(0, last + 1), page, ...template.pages.slice(last + 1)];
       const wayBack: EditButton[] =
@@ -860,7 +868,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const id = freshPlaceId("folder", ...known);
       const folder: EditFolder = { id, name: null, nameLanguage: null, afterPress: "close", parent: like.place.folder };
       const place: EditPlace = { kind: "page", folder: id, page: freshPlaceId("page", ...known) };
-      const page: EditPage = { place, name: null, nameLanguage: null, rows: like.rows, cols: like.cols, minRows: 0, minCols: 0 };
+      const page: EditPage = { place, name: null, nameLanguage: null, rows: like.rows, cols: like.cols, minRows: 0, minCols: 0, background: null };
       const wayBack: EditButton = { ...newButton(freshId(...known), place, 0, 0), label: back, tap: { kind: "app", action: "app.back" } };
       const withIt = { ...template, folders: [...template.folders, folder], pages: [...template.pages, page], buttons: [...template.buttons, wayBack] };
       // Without a name, as the folder: they are given it at once.
@@ -913,6 +921,26 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
     dropOwnValues() {
       get().change((template) => ({ ...template, theme: { ...template.theme, own: 0 } }));
+    },
+
+    setBackground(of, image) {
+      get().change((template) => {
+        if (of === "panel") return { ...template, panelBackground: image };
+        if (of === "pages") return { ...template, background: image };
+        const key = placeKey(of);
+        const pages = template.pages.map((page) => (placeKey(page.place) === key ? { ...page, background: image } : page));
+        return { ...template, pages };
+      });
+    },
+
+    moveBackground(to) {
+      get().change((template) => {
+        const { panelBackground, background } = template;
+        // With the two, one would go over the other.
+        if (panelBackground !== null && background !== null) return template;
+        const image = panelBackground ?? background;
+        return { ...template, background: to === "pages" ? image : null, panelBackground: to === "panel" ? image : null };
+      });
     },
 
     copy(action) {

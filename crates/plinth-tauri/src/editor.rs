@@ -17,8 +17,8 @@ use plinth_application::{
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
     button_failures, key_capacity_with, Action, AfterPress, AppAction, ComponentId, DeckId,
-    ImageOrigin, ImagePath, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, NamedPart,
-    PanelSize, Template, Theme, ThemeOverrides, TokenPath, TokenValue,
+    ImageOrigin, ImagePath, ImageRef, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon,
+    NamedPart, PanelSize, Template, Theme, ThemeOverrides, TokenPath, TokenValue,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -234,6 +234,7 @@ pub struct EditPageDto {
     pub cols: u16,
     pub min_rows: u16,
     pub min_cols: u16,
+    pub background: Option<PictureDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,6 +263,8 @@ pub struct EditTemplateDto {
     pub folders: Vec<EditFolderDto>,
     pub buttons: Vec<EditButtonDto>,
     pub theme: EditThemeDto,
+    pub background: Option<PictureDto>,
+    pub panel_background: Option<PictureDto>,
     pub long_press_ms: u32,
     pub double_tap_ms: u32,
 }
@@ -549,6 +552,7 @@ impl From<EditTemplate> for EditTemplateDto {
                     cols: page.cols,
                     min_rows: page.min_rows,
                     min_cols: page.min_cols,
+                    background: page.background.map(Into::into),
                 })
                 .collect(),
             folders: template
@@ -567,6 +571,8 @@ impl From<EditTemplate> for EditTemplateDto {
                 base: template.theme.base,
                 own: template.theme.own,
             },
+            background: template.background.map(Into::into),
+            panel_background: template.panel_background.map(Into::into),
             long_press_ms: template.long_press_ms,
             double_tap_ms: template.double_tap_ms,
         }
@@ -589,6 +595,7 @@ impl From<EditTemplateDto> for EditTemplate {
                     cols: page.cols,
                     min_rows: page.min_rows,
                     min_cols: page.min_cols,
+                    background: page.background.map(Into::into),
                 })
                 .collect(),
             folders: template
@@ -609,6 +616,8 @@ impl From<EditTemplateDto> for EditTemplate {
                 base: template.theme.base,
                 own: template.theme.own,
             },
+            background: template.background.map(Into::into),
+            panel_background: template.panel_background.map(Into::into),
             long_press_ms: template.long_press_ms,
             double_tap_ms: template.double_tap_ms,
         }
@@ -1312,8 +1321,8 @@ fn has_a_lock(template: &Template) -> bool {
 }
 
 /// Marks each button of `template` the panel does not show, and gives the icon
-/// and the image of each one and of each of its states, by what the template
-/// writes.
+/// and the image of each one and of each of its states, and every background, by
+/// what the template writes.
 fn dress(
     template: &mut EditTemplate,
     loaded: &Template,
@@ -1321,6 +1330,35 @@ fn dress(
 ) -> BTreeMap<String, EditorImageDto> {
     let shown = loaded.shown(|name| launchers.shows(name));
     let mut images = BTreeMap::new();
+    // By the path it writes: one file can be read under another, where
+    // `a.png` and `A.png` are the same.
+    let mut give = |picture: &Option<Picture>, image: Option<ImageRef>| {
+        let (Some(Picture::Named(name) | Picture::File(name)), Some(image)) = (picture, image)
+        else {
+            return;
+        };
+        let Some(asset) = loaded.images().get(image.0) else {
+            return;
+        };
+        images
+            .entry(name.clone())
+            .or_insert_with(|| EditorImageDto {
+                uri: data_uri::of(asset),
+                mask: !matches!(asset.origin, ImageOrigin::File(_)),
+            });
+    };
+    give(&template.panel_background, loaded.panel_background());
+    give(&template.background, loaded.every_page_background());
+    // One without its own shows that of the template, which is not said of it.
+    for page in &template.pages {
+        let Place::Page { folder, page: id } = &page.place else {
+            continue;
+        };
+        let deck = folder.as_deref().unwrap_or("root");
+        if let Ok(view) = format!("{deck}/{id}").parse() {
+            give(&page.background, loaded.page_background(&view));
+        }
+    }
     for button in &mut template.buttons {
         let id = ComponentId::new(button.id.as_str());
         let Some(component) = loaded.find_component(&id) else {
@@ -1335,8 +1373,6 @@ fn dress(
             });
             button.on_panel = gone.unwrap_or(OnPanel::LeadsNowhere);
         }
-        // By the path it writes: one file can be read under another, where
-        // `a.png` and `A.png` are the same.
         let visual = &component.visual;
         let own = [
             (&button.look.icon, visual.icon),
@@ -1350,19 +1386,7 @@ fn dress(
             ]
         });
         for (picture, image) in own.into_iter().chain(faces) {
-            let (Some(Picture::Named(name) | Picture::File(name)), Some(image)) = (picture, image)
-            else {
-                continue;
-            };
-            let Some(asset) = loaded.images().get(image.0) else {
-                continue;
-            };
-            images
-                .entry(name.clone())
-                .or_insert_with(|| EditorImageDto {
-                    uri: data_uri::of(asset),
-                    mask: !matches!(asset.origin, ImageOrigin::File(_)),
-                });
+            give(picture, image);
         }
     }
     images
@@ -2023,12 +2047,13 @@ impl PickedDto {
     }
 }
 
-/// What a picture is chosen for.
+/// What a picture is chosen for: a background is of the panel, of every page or of one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PictureUseDto {
     Icon,
     Image,
+    Background,
 }
 
 impl From<PictureUseDto> for ImageUse {
@@ -2036,6 +2061,7 @@ impl From<PictureUseDto> for ImageUse {
         match use_ {
             PictureUseDto::Icon => Self::Icon,
             PictureUseDto::Image => Self::ButtonImage,
+            PictureUseDto::Background => Self::Background,
         }
     }
 }
@@ -2412,7 +2438,7 @@ mod tests {
     use plinth_application::testing::{
         FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
     };
-    use plinth_application::{AppName, Front, FrontApp, Run, StoreProblem, STEADY};
+    use plinth_application::{AppName, BackgroundOf, Front, FrontApp, Run, StoreProblem, STEADY};
 
     use super::*;
     use super::{check as check_with, save_on as save_with};
@@ -2640,6 +2666,7 @@ mod tests {
                     cols: 6,
                     min_rows: 1,
                     min_cols: 6,
+                    background: None,
                 },
                 EditPage {
                     place: page(Some("raid"), "marks"),
@@ -2649,6 +2676,7 @@ mod tests {
                     cols: 1,
                     min_rows: 0,
                     min_cols: 0,
+                    background: Some(Picture::File("img/marks.png".into())),
                 },
             ],
             folders: vec![EditFolder {
@@ -2686,6 +2714,8 @@ mod tests {
                 base: Some("neon".into()),
                 own: 3,
             },
+            background: Some(Picture::File("img/stone.png".into())),
+            panel_background: Some(Picture::New(8)),
             long_press_ms: 400,
             double_tap_ms: 300,
         }
@@ -6027,11 +6057,16 @@ sidebar:
     /// As the page asks for it: `{ use: "icon" }`.
     #[test]
     fn what_a_picture_is_for_is_said_by_the_page() {
-        for (said, use_) in [("icon", ImageUse::Icon), ("image", ImageUse::ButtonImage)] {
+        for (said, use_) in [
+            ("icon", ImageUse::Icon),
+            ("image", ImageUse::ButtonImage),
+            // It was none while only buttons had pictures: now the panel and its pages have them.
+            ("background", ImageUse::Background),
+        ] {
             let dto: PictureUseDto = serde_json::from_value(said.into()).unwrap();
             assert_eq!(ImageUse::from(dto), use_);
         }
-        assert!(serde_json::from_value::<PictureUseDto>("background".into()).is_err());
+        assert!(serde_json::from_value::<PictureUseDto>("panel".into()).is_err());
     }
 
     #[test]
@@ -6152,6 +6187,11 @@ sidebar:
 
     /// A template with `n` images of `bytes` each, and a button without any.
     fn full_of(test: &str, n: usize, bytes: usize) -> Bench {
+        full_as(test, n, bytes, |yaml| yaml)
+    }
+
+    /// The same, with what `change` makes of the template.
+    fn full_as(test: &str, n: usize, bytes: usize, change: impl FnOnce(String) -> String) -> Bench {
         let mut yaml = String::from(
             "schema_version: \"1\"\nmetadata: { game: \"Demo\", version: \"full\", author: \"me\" }\npages:\n",
         );
@@ -6177,7 +6217,7 @@ sidebar:
                 )
             })
             .collect();
-        folder_on_panel(test, &yaml, &files)
+        folder_on_panel(test, &change(yaml), &files)
     }
 
     /// An SVG of `bytes`, or of what it takes with 0, told apart by `what`.
@@ -6862,6 +6902,7 @@ sidebar:
             cols,
             min_rows: 0,
             min_cols: 0,
+            background: None,
         }
     }
 
@@ -8676,5 +8717,833 @@ sidebar:
         let shared: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         assert_eq!(answered, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
+    }
+
+    // --- The backgrounds ---
+
+    const BEHIND_ALL: BackgroundOf = BackgroundOf::Panel;
+    const BEHIND_PAGES: BackgroundOf = BackgroundOf::EveryPage;
+
+    /// Every place a background has in [`TEMPLATE`]: a page of the root and one of a folder have their own.
+    fn every_place() -> [BackgroundOf; 4] {
+        [
+            BEHIND_ALL,
+            BEHIND_PAGES,
+            BackgroundOf::Page(root_page("combat")),
+            BackgroundOf::Page(page_in("raid", "marks")),
+        ]
+    }
+
+    /// The picture `template` has at `of`.
+    fn behind<'a>(template: &'a mut EditTemplate, of: &BackgroundOf) -> &'a mut Option<Picture> {
+        match of {
+            BackgroundOf::Panel => &mut template.panel_background,
+            BackgroundOf::EveryPage => &mut template.background,
+            BackgroundOf::Page(place) => {
+                let mut pages = template.pages.iter_mut();
+                let page = pages.find(|page| page.place == *place);
+                &mut page.expect("the page is there").background
+            }
+        }
+    }
+
+    /// The draft of `opened` with the new picture 7 at `of`, as the page sends it.
+    fn backed(opened: &Opened, of: &BackgroundOf) -> EditTemplate {
+        let mut draft = opened.template.clone();
+        *behind(&mut draft, of) = Some(Picture::New(7));
+        as_sent(&draft)
+    }
+
+    /// Where the background of `of` is in what a file says.
+    fn written_at<'a>(said: &'a serde_json::Value, of: &BackgroundOf) -> &'a serde_json::Value {
+        let named = |all: &'a serde_json::Value, id: &str| {
+            let mut all = all.as_array().unwrap().iter();
+            all.find(|one| one["id"] == id).unwrap()
+        };
+        match of {
+            BackgroundOf::Panel => &said["panel_background"],
+            BackgroundOf::EveryPage => &said["background"],
+            BackgroundOf::Page(Place::Page { folder, page }) => {
+                let holder = match folder {
+                    Some(folder) => named(&said["folders"], folder),
+                    None => said,
+                };
+                &named(&holder["pages"], page)["background"]
+            }
+            BackgroundOf::Page(Place::Sidebar) => panic!("the sidebar has none"),
+        }
+    }
+
+    /// The template of these tests in a folder of the user, with `yaml` and these pictures in its `images`.
+    fn in_folder(test: &str, yaml: &str, names: &[&str]) -> Bench {
+        let files: Vec<_> = names
+            .iter()
+            .map(|name| (format!("images/{name}"), picture(name, name).bytes.to_vec()))
+            .collect();
+        folder_on_panel(test, yaml, &files)
+    }
+
+    /// [`TEMPLATE`] with a background at each place, all of them written by hand.
+    fn all_backed() -> String {
+        let yaml = with(
+            TEMPLATE,
+            "\npages:\n",
+            "\n# The mist.\npanel_background: { image: 'images/mist.svg' }   # it is slow\nbackground:\n  # Of the old one.\n  image: images/stone.svg\npages:\n",
+        );
+        // The first list of pages is that of the root.
+        let combat = yaml.find("  - id: combat\n").unwrap() + "  - id: combat\n".len();
+        let yaml = format!(
+            "{}    background: {{ image: \"images/glow.svg\" }}  # of the fights\n{}",
+            &yaml[..combat],
+            &yaml[combat..]
+        );
+        let marks = yaml.find("      - id: marks\n").unwrap() + "      - id: marks\n".len();
+        format!(
+            "{}        background:\n          image:   'images/cave.svg'\n{}",
+            &yaml[..marks],
+            &yaml[marks..]
+        )
+    }
+
+    const ITS_PICTURES: [&str; 4] = ["mist.svg", "stone.svg", "glow.svg", "cave.svg"];
+
+    #[test]
+    fn the_page_has_the_picture_of_every_background() {
+        let bench = in_folder("behind-images", &all_backed(), &ITS_PICTURES);
+        let (dto, opened) = bench.open_shown();
+        let mut template = opened.template.clone();
+        for (of, name) in every_place().iter().zip(ITS_PICTURES) {
+            let path = format!("images/{name}");
+            let its = behind(&mut template, of).clone();
+            assert_eq!(its, Some(Picture::File(path.clone())), "{of:?}");
+            let image = dto.images.get(&path).unwrap_or_else(|| panic!("no {path}"));
+            assert!(!image.mask, "{path} has its own colours");
+            let wanted = data_uri::base64(&picture(name, name).bytes);
+            assert!(image.uri.ends_with(&wanted), "{path} is another one");
+        }
+        // As the page reads them.
+        let sent = serde_json::to_value(&dto.template).unwrap();
+        let file =
+            |name: &str| serde_json::json!({ "kind": "file", "path": format!("images/{name}") });
+        assert_eq!(sent["panelBackground"], file("mist.svg"));
+        assert_eq!(sent["background"], file("stone.svg"));
+        let own: Vec<_> = dto
+            .template
+            .pages
+            .iter()
+            .map(|page| serde_json::to_value(page).unwrap()["background"].clone())
+            .collect();
+        assert_eq!(
+            own,
+            [serde_json::Value::Null, file("glow.svg"), file("cave.svg")]
+        );
+        // Without any, there is none to give.
+        let bare = Bench::new("behind-none", TEMPLATE);
+        let sent = serde_json::to_value(bare.open().0.template).unwrap();
+        assert_eq!(
+            (&sent["background"], &sent["panelBackground"]),
+            (&serde_json::Value::Null, &serde_json::Value::Null)
+        );
+    }
+
+    /// That of every page is seen in the card of the template, though each page has another one over it.
+    #[test]
+    fn the_background_of_every_page_is_given_when_all_have_their_own() {
+        let yaml = "schema_version: \"1\"\nmetadata: { game: Demo, version: \"1\", author: me }\nbackground: { image: images/stone.svg }\npages:\n  - id: main\n    background: { image: images/glow.svg }\n    components:\n      - { id: map, position: { row: 0, col: 0 }, keys: m, label: Map }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: app.toggle_lock, label: Lock }\n";
+        let bench = in_folder("behind-all-own", yaml, &["stone.svg", "glow.svg"]);
+        let images = bench.open_shown().0.images;
+        for name in ["stone.svg", "glow.svg"] {
+            let wanted = data_uri::base64(&picture(name, name).bytes);
+            let image = images.get(&format!("images/{name}"));
+            assert!(
+                image.is_some_and(|image| image.uri.ends_with(&wanted)),
+                "{name}"
+            );
+        }
+    }
+
+    /// At each place, in a template that is a folder: only that is written, with its picture; undone it is the file it
+    /// was, byte by byte, and done again it asks for no picture.
+    #[test]
+    fn a_background_is_saved_undone_and_done_again() {
+        for (n, of) in every_place().iter().enumerate() {
+            for (end, bare) in [
+                ("LF", TEMPLATE.replace("\r\n", "\n")),
+                ("CRLF", crlf(TEMPLATE)),
+            ] {
+                let bench = in_folder(&format!("behind-{n}"), &bare, &[]);
+                let (dto, opened) = bench.open_shown();
+                let draft = backed(&opened, of);
+                let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), None);
+                let saved = saved.unwrap();
+                assert_eq!(saved.pictures, BTreeMap::from([(7, FIRE.to_string())]));
+                let yaml = || bench.folders.read("full/").unwrap().yaml;
+                let done = yaml();
+                let mut wanted = said(&bare);
+                match of {
+                    BackgroundOf::Panel => {
+                        wanted["panel_background"] = serde_json::json!({ "image": FIRE })
+                    }
+                    BackgroundOf::EveryPage => {
+                        wanted["background"] = serde_json::json!({ "image": FIRE })
+                    }
+                    BackgroundOf::Page(_) => {
+                        assert_eq!(written_at(&said(&done), of)["image"], FIRE, "{of:?}");
+                        assert_eq!(done.matches("background:").count(), 1, "{of:?}");
+                        wanted = said(&done);
+                    }
+                }
+                assert_eq!(said(&done), wanted, "{of:?}");
+                let left: Vec<&str> = done
+                    .lines()
+                    .filter(|line| !line.contains("background") && !line.contains(FIRE))
+                    .collect();
+                assert_eq!(left, bare.lines().collect::<Vec<_>>(), "{of:?} ({end})");
+                assert_eq!(done.contains("\r\n"), end == "CRLF");
+                assert!(bench.open_shown().0.images.contains_key(FIRE), "{of:?}");
+                let shown = bench.panel.lock().unwrap().loaded_template().images().len();
+                assert_eq!(
+                    shown,
+                    load(&TemplatePackage {
+                        yaml: bare.clone(),
+                        assets: TemplateAssets::None
+                    })
+                    .unwrap()
+                    .images()
+                    .len()
+                        + 1
+                );
+
+                let first = dto.revision;
+                let number = keep_saved(&bench.all, first, &opened, saved.checked, "full/", None);
+                let undone = bench.all.get(Some("full/"), number, first).unwrap();
+                let saved = bench.save_pictured(
+                    &undone,
+                    &as_sent(&opened.template),
+                    &BTreeMap::new(),
+                    None,
+                );
+                assert_eq!(yaml(), bare, "{of:?} ({end})");
+                let number = keep_saved(
+                    &bench.all,
+                    number,
+                    &undone,
+                    saved.unwrap().checked,
+                    "full/",
+                    None,
+                );
+                let again = bench.all.get(Some("full/"), number, first).unwrap();
+                let mut draft = opened.template.clone();
+                *behind(&mut draft, of) = Some(Picture::File(FIRE.into()));
+                let saved = bench.save_pictured(&again, &as_sent(&draft), &BTreeMap::new(), None);
+                assert!(saved.is_ok(), "{of:?}: {saved:?}");
+                assert_eq!(yaml(), done, "{of:?} ({end})");
+            }
+        }
+    }
+
+    /// Moved from one place to the other, one of several taken away, and all of them: each can be undone after it is saved.
+    #[test]
+    fn what_is_done_to_one_of_several_backgrounds_can_be_undone() {
+        type Case<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate), [Option<&'a str>; 4]);
+        let [mist, stone, glow, cave] = [
+            "images/mist.svg",
+            "images/stone.svg",
+            "images/glow.svg",
+            "images/cave.svg",
+        ]
+        .map(Some);
+        let cases: [Case<'_>; 5] = [
+            (
+                "another one behind all",
+                &|draft| draft.panel_background = Some(Picture::File("images/cave.svg".into())),
+                [cave, stone, glow, cave],
+            ),
+            (
+                "none behind the pages",
+                &|draft| draft.background = None,
+                [mist, None, glow, cave],
+            ),
+            (
+                "each in the place of the other",
+                &|draft| std::mem::swap(&mut draft.background, &mut draft.panel_background),
+                [stone, mist, glow, cave],
+            ),
+            (
+                "a page goes back to that of the template",
+                &|draft| *behind(draft, &every_place()[2]) = None,
+                [mist, stone, None, cave],
+            ),
+            (
+                "none at all",
+                &|draft| {
+                    for of in every_place() {
+                        *behind(draft, &of) = None;
+                    }
+                },
+                [None; 4],
+            ),
+        ];
+        for (n, (name, change, wanted)) in cases.into_iter().enumerate() {
+            let yaml = all_backed();
+            let bench = in_folder(&format!("behind-several-{n}"), &yaml, &ITS_PICTURES);
+            let before = files_in(&bench.root.join("user/full/images"));
+            let mut desk = Desk::new(&bench);
+            let first = desk.moment();
+            let changed = of(&first, change);
+            desk.save(&changed).unwrap();
+            let doc = said(&desk.text());
+            for (of, path) in every_place().iter().zip(wanted) {
+                assert_eq!(
+                    written_at(&doc, of)
+                        .get("image")
+                        .and_then(|path| path.as_str()),
+                    path,
+                    "{name}: {of:?}"
+                );
+            }
+            for comment in ["# The mist.", "# Of the old one."] {
+                assert!(desk.text().contains(comment), "{name}: {comment}");
+            }
+            let after = desk.text();
+            for _ in 0..2 {
+                desk.save(&first).unwrap();
+                assert_eq!(desk.text(), yaml, "{name}");
+                desk.save(&changed).unwrap();
+                assert_eq!(desk.text(), after, "{name}");
+            }
+            assert_eq!(
+                files_in(&bench.root.join("user/full/images")),
+                before,
+                "{name}: no picture goes"
+            );
+        }
+    }
+
+    /// A page with one of its own, and a folder whose page has it, come back with it: once saved, in a template that was a
+    /// folder and in one that is so since then.
+    #[test]
+    fn a_page_or_a_folder_that_goes_comes_back_with_its_background() {
+        let without_combat: &dyn Fn(&EditTemplate) -> EditTemplate =
+            &|template| without_page(template, &root_page("combat"));
+        let without_raid: &dyn Fn(&EditTemplate) -> EditTemplate =
+            &|template| without_folder(template, "raid");
+        for (n, (go, gone, stays)) in [
+            (without_combat, "glow.svg", "cave.svg"),
+            (without_raid, "cave.svg", "glow.svg"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let yaml = all_backed();
+            let bench = in_folder(&format!("behind-goes-{n}"), &yaml, &ITS_PICTURES);
+            let mut desk = Desk::new(&bench);
+            let first = desk.moment();
+            let without = (first.0, as_sent(&go(&first.1)));
+            desk.save(&without).unwrap();
+            assert!(!desk.text().contains(gone) && desk.text().contains(stays));
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), yaml);
+            assert!(desk.now.images.contains_key(&format!("images/{gone}")));
+
+            // From a file alone: the background makes it a folder, and in another save the page goes.
+            let bench = alone(&format!("behind-goes-alone-{n}"), &[]);
+            let (dto, opened) = bench.open_shown();
+            let draft = backed(&opened, &every_place()[2 + n]);
+            let saved = save_as_the_page(&bench, &dto, &draft, &chosen(7, fire()), Some("mine"));
+            assert_eq!(saved.unwrap().key, "mine/");
+            let mut desk = Desk::new(&bench);
+            let with_it = desk.text();
+            let second = desk.moment();
+            desk.save(&(second.0, as_sent(&go(&second.1)))).unwrap();
+            assert!(!desk.text().contains(FIRE));
+            desk.save(&second).unwrap();
+            assert_eq!(desk.text(), with_it);
+            assert!(desk.now.images.contains_key(FIRE), "and it is drawn");
+            // And back to when it was a file: it has none, and goes on being a folder.
+            let first = (dto.revision, opened.template.clone());
+            desk.save(&first).unwrap();
+            assert_eq!(desk.text(), TEMPLATE);
+            assert_eq!(bench.mine(), ["mine/"]);
+        }
+    }
+
+    #[test]
+    fn a_moving_background_too_large_says_so() {
+        let bench = in_folder("behind-moving", TEMPLATE, &[]);
+        let use_ = || {
+            ImageUse::from(serde_json::from_value::<PictureUseDto>("background".into()).unwrap())
+        };
+        // A GIF of two frames, by its header: nothing of it is drawn to know that it moves.
+        let moving = |side: u16| {
+            let mut bytes = b"GIF89a".to_vec();
+            bytes.extend(side.to_le_bytes());
+            bytes.extend(10u16.to_le_bytes());
+            bytes.extend([0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+            for _ in 0..2 {
+                bytes.extend([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0]);
+            }
+            bytes.push(0x3B);
+            bytes
+        };
+        let path = bench.root.join("mist.gif");
+        std::fs::write(&path, moving(2048)).unwrap();
+        let fits = picked(&path, use_()).unwrap();
+        assert_eq!(
+            (fits.width, fits.was, &*fits.bytes),
+            (2048, None, &moving(2048)[..])
+        );
+        std::fs::write(&path, moving(2049)).unwrap();
+        let before = files_in(&bench.root);
+        let why = picked(&path, use_()).unwrap_err();
+        for language in UiLanguage::ALL {
+            let said = language.reason(&Failure::Picture(&why)).message;
+            for part in ["`mist.gif`", "2049", "2048"] {
+                assert!(said.contains(part), "{language:?}, {part}: {said}");
+            }
+        }
+        let said = UiLanguage::English.reason(&Failure::Picture(&why)).message;
+        assert!(
+            said.contains("background") && !said.contains("button"),
+            "{said}"
+        );
+        assert_eq!(files_in(&bench.root), before, "the file is only read");
+    }
+
+    /// Those of the buttons, those of their states and every background count together, each file once: 64 and 16 MiB, and
+    /// not one more.
+    #[test]
+    fn backgrounds_count_in_the_limits_of_the_template() {
+        const MIB: usize = 1024 * 1024;
+        // Two of them are of states, and one of those is of a button that has none.
+        let in_states = |yaml: String| {
+            ["p1", "p2"].iter().fold(yaml, |yaml, name| {
+                let state = format!("show: {{ source: self.toggle, states: [{{ value: on, image: \"images/{name}.svg\" }}] }}");
+                with(&yaml, &format!("image: \"images/{name}.svg\""), &state)
+            })
+        };
+        let page = |id: &str| BackgroundOf::Page(root_page(id));
+        for (n, (there, bytes, new, places, fits)) in [
+            (63, 0, 0, vec![BEHIND_ALL], true),
+            (64, 0, 0, vec![BEHIND_ALL], false),
+            (63, 0, 0, vec![BEHIND_PAGES], true),
+            (64, 0, 0, vec![BEHIND_PAGES], false),
+            (63, 0, 0, vec![page("page_1")], true),
+            (64, 0, 0, vec![page("page_1")], false),
+            // A picture for each place.
+            (
+                61,
+                0,
+                0,
+                vec![BEHIND_ALL, BEHIND_PAGES, page("page_0")],
+                true,
+            ),
+            (
+                62,
+                0,
+                0,
+                vec![BEHIND_ALL, BEHIND_PAGES, page("page_0")],
+                false,
+            ),
+            (15, MIB, MIB, vec![BEHIND_ALL], true),
+            (15, MIB, MIB + 1, vec![BEHIND_ALL], false),
+            (12, MIB, 4 * MIB, vec![page("page_0")], true),
+            (13, MIB, 4 * MIB, vec![page("page_0")], false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let what = format!("{there} of {bytes}, and {} of {new}", places.len());
+            let bench = full_as(&format!("behind-full-{n}"), there, bytes, in_states);
+            let (_, opened) = bench.open_shown();
+            let mut draft = opened.template.clone();
+            let mut pictures = BTreeMap::new();
+            for (id, of) in (1..).zip(&places) {
+                let mut one = picture(&format!("new-{id}.svg"), "");
+                one.bytes = weighing(&format!("new-{id}"), new).into();
+                pictures.insert(id, Arc::new(one));
+                *behind(&mut draft, of) = Some(Picture::New(id));
+            }
+            let draft = as_sent(&draft);
+            let before = bench.everything();
+            let checked = bench.check_pictured(&opened, &draft, &pictures);
+            let saved = bench.save_pictured(&opened, &draft, &pictures, None);
+            if fits {
+                assert!(checked.is_ok(), "{what}: {checked:?}");
+                assert!(saved.is_ok(), "{what}: {saved:?}");
+                continue;
+            }
+            let why = checked.map(|_| "it fits").unwrap_err();
+            let EditError::Template(TemplateError::Invalid(invalid)) = &why else {
+                panic!("{what}: {why:?}");
+            };
+            let InvalidCode::TemplateAssetsTooLarge { files, bytes: all } = &invalid.code else {
+                panic!("{what}: {why:?}");
+            };
+            assert_eq!(*files, there + places.len(), "{what}");
+            if bytes > 0 {
+                assert_eq!(*all, u64::try_from(there * bytes + new).unwrap(), "{what}");
+            }
+            let problem = problem_of(&why, "full", UiLanguage::English);
+            assert_eq!(problem.reason, "template");
+            assert!(
+                problem.message.contains("64") && problem.message.contains("16"),
+                "{}",
+                problem.message
+            );
+            assert_eq!(saved.err(), Some(why), "{what}");
+            assert_eq!(bench.everything(), before, "{what}: nothing is written");
+        }
+
+        // One that a button has already is the same file, at every place at once.
+        let bench = full_as("behind-full-same", 64, 0, in_states);
+        let (_, opened) = bench.open_shown();
+        let mut draft = opened.template.clone();
+        for (of, name) in [
+            (BEHIND_ALL, "p1"),
+            (BEHIND_PAGES, "p5"),
+            (page("page_1"), "p1"),
+        ] {
+            *behind(&mut draft, &of) = Some(Picture::File(format!("images/{name}.svg")));
+        }
+        let saved = bench.save_pictured(&opened, &as_sent(&draft), &BTreeMap::new(), None);
+        assert!(saved.is_ok(), "{saved:?}");
+    }
+
+    #[test]
+    fn a_draft_dropped_leaves_no_file() {
+        for of in every_place() {
+            let bench = in_folder("behind-dropped", TEMPLATE, &[]);
+            let (_, opened) = bench.open_shown();
+            let before = bench.everything();
+            let pictures = NewPictures::default();
+            let mut draft = opened.template.clone();
+            *behind(&mut draft, &of) = Some(Picture::New(pictures.keep(fire())));
+            let draft = as_sent(&draft);
+            for _ in 0..2 {
+                let checked = bench.check_pictured(&opened, &draft, &pictures.all());
+                let checked = checked.unwrap();
+                assert_eq!(checked.pictures.len(), 1, "{of:?}");
+                assert!(checked.package.yaml.contains(FIRE), "{of:?}");
+            }
+            assert_eq!(bench.everything(), before, "{of:?}");
+            // The window closed: whoever still had it would save one without a picture.
+            pictures.forget();
+            let gone = bench.save_pictured(&opened, &draft, &pictures.all(), None);
+            assert_eq!(gone.err(), Some(EditError::OriginalGone), "{of:?}");
+            assert_eq!(bench.everything(), before, "{of:?}");
+        }
+    }
+
+    #[test]
+    fn a_single_file_with_a_background_asks_for_its_folder() {
+        for (n, of) in every_place().iter().enumerate() {
+            let game = [association("game.exe", "The game", "mine.yaml")];
+            let bench = alone(&format!("behind-alone-{n}"), &game);
+            let (dto, opened) = bench.open_shown();
+            let draft = backed(&opened, of);
+            let pictures = chosen(7, fire());
+            let before = bench.everything();
+            let checked = bench.check_pictured(&opened, &draft, &pictures);
+            assert!(checked.is_ok(), "{of:?}: nothing is wrong with it");
+            let why = save_as_the_page(&bench, &dto, &draft, &pictures, None);
+            assert_eq!(
+                why.err(),
+                Some(EditError::NeedsFolder("mine".into())),
+                "{of:?}"
+            );
+            assert_eq!(bench.everything(), before, "{of:?}: they can say no");
+
+            let saved = save_as_the_page(&bench, &dto, &draft, &pictures, Some("mine")).unwrap();
+            assert_eq!((saved.key.as_str(), saved.left), ("mine/", None));
+            assert_eq!(saved.pictures, BTreeMap::from([(7, FIRE.to_string())]));
+            assert_eq!(bench.mine(), ["mine/"]);
+            let made = files_in(&bench.root.join("user/mine"));
+            assert_eq!(made.len(), 2, "{:?}", made.keys());
+            assert_eq!(
+                made[&bench.root.join("user/mine").join(FIRE)],
+                *fire().bytes
+            );
+            let doc = said(&bench.folders.read("mine/").unwrap().yaml);
+            assert_eq!(written_at(&doc, of)["image"], FIRE, "{of:?}");
+            assert_eq!(bench.store.load().unwrap()[0].template, "mine/");
+            assert_eq!(bench.shown().as_deref(), Some("mine/"));
+            // One less asks nothing.
+            let (dto, opened) = bench.open_shown();
+            let mut draft = opened.template.clone();
+            *behind(&mut draft, of) = None;
+            let saved = save_as_the_page(&bench, &dto, &as_sent(&draft), &BTreeMap::new(), None);
+            assert_eq!(saved.unwrap().key, "mine/");
+            assert_eq!(bench.folders.read("mine/").unwrap().yaml, TEMPLATE);
+        }
+    }
+
+    /// The same photo for the two is the size each of them takes, and only one file if it fits both. That of the user is
+    /// only read.
+    #[test]
+    fn a_picture_behind_the_panel_and_on_a_button_has_the_limit_of_each() {
+        for (side, sizes) in [(2100, vec![1024, 2048]), (600, vec![600])] {
+            let bench = in_folder("behind-and-on", TEMPLATE, &[]);
+            let path = bench.root.join("photo.png");
+            let photo = photo_of(side);
+            std::fs::write(&path, &photo).unwrap();
+            let pictures = NewPictures::default();
+            let pick = |said: &str| {
+                let use_: PictureUseDto = serde_json::from_value(said.into()).unwrap();
+                pictures.keep(picked(&path, use_.into()).unwrap())
+            };
+            let (_, opened) = bench.open_shown();
+            let mut draft = opened.template.clone();
+            draft.panel_background = Some(Picture::New(pick("background")));
+            button(&mut draft, "map").look.image = Some(Picture::New(pick("image")));
+            assert_eq!(pictures.all().len(), sizes.len());
+            let saved = bench.save_pictured(&opened, &as_sent(&draft), &pictures.all(), None);
+            let saved = saved.unwrap();
+            let folder = bench.root.join("user/full/images");
+            let files = files_in(&folder);
+            let mut there: Vec<u32> = files
+                .keys()
+                .map(|path| picked(path, ImageUse::Background).unwrap().width)
+                .collect();
+            there.sort_unstable();
+            assert_eq!(there, sizes, "{:?}", files.keys());
+            let mut template = saved.checked.template;
+            let Some(Picture::File(behind)) = template.panel_background.clone() else {
+                panic!("{:?}", template.panel_background);
+            };
+            let Some(Picture::File(on_it)) = button(&mut template, "map").look.image.clone() else {
+                panic!("the button has none");
+            };
+            let width = |name: &str| {
+                picked(
+                    &bench.root.join("user/full").join(name),
+                    ImageUse::Background,
+                )
+                .unwrap()
+                .width
+            };
+            assert_eq!(
+                (width(&behind), width(&on_it)),
+                (*sizes.last().unwrap(), sizes[0])
+            );
+            assert!(std::fs::read(&path).unwrap() == photo, "it was changed");
+        }
+    }
+
+    /// A whole PNG of `side` by `side`, of one colour.
+    fn photo_of(side: u32) -> Vec<u8> {
+        let chunk = |kind: &[u8; 4], data: &[u8]| {
+            let mut crc = u32::MAX;
+            for byte in kind.iter().chain(data) {
+                crc ^= u32::from(*byte);
+                for _ in 0..8 {
+                    crc = (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg());
+                }
+            }
+            let mut all = u32::try_from(data.len()).unwrap().to_be_bytes().to_vec();
+            all.extend(kind);
+            all.extend(data);
+            all.extend((!crc).to_be_bytes());
+            all
+        };
+        // Greys of a bit each, all of them black, in blocks that are not compressed.
+        let row = 1 + usize::try_from(side.div_ceil(8)).unwrap();
+        let raw = vec![0u8; row * usize::try_from(side).unwrap()];
+        let mut data = vec![0x78, 0x01];
+        let blocks = raw.chunks(65_535).count();
+        for (n, block) in raw.chunks(65_535).enumerate() {
+            let len = u16::try_from(block.len()).unwrap();
+            data.push(u8::from(n + 1 == blocks));
+            data.extend(len.to_le_bytes());
+            data.extend((!len).to_le_bytes());
+            data.extend(block);
+        }
+        // The sum of nothing but zeros.
+        let many = u32::try_from(raw.len() % 65_521).unwrap();
+        data.extend(((many << 16) | 1).to_be_bytes());
+        let mut header = [side.to_be_bytes(), side.to_be_bytes()].concat();
+        header.extend([1, 0, 0, 0, 0]);
+        let mut all = b"\x89PNG\r\n\x1a\n".to_vec();
+        for (kind, data) in [(b"IHDR", &header), (b"IDAT", &data), (b"IEND", &Vec::new())] {
+            all.extend(chunk(kind, data));
+        }
+        all
+    }
+
+    #[test]
+    fn a_background_that_cannot_be_is_told_and_nothing_is_written() {
+        let bench = in_folder("behind-wrong", TEMPLATE, &[]);
+        let (_, opened) = bench.open_shown();
+        let before = bench.everything();
+        for of in every_place() {
+            let save = |picture: Picture| {
+                let mut draft = opened.template.clone();
+                *behind(&mut draft, &of) = Some(picture);
+                let refused =
+                    bench.save_pictured(&opened, &as_sent(&draft), &BTreeMap::new(), None);
+                refused.map(|_| "it is saved").unwrap_err()
+            };
+            // An icon of Plinth is none, and one that is in no folder cannot be drawn.
+            assert_eq!(
+                save(Picture::Named("lucide:map".into())),
+                EditError::NotWhatWasAsked,
+                "{of:?}"
+            );
+            assert_eq!(save(Picture::New(9)), EditError::OriginalGone, "{of:?}");
+            let why = save(Picture::File("images/gone.png".into()));
+            assert!(matches!(why, EditError::Template(_)), "{of:?}: {why:?}");
+            assert_eq!(bench.everything(), before, "{of:?}");
+        }
+    }
+
+    #[test]
+    fn a_background_in_one_of_plinth_goes_to_the_copy() {
+        let bench = Bench::showing("behind-copy", Some(PLINTHS), Some(PLINTHS), &[]);
+        let plinths = files_in(&bench.root.join("builtin"));
+        let (_, opened) = bench.open_shown();
+        let draft = backed(&opened, &BEHIND_ALL);
+        let saved = bench
+            .save_pictured(&opened, &draft, &chosen(7, fire()), None)
+            .unwrap();
+        assert_eq!(saved.key, "Editor 2/");
+        assert_eq!(files_in(&bench.root.join("builtin")), plinths);
+        let copy = bench.root.join("user/Editor 2");
+        assert_eq!(std::fs::read(copy.join(FIRE)).unwrap(), *fire().bytes);
+        let doc = said(&bench.folders.read("Editor 2/").unwrap().yaml);
+        assert_eq!(doc["panel_background"]["image"], FIRE);
+    }
+
+    /// Each thing the page does to the backgrounds of [`TEMPLATE`], alone or with one at every place: what is wrong with the
+    /// draft it sends, the folder it asks for, the files its new pictures are and how it is read once it is saved.
+    /// `ui/src/store/editorStoreBackground.test.ts` makes each draft as the window does, and the fake backend of the page
+    /// answers the same to it.
+    #[test]
+    fn what_the_page_sends_of_its_backgrounds_is_answered() {
+        // Not a `Value`: the page compares templates with their fields in the order they come in.
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            name: &'static str,
+            /// Whether there was one at every place before.
+            backed: bool,
+            draft: EditTemplateDto,
+            problem: Option<ProblemDto>,
+            becomes_folder: Option<String>,
+            pictures: BTreeMap<u64, String>,
+            after: EditTemplateDto,
+        }
+        let new = |id| Some(Picture::New(id));
+        type Edit<'a> = &'a dyn Fn(&mut EditTemplate);
+        let combat = || BackgroundOf::Page(root_page("combat"));
+        let marks = || BackgroundOf::Page(page_in("raid", "marks"));
+        let cases: [(&'static str, bool, Edit<'_>); 12] = [
+            ("one behind the whole panel", false, &|draft| {
+                draft.panel_background = new(1)
+            }),
+            ("one behind the pages", false, &|draft| {
+                draft.background = new(1)
+            }),
+            ("one behind a page", false, &|draft| {
+                *behind(draft, &combat()) = new(1)
+            }),
+            ("one behind a page of a folder", false, &|draft| {
+                *behind(draft, &marks()) = new(1)
+            }),
+            ("two, and one of them on a button too", false, &|draft| {
+                draft.panel_background = new(1);
+                *behind(draft, &combat()) = new(2);
+                button(draft, "build").look.image = new(1);
+            }),
+            ("another one behind the whole panel", true, &|draft| {
+                draft.panel_background = new(1)
+            }),
+            ("none behind the whole panel", true, &|draft| {
+                draft.panel_background = None
+            }),
+            ("none behind the pages", true, &|draft| {
+                draft.background = None
+            }),
+            ("a page as the template", true, &|draft| {
+                *behind(draft, &combat()) = None
+            }),
+            ("only one, that goes behind the pages", true, &|draft| {
+                draft.background = draft.panel_background.take();
+            }),
+            ("a page less", true, &|draft| {
+                *draft = without_page(draft, &root_page("combat"))
+            }),
+            ("a folder less", true, &|draft| {
+                *draft = without_folder(draft, "raid")
+            }),
+        ];
+        let pictures = BTreeMap::from([
+            (1, Arc::new(fire())),
+            (2, Arc::new(picture("water.svg", "water"))),
+        ]);
+        let bench_of = |is_backed: bool| match is_backed {
+            true => in_folder("behind-sent", &all_backed(), &ITS_PICTURES),
+            false => alone("behind-sent-alone", &[]),
+        };
+        let opened_as = |is_backed| bench_of(is_backed).open_shown().0.template;
+        let mut asked = Vec::new();
+        for (name, is_backed, edit) in cases {
+            let bench = bench_of(is_backed);
+            let (dto, opened) = bench.open_shown();
+            let mut draft = opened.template.clone();
+            edit(&mut draft);
+            let sent = EditTemplateDto::from(draft);
+            let draft = as_sent(&sent.clone().into());
+            let looks = |draft: &EditTemplate| {
+                look_on(&bench.all, dto.revision, dto.revision, draft).unwrap()
+            };
+            if draft.buttons.len() == opened.template.buttons.len() && !name.contains("button") {
+                assert_eq!(
+                    looks(&draft),
+                    looks(&opened.template),
+                    "{name}: the colours are the same"
+                );
+            }
+            let problem = bench.check_pictured(&opened, &draft, &pictures).err();
+            let save = |folder| save_as_the_page(&bench, &dto, &draft, &pictures, folder);
+            let (becomes_folder, saved) = match save(None) {
+                Err(EditError::NeedsFolder(folder)) => {
+                    let saved = save(Some(&folder));
+                    (Some(folder), saved)
+                }
+                saved => (None, saved),
+            };
+            let saved = saved.unwrap_or_else(|why| panic!("{name}: {why:?}"));
+            asked.push(Answer {
+                name,
+                backed: is_backed,
+                draft: sent,
+                problem: problem.map(|error| problem_of(&error, "editor", UiLanguage::English)),
+                becomes_folder,
+                pictures: saved.pictures,
+                after: bench.open_shown().0.template,
+            });
+        }
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ui/src/testing/fixtures/backgrounds.json"
+        );
+        // A line for each.
+        let asked: Vec<String> = asked
+            .iter()
+            .map(|one| format!("    {}", serde_json::to_string(one).unwrap()))
+            .collect();
+        let line = |is_backed| serde_json::to_string(&opened_as(is_backed)).unwrap();
+        let answers = format!(
+            "{{\n  \"bare\": {},\n  \"backed\": {},\n  \"asked\": [\n{}\n  ]\n}}\n",
+            line(false),
+            line(true),
+            asked.join(",\n")
+        );
+        if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, &answers).unwrap();
+        }
+        // Git may have given it the ends of line of Windows.
+        let shared = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        assert!(answers == shared, "run it with PLINTH_UPDATE_FIXTURES=1");
     }
 }

@@ -6,8 +6,8 @@
 use std::ops::Range;
 
 use plinth_application::{
-    Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder, EditGesture, EditPage,
-    EditStep, EditTheme, Look, Picture, Place,
+    BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder,
+    EditGesture, EditPage, EditStep, EditTheme, Look, Picture, Place,
 };
 use plinth_domain::{AfterPress, LanguageTag};
 use serde_json::{json, Map, Value};
@@ -408,6 +408,7 @@ pub(crate) fn plan(
             field_edits(doc, folder, "after_press", after)
         }),
         Change::Theme { base, keep_own } => Some(theme_edits(doc, base.as_deref(), *keep_own)),
+        Change::Background { of, image } => background_edits(doc, of, image.as_ref()),
         Change::Title { text, language } => metadata_edits(doc, "name", text, language.as_ref()),
         Change::Game(game) => metadata_edits(doc, "game", game, None),
     };
@@ -506,6 +507,21 @@ fn picture_edits(
     let holder = holder_of(doc, id, face)?;
     let value = match picture {
         Some(picture) => Some(json!(written(picture)?)),
+        None => None,
+    };
+    Some(field_edits(doc, holder, key, value))
+}
+
+/// The edits that leave `image` as the background of `of`, or none. `None` if there
+/// is no such page, or if it is not a file.
+fn background_edits(doc: &Value, of: &BackgroundOf, image: Option<&Picture>) -> Option<Vec<Edit>> {
+    let (holder, key) = match of {
+        BackgroundOf::Panel => (Vec::new(), "panel_background"),
+        BackgroundOf::EveryPage => (Vec::new(), "background"),
+        BackgroundOf::Page(place) => (page_of(doc, place)?, "background"),
+    };
+    let value = match image {
+        Some(image) => Some(background_value(image)?),
         None => None,
     };
     Some(field_edits(doc, holder, key, value))
@@ -950,6 +966,15 @@ fn written(picture: &Picture) -> Option<&str> {
     }
 }
 
+/// `picture` as the background of something: only a file can be, not an icon of
+/// Plinth.
+fn background_value(picture: &Picture) -> Option<Value> {
+    match picture {
+        Picture::File(path) => Some(json!({ "image": path })),
+        Picture::Named(_) | Picture::New(_) => None,
+    }
+}
+
 /// `cell` as a template writes it: a span of one is not said, and the sidebar
 /// takes none.
 fn position_value(cell: Cell) -> Value {
@@ -1006,7 +1031,8 @@ fn button_value(button: &EditButton) -> Option<Value> {
     Some(value)
 }
 
-/// A new page, as it goes in the file, without buttons, and the folder it is of.
+/// A new page, as it goes in the file, without buttons, and the folder it is of;
+/// `None` if it has a background that cannot be written.
 /// It says its size: the one of all the pages can be another.
 fn page_value(page: &EditPage) -> Option<(Option<&str>, Value)> {
     let Place::Page { folder, page: id } = &page.place else {
@@ -1019,6 +1045,9 @@ fn page_value(page: &EditPage) -> Option<(Option<&str>, Value)> {
     });
     if let Some(name) = &page.name {
         value["name"] = json!(name);
+    }
+    if let Some(picture) = &page.background {
+        value["background"] = background_value(picture)?;
     }
     Some((folder.as_deref(), value))
 }

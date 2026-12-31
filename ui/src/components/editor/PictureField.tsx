@@ -11,7 +11,7 @@ import { Sign } from "./Signs";
  * Asks for a picture of the user for `use`, one time at once, and gives the one chosen to `onPicked`. `refused` is
  * why the last one was not put, until another is asked for.
  */
-export function usePick(use: "icon" | "image", onPicked: (picked: Picked) => void) {
+export function usePick(use: "icon" | "image" | "background", onPicked: (picked: Picked) => void) {
   const [refused, setRefused] = useState<Reason | null>(null);
   const isAsking = useRef(false);
   // Making a large one smaller takes a moment, and the button may be another one by then: what is done with it is

@@ -4991,6 +4991,8 @@ const svgOf = (colour: string): string =>
   `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${colour}"/></svg>`)}`;
 const OWN_FIRE: FakePick = { name: "fire.svg", uri: svgOf("#c03010"), width: 8, height: 8 };
 const WATER: FakePick = { name: "water.svg", uri: svgOf("#1030c0"), width: 8, height: 8 };
+/** As long as the name of a file of a template can be, without its extension. */
+const LONG_FILE = "the-gates-of-the-burning-fortress-at-the-end-of-the-world-x";
 const LARGE: FakePick = { name: "photo.jpg", uri: svgOf("#10c030"), width: 1024, height: 683, was: [3000, 2000] };
 
 /** What is chosen in the tree of the pages, by its place in it, whatever the language. */
@@ -5750,6 +5752,53 @@ const LOOKS: Look[] = [
     { name: "the theme of the template, with as many values of its own as it can have", options: () => MANY_ON_ARTE },
     { name: "the theme of a template without values of its own", options: () => MANY_PAGES },
   ].map((one) => ({ ...one, reach: async (page: Page) => reachTheme(page) })),
+  ...[
+    { name: "the theme and the two backgrounds, with as many values of its own as it can have", at: "template", pick: null },
+    { name: "a background of the template that was made smaller", at: "template", pick: { ...LARGE, name: `${LONG_FILE}.jpg` } },
+    { name: "a background of the template that is not put", at: "template", pick: "refused" as const },
+    { name: "a page with a background of its own that was made smaller", at: "page", pick: { ...LARGE, name: `${LONG_FILE}.jpg` } },
+    { name: "a page whose background is not put", at: "page", pick: "refused" as const },
+  ].map(({ name, at, pick }) => ({
+    name: `${name}, with something wrong at the foot and another template on the panel`,
+    options: (tag: UiLanguage): FakeOptions => {
+      const { template } = MANY_ON_ARTE.editor;
+      const its = { kind: "file" as const, path: `images/${LONG_FILE}.png` };
+      const problem = { ...BAD_KEY, reason: "template", message: rustSays[tag].tooSlow, button: "b1_0" };
+      const picks = pick === "refused" ? [{ refuse: { message: rustSays[tag].notWritten, original: null } }] : [pick];
+      return {
+        ...TWO,
+        editor: { template: template && { ...template, background: its, panelBackground: its }, images: { [its.path]: { uri: WATER.uri, mask: false } }, problem, picks },
+      };
+    },
+    reach: async (page: Page) => {
+      await reachPages(page);
+      await treeAt(page, 0).click();
+      await page.locator(".page-card input").fill("Wwwwwwwwwwwwwwwwwwwwwwww");
+      await emitTemplatePicked(page, "other.yaml");
+      await expect(page.locator(".editor__other")).toBeVisible();
+      await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+      if (at === "template") await expectThemeInSight(page);
+      if (pick !== null) {
+        // What opens a file ends in an ellipsis in every language.
+        await page.locator(".page-card button", { hasText: /…$/ }).first().click();
+        const said = page.locator(`.pages-pane [role=${pick === "refused" ? "alert" : "status"}]`);
+        await expect(said).toBeInViewport({ ratio: 1 });
+      }
+      for (const one of await page.locator(".pages-pane .page-card button").all()) await expect(one).toBeInViewport({ ratio: 1 });
+    },
+  })),
+  ...EVERY_STATES.map(([which, values]) => ({
+    name: `the look of a button of ${which} over a background, with everything a card can say`,
+    options: (tag: UiLanguage): FakeOptions => {
+      const { editor } = wholly(tag, { faces: values.map((value) => face(value)) });
+      const template = editor?.template && { ...editor.template, panelBackground: { kind: "file" as const, path: "images/water.svg" } };
+      return { editor: { ...editor, template, images: { ...editor?.images, "images/water.svg": { uri: WATER.uri, mask: false } } } };
+    },
+    reach: async (page: Page) => {
+      await reachColours(page);
+      await expectBad(page, 4);
+    },
+  })),
   {
     name: "the theme of the template, with something wrong at the foot and another one on the panel",
     options: (tag) => ({
@@ -8234,7 +8283,7 @@ test("a_page_is_added_filled_and_saved", async ({ page }) => {
   const sent = await savedTemplate(page);
   const place = { kind: "page", folder: null, page: "page_1" };
   const made = sent.pages.find((one) => JSON.stringify(one.place) === JSON.stringify(place));
-  expect(made).toEqual({ place, name: "Fishing", nameLanguage: null, rows: 2, cols: 3, minRows: 0, minCols: 0 });
+  expect(made).toEqual({ place, name: "Fishing", nameLanguage: null, rows: 2, cols: 3, minRows: 0, minCols: 0, background: null });
   expect(sent.pages.map(({ name }) => name)).toEqual(["Menus", "Combat", "Fishing", "Marks"]);
   expect(find(sent, "button_1")).toMatchObject({ place, row: 0, col: 0, label: "Rod", tap: { kind: "keys", keys: ["x"] } });
   expect(sent.buttons.filter(({ id }) => id !== "button_1")).toEqual(DEFAULT_EDITOR.template.buttons);
@@ -9859,4 +9908,482 @@ test("the theme of one of Plinth is saved in a copy", async ({ page }) => {
   expect((await savedTemplate(page)).theme).toEqual({ base: "neon", own: 3 });
   await expect(foot(page)).toContainText("editor 2");
   await expectOnTheme(page, "neon");
+});
+
+// --- What is behind the panel and its pages ---
+
+/** Pictures the template has, each of its own colour. */
+const BEHIND = Object.fromEntries(
+  Object.entries({ mist: "#305070", stone: "#705030", glow: "#30a050", cave: "#a03090" }).map(([name, colour]) => [name, { path: `images/${name}.svg`, uri: svgOf(colour), colour }]),
+) as Record<"mist" | "stone" | "glow" | "cave", { path: string; uri: string; colour: string }>;
+type BehindName = keyof typeof BEHIND;
+const fileOf = (name: BehindName) => ({ kind: "file", path: BEHIND[name].path }) as const;
+
+/** The template of the tests in a folder, with these behind it: the whole panel, its pages, `Combat` and the page of `Raid`. */
+function backedBy({ panel, pages, combat, marks }: Partial<Record<"panel" | "pages" | "combat" | "marks", BehindName>>, more: Partial<FakeEditor> = {}): FakeOptions & { editor: FakeEditor } {
+  const { template } = DEFAULT_EDITOR;
+  const its = (name: BehindName | undefined) => (name === undefined ? null : fileOf(name));
+  const active = { key: "editor/", label: "editor/" };
+  return {
+    templates: { active, user: [active] },
+    editor: {
+      template: {
+        ...template,
+        panelBackground: its(panel),
+        background: its(pages),
+        pages: template.pages.map((page) => {
+          const id = page.place.kind === "page" ? page.place.page : "";
+          return { ...page, background: its(id === "combat" ? combat : id === "marks" ? marks : undefined) };
+        }),
+      },
+      images: Object.fromEntries(Object.values(BEHIND).map(({ path, uri }) => [path, { uri, mask: false }])),
+      ...more,
+    },
+  };
+}
+
+/** What is said of each background in sight, and its buttons: what opens a file ends in an ellipsis. */
+const backgrounds = (page: Page): Locator => pagesPane(page).getByRole("group", { name: "Background", exact: true });
+const pickOf = (one: Locator): Locator => one.getByRole("button", { name: /…$/ });
+const removeOf = (one: Locator): Locator => one.getByRole("button", { name: "Remove", exact: true });
+const whereOf = (one: Locator, where: keyof typeof WHERE): Locator => one.getByRole("button", { name: WHERE[where], exact: true });
+const WHERE = { panel: "Behind the whole panel", pages: "Only behind the pages" } as const;
+/** With one behind each, the one that says it is there. */
+const backgroundAt = (page: Page, where: keyof typeof WHERE): Locator => backgrounds(page).filter({ hasText: WHERE[where] });
+
+/** What the small panel has behind all of it and behind its page: each covers its place, cropped, as in the panel. */
+async function expectBehind(page: Page, wanted: { panel: string | null; page: string | null }, why?: string): Promise<void> {
+  const drawn = () =>
+    panel(page).evaluate((all) =>
+      [all, all.querySelector(".editor-panel__page")!].map((one) => {
+        const { backgroundImage, backgroundSize, backgroundPosition } = getComputedStyle(one);
+        return backgroundImage === "none" ? null : [backgroundImage, backgroundSize, backgroundPosition];
+      }),
+    );
+  const as = (uri: string | null) => (uri === null ? null : [`url("${uri}")`, "cover", "50% 50%"]);
+  await expect.poll(drawn, why).toEqual([as(wanted.panel), as(wanted.page)]);
+}
+const uriOf = (name: BehindName | undefined): string | null => (name === undefined ? null : BEHIND[name].uri);
+
+async function openWhole(page: Page, options: FakeOptions = {}): Promise<void> {
+  await openPages(page, options);
+  await wholeTemplate(page).click();
+  await expect(backgrounds(page).first()).toBeVisible();
+}
+
+test("a_background_is_seen_at_once", async ({ page }) => {
+  await openWhole(page, inFolder(OWN_FIRE, WATER));
+  const one = backgrounds(page);
+  await expect(one).toHaveCount(1);
+  await expect(one).toContainText("No image");
+  await expect(removeOf(one)).toHaveCount(0);
+  await expectBehind(page, { panel: null, page: null });
+
+  await pickOf(one).click();
+  await expect.poll(() => argsOf(page, "pick_picture")).toEqual([{ use: "background" }]);
+  await expect(one).toContainText("fire.svg");
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null }, "at once");
+  await expect(whereOf(one, "panel"), "behind the whole panel, if nothing else was said").toHaveAttribute("aria-pressed", "true");
+  await expect(pickOf(one), "what asked for it has the focus").toBeFocused();
+  await expect(foot(page)).toHaveText("There are unsaved changes.");
+  expect(await saved(page), "nothing is written for it").toEqual([]);
+  // On every page, and with the card of a button too.
+  for (const name of ["Combat", "Raid › Marks", "Menus"]) {
+    await tab(page, name).click();
+    await expectBehind(page, { panel: OWN_FIRE.uri, page: null }, name);
+  }
+  await onPanel(page, "Map").click();
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+
+  const sent = await savedTemplate(page);
+  expect(sent).toEqual({ ...DEFAULT_EDITOR.template, panelBackground: { kind: "new", id: 1 } });
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null }, "saved");
+  await undoButton(page).click();
+  await expectBehind(page, { panel: null, page: null }, "undone");
+  await redoButton(page).click();
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null }, "done again");
+  await expect(save(page), "it is as it was saved").toBeDisabled();
+
+  // Another one in its place, and none.
+  await pagesButton(page).click();
+  await wholeTemplate(page).click();
+  await pickOf(one).click();
+  await expect(one).toContainText("water.svg");
+  await expectBehind(page, { panel: WATER.uri, page: null });
+  await removeOf(one).click();
+  await expectBehind(page, { panel: null, page: null });
+  await expect(pickOf(one), "and the focus is still in the row").toBeFocused();
+  expect((await savedTemplate(page)).panelBackground).toBeNull();
+});
+
+test("without a picture chosen nothing changes behind the panel", async ({ page }) => {
+  await openWhole(page, inFolder(null));
+  await pickOf(backgrounds(page)).click();
+  await expect.poll(async () => (await argsOf(page, "pick_picture")).length).toBe(1);
+  await isPainted(page);
+  await expect(backgrounds(page)).toContainText("No image");
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(pagesPane(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("it_goes_behind_the_whole_panel_or_only_the_pages", async ({ page }) => {
+  await openWhole(page, inFolder(OWN_FIRE));
+  const one = backgrounds(page);
+  // Said before there is one, it is no change yet.
+  await whereOf(one, "pages").click();
+  await expect(whereOf(one, "pages")).toHaveAttribute("aria-pressed", "true");
+  await expect(undoButton(page)).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
+  await pickOf(one).click();
+  await expectBehind(page, { panel: null, page: OWN_FIRE.uri });
+  await whereOf(one, "panel").click();
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+  await expect(whereOf(one, "panel")).toHaveAttribute("aria-pressed", "true");
+  await expect(whereOf(one, "pages")).toHaveAttribute("aria-pressed", "false");
+  await expect(whereOf(one, "panel")).toBeFocused();
+  // Each is one step.
+  await undoButton(page).click();
+  await expectBehind(page, { panel: null, page: OWN_FIRE.uri });
+  await expect(whereOf(one, "pages")).toHaveAttribute("aria-pressed", "true");
+  expect(await savedTemplate(page)).toMatchObject({ background: { kind: "new", id: 1 }, panelBackground: null });
+  await whereOf(one, "panel").click();
+  expect(await savedTemplate(page), "it is a file by now").toMatchObject({ background: null, panelBackground: { kind: "file", path: "images/fire.svg" } });
+});
+
+// Every way the three can be: what is behind the whole panel is always seen, and over it, in the page, its own or that of all.
+for (const panelHas of [undefined, "mist"] as const) {
+  for (const pagesHave of [undefined, "stone"] as const) {
+    for (const own of [undefined, "own"] as const) {
+      const has = [panelHas && "the panel", pagesHave && "its pages", own && "two of them"].filter(Boolean).join(", ");
+      test(`what is seen with a background behind ${has || "nothing"}`, async ({ page }) => {
+        await openPages(page, backedBy({ panel: panelHas, pages: pagesHave, ...(own && { combat: "glow", marks: "cave" }) }));
+        for (const [name, its] of [
+          ["Menus", undefined],
+          ["Combat", own && "glow"],
+          ["Raid › Marks", own && "cave"],
+        ] as const) {
+          await tab(page, name).click();
+          await expectBehind(page, { panel: uriOf(panelHas), page: uriOf(its ?? pagesHave) }, name);
+        }
+        await wholeTemplate(page).click();
+        const both = panelHas !== undefined && pagesHave !== undefined;
+        await expect(backgrounds(page)).toHaveCount(both ? 2 : 1);
+        await expect(pagesPane(page).getByRole("button", { name: WHERE.pages, exact: true }), "with the two neither moves").toHaveCount(both ? 0 : 1);
+      });
+    }
+  }
+}
+
+test("a_page_goes_back_to_the_one_of_the_template", async ({ page }) => {
+  const options = backedBy({ panel: "mist", pages: "stone" }, { picks: [OWN_FIRE, WATER] });
+  await openPages(page, options);
+  await branch(page, "Combat").click();
+  const one = backgrounds(page);
+  await expect(one).toHaveCount(1);
+  await expect(one, "it has that of the template").toContainText(/template/i);
+  await expect(pagesPane(page).getByRole("button", { name: WHERE.panel }), "where it goes is of the template").toHaveCount(0);
+  await pickOf(one).click();
+  await expect.poll(() => argsOf(page, "pick_picture")).toEqual([{ use: "background" }]);
+  await expect(one).toContainText("fire.svg");
+  await expectBehind(page, { panel: uriOf("mist"), page: OWN_FIRE.uri });
+  // Only of that page.
+  await tab(page, "Menus").click();
+  await expectBehind(page, { panel: uriOf("mist"), page: uriOf("stone") });
+  await expect(one).not.toContainText("fire.svg");
+  await branch(page, "Marks").click();
+  await pickOf(one).click();
+  await expectBehind(page, { panel: uriOf("mist"), page: WATER.uri }, "one of a folder");
+  const pages = (await savedTemplate(page)).pages;
+  expect(pages.map(({ background }) => background)).toEqual([null, { kind: "new", id: 1 }, { kind: "new", id: 2 }]);
+
+  await branch(page, "Combat").click();
+  await removeOf(one).click();
+  await expectBehind(page, { panel: uriOf("mist"), page: uriOf("stone") }, "back to that of the template");
+  await expect(one).toContainText(/template/i);
+  await expect(pickOf(one)).toBeFocused();
+  await undoButton(page).click();
+  await expectBehind(page, { panel: uriOf("mist"), page: OWN_FIRE.uri });
+  await redoButton(page).click();
+  expect((await savedTemplate(page)).pages.map(({ background }) => background)).toEqual([null, null, { kind: "file", path: "images/water.svg" }]);
+});
+
+test("with_both_each_one_changes_alone", async ({ page }) => {
+  const options = backedBy({ panel: "mist", pages: "stone", combat: "glow" }, { picks: [OWN_FIRE, WATER] });
+  await openWhole(page, options);
+  await expect(backgrounds(page)).toHaveCount(2);
+  await expect(backgroundAt(page, "panel")).toContainText("mist.svg");
+  await expect(backgroundAt(page, "pages")).toContainText("stone.svg");
+  for (const where of ["panel", "pages"] as const) await expect(whereOf(pagesPane(page), where)).toHaveCount(0);
+
+  await pickOf(backgroundAt(page, "pages")).click();
+  await expect(backgroundAt(page, "pages")).toContainText("fire.svg");
+  await expect(backgroundAt(page, "panel")).toContainText("mist.svg");
+  await expectBehind(page, { panel: uriOf("mist"), page: OWN_FIRE.uri });
+  await pickOf(backgroundAt(page, "panel")).click();
+  await expectBehind(page, { panel: WATER.uri, page: OWN_FIRE.uri });
+  await expect(backgroundAt(page, "pages")).toContainText("fire.svg");
+  await undoButton(page).click();
+  await expectBehind(page, { panel: uriOf("mist"), page: OWN_FIRE.uri });
+
+  // With one of them gone, the other one can be moved to its place, and it can come back.
+  await removeOf(backgroundAt(page, "panel")).click();
+  await expect(backgrounds(page)).toHaveCount(1);
+  await expect(backgrounds(page)).toContainText("fire.svg");
+  await expectBehind(page, { panel: null, page: OWN_FIRE.uri });
+  const isInPane = () => pagesPane(page).evaluate((pane) => pane.contains(document.activeElement));
+  await expect.poll(isInPane, "the focus stays in the pages").toBe(true);
+  await expect(whereOf(backgrounds(page), "pages")).toHaveAttribute("aria-pressed", "true");
+  await whereOf(backgrounds(page), "panel").click();
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+  const sent = await savedTemplate(page);
+  expect(sent).toEqual({ ...options.editor.template, panelBackground: { kind: "new", id: 1 }, background: null });
+  while (await undoButton(page).isEnabled()) await undoButton(page).click();
+  await expect(backgrounds(page)).toHaveCount(2);
+  await expectBehind(page, { panel: uriOf("mist"), page: uriOf("stone") });
+  expect(await savedTemplate(page)).toEqual(options.editor.template);
+});
+
+test("it_says_it_was_made_smaller: a background", async ({ page }) => {
+  const large = { ...LARGE, width: 2048, height: 1365 };
+  await openWhole(page, inFolder(large, OWN_FIRE, large));
+  const told = pagesPane(page).getByRole("status").filter({ hasText: "3000 × 2000" });
+  await pickOf(backgrounds(page)).click();
+  await expect(told).toContainText("2048 × 1365");
+  await undoButton(page).click();
+  await expect(told, "it goes with the picture").toHaveCount(0);
+  await pickOf(backgrounds(page)).click();
+  await expect(backgrounds(page)).toContainText("fire.svg");
+  await expect(pagesPane(page), "one that fits says nothing").not.toContainText("8 × 8");
+  // Of a page too, and only of that one.
+  await branch(page, "Combat").click();
+  await pickOf(backgrounds(page)).click();
+  await expect(told).toContainText("2048 × 1365");
+  await branch(page, "Menus").click();
+  await expect(told).toHaveCount(0);
+});
+
+test("why a picture is not put behind the panel is said, and what there was stays", async ({ page }) => {
+  const heavy = { message: "`mist.gif` takes 5 MB, and the most for a background is 4 MB. What moves and SVGs are not made smaller.", original: null };
+  const other = { message: "`photo.heic` is in no format Plinth can use: PNG, JPG, WebP, GIF or SVG.", original: null };
+  await openWhole(page, backedBy({ panel: "mist" }, { picks: [{ refuse: heavy }, { refuse: other }, OWN_FIRE] }));
+  await pickOf(backgrounds(page)).click();
+  await expect(paneAlert(page)).toHaveText(asRead(heavy.message));
+  await expectBehind(page, { panel: uriOf("mist"), page: null });
+  await expect(undoButton(page)).toBeDisabled();
+  // It is of the template, and not of the page that is chosen then.
+  await branch(page, "Combat").click();
+  await expect(paneAlert(page)).toHaveCount(0);
+  await pickOf(backgrounds(page)).click();
+  await expect(paneAlert(page)).toHaveText(asRead(other.message));
+  await pickOf(backgrounds(page)).click();
+  await expect(backgrounds(page)).toContainText("fire.svg");
+  await expect(paneAlert(page), "it goes once one is put").toHaveCount(0);
+});
+
+test("one that makes the template too large cannot be saved, and it is said", async ({ page }) => {
+  const problem = {
+    ...{ reason: "template", message: "The images of the template are more than 64 files or 16 MB.", original: null },
+    ...{ button: null, face: null, gesture: null, step: null, place: null, folder: null },
+  };
+  await openWhole(page, { ...inFolder(OWN_FIRE), editor: { picks: [OWN_FIRE], problem } });
+  await pickOf(backgrounds(page)).click();
+  await expect(alert(page)).toContainText("16 MB");
+  await expect(save(page)).toBeDisabled();
+  await undoButton(page).click();
+  await expect(alert(page)).toHaveCount(0);
+});
+
+test("cancelling_the_folder_keeps_the_background", async ({ page }) => {
+  await openWhole(page, alone());
+  await pickOf(backgrounds(page)).click();
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+  for (const cancel of [() => folderAnswer(page, "Cancel").click(), () => page.keyboard.press("Escape")]) {
+    await save(page).click();
+    await expect(folderQuestion(page)).toBeVisible();
+    await cancel();
+    await expect(folderQuestion(page)).toHaveCount(0);
+    await expect(foot(page), "it is no failure").toHaveText("There are unsaved changes.");
+    await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+    await expect(save(page)).toBeEnabled();
+  }
+  expect(await foldersSent(page), "it was never accepted").toEqual([null, null]);
+  await save(page).click();
+  await folderAnswer(page, "Save").click();
+  await expect(foot(page)).toContainText("Saved");
+  expect(await foldersSent(page)).toEqual([null, null, null, "editor"]);
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+  await expect(backgrounds(page)).toContainText("fire.svg");
+  // One less, or behind the pages, asks nothing.
+  await whereOf(backgrounds(page), "pages").click();
+  await save(page).click();
+  await expect.poll(async () => (await foldersSent(page)).length).toBe(5);
+  await expect(folderQuestion(page)).toHaveCount(0);
+});
+
+test("a picture that is read while another page is chosen is put behind none of them", async ({ page }) => {
+  await openPages(page, inFolder(OWN_FIRE, WATER));
+  await branch(page, "Combat").click();
+  await holdAnswers(page, "pick_picture");
+  await pickOf(backgrounds(page)).click();
+  await expect.poll(() => heldAnswers(page, "pick_picture")).toBe(1);
+  await branch(page, "Menus").click();
+  await letAnswerGo(page, "pick_picture", 0);
+  await isPainted(page);
+  await expectBehind(page, { panel: null, page: null });
+  await expect(undoButton(page)).toBeDisabled();
+  // What is changed of the same page meanwhile stays.
+  await branch(page, "Combat").click();
+  await pickOf(backgrounds(page)).click();
+  await expect.poll(() => heldAnswers(page, "pick_picture")).toBe(2);
+  await pageNameField(page).fill("Fights");
+  await letAnswerGo(page, "pick_picture", 1);
+  await expectBehind(page, { panel: null, page: WATER.uri });
+  await expect(pageNameField(page)).toHaveValue("Fights");
+});
+
+/** What is behind the whole panel, behind its pages and behind each of them. */
+const behindEach = ({ panelBackground, background, pages }: EditTemplate) => [panelBackground, background, ...pages.map((page) => page.background)];
+
+test("a page and a folder that come back have what was behind them", async ({ page }) => {
+  const options = backedBy({ pages: "stone", combat: "glow", marks: "cave" });
+  await openPages(page, options);
+  await branch(page, "Combat").click();
+  await deletePage(page).click();
+  await sayYes(page);
+  await expect(branch(page, "Combat")).toHaveCount(0);
+  await expectBehind(page, { panel: null, page: uriOf("stone") });
+  await savedTemplate(page);
+  await undoButton(page).click();
+  await tab(page, "Combat").click();
+  await expectBehind(page, { panel: null, page: uriOf("glow") });
+  expect(behindEach(await savedTemplate(page))).toEqual(behindEach(options.editor.template!));
+
+  await branch(page, "Raid").click();
+  await deleteFolder(page).click();
+  await sayYesToFolder(page);
+  await expect(branch(page, "Raid")).toHaveCount(0);
+  await savedTemplate(page);
+  await undoButton(page).click();
+  await tab(page, "Raid › Marks").click();
+  await expectBehind(page, { panel: null, page: uriOf("cave") });
+  expect(behindEach(await savedTemplate(page))).toEqual(behindEach(options.editor.template!));
+});
+
+test("the same picture goes behind the panel and on a button", async ({ page }) => {
+  await openWhole(page, inFolder(OWN_FIRE, OWN_FIRE));
+  await pickOf(backgrounds(page)).click();
+  await expect(backgrounds(page)).toContainText("fire.svg");
+  await putImage(page, "Raid");
+  expect((await argsOf(page, "pick_picture")) as { use: string }[]).toEqual([{ use: "background" }, { use: "image" }]);
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", OWN_FIRE.uri);
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+  await savedTemplate(page);
+  // Taken away from one of them, it is still in the other.
+  await removeImage(page, "Raid").click();
+  await expect(smallImage(page, "Raid")).toHaveCount(0);
+  await expectBehind(page, { panel: OWN_FIRE.uri, page: null });
+});
+
+/** The colour that is drawn in the middle of `box` of the window. */
+async function colourAt(page: Page, { x, y }: Point): Promise<string> {
+  const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } });
+  return page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return `#${[...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((one) => one.toString(16).padStart(2, "0")).join("")}`;
+  }, shot.toString("base64"));
+}
+
+test("the buttons are over what is behind them, and the sidebar is over that of the panel", async ({ page }) => {
+  await openPages(page, backedBy({ panel: "mist", pages: "stone" }));
+  await expectBehind(page, { panel: uriOf("mist"), page: uriOf("stone") });
+  await isPainted(page);
+  const all = (await panel(page).boundingBox())!;
+  const inPage = (await panel(page).locator(".editor-panel__page").boundingBox())!;
+  const sidebar = (await panel(page).locator(".editor-panel__sidebar").boundingBox())!;
+  // Beside a button of the page that is not chosen, at the edge of the panel, and before its sidebar.
+  const [map, build] = [(await onPanel(page, "Map").boundingBox())!, (await onPanel(page, "Build").boundingBox())!];
+  const y = inPage.y + inPage.height / 4;
+  await expect.poll(() => colourAt(page, { x: build.x + build.width + 2, y })).toBe(BEHIND.stone.colour);
+  expect(await colourAt(page, { x: all.x + all.width / 2, y: all.y + 2 })).toBe(BEHIND.mist.colour);
+  expect(await colourAt(page, { x: sidebar.x - 2, y })).toBe(BEHIND.mist.colour);
+  // A key is as opaque as its colour is.
+  expect(await colourAt(page, { x: map.x + 6, y: map.y + map.height - 6 })).toBe(colourIn(defaultTheme.vars, REST).toLowerCase());
+});
+
+test("what reads badly of a button over a background says that the picture is not measured", async ({ page }) => {
+  const bad = { badly: [{ id: "map", failures: [BAD.name] }, { id: "attack", failures: [BAD.name] }] };
+  await openPages(page, backedBy({ combat: "glow" }, { ...bad, picks: [OWN_FIRE] }));
+  const said = anyCard(page).locator(".look-warnings");
+  await openLookOf(page, "map");
+  await expect.poll(async () => (await said.innerText()).match(AS_BAD)?.length ?? 0).toBe(1);
+  await expect(said, "there is nothing behind it").not.toContainText(/background/i);
+  await tab(page, "Combat").click();
+  await openLookOf(page, "attack");
+  // What is measured is still said: against the colours of the template.
+  await expect.poll(async () => (await said.innerText()).match(AS_BAD)?.length ?? 0).toBe(1);
+  await expect(said).toContainText(/background/i);
+  // At once with one of the template, and not once it is gone.
+  await pagesButton(page).click();
+  await wholeTemplate(page).click();
+  await pickOf(backgrounds(page)).click();
+  await tab(page, "Menus").click();
+  await openLookOf(page, "map");
+  await expect(said).toContainText(/background/i);
+  await undoButton(page).click();
+  // What was in sight by then is so again.
+  await tab(page, "Menus").click();
+  await openLookOf(page, "map");
+  await expect(said).not.toContainText(/background/i);
+  await expect.poll(async () => (await said.innerText()).match(AS_BAD)?.length ?? 0).toBe(1);
+});
+
+test("everything_with_the_keyboard: what is behind the panel", async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWhole(page, inFolder(OWN_FIRE, WATER));
+  const one = backgrounds(page);
+  await wholeTemplate(page).focus();
+  await enterOn(page, pickOf(one), "Choose an image…");
+  await expect(one).toContainText("fire.svg");
+  await expectFocus(page, "choosing one");
+  await expect(pickOf(one)).toBeFocused();
+  await tabTo(page, whereOf(one, "pages"), WHERE.pages);
+  await page.keyboard.press("Space");
+  await expectBehind(page, { panel: null, page: OWN_FIRE.uri });
+  await expect(whereOf(one, "pages")).toBeFocused();
+  await enterOn(page, removeOf(one), "Remove");
+  await expectBehind(page, { panel: null, page: null });
+  await expect(pickOf(one)).toBeFocused();
+  await page.keyboard.press("Control+KeyZ");
+  await expectBehind(page, { panel: null, page: OWN_FIRE.uri });
+  await expectFocus(page, "Ctrl+Z");
+
+  // Of a page, from the tree.
+  await tabTo(page, pageTree(page).locator('[tabindex="0"]'), "the tree");
+  await page.keyboard.press("Home");
+  await expect(wholeTemplate(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(one).toContainText(/template/i);
+  await enterOn(page, pickOf(one), "the one of the page");
+  await expectBehind(page, { panel: null, page: WATER.uri });
+  await enterOn(page, removeOf(one), "back to that of the template");
+  await expectBehind(page, { panel: null, page: OWN_FIRE.uri });
+  const isInPane = () => pagesPane(page).evaluate((pane) => pane.contains(document.activeElement));
+  await expect.poll(isInPane, "the focus stays in the pages").toBe(true);
+});
+
+test("the backgrounds of a template that is only to be read are seen, and not changed", async ({ page }) => {
+  await openWhole(page, backedBy({ panel: "mist", pages: "stone", combat: "glow" }, { readOnly: true }));
+  await expect(backgrounds(page)).toHaveCount(2);
+  await expectBehind(page, { panel: uriOf("mist"), page: uriOf("stone") });
+  for (const one of await backgrounds(page).getByRole("button").all()) await expect(one).toBeDisabled();
+  await branch(page, "Combat").click();
+  await expect(backgrounds(page)).toContainText("glow.svg");
+  await expectBehind(page, { panel: uriOf("mist"), page: uriOf("glow") });
+  for (const one of await backgrounds(page).getByRole("button").all()) await expect(one).toBeDisabled();
 });

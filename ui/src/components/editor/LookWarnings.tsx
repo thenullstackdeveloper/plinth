@@ -7,6 +7,8 @@ export interface LookWarningsProps {
   look: Look;
   /** What reads badly, as Rust measured it. */
   failures: ContrastFailure[];
+  /** Whether there is a picture behind the button, of the panel or of its page. */
+  isOverBackground?: boolean;
 }
 
 /** What can read badly, by how its tokens begin. */
@@ -19,10 +21,10 @@ const PARTS = [
 
 /**
  * What is wrong with how a button looks, which can be saved all the same: that nothing is seen on it; what
- * reads badly, in one sentence, each thing once and by its worst; and that over an image it is not known. They go one
- * after another, in as few lines as they take.
+ * reads badly, in one sentence, each thing once and by its worst; and that over an image it is not known. Of what reads
+ * badly over a background it says that the picture is not measured. They go one after another, in as few lines as they take.
  */
-export function LookWarnings({ look, failures }: LookWarningsProps) {
+export function LookWarnings({ look, failures, isOverBackground = false }: LookWarningsProps) {
   const { editor: say } = useTexts();
   const number = useNumbers();
   const bad = PARTS.flatMap(([part, begins]) => {
@@ -33,7 +35,7 @@ export function LookWarnings({ look, failures }: LookWarningsProps) {
   });
   const all = [
     ...(isBlank(look) ? [say.blankKey] : []),
-    ...(bad.length === 0 ? [] : [say.readsBadly(bad)]),
+    ...(bad.length === 0 ? [] : [say.readsBadly(bad), ...(isOverBackground ? [say.notOverBackground] : [])]),
     ...(look.image === null ? [] : [say.notOverImage]),
   ];
   return (

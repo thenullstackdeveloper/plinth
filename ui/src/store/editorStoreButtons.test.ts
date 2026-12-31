@@ -600,7 +600,7 @@ test("a_new_folder_has_a_way_in_and_out", () => {
   store().addFolder({ back: "Atrás" });
   expect(folderOf("folder_1")).toEqual({ id: "folder_1", name: null, nameLanguage: null, afterPress: "close", parent: null });
   const inside = at("page_1", "folder_1");
-  expect(draft().pages.at(-1)).toEqual({ place: inside, name: null, nameLanguage: null, rows: 2, cols: 3, minRows: 0, minCols: 0 });
+  expect(draft().pages.at(-1)).toEqual({ place: inside, name: null, nameLanguage: null, background: null, rows: 2, cols: 3, minRows: 0, minCols: 0 });
   const made = draft().buttons.filter(({ id }) => buttonOf(id, EDITOR.template) === undefined);
   expect(made).toHaveLength(2);
   expect(made.find(({ place }) => placeKey(place) === "folder_1/page_1")).toMatchObject({

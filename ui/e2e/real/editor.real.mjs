@@ -160,21 +160,25 @@ test("a draft of a template with large pictures is checked in time", async ({ ed
   expect(Math.min(...times)).toBeLessThan(150);
 });
 
-test("a template with large pictures is opened in time, with those of its buttons", async ({ editor }) => {
+test("a template with large pictures is opened in time, with those of its buttons and what is behind them", async ({ editor }) => {
   const { settingsPage: settings } = await editor(NIEBLA);
-  const { times, bytes } = await settings.evaluate(async () => {
+  const { times, bytes, behind } = await settings.evaluate(async () => {
     const times = [];
-    let bytes = 0;
+    let [bytes, behind] = [0, 0];
     for (let turn = 0; turn < 5; turn += 1) {
       const from = performance.now();
-      const { images } = await window.__TAURI_INTERNALS__.invoke("open_editor");
+      const { images, template } = await window.__TAURI_INTERNALS__.invoke("open_editor");
       times.push(Math.round(performance.now() - from));
       bytes = Object.values(images).reduce((all, { uri }) => all + uri.length, 0);
+      behind = images[template.panelBackground?.path]?.uri.length ?? 0;
     }
-    return { times, bytes };
+    return { times, bytes, behind };
   });
-  console.log(`open_editor with niebla: ${times.join(", ")} ms, ${Math.round(bytes / 1024)} KB of pictures`);
-  expect(bytes).toBeGreaterThan(0);
+  console.log(`open_editor with niebla: ${times.join(", ")} ms, ${Math.round(bytes / 1024)} KB of pictures, ${Math.round(behind / 1024)} KB of them behind the panel`);
+  // Its mist, which is most of it, goes in letters: four for each three bytes.
+  const mist = readFileSync(join(NIEBLA, "images", "mist.webp")).length;
+  expect(behind).toBeGreaterThan((mist * 4) / 3);
+  expect(bytes).toBeGreaterThan(behind);
   expect(Math.min(...times)).toBeLessThan(1_000);
 });
 
@@ -463,6 +467,93 @@ test("a_picture_is_on_the_panel_after_saving", async ({ editor }) => {
   await expect.poll(() => filling(page, "Key"), TAKEN).toBeNull();
   expect(text(plinth), "the file is as it was").toBe(before);
   expect(readdirSync(images), "what is not used stays").toHaveLength(1);
+});
+
+/** What the panel, or its page, has behind it, with how it covers it; null for nothing. */
+const behindIt = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((one) => {
+      const { backgroundImage, backgroundSize } = getComputedStyle(one);
+      return backgroundImage === "none" ? null : { kind: /^url\("data:(image\/[a-z+]+);/.exec(backgroundImage)?.[1], size: backgroundSize };
+    })
+    // Saving draws the page anew: between the old one and the new one there is none to look at.
+    .catch(() => "nothing yet");
+
+test("the_background_is_drawn_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings, dir } = plinth;
+  const before = text(plinth);
+  const photo = readFileSync(PHOTO);
+  const images = join(dir, "templates", "panel", "images");
+  const pane = settings.getByRole("region", { name: "Pages and folders", exact: true });
+  const row = pane.getByRole("group", { name: "Background", exact: true });
+  const said = settings.locator(".editor__status");
+  const isSaved = () => expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  const undo = settings.getByRole("button", { name: "Undo", exact: true });
+  const JPEG = { kind: "image/jpeg", size: "cover" };
+  await settings.getByRole("button", { name: "Pages", exact: true }).click();
+  await pane.getByRole("treeitem", { name: /^The whole template/ }).click();
+
+  await test.step("chosen, it is seen in the settings and nowhere else", async () => {
+    await choosePicture(plinth, PHOTO, () => row.getByRole("button", { name: "Choose an image…", exact: true }).click());
+    await expect(row).toContainText("settings.png", TAKEN);
+    await expect(pane, "it is over 2048").toContainText("2080 × 1320");
+    await expect.poll(() => behindIt(settings, ".editor-panel"), TAKEN).toEqual(JPEG);
+    await shot(settings, "editor-background");
+    expect(text(plinth), "nothing is written before it is saved").toBe(before);
+    expect(existsSync(images), "nor is the picture").toBe(false);
+    expect(await behindIt(page, ".panel")).toBeNull();
+  });
+
+  await test.step("saved, the whole panel has it", async () => {
+    await save(settings).click();
+    await isSaved();
+    await expect.poll(() => behindIt(page, ".panel"), TAKEN).toEqual(JPEG);
+    await expect(page.locator(".panel")).toHaveAttribute("data-panel-background", "");
+    await shot(page, "panel-background");
+    expect(readdirSync(images)).toEqual([expect.stringMatching(/^settings\.jpe?g$/)]);
+    expect(readFileSync(PHOTO).equals(photo), "the one of the user is as it was").toBe(true);
+    // Lines of its own, and the others are as they were.
+    const [was, is] = [before, text(plinth)].map((yaml) => yaml.split(/\r?\n/));
+    const added = is.filter((line) => !was.includes(line)).join("\n");
+    expect(added).toMatch(/^panel_background:\s*\{?\s*image: "?images\/settings\.jpe?g"?\s*\}?$/);
+    expect(is.filter((line) => was.includes(line))).toEqual(was);
+  });
+
+  await test.step("behind the pages, and with one of its own", async () => {
+    await row.getByRole("button", { name: "Only behind the pages", exact: true }).click();
+    await expect(save(settings)).toBeEnabled(TAKEN);
+    await save(settings).click();
+    await expect.poll(() => behindIt(page, ".page-slide"), TAKEN).toEqual(JPEG);
+    await expect.poll(() => behindIt(page, ".panel"), TAKEN).toBeNull();
+    await isSaved();
+    // The first page has another one, that moves and fits: it is as it is.
+    await pane.getByRole("treeitem").nth(1).click();
+    await choosePicture(plinth, BONFIRE, () => row.getByRole("button", { name: /…$/ }).click());
+    await expect(row).toContainText("bonfire.webp", TAKEN);
+    await expect(save(settings)).toBeEnabled(TAKEN);
+    await save(settings).click();
+    await expect.poll(() => behindIt(page, ".page-slide"), TAKEN).toEqual({ kind: "image/webp", size: "cover" });
+    await isSaved();
+    expect(readFileSync(join(images, "bonfire.webp")).equals(readFileSync(BONFIRE))).toBe(true);
+    await shot(page, "page-background");
+  });
+
+  await test.step("undone, the file is as it was", async () => {
+    for (let turn = 0; turn < 3; turn += 1) {
+      await expect(undo).toBeEnabled(TAKEN);
+      await undo.click();
+    }
+    await expect(undo).toBeDisabled(TAKEN);
+    await expect(save(settings)).toBeEnabled(TAKEN);
+    await save(settings).click();
+    await expect.poll(() => behindIt(page, ".page-slide"), TAKEN).toBeNull();
+    await isSaved();
+    expect(text(plinth)).toBe(before);
+    expect(readdirSync(images), "what is not used stays").toHaveLength(2);
+  });
 });
 
 test("a_single_file_is_a_folder_after_saving", async () => {
@@ -1786,6 +1877,10 @@ for (const [language, tag, title] of [
         await settings.locator(".editor__pages").click();
         await settings.locator('.page-tree [data-key="template"]').click();
         await expect(settings.locator(".pages-pane [role=radio]")).toHaveCount(6);
+        // What is behind the panel is under it.
+        const more = settings.locator(".pages-pane .page-card button:not([role=radio])");
+        await expect(more.first()).toBeVisible();
+        for (const one of await more.all()) await expect(one).toBeInViewport({ ratio: 1 });
         await look("the theme of the template", "theme");
         await settings.locator(".editor__pages").click();
         await expect(settings.locator(".pages-pane")).toHaveCount(0);

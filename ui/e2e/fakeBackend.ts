@@ -731,7 +731,7 @@ const BLANK_PAGE = { kind: "page", folder: null, page: "page_1" } as const;
 /** What the section of the buttons opens for a blank template, as `blank_template.rs` writes it, in English. */
 export const BLANK_EDITOR: EditTemplate = {
   ...DEFAULT_EDITOR.template,
-  pages: [{ place: BLANK_PAGE, name: "Home", nameLanguage: null, rows: 2, cols: 5, minRows: 2, minCols: 5 }],
+  pages: [{ place: BLANK_PAGE, name: "Home", nameLanguage: null, rows: 2, cols: 5, minRows: 2, minCols: 5, background: null }],
   folders: [],
   buttons: [
     blankButton({ id: "clock", place: BLANK_PAGE, label: "{value}", tap: null, shows: true, look: NO_LOOK }),
@@ -1129,6 +1129,9 @@ export function fakeWindow(
     const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
     return {
       ...template,
+      pages: template.pages.map((page) => ({ ...page, background: one(page.background) })),
+      background: one(template.background),
+      panelBackground: one(template.panelBackground),
       buttons: template.buttons.map((button) => ({
         ...button,
         look: look(button.look),
