@@ -79,7 +79,7 @@
       "longPress": "fill",
       "loop": "pulse",
       "pageTransition": "slide",
-      "press": "lighten"
+      "press": "sink"
     },
     "generation": 1,
     "gestures": {

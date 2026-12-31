@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
+import type { ComponentDto, Effects, PageDto, ThemeVars } from "../src/adapters/panelApi";
 import bundledDesktop from "../src/testing/fixtures/bundled/desktop.json" with { type: "json" };
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
 import { cutTextsIn, roomWithout, splitWordsIn, STEP, tightestOf } from "./cutTexts";
@@ -69,6 +69,7 @@ function desktop(tag = "en", gone: string[] = []): FakeOptions {
     panelBackgroundId: "behind",
     templateLanguage: tag,
     ...(DESKTOP.theme !== undefined && { theme: DESKTOP.theme }),
+    effects: bundledDesktop.view.effects as Effects,
     opens: Object.fromEntries(FOLDERS.map((key) => key.split("/")[0]).map((id) => [`open_${id}`, id])),
     folders: FOLDERS.map((key) => {
       const [id, page] = key.split("/");
@@ -95,6 +96,7 @@ async function open(
   template: FakeOptions,
   size = WINDOW,
   layout: SavedSettings["layout"] = "fill",
+  motion: FakeOptions["motion"] = "reduced",
 ): Promise<void> {
   const display = { id: "touch", name: "touch", x: 0, y: 0, ...size, scale: 1, primary: true };
   await page.setViewportSize(size);
@@ -102,7 +104,7 @@ async function open(
     ...template,
     displays: [display],
     saved: { monitor: display.id, fullScreen: size !== WINDOW, layout, keySize: "large" },
-    motion: "reduced",
+    motion,
   });
   await page.goto("/");
   await expect(keysOf(page).first()).toBeVisible();
@@ -420,4 +422,41 @@ for (const size of [WINDOW, TOUCH]) {
     }
     expect(wrong).toEqual([]);
   });
+}
+
+for (const size of [WINDOW, TOUCH]) {
+  for (const motion of ["always", "reduced"] as const) {
+    const what = motion === "always" ? "sink while they are touched" : "keep their size with less motion";
+    test(`the keys and the controls of the desktop ${what} at ${size.width} × ${size.height}`, async ({ page }) => {
+      const template = desktop();
+      template.images = { ...template.images, ...bundledDesktop.images };
+      await open(page, template, size, "fill", motion);
+      // The lock is the last one: once it is on, the others take no tap.
+      for (const [where, name] of [
+        [".page-slide", "Volume up"],
+        [".sidebar", "Mouse"],
+        [".sidebar", "Lock"],
+      ]) {
+        const key = page.locator(where).getByRole("button", { name, exact: true });
+        const picture = key.locator("img.plinth-button__image");
+        const [rest, drawn] = [await box(key), await box(picture)];
+        await page.mouse.move(rest.x + rest.width / 2, rest.y + rest.height / 2);
+        await page.mouse.down();
+        expect(await key.evaluate((element) => element.matches(":active")), name).toBe(true);
+        // Any change of size has run by then: it lasts 80 ms.
+        await page.waitForTimeout(250);
+        const scale = motion === "always" ? 0.96 : 1;
+        const [held, heldPicture] = [await box(key), await box(picture)];
+        // Its picture shrinks with it, and both towards the middle.
+        for (const [now, before] of [[held, rest], [heldPicture, drawn]]) {
+          expect(now.width / before.width, name).toBeCloseTo(scale, 2);
+          expect(now.height / before.height, name).toBeCloseTo(scale, 2);
+          expect(now.x + now.width / 2, name).toBeCloseTo(before.x + before.width / 2, 0);
+          expect(now.y + now.height / 2, name).toBeCloseTo(before.y + before.height / 2, 0);
+        }
+        await page.mouse.up();
+        await expect.poll(async () => (await box(key)).width, name).toBeCloseTo(rest.width, 1);
+      }
+    });
+  }
 }

@@ -8,6 +8,9 @@ metadata:
   author: "thenullstackdeveloper"
 grid: { rows: 4, cols: 8 }
 panel_background: { image: "images/cabin.webp" }
+# The keys and the controls of the sidebar are things of the ship: they go down a
+# little under the finger. With less motion they stay as they are.
+effects: { press: sink }
 theme:
   color.panel.background: "#1a0f08"
   color.sidebar.background: "#24160c"

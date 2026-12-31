@@ -360,7 +360,7 @@ mod tests {
     use plinth_domain::{
         contrast_failures, Action, AfterPress, AppAction, ComponentId, DisplayName, FitArea,
         FolderId, GridSize, IconSet, ImageOrigin, InvalidCode, LanguageTag, Location, NavIntent,
-        PageId, SidebarSide, Template, ViewKey,
+        PageId, PressEffect, SidebarSide, Template, ViewKey,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -1662,6 +1662,27 @@ mod tests {
             let failures = contrast_failures(&template);
             assert!(failures.is_empty(), "{name}: {failures:#?}");
         }
+    }
+
+    /// The keys of Night Shift sink under the finger. Those of the other templates Plinth brings, the
+    /// embedded one too, get lighter, as they did.
+    #[test]
+    fn only_the_keys_of_the_desktop_sink() {
+        let names = shipped_dir().list().unwrap();
+        let built_in = names.iter().map(|name| (name.as_str(), load_bundled(name)));
+        let pressed: Vec<(&str, PressEffect)> = built_in
+            .chain([("fallback", load_fallback())])
+            .map(|(name, template)| (name, template.effects().press))
+            .collect();
+        assert_eq!(
+            pressed,
+            [
+                ("desktop/", PressEffect::Sink),
+                ("features.yaml", PressEffect::Lighten),
+                ("v-rising/", PressEffect::Lighten),
+                ("fallback", PressEffect::Lighten),
+            ]
+        );
     }
 
     /// Where a button is: (row, col, how many rows, how many columns).

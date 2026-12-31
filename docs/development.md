@@ -170,6 +170,9 @@ The installer ends up in `target/release/bundle/nsis/`.
 What Plinth adds to the one Tauri makes is in `crates/plinth-tauri/windows/hooks.nsh`. Only Windows can run it:
 `scripts/windows/check-installer.ps1` tries it on GitHub.
 
+The same job shows what the folder of `desktop/` and the installer weigh. That folder is advised to weigh 5 MB at
+most, as its pictures hardly compress: over it the job warns, and does not fail.
+
 ### The third-party notices
 
 Before a release, check that they match the dependencies:

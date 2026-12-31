@@ -209,7 +209,8 @@ next, stop and mute). The large key opens `browser`, and held, the browser itsel
 (`app.toggle_mouse_guard`). The four, with `Quit`, are the controls of the ship: a push button, a
 key, a lever and a red lid. Each is a picture with no icon and its name hidden, which a screen
 reader says all the same. While the panel is locked the key is turned, and while the mouse is kept
-off the lever is up: each is another picture (see [`show`](#show)).
+off the lever is up: each is another picture (see [`show`](#show)). Its keys and its controls sink a
+little while they are touched (`press: sink`, see [Effects](#effects)).
 It is a good example of a template with pictures, named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
 game-icons.net and Lucide named the same way (`game:lorc/castle`), stays in **Built-in**, and so

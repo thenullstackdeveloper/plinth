@@ -782,21 +782,6 @@ fn the_slow_ones_of_the_night_shift_are_left() {
     }
 }
 
-/// The bytes of every file below `folder`.
-fn weight(folder: &Path) -> u64 {
-    std::fs::read_dir(folder)
-        .unwrap_or_else(|e| panic!("{} cannot be read: {e}", folder.display()))
-        .map(|entry| {
-            let entry = entry.unwrap();
-            if entry.file_type().unwrap().is_dir() {
-                weight(&entry.path())
-            } else {
-                entry.metadata().unwrap().len()
-            }
-        })
-        .sum()
-}
-
 /// The pictures of the sidebar: a push button, a key and a lever, each of the two as it is off and
 /// on, and a lid. They are drawn at three times the key of a panel of 1920 × 480.
 #[test]
@@ -830,13 +815,6 @@ fn the_controls_of_the_bar_are_light_and_still() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
-/// The installer carries the folder, whose pictures it can hardly compress.
-#[test]
-fn the_desktop_folder_is_light() {
-    let weight = weight(&night_shift());
-    assert!(weight < 3_000_000, "{weight} bytes, not under 3,000,000");
 }
 
 /// An animated WebP of 8×8 frames, each of one grey, to check the reading

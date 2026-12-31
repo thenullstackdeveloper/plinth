@@ -26,7 +26,8 @@ keys are the same in all of them. Yours can do it too: write `label: { en: "Jump
 
 ### `desktop/`
 
-For everyday use, drawn as the cabin of a loading station at night, with a picture on each key.
+For everyday use, drawn as the cabin of a loading station at night, with a picture on each key. The keys,
+those of the sidebar too, sink a little while you touch them, but for **Reduce motion**.
 
 Its only page, `home`, shows the time, the CPU load, which turns red above 80 %, and the memory in use,
 red above 85 % (see [`show`](templates.md#show)). A tap on the CPU opens the Task Manager. It has

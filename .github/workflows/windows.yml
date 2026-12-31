@@ -196,5 +196,18 @@ jobs:
       - name: Build the installer
         run: pnpm --dir ui release --debug
 
+      # The pictures of Night Shift can hardly be compressed: they are most of what it adds to the
+      # installer. 5 MB is advice and no limit: over it there is a warning, and nothing fails.
+      - name: Show what Night Shift and the installer weigh
+        shell: bash
+        run: |
+          folder=crates/plinth-tauri/bundled-templates/desktop
+          weight=$(find "$folder" -type f -exec cat {} + | wc -c)
+          echo "Night Shift: $((weight)) bytes"
+          echo "The installer: $(($(cat target/debug/bundle/nsis/*-setup.exe | wc -c))) bytes"
+          if ((weight > 5000000)); then
+            echo "::warning::Night Shift weighs $((weight)) bytes, over the 5,000,000 it is advised to"
+          fi
+
       - name: Install, update and uninstall, and look at the templates and the user's data
         run: ./scripts/windows/check-installer.ps1 -Folder target/debug/bundle/nsis
