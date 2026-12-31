@@ -445,10 +445,10 @@ const cabin = svg(1920, 480, `<rect width="1920" height="480" fill="#1a0f08"/>
 </g>
 <circle cx="948" cy="322" r="299" fill="url(#ball2)"/>
 <g class="li">
-<ellipse cx="1112" cy="118" rx="46" ry="20" fill="url(#fl)"/>
+<g transform="rotate(-13 975 84)"><ellipse cx="975" cy="84" rx="78" ry="30" fill="url(#fl)"/><ellipse cx="975" cy="84" rx="43" ry="16" fill="url(#fl)"/></g>
 </g>
 <g class="lj">
-<ellipse cx="1168" cy="176" rx="38" ry="17" fill="url(#fl)"/>
+<g transform="rotate(-13 800 112)"><ellipse cx="800" cy="112" rx="64" ry="25" fill="url(#fl)"/><ellipse cx="800" cy="112" rx="35" ry="14" fill="url(#fl)"/></g>
 </g>
 </g>
 <path d="M664 230A298 298 0 0 1 1040 38" fill="none" stroke="#ffeccb" stroke-width="2.600" opacity=".85"/>
