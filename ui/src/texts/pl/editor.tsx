@@ -47,6 +47,7 @@ export const editor: Texts["editor"] = {
   allSaved: "Wszystko zapisane.",
   fromPlinth: "Pochodzi z Plinth: zmiany trafią do kopii w Moich szablonach.",
   goesToCopy: (name) => `Zapisanie utworzy \`${name}\` w Moich szablonach, a panel przejdzie na ten szablon.`,
+  goesToCopyReady: (name) => `Zapisanie utworzy \`${name}\` w Moich szablonach. Szablon będzie gotowy na panel.`,
   longPress: (what) => `Długie naciśnięcie: ${what}`,
   doubleTap: (what) => `Podwójne stuknięcie: ${what}`,
   nothing: "Nic",

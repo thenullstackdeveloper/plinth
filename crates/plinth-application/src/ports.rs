@@ -12,6 +12,7 @@ use plinth_domain::{
 };
 
 use crate::app_templates::{Association, Front, OpenApp, Run};
+use crate::devices::{Devices, UprightBar};
 use crate::plan::Plan;
 
 /// Value of a key event at the input level: pressed or released.
@@ -128,8 +129,9 @@ pub enum LaunchError {
 pub trait InputSender {
     fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError>;
 
-    /// `keys` are up already, let go on the keyboard: nobody has them down,
-    /// and nothing is sent.
+    /// `keys` are up already, let go on the keyboard: this sender has them down
+    /// no more, and does not send them. Only one that another panel put down
+    /// since goes up, if nobody wants it.
     fn forget(&self, _keys: &[ScanCode]) {}
 
     /// Sends again the keys that were to go up and the system did not take.
@@ -323,6 +325,9 @@ pub struct Prefs {
     /// Whether the panel is shown on this computer. On unless the user takes it
     /// off.
     pub panel_on_screen: bool,
+    /// Where the sidebar goes on a device held upright. The panel of this
+    /// computer neither uses it nor keeps it.
+    pub upright_bar: UprightBar,
     /// The language chosen for Plinth and its templates; `None` follows the
     /// system.
     pub language: Option<plinth_domain::LanguageTag>,
@@ -373,6 +378,17 @@ pub trait ApplicationsStore: Send + Sync {
     fn load(&self) -> Result<Vec<Association>, StoreError>;
     /// Keeps `all` in place of what there was.
     fn save(&self, all: &[Association]) -> Result<(), StoreError>;
+}
+
+/// Where the devices that were paired are kept.
+pub trait DeviceStore: Send + Sync {
+    /// Those there are now; [`Devices::default`] when nothing was ever kept.
+    fn load(&self) -> Result<Devices, StoreError>;
+    /// Keeps `all` in place of what there was. What cannot be read is not
+    /// written over.
+    fn save(&self, all: &Devices) -> Result<(), StoreError>;
+    /// Takes what cannot be read out of the way, and keeps it.
+    fn set_aside(&self) -> Result<(), StoreError>;
 }
 
 /// Which applications are open, for the user to pick one.

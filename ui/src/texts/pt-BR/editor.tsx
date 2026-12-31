@@ -47,6 +47,7 @@ export const editor: Texts["editor"] = {
   allSaved: "Tudo salvo.",
   fromPlinth: "Vem com o Plinth: suas mudanças vão para uma cópia em Meus modelos.",
   goesToCopy: (name) => `Ao salvar, \`${name}\` é criado em Meus modelos e o painel passa a usá-lo.`,
+  goesToCopyReady: (name) => `Ao salvar, \`${name}\` é criado em Meus modelos, pronto para o painel.`,
   longPress: (what) => `Toque longo: ${what}`,
   doubleTap: (what) => `Toque duplo: ${what}`,
   nothing: "Nada",

@@ -46,6 +46,7 @@ export const editor: Texts["editor"] = {
   allSaved: "すべて保存済みです。",
   fromPlinth: "Plinth 付属のテンプレートです。変更は「マイテンプレート」のコピーに保存されます。",
   goesToCopy: (name) => `保存すると「マイテンプレート」に \`${name}\` が作られ、パネルがそれに切り替わります。`,
+  goesToCopyReady: (name) => `保存すると「マイテンプレート」に \`${name}\` が作られ、パネル用に準備されます。`,
   longPress: (what) => `長押し: ${what}`,
   doubleTap: (what) => `ダブルタップ: ${what}`,
   nothing: "なし",

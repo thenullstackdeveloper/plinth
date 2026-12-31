@@ -46,6 +46,7 @@ export const editor: Texts["editor"] = {
   allSaved: "已全部保存。",
   fromPlinth: "这是 Plinth 自带的模板：更改会保存到“我的模板”中的副本。",
   goesToCopy: (name) => `保存时会在“我的模板”中创建 \`${name}\`，面板会切换到它。`,
+  goesToCopyReady: (name) => `保存时会在“我的模板”中创建 \`${name}\`，并为面板准备好。`,
   longPress: (what) => `长按：${what}`,
   doubleTap: (what) => `双击：${what}`,
   nothing: "无",

@@ -47,6 +47,7 @@ export const editor: Texts["editor"] = {
   allSaved: "Todo guardado.",
   fromPlinth: "Viene con Plinth: tus cambios irán a una copia en Mis plantillas.",
   goesToCopy: (name) => `Al guardar se crea \`${name}\` en Mis plantillas y el panel pasa a ella.`,
+  goesToCopyReady: (name) => `Al guardar se crea \`${name}\` en Mis plantillas, lista para el panel.`,
   longPress: (what) => `Larga: ${what}`,
   doubleTap: (what) => `Doble: ${what}`,
   nothing: "Nada",

@@ -250,7 +250,10 @@ where
         state.switch_toggle(&component.id);
     }
     if state.is_locked() && !was_locked {
-        release_all(state, input, clock, background)?;
+        let stopped = stop_everything(state, input, clock, background);
+        // The lock is on whatever happens to a key of before.
+        let _ = input.retry();
+        stopped?;
     }
     Ok(outcome)
 }
@@ -273,6 +276,24 @@ where
     C: Clock,
     B: Background + ?Sized,
 {
+    let stopped = stop_everything(state, input, clock, background);
+    let retried = input.retry().map_err(AppError::from);
+    stopped.and(retried)
+}
+
+/// Stops everything the buttons keep running, as [`release_all`] says, without
+/// trying again what did not go up.
+fn stop_everything<I, C, B>(
+    state: &mut RuntimeState,
+    input: &I,
+    clock: &C,
+    background: &B,
+) -> Result<(), AppError>
+where
+    I: InputSender,
+    C: Clock,
+    B: Background + ?Sized,
+{
     let ids: Vec<ComponentId> = state.active().keys().cloned().collect();
     let mut first = Ok(());
     for id in ids {
@@ -281,8 +302,7 @@ where
             first = stopped;
         }
     }
-    let retried = input.retry().map_err(AppError::from);
-    first.and(retried)
+    first
 }
 
 /// LoopFailed — forgets the loop or the repeat of `id`, which stopped by

@@ -39,7 +39,8 @@ export function SaveBar() {
         </>
       );
     }
-    if (dirty) return <WithNames text={own ? say.unsaved : say.goesToCopy(copyName ?? "")} />;
+    const goesTo = isPanelOff ? say.goesToCopyReady : say.goesToCopy;
+    if (dirty) return <WithNames text={own ? say.unsaved : goesTo(copyName ?? "")} />;
     if (justSaved === null) return own ? say.allSaved : say.fromPlinth;
     const { name, copy, folder, away, notShown, still, left = null } = justSaved;
     const kept = () => {

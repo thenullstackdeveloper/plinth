@@ -8,7 +8,7 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
@@ -24,12 +24,11 @@ use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::applications::{pick_in_turn, pick_on, reload_apart};
-use crate::commands::{
-    AppPanel, Outputs, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
-};
+use crate::commands::{AppPanel, Outputs, SETTINGS_CHANGED_EVENT, TEMPLATE_ERROR_EVENT};
 use crate::editor::{asks_first, AfterClose};
 use crate::import::start_import;
 use crate::panel::{Panel, StartupError};
+use crate::panels::{tell_screen, Changed, Panels};
 use crate::say::{language_now, log_line, Label, UiLanguage};
 use crate::templates::{
     check_template, template_loads, title_in, told_apart, unread, TemplateFolders, TemplateRefusal,
@@ -434,31 +433,30 @@ pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 
 /// Reads both templates folders again and puts a new menu on the tray icon,
 /// with the panel's template still checked, and reads `launchers.json` again.
-/// The panel keeps its template; if what it shows changed with the
-/// launchers, the UI is told, and Plinth settings lists the templates again.
+/// Every panel keeps its template; if what one shows changed with the
+/// launchers, it is told, and Plinth settings lists the templates again.
+/// With devices it is done on a thread of its own: the main one, where the
+/// click comes, must not wait for a press on one of them.
 pub(crate) fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
-    let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
-        Ok(mut panel) => {
-            let path = launchers_path(app.state::<DataDir>().inner());
-            let reloaded = reload_launchers(&mut panel, Some(&path), &app.state::<Outputs>());
-            rebuild_templates_menu(app, &panel);
-            reloaded
-        }
-        Err(_) => {
-            eprintln!("plinth: the panel state is poisoned");
-            return;
-        }
-    };
-    if changed {
-        if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
-            eprintln!("plinth: could not tell the UI the panel changed: {e}");
-        }
+    if app.state::<Panels>().all().is_empty() {
+        reload_templates_now(app);
+    } else {
+        let app = app.clone();
+        std::thread::spawn(move || reload_templates_now(&app));
     }
+}
+
+fn reload_templates_now<R: Runtime>(app: &AppHandle<R>) {
+    let screen = app.state::<Mutex<AppPanel>>();
+    let error = reload_launchers_in_all(
+        (&screen, &|what| tell_screen(app, what)),
+        &app.state::<Panels>(),
+        Some(&launchers_path(app.state::<DataDir>().inner())),
+        &app.state::<Outputs>(),
+    );
+    rebuild_templates_menu(app, &screen.lock().unwrap_or_else(PoisonError::into_inner));
     if let Some(error) = error {
-        let card = StartupError::Launchers(error).card(language_now(app));
-        if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
-            eprintln!("plinth: could not tell the UI why launchers.json was not read: {e}");
-        }
+        tell_failure(app, StartupError::Launchers(error));
     }
     // Plinth settings lists the templates too.
     if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
@@ -514,6 +512,32 @@ where
         panel.set_launchers(outputs.launchers(loaded.launchers)),
         loaded.error,
     )
+}
+
+/// Reads the `launchers.json` at `path` again and gives its launchers to every
+/// panel, that of this computer, `screen`, and then those of the devices: one
+/// after the other, each let go before it is told, if what it shows changed.
+/// Returns why the file was not read, as [`reload_launchers`].
+pub fn reload_launchers_in_all(
+    (screen, tell_screen): (&Mutex<AppPanel>, &dyn Fn(Changed)),
+    panels: &Panels,
+    path: Option<&Path>,
+    outputs: &Outputs,
+) -> Option<LaunchersFileError> {
+    // Read once: every panel has the same ones.
+    let (changed, error, launchers) = {
+        let mut screen = screen.lock().unwrap_or_else(PoisonError::into_inner);
+        let (changed, error) = reload_launchers(&mut screen, path, outputs);
+        (changed, error, screen.launchers())
+    };
+    if changed {
+        tell_screen(Changed::View);
+    }
+    for device in panels.all() {
+        let launchers = Arc::clone(&launchers);
+        device.change(Changed::View, |panel| panel.set_launchers(launchers));
+    }
+    error
 }
 
 /// Checks, in the menu there is, the template on the panel, `active`. It is
@@ -671,13 +695,48 @@ pub(crate) fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
             pick_on(folders, follow, panel, &key)
         });
         if let Err(refusal) = picked {
-            let log = log_line(&refusal);
-            let card = StartupError::Template(refusal).card(language_now(&app));
-            if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
-                eprintln!("{log}; and the UI could not be told: {e}");
-            }
+            tell_failure(&app, StartupError::Template(refusal));
         }
     });
+}
+
+/// Tells why something asked for in the tray did not load: on the panel, or, with
+/// it off this computer, in Plinth settings, which opens for it.
+fn tell_failure<R: Runtime>(app: &AppHandle<R>, error: StartupError) {
+    let card = error.card(language_now(app));
+    let log = match &error {
+        StartupError::Template(refusal) => log_line(refusal),
+        StartupError::Launchers(error) => format!("plinth: {error}"),
+    };
+    let screen = app.state::<Mutex<AppPanel>>();
+    let is_kept = keep_if_off(
+        &mut screen.lock().unwrap_or_else(PoisonError::into_inner),
+        error,
+    );
+    // Plinth settings, if it is open, hears it too.
+    if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
+        eprintln!("{log}; and the UI could not be told: {e}");
+    }
+    if is_kept {
+        open_settings_window(app);
+    }
+}
+
+/// With `panel` off this computer nobody would see `error` on it: it is kept until
+/// Plinth settings asks for it as it opens (`startup_errors`). Returns whether it
+/// was, so they are to be opened.
+fn keep_if_off<I, P, C, S>(panel: &mut Panel<I, P, C, S>, error: StartupError) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let is_off = !panel.is_on_screen();
+    if is_off {
+        panel.set_startup_errors(vec![error]);
+    }
+    is_off
 }
 
 #[cfg(test)]
@@ -713,6 +772,7 @@ mod tests {
                 keep_mouse_off: true,
                 keep_windows_off: true,
                 panel_on_screen: true,
+                upright_bar: plinth_application::UprightBar::default(),
                 language: None,
             }),
             PANEL_SIZE,
@@ -756,6 +816,20 @@ sidebar:
             .iter()
             .map(|c| c.id.clone())
             .collect()
+    }
+
+    /// Nobody would see it on the panel: it is kept for Plinth settings, which open.
+    /// On this computer the panel is told, and nothing opens nor is left to tell.
+    #[test]
+    fn a_failure_with_the_panel_off_waits_for_the_settings() {
+        for on in [true, false] {
+            let mut panel = demo_panel();
+            panel.set_on_screen(on);
+            let error = StartupError::Launchers(LaunchersFileError::NotValid("{".into()));
+            assert_eq!(keep_if_off(&mut panel, error.clone()), !on);
+            let kept = if on { vec![] } else { vec![error] };
+            assert_eq!(panel.take_startup_errors(), kept, "{on}");
+        }
     }
 
     #[test]
@@ -1059,6 +1133,7 @@ sidebar:
                     keep_mouse_off: true,
                     keep_windows_off: true,
                     panel_on_screen: true,
+                    upright_bar: plinth_application::UprightBar::default(),
                     language: None,
                 }),
                 PANEL_SIZE,

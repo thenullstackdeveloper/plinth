@@ -5,12 +5,18 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
-use plinth_application::{Background, DeviceId};
+use plinth_application::{
+    Background, Clock, ConfigStore, DeviceId, DevicePrefs, DeviceStore, GameKeybindProvider,
+    InputSender, StoreError,
+};
 use tauri::Emitter;
 
+use crate::applications::put_wanted;
 use crate::commands::{AppPanel, PANEL_CHANGED_EVENT};
+use crate::panel::Panel;
 use crate::press_gate::PressGate;
 use crate::readings::READINGS_CHANGED_EVENT;
+use crate::templates::{TemplateFolders, DEFAULT_TEMPLATE_KEY};
 
 /// What a panel is told that changed in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,7 +40,7 @@ impl Changed {
 }
 
 /// Tells the panel of this computer that `what` changed in it.
-pub fn tell_screen(app: &tauri::AppHandle, what: Changed) {
+pub fn tell_screen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, what: Changed) {
     if let Err(e) = app.emit(what.event(), ()) {
         eprintln!("plinth: could not tell the panel what changed ({what:?}): {e}");
     }
@@ -47,6 +53,84 @@ pub struct DevicePanel {
     pub gate: PressGate,
     pub background: Arc<dyn Background>,
     pub changed: Box<dyn Fn(Changed) + Send + Sync>,
+}
+
+impl DevicePanel {
+    /// Its panel, also one a panicked thread left behind.
+    pub(crate) fn lock(&self) -> MutexGuard<'_, AppPanel> {
+        self.panel.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes its panel with `change`, and once it is let go tells it `what`, if
+    /// `change` says that something changed.
+    pub(crate) fn change(&self, what: Changed, change: impl FnOnce(&mut AppPanel) -> bool) {
+        // Let go before it is told.
+        let changed = change(&mut self.lock());
+        if changed {
+            (self.changed)(what);
+        }
+    }
+}
+
+/// Where what is chosen for each device is kept, and the turn of whoever changes
+/// it: the panels of the devices have both too.
+pub struct KeptDevices {
+    pub store: Arc<dyn DeviceStore>,
+    pub turn: Arc<Mutex<()>>,
+}
+
+impl KeptDevices {
+    pub fn new(store: Arc<dyn DeviceStore>) -> Self {
+        Self {
+            store,
+            turn: Arc::default(),
+        }
+    }
+
+    /// Gives the template `to` to every device that has `from`, connected or not,
+    /// and keeps it. The panels of those that are connected are told apart.
+    pub fn rename_template(&self, from: Option<&str>, to: &str) -> Result<(), StoreError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.store.load()?;
+        let mut is_changed = false;
+        for device in &mut all.paired {
+            let template = &mut device.prefs.template;
+            if is_same_choice(template.as_deref(), from) {
+                *template = Some(to.to_string());
+                is_changed = true;
+            }
+        }
+        if is_changed {
+            self.store.save(&all)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether the device with the template `chosen` has `key`: with none chosen it has
+/// the one Plinth starts with.
+pub(crate) fn is_same_choice(chosen: Option<&str>, key: Option<&str>) -> bool {
+    chosen.unwrap_or(DEFAULT_TEMPLATE_KEY) == key.unwrap_or(DEFAULT_TEMPLATE_KEY)
+}
+
+/// Puts on the `panel` of a device that follows the applications the template of
+/// the one in use, `owner`, or, without one, the one in its `prefs`, on the page
+/// it was left on. One that does not load or fit leaves its own. One that is
+/// locked, or does not follow them, stays as it is. Returns whether the template
+/// on it changed; nothing is saved.
+pub fn settle_device<I, P, C, S>(
+    folders: &TemplateFolders,
+    owner: Option<&str>,
+    prefs: &DevicePrefs,
+    panel: &mut Panel<I, P, C, S>,
+) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    prefs.follows_apps && put_wanted(folders, owner, prefs.template.as_deref(), panel)
 }
 
 /// The panels of the devices, by their id.
@@ -75,6 +159,13 @@ impl Panels {
     /// Those there are now: a copy, with the map let go.
     pub fn all(&self) -> Vec<Arc<DevicePanel>> {
         self.map().values().cloned().collect()
+    }
+
+    /// Those with the template `key` on screen.
+    pub fn showing(&self, key: Option<&str>) -> Vec<Arc<DevicePanel>> {
+        let mut all = self.all();
+        all.retain(|device| device.lock().template_name() == key);
+        all
     }
 
     /// Calls `f` with every panel and what tells it a change: that of this
@@ -108,16 +199,27 @@ mod tests {
 
     use std::time::{Duration, Instant};
 
-    use plinth_application::testing::{FakeReadings, InMemoryConfigStore, RecordingBackground};
-    use plinth_application::{HubSender, KeyHub, NoBackground, PanelId, SystemReadings};
-    use plinth_domain::{ComponentId, Gesture};
+    use plinth_application::ports::{Layout, Motion};
+    use plinth_application::testing::{
+        FakeKeyboard, FakeReadings, InMemoryConfigStore, RecordingBackground,
+    };
+    use plinth_application::{
+        AppFollow, AppName, Association, Front, FrontApp, HubSender, KeyHub, NoBackground, PanelId,
+        Run, StoreProblem, SystemReadings, STEADY,
+    };
+    use plinth_domain::{ComponentId, Gesture, LanguageTag, MemoryUse, PanelSize};
     use plinth_infra::clock::SystemClock;
     use plinth_infra::keybinds_static::StaticKeybindProvider;
-    use plinth_infra::template_dir::TemplatePackage;
+    use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 
-    use crate::commands::{Outputs, Sender};
-    use crate::panel::{Panel, PANEL_SIZE};
+    use crate::applications::{pick_on, settle_all, Picked};
+    use crate::commands::{change_language, Outputs, Sender};
+    use crate::device_desk::{self, follows, has, Has, Paired, KEEPS_RUNNING};
+    use crate::panel::{NavIntentDto, PANEL_SIZE};
     use crate::readings::{read_all, RoundReadings};
+    use crate::say::{Language, UiLanguage};
+    use crate::templates::ten_columns_template;
+    use crate::tray::reload_launchers_in_all;
     use crate::{leave_all, look_at_all, Watching};
 
     const TEMPLATE: &str = r#"schema_version: "1.0"
@@ -404,6 +506,10 @@ sidebar: { default_side: right, components: [] }
         drop(pressing);
         read(10);
         assert_eq!(three.told(), [all[1]]);
+        // And none of them stopped what it runs.
+        for panel in [&three.screen, &one.panel, &two.panel] {
+            assert!(farms(panel));
+        }
     }
 
     /// Alone, the panel of this computer is waited for, as it always was.
@@ -417,5 +523,524 @@ sidebar: { default_side: right, components: [] }
         assert!(panels.is_for_later(&screen));
         drop(pressing);
         assert!(!panels.is_for_later(&screen));
+    }
+
+    // --- Each has its template ---
+
+    /// The panel of this computer and those of some devices, over the folders of
+    /// the test, with the applications `game.exe` and `chat.exe` in use when it
+    /// says.
+    struct Desk {
+        root: std::path::PathBuf,
+        folders: TemplateFolders,
+        follow: Mutex<AppFollow>,
+        now: Cell<Instant>,
+        screen: Arc<Mutex<AppPanel>>,
+        paired: Paired,
+    }
+
+    impl Drop for Desk {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    impl Desk {
+        /// `own.yaml`, `game.yaml`, `chat.yaml` and `other.yaml` are the user's, and
+        /// the first is on this computer; each of `devices` has its own.
+        fn new(test: &str, devices: &[Has<'_>]) -> Self {
+            let name = format!("plinth-panels-{test}-{}", std::process::id());
+            let root = std::env::temp_dir().join(name);
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(root.join("builtin")).unwrap();
+            std::fs::create_dir_all(root.join("user")).unwrap();
+            for name in ["own", "game", "chat", "other"] {
+                let file = root.join(format!("user/{name}.yaml"));
+                std::fs::write(file, KEEPS_RUNNING).unwrap();
+            }
+            let folders = TemplateFolders {
+                builtin: TemplateDir::new(root.join("builtin")),
+                user: TemplateDir::new(root.join("user")),
+            };
+            let paired = Paired::new(&folders, devices);
+            let mut prefs = InMemoryConfigStore::default().load().unwrap();
+            prefs.last_template = Some("own.yaml".into());
+            let config = Box::new(InMemoryConfigStore::new(prefs));
+            let sender = paired.hub.sender(PanelId::Screen);
+            let mut screen =
+                device_desk::app_panel(&folders, "own.yaml", sender, config, PANEL_SIZE);
+            paired.look_at(&mut screen);
+            let screen = Arc::new(Mutex::new(screen));
+            paired.eyes.watch(&screen);
+            paired.eyes.close();
+            let of = |program: &str, template: &str| Association {
+                app: AppName::new(program).unwrap(),
+                label: program.into(),
+                template: template.into(),
+            };
+            let all = vec![of("game.exe", "game.yaml"), of("chat.exe", "chat.yaml")];
+            Self {
+                root,
+                folders,
+                follow: Mutex::new(AppFollow::new(all)),
+                now: Cell::new(Instant::now()),
+                screen,
+                paired,
+            }
+        }
+
+        /// The program `name` rules, or the desktop, and every panel is put up to
+        /// date, as the thread that looks at what is in front does.
+        fn go_to(&self, name: Option<&str>) {
+            let front = name.map_or(Front::Desktop, |name| {
+                Front::App(FrontApp {
+                    name: AppName::new(name).unwrap(),
+                    run: Run {
+                        pid: name.bytes().map(u32::from).sum(),
+                        started: 7,
+                    },
+                })
+            });
+            {
+                let mut follow = self.follow.lock().unwrap();
+                follow.see(front.clone(), true, self.now.get());
+                self.now.set(self.now.get() + STEADY);
+                assert!(follow.see(front, true, self.now.get()), "{name:?} rules");
+            }
+            self.settle();
+        }
+
+        fn settle(&self) {
+            let tell = |what| self.tell_screen(what);
+            settle_all(
+                &self.folders,
+                &self.follow,
+                (&self.screen, &tell),
+                &self.paired.panels,
+                &self.paired.kept,
+            );
+        }
+
+        fn tell_screen(&self, what: Changed) {
+            self.paired.eyes.told();
+            assert!(self.follow.try_lock().is_ok(), "it holds what is followed");
+            self.paired.told.lock().unwrap().push((0, what));
+        }
+
+        /// The templates on this computer and on the devices, in their order.
+        fn shown(&self) -> Vec<String> {
+            let screen = device_desk::name_on(&self.screen);
+            let devices = self.paired.panels.all();
+            let devices = devices.iter().map(|one| device_desk::name_on(&one.panel));
+            let all = std::iter::once(screen).chain(devices);
+            all.map(|name| name.expect("it has a name")).collect()
+        }
+
+        fn change_follows(&self, n: usize, on: bool) {
+            let mut all = self.paired.store.kept();
+            all.paired[n - 1].prefs.follows_apps = on;
+            self.paired.store.save(&all).unwrap();
+        }
+    }
+
+    #[test]
+    fn those_showing_a_template_are_told_by_its_key() {
+        let desk = Desk::new(
+            "showing",
+            &[has("own.yaml"), has("game.yaml"), has("own.yaml")],
+        );
+        let showing = |key: Option<&str>| -> Vec<DeviceId> {
+            let panels = desk.paired.panels.showing(key);
+            panels.iter().map(|panel| panel.id.clone()).collect()
+        };
+        assert_eq!(showing(Some("own.yaml")), [id(1), id(3)]);
+        assert_eq!(showing(Some("game.yaml")), [id(2)]);
+        assert_eq!(showing(Some("other.yaml")), []);
+        assert_eq!(showing(None), []);
+    }
+
+    #[test]
+    fn a_device_keeps_its_template_in_a_game() {
+        let desk = Desk::new("keeps", &[has("other.yaml"), follows("other.yaml")]);
+        desk.paired.farm(1);
+        for app in [Some("game.exe"), Some("chat.exe"), None] {
+            desk.go_to(app);
+            assert_eq!(desk.shown()[1], "other.yaml", "{app:?}");
+        }
+        assert!(device_desk::is_running(&desk.paired.device(1).panel));
+        assert_eq!(desk.paired.stopped(1), 0);
+        assert!(desk.paired.told().iter().all(|(n, _)| *n != 1));
+
+        // The switch is looked at every time: from now on it does.
+        desk.change_follows(1, true);
+        desk.change_follows(2, false);
+        desk.go_to(Some("game.exe"));
+        assert_eq!(desk.shown(), ["game.yaml", "game.yaml", "other.yaml"]);
+    }
+
+    /// It lets go of what it ran, is told once, and nothing of it is kept: the
+    /// template chosen for it is the same.
+    #[test]
+    fn one_that_follows_changes_and_comes_back_to_its_page() {
+        let desk = Desk::new("follows", &[follows("other.yaml"), follows("game.yaml")]);
+        let first = desk.paired.device(1);
+        desk.paired.farm(1);
+        desk.paired.farm(2);
+        device_desk::next_page(&first.panel);
+
+        desk.go_to(Some("game.exe"));
+        assert_eq!(desk.shown(), ["game.yaml"; 3]);
+        assert_eq!(desk.paired.stopped(1), 1);
+        // The other one had it already: it goes on with what it runs.
+        assert_eq!(desk.paired.stopped(2), 0);
+        assert!(device_desk::is_running(&desk.paired.device(2).panel));
+        let told = [(0, Changed::Template), (1, Changed::Template)];
+        assert_eq!(desk.paired.told(), told);
+        desk.paired.eyes.assert_one_at_a_time("into the game");
+        // Nothing new to do.
+        desk.settle();
+        assert_eq!(desk.paired.told(), []);
+
+        desk.go_to(Some("chat.exe"));
+        assert_eq!(desk.shown(), ["chat.yaml"; 3]);
+        desk.go_to(None);
+        assert_eq!(desk.shown(), ["own.yaml", "other.yaml", "game.yaml"]);
+        assert_eq!(device_desk::page_of(&first.panel).0, 1, "where it was");
+        assert_eq!(desk.paired.store.saves(), 0);
+        desk.paired.eyes.assert_one_at_a_time("out of it");
+    }
+
+    #[test]
+    fn a_locked_one_does_not_change() {
+        let desk = Desk::new("locked", &[follows("other.yaml"), follows("other.yaml")]);
+        let lock = || {
+            let device = desk.paired.device(1);
+            let mut panel = device.panel.lock().unwrap();
+            let seen = panel.render().view.key;
+            panel.press("lock", &seen, false, Gesture::Tap).unwrap();
+        };
+        lock();
+        desk.go_to(Some("game.exe"));
+        assert_eq!(desk.shown(), ["game.yaml", "other.yaml", "game.yaml"]);
+        // Unlocked, it has the one there is by then.
+        lock();
+        desk.settle();
+        assert_eq!(desk.shown(), ["game.yaml"; 3]);
+        // And locked in the game, it stays in it.
+        lock();
+        desk.go_to(None);
+        assert_eq!(desk.shown(), ["own.yaml", "game.yaml", "other.yaml"]);
+    }
+
+    /// Neither does one that does not load, until it is mended and read again.
+    #[test]
+    fn one_that_does_not_fit_stays_with_its_own() {
+        let small = Has {
+            size: PanelSize {
+                width: 420,
+                height: 300,
+            },
+            ..follows("other.yaml")
+        };
+        let desk = Desk::new("small", &[small, follows("other.yaml")]);
+        let write = |yaml: &str| std::fs::write(desk.root.join("user/chat.yaml"), yaml).unwrap();
+        write(&ten_columns_template());
+        desk.go_to(Some("chat.exe"));
+        assert_eq!(desk.shown(), ["chat.yaml", "other.yaml", "chat.yaml"]);
+
+        // From a game that fits, it is its own that comes, and not that one.
+        desk.go_to(Some("game.exe"));
+        assert_eq!(desk.shown()[1], "game.yaml");
+        desk.paired.told();
+        desk.go_to(Some("chat.exe"));
+        assert_eq!(desk.shown(), ["chat.yaml", "other.yaml", "chat.yaml"]);
+        let told = [0, 1, 2].map(|n| (n, Changed::Template));
+        assert_eq!(desk.paired.told(), told);
+
+        desk.go_to(None);
+        write("pages: [");
+        desk.go_to(Some("chat.exe"));
+        assert_eq!(desk.shown(), ["own.yaml", "other.yaml", "other.yaml"]);
+        write(KEEPS_RUNNING);
+        desk.settle();
+        assert_eq!(desk.shown(), ["chat.yaml"; 3]);
+    }
+
+    /// Taken off this computer, its panel follows nothing, and the devices do.
+    #[test]
+    fn the_devices_follow_with_no_panel_on_this_computer() {
+        let desk = Desk::new("off", &[follows("other.yaml"), has("other.yaml")]);
+        desk.screen.lock().unwrap().set_on_screen(false);
+        desk.go_to(Some("game.exe"));
+        assert_eq!(desk.shown(), ["own.yaml", "game.yaml", "other.yaml"]);
+        assert_eq!(desk.paired.told(), [(1, Changed::Template)]);
+        desk.go_to(None);
+        assert_eq!(desk.shown(), ["own.yaml", "other.yaml", "other.yaml"]);
+    }
+
+    /// What the tray and Plinth settings do with the template `key`.
+    fn pick(desk: &Desk, key: &str) -> Picked {
+        let mut follow = desk.follow.lock().unwrap();
+        let mut screen = desk.screen.lock().unwrap();
+        pick_on(&desk.folders, &mut follow, &mut screen, key).unwrap()
+    }
+
+    #[test]
+    fn the_tray_changes_only_the_screen() {
+        let desk = Desk::new("tray", &[has("own.yaml"), follows("own.yaml")]);
+        assert_eq!(pick(&desk, "other.yaml"), Picked::Put);
+        desk.settle();
+        assert_eq!(desk.shown(), ["other.yaml", "own.yaml", "own.yaml"]);
+        let chosen = [1, 2].map(|n| desk.paired.chosen(n).unwrap());
+        assert_eq!(chosen, ["own.yaml", "own.yaml"]);
+        assert_eq!(desk.paired.told(), []);
+    }
+
+    /// What is answered there is for that panel: the devices have the template of
+    /// the application, and not the one kept by hand.
+    #[test]
+    fn only_the_screen_asks() {
+        let desk = Desk::new("asks", &[follows("own.yaml"), has("own.yaml")]);
+        desk.go_to(Some("game.exe"));
+        // With its own already on a device it is asked, and waits, all the same.
+        assert_eq!(pick(&desk, "other.yaml"), Picked::Asked);
+        desk.paired.told();
+        desk.settle();
+        let asked = desk.follow.lock().unwrap().question().cloned();
+        let asked = asked.expect("it is still asked");
+        assert_eq!(desk.shown(), ["game.yaml", "game.yaml", "own.yaml"]);
+        assert_eq!(desk.paired.told(), []);
+
+        assert!(desk.follow.lock().unwrap().answer(asked.id, true));
+        desk.settle();
+        assert_eq!(desk.shown(), ["other.yaml", "game.yaml", "own.yaml"]);
+        assert_eq!(desk.paired.told(), [(0, Changed::Template)]);
+        // One that comes to follow now has that of the application too.
+        desk.change_follows(2, true);
+        desk.settle();
+        assert_eq!(desk.shown(), ["other.yaml", "game.yaml", "game.yaml"]);
+        assert_eq!(desk.follow.lock().unwrap().question(), None);
+    }
+
+    /// Without what was chosen for them nobody knows which ones follow: they stay
+    /// as they are, and the panel of this computer goes on.
+    #[test]
+    fn devices_that_cannot_be_read_stop_nothing() {
+        let desk = Desk::new("unread", &[follows("other.yaml")]);
+        let problem = StoreProblem::NotValid("expected value".into());
+        desk.paired.store.set_broken(Some(problem));
+        desk.go_to(Some("game.exe"));
+        assert_eq!(desk.shown(), ["game.yaml", "other.yaml"]);
+        desk.paired.store.set_broken(None);
+        desk.settle();
+        assert_eq!(desk.shown(), ["game.yaml"; 2]);
+    }
+
+    /// A device in the middle of a long press is waited for with nothing else in
+    /// hand: the panel of this computer has changed, and answers.
+    #[test]
+    fn a_device_that_is_busy_holds_nobody_else() {
+        let desk = Desk::new("busy", &[follows("other.yaml"), follows("other.yaml")]);
+        let (first, second) = (desk.paired.device(1), desk.paired.device(2));
+        {
+            let mut follow = desk.follow.lock().unwrap();
+            let run = Run { pid: 7, started: 7 };
+            let name = AppName::new("game.exe").unwrap();
+            let front = Front::App(FrontApp { name, run });
+            follow.see(front.clone(), true, desk.now.get());
+            assert!(follow.see(front, true, desk.now.get() + STEADY));
+        }
+        let (say, told) = std::sync::mpsc::channel();
+        let (screen, follow) = (&*desk.screen, &desk.follow);
+        let (folders, paired) = (&desk.folders, &desk.paired);
+        std::thread::scope(|scope| {
+            let pressing = first.panel.lock().unwrap();
+            let settles = scope.spawn(move || {
+                let tell = |what| say.send(what).unwrap();
+                settle_all(
+                    folders,
+                    follow,
+                    (screen, &tell),
+                    &paired.panels,
+                    &paired.kept,
+                );
+            });
+            let heard = told.recv_timeout(FakeKeyboard::PATIENCE);
+            // It waits for the first one from here on, or is about to.
+            let free = |what: &str, is_free: &dyn Fn() -> bool| {
+                let limit = Instant::now() + FakeKeyboard::PATIENCE;
+                while !is_free() {
+                    assert!(Instant::now() < limit, "{what} is held");
+                    std::thread::yield_now();
+                }
+            };
+            free("what is followed", &|| follow.try_lock().is_ok());
+            free("this computer", &|| screen.try_lock().is_ok());
+            free("the second", &|| second.panel.try_lock().is_ok());
+            free("the turn", &|| paired.kept.turn.try_lock().is_ok());
+            drop(pressing);
+            settles.join().unwrap();
+            assert_eq!(heard, Ok(Changed::Template));
+        });
+        assert_eq!(desk.shown(), ["game.yaml"; 3]);
+    }
+
+    /// The panel of a device keeps its choices with it, and its bar is not changed
+    /// for choosing something else.
+    #[test]
+    fn what_is_chosen_on_a_device_is_of_that_device() {
+        let desk = Desk::new("chosen", &[has("other.yaml"), has("other.yaml")]);
+        let mut expected = desk.paired.store.kept();
+        let device = desk.paired.device(1);
+        let mut panel = device.panel.lock().unwrap();
+        assert_eq!(panel.motion(), Motion::System);
+        panel.set_layout(Layout::FixedKeys);
+        expected.paired[0].prefs.layout = Layout::FixedKeys;
+        assert_eq!(desk.paired.store.kept(), expected);
+        let own = desk.folders.read("own.yaml").unwrap();
+        panel.switch_template("own.yaml", &own).unwrap();
+        expected.paired[0].prefs.template = Some("own.yaml".into());
+        assert_eq!(desk.paired.store.kept(), expected);
+    }
+
+    // --- What is of every panel ---
+
+    fn in_english() -> Mutex<Language> {
+        Mutex::new(Language {
+            system: vec![LanguageTag::parse("en-US").unwrap()],
+            chosen: None,
+            offered: vec![UiLanguage::English, UiLanguage::Spanish],
+        })
+    }
+
+    /// Each on its page, with its lock and what it runs, and nothing kept for it:
+    /// the language is one, that of Plinth.
+    #[test]
+    fn another_language_reaches_all_and_stops_nothing() {
+        let desk = Desk::new("language", &[has("other.yaml"), has("game.yaml")]);
+        let language = in_english();
+        let devices = [desk.paired.device(1), desk.paired.device(2)];
+        for device in &devices {
+            device_desk::farm(&device.panel);
+            device_desk::next_page(&device.panel);
+        }
+        let kept = desk.paired.store.kept();
+        desk.paired.eyes.close();
+        let change = |tag| change_language(&desk.screen, &desk.paired.panels, &language, tag);
+        let labels = || {
+            devices
+                .each_ref()
+                .map(|one| device_desk::page_of(&one.panel))
+        };
+        let on_second = |label: &str| (1, vec![label.to_string()]);
+        let told = [(1, Changed::Language), (2, Changed::Language)];
+
+        change(Some("es")).unwrap();
+        assert_eq!(labels(), [on_second("Mapa"), on_second("Mapa")]);
+        assert_eq!(desk.paired.told(), told);
+        desk.paired.eyes.assert_one_at_a_time("another language");
+
+        // One that is refused changes nobody.
+        assert!(change(Some("xx")).is_err());
+        assert_eq!(labels(), [on_second("Mapa"), on_second("Mapa")]);
+        assert_eq!(desk.paired.told(), []);
+
+        // One picked on them later speaks it too.
+        let mut panel = devices[0].panel.lock().unwrap();
+        let chat = desk.folders.read("chat.yaml").unwrap();
+        panel.show_for_app(Some("chat.yaml"), &chat).unwrap();
+        drop(panel);
+        device_desk::next_page(&devices[0].panel);
+        assert_eq!(labels()[0], on_second("Mapa"));
+
+        change(None).unwrap();
+        assert_eq!(labels(), [on_second("Map"), on_second("Map")]);
+        // The second one still runs its loop.
+        let intent = NavIntentDto::PrevPage;
+        devices[1]
+            .panel
+            .lock()
+            .unwrap()
+            .answer_navigate(&intent)
+            .unwrap();
+        assert!(device_desk::is_running(&devices[1].panel));
+        assert_eq!(desk.paired.stopped(2), 0);
+        assert_eq!(desk.paired.store.kept(), kept);
+    }
+
+    /// A template that says no language writes its numbers as Plinth does, on a
+    /// device too.
+    #[test]
+    fn the_numbers_of_a_device_are_in_the_language_of_plinth() {
+        let desk = Desk::new("numbers", &[has("other.yaml")]);
+        let device = desk.paired.device(1);
+        let system = FakeReadings::new();
+        system.set_memory(Some(MemoryUse {
+            total_bytes: 32 << 30,
+            available_bytes: 8 << 30,
+        }));
+        {
+            let mut panel = device.panel.lock().unwrap();
+            let yaml = LOOPS.replace("system.cpu", "system.memory, params: { unit: gb }");
+            let memory = TemplatePackage::single_file(&yaml);
+            panel.switch_template("memory.yaml", &memory).unwrap();
+            panel.set_readings(Arc::new(system));
+            assert!(panel.read_due(Instant::now()));
+        }
+        let language = in_english();
+        let change = |tag| change_language(&desk.screen, &desk.paired.panels, &language, tag);
+        let shown = || device_desk::page_of(&device.panel).1.pop();
+        change(Some("es")).unwrap();
+        assert_eq!(shown().as_deref(), Some("24,0"));
+        change(None).unwrap();
+        assert_eq!(shown().as_deref(), Some("24.0"));
+    }
+
+    /// `notes` comes and goes on every page with the file, also with the panel off
+    /// this computer; what runs goes on.
+    #[test]
+    fn the_launchers_reach_every_panel() {
+        for off in [false, true] {
+            let desk = Desk::new("launchers", &[has("other.yaml"), has("own.yaml")]);
+            desk.screen.lock().unwrap().set_on_screen(!off);
+            desk.paired.farm(1);
+            let path = desk.root.join("launchers.json");
+            let reload = || {
+                let tell = |what| desk.tell_screen(what);
+                let screen: (&Mutex<AppPanel>, &dyn Fn(Changed)) = (&desk.screen, &tell);
+                let outputs = Outputs::default();
+                reload_launchers_in_all(screen, &desk.paired.panels, Some(&path), &outputs)
+            };
+            let labels = || {
+                let devices = [1, 2].map(|n| desk.paired.device(n));
+                let [one, two] = devices
+                    .each_ref()
+                    .map(|one| device_desk::page_of(&one.panel).1);
+                [device_desk::page_of(&desk.screen).1, one, two]
+            };
+            let all = [0, 1, 2].map(|n| (n, Changed::View));
+
+            // Without a file, the ones of Plinth: `notes` is none of them.
+            assert_eq!(reload(), None);
+            assert_eq!(labels(), [["Farm"]; 3], "{off}");
+            assert_eq!(desk.paired.told(), all, "{off}");
+            assert_eq!(reload(), None);
+            assert_eq!(desk.paired.told(), [], "nothing changed");
+
+            let notes = r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#;
+            std::fs::write(&path, notes).unwrap();
+            assert_eq!(reload(), None);
+            assert_eq!(labels(), [["Farm", "Notes"]; 3], "{off}");
+            assert_eq!(desk.paired.told(), all, "{off}");
+
+            // One that is not valid shows none, on any of them, and says why once.
+            std::fs::write(&path, "{").unwrap();
+            assert!(reload().is_some());
+            assert_eq!(labels(), [["Farm"]; 3], "{off}");
+            assert!(device_desk::is_running(&desk.paired.device(1).panel));
+            assert_eq!(desk.paired.stopped(1), 0);
+            let telling = desk.paired.eyes.most_taken_as_one_was_told();
+            assert_eq!(telling, Some(0), "{off}: one was told with a panel taken");
+        }
     }
 }

@@ -170,6 +170,7 @@ impl ConfigStore for FsConfigStore {
             keep_mouse_off: dto.keep_mouse_off,
             keep_windows_off: dto.keep_windows_off,
             panel_on_screen: dto.panel_on_screen,
+            upright_bar: plinth_application::UprightBar::default(),
             language: dto
                 .language
                 .as_str()
@@ -223,6 +224,7 @@ mod tests {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
         store.save(&prefs).unwrap();
@@ -264,6 +266,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// The bar of a device held upright is of `devices.json`.
+    #[test]
+    fn the_bar_of_a_device_is_not_kept_with_the_preferences_of_this_computer() {
+        let (dir, store) = store_for("upright-bar");
+        let mut prefs = in_language(None);
+        prefs.upright_bar = plinth_application::UprightBar::Top;
+        store.save(&prefs).unwrap();
+        let text = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+        assert!(!text.contains("bar\""), "{text}");
+        let read = store.load().unwrap().upright_bar;
+        assert_eq!(read, plinth_application::UprightBar::Bottom);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn preferences_that_cannot_be_written_say_which_file_and_why() {
         let (dir, store) = store_for("unwritable-prefs");
@@ -280,6 +296,7 @@ mod tests {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
         assert_eq!(
@@ -305,6 +322,7 @@ mod tests {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
 
@@ -336,6 +354,7 @@ mod tests {
                 keep_mouse_off: true,
                 keep_windows_off: true,
                 panel_on_screen: true,
+                upright_bar: plinth_application::UprightBar::default(),
                 language: None,
             })
         );
@@ -355,6 +374,7 @@ mod tests {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
 
@@ -415,6 +435,7 @@ mod tests {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
 
@@ -472,6 +493,7 @@ mod tests {
                 keep_mouse_off: true,
                 keep_windows_off: true,
                 panel_on_screen: true,
+                upright_bar: plinth_application::UprightBar::default(),
                 language: None,
             };
 
@@ -532,6 +554,7 @@ mod tests {
             keep_mouse_off: false,
             keep_windows_off: false,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         };
 
@@ -613,6 +636,7 @@ mod tests {
             keep_mouse_off: false,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: language.map(|tag| LanguageTag::parse(tag).unwrap()),
         }
     }

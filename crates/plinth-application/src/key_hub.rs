@@ -53,6 +53,9 @@ struct State<I> {
     /// The keys each panel has down; none for one that has nothing.
     panels: BTreeMap<PanelId, Keys>,
     chord: Option<Chord>,
+    /// The keys an up of was kept back since they last went up, because another
+    /// panel wanted them down.
+    kept_back: BTreeSet<u16>,
     /// The sends that wait for their turn, by their ticket, the first to come
     /// first. One taken out of here by another is not to be sent.
     waiting: VecDeque<(u64, PanelId)>,
@@ -76,6 +79,7 @@ impl<I: InputSender> KeyHub<I> {
                 input,
                 panels: BTreeMap::new(),
                 chord: None,
+                kept_back: BTreeSet::new(),
                 waiting: VecDeque::new(),
                 next_ticket: 0,
             }),
@@ -102,6 +106,22 @@ impl<I: InputSender> KeyHub<I> {
         self.moved.notify_all();
         let keys = turn.state.ups_of(owner, |_| true);
         turn.state.send(owner, &keys)
+    }
+
+    /// Tries again, in every panel, the keys that were to go up and the system
+    /// did not take: with the session locked it takes none. What does not go up
+    /// now either keeps no other from being tried; the first error is given.
+    pub fn retry_all(&self) -> Result<(), InputError> {
+        let mut turn = self.now();
+        let owners: Vec<PanelId> = turn.state.panels.keys().cloned().collect();
+        let mut first = Ok(());
+        for owner in owners {
+            // Each on its own: a batch that is refused stops at the first.
+            for up in turn.state.ups_of(&owner, |hold| hold == Hold::Owed) {
+                first = first.and(turn.state.send(&owner, &[up]));
+            }
+        }
+        first
     }
 
     fn state(&self) -> MutexGuard<'_, State<I>> {
@@ -196,13 +216,32 @@ impl<I> State<I> {
         ups
     }
 
-    /// Whether `event` lets go a key another panel has too: it is not sent.
+    /// Whether a panel other than `owner` wants `key` down. One that could not
+    /// let it go does not.
+    fn another_wants(&self, key: u16, owner: &PanelId) -> bool {
+        self.panels
+            .iter()
+            .any(|(other, keys)| other != owner && keys.get(&key) == Some(&Hold::Wanted))
+    }
+
+    /// Whether `event` lets go a key another panel wants down: it is not sent.
     fn is_kept_down(&self, event: &KeyEvent, owner: &PanelId) -> bool {
-        event.value == KeyValue::Up
-            && self
-                .panels
-                .iter()
-                .any(|(other, keys)| other != owner && keys.contains_key(&event.code.0))
+        event.value == KeyValue::Up && self.another_wants(event.code.0, owner)
+    }
+
+    /// The system let `key` go: nobody owes it any more.
+    fn went_up(&mut self, key: u16) {
+        self.kept_back.remove(&key);
+        let settled = |(owner, keys): (&PanelId, &Keys)| {
+            (keys.get(&key) == Some(&Hold::Owed)).then(|| owner.clone())
+        };
+        let settled: Vec<PanelId> = self.panels.iter().filter_map(settled).collect();
+        for owner in settled {
+            let mut keys = self.panels.get(&owner).cloned().unwrap_or_default();
+            keys.remove(&key);
+            self.set_keys(&owner, keys);
+            self.end_modifier(&owner, key);
+        }
     }
 
     fn set_keys(&mut self, owner: &PanelId, keys: Keys) {
@@ -265,7 +304,8 @@ impl<I: InputSender> State<I> {
         let mut keys = before;
         for event in events {
             // A key kept down is let go all the same: it is of the other now.
-            let went = self.is_kept_down(event, owner) || {
+            let is_kept = self.is_kept_down(event, owner);
+            let went = is_kept || {
                 let went = taken > 0;
                 taken = taken.saturating_sub(1);
                 went
@@ -294,6 +334,11 @@ impl<I: InputSender> State<I> {
                 KeyValue::Down => {}
                 KeyValue::Up if went => {
                     keys.remove(&key);
+                    if is_kept {
+                        self.kept_back.insert(key);
+                    } else {
+                        self.went_up(key);
+                    }
                     self.end_modifier(owner, key);
                 }
                 KeyValue::Up => {
@@ -337,16 +382,30 @@ impl<I: InputSender> InputSender for HubSender<I> {
         }
     }
 
+    /// The user let `keys` go. Another panel may have put one down again since
+    /// it was looked at, and its up was kept back for this one: with nobody else
+    /// that wants it, it goes up now, without waiting for a chord.
     fn forget(&self, keys: &[ScanCode]) {
         let mut turn = self.hub.now();
-        let mut left = turn.state.panels.get(&self.owner).cloned();
+        let mut left = turn
+            .state
+            .panels
+            .get(&self.owner)
+            .cloned()
+            .unwrap_or_default();
+        let mut ups = Vec::new();
         for key in keys {
-            if let Some(left) = &mut left {
-                left.remove(&key.0);
-            }
+            left.remove(&key.0);
             turn.state.end_modifier(&self.owner, key.0);
+            if turn.state.kept_back.contains(&key.0) {
+                // Its own until it goes up, or is of another that wants it.
+                left.insert(key.0, Hold::Owed);
+                ups.push(KeyEvent::up(*key));
+            }
         }
-        turn.state.set_keys(&self.owner, left.unwrap_or_default());
+        turn.state.set_keys(&self.owner, left);
+        // One that does not go up is tried again, as any other.
+        let _ = turn.state.send(&self.owner, &ups);
     }
 
     fn retry(&self) -> Result<(), InputError> {
@@ -618,10 +677,154 @@ mod tests {
         desk.keyboard.refuse_next(1);
         assert!(desk.a.emit(&[down(W), down(Q)]).is_err());
         assert_eq!(desk.keyboard.take(), [[down(W)]]);
-        desk.b.emit(&[down(W), up(W), down(Q), up(Q)]).unwrap();
-        assert_eq!(desk.keyboard.take(), [[down(W), down(Q), up(Q)]]);
+        // It is to go up, so it keeps down nothing of another, which lifts it.
+        let both = [down(W), up(W), down(Q), up(Q)];
+        desk.b.emit(&both).unwrap();
+        assert_eq!(desk.keyboard.take(), [both]);
         desk.hub.gone(&desk.ids[0]).unwrap();
+        assert!(desk.keyboard.take().is_empty());
+        assert!(desk.keyboard.down().is_empty());
+    }
+
+    /// The one that could not let it go does not want it: the up of another goes
+    /// out, and it is what the first one owed.
+    #[test]
+    fn a_key_one_could_not_let_go_does_not_keep_that_of_another_down() {
+        for key in [W, CTRL] {
+            let desk = desk();
+            desk.a.emit(&[down(key)]).unwrap();
+            desk.keyboard.refuse_next(0);
+            desk.a.emit(&[up(key)]).unwrap_err();
+            desk.keyboard.take();
+
+            // As it holds it and lets it go, and as a round of a loop taps it.
+            desk.b.emit(&[down(key)]).unwrap();
+            desk.b.emit(&[up(key)]).unwrap();
+            assert_eq!(desk.keyboard.take(), [[down(key)], [up(key)]], "{key}");
+            assert!(desk.keyboard.down().is_empty(), "{key}");
+            desk.b.emit(&tap(key)).unwrap();
+            assert_eq!(desk.keyboard.take(), [tap(key)], "{key}");
+
+            // Nobody owes anything: a later try would lift what the user has down.
+            desk.a.retry().unwrap();
+            desk.hub.gone(&desk.ids[0]).unwrap();
+            assert!(desk.keyboard.take().is_empty(), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_key_owed_goes_up_as_another_goes_and_stays_for_who_wants_it() {
+        let owed = || {
+            let desk = desk();
+            desk.a.emit(&[down(W)]).unwrap();
+            desk.keyboard.refuse_next(0);
+            desk.a.emit(&[up(W)]).unwrap_err();
+            desk.b.emit(&[down(W)]).unwrap();
+            desk.keyboard.take();
+            desk
+        };
+        let desk = owed();
+        desk.hub.gone(&desk.ids[1]).unwrap();
         assert_eq!(desk.keyboard.take(), [[up(W)]]);
+        desk.a.retry().unwrap();
+        assert!(desk.keyboard.take().is_empty());
+
+        // The third one still wants it: neither of the others lifts it.
+        let desk = owed();
+        desk.c.emit(&[down(W)]).unwrap();
+        desk.keyboard.take();
+        desk.b.emit(&[up(W)]).unwrap();
+        desk.a.retry().unwrap();
+        assert!(desk.keyboard.take().is_empty());
+        desk.c.emit(&[up(W)]).unwrap();
+        assert_eq!(desk.keyboard.take(), [[up(W)]]);
+
+        // Refused for both, it is still somebody's.
+        let desk = owed();
+        desk.keyboard.refuse_next(0);
+        desk.b.emit(&[up(W)]).unwrap_err();
+        assert_eq!(desk.keyboard.down(), [W]);
+        desk.a.retry().unwrap();
+        desk.b.retry().unwrap();
+        assert!(desk.keyboard.down().is_empty());
+    }
+
+    // --- Let go by hand while another uses it ---
+
+    /// The user lets W go, another panel taps it, and only then is the first one
+    /// told: what was kept back of that tap goes out, or W is down for nobody.
+    #[test]
+    fn an_up_that_was_kept_back_goes_out_once_nobody_has_the_key() {
+        let desk = desk();
+        let tapped = || {
+            desk.a.emit(&[down(W)]).unwrap();
+            desk.keyboard.lift(ScanCode(W));
+            desk.b.emit(&tap(W)).unwrap();
+            assert_eq!(desk.keyboard.down(), [W]);
+            desk.keyboard.take();
+        };
+        tapped();
+        desk.a.forget(&[ScanCode(W)]);
+        assert_eq!(desk.keyboard.take(), [[up(W)]]);
+        assert!(desk.keyboard.down().is_empty());
+
+        // Once: the next time there is nothing kept back.
+        desk.a.emit(&[down(W)]).unwrap();
+        desk.keyboard.lift(ScanCode(W));
+        desk.keyboard.take();
+        desk.a.forget(&[ScanCode(W)]);
+        assert!(desk.keyboard.take().is_empty());
+
+        // Another one holds it: it is the last one that lets it go.
+        desk.c.emit(&[down(W)]).unwrap();
+        tapped();
+        desk.a.forget(&[ScanCode(W)]);
+        assert!(desk.keyboard.take().is_empty());
+        assert_eq!(desk.keyboard.down(), [W]);
+        desk.c.emit(&[up(W)]).unwrap();
+        assert_eq!(desk.keyboard.take(), [[up(W)]]);
+
+        // One the system does not take is somebody's, to be tried again.
+        tapped();
+        desk.keyboard.refuse_next(0);
+        desk.a.forget(&[ScanCode(W)]);
+        assert_eq!(desk.keyboard.down(), [W]);
+        for sender in [&desk.a, &desk.b, &desk.c] {
+            sender.retry().unwrap();
+        }
+        assert!(desk.keyboard.down().is_empty());
+    }
+
+    // --- The session unlocked ---
+
+    #[test]
+    fn once_the_session_is_unlocked_every_panel_tries_again() {
+        let desk = desk();
+        let senders = [&desk.a, &desk.b, &desk.c];
+        for (sender, key) in senders.into_iter().zip([W, Q, E]) {
+            sender.emit(&[down(key)]).unwrap();
+        }
+        desk.b.emit(&[down(ONE)]).unwrap();
+        // Locked, nothing that is sent goes in.
+        desk.keyboard.refuse_all(3);
+        for (sender, key) in senders.into_iter().zip([W, Q, E]) {
+            sender.emit(&[up(key)]).unwrap_err();
+        }
+        desk.keyboard.take();
+        assert_eq!(desk.keyboard.down(), [ONE, Q, W, E]);
+
+        // One that still does not go up leaves the others theirs.
+        desk.keyboard.refuse_next(0);
+        assert!(desk.hub.retry_all().is_err());
+        assert_eq!(desk.keyboard.down().len(), 2, "1 is held, and one is left");
+        desk.hub.retry_all().unwrap();
+        // What is held stays.
+        assert_eq!(desk.keyboard.down(), [ONE]);
+        desk.keyboard.take();
+        desk.hub.retry_all().unwrap();
+        assert!(desk.keyboard.take().is_empty());
+        desk.b.emit(&[up(ONE)]).unwrap();
+        assert!(desk.keyboard.down().is_empty());
     }
 
     /// The system counts what it was sent, which is not all the panel asked for.
@@ -1072,9 +1275,10 @@ mod tests {
             assert!(sends.join().is_err());
             assert_eq!(input.keyboard.down(), [W, SHIFT]);
 
-            // The others still send, and do not lift what may be of `a`.
+            // The others still send. Nobody wants what may be down: it is to go
+            // up, and W does with the tap of another.
             b.emit(&tap(W)).unwrap();
-            assert_eq!(input.keyboard.down(), [W, SHIFT]);
+            assert_eq!(input.keyboard.down(), [SHIFT]);
             if goes {
                 hub.gone(&PanelId::Screen).unwrap();
             } else {
@@ -1119,27 +1323,43 @@ mod tests {
         kept_out: usize,
         refused: usize,
         by_hand: usize,
+        by_hand_and_tapped: usize,
+        retried: usize,
         gone: usize,
         others_with_a_modifier_down: usize,
     }
 
-    /// Who has each key, as it should be: the panels, by their number.
+    /// Who has each key, as it should be: the panels, by their number, and
+    /// whether each wants it down or only could not let it go.
     #[derive(Debug, Default)]
-    struct Owners(BTreeMap<u16, BTreeSet<usize>>);
+    struct Owners(BTreeMap<u16, BTreeMap<usize, bool>>);
 
     impl Owners {
-        fn of(&self, key: u16) -> BTreeSet<usize> {
-            self.0.get(&key).cloned().unwrap_or_default()
+        fn of(&self, key: u16) -> Vec<usize> {
+            let owners = self.0.get(&key).into_iter().flatten();
+            owners.map(|(who, _)| *who).collect()
         }
 
-        fn another_has(&self, key: u16, who: usize) -> bool {
-            self.of(key).iter().any(|owner| *owner != who)
+        fn another_wants(&self, key: u16, who: usize) -> bool {
+            let mut owners = self.0.get(&key).into_iter().flatten();
+            owners.any(|(owner, wants)| *owner != who && *wants)
+        }
+
+        fn is_wanted(&self, key: u16) -> bool {
+            self.another_wants(key, usize::MAX)
         }
 
         fn keys_of(&self, who: usize) -> Vec<u16> {
-            let has =
-                |(key, owners): (&u16, &BTreeSet<usize>)| owners.contains(&who).then_some(*key);
+            let has = |(key, owners): (&u16, &BTreeMap<usize, bool>)| {
+                owners.contains_key(&who).then_some(*key)
+            };
             self.0.iter().filter_map(has).collect()
+        }
+
+        fn owed_by(&self, who: usize) -> Vec<u16> {
+            let mut keys = self.keys_of(who);
+            keys.retain(|key| !self.0[key][&who]);
+            keys
         }
 
         fn drop_key(&mut self, key: u16, who: usize) {
@@ -1148,12 +1368,38 @@ mod tests {
             }
         }
 
-        fn note(&mut self, event: &KeyEvent, who: usize) {
+        /// The system let `key` go: nobody owes it.
+        fn went_up(&mut self, key: u16) {
+            if let Some(owners) = self.0.get_mut(&key) {
+                owners.retain(|_, wants| *wants);
+            }
+        }
+
+        /// `who` lets `key` go: it goes up, unless another wants it.
+        fn let_go(&mut self, key: u16, who: usize) {
+            self.drop_key(key, who);
+            if !self.is_wanted(key) {
+                self.went_up(key);
+            }
+        }
+
+        /// The system took `event`, of a batch that went `whole` or was cut short.
+        fn note(&mut self, event: &KeyEvent, who: usize, whole: bool) {
             match event.value {
                 KeyValue::Down => {
-                    self.0.entry(event.code.0).or_default().insert(who);
+                    let owners = self.0.entry(event.code.0).or_default();
+                    let wants = owners.entry(who).or_insert(whole);
+                    *wants |= whole;
                 }
-                KeyValue::Up => self.drop_key(event.code.0, who),
+                KeyValue::Up => self.let_go(event.code.0, who),
+            }
+        }
+
+        /// The system did not take `event`.
+        fn note_refused(&mut self, event: &KeyEvent, who: usize) {
+            let owners = self.0.entry(event.code.0).or_default();
+            if let Some(wants) = owners.get_mut(&who).filter(|_| event.value == KeyValue::Up) {
+                *wants = false;
             }
         }
     }
@@ -1178,6 +1424,8 @@ mod tests {
         // The panel with a chord open, and with which modifiers.
         let mut chord: Option<(usize, BTreeSet<u16>)> = None;
         let mut waits_left = 4;
+        // The keys with an up kept back since they last went up.
+        let mut kept_back = BTreeSet::new();
 
         for step in 0..orders {
             let mut who = dice.below(3);
@@ -1204,7 +1452,8 @@ mod tests {
                     what = "gone".to_string();
                     tally.gone += 1;
                     let mut lifts: Vec<u16> = mine.clone();
-                    lifts.retain(|key| !owners.another_has(*key, who));
+                    lifts.retain(|key| !owners.another_wants(*key, who));
+                    kept_back.extend(mine.iter().filter(|key| !lifts.contains(key)));
                     if let Err(e) = hub.gone(&ids[who]) {
                         return wrong(&what, e.to_string());
                     }
@@ -1215,7 +1464,7 @@ mod tests {
                         return wrong(&what, format!("sent {sent:?} and not {expected:?}"));
                     }
                     for key in mine {
-                        owners.drop_key(key, who);
+                        owners.let_go(key, who);
                     }
                     chord = chord.filter(|(opener, _)| *opener != who);
                 }
@@ -1226,16 +1475,61 @@ mod tests {
                     what = format!("{key} let go by hand");
                     tally.by_hand += 1;
                     keyboard.lift(ScanCode(key));
+                    // Another may tap it before they see it.
+                    let other = (who + 1 + dice.below(2)) % 3;
+                    if chord.is_none() && !owners.of(key).contains(&other) && dice.one_in(2) {
+                        tally.by_hand_and_tapped += 1;
+                        if let Err(e) = senders[other].emit(&tap(key)) {
+                            return wrong(&what, e.to_string());
+                        }
+                        if owners.is_wanted(key) {
+                            kept_back.insert(key);
+                        } else {
+                            owners.went_up(key);
+                        }
+                        keyboard.take();
+                    }
                     for owner in owners.of(key) {
-                        if !dice.one_in(3) {
-                            senders[owner].forget(&[ScanCode(key)]);
-                            owners.drop_key(key, owner);
+                        if dice.one_in(3) {
+                            continue;
+                        }
+                        senders[owner].forget(&[ScanCode(key)]);
+                        owners.drop_key(key, owner);
+                        // Only what was kept back, once nobody wants it.
+                        let sent = keyboard.take();
+                        if sent.is_empty() {
+                            continue;
+                        }
+                        let may = kept_back.remove(&key) && !owners.is_wanted(key);
+                        if !may || sent != [[up(key)]] {
+                            return wrong(&what, format!("sent {sent:?}"));
+                        }
+                        owners.went_up(key);
+                    }
+                }
+                // What it could not let go.
+                2 if !owners.owed_by(who).is_empty() => {
+                    what = "retry".to_string();
+                    tally.retried += 1;
+                    let owed = owners.owed_by(who);
+                    let mut expected = owed.clone();
+                    expected.retain(|key| !owners.another_wants(*key, who));
+                    if let Err(e) = senders[who].retry() {
+                        return wrong(&what, e.to_string());
+                    }
+                    let mut sent = keyboard.take().concat();
+                    sent.sort_by_key(|event| event.code.0);
+                    let expected: Vec<KeyEvent> = expected.into_iter().map(up).collect();
+                    if sent != expected {
+                        return wrong(&what, format!("sent {sent:?} and not {expected:?}"));
+                    }
+                    for key in owed {
+                        owners.let_go(key, who);
+                        if let Some((_, open)) = chord.as_mut().filter(|(by, _)| *by == who) {
+                            open.remove(&key);
                         }
                     }
-                    let sent = keyboard.take();
-                    if !sent.is_empty() {
-                        return wrong(&what, format!("sent {sent:?}"));
-                    }
+                    chord = chord.filter(|(_, open)| !open.is_empty());
                 }
                 roll => {
                     let events: Vec<KeyEvent> = match roll {
@@ -1257,10 +1551,15 @@ mod tests {
                     what = format!("{events:?}");
                     let expected: Vec<KeyEvent> = events
                         .iter()
-                        .filter(|e| e.value == KeyValue::Down || !owners.another_has(e.code.0, who))
+                        .filter(|e| {
+                            e.value == KeyValue::Down || !owners.another_wants(e.code.0, who)
+                        })
                         .copied()
                         .collect();
                     tally.kept_out += events.len() - expected.len();
+                    for event in events.iter().filter(|event| !expected.contains(event)) {
+                        kept_back.insert(event.code.0);
+                    }
                     let held: Vec<u16> = keyboard.down();
                     if held.iter().any(|key| {
                         MODIFIERS.contains(&ScanCode(*key)) && !owners.of(*key).contains(&who)
@@ -1288,9 +1587,12 @@ mod tests {
                     if sent != batches {
                         return wrong(&what, format!("sent {sent:?} and not {batches:?}"));
                     }
+                    for event in &events[refused.unwrap_or(events.len())..] {
+                        owners.note_refused(event, who);
+                    }
                     // What was kept out is let go too.
                     for event in &events[..refused.unwrap_or(events.len())] {
-                        owners.note(event, who);
+                        owners.note(event, who, refused.is_none());
                         if !MODIFIERS.contains(&event.code) {
                             continue;
                         }
@@ -1326,7 +1628,7 @@ mod tests {
             };
             done.map_err(|e| format!("seed {seed}, at the end: {e}"))?;
             for key in keys {
-                owners.drop_key(key, who);
+                owners.let_go(key, who);
             }
         }
         match keyboard.down() {
@@ -1351,6 +1653,8 @@ mod tests {
             all.kept_out += tally.kept_out;
             all.refused += tally.refused;
             all.by_hand += tally.by_hand;
+            all.by_hand_and_tapped += tally.by_hand_and_tapped;
+            all.retried += tally.retried;
             all.gone += tally.gone;
             all.others_with_a_modifier_down += tally.others_with_a_modifier_down;
         }
@@ -1366,6 +1670,9 @@ mod tests {
             ),
         ] {
             assert!(times >= 100, "{what}: only {times}, {all:?}");
+        }
+        for times in [all.by_hand_and_tapped, all.retried] {
+            assert!(times >= 20, "it is rare, and only came to {all:?}");
         }
     }
 

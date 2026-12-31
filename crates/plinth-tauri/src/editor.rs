@@ -34,6 +34,7 @@ use crate::data_uri;
 use crate::displays::in_turn;
 use crate::import::pick_picture_file;
 use crate::panel::{Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
+use crate::panels::{is_same_choice, Changed, KeptDevices, Panels};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{parse_template_key, Refusal, TemplateFolders, TemplateSource};
 use crate::tray::{choose_template, open_settings_window, rebuild_templates_menu};
@@ -563,7 +564,8 @@ pub struct SavedDto {
     pub revision: u64,
     /// Why the panel, which shows another one now, could not show it.
     pub not_shown: Option<ReasonDto>,
-    /// The applications that go on with the one it is a copy of.
+    /// The applications, or with none the devices, that go on with the one it is
+    /// a copy of.
     pub still: Option<StillDto>,
     /// The file each new picture is now, by its number.
     pub pictures: BTreeMap<u64, String>,
@@ -1564,6 +1566,10 @@ where
     pub store: &'a dyn ApplicationsStore,
     pub follow: &'a Mutex<AppFollow>,
     pub panel: &'a Mutex<Panel<I, P, C, S>>,
+    /// The panels of the devices, which have what is saved too, and what is
+    /// chosen for those that are not connected.
+    pub panels: &'a Panels,
+    pub kept: &'a KeptDevices,
     pub language: UiLanguage,
 }
 
@@ -1575,7 +1581,7 @@ pub struct SavedAs {
     pub title: Option<String>,
     pub checked: Checked,
     /// The applications that go on with the one it is a copy of, as people
-    /// call them, and why.
+    /// call them, and why: none, if it is the devices that do.
     pub still: Option<(Vec<String>, StoreError)>,
     /// The file each new picture is now, by its number.
     pub pictures: BTreeMap<u64, String>,
@@ -1695,11 +1701,14 @@ pub async fn pick_picture(
 /// Saves `draft`, made of the template `opened`. One of the user's is written
 /// where it is, if its file is as it was. One of Plinth is never written: it
 /// goes to a copy, which takes its place on the panel, as the user's choice and
-/// in the applications that had it. With `as_copy` one of the user's goes to a
-/// copy too, and the applications stay with theirs.
+/// in the applications and the devices that had it. With `as_copy` one of the
+/// user's goes to a copy too, and all of them stay with theirs.
 ///
-/// The copy is made first: if the applications cannot be kept it stays, the
-/// panel has it, and it says which ones go on with the other.
+/// The devices with it on their panel have what is saved, after the panel of this
+/// computer and one after the other. One where it does not fit keeps what it had.
+///
+/// The copy is made first: if the applications or the devices cannot be kept it
+/// stays, the panel has it, and it says which ones go on with the other.
 ///
 /// The new ones among `pictures` are written with it. One of the user's that is
 /// a file alone has no place for them: it becomes a folder ([`become_folder`]),
@@ -1742,10 +1751,13 @@ where
         }
         write_over(user, name, &opened.revision, &checked.package.yaml, &new)?;
         checked.is_in(user, name);
-        let mut panel = lock();
-        if panel.template_name() == key {
-            checked.put(panel.put_edited(&checked.package));
+        {
+            let mut panel = lock();
+            if panel.template_name() == key {
+                checked.put(panel.put_edited(&checked.package));
+            }
         }
+        put_in_devices(places.panels, key, &checked.package);
         return Ok(SavedAs {
             key: name.to_string(),
             title: None,
@@ -1763,9 +1775,9 @@ where
         .map_err(not_written)?;
     // From now on its pictures are its own.
     checked.is_in(user, &copy);
-    let still = match (own, key) {
-        (None, Some(from)) => move_applications(places, from, &copy).err(),
-        _ => None,
+    let still = match own {
+        None => move_everywhere(places, key, &copy).err(),
+        Some(_) => None,
     };
     // One the user chose that no longer opens gives way to it, too; one that
     // only waits for its display does not.
@@ -1776,6 +1788,9 @@ where
     });
     let is_choice = as_copy || is_lost;
     checked.put(lock().take_copy(key, &copy, &checked.package, is_choice));
+    if own.is_none() {
+        take_in_devices(places.panels, key, &copy, &checked.package);
+    }
     Ok(SavedAs {
         key: copy,
         title: Some(free.title),
@@ -1788,10 +1803,10 @@ where
 
 /// Makes the user's template `name`, a file alone, a folder with `checked` in
 /// it, which is the same template from then on: on the panel, as the user's
-/// choice and in its applications. The file goes last, and only if it is still
-/// as `opened` has it, so whatever fails before there is a whole template under
-/// the name everything has. If its applications cannot be kept they go on with
-/// the file, which stays.
+/// choice, in its applications and on the devices. The file goes last, and only
+/// if it is still as `opened` has it, so whatever fails before there is a whole
+/// template under the name everything has. If its applications or the devices
+/// cannot be kept they go on with the file, which stays.
 fn become_folder<I, P, C, S>(
     places: &Places<'_, I, P, C, S>,
     opened: &Opened,
@@ -1813,12 +1828,13 @@ where
         .into_folder(name, &checked.package.yaml, &new)
         .map_err(not_written)?;
     checked.is_in(user, &key);
-    let still = move_applications(places, name, &key).err();
+    let still = move_everywhere(places, Some(name), &key).err();
     let put = {
         let mut panel = places.panel.lock().unwrap_or_else(PoisonError::into_inner);
         panel.take_copy(Some(name), &key, &checked.package, false)
     };
     checked.put(put);
+    take_in_devices(places.panels, Some(name), &key, &checked.package);
     let left = match &still {
         Some(_) => None,
         None => user.remove_file(name, opened.revision.text()).err(),
@@ -1840,6 +1856,59 @@ fn not_put(why: Refusal) -> EditError {
         Refusal::DidNotLoad(error) => EditError::Template(error),
         Refusal::DoesNotFit(error) => EditError::DoesNotFit(error),
         Refusal::Gone | Refusal::Locked => EditError::System(why.to_string()),
+    }
+}
+
+/// Gives the template `to` to every application and every device that has `from`,
+/// and keeps it: what cannot be kept of the ones does not stop the others. If
+/// neither can, it tells of the applications.
+fn move_everywhere<I, P, C, S>(
+    places: &Places<'_, I, P, C, S>,
+    from: Option<&str>,
+    to: &str,
+) -> Result<(), (Vec<String>, StoreError)>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let applications = from.map_or(Ok(()), |from| move_applications(places, from, to));
+    let devices = places.kept.rename_template(from, to).map_err(|error| {
+        eprintln!("plinth: the devices go on with the template of before: {error}");
+        (Vec::new(), error)
+    });
+    applications.and(devices)
+}
+
+/// Whether what was done to the panel of a device went well; if not, it keeps what
+/// it had, and it is only said in the log.
+fn is_on_device(put: Result<(), Refusal>) -> bool {
+    if let Err(why) = &put {
+        eprintln!("plinth: a device keeps the template it had: {why}");
+    }
+    put.is_ok()
+}
+
+/// Puts `package`, what the template `key` is now, on the devices that have it on
+/// their panel.
+fn put_in_devices(panels: &Panels, key: Option<&str>, package: &TemplatePackage) {
+    for device in panels.showing(key) {
+        device.change(Changed::Template, |panel| {
+            panel.template_name() == key && is_on_device(panel.put_edited(package))
+        });
+    }
+}
+
+/// `package`, the template `to`, takes the place of `from` on every device that is
+/// connected, also on one that has that of an application on its panel now.
+fn take_in_devices(panels: &Panels, from: Option<&str>, to: &str, package: &TemplatePackage) {
+    for device in panels.all() {
+        device.change(Changed::Template, |panel| {
+            let is_shown = panel.template_name() == from;
+            let is_choice = is_same_choice(panel.last_template(), from);
+            is_on_device(panel.take_copy(from, to, package, is_choice)) && is_shown
+        });
     }
 }
 
@@ -1906,6 +1975,8 @@ pub async fn save_edit(
         store: store.as_ref(),
         follow: &app.state::<Mutex<AppFollow>>(),
         panel: &app.state::<Mutex<AppPanel>>(),
+        panels: &app.state::<Panels>(),
+        kept: &app.state::<KeptDevices>(),
         language: language_now(&app),
     };
     let asked = Asked {
@@ -2064,7 +2135,9 @@ mod tests {
         super::save_on(places, opened, draft, as_copy, None, &BTreeMap::new())
     }
     use crate::applications::settle_panel;
+    use crate::device_desk::{self, follows, has, is_running, next_page, page_of, Has, Paired};
     use crate::library::{create_on, duplicate_on, forget_on, rename_on, to_delete, LibraryError};
+    use crate::panels::{settle_device, Changed};
     use crate::templates::{check_template, pick_startup_template, titled};
     use crate::tray::{templates_menu_for, MenuLine};
 
@@ -2077,10 +2150,12 @@ mod tests {
     struct Bench {
         root: std::path::PathBuf,
         folders: TemplateFolders,
-        panel: Mutex<TestPanel>,
+        panel: Arc<Mutex<TestPanel>>,
         all: OpenedTemplates,
         store: Box<dyn ApplicationsStore>,
         follow: Mutex<AppFollow>,
+        /// None, until the test says which ones.
+        devices: Paired,
     }
 
     impl Bench {
@@ -2100,13 +2175,15 @@ mod tests {
             )
             .expect("the template loads")
             .named(Some("mine.yaml".into()));
+            let folders = TemplateFolders {
+                builtin: TemplateDir::new(root.join("builtin")),
+                user: TemplateDir::new(root.join("user")),
+            };
             Self {
-                folders: TemplateFolders {
-                    builtin: TemplateDir::new(root.join("builtin")),
-                    user: TemplateDir::new(root.join("user")),
-                },
+                devices: Paired::new(&folders, &[]),
+                folders,
                 root,
-                panel: Mutex::new(panel),
+                panel: Arc::new(Mutex::new(panel)),
                 all: OpenedTemplates::default(),
                 store: Box::new(InMemoryApplications::default()),
                 follow: Mutex::new(AppFollow::new(Vec::new())),
@@ -2619,8 +2696,9 @@ mod tests {
             .named(shown.map(str::to_string));
             Self {
                 root,
+                devices: Paired::new(&folders, &[]),
                 folders,
-                panel: Mutex::new(panel),
+                panel: Arc::new(Mutex::new(panel)),
                 all: OpenedTemplates::default(),
                 store: Box::new(InMemoryApplications::new(associations.to_vec())),
                 follow: Mutex::new(AppFollow::new(associations.to_vec())),
@@ -2648,6 +2726,8 @@ mod tests {
                 store: self.store.as_ref(),
                 follow: &self.follow,
                 panel: &self.panel,
+                panels: &self.devices.panels,
+                kept: &self.devices.kept,
                 language: UiLanguage::English,
             };
             save_on(&places, opened, draft, as_copy)
@@ -3737,7 +3817,7 @@ sidebar:
         )
         .expect("the template loads")
         .named(Some(key.into()));
-        bench.panel = Mutex::new(panel);
+        bench.panel = Arc::new(Mutex::new(panel));
         bench
     }
 
@@ -3995,6 +4075,8 @@ sidebar:
                         store: bench.store.as_ref(),
                         follow: &bench.follow,
                         panel: &bench.panel,
+                        panels: &bench.devices.panels,
+                        kept: &bench.devices.kept,
                         language: UiLanguage::English,
                     };
                     waits.send(()).unwrap();
@@ -4130,6 +4212,8 @@ sidebar:
             store: bench.store.as_ref(),
             follow: &bench.follow,
             panel: &bench.panel,
+            panels: &bench.devices.panels,
+            kept: &bench.devices.kept,
             language,
         };
         save_on(&places, opened, &with_h(opened), true).expect("it is saved in a copy")
@@ -5156,7 +5240,7 @@ sidebar:
         )
         .expect("the template loads")
         .named(Some("full/".into()));
-        bench.panel = Mutex::new(panel);
+        bench.panel = Arc::new(Mutex::new(panel));
         bench
     }
 
@@ -5744,6 +5828,8 @@ sidebar:
             store: bench.store.as_ref(),
             follow: &bench.follow,
             panel: &bench.panel,
+            panels: &bench.devices.panels,
+            kept: &bench.devices.kept,
             language: UiLanguage::English,
         }
     }
@@ -6012,5 +6098,256 @@ sidebar:
         assert_eq!(bench.file(), TEMPLATE);
         let copy = bench.folders.read("mine 2/").unwrap().yaml;
         is_pictured_over(&copy, &retitled(TEMPLATE, "mine 2").unwrap());
+    }
+
+    // --- What the panels of the devices have ---
+
+    /// The user's `mine.yaml` and the one of Plinth, called `Editor`, keep a loop
+    /// running; `shown` is on the panel of this computer, chosen; and there are
+    /// `devices`, of which those that follow the applications run nothing.
+    fn with_devices(test: &str, shown: &str, devices: &[Has<'_>]) -> Bench {
+        let mut bench = Bench::showing(test, Some(shown), Some(shown), &[]);
+        let yaml = device_desk::KEEPS_RUNNING;
+        std::fs::write(bench.root.join("user/mine.yaml"), yaml).unwrap();
+        let plinths = titled(yaml, r#""Editor""#);
+        std::fs::write(bench.root.join("builtin/editor/template.yaml"), plinths).unwrap();
+        bench.devices = Paired::new(&bench.folders, devices);
+        bench.devices.eyes.watch(&bench.panel);
+        for n in 1..=devices.len() as u8 {
+            bench.devices.farm(n);
+        }
+        bench.devices.eyes.close();
+        bench
+    }
+
+    impl Bench {
+        /// What the button `map` sends on the device `n`: `h` or `m`.
+        fn map_of(&self, n: u8) -> &'static str {
+            let device = self.devices.device(n);
+            let panel = device.panel.lock().unwrap();
+            let map = panel.loaded_template();
+            let map = map.find_component(&ComponentId::new("map")).unwrap();
+            let chord = |key| plinth_infra::key_names::parse_chord(key).unwrap();
+            match &map.action {
+                Some(Action::Keys(keys)) if keys.steps() == [chord("h")] => "h",
+                Some(Action::Keys(keys)) if keys.steps() == [chord("m")] => "m",
+                other => panic!("it sends H or M, not {other:?}"),
+            }
+        }
+
+        fn runs(&self, n: u8) -> bool {
+            is_running(&self.devices.device(n).panel)
+        }
+    }
+
+    /// Those with it have it as it is saved, on their page and with nothing left
+    /// running; the others are not touched.
+    #[test]
+    fn saving_in_the_editor_reaches_every_panel_with_it() {
+        for off in [false, true] {
+            let devices = [has("mine.yaml"), has(PLINTHS), has("mine.yaml")];
+            let bench = with_devices("devices-saved", "mine.yaml", &devices);
+            bench.panel.lock().unwrap().set_on_screen(!off);
+            next_page(&bench.devices.device(1).panel);
+            let (_, opened) = bench.open_shown();
+
+            let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+            assert_eq!(saved.checked.not_shown, None, "{off}");
+            assert_eq!([1, 2, 3].map(|n| bench.map_of(n)), ["h", "m", "h"], "{off}");
+            assert_eq!([1, 2, 3].map(|n| bench.runs(n)), [false, true, false]);
+            assert_eq!([1, 2, 3].map(|n| bench.devices.stopped(n)), [1, 0, 1]);
+            assert_eq!(page_of(&bench.devices.device(1).panel).0, 1, "{off}");
+            let told = [(1, Changed::Template), (3, Changed::Template)];
+            assert_eq!(bench.devices.told(), told, "{off}");
+            bench.devices.eyes.assert_one_at_a_time("a save");
+            assert_eq!(bench.devices.store.saves(), 0, "it is still that one");
+        }
+    }
+
+    /// A file that becomes a folder is another key: who had it has it, connected or
+    /// not, and the page, still open, goes on saving for all of them.
+    #[test]
+    fn the_devices_go_on_with_one_that_becomes_a_folder() {
+        for off in [false, true] {
+            let devices = [has("mine.yaml"), has(PLINTHS), has("mine.yaml")];
+            let bench = with_devices("devices-folder", "mine.yaml", &devices);
+            bench.panel.lock().unwrap().set_on_screen(!off);
+            bench.devices.panels.remove(&device_desk::id(3)).unwrap();
+            let before = bench.devices.store.kept();
+            let (dto, opened) = bench.open_shown();
+            let draft = with_image(&opened, "map");
+
+            let pictures = chosen(7, fire());
+            let saved = save_as_the_page(&bench, &dto, &draft, &pictures, Some("mine")).unwrap();
+
+            assert_eq!((saved.key.as_str(), &saved.still), ("mine/", &None));
+            assert_eq!(bench.mine(), ["mine/"], "{off}");
+            assert_eq!(bench.devices.shown(1).as_deref(), Some("mine/"), "{off}");
+            assert_eq!(bench.devices.shown(2).as_deref(), Some(PLINTHS), "{off}");
+            let mut expected = before;
+            for n in [0, 2] {
+                expected.paired[n].prefs.template = Some("mine/".into());
+            }
+            assert_eq!(bench.devices.store.kept(), expected, "{off}");
+            assert_eq!(bench.devices.told(), [(1, Changed::Template)], "{off}");
+            bench.devices.eyes.assert_one_at_a_time("a folder");
+
+            // What the panel keeps of its own later does not bring the file back.
+            let device = bench.devices.device(1);
+            device
+                .panel
+                .lock()
+                .unwrap()
+                .set_layout(plinth_application::ports::Layout::FixedKeys);
+            assert_eq!(bench.devices.chosen(1).as_deref(), Some("mine/"), "{off}");
+
+            let (dto, opened) = bench.open_shown();
+            assert_eq!(dto.revision, saved.revision, "the page has it open");
+            save_as_the_page(&bench, &dto, &with_h(&opened), &BTreeMap::new(), None).unwrap();
+            assert_eq!((bench.map_of(1), bench.map_of(2)), ("h", "m"), "{off}");
+            assert_eq!(bench.devices.told(), [(1, Changed::Template)], "{off}");
+        }
+    }
+
+    /// One of Plinth is never written: its copy takes its place where it was, also
+    /// on a device with the one of a game on its panel, or with none at all.
+    #[test]
+    fn the_copy_takes_the_place_in_every_device() {
+        for as_copy in [false, true] {
+            let devices = [
+                has(PLINTHS),
+                has("mine.yaml"),
+                follows(PLINTHS),
+                has(PLINTHS),
+            ];
+            let bench = with_devices("devices-copy", PLINTHS, &devices);
+            bench.devices.panels.remove(&device_desk::id(4)).unwrap();
+            // The third one is in a game.
+            let third = bench.devices.device(3);
+            {
+                let mut panel = third.panel.lock().unwrap();
+                let mine = bench.folders.read("mine.yaml").unwrap();
+                panel.show_for_app(Some("mine.yaml"), &mine).unwrap();
+                panel.set_for_app(true);
+            }
+            bench.devices.farm(3);
+            bench.devices.eyes.close();
+            let (_, opened) = bench.open_shown();
+
+            let saved = bench.save_as(&opened, &with_h(&opened), as_copy).unwrap();
+
+            let copy = "Editor 2/";
+            assert_eq!(saved.key, copy, "{as_copy}");
+            let shown = [1, 2, 3].map(|n| bench.devices.shown(n).unwrap());
+            assert_eq!(shown, [copy, "mine.yaml", "mine.yaml"], "{as_copy}");
+            assert_eq!((bench.map_of(1), bench.runs(1)), ("h", false));
+            assert!(bench.runs(2) && bench.runs(3), "{as_copy}");
+            let chosen = [1, 2, 3, 4].map(|n| bench.devices.chosen(n).unwrap());
+            assert_eq!(chosen, [copy, "mine.yaml", copy, copy], "{as_copy}");
+            assert_eq!(bench.devices.told(), [(1, Changed::Template)], "{as_copy}");
+            bench.devices.eyes.assert_one_at_a_time("a copy");
+
+            // Out of the game it has the copy, whatever it kept meanwhile.
+            let mut panel = third.panel.lock().unwrap();
+            panel.set_layout(plinth_application::ports::Layout::FixedKeys);
+            let prefs = bench.devices.store.kept().paired[2].prefs.clone();
+            assert_eq!(prefs.template.as_deref(), Some(copy), "{as_copy}");
+            assert!(settle_device(&bench.folders, None, &prefs, &mut panel));
+            assert_eq!(panel.template_name(), Some(copy), "{as_copy}");
+        }
+    }
+
+    /// One with none chosen has the one Plinth starts with, also while it is in a
+    /// game or not connected: a copy of that one is its own from then on.
+    #[test]
+    fn a_device_with_none_chosen_has_the_copy_of_the_default_one() {
+        let devices = [has("mine.yaml"), has("mine.yaml"), has("mine.yaml")];
+        let bench = with_devices("devices-default", "mine.yaml", &devices);
+        for n in [1, 2] {
+            let device = bench.devices.device(n);
+            device.panel.lock().unwrap().forget_template("mine.yaml");
+            assert_eq!(bench.devices.chosen(n), None);
+        }
+        bench.devices.panels.remove(&device_desk::id(2)).unwrap();
+        let (copy, from) = ("Desktop 2/", Some(crate::templates::DEFAULT_TEMPLATE_KEY));
+        let package = TemplatePackage::single_file(device_desk::KEEPS_RUNNING);
+
+        bench.devices.kept.rename_template(from, copy).unwrap();
+        take_in_devices(&bench.devices.panels, from, copy, &package);
+
+        let chosen = [1, 2, 3].map(|n| bench.devices.chosen(n).unwrap());
+        assert_eq!(chosen, [copy, copy, "mine.yaml"]);
+        let first = bench.devices.device(1);
+        assert_eq!(first.lock().last_template(), Some(copy));
+        assert_eq!(bench.devices.shown(1).as_deref(), Some("mine.yaml"));
+        assert_eq!(bench.devices.told(), []);
+    }
+
+    /// One the user asks for of a template of their own is another one: it goes to
+    /// the panel where they are, and nobody else loses the first.
+    #[test]
+    fn a_copy_asked_for_by_hand_is_of_this_computer_alone() {
+        let bench = with_devices("devices-by-hand", "mine.yaml", &[has("mine.yaml")]);
+        let (_, opened) = bench.open_shown();
+        let saved = bench.save_as(&opened, &with_h(&opened), true).unwrap();
+        assert_eq!(bench.shown(), Some(saved.key));
+        assert_eq!(bench.devices.shown(1).as_deref(), Some("mine.yaml"));
+        assert_eq!(bench.devices.chosen(1).as_deref(), Some("mine.yaml"));
+        assert_eq!((bench.map_of(1), bench.runs(1)), ("m", true));
+        assert_eq!(bench.devices.told(), []);
+    }
+
+    /// It is saved all the same, and the others have it: there is nothing to say of
+    /// the panel of this computer.
+    #[test]
+    fn a_device_where_it_does_not_fit_any_more_keeps_what_it_had() {
+        let mine = TemplatePackage::single_file(device_desk::KEEPS_RUNNING);
+        let sizes = (100..PANEL_SIZE.width).map(|width| PanelSize {
+            width,
+            ..PANEL_SIZE
+        });
+        let tight = sizes
+            .into_iter()
+            .find(|size| check_template(&mine, *size).is_ok());
+        let small = Has {
+            size: tight.expect("it fits this computer"),
+            ..has("mine.yaml")
+        };
+        let bench = with_devices("devices-tight", "mine.yaml", &[small, has("mine.yaml")]);
+        let (_, opened) = bench.open_shown();
+        let mut draft = with_h(&opened);
+        button(&mut draft, "map").cell.col = 6;
+        draft.pages[1].cols = 7;
+
+        let saved = bench.save_as(&opened, &draft, false).unwrap();
+
+        assert_eq!(saved.checked.not_shown, None);
+        assert_eq!((bench.map_of(1), bench.map_of(2)), ("m", "h"));
+        assert_eq!((bench.runs(1), bench.runs(2)), (true, false));
+        assert_eq!(bench.devices.told(), [(2, Changed::Template)]);
+    }
+
+    /// Nobody knows which devices have the file, so it stays for them, as it does
+    /// for the applications; and it is said.
+    #[test]
+    fn devices_that_cannot_be_read_do_not_lose_the_file() {
+        let bench = with_devices("devices-broken", "mine.yaml", &[has("mine.yaml")]);
+        let before = bench.devices.store.kept();
+        let problem = StoreProblem::NotValid("expected value".into());
+        bench.devices.store.set_broken(Some(problem.clone()));
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "map");
+
+        let saved = bench.save_pictured(&opened, &draft, &chosen(7, fire()), Some("mine"));
+
+        let saved = saved.unwrap();
+        assert_eq!(saved.key, "mine/");
+        let why = saved.still.map(|(_, why)| (why.file, why.problem));
+        assert_eq!(why, Some(("devices.json", problem)));
+        assert_eq!(bench.mine(), ["mine.yaml", "mine/"]);
+        assert_eq!(bench.devices.store.kept(), before);
+        // The one that is connected has it all the same.
+        assert_eq!(bench.devices.shown(1).as_deref(), Some("mine/"));
     }
 }

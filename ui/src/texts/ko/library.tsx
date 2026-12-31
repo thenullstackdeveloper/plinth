@@ -33,6 +33,7 @@ export const library: Texts["library"] = {
   deleteShownOther: "패널에 표시 중이에요. 삭제하면 패널에 다른 템플릿이 표시돼요.",
   deleteReady: (next) => `패널용으로 준비된 템플릿이에요. 삭제하면 대신 준비될 템플릿: \`${next}\`.`,
   deleteChosen: "선택해 둔 템플릿이에요. 지금 패널은 바뀌지 않고, 지금 템플릿이 사라지면 `바탕 화면` 템플릿이 표시돼요.",
+  deleteChosenReady: "선택해 둔 템플릿이에요. 삭제하면 대신 `바탕 화면` 템플릿이 준비돼요.",
   deleteUsed: (names) => `이 템플릿을 쓰고 있어서 전용 템플릿이 없어지는 앱: ${names.join(", ")}.`,
   deleteChanges: "저장하지 않은 변경이 있고, 삭제하면 사라져요.",
   toBin: "이미지와 함께 Windows 휴지통으로 이동해요. 복원하면 목록에 다시 나타나요.",

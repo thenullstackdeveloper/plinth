@@ -46,6 +46,7 @@ export const editor: Texts["editor"] = {
   allSaved: "모두 저장했어요.",
   fromPlinth: "Plinth에 들어 있는 템플릿이에요. 변경은 내 템플릿의 복사본에 저장돼요.",
   goesToCopy: (name) => `저장하면 내 템플릿에 새 템플릿을 만들고 패널이 그 템플릿으로 바뀌어요: \`${name}\``,
+  goesToCopyReady: (name) => `저장하면 내 템플릿에 새 템플릿을 만들어 패널용으로 준비해요: \`${name}\``,
   longPress: (what) => `길게 누르기: ${what}`,
   doubleTap: (what) => `두 번 탭: ${what}`,
   nothing: "없음",

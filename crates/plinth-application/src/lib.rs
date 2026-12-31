@@ -24,7 +24,7 @@ mod press_golden;
 pub use app_templates::{
     AppFollow, AppName, Association, Front, FrontApp, OpenApp, Question, Run, STEADY,
 };
-pub use devices::{DeviceId, PanelId};
+pub use devices::{Device, DeviceId, DevicePrefs, Devices, PanelId, UprightBar};
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
     ThemeVar,
@@ -37,12 +37,12 @@ pub use key_hub::{HubSender, KeyHub};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     ApplicationsStore, Background, Bin, BinError, Binned, Clock, ConfigStore, CursorKeeper,
-    DisplayNames, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
-    InstanceError, InstanceLock, KeyEvent, KeyLabels, KeyValue, LaunchError, Launchers, LoopJob,
-    NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, OpenApps, PlacementError, Prefs,
-    ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher, SingleInstance,
-    StoreError, StoreProblem, SystemReadings, TemplateError, TemplateSource, WatchError,
-    WindowPlacement,
+    DeviceStore, DisplayNames, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError,
+    InputSender, InstanceError, InstanceLock, KeyEvent, KeyLabels, KeyValue, LaunchError,
+    Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, OpenApps,
+    PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
+    SingleInstance, StoreError, StoreProblem, SystemReadings, TemplateError, TemplateSource,
+    WatchError, WindowPlacement,
 };
 pub use template_error::{
     IconProblem, ImageProblem, KeyProblem, LineColumn, ReadProblem, ShapeProblem, ShapeType,

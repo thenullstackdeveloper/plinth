@@ -51,7 +51,7 @@ export function DeleteDialog(props: DeleteDialogProps) {
   const lines = [
     noBin && texts.noBin,
     onPanel && (next === null ? texts.deleteShownOther : changesTo(next)),
-    isChoice && texts.deleteChosen,
+    isChoice && (panelOff ? texts.deleteChosenReady : texts.deleteChosen),
     isUsed && texts.deleteUsed(applications),
     hasChanges && texts.deleteChanges,
     !noBin && (isUsed ? texts.toBinUsed : texts.toBin),

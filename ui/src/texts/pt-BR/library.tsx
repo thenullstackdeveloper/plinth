@@ -33,6 +33,7 @@ export const library: Texts["library"] = {
   deleteShownOther: "Está no painel, que vai mudar para outro modelo.",
   deleteReady: (next) => `Está pronto para o painel, que vai ter \`${next}\` no lugar.`,
   deleteChosen: "É o modelo que você escolheu. O painel não muda agora: `Área de trabalho` aparece quando ele deixar o que tem.",
+  deleteChosenReady: "É o modelo que você escolheu. `Área de trabalho` fica no lugar dele.",
   deleteUsed: (names) => `Aplicativos que o usam e vão ficar sem modelo próprio: ${names.join(", ")}.`,
   deleteChanges: "Tem mudanças não salvas, que serão perdidas.",
   toBin: "Vai para a Lixeira do Windows, com as imagens. Se você restaurar o modelo, ele volta à lista.",

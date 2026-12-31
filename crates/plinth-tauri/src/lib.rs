@@ -17,6 +17,7 @@ use plinth_infra::applications_fs::FsApplicationsStore;
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::data_dir::DataDir;
+use plinth_infra::devices_fs::FsDeviceStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
 use plinth_infra::window_guard::{Display, Note, Pause};
@@ -26,6 +27,8 @@ pub mod applications;
 pub mod background;
 pub mod commands;
 pub mod data_uri;
+#[cfg(test)]
+mod device_desk;
 pub mod displays;
 pub mod editor;
 pub mod import;
@@ -48,7 +51,7 @@ pub mod window;
 use background::ThreadBackground;
 use commands::{AppPanel, Outputs, Sender};
 use panel::{Panel, StartupError};
-use panels::{tell_screen, Changed, Panels};
+use panels::{tell_screen, Changed, KeptDevices, Panels};
 use press_gate::PressGate;
 use readings::RoundReadings;
 use say::{Language, UiLanguage};
@@ -111,25 +114,10 @@ fn leave_all(hub: &KeyHub<Sender>, screen: &Mutex<AppPanel>, panels: &Panels) {
     }
 }
 
-/// Forgets on the panel every loop `failed` says stopped by itself after a
+/// Forgets on the panel every loop of `ids`, which stopped by itself after a
 /// send that failed, and once the panel is let go calls `emit` if one was
-/// still shown as running, so the view is asked for again. It never waits
-/// for a failure: it takes the ones already there. It takes a panel a
+/// still shown as running, so the view is asked for again. It takes a panel a
 /// panicked thread left behind all the same.
-pub fn forget_failed_loops<I, P, C, S>(
-    panel: &Mutex<Panel<I, P, C, S>>,
-    failed: &Receiver<ComponentId>,
-    emit: impl Fn(),
-) where
-    I: InputSender,
-    P: GameKeybindProvider,
-    C: Clock,
-    S: ConfigStore,
-{
-    forget_loops(panel, &failed.try_iter().collect::<Vec<_>>(), emit);
-}
-
-/// [`forget_failed_loops`], with the ids of those that failed.
 fn forget_loops<I, P, C, S>(panel: &Mutex<Panel<I, P, C, S>>, ids: &[ComponentId], emit: impl Fn())
 where
     I: InputSender,
@@ -488,9 +476,11 @@ pub fn run() {
             ))));
             app.manage(applications);
             app.manage(library::platform_bin(&data));
+            let devices = KeptDevices::new(Arc::new(FsDeviceStore::in_dir(&data)));
             app.manage(data);
             app.manage(Arc::clone(&hub));
             app.manage(Panels::default());
+            app.manage(devices);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
             app.manage(window_guard);
@@ -811,9 +801,13 @@ sidebar:
     fn a_failed_loop_is_forgotten_and_told() {
         let background = Arc::new(RecordingBackground::new());
         let panel = loop_panel(&background);
-        let (failed, failures) = mpsc::channel();
+        let watching = Watching::new(Arc::new(|| {}));
+        let failed = watching.listen(PanelId::Screen);
         let emitted = std::cell::Cell::new(0);
-        let forget = || forget_failed_loops(&panel, &failures, || emitted.set(emitted.get() + 1));
+        let forget = || {
+            let ids = watching.failed(&PanelId::Screen);
+            forget_loops(&panel, &ids, || emitted.set(emitted.get() + 1));
+        };
         let farm = ComponentId::new("farm");
         let active = |panel: &Mutex<Panel<_, _, _, _>>| {
             let view = serde_json::to_value(panel.lock().unwrap().render()).unwrap();

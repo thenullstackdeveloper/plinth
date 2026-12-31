@@ -6,10 +6,13 @@ import {
   listTemplates,
   onPanelChanged,
   onSettingsChanged,
+  onTemplateError,
   type Reason,
   reasonOf,
   setTemplate,
+  startupErrors,
   type TemplateChoice,
+  type TemplateError,
   type TemplateList,
 } from "../adapters/panelApi";
 import { useEditorStore } from "../store/editorStore";
@@ -33,7 +36,7 @@ async function displayIsMissing(): Promise<boolean> {
  * matters most to who is about to choose. Off this computer the panel follows no application.
  */
 function lineUnder(
-  { app, waiting, locked, panelOff, question }: TemplateList,
+  { app, waiting, locked, panelOff, question, builtin, user }: TemplateList,
   missing: boolean,
   { common, settings: { template } }: Texts,
 ): string | null {
@@ -42,8 +45,9 @@ function lineUnder(
   if (app !== null && !panelOff) return waiting === null ? template.inUse(app) : template.inUseOver(app, waiting.label);
   if (waiting === null) return null;
   if (missing) return template.missing(waiting.label);
-  // It may be there for the application that was in use as the panel was taken off.
-  return panelOff ? null : template.refused(waiting.label);
+  // Off this computer it may only wait for the application that was in use then: the list says if it is all right.
+  const isFine = [...builtin, ...user].find(({ key }) => key === waiting.key)?.problem === null;
+  return panelOff && isFine ? null : template.refused(waiting.label);
 }
 
 /** The templates of a folder under its name, as the tray's menu groups them. */
@@ -82,6 +86,9 @@ export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" |
  * The list is read again when the panel changes, by the tray or by itself,
  * and when the window gets the focus back: the folders may have changed
  * meanwhile. While a pick is being answered another is not taken.
+ *
+ * What was asked for in the tray and did not load is told on the panel; with it off
+ * this computer, to `onError`, also what failed before this window was open.
  */
 export function TemplatePicker({ onError }: { onError: (reason: Reason | null) => void }) {
   const texts = useTexts();
@@ -120,6 +127,25 @@ export function TemplatePicker({ onError }: { onError: (reason: Reason | null) =
       stops.forEach((stop) => stop());
     };
   }, [read]);
+
+  const { title } = texts.panel.templateError;
+  const panelOff = list?.panelOff === true;
+  useEffect(() => {
+    if (!panelOff) return;
+    const say = ({ name, message, original }: TemplateError) => onError({ message: `${title(name)}: ${message}`, original });
+    const listening = onTemplateError((error) => {
+      say(error);
+      // It is the one Rust kept.
+      void startupErrors().catch(() => {});
+    });
+    const ask = async () => {
+      const last = (await startupErrors()).at(-1);
+      if (last !== undefined) say(last);
+    };
+    // What failed before this was listening.
+    void listening.then(ask).catch(() => {});
+    return subscription(listening);
+  }, [panelOff, onError, title]);
 
   const pick = async (key: string) => {
     if (picked !== null) return;

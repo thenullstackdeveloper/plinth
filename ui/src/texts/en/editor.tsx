@@ -51,6 +51,8 @@ export const editor = {
   allSaved: "Everything is saved.",
   fromPlinth: "It comes with Plinth: your changes go to a copy in My templates.",
   goesToCopy: (name: string): string => `Saving makes \`${name}\` in My templates, and the panel changes to it.`,
+  /** The same, with the panel off this computer. */
+  goesToCopyReady: (name: string): string => `Saving makes \`${name}\` in My templates, ready for the panel.`,
   /** What a button does with each gesture and how, in a line: `what` is said by the rest of these. */
   longPress: (what: string): string => `Long press: ${what}`,
   doubleTap: (what: string): string => `Double tap: ${what}`,

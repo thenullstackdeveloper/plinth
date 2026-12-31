@@ -342,7 +342,8 @@ export type TemplateError = { name: string } & Reason;
 /**
  * What did not load when Plinth started, once: the last template first, then
  * `launchers.json`. The panel asks as it starts, since Rust could not tell it
- * then; what fails later is told with `template-error`.
+ * then; what fails later is told with `template-error`. With the panel off this
+ * computer Plinth settings ask for it too: what failed in the tray, which opened them.
  */
 export function startupErrors(): Promise<TemplateError[]> {
   return invoke<TemplateError[]>("startup_errors");

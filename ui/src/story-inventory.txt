@@ -262,6 +262,11 @@ components/TemplatePicker.stories.tsx#LockedPanel
 components/TemplatePicker.stories.tsx#UnlockingLetsItChange
 components/TemplatePicker.stories.tsx#ARefusedTemplateSaysWhy
 components/TemplatePicker.stories.tsx#ChoosingATemplateCallsSet
+components/TemplatePicker.stories.tsx#RefusedWithThePanelOff
+components/TemplatePicker.stories.tsx#WaitingWithThePanelOff
+components/TemplatePicker.stories.tsx#AFailureInTheTrayWithThePanelOff
+components/TemplatePicker.stories.tsx#AFailureInTheTrayIsToldOnThePanel
+components/TemplatePicker.stories.tsx#AFailureFromBeforeItWasOpen
 components/ThemeGallery.stories.tsx#Gallery
 components/WithNames.stories.tsx#Names
 components/WithNames.stories.tsx#AMarkWithoutItsPair
@@ -309,6 +314,7 @@ components/editor/SaveBar.stories.tsx#WithAProblem
 components/editor/SaveBar.stories.tsx#AnotherOnThePanel
 components/editor/SaveBar.stories.tsx#SavedWithThePanelOff
 components/editor/SaveBar.stories.tsx#CopiedWithThePanelOff
+components/editor/SaveBar.stories.tsx#GoesToACopyWithThePanelOff
 components/editor/SaveBar.stories.tsx#AnotherForThePanel
 components/editor/SaveBar.stories.tsx#SavedForLater
 components/editor/UnsavedDialog.stories.tsx#Asked
@@ -373,6 +379,7 @@ components/library/DeleteDialog.stories.tsx#ReadyForThePanel
 components/library/DeleteDialog.stories.tsx#UsedByApplications
 components/library/DeleteDialog.stories.tsx#WithChanges
 components/library/DeleteDialog.stories.tsx#BehindAnApplication
+components/library/DeleteDialog.stories.tsx#ChosenWithThePanelOff
 components/library/DeleteDialog.stories.tsx#WithoutABin
 components/library/DeleteDialog.stories.tsx#Left
 components/library/LibraryView.stories.tsx#MineAndBuiltIn

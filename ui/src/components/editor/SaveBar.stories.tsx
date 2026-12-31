@@ -157,6 +157,16 @@ export const CopiedWithThePanelOff: Story = {
   },
 };
 
+export const GoesToACopyWithThePanelOff: Story = {
+  name: "Copying, panel off",
+  beforeEach: () => opened({ editor: OF_PLINTH, template: CHANGED, dirty: true, isPanelOff: true }),
+  play: async ({ canvas }) => {
+    const status = canvas.getByRole("status");
+    await expect(status).toHaveTextContent(/^Saving makes v-rising in My templates\b/);
+    await expect(status).not.toHaveTextContent(/\bchanges to it\b/);
+  },
+};
+
 export const AnotherForThePanel: Story = {
   name: "Another, panel off",
   beforeEach: () => opened({ template: CHANGED, dirty: true, onPanel: RAID, isPanelOff: true }),

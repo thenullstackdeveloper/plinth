@@ -225,16 +225,22 @@ core.
   each panel (`PanelId`: that of this computer, or that of a device by its `DeviceId`) and each of
   its loops sends through a `HubSender` of its own.
   - It notes who has each key down, of what the system took. A down always goes out; an up only if no
-    other panel has the key, so the last one lets it go. `check_held` tells it with `forget` the key
-    the user let go by hand, or it would stay in that panel's name and never go up.
+    other panel wants the key down, so the last one lets it go. `check_held` tells it with `forget` the key
+    the user let go by hand, or it would stay in that panel's name and never go up. If another panel put
+    it down between that look and `forget`, its up was kept back: it goes out then, once nobody wants the key.
   - **A chord is not mixed.** From the moment a panel puts a modifier down until it lifts it, the
     sends of the others wait, `CHORD_WAIT` (200 ms) at most; over that it is a key somebody holds, and
     it counts for the others as on a keyboard. Those that wait go in the order they came. A panel
-    alone never waits.
+    alone never waits. **The limit:** the 200 ms are counted from the first modifier until the panel has
+    none down. Two chords of one panel that overlap, such as a loop's and a press's, are one for the others,
+    and if together they last longer, the keys of another panel can land inside the second.
   - **An up the system refuses** leaves the key in its panel's name, as owed: the panel has forgotten
     it by then. It is tried again (`retry`) at the start of the panel's next press, at each round of
     its loops, before the modifiers of a held chord go up and at the end of `release_all`. What went
-    in of a batch that was cut short is owed too.
+    in of a batch that was cut short is owed too. A key that is only owed keeps down nothing of
+    another panel, and the up of any of them settles it for all. With the PC locked the system may
+    refuse the ups of every panel, so `retry_all` tries them as the session is unlocked
+    (`visibility::retry_if_unlocked`). The lock of a panel does not answer for a key of before.
   - `gone` is for a panel that is no longer there: it lifts at once what only that one had, and what
     it had waiting is not sent and fails. What it sends later goes out as ever, so its loops are
     stopped first.
@@ -300,6 +306,10 @@ core.
     `FileDescription`). What is made of both is in
     `app_templates`: `AppFollow` says which application is in use, once it has been in front for
     `STEADY` (500 ms), and which template it wants.
+  - `DeviceStore` — the devices that were paired and what was chosen for each (`Devices`). `devices_fs`
+    does it in `devices.json`, written apart and then put in its place. One that cannot be read, or has
+    something this version does not know, is an error and is never written over; `set_aside` keeps it as
+    `devices.broken.json`. Its `DeviceConfig` is the `ConfigStore` of the panel of one device.
   - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
     A touch on the screen moves the pointer to the point touched, and a game that aims with it
     (a WoW `[@cursor]` macro) would read the panel's position. It is restored twice, and only
@@ -418,8 +428,8 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   other move waits for nobody and takes neither the focus nor a place in front (`SWP_ASYNCWINDOWPOS`,
   `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
   the next look. It sends no key, installs no hook and opens no other process but to ask its name.
-- `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
-  and `templates/`, with where an import is prepared, where the webview keeps its data and the name
+- `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`,
+  `devices.json` and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
   test, which has all of them of its own. The composition root gets one and manages it; every other
   adapter is told which (`FsConfigStore::in_dir`, `TemplateDir::user_in`, `launchers_path`), and
@@ -578,7 +588,8 @@ boundary and **only sends intent, never keys**.
   `navigate` (an intent, such as the next page) and `startup_errors` (what did not load at start,
   once: the last template, then `launchers.json`; the UI asks as it starts, since nothing could
   tell it then, and shows one card after another; what the tray tries later is told with
-  `template-error`) for the panel, and
+  `template-error`; with the panel off this computer, Plinth settings open and tell it, and ask for
+  what Rust kept for them, `tray::tell_failure`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
   `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`, `set_sidebar_side`,
   `list_templates` and
@@ -622,7 +633,22 @@ boundary and **only sends intent, never keys**.
   turns its `Changed` into its events. **Two panels are never taken at once**: `Panels::all` answers a
   copy, with the map let go, and `Panels::each` goes over that of this computer and then the others.
   The order of the locks is the turn of the displays (`displays::in_turn`), `AppFollow`, one panel,
-  and the `KeyHub`.
+  and the `KeyHub`. Nothing else is taken with the turn of `devices.json` (`KeptDevices::turn`), which
+  whoever has a panel may take.
+- **Each panel has its template.** That of a device is in its `DevicePrefs`, in `devices.json`, which
+  its panel reads and keeps through a `DeviceConfig`; with none chosen it is the one Plinth starts with.
+  - It stays with it in a game unless it `follows_apps`, off at first. `applications::settle_all` puts the
+    panel of this computer up to date and then, with it and `AppFollow` let go, each device that follows
+    (`panels::settle_device`): it has the template of the application (`AppFollow::owner`), whatever was
+    picked by hand on this computer, and with none its own. A locked one, or one where it does not load or
+    fit, stays with its own. The tray and the question are of the panel of this computer alone.
+  - What is saved in the editor goes, after the panel of this computer, to every device that has it on its
+    panel. One that changes its key, a copy that takes the place of one of Plinth or a file that becomes a
+    folder, changes in `devices.json` (`KeptDevices::rename_template`) and in every panel that is connected,
+    also one with that of a game on it. If `devices.json` cannot be read, the file stays and it is said.
+  - The language and the launchers go to every panel, and none stops what it runs. `Reload templates` does
+    in the devices what it does in the panel of this computer: the one on screen is not loaded again.
+  - Deleting a template looks only at this computer for now: a device with it keeps its key.
 - The panel lets go of what it holds: `Panel::release_all` before another template goes on
   screen (`put_template`, from a switch or a change of display), and, on Tauri's
   `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. The exit does it with
@@ -649,8 +675,8 @@ boundary and **only sends intent, never keys**.
   go, emits `panel-changed` if a hold was forgotten, so the UI asks for the view again. It goes
   back to sleep when nothing is left to watch. The reader is `Panel::set_key_state`'s, the
   platform's; a press that holds the lock for up to 3 seconds delays the next look. Before each
-  look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
-  thread: `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
+  look, `Watching::failed` drains the failure channel of `ThreadBackground`, which unparks the
+  thread, and in `forget_loops` `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
   shown as running. `Watching` keeps one failure channel per panel, since two may loop the same
   button. With devices, a panel that a press has is left for the next look
   (`Panels::is_for_later`), so it does not keep the others waiting; the reading thread does the same.

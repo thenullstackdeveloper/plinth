@@ -2,26 +2,30 @@
 //! gate and the thread functions the application gives it; only the keyboard
 //! they share and the waits of the keys are made up.
 
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use plinth_application::key_hub::CHORD_WAIT;
-use plinth_application::ports::KeyStateReader;
+use plinth_application::ports::{KeySize, KeyStateReader, Layout, Motion};
 use plinth_application::testing::{FakeKeyboard, FakeReadings, InMemoryConfigStore};
 use plinth_application::{
-    Background, Clock, ConfigStore, DeviceId, HubSender, KeyEvent, KeyHub, PanelId, SystemReadings,
+    Background, Clock, ConfigStore, DeviceId, DevicePrefs, HubSender, InputSender, KeyEvent,
+    KeyHub, PanelId, SystemReadings, UprightBar,
 };
-use plinth_domain::{Gesture, ScanCode};
+use plinth_domain::{Gesture, ScanCode, SidebarSide};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
-use plinth_infra::template_dir::TemplatePackage;
+use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_tauri_lib::background::ThreadBackground;
 use plinth_tauri_lib::commands::{answer_button, ButtonInput};
 use plinth_tauri_lib::panel::{Answer, NavIntentDto, Panel, PANEL_SIZE};
+use plinth_tauri_lib::panels::settle_device;
 use plinth_tauri_lib::press_gate::PressGate;
 use plinth_tauri_lib::readings::{read_once, RoundReadings};
 use plinth_tauri_lib::say::UiLanguage;
+use plinth_tauri_lib::templates::TemplateFolders;
 use plinth_tauri_lib::{release_on_exit, watch_once};
 
 /// The template both have.
@@ -166,6 +170,14 @@ impl Side {
 
     fn press(&self, id: &str) {
         self.answer(id, Gesture::Tap).expect("it is not dropped");
+    }
+
+    /// The same, with why the panel says it was not done.
+    fn try_press(&self, id: &str) -> Result<(), String> {
+        let mut panel = self.panel.lock().unwrap();
+        let seen = panel.render().view.key;
+        let pressed = panel.press(id, &seen, false, Gesture::Tap);
+        pressed.map(drop).map_err(|e| e.to_string())
     }
 
     fn next_page(&self) {
@@ -659,4 +671,209 @@ fn another_template_on_one_lets_go_of_its_own_alone() {
         two.b.press("walk");
         assert!(two.keyboard.down().is_empty(), "{how}");
     }
+}
+
+// --- A key one could not let go ---
+
+/// The panel that could not let W go has forgotten it. The other holds it and
+/// lets it go, or loops it: it goes up, and not when the first one does something.
+#[test]
+fn a_key_one_could_not_let_go_does_not_stay_down_for_the_other() {
+    for id in ["walk", "spin"] {
+        let two = two();
+        two.a.press("walk");
+        two.keyboard.refuse_next(0);
+        assert!(two.a.try_press("walk").is_err());
+        assert_eq!(two.keyboard.down(), [W], "{id}");
+
+        two.b.press(id);
+        if id == "spin" {
+            two.until_a_round_of(W);
+        }
+        two.b.press(id);
+        two.b.background().stop_all();
+        assert!(two.keyboard.down().is_empty(), "{id}: W is stuck");
+    }
+}
+
+/// The lock is on, so it is not told that it was not put: what was refused is a
+/// key of before, which is tried again later.
+#[test]
+fn the_lock_does_not_answer_for_a_key_of_before() {
+    let two = two();
+    two.a.press("walk");
+    two.keyboard.refuse_next(0);
+    assert!(two.a.try_press("walk").is_err());
+
+    // As the press begins, and once more with the lock on.
+    two.keyboard.refuse_all(2);
+    let answer = two.a.try_press("lock");
+    assert_eq!(two.keyboard.refusals_left(), 0);
+    assert!(two.a.locked());
+    assert_eq!(answer, Ok(()));
+
+    assert_eq!(two.keyboard.down(), [W]);
+    two.a.press("lock");
+    assert!(two.keyboard.down().is_empty());
+}
+
+/// A keyboard on which the user lets W go, and the other panel taps it, right after
+/// the second time this one is asked.
+struct TapsMeanwhile {
+    keyboard: FakeKeyboard,
+    other: Mutex<HubSender<FakeKeyboard>>,
+    asked: Mutex<usize>,
+}
+
+impl KeyStateReader for TapsMeanwhile {
+    fn is_down(&self, key: ScanCode) -> bool {
+        let mut asked = self.asked.lock().unwrap();
+        *asked += 1;
+        let down = self.keyboard.is_down(key);
+        if *asked == 2 {
+            self.other.lock().unwrap().emit(&tap(key.0)).unwrap();
+        }
+        down
+    }
+}
+
+#[test]
+fn a_tap_between_the_look_and_the_forgetting_leaves_nothing_down() {
+    let keyboard = FakeKeyboard::new();
+    let hub = KeyHub::new(keyboard.clone());
+    let a = Side::new(&keyboard, &hub, PanelId::Screen);
+    let reader = Arc::new(TapsMeanwhile {
+        keyboard: keyboard.clone(),
+        other: Mutex::new(hub.sender(device())),
+        asked: Mutex::new(0),
+    });
+    let of_panel = Arc::clone(&reader) as Arc<dyn KeyStateReader>;
+    a.panel.lock().unwrap().set_key_state(of_panel);
+    a.press("walk");
+    keyboard.lift(ScanCode(W));
+
+    assert!(watch_once(&a.panel, || {}));
+    assert!(!watch_once(&a.panel, || {}));
+
+    assert_eq!(*reader.asked.lock().unwrap(), 2);
+    assert!(a.running().is_empty());
+    assert!(keyboard.down().is_empty(), "W is down, and nobody has it");
+    assert_eq!(keyboard.batches(), [[down(W)], [down(W)], [up(W)]]);
+}
+
+// --- The template of a device, with its keys ---
+
+/// The folders of a test, which go away with it: `game.yaml` is [`OTHER`] and
+/// `own.yaml` is [`TEMPLATE`].
+struct Folders(PathBuf, TemplateFolders);
+
+impl Folders {
+    fn new(test: &str) -> Self {
+        let name = format!("plinth-two-panels-{test}-{}", std::process::id());
+        let root = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("user")).unwrap();
+        std::fs::write(root.join("user/game.yaml"), OTHER).unwrap();
+        std::fs::write(root.join("user/own.yaml"), TEMPLATE).unwrap();
+        let folders = TemplateFolders {
+            builtin: TemplateDir::new(root.join("builtin")),
+            user: TemplateDir::new(root.join("user")),
+        };
+        Self(root, folders)
+    }
+}
+
+impl Drop for Folders {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn following() -> DevicePrefs {
+    DevicePrefs {
+        template: Some("own.yaml".into()),
+        follows_apps: true,
+        sidebar_side: SidebarSide::Right,
+        upright_bar: UprightBar::Bottom,
+        layout: Layout::Fill,
+        key_size: KeySize::Small,
+        motion: Motion::System,
+    }
+}
+
+/// Into the game and out of it, what the device had down goes up, and its loop
+/// stops; what the panel of this computer has, also the same key, stays.
+#[test]
+fn a_device_that_changes_with_the_game_lets_go_of_its_own_alone() {
+    let folders = Folders::new("held");
+    let two = two();
+    let own = TemplatePackage::single_file(TEMPLATE);
+    let device = |f: &dyn Fn(&mut TestPanel)| f(&mut two.b.panel.lock().unwrap());
+    device(&|panel| panel.switch_template("own.yaml", &own).unwrap());
+    two.a.press("walk");
+    for id in ["run", "aim", "farm"] {
+        two.b.press(id);
+    }
+    two.until_a_round_of(F);
+
+    device(&|panel| {
+        // It does not follow them: it goes on.
+        let stays = DevicePrefs {
+            follows_apps: false,
+            ..following()
+        };
+        assert!(!settle_device(&folders.1, Some("game.yaml"), &stays, panel));
+    });
+    assert_eq!(two.b.running(), ["run", "aim", "farm"]);
+    device(&|panel| {
+        let owner = Some("game.yaml");
+        assert!(settle_device(&folders.1, owner, &following(), panel));
+        assert_eq!(panel.template_name(), owner);
+        assert!(!settle_device(&folders.1, owner, &following(), panel));
+    });
+
+    two.b.background().stop_all();
+    assert!(two.is_quiet(), "its loop goes on");
+    assert_eq!(two.keyboard.down(), [W]);
+    assert_eq!(two.a.running(), ["walk"]);
+    device(&|panel| {
+        assert!(settle_device(&folders.1, None, &following(), panel));
+        assert_eq!(panel.template_name(), Some("own.yaml"));
+    });
+    assert!(two.b.running().is_empty(), "nothing that ran starts again");
+    two.a.press("walk");
+    assert!(two.keyboard.down().is_empty());
+}
+
+/// The game comes in the middle of a chord of the device: it goes whole, and only
+/// then the template changes.
+#[test]
+fn a_press_that_runs_ends_before_its_template_changes() {
+    let folders = Folders::new("macro");
+    let (two, waits, go) = two_by_hand();
+    let own = TemplatePackage::single_file(TEMPLATE);
+    let mut panel = two.a.panel.lock().unwrap();
+    panel.switch_template("own.yaml", &own).unwrap();
+    drop(panel);
+    two.b.press("walk");
+    two.keyboard.take();
+    thread::scope(|scope| {
+        let cast = scope.spawn(|| two.a.press("cast"));
+        waits
+            .recv_timeout(FakeKeyboard::PATIENCE)
+            .expect("ctrl is down");
+        let settle = scope.spawn(|| {
+            let mut panel = two.a.panel.lock().unwrap();
+            settle_device(&folders.1, Some("game.yaml"), &following(), &mut panel)
+        });
+        for _ in 0..3 {
+            let _ = go.send(());
+        }
+        cast.join().unwrap();
+        assert!(settle.join().unwrap(), "it changed");
+    });
+    let sent = two.keyboard.take().concat();
+    assert_eq!(sent, [down(CTRL), down(ONE), up(ONE), up(CTRL)]);
+    assert_eq!(two.keyboard.down(), [W]);
+    assert_eq!(two.b.running(), ["walk"]);
 }

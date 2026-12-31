@@ -55,6 +55,7 @@ export const cases: Record<string, unknown[][]> = {
   "editor.useInstead": [["‹keys›"]],
   "editor.numpad": [["‹sign›"]],
   "editor.goesToCopy": [["‹name›"]],
+  "editor.goesToCopyReady": [["‹name›"]],
   "editor.savedCopy": [["‹name›"]],
   "editor.savedCopyReady": [["‹name›"]],
   "editor.savedAway": [["‹name›"]],

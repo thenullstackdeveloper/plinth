@@ -12,9 +12,11 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use plinth_application::{ScreenNotice, ScreenWatcher};
+use plinth_application::{InputSender, KeyHub, ScreenNotice, ScreenWatcher};
 use plinth_infra::window_guard::Pause;
 use tauri::{AppHandle, Manager, Runtime};
+
+use crate::commands::Sender;
 
 /// The screen watcher of the running platform. Only Windows has a real one;
 /// elsewhere the panel is always drawn.
@@ -145,6 +147,17 @@ pub fn pause_for(pause: &Pause, why: Unseen, on: bool, now: Instant) {
     }
 }
 
+/// With the session unlocked, the keys no panel could let go are tried again: the
+/// system takes none while it is locked. Nothing else tries them.
+pub fn retry_if_unlocked<I: InputSender>(hub: &KeyHub<I>, why: Unseen, on: bool) {
+    if why != Unseen::Locked || on {
+        return;
+    }
+    if let Err(e) = hub.retry_all() {
+        eprintln!("plinth: a key could not be let go with the session unlocked: {e}");
+    }
+}
+
 /// Takes note that `why` holds, or no longer does, and shows or hides what
 /// the panel draws on a thread of its own, so whoever tells never waits.
 pub(crate) fn on_change<R: Runtime>(app: &AppHandle<R>, why: Unseen, on: bool) {
@@ -156,6 +169,7 @@ pub(crate) fn on_change<R: Runtime>(app: &AppHandle<R>, why: Unseen, on: bool) {
         .set(why, on);
     let app = app.clone();
     std::thread::spawn(move || {
+        retry_if_unlocked(&app.state::<Arc<KeyHub<Sender>>>(), why, on);
         let visibility = app.state::<PanelVisibility>();
         settle(&visibility.state, &visibility.turn, |seen| {
             let window = app
@@ -172,8 +186,9 @@ pub(crate) fn on_change<R: Runtime>(app: &AppHandle<R>, why: Unseen, on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_application::testing::{FailingScreenWatcher, FakeScreenWatcher};
-    use plinth_application::ScreenNotice;
+    use plinth_application::testing::{FailingScreenWatcher, FakeKeyboard, FakeScreenWatcher};
+    use plinth_application::{DeviceId, KeyEvent, PanelId, ScreenNotice};
+    use plinth_domain::ScanCode;
     use std::cell::RefCell;
     use std::sync::mpsc;
     use std::sync::Arc;
@@ -505,5 +520,45 @@ mod tests {
         assert_eq!(changes.try_iter().collect::<Vec<_>>(), []);
         assert!(state.lock().unwrap().seen());
         assert_eq!(settled(&state), NOTHING);
+    }
+
+    /// By whatever way the system says that somebody is back, and for nothing else.
+    #[test]
+    fn unlocking_the_session_tries_again_what_did_not_go_up() {
+        let w = ScanCode(17);
+        let after = |notices: &[ScreenNotice]| {
+            let keyboard = FakeKeyboard::new();
+            let hub = KeyHub::new(keyboard.clone());
+            let device = PanelId::Device(DeviceId::new(&"0a".repeat(16)).unwrap());
+            let sender = hub.sender(device);
+            sender.emit(&[KeyEvent::down(w)]).unwrap();
+            keyboard.refuse_next(0);
+            sender.emit(&[KeyEvent::up(w)]).unwrap_err();
+            let watcher = FakeScreenWatcher::default();
+            let of_watcher = Arc::clone(&hub);
+            watch_screens(&watcher, move |why, on| {
+                retry_if_unlocked(&of_watcher, why, on)
+            });
+            for notice in notices {
+                watcher.send(*notice);
+            }
+            keyboard.down()
+        };
+        for nothing in [
+            &[][..],
+            &[ScreenNotice::Locked(true)],
+            &[
+                ScreenNotice::DisplaysOff(true),
+                ScreenNotice::DisplaysOff(false),
+            ],
+        ] {
+            assert_eq!(after(nothing), [w.0], "{nothing:?}");
+        }
+        for back in [
+            &[ScreenNotice::Locked(true), ScreenNotice::Locked(false)][..],
+            &[ScreenNotice::Locked(true), ScreenNotice::Connected],
+        ] {
+            assert!(after(back).is_empty(), "{back:?}");
+        }
     }
 }

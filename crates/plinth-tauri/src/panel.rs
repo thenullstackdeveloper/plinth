@@ -17,7 +17,7 @@ use plinth_application::{
     navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
     AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
     GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
-    Outcome, PageView, Prefs, StoreError, SystemReadings,
+    Outcome, PageView, Prefs, StoreError, SystemReadings, UprightBar,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
@@ -647,6 +647,9 @@ where
     /// Whether the windows of other applications are kept off the panel, as
     /// the user chose it.
     keep_windows_off: bool,
+    /// Where the sidebar goes on a device held upright, as it was saved. The
+    /// panel of this computer does not use it.
+    upright_bar: UprightBar,
     /// `keep_mouse_off`, while the panel is shown ([`Panel::set_guards`]).
     /// Shared with what keeps the mouse off, which reads it on its own thread.
     mouse_guard: Arc<AtomicBool>,
@@ -719,6 +722,10 @@ where
         let on_screen = on(|prefs| prefs.panel_on_screen);
         let keep_mouse_off = on(|prefs| prefs.keep_mouse_off);
         let keep_windows_off = on(|prefs| prefs.keep_windows_off);
+        let upright_bar = saved
+            .as_ref()
+            .map(|prefs| prefs.upright_bar)
+            .unwrap_or_default();
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -768,6 +775,7 @@ where
             on_screen,
             keep_mouse_off,
             keep_windows_off,
+            upright_bar,
             mouse_guard: Arc::default(),
             window_guard: Arc::default(),
             size,
@@ -1572,6 +1580,7 @@ where
             keep_mouse_off: self.keep_mouse_off,
             keep_windows_off: self.keep_windows_off,
             panel_on_screen: self.on_screen,
+            upright_bar: self.upright_bar,
             language: self.language.clone(),
         }
     }
@@ -2086,6 +2095,7 @@ mod tests {
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         });
         let panel = panel_with_config(FOLDERS_TEMPLATE, config);
@@ -4036,6 +4046,7 @@ sidebar:
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
+            upright_bar: plinth_application::UprightBar::default(),
             language: None,
         }
     }
@@ -4123,6 +4134,7 @@ sidebar:
                 keep_mouse_off: true,
                 keep_windows_off: true,
                 panel_on_screen: true,
+                upright_bar: plinth_application::UprightBar::default(),
                 language: None,
             }
         );
@@ -4829,6 +4841,7 @@ sidebar:
             panel.config().load().unwrap(),
             Prefs {
                 panel_on_screen: false,
+                upright_bar: plinth_application::UprightBar::default(),
                 ..before.clone()
             }
         );
@@ -4941,6 +4954,7 @@ sidebar:
         let saved = |panel_on_screen| {
             InMemoryConfigStore::new(Prefs {
                 panel_on_screen,
+                upright_bar: plinth_application::UprightBar::default(),
                 ..prefs(SidebarSide::Right, None)
             })
         };

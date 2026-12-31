@@ -22,6 +22,7 @@ use crate::commands::{
 use crate::displays::{in_turn, on_displays_changed};
 use crate::import::pick_program;
 use crate::panel::Panel;
+use crate::panels::{settle_device, tell_screen, Changed, KeptDevices, Panels};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{
     app_template, check_template, pick_startup_template, unread, Refusal, TemplateFolders,
@@ -411,20 +412,66 @@ where
         follow.drop_question();
         return false;
     }
-    let changed = put_wanted(folders, follow.wanted(), panel);
+    let own = panel.last_template().map(str::to_string);
+    let changed = put_wanted(folders, follow.wanted(), own.as_deref(), panel);
     // Even if it did not change now: a display may have changed it before.
     follow.drop_question_without(panel.template_name());
     changed
 }
 
+/// [`settle_panel`] on the panel of this computer, `screen`, and then
+/// [`settle_device`](crate::panels::settle_device) on each of `panels` that
+/// follows the applications, as `kept` says now, with the template of the one in
+/// use, whatever was picked by hand on the screen. One after the other, each let
+/// go before it is told, and with `follow` let go before the first device.
+pub fn settle_all(
+    folders: &TemplateFolders,
+    follow: &Mutex<AppFollow>,
+    (screen, tell_screen): (&Mutex<AppPanel>, &dyn Fn(Changed)),
+    panels: &Panels,
+    kept: &KeptDevices,
+) {
+    let (changed, owner) = {
+        let mut follow = follow.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut screen = screen.lock().unwrap_or_else(PoisonError::into_inner);
+        let changed = settle_panel(folders, &mut follow, &mut screen);
+        (changed, follow.owner().map(|owner| owner.template.clone()))
+    };
+    if changed {
+        tell_screen(Changed::Template);
+    }
+    let devices = panels.all();
+    if devices.is_empty() {
+        return;
+    }
+    let paired = match kept.store.load() {
+        Ok(all) => all.paired,
+        Err(e) => {
+            eprintln!("plinth: the devices do not follow the application in front: {e}");
+            return;
+        }
+    };
+    for device in devices {
+        let prefs = paired.iter().find(|one| one.id == device.id);
+        // One that does not follow them is not even waited for.
+        let Some(prefs) = prefs.map(|one| &one.prefs).filter(|one| one.follows_apps) else {
+            continue;
+        };
+        device.change(Changed::Template, |panel| {
+            settle_device(folders, owner.as_deref(), prefs, panel)
+        });
+    }
+}
+
 /// Puts on `panel` the template the application in use wants, or, once none
-/// is wanted, the one the user chose. One that does not load or fit leaves
+/// is wanted, the one the user chose, `own`. One that does not load or fit leaves
 /// the user's. A locked panel keeps what it has. Returns whether the template
 /// on screen changed; nothing is saved, and nothing is read from the disk
 /// while no application has to do with the panel.
-fn put_wanted<I, P, C, S>(
+pub(crate) fn put_wanted<I, P, C, S>(
     folders: &TemplateFolders,
     wanted: Option<&str>,
+    own: Option<&str>,
     panel: &mut Panel<I, P, C, S>,
 ) -> bool
 where
@@ -442,9 +489,7 @@ where
     let template = match of_app {
         Some(template) => template,
         None if !panel.is_for_app() => return false,
-        None => pick_startup_template(folders, panel.last_template(), |package| {
-            check_template(package, size)
-        }),
+        None => pick_startup_template(folders, own, |package| check_template(package, size)),
     };
     let changes = template.name.as_deref() != panel.template_name();
     if let Err(e) = panel.show_for_app(template.name.as_deref(), &template.package) {
@@ -452,7 +497,7 @@ where
         return false;
     }
     // The user's could not come back now: it is still waited for.
-    let waits = panel.last_template().is_some() && panel.last_template() != panel.template_name();
+    let waits = own.is_some() && own != panel.template_name();
     panel.set_for_app(for_app || waits);
     changes
 }
@@ -658,7 +703,7 @@ pub async fn answer_template_question(id: u64, change: bool, app: AppHandle) -> 
     Ok(())
 }
 
-/// [`settle_panel`] on the panel of `app`, in turn with the changes of the
+/// [`settle_all`] on the panels of `app`, in turn with the changes of the
 /// displays, and tells the tray, the panel and Plinth settings. Never on the
 /// main thread, which must not wait for its turn.
 pub(crate) fn settle<R: Runtime>(app: &AppHandle<R>) {
@@ -667,24 +712,22 @@ pub(crate) fn settle<R: Runtime>(app: &AppHandle<R>) {
 
 /// [`settle`]'s work, with its turn already taken.
 pub(crate) fn settle_now<R: Runtime>(app: &AppHandle<R>) {
-    {
-        let changed = {
-            let mut follow = follow_of(app);
-            let state = app.state::<Mutex<AppPanel>>();
-            let mut panel = state.lock().unwrap_or_else(PoisonError::into_inner);
-            let folders = app.state::<TemplateFolders>();
-            let changed = settle_panel(&folders, &mut follow, &mut panel);
-            if changed {
-                check_active_template(app, panel.template_name());
-            }
-            changed
-        };
-        if changed {
-            emit(app, PANEL_CHANGED_EVENT);
-        }
-        tell_question(app);
-        emit(app, SETTINGS_CHANGED_EVENT);
-    }
+    let screen = app.state::<Mutex<AppPanel>>();
+    let tell = |what| {
+        let panel = screen.lock().unwrap_or_else(PoisonError::into_inner);
+        check_active_template(app, panel.template_name());
+        drop(panel);
+        tell_screen(app, what);
+    };
+    settle_all(
+        &app.state::<TemplateFolders>(),
+        &app.state::<Mutex<AppFollow>>(),
+        (&screen, &tell),
+        &app.state::<Panels>(),
+        &app.state::<KeptDevices>(),
+    );
+    tell_question(app);
+    emit(app, SETTINGS_CHANGED_EVENT);
 }
 
 /// [`settle`] on a thread of its own, for who cannot wait.
@@ -901,6 +944,7 @@ sidebar:
                     keep_mouse_off: true,
                     keep_windows_off: true,
                     panel_on_screen: true,
+                    upright_bar: plinth_application::UprightBar::default(),
                     language: None,
                 }),
                 size,
