@@ -45,11 +45,11 @@ jobs:
     # panel's system font is Segoe UI, so layout tests measure what users see.
     runs-on: windows-latest
     timeout-minutes: 20
-    # At once, as they take minutes: the tests of the settings, and the rest.
+    # At once, as they take minutes: the tests of the editor, those of the settings, and the rest.
     strategy:
       fail-fast: false
       matrix:
-        part: [settings, rest]
+        part: [editor, settings, rest]
     env:
       STORYBOOK_DISABLE_TELEMETRY: 1
     steps:

@@ -2,11 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 declare const process: { env: Record<string, string | undefined> };
 
-/** The files of the settings, which take as long as all the others. */
-const SETTINGS = ["settings.e2e.ts", "editor.e2e.ts"];
-/** Which of the two parts to run: `settings` or `rest`. All of them without it. */
+/** The files that take longest, each a part of its own. */
+const PARTS: Record<string, string> = { editor: "editor.e2e.ts", settings: "settings.e2e.ts" };
+/** Which part to run: one of those, or `rest`. All of them without it. */
 const part = process.env.PLINTH_PART;
-if (part && part !== "settings" && part !== "rest") throw new Error(`PLINTH_PART: there is no part «${part}».`);
+if (part && part !== "rest" && !(part in PARTS)) throw new Error(`PLINTH_PART: there is no part «${part}».`);
 
 /**
  * End-to-end tests of the built UI in Chromium, the engine of WebView2 (the
@@ -16,8 +16,10 @@ if (part && part !== "settings" && part !== "rest") throw new Error(`PLINTH_PART
  */
 export default defineConfig({
   testDir: "e2e",
-  testMatch: part === "settings" ? SETTINGS : "*.e2e.ts",
-  testIgnore: part === "rest" ? SETTINGS : [],
+  testMatch: (part && PARTS[part]) || "*.e2e.ts",
+  testIgnore: part === "rest" ? Object.values(PARTS) : [],
+  // Those of one file too: the editor's alone take twenty minutes one after another.
+  fullyParallel: true,
   forbidOnly: true,
   reporter: "list",
   use: {
