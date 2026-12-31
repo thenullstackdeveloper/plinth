@@ -140,6 +140,26 @@ test("the_page_stays_after_saving", async ({ editor }) => {
   await expect(page.getByRole("button", { name: "Other", exact: true })).toBeVisible();
 });
 
+test("a locked panel saved without its lock is unlocked, and the tray and the settings say so", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const ask = (cmd, args) => page.evaluate(([cmd, args]) => window.__TAURI_INTERNALS__.invoke(cmd, args), [cmd, args]);
+  const inTray = async () => [...new Set((await plinth.trayTemplates()).map(({ enabled }) => enabled))];
+  const picker = settings.getByRole("combobox", { name: "Template", exact: true });
+  const { view } = await ask("render_state");
+  await ask("press", { componentId: "lock", viewKey: view.key });
+  await expect.poll(inTray, TAKEN).toEqual([false]);
+  await expect(picker).toBeDisabled(TAKEN);
+
+  await settings.locator(".editor-panel").getByRole("button", { name: "Lock", exact: true }).click();
+  await settings.getByRole("button", { name: "Remove the button", exact: true }).click();
+  await save(settings).click();
+  await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.");
+  expect((await ask("render_state")).locked).toBe(false);
+  await expect.poll(inTray, TAKEN).toEqual([true]);
+  await expect(picker).toBeEnabled(TAKEN);
+});
+
 test("a draft of a template with large pictures is checked in time", async ({ editor }) => {
   const { settingsPage: settings } = await editor(NIEBLA);
   const times = await settings.evaluate(async () => {

@@ -22,7 +22,7 @@ use crate::commands::{
 use crate::panel::Panel;
 use crate::templates::Refusal;
 use crate::templates::{follow_with_app, TemplateFolders};
-use crate::tray::rebuild_templates_menu;
+use crate::tray::{put_menu_again, rebuild_templates_menu};
 use crate::visibility::{on_change, Unseen};
 use crate::window::{apply_placement, MonitorInfo, Placement};
 
@@ -461,6 +461,9 @@ pub(crate) fn follow_switch<R: Runtime>(app: &AppHandle<R>, on_screen: bool) {
     on_change(app, Unseen::TurnedOff, !on_screen);
     if on_screen {
         follow_now(app);
+    } else {
+        // It has just been unlocked, so its templates are no longer greyed.
+        put_menu_again(app);
     }
     settle_now(app);
     if on_screen {

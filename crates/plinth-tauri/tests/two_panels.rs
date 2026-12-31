@@ -575,6 +575,16 @@ fn letting_everything_go_leaves_what_the_other_has() {
     }
 }
 
+/// Taken off this computer, its panel is unlocked, and that of the device is not.
+#[test]
+fn taking_one_off_unlocks_it_alone() {
+    let two = two();
+    two.a.press("lock");
+    two.b.press("lock");
+    two.a.panel.lock().unwrap().set_on_screen(false);
+    assert_eq!((two.a.locked(), two.b.locked()), (false, true));
+}
+
 /// A key the system does not let go is not left down: the panel has forgotten
 /// it, and it goes up with the next thing the panel does.
 #[test]

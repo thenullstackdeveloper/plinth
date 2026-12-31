@@ -433,7 +433,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "元に戻すための以前の内容が Plinth に残っていないため、一部が失われます。何も保存していません。変更を破棄してください。".into(),
         EditError::NoName(_) => "ボタンの名前が必要です。".into(),
         EditError::NoAction(_) => "ボタンの動作を選んでください。".into(),
-        EditError::NoUnlock => "パネルはロック中で、ロックを解除できるボタンがありません。".into(),
         EditError::NoWayIn(which) => format!("フォルダー `{which}` を開くものがなくなります。"),
         EditError::NoWayOut(which) => format!("フォルダー `{which}` から戻る方法がなくなります。"),
         EditError::EmptyPage(which) => format!("ページ `{which}` のボタンがなくなります。"),

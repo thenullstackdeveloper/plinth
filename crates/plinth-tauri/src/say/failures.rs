@@ -204,11 +204,6 @@ mod tests {
                 "Nothing was saved: `raid.yaml`: Access is denied. (os error 5)",
                 "No se ha guardado nada: `raid.yaml`: Access is denied. (os error 5)",
             ),
-            (
-                edit(&EditError::NoUnlock),
-                "The panel is locked, and no button would unlock it.",
-                "El panel está bloqueado y ningún botón lo desbloquearía.",
-            ),
         ];
         check(&table);
     }

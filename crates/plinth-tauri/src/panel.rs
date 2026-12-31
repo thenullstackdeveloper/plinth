@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use plinth_application::ports::KeyStateReader;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::usecases::{
-    check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
+    can_unlock, check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
 use plinth_application::{
     navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
@@ -845,7 +845,8 @@ where
 
     /// Puts on screen the template there is, as `package` has it now that the
     /// user changed it. The panel stays on its page, with the folders that were
-    /// open, locked if it was, and the buttons with two states as they were;
+    /// open, locked if it was and its button to unlock it can still be got to
+    /// ([`can_unlock`]), and the buttons with two states as they were;
     /// what was held goes up and the loops stop. If the view it was on, or one
     /// it would go back to, is gone, it starts over. One that does not load or
     /// does not fit gives `Err` and changes nothing.
@@ -907,6 +908,10 @@ where
         let fresh = std::mem::replace(&mut self.state, back);
         if self.leads_to_a_gone_view() {
             self.state = fresh;
+        }
+        // From where it is now, with what is on screen: nobody could take it off.
+        if locked && !can_unlock(&self.state, &self.template, &self.provider) {
+            self.state.toggle_lock();
         }
         Ok(())
     }
@@ -1291,7 +1296,8 @@ where
 
     /// Takes `on` as whether the panel is shown on this computer and saves it
     /// with the other preferences. Taken off, it lets go of everything its
-    /// buttons keep running, and no press starts anything until it is back
+    /// buttons keep running and is unlocked, since the button that would do it
+    /// is not in sight; and no press starts anything until it is back
     /// ([`Panel::answer_press`]). It is never refused. If it could not be saved
     /// it says why: it holds until Plinth closes.
     pub fn set_on_screen(&mut self, on: bool) -> Option<StoreError> {
@@ -1299,6 +1305,9 @@ where
         self.set_guards();
         if !on {
             self.release_all();
+            if self.state.is_locked() {
+                self.state.toggle_lock();
+            }
         }
         self.config.save(&self.prefs()).err()
     }
@@ -4970,6 +4979,30 @@ sidebar:
         assert_eq!(panel.set_on_screen(false), None, "saved");
     }
 
+    /// The button that unlocks it goes away with it.
+    #[test]
+    fn turning_it_off_unlocks_it() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        press_here(&mut panel, "lock").unwrap();
+        // On already: it stays as it is.
+        panel.set_on_screen(true);
+        assert!(panel.is_locked());
+
+        panel.set_on_screen(false);
+        assert!(!panel.is_locked() && !panel.render().locked);
+        assert_eq!(view_key(&panel), "root/third", "on its page");
+
+        // Neither off again nor back does it lock.
+        for on in [false, true, false, true] {
+            panel.set_on_screen(on);
+            assert!(!panel.is_locked(), "{on}");
+        }
+        assert_eq!(view_key(&panel), "root/third");
+        press_here(&mut panel, "lock").unwrap();
+        assert!(panel.is_locked(), "its button locks it as always");
+    }
+
     #[test]
     fn off_a_press_that_was_waiting_starts_nothing() {
         let (mut panel, background) = running(small_keys());
@@ -7268,6 +7301,122 @@ sidebar:
         panel.put_edited(&single(LEFT_TEMPLATE)).unwrap();
         assert_eq!(view_key(&panel), "root/third");
         assert!(!panel.is_locked());
+    }
+
+    const LOCK: &str =
+        r#"{ id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }"#;
+
+    /// [`LEFT_TEMPLATE`] with another button where the lock was, and the lock after the
+    /// one that says `beside`, if any.
+    fn left_with_the_lock(beside: Option<&str>) -> TemplatePackage {
+        let other = LOCK.replace("app.toggle_lock", "app.next_page");
+        let mut yaml = LEFT_TEMPLATE.replace(LOCK, &other.replace("id: lock", "id: next"));
+        assert!(!yaml.contains("toggle_lock"));
+        if let Some(beside) = beside {
+            let line = yaml.lines().find(|line| line.contains(beside)).unwrap();
+            let indent = &line[..line.find('-').unwrap()];
+            let lock = LOCK.replace("row: 0, col: 0", "row: 1, col: 3");
+            yaml = yaml.replace(line, &format!("{line}\n{indent}- {lock}"));
+        }
+        single(&yaml)
+    }
+
+    /// Both ways of putting `package` on the panel in place of the one there, of
+    /// which it is another version.
+    fn put_again_in_both_ways(
+        package: &TemplatePackage,
+        check: impl Fn(&mut TestPanel<InMemoryConfigStore>, &str),
+    ) {
+        for way in ["edited", "a copy"] {
+            let mut panel = left_panel();
+            in_tools(&mut panel);
+            press_here(&mut panel, "lock").unwrap();
+            assert!(panel.is_locked());
+            match way {
+                "edited" => panel.put_edited(package).unwrap(),
+                _ => panel
+                    .take_copy(Some("left.yaml"), "left 2/", package, false)
+                    .unwrap(),
+            }
+            assert_eq!(view_key(&panel), "tools/two", "{way}");
+            check(&mut panel, way);
+        }
+    }
+
+    #[test]
+    fn a_template_saved_without_a_button_to_unlock_unlocks_the_panel() {
+        put_again_in_both_ways(&left_with_the_lock(None), |panel, way| {
+            assert!(!panel.is_locked() && !panel.render().locked, "{way}");
+            // With the button back it does not lock by itself.
+            panel.put_edited(&single(LEFT_TEMPLATE)).unwrap();
+            assert!(!panel.is_locked(), "{way}");
+        });
+    }
+
+    /// The panel is on `tools/two`, over `root/third`, and the lock is taken where
+    /// it says: it stays only if it can be got to from there with the lock on.
+    #[test]
+    fn a_template_saved_with_a_button_to_unlock_stays_locked_if_it_can_be_got_to() {
+        let lets = |yaml: &str, id: &str| {
+            let button = format!("{{ id: {id},");
+            assert_eq!(yaml.matches(&button).count(), 1, "{id}");
+            yaml.replace(&button, &format!("{button} disabled_when_locked: false,"))
+        };
+        let swipes = |yaml: &str| format!("swipe_disabled_when_locked: false\n{yaml}");
+        let at = |beside| left_with_the_lock(Some(beside)).yaml;
+        for (what, yaml, stays) in [
+            ("in the sidebar", left_edited().yaml, true),
+            ("on the page on screen", at("id: mute"), true),
+            ("on the other page of the folder", at("id: hammer"), false),
+            ("there, and it swipes", swipes(&at("id: hammer")), true),
+            ("on a page of the root", at("id: map"), false),
+            (
+                "there, and it swipes out of the folder",
+                swipes(&at("id: map")),
+                true,
+            ),
+            ("under the folder", at("id: jump"), false),
+            (
+                "there, and the way back works",
+                lets(&at("id: jump"), "two_back"),
+                true,
+            ),
+            (
+                "two pages away, with the way back alone",
+                lets(&at("id: map"), "two_back"),
+                false,
+            ),
+        ] {
+            put_again_in_both_ways(&single(&yaml), |panel, way| {
+                assert_eq!(panel.is_locked(), stays, "{what}, {way}");
+            });
+        }
+    }
+
+    /// If the page it was on is gone it starts over, and it is from there that the
+    /// lock has to be got to.
+    #[test]
+    fn a_panel_that_starts_over_keeps_the_lock_if_it_is_where_it_starts() {
+        for (beside, stays) in [("id: map", true), ("id: browser", false)] {
+            let mut panel = left_panel();
+            go_to(&mut panel, 2);
+            press_here(&mut panel, "lock").unwrap();
+            let yaml = left_with_the_lock(Some(beside)).yaml;
+            let last = yaml.find("  - id: third").unwrap()..yaml.find("folders:").unwrap();
+            let yaml = [&yaml[..last.start], &yaml[last.end..]].concat();
+            panel.put_edited(&single(&yaml)).unwrap();
+            assert_eq!(view_key(&panel), "root/first");
+            assert_eq!(panel.is_locked(), stays, "{beside}");
+        }
+    }
+
+    /// What does not get to the panel does not unlock it.
+    #[test]
+    fn a_template_that_is_refused_leaves_the_lock() {
+        let mut panel = left_panel();
+        press_here(&mut panel, "lock").unwrap();
+        assert!(panel.put_edited(&single(&columns_template(20))).is_err());
+        assert!(panel.is_locked());
     }
 
     #[test]

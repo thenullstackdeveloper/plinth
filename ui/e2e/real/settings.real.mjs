@@ -1041,6 +1041,14 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
       expect(english.accept, "the button of Windows").not.toBe("");
       expect(spanish.accept, "the button of Windows, with Plinth in Spanish").toBe(english.accept);
     });
+
+    await test.step("off this computer the panel is unlocked, and the menu says so at once", async () => {
+      const show = (on) => settings.evaluate((on) => window.__TAURI_INTERNALS__.invoke("set_panel_on_screen", { on }), on);
+      await show(false);
+      await expectMenu(SAID.en, false);
+      await show(true);
+      await expectMenu(SAID.en, false);
+    });
   } finally {
     // The dialogs before Plinth, which does not end with one open.
     await closeDialogs(child.pid).catch(() => {});

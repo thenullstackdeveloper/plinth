@@ -29,6 +29,7 @@ use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
+use crate::applications::catch_up_apart;
 use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
 use crate::data_uri;
 use crate::displays::in_turn;
@@ -924,7 +925,6 @@ pub struct Situation {
     /// The key of the one on it.
     pub on_panel: Option<String>,
     pub size: PanelSize,
-    pub locked: bool,
 }
 
 impl Situation {
@@ -938,7 +938,6 @@ impl Situation {
         Self {
             on_panel: panel.template_name().map(str::to_string),
             size: panel.size(),
-            locked: panel.is_locked(),
         }
     }
 }
@@ -952,6 +951,25 @@ pub struct Checked {
     pub not_shown: Option<EditError>,
     /// The file each of its new pictures is, by its number.
     pub pictures: BTreeMap<u64, String>,
+    /// Whether putting it on a panel, of this computer or of a device, left it
+    /// unlocked: it has something to catch up with.
+    pub unlocked: bool,
+}
+
+/// Does `put` to `panel`, and says too whether that unlocked it.
+fn unlocking<I, P, C, S, T>(
+    panel: &mut Panel<I, P, C, S>,
+    put: impl FnOnce(&mut Panel<I, P, C, S>) -> T,
+) -> (T, bool)
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let was_locked = panel.is_locked();
+    let done = put(panel);
+    (done, was_locked && !panel.is_locked())
 }
 
 impl Checked {
@@ -1003,9 +1021,6 @@ pub fn check(
         return Err(EditError::NotWhatWasAsked);
     }
     let is_on_panel = situation.on_panel == opened.key;
-    if is_on_panel && situation.locked && !has_a_lock(&loaded) {
-        return Err(EditError::NoUnlock);
-    }
     let fits = loaded.check_fit_keys(situation.size, SMALLEST_KEY);
     let not_shown = fits.err().map(|why| EditError::DoesNotFit(Box::new(why)));
     match not_shown {
@@ -1018,6 +1033,7 @@ pub fn check(
                 .into_iter()
                 .map(|(id, path)| (id, path.as_str().to_string()))
                 .collect(),
+            unlocked: false,
         }),
     }
 }
@@ -1093,14 +1109,6 @@ fn named_and_with_an_action(from: &EditTemplate, draft: &EditTemplate) -> Result
         }
     }
     Ok(())
-}
-
-fn has_a_lock(template: &Template) -> bool {
-    template
-        .views()
-        .flat_map(|view| view.page().components())
-        .chain(&template.sidebar().components)
-        .any(|button| matches!(button.action, Some(Action::App(AppAction::ToggleLock))))
 }
 
 /// Marks each button of `template` the panel does not show, and gives the icon
@@ -1316,7 +1324,6 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::Unreadable
         | EditError::Changed
         | EditError::NotWhatWasAsked
-        | EditError::NoUnlock
         | EditError::NoWayIn(_)
         | EditError::NoWayOut(_)
         | EditError::EmptyPage(_)
@@ -1333,7 +1340,6 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::OriginalGone => "original-gone",
             EditError::NoName(_) => "no-name",
             EditError::NoAction(_) => "no-action",
-            EditError::NoUnlock => "no-unlock",
             EditError::NoWayIn(_) => "no-way-in",
             EditError::NoWayOut(_) => "no-way-out",
             EditError::EmptyPage(_) => "empty-page",
@@ -1387,7 +1393,7 @@ where
     S: ConfigStore,
 {
     let lock = || panel.lock().unwrap_or_else(PoisonError::into_inner);
-    let Situation { on_panel, size, .. } = Situation::of(&*lock());
+    let Situation { on_panel, size } = Situation::of(&*lock());
     let key = on_panel.as_deref();
     let package = read(folders, key)?;
     let loaded = load(&package)?;
@@ -1754,10 +1760,13 @@ where
         {
             let mut panel = lock();
             if panel.template_name() == key {
-                checked.put(panel.put_edited(&checked.package));
+                let (put, unlocked) =
+                    unlocking(&mut panel, |panel| panel.put_edited(&checked.package));
+                checked.unlocked |= unlocked;
+                checked.put(put);
             }
         }
-        put_in_devices(places.panels, key, &checked.package);
+        checked.unlocked |= put_in_devices(places.panels, key, &checked.package);
         return Ok(SavedAs {
             key: name.to_string(),
             title: None,
@@ -1787,9 +1796,13 @@ where
         package.and_then(|package| load(&package)).is_err()
     });
     let is_choice = as_copy || is_lost;
-    checked.put(lock().take_copy(key, &copy, &checked.package, is_choice));
+    let (put, unlocked) = unlocking(&mut lock(), |panel| {
+        panel.take_copy(key, &copy, &checked.package, is_choice)
+    });
+    checked.unlocked |= unlocked;
+    checked.put(put);
     if own.is_none() {
-        take_in_devices(places.panels, key, &copy, &checked.package);
+        checked.unlocked |= take_in_devices(places.panels, key, &copy, &checked.package);
     }
     Ok(SavedAs {
         key: copy,
@@ -1829,12 +1842,15 @@ where
         .map_err(not_written)?;
     checked.is_in(user, &key);
     let still = move_everywhere(places, Some(name), &key).err();
-    let put = {
+    let (put, unlocked) = {
         let mut panel = places.panel.lock().unwrap_or_else(PoisonError::into_inner);
-        panel.take_copy(Some(name), &key, &checked.package, false)
+        unlocking(&mut panel, |panel| {
+            panel.take_copy(Some(name), &key, &checked.package, false)
+        })
     };
+    checked.unlocked |= unlocked;
     checked.put(put);
-    take_in_devices(places.panels, Some(name), &key, &checked.package);
+    checked.unlocked |= take_in_devices(places.panels, Some(name), &key, &checked.package);
     let left = match &still {
         Some(_) => None,
         None => user.remove_file(name, opened.revision.text()).err(),
@@ -1891,25 +1907,43 @@ fn is_on_device(put: Result<(), Refusal>) -> bool {
 }
 
 /// Puts `package`, what the template `key` is now, on the devices that have it on
-/// their panel.
-fn put_in_devices(panels: &Panels, key: Option<&str>, package: &TemplatePackage) {
+/// their panel. Returns whether that unlocked any.
+fn put_in_devices(panels: &Panels, key: Option<&str>, package: &TemplatePackage) -> bool {
+    let mut any_unlocked = false;
     for device in panels.showing(key) {
         device.change(Changed::Template, |panel| {
-            panel.template_name() == key && is_on_device(panel.put_edited(package))
+            if panel.template_name() != key {
+                return false;
+            }
+            let (put, unlocked) = unlocking(panel, |panel| panel.put_edited(package));
+            any_unlocked |= unlocked;
+            is_on_device(put)
         });
     }
+    any_unlocked
 }
 
 /// `package`, the template `to`, takes the place of `from` on every device that is
 /// connected, also on one that has that of an application on its panel now.
-fn take_in_devices(panels: &Panels, from: Option<&str>, to: &str, package: &TemplatePackage) {
+/// Returns whether that unlocked any.
+fn take_in_devices(
+    panels: &Panels,
+    from: Option<&str>,
+    to: &str,
+    package: &TemplatePackage,
+) -> bool {
+    let mut any_unlocked = false;
     for device in panels.all() {
         device.change(Changed::Template, |panel| {
             let is_shown = panel.template_name() == from;
             let is_choice = is_same_choice(panel.last_template(), from);
-            is_on_device(panel.take_copy(from, to, package, is_choice)) && is_shown
+            let (put, unlocked) =
+                unlocking(panel, |panel| panel.take_copy(from, to, package, is_choice));
+            any_unlocked |= unlocked;
+            is_on_device(put) && is_shown
         });
     }
+    any_unlocked
 }
 
 /// Gives the template `to` to every application that has `from`, and keeps it.
@@ -1985,7 +2019,14 @@ pub async fn save_edit(
         folder: folder.as_deref(),
         pictures: &app.state::<NewPictures>().all(),
     };
-    let saved = save_in_turn(&places, &all, key.as_deref(), (revision, base), asked);
+    let saved = save_and_catch_up(
+        &places,
+        &all,
+        key.as_deref(),
+        (revision, base),
+        asked,
+        || catch_up_apart(&app),
+    );
     let language = places.language;
     let saved = saved.map_err(|error| {
         let name = &folders.title_of(key.as_deref(), language);
@@ -2010,6 +2051,7 @@ struct NowOpen {
     still: Option<(Vec<String>, StoreError)>,
     pictures: BTreeMap<u64, String>,
     left: Option<EditError>,
+    unlocked: bool,
 }
 
 /// What the page asks to save: what [`save_on`] takes besides the places.
@@ -2019,6 +2061,29 @@ struct Asked<'a> {
     as_copy: bool,
     folder: Option<&'a str>,
     pictures: &'a BTreeMap<u64, Arc<NewPicture>>,
+}
+
+/// [`save_in_turn`], and then `catch_up`, with the turn let go, if that unlocked a
+/// panel: what the lock kept waiting comes, as when a press unlocks it.
+fn save_and_catch_up<I, P, C, S>(
+    places: &Places<'_, I, P, C, S>,
+    all: &OpenedTemplates,
+    key: Option<&str>,
+    numbers: (u64, u64),
+    asked: Asked<'_>,
+    catch_up: impl FnOnce(),
+) -> Result<NowOpen, EditError>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let saved = save_in_turn(places, all, key, numbers, asked)?;
+    if saved.unlocked {
+        catch_up();
+    }
+    Ok(saved)
 }
 
 /// [`save_on`], for the draft of the template `key` the page has open in `all`
@@ -2058,6 +2123,7 @@ where
         let not_shown = checked.not_shown.take();
         let title = title.as_deref();
         Ok(NowOpen {
+            unlocked: checked.unlocked,
             number: keep_saved(all, revision, &opened, checked, &key, title),
             key,
             not_shown,
@@ -2431,7 +2497,6 @@ mod tests {
         let situation = Situation {
             on_panel: Some("other.yaml".into()),
             size: PANEL_SIZE,
-            locked: false,
         };
         let checked = check(&opened, &draft, &situation).unwrap();
         assert_eq!(checked.not_shown, Some(error));
@@ -2523,21 +2588,6 @@ mod tests {
         assert_eq!(
             problem(|draft| button(draft, "wolf").tap = None),
             ("no-action", of("wolf"), None)
-        );
-    }
-
-    #[test]
-    fn a_locked_panel_keeps_a_button_that_unlocks_it() {
-        let bench = Bench::new("lock", TEMPLATE);
-        let (_, opened) = bench.open();
-        let mut draft = opened.template.clone();
-        button(&mut draft, "lock").tap = key("l");
-        let mut situation = Situation::of(&*bench.panel.lock().unwrap());
-        assert!(check(&opened, &draft, &situation).is_ok());
-        situation.locked = true;
-        assert_eq!(
-            check(&opened, &draft, &situation).unwrap_err(),
-            EditError::NoUnlock
         );
     }
 
@@ -3438,15 +3488,9 @@ mod tests {
         draft
     }
 
-    /// Checks `draft` on the panel of `bench`, which is `locked` or not.
-    fn judge(
-        bench: &Bench,
-        opened: &Opened,
-        draft: &EditTemplate,
-        locked: bool,
-    ) -> Result<(), EditError> {
-        let mut situation = Situation::of(&*bench.panel.lock().unwrap());
-        situation.locked = locked;
+    /// Checks `draft` on the panel of `bench`.
+    fn judge(bench: &Bench, opened: &Opened, draft: &EditTemplate) -> Result<(), EditError> {
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
         check(opened, draft, &situation).map(|_| ())
     }
 
@@ -3557,7 +3601,7 @@ mod tests {
         let empty = |page: &str| Err::<(), _>(EditError::EmptyPage(page.into()));
 
         let draft = without(&opened.template, &["attack"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), empty("Combat"));
+        assert_eq!(judge(&bench, &opened, &draft), empty("Combat"));
         assert_eq!(
             bench.save(&opened, &draft).unwrap_err(),
             EditError::EmptyPage("Combat".into())
@@ -3567,16 +3611,16 @@ mod tests {
         // It is said before anything else that is wrong too.
         let mut unnamed = draft.clone();
         button(&mut unnamed, "map").label = String::new();
-        assert_eq!(judge(&bench, &opened, &unnamed, false), empty("Combat"));
+        assert_eq!(judge(&bench, &opened, &unnamed), empty("Combat"));
         // The folder has no way back either.
         let draft = without(&opened.template, &["wolf", "back"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), empty("Marks"));
+        assert_eq!(judge(&bench, &opened, &draft), empty("Marks"));
         // Taken to another page, it leaves its own as empty.
         let mut moved = opened.template.clone();
         let attack = button(&mut moved, "attack");
         attack.place = root_page("menus");
         attack.cell.col = 2;
-        assert_eq!(judge(&bench, &opened, &moved, false), empty("Combat"));
+        assert_eq!(judge(&bench, &opened, &moved), empty("Combat"));
 
         assert_eq!(
             told(&EditError::EmptyPage("Combat".into())),
@@ -3595,12 +3639,7 @@ mod tests {
         );
         let (_, opened) = bench.open();
         assert_eq!(
-            judge(
-                &bench,
-                &opened,
-                &without(&opened.template, &["attack"]),
-                false
-            ),
+            judge(&bench, &opened, &without(&opened.template, &["attack"])),
             Err(EditError::EmptyPage("combat".into()))
         );
     }
@@ -3611,15 +3650,15 @@ mod tests {
         let (_, opened) = bench.open();
         let no_way = EditError::NoWayIn("Raid".into());
         let mut draft = without(&opened.template, &["open_raid"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), Err(no_way.clone()));
+        assert_eq!(judge(&bench, &opened, &draft), Err(no_way.clone()));
         // With another one it can go.
         button(&mut draft, "build").long_press =
             Some(EditAction::App("app.open_folder:raid".into()));
-        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
+        assert_eq!(judge(&bench, &opened, &draft), Ok(()));
         // What it does counts as much as whether it is there.
         let mut draft = opened.template.clone();
         button(&mut draft, "open_raid").tap = key("r");
-        assert_eq!(judge(&bench, &opened, &draft, false), Err(no_way.clone()));
+        assert_eq!(judge(&bench, &opened, &draft), Err(no_way.clone()));
 
         assert_eq!(
             told(&no_way),
@@ -3633,12 +3672,12 @@ mod tests {
         let (_, opened) = bench.open();
         let no_way = EditError::NoWayOut("Raid".into());
         let mut draft = without(&opened.template, &["back"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), Err(no_way.clone()));
+        assert_eq!(judge(&bench, &opened, &draft), Err(no_way.clone()));
         // One in the sidebar is a way back from every page.
         let mut home = new_button("button_1", Place::Sidebar, 1, 0);
         home.tap = Some(EditAction::App("app.home".into()));
         draft.buttons.push(home);
-        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
+        assert_eq!(judge(&bench, &opened, &draft), Ok(()));
 
         assert_eq!(
             told(&no_way),
@@ -3661,26 +3700,273 @@ mod tests {
             ("back", EditError::NoWayOut("raid".into())),
         ] {
             let draft = without(&opened.template, &[gone]);
-            assert_eq!(judge(&bench, &opened, &draft, false), Err(error));
+            assert_eq!(judge(&bench, &opened, &draft), Err(error));
         }
     }
 
+    // --- Saved without the button that unlocks the panel ---
+
+    /// Presses the lock of `panel`.
+    fn turn_the_lock(panel: &Mutex<TestPanel>) {
+        let mut panel = panel.lock().unwrap();
+        let seen = panel.render().view.key;
+        let tap = plinth_domain::Gesture::Tap;
+        panel.press("lock", &seen, false, tap).unwrap();
+    }
+
+    /// The three ways of saving the template on the panel: over it, in a copy and
+    /// as a folder. The template there is, whether it goes to a picture, and the
+    /// key it has then.
+    const WAYS: [(&str, bool, &str); 3] = [
+        ("mine.yaml", false, "mine.yaml"),
+        (PLINTHS, false, "Editor 2/"),
+        ("mine.yaml", true, "mine/"),
+    ];
+
+    /// The template `shown`, opened, without the buttons `gone`, saved in one of
+    /// [`WAYS`], and how many times that asked to catch up.
+    fn save_without(
+        bench: &Bench,
+        gone: &[&str],
+        pictured: bool,
+        catch_up: impl FnOnce(),
+    ) -> NowOpen {
+        let (dto, opened) = bench.open_shown();
+        let (mut draft, mut pictures) = (opened.template.clone(), BTreeMap::new());
+        if pictured {
+            draft = with_image(&opened, "map");
+            pictures = chosen(7, fire());
+        }
+        let asked = Asked {
+            draft: &without(&draft, gone),
+            as_copy: false,
+            folder: Some("mine"),
+            pictures: &pictures,
+        };
+        let numbers = (dto.revision, dto.revision);
+        let key = dto.key.as_deref();
+        save_and_catch_up(&places_of(bench), &bench.all, key, numbers, asked, catch_up).unwrap()
+    }
+
     #[test]
-    fn a_locked_panel_keeps_a_way_to_unlock() {
-        let bench = Bench::new("unlock", TEMPLATE);
-        let (_, opened) = bench.open();
-        let mut draft = without(&opened.template, &["lock"]);
-        assert_eq!(judge(&bench, &opened, &draft, false), Ok(()));
-        assert_eq!(
-            judge(&bench, &opened, &draft, true),
-            Err(EditError::NoUnlock)
+    fn a_locked_panel_is_unlocked_by_what_is_saved_without_its_button() {
+        for (shown, pictured, key) in WAYS {
+            for (gone, stays) in [("lock", false), ("build", true)] {
+                let bench = Bench::showing("saved-lock", Some(shown), Some(shown), &[]);
+                turn_the_lock(&bench.panel);
+                let asked = std::cell::Cell::new(false);
+
+                let saved = save_without(&bench, &[gone], pictured, || asked.set(true));
+
+                assert_eq!((saved.key.as_str(), saved.not_shown), (key, None), "{gone}");
+                assert_eq!(bench.shown().as_deref(), Some(key));
+                assert_eq!(
+                    bench.panel.lock().unwrap().is_locked(),
+                    stays,
+                    "{key}, {gone}"
+                );
+                assert_eq!(asked.get(), !stays, "{key}, {gone}");
+                // It can go from the panel again, if it is unlocked.
+                let panel = bench.panel.lock().unwrap();
+                let goes = to_delete(&bench.folders, &panel, key);
+                assert_eq!(goes == Err(LibraryError::Locked), stays, "{key}, {gone}");
+            }
+        }
+    }
+
+    /// The application in use changed while the panel was locked: its template
+    /// comes once the save has unlocked it, and not before.
+    #[test]
+    fn what_unlocks_the_panel_as_it_is_saved_brings_what_waited() {
+        for (shown, pictured, key) in WAYS {
+            for (gone, stays) in [("lock", false), ("build", true)] {
+                let game = [association("game.exe", "The game", "game.yaml")];
+                let bench = Bench::showing("saved-waits", Some(shown), Some(shown), &game);
+                std::fs::write(bench.root.join("user/game.yaml"), TEMPLATE).unwrap();
+                turn_the_lock(&bench.panel);
+                assert!(!bench.go_to(Some("game.exe")), "locked, it waits");
+
+                save_without(&bench, &[gone], pictured, || {
+                    // With the turn and every lock let go, as another thread needs them.
+                    in_turn(|| {
+                        let mut follow = bench.follow.try_lock().unwrap();
+                        let mut panel = bench.panel.try_lock().unwrap();
+                        assert_eq!(panel.template_name(), Some(key));
+                        assert!(settle_panel(&bench.folders, &mut follow, &mut *panel));
+                    });
+                });
+
+                let on_panel = if stays { key } else { "game.yaml" };
+                assert_eq!(bench.shown().as_deref(), Some(on_panel), "{key}, {gone}");
+            }
+        }
+    }
+
+    /// Its display came back while the panel was locked, with the template the user
+    /// chose: the save that unlocks it leaves it waiting, for the displays to be
+    /// followed then.
+    #[test]
+    fn what_unlocks_the_panel_as_it_is_saved_leaves_the_display_waiting() {
+        let large = crate::window::MonitorInfo {
+            id: Some("large".into()),
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 1440,
+            scale: 1.0,
+            primary: true,
+        };
+        for (shown, pictured, key) in WAYS {
+            for (gone, stays) in [("lock", false), ("build", true)] {
+                let chosen = Some("big.yaml");
+                let bench = Bench::showing("saved-display", Some(shown), chosen, &[]);
+                let big = crate::templates::columns_template(20);
+                std::fs::write(bench.root.join("user/big.yaml"), big).unwrap();
+                let follow = || {
+                    let mut apps = bench.follow.lock().unwrap();
+                    let mut panel = bench.panel.lock().unwrap();
+                    let displays = std::slice::from_ref(&large);
+                    crate::displays::follow_panel(&bench.folders, &mut apps, &mut *panel, displays)
+                        .unwrap();
+                };
+                let waits = || bench.panel.lock().unwrap().is_held_back();
+                bench
+                    .panel
+                    .lock()
+                    .unwrap()
+                    .set_display(plinth_application::ports::DisplayPrefs {
+                        monitor: large.id.clone(),
+                        full_screen: true,
+                    });
+                turn_the_lock(&bench.panel);
+                follow();
+                assert!(waits(), "locked, it waits");
+
+                let saved = save_without(&bench, &[gone], pictured, || {});
+
+                assert_eq!(saved.unlocked, !stays, "{key}, {gone}");
+                assert_eq!(bench.shown().as_deref(), Some(key));
+                assert!(waits(), "{key}, {gone}: it still waits");
+                follow();
+                let on_panel = if stays { key } else { "big.yaml" };
+                assert_eq!(bench.shown().as_deref(), Some(on_panel), "{key}, {gone}");
+                assert_eq!(waits(), stays);
+            }
+        }
+    }
+
+    /// The lock goes to a page: on the one on screen it can still be taken off, and
+    /// on another one it cannot, here and on a device.
+    #[test]
+    fn a_lock_moved_where_nobody_gets_to_it_goes_off() {
+        for (page, stays) in [("main", true), ("more", false)] {
+            let bench = with_devices("devices-lock-moved", "mine.yaml", &[has("mine.yaml")]);
+            // What it is read from: the compiled one of the bench is another.
+            let package = bench.folders.read("mine.yaml").unwrap();
+            bench.panel.lock().unwrap().put_edited(&package).unwrap();
+            let device = bench.devices.device(1);
+            turn_the_lock(&bench.panel);
+            {
+                let mut panel = device.lock();
+                let seen = panel.render().view.key;
+                let tap = plinth_domain::Gesture::Tap;
+                panel.press("lock", &seen, false, tap).unwrap();
+            }
+            let (_, opened) = bench.open_shown();
+            let mut draft = without(&opened.template, &["lock"]);
+            let mut lock = new_button("button_1", root_page(page), 1, 1);
+            lock.tap = Some(EditAction::App("app.toggle_lock".into()));
+            draft.buttons.push(lock);
+            for page in &mut draft.pages {
+                (page.rows, page.cols) = (2, 2);
+            }
+
+            let saved = bench.save_as(&opened, &draft, false).unwrap();
+
+            assert_eq!(bench.panel.lock().unwrap().is_locked(), stays, "{page}");
+            assert_eq!(device.lock().is_locked(), stays, "{page}, on a device");
+            assert_eq!(saved.checked.unlocked, !stays, "{page}");
+        }
+    }
+
+    /// Keeps the applications, and the panel is locked by a press as it does.
+    struct LockedMeanwhile {
+        inside: InMemoryApplications,
+        panel: Arc<Mutex<TestPanel>>,
+    }
+
+    impl ApplicationsStore for LockedMeanwhile {
+        fn load(&self) -> Result<Vec<Association>, StoreError> {
+            self.inside.load()
+        }
+
+        fn save(&self, all: &[Association]) -> Result<(), StoreError> {
+            turn_the_lock(&self.panel);
+            self.inside.save(all)
+        }
+    }
+
+    /// Between the draft being checked and the panel having it, somebody locks it:
+    /// written over there is nothing to wait for in between.
+    #[test]
+    fn a_lock_put_on_as_it_is_saved_goes_too() {
+        for (shown, pictured, key) in &WAYS[1..] {
+            for (gone, stays) in [("lock", false), ("build", true)] {
+                let game = [association("game.exe", "The game", shown)];
+                let mut bench = Bench::showing("saved-race", Some(shown), Some(shown), &game);
+                bench.store = Box::new(LockedMeanwhile {
+                    inside: InMemoryApplications::new(game.to_vec()),
+                    panel: Arc::clone(&bench.panel),
+                });
+                let asked = std::cell::Cell::new(false);
+
+                save_without(&bench, &[gone], *pictured, || asked.set(true));
+
+                assert_eq!(bench.shown().as_deref(), Some(*key));
+                assert_eq!(
+                    bench.panel.lock().unwrap().is_locked(),
+                    stays,
+                    "{key}, {gone}"
+                );
+                assert_eq!(asked.get(), !stays, "{key}, {gone}");
+            }
+        }
+    }
+
+    /// Undone to when it had no lock, it is as any other save without one; and
+    /// the button that comes back does not lock it.
+    #[test]
+    fn undoing_what_was_saved_unlocks_the_panel_too() {
+        let bench = Bench::new("undo-lock", TEMPLATE);
+        let (dto, opened) = bench.open();
+        let save = |revision, base, draft: &EditTemplate| {
+            let asked = Asked {
+                draft,
+                as_copy: false,
+                folder: None,
+                pictures: &BTreeMap::new(),
+            };
+            let key = Some("mine.yaml");
+            save_in_turn(&places_of(&bench), &bench.all, key, (revision, base), asked).unwrap()
+        };
+        let is_locked = || bench.panel.lock().unwrap().is_locked();
+        let first = dto.revision;
+        let without_it = without(&opened.template, &["lock"]);
+        let second = save(first, first, &without_it).number;
+        // Undone: the button is back.
+        let third = save(second, first, &opened.template);
+        assert!(!is_locked() && !third.unlocked);
+        turn_the_lock(&bench.panel);
+
+        // Done again: it goes, and the lock with it.
+        let fourth = save(third.number, second, &without_it);
+        assert!(!is_locked() && fourth.unlocked);
+
+        let fifth = save(fourth.number, first, &opened.template);
+        assert!(
+            !is_locked() && !fifth.unlocked,
+            "it is back, and locks nothing"
         );
-        assert_eq!(told(&EditError::NoUnlock).0, "no-unlock");
-        // A new one that does it is enough, wherever it is.
-        let mut lock = new_button("button_1", root_page("menus"), 1, 1);
-        lock.tap = Some(EditAction::App("app.toggle_lock".into()));
-        draft.buttons.push(lock);
-        assert_eq!(judge(&bench, &opened, &draft, true), Ok(()));
     }
 
     // --- Undoing what was saved ---
@@ -4364,7 +4650,7 @@ sidebar:
         map.label = " ".into();
         nameless.buttons.push(map);
         assert_eq!(
-            judge(&bench, &opened, &nameless, false),
+            judge(&bench, &opened, &nameless),
             Err(EditError::NoName("button_3".into()))
         );
         let mut alone = opened.template.clone();
@@ -4372,7 +4658,7 @@ sidebar:
         new.label = String::new();
         alone.buttons.push(new);
         assert_eq!(
-            judge(&bench, &opened, &alone, false),
+            judge(&bench, &opened, &alone),
             Err(EditError::NoName("button_3".into()))
         );
     }
@@ -4465,13 +4751,13 @@ sidebar:
                     button(&mut draft, "chat").tap = key("t");
                 }
                 assert_eq!(
-                    judge(&bench, &opened, &draft, false),
+                    judge(&bench, &opened, &draft),
                     Err(EditError::NotWhatWasAsked),
                     "{what}"
                 );
             }
         }
-        assert_eq!(judge(&bench, &opened, &opened.template, false), Ok(()));
+        assert_eq!(judge(&bench, &opened, &opened.template), Ok(()));
     }
 
     /// The page has to know of the second text: the button that quits cannot have it.
@@ -4490,7 +4776,7 @@ sidebar:
         let quits = |id: &str| {
             let mut draft = opened.template.clone();
             button(&mut draft, id).tap = Some(EditAction::App("app.quit".into()));
-            judge(&bench, &opened, &draft, false)
+            judge(&bench, &opened, &draft)
         };
         let refused = quits("wolf");
         assert!(
@@ -4502,7 +4788,7 @@ sidebar:
         let (_, opened) = plain.open();
         let mut draft = opened.template.clone();
         button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
-        assert_eq!(judge(&plain, &opened, &draft, false), Ok(()));
+        assert_eq!(judge(&plain, &opened, &draft), Ok(()));
     }
 
     /// The loader looks at the second text in every language, so the page has to
@@ -4518,7 +4804,7 @@ sidebar:
         let (dto, opened) = bench.open();
         let mut draft = opened.template.clone();
         button(&mut draft, "wolf").tap = Some(EditAction::App("app.quit".into()));
-        let refused = judge(&bench, &opened, &draft, false);
+        let refused = judge(&bench, &opened, &draft);
         assert!(
             matches!(refused, Err(EditError::Template(_))),
             "{refused:?}"
@@ -4702,7 +4988,6 @@ sidebar:
                 let situation = Situation {
                     on_panel: None,
                     size: PANEL_SIZE,
-                    locked: false,
                 };
                 if open(package, &languages).unwrap().read_only.is_some() {
                     continue;
@@ -5006,7 +5291,6 @@ sidebar:
         let situation = Situation {
             on_panel: None,
             size: PANEL_SIZE,
-            locked: false,
         };
         let (mut templates, mut told, mut kept_quiet) = (0, 0, 0);
         for (path, package) in every_template() {
@@ -5931,6 +6215,7 @@ sidebar:
             still: None,
             pictures: BTreeMap::new(),
             left: Some(EditError::Shortcuts),
+            unlocked: false,
         };
         let told = SavedDto::of(
             now(Some(EditError::Changed)),
@@ -6162,6 +6447,78 @@ sidebar:
             assert_eq!(bench.devices.told(), told, "{off}");
             bench.devices.eyes.assert_one_at_a_time("a save");
             assert_eq!(bench.devices.store.saves(), 0, "it is still that one");
+        }
+    }
+
+    /// Each has its own lock: those with the template lose theirs with the button
+    /// that takes it off, and the others keep it.
+    #[test]
+    fn a_device_without_a_button_to_unlock_is_unlocked() {
+        for loses_it in [false, true] {
+            let devices = [has("mine.yaml"), has(PLINTHS), has("mine.yaml")];
+            let bench = with_devices("devices-lock", "mine.yaml", &devices);
+            let is_locked = |n| bench.devices.device(n).lock().is_locked();
+            for n in [1, 2] {
+                let device = bench.devices.device(n);
+                let mut panel = device.lock();
+                let seen = panel.render().view.key;
+                panel
+                    .press("lock", &seen, false, plinth_domain::Gesture::Tap)
+                    .unwrap();
+            }
+            let (_, opened) = bench.open_shown();
+            let draft = match loses_it {
+                true => without(&opened.template, &["lock"]),
+                false => with_h(&opened),
+            };
+
+            let saved = bench.save_as(&opened, &draft, false).unwrap();
+
+            assert_eq!([1, 2, 3].map(is_locked), [!loses_it, true, false]);
+            let told = [(1, Changed::Template), (3, Changed::Template)];
+            assert_eq!(bench.devices.told(), told, "{loses_it}");
+            assert_eq!(
+                saved.checked.unlocked, loses_it,
+                "the first has to catch up"
+            );
+        }
+    }
+
+    /// So it is where what is saved is a copy, or a file that becomes a folder.
+    #[test]
+    fn a_device_is_unlocked_too_by_what_takes_the_place_of_its_template() {
+        for (shown, goes_to) in [(PLINTHS, "Editor 2/"), ("mine.yaml", "mine/")] {
+            let bench = with_devices("devices-lock-copy", shown, &[has(shown)]);
+            let device = bench.devices.device(1);
+            {
+                let mut panel = device.lock();
+                let seen = panel.render().view.key;
+                let tap = plinth_domain::Gesture::Tap;
+                panel.press("lock", &seen, false, tap).unwrap();
+            }
+            let (_, opened) = bench.open_shown();
+            let mut draft = without(&opened.template, &["lock"]);
+            let mut pictures = BTreeMap::new();
+            if shown == "mine.yaml" {
+                draft = without(&with_image(&opened, "map"), &["lock"]);
+                pictures = chosen(7, fire());
+            }
+            let places = Places {
+                folders: &bench.folders,
+                store: bench.store.as_ref(),
+                follow: &bench.follow,
+                panel: &bench.panel,
+                panels: &bench.devices.panels,
+                kept: &bench.devices.kept,
+                language: UiLanguage::English,
+            };
+
+            let saved =
+                super::save_on(&places, &opened, &draft, false, Some("mine"), &pictures).unwrap();
+
+            assert_eq!(bench.devices.shown(1).as_deref(), Some(goes_to));
+            assert!(!device.lock().is_locked(), "{goes_to}");
+            assert!(saved.checked.unlocked, "{goes_to}");
         }
     }
 

@@ -13,7 +13,7 @@ use plinth_domain::{
 use crate::dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
 };
-use crate::plan::{compile, run_plan};
+use crate::plan::{compile, run_plan, Op};
 use crate::ports::{
     Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, LoopJob,
     ProviderError, ResolveError, SystemReadings, TemplateError, TemplateSource,
@@ -631,6 +631,76 @@ pub(crate) fn is_available(
                 .all(|app| trial.apply(app, template, rule).is_ok())
         }
     }
+}
+
+/// The most places [`can_unlock`] looks at. A template with folders that open one
+/// another while locked has more ways through them than there is time for.
+const MOST_PLACES: usize = 500;
+
+/// CanUnlock — whether somebody at the panel in `state`, locked, could get to a
+/// button that unlocks it: on the view on screen, in the sidebar, or wherever the
+/// swipes and the buttons the lock lets through lead, one after the other. Each
+/// move is one a press would make: compiled as [`press`] does, with the keys of
+/// the game in `provider`. A button whose tap changes with what it shows does not
+/// count, since it may show something else by then. Where there is too much to
+/// look at ([`MOST_PLACES`]), it says no.
+pub fn can_unlock<P: GameKeybindProvider>(
+    state: &RuntimeState,
+    template: &Template,
+    provider: &P,
+) -> bool {
+    let mut places = vec![state.clone()];
+    let mut next = 0;
+    while next < places.len() && next < MOST_PLACES {
+        let here = places[next].clone();
+        next += 1;
+        let Some(visible) = template.visible(&here.nav().current()) else {
+            continue;
+        };
+        let mut led_to = Vec::new();
+        for intent in [NavIntent::NextPage, NavIntent::PrevPage] {
+            let mut there = here.clone();
+            if navigate(&mut there, template, &intent).is_ok() {
+                led_to.push(there);
+            }
+        }
+        let page = visible.page().components();
+        for button in page.iter().chain(&template.sidebar().components) {
+            let faces = button.show.iter().flat_map(|show| &show.faces);
+            let tap_changes = faces.clone().any(|face| face.tap.is_some());
+            for (gesture, action) in button.actions() {
+                if gesture == Gesture::Tap && tap_changes {
+                    continue;
+                }
+                if matches!(action, Action::App(AppAction::ToggleLock)) {
+                    return true;
+                }
+                let rule = button.lock_rule_for(gesture);
+                if !here.lock_allows(rule) {
+                    continue;
+                }
+                let Ok(plan) = compile(action, rule, provider, &here, template) else {
+                    continue;
+                };
+                let mut there = here.clone();
+                let moves = plan.ops.iter().filter_map(|timed| match &timed.op {
+                    Op::Apply(app @ AppAction::Navigate(_), rule) => Some((app, *rule)),
+                    Op::Apply(..) | Op::Emit(_) => None,
+                });
+                for (app, rule) in moves {
+                    // Tried as it was compiled: it goes through.
+                    let _ = there.apply(app, template, rule);
+                }
+                led_to.push(there);
+            }
+        }
+        for there in led_to {
+            if !places.iter().any(|place| place.nav() == there.nav()) {
+                places.push(there);
+            }
+        }
+    }
+    false
 }
 
 /// ReadSources — reads the sources of the buttons `due` shows, and keeps

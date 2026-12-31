@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use crate::commands::{
     is_listed, AppPanel, TemplateChoiceDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
 };
-use crate::displays::{in_turn, on_displays_changed};
+use crate::displays::{follow_now, in_turn};
 use crate::import::pick_program;
 use crate::panel::Panel;
 use crate::panels::{settle_device, tell_screen, Changed, KeptDevices, Panels};
@@ -736,25 +736,37 @@ pub(crate) fn settle_apart<R: Runtime>(app: &AppHandle<R>) {
     std::thread::spawn(move || settle(&app));
 }
 
-/// The lock of the panel changed: unlocked, it takes what it kept waiting,
+/// The lock of a panel changed, by a press or because what was saved leaves
+/// no way to take it off: unlocked, it takes what it kept waiting,
 /// the template for the displays connected now or the one of the application
-/// in use. On a thread of its own, once the press has its answer.
+/// in use. On a thread of its own, once whoever changed it has the answer.
 pub(crate) fn catch_up_apart<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
         // Its templates are greyed while it is locked.
         put_menu_again(&app);
-        let held_back = {
-            let state = app.state::<Mutex<AppPanel>>();
-            let panel = state.lock().unwrap_or_else(PoisonError::into_inner);
-            !panel.is_locked() && panel.is_held_back()
-        };
-        if held_back {
-            on_displays_changed(&app);
-        } else {
-            settle(&app);
-        }
+        in_turn(|| {
+            catch_up(
+                &app.state::<Mutex<AppPanel>>(),
+                || follow_now(&app),
+                || settle_now(&app),
+            );
+        });
     });
+}
+
+/// What the lock kept waiting: on the panel of this computer, `screen`, the
+/// displays, which `follow` follows; and then on every panel, with `settle`, the
+/// application in use. What unlocked that of a device may have unlocked this too.
+pub(crate) fn catch_up(screen: &Mutex<AppPanel>, follow: impl FnOnce(), settle: impl FnOnce()) {
+    let held_back = {
+        let panel = screen.lock().unwrap_or_else(PoisonError::into_inner);
+        !panel.is_locked() && panel.is_held_back()
+    };
+    if held_back {
+        follow();
+    }
+    settle();
 }
 
 /// Reads the associations again, then [`settle`]s, on a thread of its own: a
@@ -2561,6 +2573,54 @@ sidebar:
         // The application in use is not followed: what was picked stays.
         assert!(!desk.settle());
         assert_eq!(desk.shown(), Some("chat.yaml"));
+    }
+
+    /// Nobody could unlock it, so it takes a pick; and back it follows what is in
+    /// use, as one that was never locked.
+    #[test]
+    fn off_a_panel_that_was_locked_takes_a_pick() {
+        let mut desk = playing("off-locked");
+        desk.tap("lock");
+        assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Locked));
+
+        desk.panel.set_on_screen(false);
+        assert_eq!(told(desk.pick("chat.yaml")), Ok(Picked::Put));
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert!(!desk.settle(), "it follows nothing meanwhile");
+
+        assert!(!desk.go_to(Front::Desktop));
+        desk.panel.set_on_screen(true);
+        follow_panel(&mut desk, false);
+        desk.settle();
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert!(!desk.panel.is_locked());
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+    }
+
+    /// What the lock kept waiting comes when the panel is back, not before.
+    #[test]
+    fn off_what_the_lock_kept_waiting_comes_with_the_panel() {
+        let mut desk = Desk::new("off-held-back", &[]);
+        desk.write("big.yaml", &columns_template(20));
+        (desk.panel, desk.background) =
+            Desk::panel(&desk.folders, "mist.yaml", "big.yaml", PANEL_SIZE);
+        desk.panel.set_display(DisplayPrefs {
+            monitor: Some(LARGE.into()),
+            full_screen: true,
+        });
+        desk.tap("lock");
+        follow_panel(&mut desk, true);
+        assert!(desk.panel.is_held_back());
+
+        desk.panel.set_on_screen(false);
+        assert!(!desk.settle());
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+
+        desk.panel.set_on_screen(true);
+        follow_panel(&mut desk, true);
+        assert_eq!(desk.shown(), Some("big.yaml"));
+        assert!(!desk.panel.is_locked() && !desk.panel.is_held_back());
     }
 
     #[test]

@@ -141,8 +141,8 @@ The tray and this window check every template against that size with keys of 64 
 
 ### Show the panel on this PC
 
-On by default. Turn it off and the panel goes away: what its buttons held or repeated stops, and Plinth goes on
-in the tray and in this window, also after you restart it.
+On by default. Turn it off and the panel goes away: what its buttons held or repeated stops, the lock goes
+off, and Plinth goes on in the tray and in this window, also after you restart it.
 
 - Turn it on and it is back where it was, on its display and with its template. If an application with a
   template of its own is in use, it has that one.
@@ -150,9 +150,9 @@ in the tray and in this window, also after you restart it.
   say. Your choices are kept for when it is back.
 - What fails while it is off, or fails as Plinth starts with it off, is told in this window. If it was as Plinth
   started, the window does not open for it: it is there when you open it.
-- Everything else can still be changed. A template you pick, make or save is ready for when it is back, without
-  asking, even with an application in use that has its own. [Templates](#templates) says **Ready for the panel** of
-  it, instead of **On the panel**.
+- Everything else can still be changed, also if the panel was locked: it is back unlocked. A
+  template you pick, make or save is ready for when it is back, without asking, even with an application in use
+  that has its own. [Templates](#templates) says **Ready for the panel** of it, instead of **On the panel**.
 
 ### Show as
 
@@ -399,7 +399,8 @@ or moves the panel.
   template. Each copy is on its own. What cannot go there says why: a page this template does not have, for
   instance. What you copied lasts until you close the window, and has no name or icon.
 - **Save** writes the template, and the panel shows it at once, on the page and in the folder it was, locked
-  if it was. Held keys are let go and loops stop. Until then the panel goes on with the one before.
+  if it was. If its button to unlock it is gone, or cannot be got to with the panel locked, the panel is
+  unlocked. Held keys are let go and loops stop. Until then the panel goes on with the one before.
 
 **Nothing is lost by mistake.** Every change is undone and done again, with the buttons at the foot or with
 `Ctrl+Z` and `Ctrl+Y`, also once it is saved; inside a field those keys are the field's. A button that comes

@@ -985,7 +985,7 @@ pub async fn set_keep_windows_off(
 
 /// Takes whether the user wants the panel shown on this computer, saves it and
 /// puts its window in view or out of it ([`follow_switch`]). Taken off, it lets
-/// go of everything first. It is never refused. Answers with the settings as
+/// go of everything first and is unlocked. It is never refused. Answers with the settings as
 /// saved; if they could not be, with why, and the settings, told that they
 /// changed, read what holds until Plinth closes.
 #[tauri::command]

@@ -423,7 +423,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "Plinth ya no tiene lo que había antes, así que faltaría algo. No se ha guardado nada: descarta los cambios.".into(),
         EditError::NoName(_) => "Falta el nombre del botón.".into(),
         EditError::NoAction(_) => "Falta elegir qué hace el botón.".into(),
-        EditError::NoUnlock => "El panel está bloqueado y ningún botón lo desbloquearía.".into(),
         EditError::NoWayIn(which) => format!("Nada abriría la carpeta `{which}`."),
         EditError::NoWayOut(which) => format!("No habría forma de volver de la carpeta `{which}`."),
         EditError::EmptyPage(which) => format!("La página `{which}` se quedaría sin botones."),

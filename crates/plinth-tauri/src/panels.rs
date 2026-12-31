@@ -212,7 +212,7 @@ mod tests {
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 
-    use crate::applications::{pick_on, settle_all, Picked};
+    use crate::applications::{catch_up, pick_on, settle_all, Picked};
     use crate::commands::{change_language, Outputs, Sender};
     use crate::device_desk::{self, follows, has, Has, Paired, KEEPS_RUNNING};
     use crate::device_fit::Fit;
@@ -809,6 +809,54 @@ sidebar: { default_side: right, components: [] }
             scale: 100,
         });
         assert!(pick().is_err());
+    }
+
+    /// One save can unlock this panel, with another template waiting for its
+    /// display, and a device, with that of an application: each gets its own.
+    #[test]
+    fn unlocked_at_once_the_screen_and_a_device_catch_up() {
+        for waits in [true, false] {
+            let desk = Desk::new("catch-up", &[follows("other.yaml")]);
+            let device = desk.paired.device(1);
+            let turn_the_lock = |panel: &Mutex<AppPanel>| {
+                let mut panel = panel.lock().unwrap();
+                let seen = panel.render().view.key;
+                panel.press("lock", &seen, false, Gesture::Tap).unwrap();
+            };
+            for panel in [&*desk.screen, &device.panel] {
+                turn_the_lock(panel);
+            }
+            desk.screen.lock().unwrap().set_held_back(waits);
+            desk.go_to(Some("game.exe"));
+            assert_eq!(desk.shown(), ["own.yaml", "other.yaml"], "locked");
+            let followed = Cell::new(0);
+            let follow = || {
+                followed.set(followed.get() + 1);
+                let mut screen = desk.screen.lock().unwrap();
+                let chat = desk.folders.read("chat.yaml").unwrap();
+                screen
+                    .show_for_display(PANEL_SIZE, Some("chat.yaml"), &chat)
+                    .unwrap();
+            };
+
+            // The screen still locked, nothing of the displays comes.
+            turn_the_lock(&device.panel);
+            catch_up(&desk.screen, follow, || desk.settle());
+            assert_eq!(followed.get(), 0);
+            assert_eq!(desk.shown(), ["own.yaml", "game.yaml"]);
+
+            let mine = desk.folders.read("other.yaml").unwrap();
+            device
+                .panel
+                .lock()
+                .unwrap()
+                .show_for_app(Some("other.yaml"), &mine)
+                .unwrap();
+            turn_the_lock(&desk.screen);
+            catch_up(&desk.screen, follow, || desk.settle());
+            assert_eq!(followed.get(), usize::from(waits));
+            assert_eq!(desk.shown(), ["game.yaml", "game.yaml"], "{waits}");
+        }
     }
 
     /// Taken off this computer, its panel follows nothing, and the devices do.

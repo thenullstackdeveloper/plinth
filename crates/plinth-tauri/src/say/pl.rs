@@ -433,7 +433,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "Plinth nie ma już wcześniejszej wersji, więc czegoś by brakowało. Nic nie zapisano: odrzuć zmiany.".into(),
         EditError::NoName(_) => "Przycisk potrzebuje nazwy.".into(),
         EditError::NoAction(_) => "Wybierz, co robi przycisk.".into(),
-        EditError::NoUnlock => "Panel jest zablokowany i żaden przycisk by go nie odblokował.".into(),
         EditError::NoWayIn(which) => format!("Nic nie otwierałoby folderu `{which}`."),
         EditError::NoWayOut(which) => format!("Z folderu `{which}` nie byłoby powrotu."),
         EditError::EmptyPage(which) => format!("Strona `{which}` zostałaby bez przycisków."),

@@ -400,7 +400,6 @@ fn edit(name: &str, error: &EditError) -> String {
         }
         EditError::NoName(_) => "按钮需要一个名称。".into(),
         EditError::NoAction(_) => "请选择按钮的功能。".into(),
-        EditError::NoUnlock => "面板已锁定，而且没有按钮可以解锁。".into(),
         EditError::NoWayIn(which) => format!("将没有任何按钮能打开文件夹 `{which}`。"),
         EditError::NoWayOut(which) => format!("将无法从文件夹 `{which}` 返回。"),
         EditError::EmptyPage(which) => format!("页面 `{which}` 将没有按钮。"),

@@ -3229,18 +3229,37 @@ for (const { name, of, id, label, problem } of [
   });
 }
 
-test("without the button that unlocks it, a locked panel is not saved", async ({ page }) => {
-  const problem = problemOf("no-unlock", "The panel is locked, and no button would unlock it.");
-  await openButtons(page, { editor: { without: [{ id: "lock", problem }] } });
+test("without the button that unlocks it, a locked panel is saved and unlocked", async ({ page }) => {
+  const RAID = { key: "raid.yaml", label: "raid" };
+  const MINE = { key: "editor.yaml", label: "editor" };
+  await openButtons(page, { locked: true, templates: { user: [MINE, RAID], active: MINE } });
+  const templates = page.getByRole("combobox", { name: "Template", exact: true });
+  const says = page.getByText("Panel locked: unlock it to change template", { exact: true });
+  await expect(templates).toBeDisabled();
+  await expect(says).toBeVisible();
+
+  // One saved with it stays locked.
+  await changeMap(page);
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(1);
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(templates).toBeDisabled();
+
   await onPanel(page, "Lock").click();
   await removeButton(page, "Lock").click();
   await expect(onPanel(page, "Lock")).toHaveCount(0);
-  await expect(foot(page)).toHaveText(asRead(problem.message));
-  await expect(foot(page)).toHaveAttribute("role", "alert");
-  await expect(save(page)).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await save(page).click();
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(templates).toBeEnabled();
+  await expect(says).toHaveCount(0);
+
+  // The button that comes back does not lock it.
   await undoButton(page).click();
   await expect(onPanel(page, "Lock")).toBeVisible();
-  await expect(foot(page)).toHaveText("Everything is saved.");
+  await save(page).click();
+  await expect.poll(async () => (await saved(page)).length).toBe(3);
+  await expect(templates).toBeEnabled();
 });
 
 // --- The size of the page ---

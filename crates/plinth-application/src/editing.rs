@@ -533,9 +533,6 @@ pub enum EditError {
     /// The new button does nothing yet.
     #[error("`{0}` has no action")]
     NoAction(String),
-    /// The panel is locked, and no button would unlock it.
-    #[error("the panel is locked and no button would unlock it")]
-    NoUnlock,
     /// Nothing opens the folder any more, by its name.
     #[error("nothing would open the folder `{0}`")]
     NoWayIn(String),

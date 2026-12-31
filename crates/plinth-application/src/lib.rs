@@ -57,15 +57,18 @@ pub use usecases::{
 mod tests {
     use super::*;
     use crate::testing::*;
-    use crate::usecases::image_id;
+    use crate::usecases::{can_unlock, image_id};
+    use plinth_domain::show::{Condition, Face};
     use plinth_domain::testing::{launch, ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AfterPress, AppAction, Component, ComponentId, DeckId,
         DomainError, Folder, FolderId, GameAction, Gesture, ImageAsset, ImageKind, ImagePath,
         ImageRef, KeyBinding, KeyChord, KeyMacro, NavIntent, NavTransition, Page, PageId, Refusal,
-        RuntimeState, ScanCode, SchemaVersion, SidebarSide, Srgb8, Stroke, Template,
-        TemplateBuilder, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue, ViewKey,
+        RuntimeState, ScanCode, SchemaVersion, Sequence, Show, SidebarSide, Source, Srgb8, Step,
+        Stroke, Template, TemplateBuilder, ThemeCatalog, ThemeOverrides, TokenPath, TokenRule,
+        TokenSpec, TokenValue, ViewKey,
     };
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
     const KEY_T: ScanCode = ScanCode(20); // KEY_T
@@ -915,6 +918,180 @@ mod tests {
         );
         assert!(state.is_locked());
         assert!(input.recorded().is_empty());
+    }
+
+    // --- Whether the lock can still be taken off ---
+
+    /// The CPU, with `tap` while it is above 80%.
+    fn hot(tap: Option<Action>) -> Show {
+        Show {
+            source: Source::SystemCpu,
+            every_ms: None,
+            faces: vec![Face {
+                condition: Condition::Above(80),
+                label: None,
+                sublabel: None,
+                icon: None,
+                image: None,
+                style: ThemeOverrides::default(),
+                tone: None,
+                tap,
+                languages: BTreeMap::new(),
+            }],
+            decimal_mark: '.',
+        }
+    }
+
+    fn next_page() -> AppAction {
+        AppAction::Navigate(NavIntent::NextPage)
+    }
+
+    fn nav(intent: NavIntent) -> Action {
+        Action::App(AppAction::Navigate(intent))
+    }
+
+    fn opens(folder: &str) -> Action {
+        nav(NavIntent::OpenFolder(FolderId::new(folder).unwrap()))
+    }
+
+    /// The button `id` with `action`, which the lock lets through.
+    fn free(id: &str, col: u16, action: Action) -> Component {
+        let button = ComponentBuilder::button(id).at(0, col).label(id);
+        button.tap(action).disabled_when_locked(false).build()
+    }
+
+    fn the_lock(id: &str, col: u16) -> Component {
+        comp(id, col, Action::App(AppAction::ToggleLock))
+    }
+
+    /// Whether a panel locked on the first page of `template` could be unlocked.
+    fn unlocks(template: &Template) -> bool {
+        let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+        state.toggle_lock();
+        let before = state.clone();
+        let can = can_unlock(&state, template, &provider());
+        assert_eq!(state, before);
+        can
+    }
+
+    /// `button` on the first of two pages, and the lock on the second.
+    fn lock_after(button: Component) -> TemplateFixture {
+        TemplateFixture::new()
+            .page(vec![button])
+            .page(vec![the_lock("lock", 0)])
+    }
+
+    #[test]
+    fn the_lock_is_got_to_by_what_works_with_it_on() {
+        let next = || nav(NavIntent::NextPage);
+        let keys = || Action::Keys(KeyMacro::new(vec![KeyChord::single(KEY_T)]).unwrap());
+        let steps = |first: Step| {
+            Action::Sequence(Sequence::new(vec![first, Step::App(next_page())]).unwrap())
+        };
+        let game = |id: &str| Step::Game(GameAction(ActionId::new(id)));
+        let held = |allowed| {
+            let button = ComponentBuilder::button("held").label("held").tap(keys());
+            let button = button.long_press(next());
+            match allowed {
+                true => button.disabled_when_locked(false).build(),
+                false => button.build(),
+            }
+        };
+        for (what, button, can) in [
+            ("a tap the lock lets through", free("next", 0, next()), true),
+            ("a tap it blocks", comp("next", 0, next()), false),
+            ("a button that goes nowhere", free("t", 0, keys()), false),
+            ("a long press", held(true), true),
+            ("a long press it blocks", held(false), false),
+            ("steps", free("s", 0, steps(game("v_toggle_shield"))), true),
+            (
+                "steps with no key",
+                free("s", 0, steps(game("v_unbound"))),
+                false,
+            ),
+        ] {
+            assert_eq!(unlocks(&lock_after(button).build()), can, "{what}");
+        }
+    }
+
+    #[test]
+    fn the_lock_is_got_to_by_swiping_only_if_the_template_lets_it() {
+        for (written, can) in [(None, false), (Some(true), false), (Some(false), true)] {
+            let template = lock_after(comp("map", 0, nav(NavIntent::NextPage)));
+            let template = template.builder().swipe_disabled_when_locked(written);
+            assert_eq!(unlocks(&template.build().unwrap()), can, "{written:?}");
+        }
+    }
+
+    /// What it shows then may be the face with other keys.
+    #[test]
+    fn a_tap_that_changes_with_what_the_button_shows_does_not_count() {
+        let keys = Action::Keys(KeyMacro::new(vec![KeyChord::single(KEY_T)]).unwrap());
+        for (tap, can) in [(Some(keys), false), (None, true)] {
+            let steps = vec![Step::Wait(Duration::from_millis(1)), Step::App(next_page())];
+            let steps = Action::Sequence(Sequence::new(steps).unwrap());
+            let mut button = free("next", 0, steps);
+            button.show = Some(hot(tap));
+            assert_eq!(unlocks(&lock_after(button).build()), can);
+        }
+    }
+
+    /// Into a folder and out of it to another page, and folders that open one
+    /// another without end.
+    #[test]
+    fn the_lock_is_got_to_through_folders() {
+        let template = |last: Component| {
+            TemplateFixture::new()
+                .page(vec![free("in", 0, opens("a"))])
+                .page(vec![last])
+                .folder(
+                    "a",
+                    AfterPress::Stay,
+                    vec![vec![
+                        free("ab", 0, opens("b")),
+                        free("back", 1, nav(NavIntent::Back)),
+                    ]],
+                )
+                .folder(
+                    "b",
+                    AfterPress::Stay,
+                    vec![vec![
+                        free("ba", 0, opens("a")),
+                        free("out", 1, nav(NavIntent::GoToPage(page_id(1)))),
+                    ]],
+                )
+                .build()
+        };
+        assert!(unlocks(&template(the_lock("lock", 0))));
+        assert!(!unlocks(&template(comp(
+            "map",
+            0,
+            nav(NavIntent::PrevPage)
+        ))));
+    }
+
+    /// Eight folders that all open one another have over a hundred thousand ways
+    /// through them: it gives up, and what is near is still found.
+    #[test]
+    fn a_maze_of_folders_ends() {
+        let names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+        let maze = |with_lock: Option<&str>| {
+            let mut all = TemplateFixture::new().page(vec![free("in", 0, opens("a"))]);
+            for from in names {
+                let to = |(col, to): (usize, &&str)| {
+                    free(&format!("{from}_{to}"), col as u16, opens(to))
+                };
+                let mut buttons: Vec<Component> = names.iter().enumerate().map(to).collect();
+                buttons.push(comp(&format!("{from}_back"), 8, nav(NavIntent::Back)));
+                if with_lock == Some(from) {
+                    buttons.push(the_lock("lock", 9));
+                }
+                all = all.folder(from, AfterPress::Stay, vec![buttons]);
+            }
+            all.build()
+        };
+        assert!(unlocks(&maze(Some("h"))));
+        assert!(!unlocks(&maze(None)));
     }
 
     #[test]

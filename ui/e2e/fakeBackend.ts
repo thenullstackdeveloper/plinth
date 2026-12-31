@@ -816,7 +816,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
  * kept off it, on at first too, is only of the settings. With the panel off this computer
  * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
- * at once, as the user's own. On again, the template of the application in use comes back.
+ * at once, as the user's own; and the lock goes off. On again, the template of the application in use comes back.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -1757,6 +1757,11 @@ export function fakeWindow(
         case "set_panel_on_screen":
           displaySettings = { ...displaySettings, onScreen: (args as { on: boolean }).on };
           if (displaySettings.onScreen) settle();
+          else if (state.locked) {
+            // Nothing in sight would unlock it.
+            state.locked = false;
+            emit("settings-changed", null);
+          }
           return changed();
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
@@ -2147,6 +2152,12 @@ export function fakeWindow(
             emit("settings-changed", null);
           }
           emit("panel-changed", null);
+          // Without its button nobody could take the lock off.
+          const unlocks = ({ tap }: EditTemplate["buttons"][number]) => tap?.kind === "app" && tap.action === "app.toggle_lock";
+          if (isShown && state.locked && !draft.buttons.some(unlocks)) {
+            state.locked = false;
+            lockTurned();
+          }
           const still = isCopy || isNewFolder ? (setup.editorSays.still ?? null) : null;
           const notShown = isShown ? null : (setup.editorSays.notShown ?? null);
           const left = isNewFolder ? (setup.editorSays.left ?? null) : null;

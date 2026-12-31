@@ -511,7 +511,7 @@ boundary and **only sends intent, never keys**.
   template on the panel with `Panel::show_for_display`, which saves nothing, or the user's when
   none is wanted; `Panel::is_for_app` says which of the two it is. It takes its turn with the
   changes of the displays (`displays::in_turn`), never on the main thread, and a locked panel keeps
-  its template until a press unlocks it. A template picked by hand, in the tray or in the settings,
+  its template until it is unlocked. A template picked by hand, in the tray or in the settings,
   goes through `pick_on`: with the application's own on the panel it is not put there but asked
   about (`AppFollow::ask`), and the panel hears of the question, and of its end, with
   `template-question`. An answer to an older one does nothing. What the user changes to is kept for
@@ -527,8 +527,12 @@ boundary and **only sends intent, never keys**.
   keeps the draft (`ui/src/store/editorStore.ts`) and Rust judges it: `check` writes it in memory over the text
   that was read, loads it, checks that it fits the panel and that it says what the draft does. Saving does the
   same in turn with the changes of the displays, refuses a file that is not as it was read, writes it and gives
-  it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. The page
-  names the text it opened by a number (`OpenedTemplates`).
+  it to the panel with `Panel::put_edited`, which stays on its page, with its folders and its lock. If no
+  button for the lock can be got to any more (`usecases::can_unlock`, which goes from the view on screen wherever
+  the lock lets a swipe or a button lead) the panel is unlocked, since nobody could do it: that of this computer
+  and that of each device with it, each with its own lock. What the lock kept waiting comes then
+  (`save_and_catch_up`, `catch_up_apart`), first the displays and then the application in use, on every panel.
+  The page names the text it opened by a number (`OpenedTemplates`).
   How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
   its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
   be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
@@ -573,7 +577,8 @@ boundary and **only sends intent, never keys**.
   minimized is not, nor that the user took it off this computer (`TurnedOff`).
 - The panel off this computer (`Panel::set_on_screen`, `panel_on_screen` in `prefs.json`): its window is made
   and placed as always, and hidden. `set_panel_on_screen` takes its turn (`displays::in_turn`), lets go of what
-  runs with the panel taken, and then, with it let go, `displays::follow_switch` moves the window. Back, the
+  runs and takes the lock off, whose button is no longer in sight, with the panel taken, and then, with it let
+  go, `displays::follow_switch` puts the menu of the tray again and moves the window. Back, the
   displays and the application in use are followed first, so it is seen in its place and with its template.
   Everything that shows the window asks the switch before (`displays::show_if_on_screen`). It is hidden and shown
   by its `HWND`, not with Tauri: its `show` would give it the focus. Meanwhile no press starts anything, no

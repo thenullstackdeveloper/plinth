@@ -582,6 +582,28 @@ test("the_switch_is_on_and_is_kept", async ({ page }) => {
   await expect(box).toBeChecked();
 });
 
+/** Nothing on this PC would unlock it, so the templates can be chosen again at once. */
+test("a locked panel is unlocked as it goes off, and is back with the template chosen meanwhile", async ({ page }) => {
+  await openListening(page, { locked: true, templates: { user: [RAID] } });
+  const box = page.getByRole("checkbox", { name: "Show the panel on this PC" });
+  await expect(picker(page)).toBeDisabled();
+  await expect(waitingLine(page)).toHaveText(LOCKED);
+
+  await box.click();
+  await expect(box).not.toBeChecked();
+  await expect(picker(page)).toBeEnabled();
+  await expect(page.getByText(LOCKED)).toHaveCount(0);
+  await picker(page).selectOption({ label: "raid" });
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(picker(page)).toBeEnabled();
+  await expect(page.getByText(LOCKED)).toHaveCount(0);
+  expect(await shownTemplate(page)).toBe("raid");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a panel saved off opens with its switch off", async ({ page }) => {
   await openSettings(page, { saved: { onScreen: false } });
   await expect(page.getByRole("checkbox", { name: "Show the panel on this PC" })).not.toBeChecked();

@@ -450,7 +450,6 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::OriginalGone => "У Plinth больше нет прежней версии, поэтому чего-то бы не хватало. Ничего не сохранено: откажись от изменений.".into(),
         EditError::NoName(_) => "Кнопке нужно название.".into(),
         EditError::NoAction(_) => "Выбери, что делает кнопка.".into(),
-        EditError::NoUnlock => "Панель заблокирована, и ни одна кнопка её не разблокирует.".into(),
         EditError::NoWayIn(which) => format!("Папку `{which}` ничто бы не открывало."),
         EditError::NoWayOut(which) => format!("Из папки `{which}` не было бы пути назад."),
         EditError::EmptyPage(which) => format!("Страница `{which}` осталась бы без кнопок."),
