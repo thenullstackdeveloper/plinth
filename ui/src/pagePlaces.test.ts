@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { EditAction, EditButton, EditFolder, Editor, EditPage, EditPlace, EditStep, EditTemplate } from "./adapters/panelApi";
-import { type Branch, freshPlaceId, type Gone, inTree, leaving, type Leaving, type Target } from "./pagePlaces";
+import type { EditAction, EditApart, EditButton, EditFolder, Editor, EditPage, EditPlace, EditStep, EditTemplate } from "./adapters/panelApi";
+import { type Branch, freshPlaceId, type Gone, inTree, leaving, type Leaving, onlyOpenedBy, type Target, unreachable, withItsLanguages } from "./pagePlaces";
 import { placeKey } from "./store/editorStore";
 import editorFixture from "./testing/fixtures/editor.json";
 import shared from "./testing/fixtures/leaving.json";
@@ -36,7 +36,7 @@ const button = (id: string, place: EditPlace, its: Partial<EditButton> = {}): Ed
 const templateOf = (pages: EditPlace[], folders: string[], ...buttons: EditButton[]): EditTemplate => ({
   ...FIXTURE.template,
   pages: pages.map((place): EditPage => ({ place, name: null, nameLanguage: null, rows: 1, cols: 9, minRows: 0, minCols: 0 })),
-  folders: folders.map((id): EditFolder => ({ id, name: null, parent: null })),
+  folders: folders.map((id): EditFolder => ({ id, name: null, nameLanguage: null, afterPress: "close", parent: null })),
   buttons: buttons.map((one, col) => ({ ...one, row: 0, col })),
 });
 
@@ -240,6 +240,201 @@ describe("the folders that go with a page", () => {
   });
 });
 
+describe("what goes with a folder", () => {
+  test("a_folder_goes_with_the_button_that_opens_it", () => {
+    const template = templateOf(
+      [at("home"), at("first", "bag"), at("second", "bag"), at("first", "pouch"), at("first", "other")],
+      ["bag", "pouch", "other"],
+      button("stays", at("home")),
+      button("whole", at("home"), { tap: open("bag"), longPress: keys("b") }),
+      button("long", at("home"), { longPress: open("bag") }),
+      button("double", at("home"), { doubleTap: macro(key("a"), wait(50), { kind: "app", action: "app.open_folder:bag" }) }),
+      button("page", at("home"), { tap: goTo("bag") }),
+      button("bag_back", at("first", "bag"), { tap: BACK }),
+      button("bag_pouch", at("second", "bag"), { tap: open("pouch") }),
+      button("bag_other", at("second", "bag"), { tap: open("other") }),
+      button("pouch_back", at("first", "pouch"), { tap: BACK }),
+      button("other_bag", at("first", "other"), { tap: open("bag"), doubleTap: BACK }),
+      button("other_back", at("first", "other"), { tap: BACK }),
+      button("side", SIDEBAR, { tap: open("other") }),
+    );
+    const result = gone(template, { folder: "bag" });
+    // What is in it, and in the one that only it opens; `other` has its own way in.
+    expect(ids(result.folders)).toEqual(["bag", "pouch"]);
+    expect(ids(result.buttons)).toEqual(["bag_back", "bag_other", "bag_pouch", "pouch_back"]);
+    // And what led to it, wherever it is.
+    expect(linksOf(result)).toEqual(["double: step", "long: longPress", "other_bag: all", "whole: all"]);
+    expect(find(result, "long")).toEqual({ ...template.buttons[2], longPress: null });
+    expect(find(result, "double")?.doubleTap).toEqual(macro(key("a")));
+    expect(result.template.pages.map(({ place }) => placeKey(place))).toEqual(["/home", "other/first"]);
+    expect(ids(result.template.buttons)).toEqual(["double", "long", "other_back", "page", "side", "stays"]);
+  });
+
+  test("its only page is no reason for it to stay", () => {
+    const template = templateOf([at("home"), at("first", "bag")], ["bag"], button("stays", at("home")), button("open", at("home"), { tap: open("bag") }), button("back", at("first", "bag"), { tap: BACK }));
+    expect(gone(template, { folder: "bag" }).template).toEqual({
+      ...template,
+      pages: [template.pages[0]],
+      folders: [],
+      buttons: [template.buttons[0]],
+    });
+  });
+});
+
+/** What a gesture does in another language. */
+const apart = (language: string | null, action: EditAction, its: Partial<EditApart> = {}): EditApart => ({ gesture: "tap", language, shown: false, action, ...its });
+
+describe("what leads there in another language", () => {
+  test("a step goes from the languages that have it, and the others stay as they are", () => {
+    const others = [apart("es", macro(goes("maps"), key("b"), wait(50), goes("maps"))), apart("fr", macro(key("c"), wait(50)))];
+    const template = twoPages(button("macro", at("home"), { tap: macro(key("a")), keysLanguage: "en", apart: others }));
+    const result = gone(template, MAPS);
+    // It is said, though nothing of what is seen of it goes.
+    expect(linksOf(result)).toEqual(["macro: step"]);
+    expect(find(result, "macro")).toEqual({
+      ...template.buttons[1],
+      apart: [apart("es", macro(key("b"))), others[1]],
+    });
+  });
+
+  test("a gesture with nothing left in one of them goes whole", () => {
+    const back = apart("es", macro(goes("maps"), wait(20)));
+    const template = twoPages(
+      button("tap", at("home"), { keysLanguage: "en", longPress: keys("b"), apart: [back] }),
+      button("long", at("home"), {
+        keysLanguage: "en",
+        longPress: keys("b"),
+        doubleTap: keys("c"),
+        apart: [apart("es", goTo("maps"), { gesture: "longPress" }), apart("es", keys("d"), { gesture: "doubleTap" })],
+      }),
+      // What is seen leads there, and in Spanish it does not.
+      button("seen", at("home"), { keysLanguage: "en", doubleTap: goTo("maps"), apart: [apart("es", keys("d"), { gesture: "doubleTap" })] }),
+    );
+    const result = gone(template, MAPS);
+    expect(linksOf(result)).toEqual(["long: longPress", "seen: doubleTap", "tap: all"]);
+    const long = find(result, "long");
+    expect(long).toMatchObject({ longPress: null, doubleTap: keys("c") });
+    expect(long?.apart, "of the gesture that is left").toEqual([apart("es", keys("d"), { gesture: "doubleTap" })]);
+    expect(find(result, "seen")?.apart ?? []).toEqual([]);
+  });
+
+  test("what is seen for want of a language of one's own goes in both places", () => {
+    const steps = macro(key("a"), goes("maps"));
+    const template = twoPages(button("macro", at("home"), { tap: steps, keysLanguage: "en", apart: [apart("en", steps, { shown: true })] }));
+    expect(find(gone(template, MAPS), "macro")).toMatchObject({ tap: macro(key("a")), apart: [apart("en", macro(key("a")), { shown: true })] });
+  });
+
+  test("what a button does on its own is looked at too, though everybody else has an entry of their own", () => {
+    // Opened in Spanish, with both buttons written the old way: nobody names the language of the others.
+    const inSpanish = (id: string, place: EditPlace, tap: EditAction, own: EditAction) => button(id, place, { tap, keysLanguage: "es", apart: [apart(null, own)] });
+    const template = templateOf(
+      [at("home"), at("maps"), at("first", "cave")],
+      ["cave"],
+      button("stays", at("home")),
+      inSpanish("cave_in_spanish", at("home"), open("cave"), keys("k")),
+      inSpanish("cave_on_its_own", at("maps"), keys("b"), open("cave")),
+      button("back", at("first", "cave"), { tap: BACK }),
+    );
+    expect(unreachable(template)).toEqual([]);
+    const result = gone(template, MAPS);
+    expect(ids(result.folders)).toEqual(["cave"]);
+    expect(linksOf(result)).toEqual(["cave_in_spanish: all"]);
+    expect(onlyOpenedBy(template, template.buttons[2])?.id).toBe("cave");
+  });
+
+  test("a folder nobody can open any more in one language goes, though in another one they can", () => {
+    const template = templateOf(
+      [at("home"), at("maps"), at("first", "bag")],
+      ["bag"],
+      button("stays", at("home")),
+      button("in_english", at("home"), { tap: open("bag"), keysLanguage: "en", apart: [apart("es", keys("b"))] }),
+      button("in_spanish", at("maps"), { tap: keys("a"), keysLanguage: "en", apart: [apart("es", open("bag"))] }),
+      button("back", at("first", "bag"), { tap: BACK }),
+    );
+    const result = gone(template, MAPS);
+    expect(ids(result.folders)).toEqual(["bag"]);
+    expect(linksOf(result)).toEqual(["in_english: all"]);
+    expect(ids(result.template.buttons)).toEqual(["stays"]);
+    // Who has French sees the English one: with that one the folder stays.
+    const both = { ...template, buttons: template.buttons.map((one) => (one.id === "in_english" ? { ...one, apart: [apart("es", open("bag"))] } : one)) };
+    expect(gone(both, MAPS).folders).toEqual([]);
+  });
+});
+
+describe("what a button does in its other languages, once it is changed", () => {
+  const es = apart("es", macro(key("b"), goes("maps")));
+  const was = button("macro", at("home"), { tap: macro(key("a")), doubleTap: keys("c"), keysLanguage: "en", apart: [es, apart("es", keys("d"), { gesture: "doubleTap" })] });
+  const here = twoPages(was);
+  const changed = (its: Partial<EditButton>, template = here) => withItsLanguages({ ...was, ...its }, was, template);
+
+  test("it stays with another action of the same kind, and goes with one of another", () => {
+    expect(changed({ tap: macro(key("x")) }).apart).toEqual(was.apart);
+    expect(changed({ label: "Other" }).apart).toEqual(was.apart);
+    expect(changed({ tap: keys("x") }).apart, "of the tap alone").toEqual([was.apart?.[1]]);
+    expect(changed({ tap: keys("x"), doubleTap: null })).not.toHaveProperty("apart");
+    // A page and an application are written in the same place; a loop of one key and one of steps are not.
+    const app = { ...was, tap: goTo("home"), apart: [apart("es", goTo("maps"))] };
+    expect(withItsLanguages({ ...app, tap: { kind: "other", action: "a.b" } }, app, here).apart).toHaveLength(1);
+    const loop = (asKeys: boolean): EditAction => ({ kind: "loop", steps: [key("a")], asKeys, everyMs: 500 });
+    const looped = { ...was, tap: loop(true), apart: [apart("es", loop(true))] };
+    expect(withItsLanguages({ ...looped, tap: loop(false) }, looped, here).apart ?? []).toEqual([]);
+  });
+
+  test("it is back with the kind it had, but for what leads to a page that is gone", () => {
+    const without = changed({ tap: keys("x") });
+    expect(withItsLanguages({ ...without, tap: macro(key("y")) }, was, here).apart).toEqual(was.apart);
+    const { template } = gone(here, MAPS);
+    const back = withItsLanguages({ ...without, tap: macro(key("y")) }, was, template);
+    expect(back.apart?.find(({ gesture }) => gesture === "tap")?.action).toEqual(macro(key("b")));
+    // With nothing left in one of them, none is.
+    const whole = { ...was, apart: [apart("es", macro(goes("maps"))), apart("fr", macro(key("c")))] };
+    expect(withItsLanguages({ ...whole, tap: macro(key("y")), apart: [] }, whole, template).apart ?? []).toEqual([]);
+  });
+
+  test("a button that does the same in all is not touched", () => {
+    const plain = button("plain", at("home"));
+    expect(withItsLanguages(plain, plain, here)).toBe(plain);
+    expect(withItsLanguages(plain, undefined, here)).toBe(plain);
+  });
+});
+
+test("the folder that only a button opens is told, in any language and wherever it is inside", () => {
+  const template = templateOf(
+    [at("home"), at("one", "in"), at("one", "bag"), at("one", "free")],
+    ["in", "bag", "free"],
+    button("both", at("home"), { tap: open("free"), longPress: open("bag") }),
+    button("other", at("home"), { tap: open("free") }),
+    button("deep", at("one", "bag"), { tap: open("in") }),
+    button("back", at("one", "in"), { tap: BACK }),
+    button("back_2", at("one", "free"), { tap: BACK }),
+  );
+  const of = (id: string, from = template) => onlyOpenedBy(from, from.buttons.find((one) => one.id === id) as EditButton)?.id;
+  // `in` is lost with it, and is not what it opens.
+  expect(of("both")).toBe("bag");
+  expect(of("other")).toBeUndefined();
+  expect(of("deep")).toBe("in");
+  expect(unreachable(template)).toEqual([]);
+  // In Spanish only `both` opens the free one.
+  const others = { ...template, buttons: template.buttons.map((one) => (one.id === "other" ? { ...one, keysLanguage: "en", apart: [apart("es", keys("b"))] } : { ...one, longPress: null })) };
+  expect(of("both", others)).toBe("free");
+  expect(of("other", others)).toBeUndefined();
+  expect(ids(unreachable(others))).toEqual(["bag", "in"]);
+});
+
+test("who has a language of their own in one gesture and not in another sees each as it is", () => {
+  // In German: the tap is the English one, and the long press is theirs, which opens nothing.
+  const both = button("both", at("home"), {
+    tap: keys("a"),
+    longPress: keys("g"),
+    keysLanguage: "en",
+    apart: [apart("en", keys("a"), { shown: true }), apart("en", open("bag"), { gesture: "longPress" })],
+  });
+  const template = templateOf([at("home"), at("one", "bag")], ["bag"], both, button("back", at("one", "bag"), { tap: BACK }), button("plain", at("home"), { doubleTap: null }));
+  expect(ids(unreachable(template)), "not in German").toEqual(["bag"]);
+  const german = { ...template, buttons: [...template.buttons, button("mine", at("home"), { tap: open("bag"), keysLanguage: "de", apart: [apart("en", keys("a"))] })] };
+  expect(unreachable(german), "each has one").toEqual([]);
+});
+
 test("the_only_page_stays", () => {
   const one = templateOf([at("home"), at("first", "bag")], ["bag"], button("open", at("home"), { tap: open("bag") }), button("back", at("first", "bag"), { tap: BACK }));
   expect(leaving(one, { page: at("home") }), "of the template").toEqual({ why: "onlyPage" });
@@ -250,11 +445,12 @@ test("the_only_page_stays", () => {
 
 /** What Rust says of each page and folder of some templates, as `leaving` of `crates/plinth-tauri/tests/generated.rs` writes it. */
 type SharedCase = { target: Target; refused: string | null; after: EditTemplate | null; links: { button: string; what: Gone["what"] }[] };
-type Shared = { name: string; template: EditTemplate; cases: SharedCase[] };
+/** `language` is that of who has it opened: what a button does in the others is not what it shows. */
+type Shared = { name: string; language: string | null; template: EditTemplate; cases: SharedCase[] };
 
 describe("it takes away what Rust refuses, and no more", () => {
-  for (const { name, template, cases } of shared as Shared[]) {
-    test.each(cases.map((one) => [JSON.stringify(one.target), one] as const))(`${name} without %s`, (_, { target, refused, after, links }) => {
+  for (const { name, language, template, cases } of shared as Shared[]) {
+    test.each(cases.map((one) => [JSON.stringify(one.target), one] as const))(`${name}${language === null ? "" : ` in ${language}`} without %s`, (_, { target, refused, after, links }) => {
       const result = leaving(template, target);
       if (after === null) {
         expect(refused).toBe("only-page");
@@ -333,6 +529,11 @@ describe("the tree of the pages", () => {
     );
     expect(tree(template).pages).toEqual(["/home", { a: ["a/first", { b: ["b/first", { c: ["c/first"] }] }] }]);
     for (const one of [template, NESTED, ...(shared as Shared[]).map(({ template }) => template)]) expect(allIn(one)).toEqual(allOf(one));
+  });
+
+  test("a folder that is only opened in another language is under its page", () => {
+    const template = templateOf([at("home"), at("one", "bag")], ["bag"], button("a", at("home"), { keysLanguage: "en", apart: [apart("es", open("bag"))] }), button("back", at("one", "bag"), { tap: BACK }));
+    expect(tree(template)).toEqual({ pages: ["/home", { bag: ["bag/one"] }], sidebar: [] });
   });
 
   test("a folder that nothing opens for now is not lost", () => {

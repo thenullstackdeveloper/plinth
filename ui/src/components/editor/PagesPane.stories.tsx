@@ -50,7 +50,7 @@ export const APageChosen: Story = {
   },
 };
 
-/** One is added inside it. */
+/** One is added inside it, and it has a card of its own. */
 export const AFolderChosen: Story = {
   name: "Folder chosen",
   play: async ({ canvas, userEvent }) => {
@@ -58,6 +58,32 @@ export const AFolderChosen: Story = {
     await expect(canvas.getByRole("treeitem", { name: /^Raid/ })).toHaveAttribute("aria-selected", "true");
     await expect(canvas.getByRole("button", { name: "Add a page inside" })).toBeEnabled();
     await expect(canvas.queryByRole("button", { name: "Delete the page" })).toBeNull();
+    await expect(canvas.getByRole("textbox", { name: "Name of the folder" })).toHaveValue("Raid");
+    await expect(canvas.getByRole("button", { name: "Delete the folder" })).toBeEnabled();
+  },
+};
+
+export const NoRoomForAFolder: Story = {
+  name: "No room left",
+  beforeEach: () => opened({ page: "/combat", refused: { why: "noRoomForFolder" } }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(/\bno room\b/);
+    await expect(canvas.getByRole("button", { name: "Add a folder" })).toBeEnabled();
+  },
+};
+
+/** Its pages and those of the folders inside it, and what led there. */
+export const AFolderIsAskedToo: Story = {
+  name: "Folder asked before",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("treeitem", { name: /^Raid/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Delete the folder" }));
+    const asked = within(await canvas.findByRole("dialog", { name: /Raid/ }));
+    await expect(asked.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
+      expect.stringMatching(/Marks.*2 buttons/),
+      expect.stringMatching(/Raid.*Menus/),
+    ]);
+    await expect(useEditorStore.getState().template?.folders).toHaveLength(1);
   },
 };
 

@@ -32,7 +32,7 @@ export function GoneDialog({ template, target, leaving, onDelete, onClose }: Gon
     doubleTap: say.goesDoubleTap,
     step: say.goesStep,
   };
-  const tabs = new Map(pageTabs(template).map(({ key, name }) => [key, name]));
+  const tabs = new Map(pageTabs(template, say.folderWithoutName).map(({ key, name }) => [key, name]));
   const tabOf = (place: EditPlace) => tabs.get(placeKey(place)) ?? "";
   const where = (place: EditPlace) => (place.kind === "sidebar" ? say.onSidebar : say.onPage(tabOf(place)));
   /** Alone in its line, a page without a name is not only a number. */
@@ -42,11 +42,11 @@ export function GoneDialog({ template, target, leaving, onDelete, onClose }: Gon
     const at = deck.findIndex((page) => placeKey(page.place) === placeKey(place));
     if (deck[at]?.name != null) return tabOf(place);
     const number = say.pageNumber(at + 1);
-    return place.folder === null ? number : `${folderPath(template, place.folder)} › ${number}`;
+    return place.folder === null ? number : `${folderPath(template, place.folder, say.folderWithoutName)} › ${number}`;
   };
   const stay = new Set(leaving.template.pages.map(({ place }) => placeKey(place)));
   const pages = template.pages.filter(({ place }) => !stay.has(placeKey(place)));
-  const title = "page" in target ? say.deletePageAsk(tabOf(target.page)) : library.deleteAsk(folderPath(template, target.folder));
+  const title = "page" in target ? say.deletePageAsk(tabOf(target.page)) : say.deleteFolderAsk(folderPath(template, target.folder, say.folderWithoutName));
   return (
     <Question className="unsaved-dialog gone-dialog" title={<WithNames text={title} />} onCancel={onClose}>
       <div className="gone-dialog__list" tabIndex={0}>

@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { EditButton, EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import type { EditAction, EditButton, EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
 import { NO_LOOK } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
-import { changeButton, freshId, placeKey, useEditorStore } from "./editorStore";
+import { asSeen, changeButton, folderPath, freshId, placeKey, useEditorStore } from "./editorStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
@@ -578,4 +578,429 @@ test("a_page_id_is_not_used_again_while_it_can_be_undone", async () => {
   store().undo();
   store().undo();
   expect(pages()).toContain("/page_1");
+});
+
+// --- Folders: what is sent to Rust of each is in `editorStorePages.test.ts` ---
+
+const goTo = (page: string) => ({ kind: "app" as const, action: `app.go_to_page:${page}` });
+const open = (folder: string) => ({ kind: "app" as const, action: `app.open_folder:${folder}` });
+const folderOf = (id: string) => draft().folders.find((one) => one.id === id);
+const at = (page: string, folder: string | null = null): EditPlace => ({ kind: "page", folder, page });
+
+/** What Rust says of the first folder without a name that is new or had it, which goes before what is wrong with a button. */
+const unnamed = (sent: EditTemplate, saved = EDITOR.template): EditProblem | null => {
+  const one = sent.folders.find(({ id, name }) => name === null && saved.folders.find((old) => old.id === id)?.name !== null);
+  return one === undefined ? null : { ...problem("no-folder-name", "The folder needs a name."), folder: one.id };
+};
+
+test("a_new_folder_has_a_way_in_and_out", () => {
+  store().choose("build");
+  store().addFolder({ back: "Atrás" });
+  expect(folderOf("folder_1")).toEqual({ id: "folder_1", name: null, nameLanguage: null, afterPress: "close", parent: null });
+  const inside = at("page_1", "folder_1");
+  expect(draft().pages.at(-1)).toEqual({ place: inside, name: null, nameLanguage: null, rows: 2, cols: 3, minRows: 0, minCols: 0 });
+  const made = draft().buttons.filter(({ id }) => buttonOf(id, EDITOR.template) === undefined);
+  expect(made).toHaveLength(2);
+  expect(made.find(({ place }) => placeKey(place) === "folder_1/page_1")).toMatchObject({
+    label: "Atrás",
+    tap: { kind: "app", action: "app.back" },
+    row: 0,
+    col: 0,
+  });
+  // In the first gap of the page in sight, row by row.
+  expect(made.find(({ place }) => placeKey(place) === "/menus")).toMatchObject({ label: "", tap: open("folder_1"), row: 0, col: 2 });
+  expect(store()).toMatchObject({ pane: "pages", page: "folder_1/page_1", refused: null });
+
+  // It is all one step.
+  store().undo();
+  expect(draft()).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ canUndo: false, dirty: false, chosen: "build", page: "/menus" });
+  store().redo();
+  expect(folderOf("folder_1")).toBeDefined();
+
+  // Inside another one, from the page that is in sight; and no id is used twice.
+  store().addFolder({ back: "Atrás" });
+  expect(folderOf("folder_2")).toMatchObject({ parent: "folder_1" });
+  expect(buttonsAt("folder_1/page_1").map(({ tap }) => tap)).toContainEqual(open("folder_2"));
+  expect(new Set(ids()).size).toBe(ids().length);
+  const pages = draft().pages.map(({ place }) => (place.kind === "page" ? place.page : ""));
+  expect(new Set(pages).size, "no page is called as another").toBe(pages.length);
+  expect(EDITOR.template.folders.every((was) => folderOf(was.id) !== undefined)).toBe(true);
+});
+
+/** The buttons of the page `key` of the draft. */
+const buttonsAt = (key: string) => draft().buttons.filter(({ place }) => placeKey(place) === key);
+
+test("without_a_free_cell_nothing_is_added", () => {
+  // One cell, and a button in it.
+  store().showPage("/combat");
+  store().addFolder(WORDS);
+  expect(draft()).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ refused: { why: "noRoomForFolder" }, canUndo: false, dirty: false, page: "/combat" });
+  // A large button takes all of its cells.
+  store().showPage("/menus");
+  store().change((template) => changeButton(template, "build", (button) => ({ ...button, colSpan: 2 })));
+  expect(store().refused, "until something else is done").toBeNull();
+  store().change((template) => changeButton(template, "heal", (button) => ({ ...button, colSpan: 2 })));
+  store().addFolder(WORDS);
+  expect(store().refused).toEqual({ why: "noRoomForFolder" });
+  expect(draft().folders).toHaveLength(1);
+  // With one more it fits, and it is the last cell of all.
+  store().change((template) => changeButton(template, "heal", (button) => ({ ...button, colSpan: 1 })));
+  store().addFolder(WORDS);
+  expect(store().refused).toBeNull();
+  expect(buttonsAt("/menus").at(-1)).toMatchObject({ row: 1, col: 1, tap: open("folder_1") });
+});
+
+test("its_button_is_renamed_only_if_they_matched", async () => {
+  const [any] = EDITOR.template.buttons;
+  const more = [
+    { id: "same", label: "Raid", tap: open("raid") },
+    { id: "other", label: "To the raid", tap: open("raid") },
+    { id: "close", label: "raid", tap: open("raid") },
+    { id: "held", label: "Raid", longPress: open("raid") },
+    { id: "elsewhere", label: "Raid", tap: open("camp") },
+    { id: "plain", label: "Raid" },
+  ].map((its, col) => ({ ...any, row: 2, col, ...its }));
+  const camp = { ...EDITOR.template.folders[0], id: "camp" };
+  await start({ ...EDITOR, template: { ...EDITOR.template, folders: [...EDITOR.template.folders, camp], buttons: [...EDITOR.template.buttons, ...more] } });
+  for (const name of ["B", "Bo", "Bosses"]) store().renameFolder("raid", name);
+  const labels = () => Object.fromEntries(["open_raid", ...more.map(({ id }) => id)].map((id) => [id, buttonOf(id)?.label]));
+  expect(folderOf("raid")?.name).toBe("Bosses");
+  expect(folderOf("camp")?.name).toBe("Raid");
+  expect(labels()).toEqual({ open_raid: "Bosses", same: "Bosses", other: "To the raid", close: "raid", held: "Raid", elsewhere: "Raid", plain: "Raid" });
+  // The letters are undone at once, and both with them.
+  store().undo();
+  expect(folderOf("raid")?.name).toBe("Raid");
+  expect(labels()).toMatchObject({ open_raid: "Raid", same: "Raid" });
+  expect(store()).toMatchObject({ canUndo: false, dirty: false });
+
+  // One that was called another thing goes on so, once and for all.
+  store().change((template) => changeButton(template, "open_raid", (button) => ({ ...button, label: "Fights" })));
+  store().renameFolder("raid", "Bosses");
+  expect(labels()).toMatchObject({ open_raid: "Fights", same: "Bosses" });
+});
+
+test("a new folder and its button are given their name at once, and only it is taken away with nothing", () => {
+  store().addFolder(WORDS);
+  const opens = () => draft().buttons.find(({ tap }) => tap?.kind === "app" && tap.action === "app.open_folder:folder_1");
+  for (const name of ["S", "Sp", "Spells"]) store().renameFolder("folder_1", name);
+  expect([folderOf("folder_1")?.name, opens()?.label]).toEqual(["Spells", "Spells"]);
+  // Nothing written is no name.
+  for (const name of ["", "  "]) {
+    store().renameFolder("folder_1", name);
+    expect(folderOf("folder_1")?.name).toBeNull();
+  }
+  store().renameFolder("folder_1", "Magic");
+  expect([folderOf("folder_1")?.name, opens()?.label]).toEqual(["Magic", "Magic"]);
+  // One of the file that had none keeps the name of its button.
+  store().change((template) => ({ ...template, folders: template.folders.map((one) => (one.id === "raid" ? { ...one, name: null } : one)) }));
+  store().renameFolder("raid", "Bosses");
+  expect(buttonOf("open_raid")?.label).toBe("Raid");
+});
+
+test("what a folder does after a key is a step, and choosing the same is none", () => {
+  store().setAfterPress("raid", "close");
+  expect(store()).toMatchObject({ canUndo: false, dirty: false });
+  store().setAfterPress("raid", "home");
+  store().setAfterPress("raid", "stay");
+  expect(folderOf("raid")?.afterPress).toBe("stay");
+  store().undo();
+  expect(folderOf("raid")?.afterPress, "each one apart").toBe("home");
+  store().undo();
+  expect(draft()).toEqual(EDITOR.template);
+});
+
+test("a_folder_without_a_name_does_not_hide_another_cut_off", async () => {
+  check = (sent) => emptyPage(sent) ?? unnamed(sent) ?? (buttonOf("open_raid", sent) === undefined ? NO_WAY_IN : null);
+  store().addFolder(WORDS);
+  store().renameFolder("raid", "");
+  await pass(CHECK_MS);
+  expect(store().problem, "it cannot be saved so").toMatchObject({ reason: "no-folder-name", folder: "raid" });
+  const before = structuredClone(draft());
+  invokeMock.mockClear();
+  await store().remove("open_raid");
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ message: NO_WAY_IN.message });
+  // Only to ask: what is new has something for a name, and nothing is put in the draft.
+  expect(checked()[0].draft.folders.every(({ name }) => name !== null && name.trim() !== "")).toBe(true);
+  await store().remove("build");
+  expect(folderOf("folder_1")?.name).toBeNull();
+  expect(ids()).not.toContain("build");
+});
+
+test("a folder goes once Rust says it can, and why it cannot is said", async () => {
+  check = (sent) => (sent.folders.length === 0 ? { ...EMPTY_PAGE, place: at("combat") } : null);
+  await store().removeFolder("raid");
+  expect(draft()).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ refused: { reason: "empty-page" }, canUndo: false });
+  // One that is not there asks nothing.
+  invokeMock.mockClear();
+  await store().removeFolder("nowhere");
+  expect(checked()).toEqual([]);
+  expect(draft()).toEqual(EDITOR.template);
+});
+
+// --- A page that is not saved yet and is left empty by what goes ---
+
+test("a new page whose only button goes with another page is said, and stays", async () => {
+  check = emptyPage;
+  store().addPage(null, WORDS);
+  store().add(NEW_PAGE, 0, 0);
+  store().change((template) => changeButton(template, "button_1", (button) => ({ ...button, label: "Fight", tap: goTo("combat") })));
+  const before = structuredClone(draft());
+  await store().removePage(at("combat"));
+  expect(draft()).toEqual(before);
+  expect(store().refused).toMatchObject({ reason: "empty-page", place: NEW_PAGE });
+  // So does its only button, alone or taken to another page.
+  await store().remove("button_1");
+  expect(draft()).toEqual(before);
+  await store().move("button_1", { place: MENUS, row: 0, col: 2 });
+  expect(draft()).toEqual(before);
+  // One that was empty before is of no change: what else goes, goes.
+  store().addPage(null, WORDS);
+  await store().removePage(at("page_2"));
+  await store().remove("build");
+  expect(ids()).not.toContain("build");
+  store().addPage(null, WORDS);
+  await store().remove("map");
+  expect(ids(), "with one that is empty").not.toContain("map");
+});
+
+test("a page that is back, being undone, is said as one that never went", async () => {
+  // Its only button leads to the menus.
+  const buttons = EDITOR.template.buttons.map((one) => (one.id === "attack" ? { ...one, tap: goTo("menus") } : one));
+  await start({ ...EDITOR, template: { ...EDITOR.template, buttons } });
+  check = emptyPage;
+  await store().removePage(at("combat"));
+  await store().save();
+  expect(store().saved?.pages).toHaveLength(2);
+  store().undo();
+  const before = structuredClone(draft());
+  for (const act of [() => store().remove("attack"), () => store().removePage(MENUS)]) {
+    await act();
+    expect(draft()).toEqual(before);
+    expect(store().refused).toMatchObject({ reason: "empty-page", place: at("combat") });
+  }
+});
+
+// --- What was wrong and is mended is not said while it is checked again ---
+
+test("what a new button lacked is not said once it has it, before Rust answers", async () => {
+  const lacks = (sent: EditTemplate) => {
+    const button = sent.buttons.find(({ id }) => id === "button_1");
+    if (button === undefined) return null;
+    if (button.label.trim() === "") return problem("no-name", "The button needs a name.", "button_1");
+    return button.tap === null ? problem("no-action", "Choose what the button does.", "button_1") : null;
+  };
+  check = lacks;
+  const put = (its: Partial<EditButton>) => store().change((template) => changeButton(template, "button_1", (button) => ({ ...button, ...its })));
+  store().add(MENUS, 0, 2);
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ reason: "no-name" });
+  put({ row: 1, col: 1 });
+  expect(store().problem, "it still has none").toMatchObject({ reason: "no-name" });
+  put({ label: "Rod" });
+  expect(store().problem).toBeNull();
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ reason: "no-action" });
+  // Each letter would say it again if it went and came.
+  put({ label: "Rods" });
+  expect(store().problem).toMatchObject({ reason: "no-action" });
+  put({ tap: { kind: "keys", keys: ["x"] } });
+  expect(store().problem).toBeNull();
+  await pass(CHECK_MS);
+  expect(store().problem).toBeNull();
+  // Undone, it lacks it again, and that is said once it is known.
+  store().undo();
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ reason: "no-action" });
+});
+
+test("nor is that a page is empty or a folder has no name", async () => {
+  check = (sent) => emptyPage(sent) ?? unnamed(sent);
+  store().addPage(null, WORDS);
+  store().addPage(null, WORDS);
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ reason: "empty-page", place: NEW_PAGE });
+  store().renamePage(at("page_2"), "Other");
+  expect(store().problem, "it is of the first one").toMatchObject({ place: NEW_PAGE });
+  store().add(NEW_PAGE, 0, 0);
+  expect(store().problem).toBeNull();
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ place: at("page_2") });
+  await store().removePage(at("page_2"));
+  expect(store().problem).toBeNull();
+
+  store().showPage("/menus");
+  store().addFolder(WORDS);
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ reason: "no-folder-name", folder: "folder_1" });
+  store().setAfterPress("folder_1", "stay");
+  expect(store().problem).toMatchObject({ reason: "no-folder-name" });
+  store().renameFolder("folder_1", "S");
+  expect(store().problem).toBeNull();
+});
+
+// --- The folders and the other languages of a button ---
+
+const inSpanish = (action: EditAction, its: Partial<EditButton> = {}): Partial<EditButton> => ({
+  keysLanguage: "en",
+  changesEveryLanguage: true,
+  apart: [{ gesture: "tap", language: "es", shown: false, action }],
+  ...its,
+});
+const editorWith = (id: string, its: Partial<EditButton>): Editor => ({
+  ...EDITOR,
+  template: changeButton(EDITOR.template, id, (button) => ({ ...button, ...its })),
+});
+
+test("the only way into a folder says which one it is, and nothing else does", async () => {
+  check = (sent) => emptyPage(sent) ?? (buttonOf("open_raid", sent)?.place.kind === "page" && buttonOf("open_raid", sent)?.row === 1 ? null : NO_WAY_IN);
+  await store().remove("open_raid");
+  expect(store().refused).toMatchObject({ reason: "no-way-in", folder: "raid" });
+  // It can go to another place: taking the folder away is no answer to that.
+  await store().move("open_raid", { place: MENUS, row: 0, col: 2 });
+  expect(store().refused).toMatchObject({ reason: "no-way-in" });
+  expect(store().refused).not.toHaveProperty("folder", "raid");
+  await store().remove("attack");
+  expect(store().refused).toMatchObject({ reason: "empty-page" });
+  expect(store().refused).not.toHaveProperty("folder", "raid");
+});
+
+test("another kind of action takes the other languages away, and undoing it brings them back", async () => {
+  const goThere = goTo("combat");
+  await start(editorWith("map", inSpanish(goThere, { tap: { kind: "app", action: "app.home" } })));
+  const change = (its: Partial<EditButton>) => store().change((template) => changeButton(template, "map", (button) => ({ ...button, ...its })));
+  change({ label: "Atlas", tap: { kind: "app", action: "app.next_page" } });
+  expect(buttonOf("map")?.apart).toHaveLength(1);
+  change({ tap: { kind: "keys", keys: ["h"] } });
+  expect(buttonOf("map")).not.toHaveProperty("apart");
+  // By now nothing of it leads there.
+  await store().removePage(at("combat"));
+  expect(buttonOf("map")?.tap).toEqual({ kind: "keys", keys: ["h"] });
+  store().undo();
+  store().undo();
+  expect(buttonOf("map")?.apart).toHaveLength(1);
+  await store().removePage(at("combat"));
+  expect(buttonOf("map"), "in Spanish it did nothing else").toBeUndefined();
+});
+
+test("a macro is one still when it is asked whether something is cut off, or its other languages would go", async () => {
+  const steps = (...all: string[]) => ({ kind: "steps" as const, steps: all.map((one) => (one.startsWith("app.") ? { kind: "app" as const, action: one } : { kind: "keys" as const, keys: [one], holdMs: null })) });
+  await start(editorWith("map", inSpanish(steps("k", "app.open_folder:raid"), { tap: steps("m", "n") })));
+  store().change((template) => changeButton(template, "map", (button) => ({ ...button, tap: steps("m", "o") })));
+  await pass(CHECK_MS);
+  invokeMock.mockClear();
+  await store().remove("build");
+  const sent = buttonOf("map", checked()[0].draft);
+  expect(sent?.tap?.kind).toBe("steps");
+  expect(sent?.apart?.[0].action).toEqual(steps("app.open_folder:raid"));
+  // In the draft it is as it was.
+  expect(buttonOf("map")?.tap).toEqual(steps("m", "o"));
+});
+
+test("a folder without a name is never said by its id", () => {
+  store().addFolder(WORDS);
+  const said = (message: string, its: Partial<EditProblem>) => asSeen(draft(), { message, original: null, ...its }, "No name").message;
+  expect(said("Nothing would open the folder `folder_1`.", { reason: "no-way-in", folder: null })).toBe("Nothing would open the folder `No name`.");
+  expect(said("Nothing would open the folder `Raid`.", { reason: "no-way-in", folder: null })).toBe("Nothing would open the folder `Raid`.");
+  // The one that is offered is the one that is said.
+  expect(said("Nothing would open the folder `Bosses`.", { reason: "no-way-in", folder: "raid" })).toBe("Nothing would open the folder `Raid`.");
+  expect(said("It is too long.", { reason: "template", folder: "folder_1" })).toBe("`No name`: It is too long.");
+  expect(said("The folder needs a name.", { reason: "no-folder-name", folder: "folder_1" })).toBe("The folder needs a name.");
+  expect(said("The page `page_1` would have no buttons.", { reason: "empty-page", place: at("page_1", "folder_1") })).toBe("The page `No name › 1` would have no buttons.");
+  expect(folderPath(draft(), "folder_1", "No name")).toBe("No name");
+  store().undo();
+  expect(folderPath(draft(), "folder_1", "No name"), "nor once it is gone").toBe("No name");
+});
+
+test("that a folder cannot be opened is not said once it can", async () => {
+  check = (sent) => (sent.buttons.some(({ tap }) => tap?.kind === "app" && tap.action === "app.open_folder:raid") ? null : NO_WAY_IN);
+  const put = (tap: EditAction) => store().change((template) => changeButton(template, "open_raid", (button) => ({ ...button, tap })));
+  put({ kind: "keys", keys: ["r"] });
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ reason: "no-way-in" });
+  put({ kind: "keys", keys: ["t"] });
+  expect(store().problem).toMatchObject({ reason: "no-way-in" });
+  put({ kind: "steps", steps: [{ kind: "app", action: "app.open_folder:raid" }] });
+  expect(store().problem).toBeNull();
+});
+
+// --- The button of a folder follows it only if they were called the same before writing ---
+
+/** Raid called `folder`, and the button that opens it `button`. */
+const calledSo = (folder: string, button: string) => {
+  const { template } = editorWith("open_raid", { label: button });
+  return start({ ...EDITOR, template: { ...template, folders: template.folders.map((one) => ({ ...one, name: folder })) } });
+};
+/** Writes each of `names` in the field of the name of Raid, as its letters come and go. */
+const write = (...names: string[]) => names.forEach((name) => store().renameFolder("raid", name));
+const called = () => [folderOf("raid")?.name, buttonOf("open_raid")?.label];
+
+test("a button called as the folder is only on the way is not renamed", async () => {
+  // From behind, letter by letter down to nothing and up again.
+  await calledSo("Raids", "Raid");
+  write("Raid", "Rai", "Ra", "R", "", "B", "Bosses");
+  expect(called()).toEqual(["Bosses", "Raid"]);
+  write("Raid", "Raids");
+  expect(called()).toEqual(["Raids", "Raid"]);
+  // From before.
+  await calledSo("Rai", "Raid");
+  write("Raid", "Raids");
+  expect(called()).toEqual(["Raids", "Raid"]);
+  // One without a name is as an empty field.
+  await calledSo("R", "");
+  write("", "B");
+  expect(called()).toEqual(["B", ""]);
+});
+
+test("a button called as the folder follows it in every letter, also through nothing", async () => {
+  await calledSo("Raid", "Raid");
+  for (const name of ["Rai", "R", "", "B", "Bosses"]) {
+    write(name);
+    expect(called()).toEqual([name === "" ? null : name, name]);
+  }
+  store().undo();
+  expect(called()).toEqual(["Raid", "Raid"]);
+  store().redo();
+  expect(called()).toEqual(["Bosses", "Bosses"]);
+  // Written again after that, it is what they are called by now that counts.
+  write("Boss");
+  expect(called()).toEqual(["Boss", "Boss"]);
+});
+
+test("undone and done again, a button that did not follow does not", async () => {
+  await calledSo("Raids", "Raid");
+  write("Raid", "Rai", "Bosses");
+  store().undo();
+  expect(called()).toEqual(["Raids", "Raid"]);
+  store().redo();
+  expect(called()).toEqual(["Bosses", "Raid"]);
+  write("Raid", "Rai");
+  expect(called()).toEqual(["Rai", "Raid"]);
+});
+
+test("once it is no longer written, they are the same if they are called the same by then", async () => {
+  const stops: [string, () => unknown][] = [
+    ["leaving the field", () => store().endRename()],
+    ["saving", () => store().save()],
+    [
+      "another folder",
+      () => {
+        store().addFolder(WORDS);
+        store().renameFolder("folder_1", "S");
+      },
+    ],
+  ];
+  for (const [what, stop] of stops) {
+    await calledSo("Raids", "Raid");
+    write("Raid");
+    await stop();
+    write("Raider");
+    expect(called(), what).toEqual(["Raider", "Raider"]);
+    // And it is a step of its own.
+    store().undo();
+    expect(called(), what).toEqual(["Raid", "Raid"]);
+  }
 });

@@ -3,11 +3,13 @@
 //! text (`template_text`) and on its value here, so one can be checked
 //! against the other.
 
+use std::ops::Range;
+
 use plinth_application::{
-    Cell, Change, EditAction, EditButton, EditError, EditGesture, EditPage, EditStep, Look,
-    Picture, Place,
+    Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder, EditGesture, EditPage,
+    EditStep, Look, Picture, Place,
 };
-use plinth_domain::LanguageTag;
+use plinth_domain::{AfterPress, LanguageTag};
 use serde_json::{json, Map, Value};
 
 use crate::template_text::EditLanguages;
@@ -280,6 +282,9 @@ pub(crate) fn plan(
                 languages.keys.as_ref(),
             )
         }),
+        Change::ActionIn { id, apart } => {
+            button_of(doc, id).and_then(|(_, path)| action_in_edits(doc, &path, apart))
+        }
         Change::Label { id, text, language } => {
             let button = button_of(doc, id);
             button.map(|(_, path)| text_edits(doc, &path, "label", text, language.as_ref()))
@@ -377,6 +382,26 @@ pub(crate) fn plan(
                 edits.extend(without_in_languages(doc, &page, &["name"]));
                 edits
             }
+        }),
+        // As with a page.
+        Change::AddFolder(folder) if folder.name_language.is_some() => {
+            return Err(EditError::OriginalGone)
+        }
+        Change::AddFolder(folder) => {
+            let list = vec![Seg::from("folders")];
+            let value = folder_value(folder);
+            Some(vec![match at(doc, &list).and_then(Value::as_array) {
+                Some(folders) => Edit::Insert(list, folders.len(), value),
+                None => Edit::Set(list, Value::Array(vec![value])),
+            }])
+        }
+        Change::FolderName { id, text, language } => {
+            let folder = folder_of(doc, id);
+            folder.map(|folder| text_edits(doc, &folder, "name", text, language.as_ref()))
+        }
+        Change::FolderAfterPress { id, after } => folder_of(doc, id).map(|folder| {
+            let after = written_after(*after).map(|after| json!(after));
+            field_edits(doc, folder, "after_press", after)
         }),
         Change::Title { text, language } => metadata_edits(doc, "name", text, language.as_ref()),
         Change::Game(game) => metadata_edits(doc, "game", game, None),
@@ -512,32 +537,64 @@ fn is_steps(path: &[Seg]) -> bool {
     path.contains(&Seg::from("steps"))
 }
 
-/// The edits that make the steps `new` of `old`, without those that are the
-/// same at both ends.
+/// The edits that make the steps `new` of `old`. Those that are in both, in the
+/// same order, are not touched.
 fn steps_edits(doc: &Value, path: &Path, old: &[Value], new: &[Value]) -> Vec<Edit> {
-    // A step can be written in more than one way and say the same.
-    let same = |a: &Value, b: &Value| read_step(a) == read_step(b);
-    let start = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
-    let end = old[start..]
-        .iter()
-        .rev()
-        .zip(new[start..].iter().rev())
-        .take_while(|(a, b)| same(a, b))
-        .count();
-    let (old_end, new_end) = (old.len() - end, new.len() - end);
     let item = |index: usize| {
         let mut path = path.clone();
         path.push(index.into());
         path
     };
-    let both = old_end.min(new_end);
     let mut edits = Vec::new();
-    for (index, step) in new.iter().enumerate().take(both).skip(start) {
-        edits.extend(set_value(doc, item(index), step.clone()));
+    // From the last ones, so that no step moves before its turn.
+    for (was, is) in unlike(old, new).into_iter().rev() {
+        let both = was.len().min(is.len());
+        for (index, step) in was.clone().zip(&new[is.clone()]) {
+            edits.extend(set_value(doc, item(index), step.clone()));
+        }
+        let gone = was.start + both..was.end;
+        edits.extend(gone.rev().map(|index| Edit::Remove(item(index))));
+        let more = new[is].iter().enumerate().skip(both);
+        edits.extend(
+            more.map(|(at, step)| Edit::Insert(path.clone(), was.start + at, step.clone())),
+        );
     }
-    edits.extend((both..old_end).rev().map(|index| Edit::Remove(item(index))));
-    edits.extend((both..new_end).map(|at| Edit::Insert(path.clone(), at, new[at].clone())));
     edits
+}
+
+/// The stretches where the steps `old` and `new` are not the same, in order, leaving
+/// as many as can be in both.
+fn unlike(old: &[Value], new: &[Value]) -> Vec<(Range<usize>, Range<usize>)> {
+    // A step can be written in more than one way and say the same.
+    let read = |steps: &[Value]| -> Vec<EditStep> { steps.iter().map(read_step).collect() };
+    let (old, new) = (read(old), read(new));
+    // How many can be in both from each place of the two on.
+    let mut most = vec![vec![0usize; new.len() + 1]; old.len() + 1];
+    for i in (0..old.len()).rev() {
+        for j in (0..new.len()).rev() {
+            most[i][j] = match old[i] == new[j] {
+                true => most[i + 1][j + 1] + 1,
+                false => most[i + 1][j].max(most[i][j + 1]),
+            };
+        }
+    }
+    let mut all = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    let (mut from_old, mut from_new) = (0, 0);
+    while i < old.len() && j < new.len() {
+        if old[i] == new[j] {
+            all.push((from_old..i, from_new..j));
+            (i, j) = (i + 1, j + 1);
+            (from_old, from_new) = (i, j);
+        } else if most[i + 1][j] >= most[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    all.push((from_old..old.len(), from_new..new.len()));
+    all.retain(|(was, is)| !was.is_empty() || !is.is_empty());
+    all
 }
 
 /// The field at `field` of a gesture that has the keys, for the field that says
@@ -607,6 +664,90 @@ pub(crate) fn has_keys_apart(button: &Value) -> bool {
         })
 }
 
+/// Where a button says what `gesture` does, from it.
+fn gesture_path(gesture: EditGesture) -> &'static [&'static str] {
+    match gesture {
+        EditGesture::Tap => &[],
+        EditGesture::LongPress => &["long_press"],
+        EditGesture::DoubleTap => &["double_tap"],
+    }
+}
+
+/// What the gestures of `button` do in other languages than the one a key of who
+/// has `language` is written in.
+pub(crate) fn others_of(button: &Value, language: Option<&LanguageTag>) -> Vec<EditApart> {
+    let mut all = Vec::new();
+    for gesture in EditGesture::ALL {
+        let Some(node) = at(button, &join(&[], gesture_path(gesture))) else {
+            continue;
+        };
+        let apart = |of: Option<LanguageTag>, shown, action| EditApart {
+            gesture,
+            language: of,
+            shown,
+            action,
+        };
+        let inside = action_field(node).map(|(_, place)| join(&[], &place));
+        if let Some(Value::Object(map)) = inside.and_then(|inside| at(node, &inside)) {
+            let own = entry_to_write(map, language);
+            let shown = entry_of(map, language);
+            for tag in map.keys().filter(|tag| **tag != own) {
+                let of = LanguageTag::parse(tag).ok();
+                if let Some(action) = of.as_ref().and_then(|of| read_action(node, Some(of))) {
+                    all.push(apart(of, shown.as_ref() == Some(tag), action));
+                }
+            }
+        } else if gesture == EditGesture::Tap && has_keys_apart(button) {
+            let entries = button.get("languages").and_then(Value::as_object);
+            let is_own = |tag: &str| language.is_some_and(|language| language.as_str() == tag);
+            let entries: Vec<(&String, EditAction)> = entries
+                .into_iter()
+                .flatten()
+                .filter_map(|(tag, entry)| Some((tag, read_action(entry, None)?)))
+                .collect();
+            let has_own = entries.iter().any(|(tag, _)| is_own(tag));
+            // Its own is the English one: who has English changes it.
+            if has_own || language.is_some_and(|language| !language.is_english()) {
+                let own = read_action(node, None);
+                all.extend(own.map(|action| apart(None, !has_own, action)));
+            }
+            for (tag, action) in entries.into_iter().filter(|(tag, _)| !is_own(tag)) {
+                if let Ok(of) = LanguageTag::parse(tag) {
+                    all.push(apart(Some(of), false, action));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The edits that leave what a gesture of `button` does in one of its other languages
+/// as `apart` says. `None` if it is not there, or was another kind of action.
+fn action_in_edits(doc: &Value, button: &Path, apart: &EditApart) -> Option<Vec<Edit>> {
+    let base = join(button, gesture_path(apart.gesture));
+    let (field, value) = write_action(&apart.action);
+    let place = keys_place(field, &value);
+    let own = at(doc, &base).and_then(action_field);
+    let its = own.as_ref().map(|(_, place)| join(&base, place));
+    if let Some(Value::Object(map)) = its.as_ref().and_then(|its| at(doc, its)) {
+        let tag = apart.language.as_ref()?.as_str();
+        if own?.1 != place || !map.contains_key(tag) {
+            return None;
+        }
+        let keys = at(&json!({ field: value }), &join(&[], &place))?.clone();
+        return Some(set_value(doc, join(&its?, &[tag]), keys));
+    }
+    let holder = match &apart.language {
+        None => base,
+        Some(tag) if apart.gesture == EditGesture::Tap => {
+            join(button, &["languages", tag.as_str()])
+        }
+        Some(_) => return None,
+    };
+    let (was, _) = action_field(at(doc, &holder)?)?;
+    (was == field).then(|| set_value(doc, join(&holder, &[field]), value))
+}
+
 fn action_edits(
     doc: &Value,
     button: &Path,
@@ -614,11 +755,7 @@ fn action_edits(
     action: Option<&EditAction>,
     language: Option<&LanguageTag>,
 ) -> Vec<Edit> {
-    let base = match gesture {
-        EditGesture::Tap => button.clone(),
-        EditGesture::LongPress => join(button, &["long_press"]),
-        EditGesture::DoubleTap => join(button, &["double_tap"]),
-    };
+    let base = join(button, gesture_path(gesture));
     let node = at(doc, &base);
     let current = node.and_then(action_field);
     let is_tap = gesture == EditGesture::Tap;
@@ -736,7 +873,7 @@ fn without_in_languages(doc: &Value, holder: &Path, gone: &[&str]) -> Vec<Edit> 
     edits
 }
 
-/// The edits that leave `text` in the `field` of `holder`, a button or a page:
+/// The edits that leave `text` in the `field` of `holder`, a button, a page or a folder:
 /// where it says it in `language`.
 fn text_edits(
     doc: &Value,
@@ -778,6 +915,7 @@ fn is_new(button: &EditButton) -> bool {
         && button.label_language.is_none()
         && button.keys_language.is_none()
         && !button.changes_every_language
+        && button.apart.is_empty()
 }
 
 /// `picture` as a template writes it; one that is not a file yet cannot be.
@@ -860,6 +998,27 @@ fn page_value(page: &EditPage) -> Option<(Option<&str>, Value)> {
         value["name"] = json!(name);
     }
     Some((folder.as_deref(), value))
+}
+
+/// A new folder, as it goes in the file, without pages.
+fn folder_value(folder: &EditFolder) -> Value {
+    let mut value = json!({ "id": folder.id, "pages": [] });
+    if let Some(name) = &folder.name {
+        value["name"] = json!(name);
+    }
+    if let Some(after) = written_after(folder.after_press) {
+        value["after_press"] = json!(after);
+    }
+    value
+}
+
+/// `after` as a template writes it: a folder that says nothing closes.
+fn written_after(after: AfterPress) -> Option<&'static str> {
+    match after {
+        AfterPress::Close => None,
+        AfterPress::Home => Some("home"),
+        AfterPress::Stay => Some("stay"),
+    }
 }
 
 /// `keys` as a template writes them: a text for one, a list for several.

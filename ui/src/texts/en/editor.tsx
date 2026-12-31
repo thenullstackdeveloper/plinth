@@ -270,6 +270,20 @@ export const editor = {
   /** Why a page is not taken away. */
   onlyPage: "It is the only page of the template.",
   onlyPageOfFolder: "It is the only page of its folder.",
+  addFolder: "Add a folder",
+  /** What a folder that has no name is called: its id is not for people. */
+  folderWithoutName: "No name",
+  nameOfFolder: "Name of the folder",
+  folderNameIs: "The button that opens it is renamed with it while they are called the same.",
+  /** What a folder does once one of its buttons has sent its keys: what is chosen, and each of the three. */
+  afterItsButtons: "After one of its buttons is touched",
+  itCloses: "It closes",
+  goesToStart: "Goes back to the start",
+  staysOpen: "Stays open",
+  deleteFolder: "Delete the folder",
+  deleteFolderAsk: (name: string): string => `Delete the folder \`${name}\`?`,
+  /** Why a folder is not added. */
+  noRoomForFolder: "There is no room on this page for the button that would open the folder.",
   /** The name of the button that is put in a new page of a folder. */
   backButton: "Back",
   /** What a gesture does, copied to another place. */
@@ -278,6 +292,7 @@ export const editor = {
   copied: (what: string): string => `Copied: ${what}`,
   nothingCopied: "Nothing has been copied yet.",
   notInTemplate: (id: string): string => `This template does not have \`${id}\`.`,
+  folderNotHere: "This template does not have that folder.",
   /** A key of the numeric pad, and the keys that have a name and not a sign, by how a template writes them. */
   numpad: (sign: string): string => `Num ${sign}`,
   keys: {

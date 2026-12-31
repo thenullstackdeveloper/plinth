@@ -677,10 +677,17 @@ export type EditFace = { value: string; label: string | null; tap: EditAction | 
 export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string } | { kind: "leadsNowhere" };
 
 /**
+ * What a gesture of a button does in another language than the one it was opened in; `language` is null for what the
+ * button does on its own, beside its others. `shown` says that it is what is shown, being nothing in the one of the user.
+ */
+export type EditApart = { gesture: "tap" | "longPress" | "doubleTap"; language: string | null; shown: boolean; action: EditAction };
+
+/**
  * A button of a template, with its texts and its keys in the languages it was opened in:
  * `labelLanguage` and `keysLanguage` say which, when it has them in several, and
  * `changesEveryLanguage` whether another kind of action takes the keys of all of them away. `copyOf`
- * is the button it is a copy of, by its id in the text the draft is made of.
+ * is the button it is a copy of, by its id in the text the draft is made of. `apart` is what it does in the other
+ * languages, and is not there without them.
  */
 export type EditButton = {
   id: string;
@@ -700,6 +707,7 @@ export type EditButton = {
   copyOf: string | null;
   keysLanguage: string | null;
   changesEveryLanguage: boolean;
+  apart?: EditApart[];
   onPanel: EditOnPanel;
 };
 
@@ -714,8 +722,11 @@ export type EditPage = {
   minCols: number;
 };
 
-/** A folder, and the one it is opened from, null for the root. */
-export type EditFolder = { id: string; name: string | null; parent: string | null };
+/** What a folder does once a button of its pages has sent its keys: it closes, goes back to the first page or stays open. */
+export type AfterPress = "close" | "home" | "stay";
+
+/** A folder, and the one it is opened from, null for the root. `nameLanguage` is as that of a page. */
+export type EditFolder = { id: string; name: string | null; nameLanguage: string | null; afterPress: AfterPress; parent: string | null };
 
 /** A template to edit: what `open_editor` gives, and the draft `check_edit` and `save_edit` take. */
 export type EditTemplate = {

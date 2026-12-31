@@ -1,0 +1,23 @@
+# As `apart.yaml`, with nothing but the way languages were written before: what the others have is what each button does on
+# its own, and no button says which language that is.
+schema_version: "1"
+metadata: { game: "Demo", version: "apart-old", author: "thenullstackdeveloper" }
+pages:
+  - id: main
+    components:
+      - { id: stays, position: { row: 0, col: 0 }, keys: "m", label: "Stays" }
+      - { id: cave_on_its_own, position: { row: 0, col: 1 }, action: "app.open_folder:cave", label: "Cave", languages: { es: { keys: "k" } } }
+  - id: maps
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: cave_in_spanish, position: { row: 0, col: 1 }, keys: "k", label: "Cave", languages: { es: { action: "app.open_folder:cave" } } }
+folders:
+  - id: cave
+    name: "Cave"
+    pages:
+      - id: main
+        components:
+          - { id: cave_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components: []

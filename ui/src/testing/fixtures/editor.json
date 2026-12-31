@@ -49,6 +49,8 @@
       {
         "id": "raid",
         "name": "Raid",
+        "nameLanguage": null,
+        "afterPress": "close",
         "parent": null
       }
     ],

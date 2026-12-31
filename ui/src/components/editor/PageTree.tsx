@@ -42,7 +42,7 @@ export function PageTree({ template, chosen, faulty = null, onChoose, onMove }: 
     ]);
   const ofFolders = (folders: Branch["folders"], level: number): Line[] =>
     folders.flatMap(({ folder: { id, name }, pages }) => [
-      { key: folderKey(id), level, name: name ?? id, more: say.aFolder, page: null },
+      { key: folderKey(id), level, name: name ?? say.folderWithoutName, more: say.aFolder, page: null },
       ...ofPages(pages, level + 1),
     ]);
   const { pages, sidebar } = inTree(template);

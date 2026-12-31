@@ -881,7 +881,7 @@ fn field(key: &str, value: &Value, indent: Option<usize>, ending: &str) -> Strin
 }
 
 /// The order the fields Plinth writes go in.
-const ORDER: [&str; 23] = [
+const ORDER: [&str; 25] = [
     "id",
     "name",
     "grid",
@@ -905,6 +905,8 @@ const ORDER: [&str; 23] = [
     "double_tap",
     "label",
     "languages",
+    "after_press",
+    "pages",
 ];
 
 /// The fields of `map` in that order.

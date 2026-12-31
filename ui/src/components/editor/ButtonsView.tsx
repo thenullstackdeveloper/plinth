@@ -5,7 +5,7 @@ import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { useKeyLabels } from "../../keyNames";
 import { drawingOf } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
-import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
+import { changeButton, isNoRoom, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
@@ -36,7 +36,7 @@ const SCROLL_MS = 40;
 export function ButtonsView() {
   const { editor: say } = useTexts();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, pane, showPane, change, add, remove, move, nudge, resize, resizeButton, duplicate, error } = state;
+  const { editor, template, open, choose, showPage, pane, showPane, change, add, remove, removeFolder, move, nudge, resize, resizeButton, duplicate, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -87,6 +87,16 @@ export function ButtonsView() {
     wasPane.current = pane;
     if (isClosed && document.activeElement === document.body) pagesButton.current?.focus();
   }, [pane]);
+
+  const side = useRef<HTMLDivElement>(null);
+  /** Takes the folder away that only the button chosen opens. What was pressed goes with it: the focus goes to the button chosen now. */
+  const takeFolderAway = async (id: string) => {
+    await removeFolder(id);
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      (side.current?.querySelector<HTMLElement>('.editor-panel [data-button][aria-pressed="true"]') ?? pagesButton.current)?.focus();
+    });
+  };
 
   /** The tab a button is held over, whose page is shown in a moment. */
   const waiting = useRef<{ tab: string; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -163,10 +173,10 @@ export function ButtonsView() {
   return (
     <div className="editor">
       <div className="editor__columns">
-        <div className="editor__side" {...drag.props}>
+        <div ref={side} className="editor__side" {...drag.props}>
           <div className="editor__top">
             <div ref={tabs} className="editor__tabs" role="tablist" aria-label={say.pages}>
-              {pageTabs(template).map(({ key, name }) => (
+              {pageTabs(template, say.folderWithoutName).map(({ key, name }) => (
                 <button
                   key={key}
                   type="button"
@@ -257,11 +267,13 @@ export function ButtonsView() {
               problem={state.problem?.button === chosen.id ? state.problem : null}
               copied={state.copied}
               onCopy={state.copy}
-              refused={state.refused}
+              // That a folder was not added is said in the pages.
+              refused={isNoRoom(state.refused) ? null : state.refused}
               onPicture={state.keepPicture}
               looks={state.looks}
               onTouched={(isTouched) => setTouched(isTouched ? chosen.id : null)}
               onRemove={() => void remove(chosen.id)}
+              onRemoveFolder={(id) => void takeFolderAway(id)}
               onDuplicate={() => duplicate(chosen.id)}
               onSize={(size) => resizeButton(chosen.id, size)}
               onChange={(button, join) =>

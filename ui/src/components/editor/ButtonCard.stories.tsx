@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, mocked } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, mocked, waitFor } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import type { EditAction, EditButton } from "../../adapters/panelApi";
@@ -81,6 +82,54 @@ export const SomewhereElse: Story = {
   args: { button: doing({ kind: "app", action: "app.open_folder:raid" }) },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("combobox", { name: "Where to" })).toHaveDisplayValue("Folder Raid");
+  },
+};
+
+const NUMBERED = { ...template, pages: template.pages.map((page) => ({ ...page, name: null })) };
+const LEFT_EMPTY = {
+  reason: "empty-page",
+  message: "The page `combat` would have no buttons.",
+  original: null,
+  place: { kind: "page" as const, folder: null, page: "combat" },
+};
+
+/** A page without a name is said by its number, as its tab, and not by its id. */
+export const ItWouldEmptyAPage: Story = {
+  name: "Page left empty",
+  args: { template: NUMBERED, refused: LEFT_EMPTY },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("The page 2 would have no buttons.");
+  },
+};
+
+const RAID_BUTTON = template.buttons.find(({ id }) => id === "open_raid") as EditButton;
+const ONLY_WAY_IN = { reason: "no-way-in", message: "Nothing would open the folder `Raid`.", original: null, folder: "raid" };
+
+/** Why it was not taken away goes with the question open, as when its file changes outside, and it is refused again later. */
+export const TheQuestionIsNotAskedAlone: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { button: RAID_BUTTON },
+  render: function Refused(args) {
+    const [refused, setRefused] = useState<typeof ONLY_WAY_IN | null>(ONLY_WAY_IN);
+    return (
+      <main className="settings-window">
+        <button type="button" onClick={() => setRefused(refused === null ? ONLY_WAY_IN : null)}>
+          Refuse
+        </button>
+        <ButtonCard {...args} refused={refused} />
+      </main>
+    );
+  },
+  play: async ({ canvas }) => {
+    const refuse = await canvas.findByText("Refuse");
+    (await canvas.findByRole("button", { name: "Delete the folder" })).click();
+    await expect(await canvas.findByRole("dialog")).toBeVisible();
+    // The question is over it: only the page can press it.
+    refuse.click();
+    await waitFor(() => expect(canvas.queryByRole("dialog")).toBeNull());
+    refuse.click();
+    await expect(await canvas.findByRole("button", { name: "Delete the folder" })).toBeVisible();
+    await expect(canvas.queryByRole("dialog")).toBeNull();
   },
 };
 

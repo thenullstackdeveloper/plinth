@@ -2,6 +2,7 @@
   "de": {
     "changed": "Die Datei von `editor` hat sich geändert, seit du sie geöffnet hast. Es wurde nichts gespeichert.",
     "doesNotFit": "Die Seitenleiste von `editor` ist zu schmal: Die Buttons brauchen 44 Pixel Breite, vorhanden sind 43",
+    "noFolderName": "Der Ordner braucht einen Namen.",
     "noName": "Der Button braucht einen Namen.",
     "noWayIn": "Nichts würde den Ordner `Raid` öffnen.",
     "notWritten": "applications.json konnte nicht gespeichert werden: Access is denied. (os error 5)",
@@ -11,6 +12,7 @@
   "en": {
     "changed": "The file of `editor` changed since you opened it, so nothing was saved.",
     "doesNotFit": "The sidebar of `editor` is too narrow: its buttons need 44 pixels of width, and there are 43",
+    "noFolderName": "The folder needs a name.",
     "noName": "The button needs a name.",
     "noWayIn": "Nothing would open the folder `Raid`.",
     "notWritten": "applications.json could not be written: Access is denied. (os error 5)",
@@ -20,6 +22,7 @@
   "es": {
     "changed": "El archivo de `editor` ha cambiado desde que lo abriste, así que no se ha guardado nada.",
     "doesNotFit": "La barra lateral de `editor` es demasiado estrecha: sus botones necesitan 44 píxeles de ancho y hay 43",
+    "noFolderName": "Falta el nombre de la carpeta.",
     "noName": "Falta el nombre del botón.",
     "noWayIn": "Nada abriría la carpeta `Raid`.",
     "notWritten": "No se pudo escribir applications.json: Access is denied. (os error 5)",
@@ -29,6 +32,7 @@
   "fr": {
     "changed": "Le fichier de `editor` a changé depuis que vous l’avez ouvert : rien n’a été enregistré.",
     "doesNotFit": "La barre latérale de `editor` est trop étroite : ses boutons ont besoin de 44 pixels de large, et il y en a 43",
+    "noFolderName": "Il manque le nom du dossier.",
     "noName": "Il manque le nom du bouton.",
     "noWayIn": "Plus rien n’ouvrirait le dossier `Raid`.",
     "notWritten": "Impossible d’écrire applications.json : Access is denied. (os error 5)",
@@ -38,6 +42,7 @@
   "ja": {
     "changed": "`editor` のファイルは、開いたあとに変更されています。何も保存していません。",
     "doesNotFit": "`editor` のサイドバーは幅が足りません。ボタンには幅 44 ピクセルが必要ですが、43 ピクセルしかありません",
+    "noFolderName": "フォルダーの名前が必要です。",
     "noName": "ボタンの名前が必要です。",
     "noWayIn": "フォルダー `Raid` を開くものがなくなります。",
     "notWritten": "applications.json を書き込めませんでした: Access is denied. (os error 5)",
@@ -47,6 +52,7 @@
   "ko": {
     "changed": "`editor`: 연 뒤에 파일이 바뀌어서 아무것도 저장하지 않았어요.",
     "doesNotFit": "`editor` 템플릿의 사이드바가 너무 좁아요: 버튼에 필요한 너비는 44픽셀인데 사이드바 너비는 43픽셀이에요",
+    "noFolderName": "폴더 이름이 필요해요.",
     "noName": "버튼 이름이 필요해요.",
     "noWayIn": "`Raid` 폴더를 열 방법이 없어져요.",
     "notWritten": "applications.json 파일을 저장하지 못했어요: Access is denied. (os error 5)",
@@ -56,6 +62,7 @@
   "pl": {
     "changed": "Plik `editor` zmienił się od otwarcia, więc nic nie zapisano.",
     "doesNotFit": "Pasek boczny szablonu `editor` jest za wąski: przyciski potrzebują 44 pikseli szerokości, a mają 43",
+    "noFolderName": "Folder potrzebuje nazwy.",
     "noName": "Przycisk potrzebuje nazwy.",
     "noWayIn": "Nic nie otwierałoby folderu `Raid`.",
     "notWritten": "Nie udało się zapisać pliku applications.json: Access is denied. (os error 5)",
@@ -65,6 +72,7 @@
   "pt-BR": {
     "changed": "O arquivo de `editor` mudou desde que você o abriu, então nada foi salvo.",
     "doesNotFit": "A barra lateral de `editor` é estreita demais: os botões precisam de 44 pixels de largura, e há 43",
+    "noFolderName": "Falta o nome da pasta.",
     "noName": "Falta o nome do botão.",
     "noWayIn": "Nada abriria a pasta `Raid`.",
     "notWritten": "Não foi possível salvar applications.json: Access is denied. (os error 5)",
@@ -74,6 +82,7 @@
   "ru": {
     "changed": "Файл `editor` изменился с тех пор, как был открыт, поэтому ничего не сохранено.",
     "doesNotFit": "Боковая панель шаблона `editor` слишком узкая: её кнопки занимают 44 пикселя в ширину, а доступно только 43",
+    "noFolderName": "Папке нужно название.",
     "noName": "Кнопке нужно название.",
     "noWayIn": "Папку `Raid` ничто бы не открывало.",
     "notWritten": "Не удалось записать applications.json: Access is denied. (os error 5)",
@@ -83,6 +92,7 @@
   "zh-Hans": {
     "changed": "`editor` 的文件在打开后有改动，因此没有保存任何内容。",
     "doesNotFit": "`editor` 的侧边栏太窄：它的按钮需要 44 像素宽，而侧边栏只有 43 像素",
+    "noFolderName": "文件夹需要一个名称。",
     "noName": "按钮需要一个名称。",
     "noWayIn": "将没有任何按钮能打开文件夹 `Raid`。",
     "notWritten": "无法写入 applications.json：Access is denied. (os error 5)",

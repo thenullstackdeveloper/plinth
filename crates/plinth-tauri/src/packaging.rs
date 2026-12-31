@@ -1011,8 +1011,13 @@ fn every_built_in_loads_in_every_language() {
 /// root of the repository: those users have still load.
 const OLD_FORM: &str = "crates/plinth-tauri/tests/fixtures/templates/old-languages.yaml";
 
+/// What goes with a page counts what is written so too: beside the new way, and alone.
+const BOTH_FORMS: &str = "crates/plinth-tauri/tests/fixtures/templates/apart.yaml";
+const ALONE: &str = "crates/plinth-tauri/tests/fixtures/templates/apart-old.yaml";
+
 /// No template of the repository says its languages the old way, but the
-/// messages about it and the one that shows it still loads.
+/// messages about it, the one that shows it still loads and the two whose
+/// buttons lead somewhere in some languages alone.
 #[test]
 fn no_template_keeps_the_old_languages() {
     let mut old = Vec::new();
@@ -1028,7 +1033,8 @@ fn no_template_keeps_the_old_languages() {
             old.push(name);
         }
     }
-    assert_eq!(old, [OLD_FORM]);
+    old.sort();
+    assert_eq!(old, [ALONE, BOTH_FORMS, OLD_FORM]);
 }
 
 #[test]

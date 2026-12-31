@@ -5,6 +5,8 @@ import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, La
 import { stateName, whyAbsent } from "../../buttonAction";
 import type { NotDone, Size } from "../../buttonPlaces";
 import { type Say, useSay } from "../../keyNames";
+import { leaving } from "../../pagePlaces";
+import { asSeen, type Told } from "../../store/editorStore";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
@@ -13,6 +15,7 @@ import { ButtonIcon } from "./ButtonIcon";
 import { CopyPaste } from "./CopyPaste";
 import { calledAs } from "./EditorPanel";
 import { type CardTab, GestureTabs } from "./GestureTabs";
+import { GoneDialog } from "./GoneDialog";
 import { LookPanel } from "./LookPanel";
 import { Sign } from "./Signs";
 
@@ -36,8 +39,10 @@ export interface ButtonCardProps {
   copied?: EditAction | null;
   onCopy: (action: EditAction) => void;
   /** Why it was not taken away, moved, made of another size or duplicated. */
-  refused?: Reason | NotDone | null;
+  refused?: Told | NotDone | null;
   onRemove: () => void;
+  /** The folder that only it opens goes, and it with it. */
+  onRemoveFolder?: (id: string) => void;
   onDuplicate?: () => void;
   onSize?: (size: Size) => void;
   /** The drawing of a picture that was just chosen, by its `pictureKey`. */
@@ -74,6 +79,7 @@ export function ButtonCard({
   onCopy,
   refused = null,
   onRemove,
+  onRemoveFolder = () => {},
   onDuplicate = () => {},
   onSize = () => {},
   onPicture = () => {},
@@ -96,6 +102,12 @@ export function ButtonCard({
   /** How many times something was pasted: what was being chosen gives way to it. */
   const [pasted, setPasted] = useState(0);
   const hasValue = button.shows && button.label.includes("{value}");
+  /** The folder it was not taken away for, being the only way into it: with it, it can go. */
+  const lost = refused !== null && "folder" in refused ? template.folders.find((folder) => folder.id === refused.folder) : undefined;
+  const [asks, setAsks] = useState(false);
+  // The question goes with it, and is not asked again on its own.
+  if (asks && lost === undefined) setAsks(false);
+  const going = asks && lost !== undefined ? leaving(template, { folder: lost.id }) : null;
   const absent = whyAbsent(button, launchers, say, saved);
   return (
     <section className="editor-card" aria-label={name}>
@@ -215,8 +227,26 @@ export function ButtonCard({
       )}
       {refused !== null && (
         <p className="editor__problem" role="alert">
-          {"why" in refused ? whyNotDone(refused, template, say) : <ReasonText reason={refused} />}
+          {"why" in refused ? whyNotDone(refused, template, say) : <ReasonText reason={asSeen(template, refused, say.folderWithoutName)} />}
         </p>
+      )}
+      {lost !== undefined && (
+        <button type="button" className="settings-window__button page-card__delete" onClick={() => setAsks(true)}>
+          <Sign name="remove" />
+          {say.deleteFolder}
+        </button>
+      )}
+      {asks && lost !== undefined && going !== null && !("why" in going) && (
+        <GoneDialog
+          template={template}
+          target={{ folder: lost.id }}
+          leaving={going}
+          onDelete={() => {
+            setAsks(false);
+            onRemoveFolder(lost.id);
+          }}
+          onClose={() => setAsks(false)}
+        />
       )}
     </section>
   );

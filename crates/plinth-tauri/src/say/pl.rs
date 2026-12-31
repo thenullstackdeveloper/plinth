@@ -421,6 +421,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoName(_) => "Przycisk potrzebuje nazwy.".into(),
         EditError::NoAction(_) => "Wybierz, co robi przycisk.".into(),
         EditError::NoUnlock => "Panel jest zablokowany i żaden przycisk by go nie odblokował.".into(),
+        EditError::NoFolderName(_) => "Folder potrzebuje nazwy.".into(),
         EditError::NoWayIn(which) => format!("Nic nie otwierałoby folderu `{which}`."),
         EditError::NoWayOut(which) => format!("Z folderu `{which}` nie byłoby powrotu."),
         EditError::EmptyPage { name: which, .. } => format!("Strona `{which}` zostałaby bez przycisków."),

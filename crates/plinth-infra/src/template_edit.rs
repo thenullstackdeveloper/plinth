@@ -6,12 +6,13 @@ use plinth_application::{
     Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep,
     EditTemplate, Look, OnPanel, Picture, Place,
 };
-use plinth_domain::{GestureTimes, LanguageTag, NamedIcon};
+use plinth_domain::{AfterPress, GestureTimes, LanguageTag, NamedIcon};
 use serde_json::Value;
 
 use crate::strict_yaml;
 use crate::template_change::{
-    action_field, at, button_lists, entry_of, has_keys_apart, items, read_action, text, Seg,
+    action_field, at, button_lists, entry_of, has_keys_apart, items, others_of, read_action, text,
+    Seg,
 };
 use crate::template_dir::TemplatePackage;
 use crate::template_text::{comments_of, EditLanguages, TemplateText};
@@ -126,8 +127,16 @@ fn template_of(doc: &Value, languages: &EditLanguages) -> EditTemplate {
         .iter()
         .filter_map(|node| {
             let id = text(node, "id")?;
+            let name = text_in(node, "name", languages.texts.as_ref());
+            let (name, name_language) = name.map_or((None, None), |(name, tag)| (Some(name), tag));
             Some(EditFolder {
-                name: text_in(node, "name", languages.texts.as_ref()).map(|(name, _)| name),
+                name,
+                name_language,
+                after_press: match text(node, "after_press").as_deref() {
+                    Some("home") => AfterPress::Home,
+                    Some("stay") => AfterPress::Stay,
+                    _ => AfterPress::Close,
+                },
                 parent: opened_from(&id, &buttons),
                 id,
             })
@@ -238,6 +247,7 @@ fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<E
             None => keys.filter(|_| apart).cloned(),
         },
         changes_every_language: apart || beside.is_some(),
+        apart: others_of(node, keys),
         on_panel: OnPanel::Shown,
     })
 }

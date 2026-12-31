@@ -405,6 +405,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoName(_) => "버튼 이름이 필요해요.".into(),
         EditError::NoAction(_) => "버튼이 할 일을 고르세요.".into(),
         EditError::NoUnlock => "패널이 잠겨 있는데 잠금을 해제할 버튼이 없어요.".into(),
+        EditError::NoFolderName(_) => "폴더 이름이 필요해요.".into(),
         EditError::NoWayIn(which) => format!("`{which}` 폴더를 열 방법이 없어져요."),
         EditError::NoWayOut(which) => format!("`{which}` 폴더에서 돌아올 방법이 없어져요."),
         EditError::EmptyPage { name: which, .. } => format!("`{which}` 페이지에 버튼이 하나도 없게 돼요."),

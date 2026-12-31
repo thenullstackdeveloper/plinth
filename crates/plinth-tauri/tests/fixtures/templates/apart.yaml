@@ -1,0 +1,55 @@
+# What goes with a page and a folder when a button does not do the same in every language: one of them leads there
+# and the others do not, in both ways there are to write it.
+schema_version: "1"
+metadata: { game: "Demo", version: "apart", author: "thenullstackdeveloper" }
+pages:
+  - id: main
+    name: { en: "Main", es: "Principal" }
+    components:
+      - { id: stays, position: { row: 0, col: 0 }, keys: { en: "m", es: "n" }, label: "Stays" }
+      # A step in two of the three languages, one of them after a wait.
+      - { id: macro, position: { row: 0, col: 1 }, steps: { en: [{ keys: "x" }, { action: "app.go_to_page:maps" }], es: [{ keys: "y" }, { wait_ms: 100 }, { action: "app.go_to_page:maps" }], fr: [{ keys: "z" }] }, label: "Macro" }
+      # All there is in Spanish: without it the button would do nothing there.
+      - { id: whole, position: { row: 0, col: 2 }, steps: { en: [{ keys: "x" }], es: [{ action: "app.go_to_page:maps" }] }, long_press: { keys: "p" }, label: "Whole" }
+      - { id: long, position: { row: 0, col: 3 }, keys: "m", long_press: { action: { en: "app.next_page", es: "app.go_to_page:maps" } }, label: "Long" }
+      - { id: double, position: { row: 0, col: 4 }, keys: "m", double_tap: { steps: { en: [{ keys: "x" }], es: [{ keys: "x" }, { action: "app.open_folder:raid" }] } }, label: "Double" }
+      # As they were written before.
+      - { id: old, position: { row: 1, col: 0 }, keys: "o", label: "Old", languages: { es: { steps: [{ keys: "x" }, { action: "app.go_to_page:maps" }], label: "Viejo" } } }
+      - { id: old_whole, position: { row: 1, col: 1 }, keys: "o", label: "Old and whole", languages: { es: { action: "app.go_to_page:maps" } } }
+      - { id: old_own, position: { row: 1, col: 2 }, steps: [{ action: "app.go_to_page:maps" }, { keys: "x" }], label: "Its own", languages: { es: { keys: "k" } } }
+      - { id: open_raid, position: { row: 1, col: 3 }, action: { en: "app.open_folder:raid", es: "app.open_folder:raid" }, label: "Raid" }
+      # The other half of the way to `cave` is on the other page: without it nobody gets there in Spanish.
+      - { id: cave_in_english, position: { row: 1, col: 4 }, action: { en: "app.open_folder:cave", es: "app.next_page" }, label: "Cave" }
+      # As they were written before: on its own it opens `den`, which in Spanish only the other page does.
+      - { id: den_on_its_own, position: { row: 2, col: 0 }, action: "app.open_folder:den", label: "Den", languages: { es: { keys: "k" } } }
+  - id: maps
+    name: "Maps"
+    components:
+      - { id: den_in_spanish, position: { row: 0, col: 2 }, keys: "k", label: "Den", languages: { es: { action: "app.open_folder:den" } } }
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: cave_in_spanish, position: { row: 0, col: 1 }, action: { en: "app.next_page", es: "app.open_folder:cave" }, label: "Cave" }
+folders:
+  - id: raid
+    name: { en: "Raid", es: "Banda" }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: raid_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+  - id: cave
+    name: "Cave"
+    after_press: home
+    pages:
+      - id: main
+        components:
+          - { id: cave_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+  - id: den
+    name: "Den"
+    pages:
+      - id: main
+        components:
+          - { id: den_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: side, position: { row: 0, col: 0 }, keys: "b", long_press: { steps: { en: [{ keys: "x" }], es: [{ wait_ms: 50 }, { action: "app.go_to_page:maps" }] } }, label: "Side" }

@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use plinth_domain::{
-    ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid, UnsupportedImage,
+    AfterPress, ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid,
+    UnsupportedImage,
 };
 
 use crate::template_error::TemplateError;
@@ -114,6 +115,19 @@ pub struct EditFace {
     pub look: Look,
 }
 
+/// What a gesture of a button does in another language than the one it was
+/// opened in, to know where it leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditApart {
+    pub gesture: EditGesture,
+    /// `None` for what the button does on its own, beside its `languages`.
+    pub language: Option<LanguageTag>,
+    /// Whether it is what is shown, to who has no keys in their own language:
+    /// changed the same there and here, it changes here and theirs is not made.
+    pub shown: bool,
+    pub action: EditAction,
+}
+
 /// Whether the panel shows a button of its template.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum OnPanel {
@@ -150,6 +164,8 @@ pub struct EditButton {
     pub keys_language: Option<LanguageTag>,
     /// Whether another kind of action takes the keys of every language away.
     pub changes_every_language: bool,
+    /// What its gestures do in the other languages, if they have them apart.
+    pub apart: Vec<EditApart>,
     pub on_panel: OnPanel,
 }
 
@@ -161,6 +177,11 @@ impl EditButton {
             EditGesture::LongPress => self.long_press.as_ref(),
             EditGesture::DoubleTap => self.double_tap.as_ref(),
         }
+    }
+
+    /// What `gesture` does in the other languages.
+    fn others(&self, gesture: EditGesture) -> impl Iterator<Item = &EditApart> {
+        self.apart.iter().filter(move |one| one.gesture == gesture)
     }
 }
 
@@ -183,6 +204,11 @@ pub struct EditPage {
 pub struct EditFolder {
     pub id: String,
     pub name: Option<String>,
+    /// The language `name` is written in, when the folder has it in several:
+    /// the one that changes.
+    pub name_language: Option<LanguageTag>,
+    /// What it does once a button of its pages has sent its keys.
+    pub after_press: AfterPress,
     pub parent: Option<String>,
 }
 
@@ -206,6 +232,11 @@ pub enum Change {
         id: String,
         gesture: EditGesture,
         action: Option<EditAction>,
+    },
+    /// What a gesture does in one of the other languages of the button.
+    ActionIn {
+        id: String,
+        apart: EditApart,
     },
     /// The name of a button, in `language` if it has it in several.
     Label {
@@ -260,6 +291,9 @@ pub enum Change {
     Remove {
         id: String,
     },
+    /// A folder more, at the end of the others, without pages: each of them is
+    /// an `AddPage`.
+    AddFolder(EditFolder),
     /// A page more, at the end of those of its place, without buttons.
     AddPage(EditPage),
     /// A page goes, with its buttons.
@@ -281,6 +315,17 @@ pub enum Change {
         place: Place,
         text: Option<String>,
         language: Option<LanguageTag>,
+    },
+    /// The name of a folder, in `language` if it has it in several.
+    FolderName {
+        id: String,
+        text: String,
+        language: Option<LanguageTag>,
+    },
+    /// What a folder does after one of its buttons.
+    FolderAfterPress {
+        id: String,
+        after: AfterPress,
     },
     /// The size of a page.
     Grid {
@@ -317,10 +362,10 @@ pub fn tells(look: &Look, failure: &ContrastFailure) -> bool {
     !look.hide_label && (!is_second || look.sublabel.is_some())
 }
 
-/// What makes `to` of `from`: first the new pages, what is copied, while all of
-/// it is there, and what goes; then what changes, what moves and what is new; and
-/// last, once nothing is taken from them, the pages that go, with the order, the
-/// name and the size of the others. A button is the same one while it keeps its
+/// What makes `to` of `from`: first the new folders and pages, what is copied, while
+/// all of it is there, and what goes; then what changes, what moves and what is new;
+/// and last, once nothing is taken from them, the pages and the folders that go, with
+/// what changes of the others. A button is the same one while it keeps its
 /// id. A copy is made of what `from` has, and what it has of its own is a change
 /// of it.
 pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
@@ -345,8 +390,11 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             .filter_map(|button| Some((copied(button)?, button)))
     };
     let is_new = |page: &&EditPage| page_at(from, &page.place).is_none();
+    let new_folders = to.folders.iter();
+    let new_folders = new_folders.filter(|folder| folder_at(from, &folder.id).is_none());
+    let mut all: Vec<Change> = new_folders.cloned().map(Change::AddFolder).collect();
     let new_pages = to.pages.iter().filter(is_new);
-    let mut all: Vec<Change> = new_pages.cloned().map(Change::AddPage).collect();
+    all.extend(new_pages.cloned().map(Change::AddPage));
     all.extend(copies().map(|(first, button)| Change::Copy {
         from: first.id.clone(),
         id: button.id.clone(),
@@ -365,13 +413,7 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     );
     for (old, new) in kept().chain(copies()) {
         for gesture in EditGesture::ALL {
-            if old.action(gesture) != new.action(gesture) {
-                all.push(Change::Action {
-                    id: new.id.clone(),
-                    gesture,
-                    action: new.action(gesture).cloned(),
-                });
-            }
+            all.extend(action_changes(old, new, gesture));
         }
         if old.label != new.label {
             all.push(Change::Label {
@@ -450,19 +492,67 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
     all
 }
 
+/// What changes of what `gesture` does between `old` and `new`, in every language.
+fn action_changes(old: &EditButton, new: &EditButton, gesture: EditGesture) -> Vec<Change> {
+    let mut all = Vec::new();
+    let (was, is) = (old.action(gesture), new.action(gesture));
+    let others: Vec<&EditApart> = new
+        .others(gesture)
+        .filter(|one| {
+            let mut before = old.others(gesture);
+            before.any(|was| was.language == one.language && was.action != one.action)
+        })
+        .collect();
+    // It is what is shown for want of one of their own: it changes where it is.
+    let is_there = others
+        .iter()
+        .any(|one| one.shown && Some(&one.action) == is);
+    if was != is && !is_there {
+        let change = |action: Option<&EditAction>| Change::Action {
+            id: new.id.clone(),
+            gesture,
+            action: action.cloned(),
+        };
+        // What it did in the others went with what it did before. Another kind of action
+        // takes them away; one of the same kind, put in its place, would leave them.
+        let have_gone =
+            old.others(gesture).next().is_some() && new.others(gesture).next().is_none();
+        let is_alike = was.zip(is).is_some_and(|(was, is)| is_of_a_kind(was, is));
+        if have_gone && is_alike {
+            all.push(change(None));
+        }
+        all.push(change(is));
+    }
+    all.extend(others.into_iter().map(|one| Change::ActionIn {
+        id: new.id.clone(),
+        apart: one.clone(),
+    }));
+    all
+}
+
+/// Whether two actions are written in the same field.
+fn is_of_a_kind(a: &EditAction, b: &EditAction) -> bool {
+    let is_named =
+        |action: &EditAction| matches!(action, EditAction::App(_) | EditAction::Other(_));
+    is_named(a) && is_named(b) || std::mem::discriminant(a) == std::mem::discriminant(b)
+}
+
+fn folder_at<'a>(template: &'a EditTemplate, id: &str) -> Option<&'a EditFolder> {
+    template.folders.iter().find(|folder| folder.id == id)
+}
+
 fn page_at<'a>(template: &'a EditTemplate, place: &Place) -> Option<&'a EditPage> {
     template.pages.iter().find(|page| page.place == *place)
 }
 
-/// The pages and the folders of `from` that are not in `to`, and the order and
-/// the names of those that are.
+/// The pages and the folders of `from` that are not in `to`, and what changes of
+/// those that are: their order, their names and what a folder does.
 fn page_changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
-    let has_folder = |id: &str| to.folders.iter().any(|folder| folder.id == id);
     let gone_folders: Vec<&str> = from
         .folders
         .iter()
         .map(|folder| folder.id.as_str())
-        .filter(|id| !has_folder(id))
+        .filter(|id| folder_at(to, id).is_none())
         .collect();
     let mut all = Vec::new();
     for page in &from.pages {
@@ -515,6 +605,21 @@ fn page_changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             });
         }
     }
+    let kept = || {
+        let folders = to.folders.iter();
+        folders.filter_map(|folder| Some((folder_at(from, &folder.id)?, folder)))
+    };
+    let named = kept().filter(|(was, is)| was.name != is.name);
+    all.extend(named.map(|(_, folder)| Change::FolderName {
+        id: folder.id.clone(),
+        text: folder.name.clone().unwrap_or_default(),
+        language: folder.name_language.clone(),
+    }));
+    let does = kept().filter(|(was, is)| was.after_press != is.after_press);
+    all.extend(does.map(|(_, folder)| Change::FolderAfterPress {
+        id: folder.id.clone(),
+        after: folder.after_press,
+    }));
     all
 }
 
@@ -652,6 +757,9 @@ pub enum EditError {
     /// The page is left without buttons, by its name, or its id without one.
     #[error("the page `{name}` would have no buttons")]
     EmptyPage { place: Place, name: String },
+    /// The folder has no name, by its id: a new one, or one that had it.
+    #[error("the folder `{0}` has no name")]
+    NoFolderName(String),
     /// It does not load.
     #[error("{0}")]
     Template(TemplateError),
@@ -706,6 +814,7 @@ mod tests {
             copy_of: None,
             keys_language: None,
             changes_every_language: false,
+            apart: Vec::new(),
             on_panel: OnPanel::Shown,
         }
     }

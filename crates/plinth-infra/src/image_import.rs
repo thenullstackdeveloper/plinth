@@ -1290,6 +1290,7 @@ mod tests {
             copy_of: None,
             keys_language: None,
             changes_every_language: false,
+            apart: Vec::new(),
             on_panel: OnPanel::Shown,
         }
     }

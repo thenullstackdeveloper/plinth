@@ -35,7 +35,7 @@ export function SaveBar() {
       return (
         <>
           {faulty !== undefined && `${calledAs(faulty, say)}: `}
-          <ReasonText reason={asSeen(template, problem)} />
+          <ReasonText reason={asSeen(template, problem, say.folderWithoutName)} />
         </>
       );
     }

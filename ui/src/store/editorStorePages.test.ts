@@ -211,6 +211,36 @@ for (const { name, act } of [
   { name: "a page put first", act: () => store().movePage(COMBAT, -1) },
   { name: "a page with another name", act: () => store().renamePage(COMBAT, "Fights") },
   { name: "a page without a name", act: () => store().renamePage(COMBAT, "") },
+  { name: "a folder more", act: () => store().addFolder(WORDS) },
+  {
+    name: "a folder more with a name",
+    act: () => {
+      store().addFolder(WORDS);
+      store().renameFolder("folder_1", "Spells");
+    },
+  },
+  {
+    name: "a folder more that stays open",
+    act: () => {
+      store().addFolder(WORDS);
+      store().renameFolder("folder_1", "Spells");
+      store().setAfterPress("folder_1", "stay");
+    },
+  },
+  {
+    name: "a folder more inside another",
+    act: () => {
+      const marks = at("marks", "raid");
+      store().showPage("raid/marks");
+      store().resize(marks, 2, 2);
+      store().addFolder(WORDS);
+      store().renameFolder("folder_1", "Spells");
+    },
+  },
+  { name: "a folder with another name", act: () => store().renameFolder("raid", "Bosses") },
+  { name: "a folder without the name it had", act: () => store().renameFolder("raid", "") },
+  { name: "a folder that goes back to the start", act: () => store().setAfterPress("raid", "home") },
+  { name: "a folder less", act: () => store().removeFolder("raid") },
 ]) {
   test(`what is sent and saved is what Rust was asked: ${name}`, async () => {
     const { draft: wanted, problem, after } = answerOf(name);
@@ -572,6 +602,43 @@ test("once saved, a new button is undone and done again as many times as wanted"
     store().redo();
     expect(store()).toMatchObject({ dirty: false, canUndo: true });
   }
+});
+
+test("a folder undone after it was saved is made of the text that had it, in one step", async () => {
+  store().showPage("raid/marks");
+  await store().removeFolder("raid");
+  expect(draft().folders).toEqual([]);
+  expect(pages()).toEqual(["/menus", "/combat"]);
+  expect(ids()).toEqual(["map", "build", "heal", "attack", "lock"]);
+  expectShown(store().page);
+  await store().save();
+  expect(store()).toMatchObject({ dirty: false, canUndo: true });
+  store().undo();
+  expect(draft()).toEqual(EDITOR.template);
+  expect(store()).toMatchObject({ dirty: true, canUndo: false, page: "raid/marks" });
+  await pass(CHECK_MS);
+  await store().save();
+  expect(sent("save_edit").map(({ revision, base }) => [revision, base])).toEqual([
+    [1, 1],
+    [2, 1],
+  ]);
+  store().redo();
+  expect(draft().folders).toEqual([]);
+});
+
+test("a folder that is new goes as it came, also once it is saved", async () => {
+  store().addFolder(WORDS);
+  store().renameFolder("folder_1", "Spells");
+  await pass(CHECK_MS);
+  await store().save();
+  expect(store()).toMatchObject({ dirty: false, error: null });
+  await store().removeFolder("folder_1");
+  expect(draft().folders).toEqual(EDITOR.template.folders);
+  expect(pages()).toEqual(pages(EDITOR.template));
+  expect(ids()).toEqual(ids(EDITOR.template));
+  store().undo();
+  expect(draft().folders.map(({ name }) => name)).toEqual(["Raid", "Spells"]);
+  expect(store().dirty).toBe(false);
 });
 
 test("a page without a name is said by its number, as its tab", async () => {

@@ -59,6 +59,7 @@ export const cases: Record<string, unknown[][]> = {
   "editor.movePageUp": [["‹name›"]],
   "editor.movePageDown": [["‹name›"]],
   "editor.deletePageAsk": [["‹name›"]],
+  "editor.deleteFolderAsk": [["‹name›"]],
   "editor.goesButton": [["‹button›", "‹where›"]],
   "editor.goesLongPress": [["‹button›", "‹where›"]],
   "editor.goesDoubleTap": [["‹button›", "‹where›"]],

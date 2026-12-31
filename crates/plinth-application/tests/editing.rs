@@ -1,10 +1,10 @@
 //! What was done to a template, as the list of changes to write in its file.
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditButton, EditFace, EditFolder, EditGesture, EditPage,
-    EditTemplate, Look, OnPanel, Picture, Place,
+    changes, Cell, Change, EditAction, EditApart, EditButton, EditFace, EditFolder, EditGesture,
+    EditPage, EditTemplate, Look, OnPanel, Picture, Place,
 };
-use plinth_domain::LanguageTag;
+use plinth_domain::{AfterPress, LanguageTag};
 
 fn page(id: &str) -> Place {
     Place::Page {
@@ -42,6 +42,7 @@ fn button(id: &str, place: Place, cell: Cell, key: &str) -> EditButton {
         copy_of: None,
         keys_language: None,
         changes_every_language: false,
+        apart: Vec::new(),
         on_panel: OnPanel::Shown,
     }
 }
@@ -72,6 +73,8 @@ fn template() -> EditTemplate {
         folders: vec![EditFolder {
             id: "tools".into(),
             name: Some("Tools".into()),
+            name_language: None,
+            after_press: AfterPress::Close,
             parent: None,
         }],
         buttons: vec![
@@ -935,5 +938,259 @@ fn what_is_done_to_the_pages_goes_in_its_order() {
                 cols: 1,
             },
         ]
+    );
+}
+
+// --- Folders ---
+
+/// A folder as the settings make it.
+fn new_folder(name: Option<&str>, after_press: AfterPress) -> EditFolder {
+    EditFolder {
+        id: "folder_1".into(),
+        name: name.map(str::to_string),
+        name_language: None,
+        after_press,
+        parent: None,
+    }
+}
+
+/// It, its page, its way out and what opens it are four changes, and the folder
+/// is the first: the others are written in it.
+#[test]
+fn a_new_folder_comes_before_its_page() {
+    let folder = new_folder(Some("Fishing"), AfterPress::Close);
+    let inside = new_page("page_1", Some("folder_1"));
+    let back = button("button_1", inside.place.clone(), cell(0, 0), "b");
+    let open = button("button_2", page("first"), cell(0, 1), "o");
+    let all = after(|to| {
+        // Whatever their order in the draft.
+        to.folders.insert(0, folder.clone());
+        to.pages.insert(0, inside.clone());
+        to.buttons.insert(0, back.clone());
+        to.buttons.push(open.clone());
+        to.pages[1].cols = 2;
+    });
+    assert_eq!(
+        all,
+        [
+            Change::AddFolder(folder),
+            Change::AddPage(inside),
+            Change::Add(back),
+            Change::Add(open),
+        ]
+    );
+}
+
+/// Neither its name nor what it does is a change apart.
+#[test]
+fn a_new_folder_is_one_change() {
+    for name in [None, Some("Fishing")] {
+        for does in [AfterPress::Close, AfterPress::Home, AfterPress::Stay] {
+            let new = new_folder(name, does);
+            let all = after(|to| to.folders.push(new.clone()));
+            assert_eq!(all, [Change::AddFolder(new)]);
+        }
+    }
+    // The one it is inside is read from the buttons, and is nothing to write.
+    let all = after(|to| to.folders[0].parent = Some("another".into()));
+    assert_eq!(all, []);
+}
+
+#[test]
+fn the_name_of_a_folder_is_one_change() {
+    let from = |name: Option<&str>, language: Option<&str>| {
+        let mut from = five_pages();
+        from.folders[0].name = name.map(str::to_string);
+        from.folders[0].name_language = language.and_then(|tag| LanguageTag::parse(tag).ok());
+        from
+    };
+    for (was, language) in [
+        (None, None),
+        (Some("Tools"), None),
+        (Some("Herramientas"), Some("es")),
+    ] {
+        let mut to = from(was, language);
+        to.folders[0].name = Some("Hammers".into());
+        assert_eq!(
+            changes(&from(was, language), &to),
+            [Change::FolderName {
+                id: "tools".into(),
+                text: "Hammers".into(),
+                language: language.and_then(|tag| LanguageTag::parse(tag).ok()),
+            }],
+            "{was:?} in {language:?}"
+        );
+    }
+}
+
+#[test]
+fn what_a_folder_does_after_a_key_is_one_change() {
+    let every = [AfterPress::Close, AfterPress::Home, AfterPress::Stay];
+    for was in every {
+        for is in every {
+            let mut from = five_pages();
+            from.folders[0].after_press = was;
+            let mut to = from.clone();
+            to.folders[0].after_press = is;
+            let one = Change::FolderAfterPress {
+                id: "tools".into(),
+                after: is,
+            };
+            let wanted = if was == is { vec![] } else { vec![one] };
+            assert_eq!(changes(&from, &to), wanted, "{was:?} is now {is:?}");
+        }
+    }
+}
+
+/// All at once: what is made, what changes, what goes, and what is left.
+#[test]
+fn what_is_done_to_the_folders_goes_in_its_order() {
+    let mut from = five_pages();
+    from.folders.push(EditFolder {
+        id: "bags".into(),
+        ..new_folder(None, AfterPress::Close)
+    });
+    let bags = page_in(Some("bags"), "one");
+    from.pages.push(sized(bags.clone(), 1, 1));
+    from.buttons
+        .push(button("f", bags.clone(), cell(0, 0), "k"));
+    let new = new_folder(Some("Fishing"), AfterPress::Stay);
+    let inside = new_page("page_1", Some("folder_1"));
+    let back = button("button_1", inside.place.clone(), cell(0, 0), "b");
+    let mut to = from.clone();
+    to.pages.swap(0, 1);
+    to.pages[0].name = Some("Second".into());
+    to.pages[2].rows = 3;
+    take_away(&mut to, &bags);
+    to.folders.retain(|folder| folder.id != "bags");
+    to.folders[0].name = Some("Hammers".into());
+    to.folders[0].after_press = AfterPress::Home;
+    to.folders.push(new.clone());
+    to.pages.push(inside.clone());
+    to.buttons.push(back.clone());
+    to.buttons[2].tap = Some(keys("h"));
+    assert_eq!(
+        changes(&from, &to),
+        [
+            Change::AddFolder(new),
+            Change::AddPage(inside),
+            action("c", EditGesture::Tap, Some(keys("h"))),
+            Change::Add(back),
+            Change::RemoveFolder { id: "bags".into() },
+            order(None, &["second", "first", "third"]),
+            Change::PageName {
+                place: page("second"),
+                text: Some("Second".into()),
+                language: None,
+            },
+            Change::FolderName {
+                id: "tools".into(),
+                text: "Hammers".into(),
+                language: None,
+            },
+            Change::FolderAfterPress {
+                id: "tools".into(),
+                after: AfterPress::Home,
+            },
+            Change::Grid {
+                place: page("third"),
+                rows: 3,
+                cols: 1,
+            },
+        ]
+    );
+}
+
+// --- The other languages of a button ---
+
+fn apart(language: Option<&str>, shown: bool, action: EditAction) -> EditApart {
+    EditApart {
+        gesture: EditGesture::Tap,
+        language: language.and_then(|tag| LanguageTag::parse(tag).ok()),
+        shown,
+        action,
+    }
+}
+
+/// What a button does in another language changes there, and only there.
+#[test]
+fn what_a_button_does_in_another_language_is_a_change_of_it() {
+    let mut from = template();
+    from.buttons[0].apart = vec![
+        apart(Some("es"), false, keys("b")),
+        apart(Some("fr"), false, keys("c")),
+    ];
+    let mut to = from.clone();
+    to.buttons[0].apart[1].action = keys("h");
+    let id = from.buttons[0].id.clone();
+    let in_french = Change::ActionIn {
+        id: id.clone(),
+        apart: to.buttons[0].apart[1].clone(),
+    };
+    assert_eq!(changes(&from, &to), std::slice::from_ref(&in_french));
+    // With the one that is shown, each is one.
+    to.buttons[0].tap = Some(keys("h"));
+    assert_eq!(
+        changes(&from, &to),
+        [action(&id, EditGesture::Tap, Some(keys("h"))), in_french]
+    );
+    // What one side alone knows is no change: another kind of action takes them all away.
+    let mut to = from.clone();
+    to.buttons[0].apart.clear();
+    assert_eq!(changes(&from, &to), []);
+    assert_eq!(changes(&to, &from), []);
+}
+
+/// What is shown to who has no keys in their language is that of another one:
+/// changed the same in both, it is that one that changes, and theirs is not made.
+#[test]
+fn what_is_shown_from_another_language_is_changed_there() {
+    let mut from = template();
+    let was = from.buttons[0].tap.clone().unwrap();
+    from.buttons[0].apart = vec![apart(Some("en"), true, was)];
+    let mut to = from.clone();
+    to.buttons[0].tap = Some(keys("h"));
+    to.buttons[0].apart[0].action = keys("h");
+    let id = from.buttons[0].id.clone();
+    assert_eq!(
+        changes(&from, &to),
+        [Change::ActionIn {
+            id: id.clone(),
+            apart: to.buttons[0].apart[0].clone(),
+        }]
+    );
+    // Chosen by them, it is theirs alone.
+    to.buttons[0].apart = from.buttons[0].apart.clone();
+    let theirs = action(&id, EditGesture::Tap, Some(keys("h")));
+    assert_eq!(changes(&from, &to), [theirs]);
+}
+
+/// A gesture that lost its other languages, as one that led to a page that goes, and is given
+/// something of the same kind is written whole: in its place, the others would be left there.
+#[test]
+fn what_lost_its_other_languages_is_written_whole() {
+    let mut from = template();
+    from.buttons[0].apart = vec![apart(Some("es"), false, keys("b"))];
+    let id = from.buttons[0].id.clone();
+    let mut to = from.clone();
+    to.buttons[0].apart.clear();
+    to.buttons[0].tap = Some(keys("h"));
+    assert_eq!(
+        changes(&from, &to),
+        [
+            action(&id, EditGesture::Tap, None),
+            action(&id, EditGesture::Tap, Some(keys("h"))),
+        ]
+    );
+    // Another kind takes them away in its place.
+    let hold = || Some(EditAction::Hold("h".into()));
+    to.buttons[0].tap = hold();
+    assert_eq!(changes(&from, &to), [action(&id, EditGesture::Tap, hold())]);
+    // And one that has them still is only changed.
+    to.buttons[0].apart = from.buttons[0].apart.clone();
+    to.buttons[0].tap = Some(keys("h"));
+    assert_eq!(
+        changes(&from, &to),
+        [action(&id, EditGesture::Tap, Some(keys("h")))]
     );
 }

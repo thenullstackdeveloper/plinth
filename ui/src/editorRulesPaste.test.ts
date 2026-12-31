@@ -35,7 +35,7 @@ describe("a page or a folder", () => {
   test("a folder inside another is here too", () => {
     const inside: EditTemplate = {
       ...HERE,
-      folders: [...HERE.folders, { id: "bosses", name: null, parent: "raid" }],
+      folders: [...HERE.folders, { id: "bosses", name: null, nameLanguage: null, afterPress: "close", parent: "raid" }],
     };
     expect(missingTarget(app("app.open_folder:bosses"), HERE)).toBe("bosses");
     expect(missingTarget(app("app.open_folder:bosses"), inside)).toBeNull();

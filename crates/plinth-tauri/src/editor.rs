@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use plinth_application::theme_css::{button_vars, theme_vars};
 use plinth_application::{
     changes, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock, ConfigStore,
-    EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep, EditTemplate,
-    GameKeybindProvider, InputSender, KeyLabels, Launchers, Look, OnPanel, Picture, PictureProblem,
-    Place, ReadProblem, StoreError, TemplateError, ThemeVar,
+    EditAction, EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture, EditPage,
+    EditStep, EditTemplate, GameKeybindProvider, InputSender, KeyLabels, Launchers, Look, OnPanel,
+    Picture, PictureProblem, Place, ReadProblem, StoreError, TemplateError, ThemeVar,
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    button_failures, Action, AppAction, ComponentId, DeckId, ImageOrigin, ImagePath, ImageUse,
-    InvalidCode, LanguageTag, Location, NamedIcon, NamedPart, PanelSize, Template, Theme,
+    button_failures, Action, AfterPress, AppAction, ComponentId, DeckId, ImageOrigin, ImagePath,
+    ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, NamedPart, PanelSize, Template, Theme,
     ThemeOverrides,
 };
 use plinth_infra::icon_library;
@@ -157,6 +157,35 @@ pub struct EditFaceDto {
     pub look: LookDto,
 }
 
+/// A gesture of a button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EditGestureDto {
+    Tap,
+    LongPress,
+    DoubleTap,
+}
+
+/// What a gesture does in another language than the one it was opened in; its
+/// `language` is `None` for what the button does on its own, beside its others.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditApartDto {
+    pub gesture: EditGestureDto,
+    pub language: Option<String>,
+    /// Whether it is what is shown, being nothing in the language of the user.
+    pub shown: bool,
+    pub action: EditActionDto,
+}
+
+/// What a folder does once a button of its pages has sent its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AfterPressDto {
+    Close,
+    Home,
+    Stay,
+}
+
 /// Whether the panel shows a button.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -186,6 +215,9 @@ pub struct EditButtonDto {
     pub copy_of: Option<String>,
     pub keys_language: Option<String>,
     pub changes_every_language: bool,
+    /// What its gestures do in the other languages; nothing is sent without them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apart: Vec<EditApartDto>,
     pub on_panel: OnPanelDto,
 }
 
@@ -202,9 +234,12 @@ pub struct EditPageDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EditFolderDto {
     pub id: String,
     pub name: Option<String>,
+    pub name_language: Option<String>,
+    pub after_press: AfterPressDto,
     pub parent: Option<String>,
 }
 
@@ -233,6 +268,56 @@ impl From<PlaceDto> for Place {
         match place {
             PlaceDto::Page { folder, page } => Self::Page { folder, page },
             PlaceDto::Sidebar => Self::Sidebar,
+        }
+    }
+}
+
+impl From<AfterPress> for AfterPressDto {
+    fn from(after: AfterPress) -> Self {
+        match after {
+            AfterPress::Close => Self::Close,
+            AfterPress::Home => Self::Home,
+            AfterPress::Stay => Self::Stay,
+        }
+    }
+}
+
+impl From<AfterPressDto> for AfterPress {
+    fn from(after: AfterPressDto) -> Self {
+        match after {
+            AfterPressDto::Close => Self::Close,
+            AfterPressDto::Home => Self::Home,
+            AfterPressDto::Stay => Self::Stay,
+        }
+    }
+}
+
+impl From<EditApart> for EditApartDto {
+    fn from(apart: EditApart) -> Self {
+        Self {
+            gesture: match apart.gesture {
+                EditGesture::Tap => EditGestureDto::Tap,
+                EditGesture::LongPress => EditGestureDto::LongPress,
+                EditGesture::DoubleTap => EditGestureDto::DoubleTap,
+            },
+            language: apart.language.map(|tag| tag.as_str().to_string()),
+            shown: apart.shown,
+            action: apart.action.into(),
+        }
+    }
+}
+
+impl From<EditApartDto> for EditApart {
+    fn from(apart: EditApartDto) -> Self {
+        Self {
+            gesture: match apart.gesture {
+                EditGestureDto::Tap => EditGesture::Tap,
+                EditGestureDto::LongPress => EditGesture::LongPress,
+                EditGestureDto::DoubleTap => EditGesture::DoubleTap,
+            },
+            language: apart.language.and_then(|tag| LanguageTag::parse(&tag).ok()),
+            shown: apart.shown,
+            action: apart.action.into(),
         }
     }
 }
@@ -384,6 +469,7 @@ impl From<EditButton> for EditButtonDto {
             copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
             changes_every_language: button.changes_every_language,
+            apart: each(button.apart),
             on_panel: match button.on_panel {
                 OnPanel::Shown => OnPanelDto::Shown,
                 OnPanel::NoLauncher(name) => OnPanelDto::NoLauncher { name },
@@ -425,6 +511,7 @@ impl From<EditButtonDto> for EditButton {
             copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
             changes_every_language: button.changes_every_language,
+            apart: each(button.apart),
             on_panel: match button.on_panel {
                 OnPanelDto::Shown => OnPanel::Shown,
                 OnPanelDto::NoLauncher { name } => OnPanel::NoLauncher(name),
@@ -456,6 +543,8 @@ impl From<EditTemplate> for EditTemplateDto {
                 .map(|folder| EditFolderDto {
                     id: folder.id,
                     name: folder.name,
+                    name_language: folder.name_language.map(|tag| tag.as_str().to_string()),
+                    after_press: folder.after_press.into(),
                     parent: folder.parent,
                 })
                 .collect(),
@@ -490,6 +579,10 @@ impl From<EditTemplateDto> for EditTemplate {
                 .map(|folder| EditFolder {
                     id: folder.id,
                     name: folder.name,
+                    name_language: folder
+                        .name_language
+                        .and_then(|tag| LanguageTag::parse(&tag).ok()),
+                    after_press: folder.after_press.into(),
                     parent: folder.parent,
                 })
                 .collect(),
@@ -992,6 +1085,9 @@ pub fn check(
     if let Some((place, name)) = emptied_page(draft) {
         return Err(EditError::EmptyPage { place, name });
     }
+    if let Some(id) = unnamed_folder(&opened.template, draft) {
+        return Err(EditError::NoFolderName(id));
+    }
     named_and_with_an_action(&opened.template, draft)?;
     let Resolved {
         template: draft,
@@ -1063,8 +1159,21 @@ fn emptied_page(draft: &EditTemplate) -> Option<(Place, String)> {
     })
 }
 
+/// The first folder of `draft` without a name that is new or had one in `from`, by
+/// its id. The format lets one have none: one that already had none is as it was.
+fn unnamed_folder(from: &EditTemplate, draft: &EditTemplate) -> Option<String> {
+    let had_none = |id: &str| {
+        let was = from.folders.iter().find(|folder| folder.id == id);
+        was.is_some_and(|was| was.name.is_none())
+    };
+    let mut folders = draft.folders.iter();
+    let unnamed = folders.find(|folder| folder.name.is_none() && !had_none(&folder.id));
+    unnamed.map(|folder| folder.id.clone())
+}
+
 /// `error` as people understand it when it is that a folder of `draft` cannot
-/// be opened or left: by its name, and not by the actions that would do it.
+/// be opened or left, in every language or in one: by its name, and not by the
+/// actions that would do it.
 fn cut_off(error: TemplateError, draft: &EditTemplate) -> EditError {
     let named = |id: &str| {
         let folder = draft.folders.iter().find(|folder| folder.id == id);
@@ -1072,7 +1181,11 @@ fn cut_off(error: TemplateError, draft: &EditTemplate) -> EditError {
         name.unwrap_or_else(|| id.to_string())
     };
     if let TemplateError::Invalid(invalid) = &error {
-        match &invalid.code {
+        let code = match &invalid.code {
+            InvalidCode::InLanguage { code, .. } => code,
+            code => code,
+        };
+        match code {
             InvalidCode::FolderUnreachable(folder) => {
                 return EditError::NoWayIn(named(folder.as_str()));
             }
@@ -1331,11 +1444,13 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::NoWayIn(_)
         | EditError::NoWayOut(_)
         | EditError::EmptyPage { .. }
+        | EditError::NoFolderName(_)
         | EditError::NeedsFolder(_)
         | EditError::System(_) => (None, None),
     };
     let (place, folder) = match error {
         EditError::EmptyPage { place, .. } => (Some(place.clone().into()), None),
+        EditError::NoFolderName(id) => (None, Some(id.clone())),
         EditError::Template(error) => part_of(error),
         _ => (None, None),
     };
@@ -1353,6 +1468,7 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::NoWayIn(_) => "no-way-in",
             EditError::NoWayOut(_) => "no-way-out",
             EditError::EmptyPage { .. } => "empty-page",
+            EditError::NoFolderName(_) => "no-folder-name",
             EditError::NeedsFolder(_) => "needs-folder",
             EditError::Template(_) => "template",
             EditError::DoesNotFit(_) => "does-not-fit",
@@ -2225,6 +2341,7 @@ mod tests {
             copy_of: None,
             keys_language: None,
             changes_every_language: false,
+            apart: Vec::new(),
             on_panel: OnPanel::Shown,
         };
         let mut all = plain("all", 0, key("m"));
@@ -2232,6 +2349,18 @@ mod tests {
         all.label_language = LanguageTag::parse("es").ok();
         all.keys_language = LanguageTag::parse("es").ok();
         all.changes_every_language = true;
+        // Of each gesture, in another language, on its own and as what is shown.
+        let apart = |gesture, language: Option<&str>, shown, does: &str| EditApart {
+            gesture,
+            language: language.and_then(|tag| LanguageTag::parse(tag).ok()),
+            shown,
+            action: EditAction::App(does.into()),
+        };
+        all.apart = vec![
+            apart(EditGesture::Tap, Some("en"), true, "app.home"),
+            apart(EditGesture::LongPress, None, false, "app.back"),
+            apart(EditGesture::DoubleTap, Some("pt-BR"), false, "app.home"),
+        ];
         all.long_press = Some(EditAction::Steps(steps.clone()));
         all.double_tap = Some(EditAction::Loop {
             steps,
@@ -2301,6 +2430,8 @@ mod tests {
             folders: vec![EditFolder {
                 id: "raid".into(),
                 name: Some("Raid".into()),
+                name_language: LanguageTag::parse("es").ok(),
+                after_press: AfterPress::Stay,
                 parent: Some("outer".into()),
             }],
             buttons: vec![
@@ -3381,6 +3512,7 @@ mod tests {
             copy_of: None,
             keys_language: None,
             changes_every_language: false,
+            apart: Vec::new(),
             on_panel: OnPanel::Shown,
         }
     }
@@ -6490,7 +6622,7 @@ folders:
             draft.pages.insert(2, new_page(root_page("page_1"), 2, 3));
         };
         type Edit<'a> = &'a dyn Fn(&mut EditTemplate);
-        let edits: [(&'static str, Edit<'_>); 9] = [
+        let edits: [(&'static str, Edit<'_>); 18] = [
             ("a page more", &in_root),
             ("a page more with a button", &|draft| {
                 in_root(draft);
@@ -6524,6 +6656,38 @@ folders:
             }),
             ("the only button of a page less", &|draft| {
                 draft.buttons.retain(|button| button.id != "attack");
+            }),
+            ("a folder more", &|draft| {
+                folder_in(draft, root_page("menus"), (0, 2), "")
+            }),
+            ("a folder more with a name", &|draft| {
+                folder_in(draft, root_page("menus"), (0, 2), "Spells");
+            }),
+            ("a folder more that stays open", &|draft| {
+                folder_in(draft, root_page("menus"), (0, 2), "Spells");
+                draft.folders[1].after_press = AfterPress::Stay;
+            }),
+            ("a folder more inside another", &|draft| {
+                // Its only page is full: it has a row more.
+                draft.pages[2].rows = 2;
+                folder_in(draft, page_in("raid", "marks"), (1, 0), "Spells");
+            }),
+            ("a folder with another name", &|draft| {
+                draft.folders[0].name = Some("Bosses".into());
+                button(draft, "open_raid").label = "Bosses".into();
+            }),
+            ("a folder without the name it had", &|draft| {
+                draft.folders[0].name = None;
+                button(draft, "open_raid").label = String::new();
+            }),
+            ("a folder that goes back to the start", &|draft| {
+                draft.folders[0].after_press = AfterPress::Home;
+            }),
+            ("a folder less", &|draft| {
+                *draft = without_folder(draft, "raid");
+            }),
+            ("the only button that opens a folder less", &|draft| {
+                draft.buttons.retain(|button| button.id != "open_raid");
             }),
         ];
         let mut answers = Vec::new();
@@ -6568,6 +6732,9 @@ folders:
         #[derive(Deserialize)]
         struct Left {
             name: String,
+            /// Of who has it opened: what a button does in the others is not what it shows.
+            language: Option<String>,
+            template: EditTemplateDto,
             cases: Vec<Case>,
         }
         #[derive(Deserialize)]
@@ -6579,7 +6746,13 @@ folders:
         let all = include_str!("../../../ui/src/testing/fixtures/leaving.json");
         let all: Vec<Left> = serde_json::from_str(all).unwrap();
         let mut reasons = BTreeMap::<Option<&str>, usize>::new();
-        for Left { name, cases } in &all {
+        for Left {
+            name,
+            language,
+            template,
+            cases,
+        } in &all
+        {
             let yaml = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join(format!("tests/fixtures/templates/{name}.yaml"));
             let yaml = std::fs::read_to_string(yaml).unwrap();
@@ -6592,9 +6765,16 @@ folders:
                 *reasons.entry(refused.as_deref()).or_default() += 1;
                 let Some(after) = after else { continue };
                 let bench = Bench::new("page-left", &yaml);
+                let tag = language
+                    .as_ref()
+                    .map(|tag| LanguageTag::parse(tag).unwrap());
+                let texts = tag.clone().into_iter().collect();
+                bench.panel.lock().unwrap().set_languages(texts, tag);
                 let (_, opened) = bench.open();
+                let what = format!("{name} in {language:?} without {target}");
+                let read = EditTemplateDto::from(opened.template.clone());
+                assert_eq!(read, *template, "{what}: it is what the page has");
                 let draft = EditTemplate::from(after.clone());
-                let what = format!("{name} without {target}");
                 let saved = match (bench.save(&opened, &draft), refused) {
                     (Err(error), Some(refused)) => {
                         let problem = problem_of(&error, "mine", UiLanguage::English);
@@ -6609,6 +6789,10 @@ folders:
                 let read = &saved.template;
                 assert_eq!(read.folders, draft.folders, "{what}");
                 assert_eq!(read.buttons.len(), draft.buttons.len(), "{what}");
+                for button in &read.buttons {
+                    let sent = draft.buttons.iter().find(|one| one.id == button.id);
+                    assert_eq!(button.apart, sent.unwrap().apart, "{what}: {}", button.id);
+                }
                 let comments = |text: &str| -> Vec<String> {
                     let lines = text.lines().map(str::trim);
                     let lines = lines.filter(|line| line.starts_with('#'));
@@ -6628,5 +6812,410 @@ folders:
         ] {
             assert!(reasons.contains_key(&why), "{why:?} of {reasons:?}");
         }
+    }
+
+    // --- Folders ---
+
+    use plinth_domain::Gesture;
+
+    /// Puts in `draft` what the page sends for a new folder called `name`, or none: it, its page as large as
+    /// the one it is opened from, its way out, and what opens it, at `at` of `from`.
+    fn folder_in(draft: &mut EditTemplate, from: Place, at: (u16, u16), name: &str) {
+        let page = draft.pages.iter().find(|page| page.place == from);
+        let (rows, cols) = page.map_or((1, 1), |page| (page.rows, page.cols));
+        let parent = match &from {
+            Place::Page { folder, .. } => folder.clone(),
+            Place::Sidebar => None,
+        };
+        draft.folders.push(EditFolder {
+            id: "folder_1".into(),
+            name: (!name.is_empty()).then(|| name.to_string()),
+            name_language: None,
+            after_press: AfterPress::Close,
+            parent,
+        });
+        let inside = page_in("folder_1", "page_1");
+        draft.pages.push(new_page(inside.clone(), rows, cols));
+        let app = |action: &str| Some(EditAction::App(action.into()));
+        draft.buttons.push(EditButton {
+            label: "Back".into(),
+            tap: app("app.back"),
+            ..new_button("button_1", inside, 0, 0)
+        });
+        draft.buttons.push(EditButton {
+            label: name.into(),
+            tap: app("app.open_folder:folder_1"),
+            ..new_button("button_2", from, at.0, at.1)
+        });
+    }
+
+    /// `template` without the folder `id`, what is in it and each button whose tap opens it.
+    fn without_folder(template: &EditTemplate, id: &str) -> EditTemplate {
+        let mut draft = template.clone();
+        let is_in =
+            |place: &Place| matches!(place, Place::Page { folder: Some(one), .. } if one == id);
+        let opens = EditAction::App(format!("app.open_folder:{id}"));
+        draft.folders.retain(|folder| folder.id != id);
+        draft.pages.retain(|page| !is_in(&page.place));
+        draft
+            .buttons
+            .retain(|button| !is_in(&button.place) && button.tap.as_ref() != Some(&opens));
+        assert_eq!(draft.folders.len() + 1, template.folders.len());
+        draft
+    }
+
+    /// What is wrong with `draft` as the page gets it, once it has gone there and back.
+    fn problem_with(bench: &Bench, opened: &Opened, draft: &EditTemplate) -> Option<ProblemDto> {
+        let situation = Situation::of(&*bench.panel.lock().unwrap());
+        let error = check(opened, &as_sent(draft), &situation).err()?;
+        Some(problem_of(&error, "mine", UiLanguage::English))
+    }
+
+    #[test]
+    fn a_new_folder_without_a_name_is_not_saved() {
+        let bench = Bench::new("folder-unnamed", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        folder_in(&mut draft, root_page("menus"), (0, 2), "");
+        let told = |draft: &EditTemplate| {
+            let problem = problem_with(&bench, &opened, draft).expect("it is wrong");
+            assert_eq!((&problem.button, &problem.place), (&None, &None));
+            (problem.reason, problem.folder)
+        };
+        let unnamed = |id: &str| ("no-folder-name", Some(id.to_string()));
+        // Before the name of the button that opens it, which is given with it.
+        assert_eq!(told(&draft), unnamed("folder_1"));
+        let error = bench.save(&opened, &as_sent(&draft)).unwrap_err();
+        assert_eq!(error, EditError::NoFolderName("folder_1".into()));
+        assert_eq!(bench.file(), TEMPLATE);
+
+        // A page without buttons is told before, and with something in it, the folder.
+        let mut empty = draft.clone();
+        empty.pages.push(new_page(root_page("page_2"), 1, 1));
+        let problem = problem_with(&bench, &opened, &empty).unwrap();
+        assert_eq!(problem.reason, "empty-page");
+        assert_eq!(problem.folder, None);
+
+        // With one it can be saved, and only then is what the button lacks told.
+        draft.folders[1].name = Some("Spells".into());
+        let problem = problem_with(&bench, &opened, &draft).unwrap();
+        assert_eq!(problem.reason, "no-name");
+        assert_eq!(problem.button.as_deref(), Some("button_2"));
+        button(&mut draft, "button_2").label = "Spells".into();
+        assert_eq!(problem_with(&bench, &opened, &draft), None);
+
+        // One that had it cannot lose it, whatever it does.
+        let mut lost = opened.template.clone();
+        lost.folders[0].name = None;
+        assert_eq!(told(&lost), unnamed("raid"));
+        lost.folders[0].after_press = AfterPress::Stay;
+        assert_eq!(told(&lost), unnamed("raid"));
+        assert_eq!(bench.file(), TEMPLATE);
+    }
+
+    /// A template can have a folder without a name: it is not asked for because something else changes.
+    #[test]
+    fn one_that_had_none_is_saved() {
+        let name = "  - id: raid\n    name: \"Raid\"\n";
+        let yaml = with(TEMPLATE, name, "  - id: raid\n");
+        let bench = Bench::new("folder-had-none", &yaml);
+        let (_, opened) = bench.open();
+        assert_eq!(opened.template.folders[0].name, None);
+        let mut draft = opened.template.clone();
+        button(&mut draft, "map").tap = key("h");
+        draft.folders[0].after_press = AfterPress::Stay;
+        bench.save(&opened, &as_sent(&draft)).unwrap();
+        let mut expected = said(&yaml);
+        expected["pages"][0]["components"][0]["keys"] = "h".into();
+        expected["folders"][0]["after_press"] = "stay".into();
+        assert_eq!(said(&bench.file()), expected);
+
+        // Another one, new, has to have it all the same; and given one, it is written.
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        folder_in(&mut draft, root_page("menus"), (0, 2), "");
+        let problem = problem_with(&bench, &opened, &draft).unwrap();
+        assert_eq!(problem.folder.as_deref(), Some("folder_1"));
+        let mut draft = opened.template.clone();
+        draft.folders[0].name = Some("Bosses".into());
+        bench.save(&opened, &as_sent(&draft)).unwrap();
+        assert_eq!(said(&bench.file())["folders"][0]["name"], "Bosses");
+        // And then it has one to lose.
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        draft.folders[0].name = None;
+        let problem = problem_with(&bench, &opened, &draft).unwrap();
+        assert_eq!(problem.reason, "no-folder-name");
+    }
+
+    /// 24 characters, which are not bytes, for one that is there and for a new one.
+    #[test]
+    fn the_name_of_a_folder_has_up_to_24_characters() {
+        let bench = Bench::new("folder-name", TEMPLATE);
+        let (_, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        folder_in(&mut draft, root_page("menus"), (0, 2), "Spells");
+        for (at, id) in ["raid", "folder_1"].into_iter().enumerate() {
+            for (name, fits) in [
+                ("ñ".repeat(24), true),
+                ("ñ".repeat(25), false),
+                (" ".into(), false),
+            ] {
+                let mut draft = draft.clone();
+                draft.folders[at].name = Some(name.clone());
+                let problem = problem_with(&bench, &opened, &draft);
+                match problem {
+                    None => assert!(fits, "{id} is {name:?}"),
+                    Some(problem) => {
+                        assert!(!fits, "{id} is {name:?}: {}", problem.message);
+                        assert_eq!(problem.reason, "template");
+                        assert_eq!(problem.folder.as_deref(), Some(id));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whatever it does after a key, it opens, its page has its way out, and it does it.
+    #[test]
+    fn a_new_folder_works_on_the_panel() {
+        for (after, then) in [
+            (AfterPress::Close, "raid/marks"),
+            (AfterPress::Home, "root/menus"),
+            (AfterPress::Stay, "folder_1/page_1"),
+        ] {
+            let bench = Bench::new("folder-works", TEMPLATE);
+            let (_, opened) = bench.open();
+            let mut draft = opened.template.clone();
+            draft.pages[2].rows = 2;
+            // Inside another one, to tell closing from going back to the start.
+            folder_in(&mut draft, page_in("raid", "marks"), (1, 0), "Spells");
+            draft.folders[1].after_press = after;
+            let inside = page_in("folder_1", "page_1");
+            let mut cast = new_button("button_3", inside, 0, 1);
+            (cast.label, cast.tap) = ("Cast".into(), key("x"));
+            draft.buttons.push(cast);
+            let saved = bench.save(&opened, &as_sent(&draft)).unwrap();
+            assert_eq!(saved.not_shown, None);
+
+            let mut panel = bench.panel.lock().unwrap();
+            let mut tap = |id: &str| {
+                let seen = panel.render().view.key;
+                let answer = panel.answer_press(id, &seen, false, Gesture::Tap);
+                answer.unwrap().view.view.key
+            };
+            assert_eq!(tap("open_raid"), "raid/marks");
+            assert_eq!(tap("button_2"), "folder_1/page_1");
+            assert_eq!(tap("button_1"), "raid/marks", "its way out");
+            tap("button_2");
+            assert_eq!(tap("button_3"), then, "{after:?}");
+        }
+    }
+
+    /// A folder made, named and changed, one inside it, and each of them taken away: saved, undone and done
+    /// again as many times as wanted, the file is each time as it was, whole.
+    #[test]
+    fn a_folder_comes_back_as_it_was() {
+        let bench = with_art_on_panel("folder-undo", "user");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        type Edit<'a> = (&'a str, &'a dyn Fn(&mut EditTemplate));
+        let edits: [Edit<'_>; 5] = [
+            ("made", &|draft| {
+                folder_in(draft, root_page("art"), (0, 1), "Spells");
+            }),
+            ("named", &|draft| {
+                draft.folders[0].name = Some("Bosses".into());
+            }),
+            ("changed", &|draft| {
+                draft.folders[0].after_press = AfterPress::Stay;
+            }),
+            ("taken away", &|draft| {
+                *draft = without_folder(draft, "raid")
+            }),
+            ("another in its place", &|draft| {
+                *draft = without_folder(draft, "raid");
+                folder_in(draft, root_page("art"), (0, 1), "Spells");
+            }),
+        ];
+        for (what, edit) in edits {
+            let done = of(&first, |draft| edit(draft));
+            let done = (done.0, as_sent(&done.1));
+            desk.save(&done)
+                .unwrap_or_else(|error| panic!("{what}: {error:?}"));
+            let after = desk.text();
+            assert_ne!(after, with_art(), "{what}");
+            for _ in 0..2 {
+                desk.save(&first).unwrap();
+                assert_eq!(desk.text(), with_art(), "{what}");
+                desk.save(&done).unwrap();
+                assert_eq!(desk.text(), after, "{what}");
+            }
+            desk.save(&first).unwrap();
+        }
+
+        // Made in one save, another inside it in the next, and both taken away in the third.
+        desk.save(&of(&first, |draft| {
+            folder_in(draft, root_page("art"), (0, 1), "Spells");
+        }))
+        .unwrap();
+        let second = desk.moment();
+        let one = desk.text();
+        let nested = of(&second, |draft| {
+            let inside = page_in("folder_2", "page_2");
+            draft.folders.push(EditFolder {
+                id: "folder_2".into(),
+                name: Some("Fire".into()),
+                name_language: None,
+                after_press: AfterPress::Home,
+                parent: Some("folder_1".into()),
+            });
+            draft.pages.push(new_page(inside.clone(), 1, 1));
+            let mut home = new_button("button_3", inside, 0, 0);
+            home.tap = Some(EditAction::App("app.home".into()));
+            let mut open = new_button("button_4", page_in("folder_1", "page_1"), 0, 1);
+            open.tap = Some(EditAction::App("app.open_folder:folder_2".into()));
+            draft.buttons.extend([home, open]);
+        });
+        desk.save(&nested).unwrap();
+        let third = desk.moment();
+        let two = desk.text();
+        assert_eq!(
+            third.1.folders.last().unwrap().parent.as_deref(),
+            Some("folder_1")
+        );
+        let gone = (
+            third.0,
+            without_folder(&without_folder(&third.1, "folder_2"), "folder_1"),
+        );
+        desk.save(&gone).unwrap();
+        assert_eq!(said(&desk.text())["folders"], said(&with_art())["folders"]);
+        for (moment, text) in [(&third, &two), (&second, &one), (&first, &with_art())] {
+            desk.save(moment).unwrap();
+            assert_eq!(desk.text(), *text);
+        }
+    }
+
+    /// Whatever folder of whatever template is taken away and saved, undoing it leaves the file as it was. One
+    /// that something else leads to stays: what goes with it is of the page.
+    #[test]
+    fn every_folder_of_every_template_comes_back() {
+        let situation = Situation {
+            on_panel: None,
+            size: PANEL_SIZE,
+            locked: false,
+        };
+        let languages = EditLanguages::default();
+        let mut came_back = 0;
+        for (path, package) in &every_template() {
+            let first = open(package, &languages).unwrap();
+            if first.read_only.is_some() {
+                continue;
+            }
+            let theme = load(package).unwrap().theme().clone();
+            let on_disk = |yaml: &str| {
+                let package = TemplatePackage {
+                    yaml: yaml.to_string(),
+                    assets: package.assets.clone(),
+                };
+                let opened = open(&package, &languages).unwrap();
+                Opened {
+                    key: Some("mine.yaml".into()),
+                    base: opened.revision.clone(),
+                    revision: opened.revision,
+                    assets: package.assets,
+                    languages: languages.clone(),
+                    template: opened.template,
+                    theme: theme.clone(),
+                }
+            };
+            for folder in &first.template.folders {
+                let all = OpenedTemplates::default();
+                let number = all.read(on_disk(&package.yaml));
+                let opened = all.get(Some("mine.yaml"), number, number).unwrap();
+                let draft = without_folder(&opened.template, &folder.id);
+                let Ok(checked) = check(&opened, &draft, &situation) else {
+                    continue;
+                };
+                let after = keep_saved(&all, number, &opened, checked, "mine.yaml", None);
+                let undone = all.get(Some("mine.yaml"), after, number).unwrap();
+                let back = check(&undone, &opened.template, &situation).unwrap();
+                let name = path.display();
+                assert!(back.package.yaml == package.yaml, "{name}: {}", folder.id);
+                came_back += 1;
+            }
+        }
+        assert!(came_back >= 15, "{came_back}");
+    }
+
+    /// What is only opened, or left, in some of the languages is cut off for who has the others, and it is
+    /// said as when it is in all.
+    #[test]
+    fn a_folder_cut_off_in_one_language_is_said_by_its_name() {
+        let yaml = with(
+            TEMPLATE,
+            "action: \"app.open_folder:raid\"",
+            "action: { en: \"app.open_folder:raid\", es: \"app.open_folder:raid\" }",
+        );
+        let bench = Bench::new("folder-in-one", &yaml);
+        for (tag, other) in [("en", "es"), ("es", "en")] {
+            let tag = LanguageTag::parse(tag).unwrap();
+            let mut panel = bench.panel.lock().unwrap();
+            panel.set_languages(vec![tag.clone()], Some(tag.clone()));
+            drop(panel);
+            let (_, opened) = bench.open();
+            assert_eq!(
+                opened
+                    .template
+                    .buttons
+                    .iter()
+                    .filter(|one| !one.apart.is_empty())
+                    .count(),
+                1
+            );
+            let mut draft = opened.template.clone();
+            let open = button(&mut draft, "open_raid");
+            // Only for who has it as it is shown: the other one still opens it.
+            open.tap = Some(EditAction::App("app.next_page".into()));
+            assert_eq!(open.apart[0].language, LanguageTag::parse(other).ok());
+            let problem = problem_with(&bench, &opened, &draft).unwrap();
+            assert_eq!(problem.reason, "no-way-in", "{}", problem.message);
+            assert_eq!(problem.message, "Nothing would open the folder `Raid`.");
+        }
+    }
+
+    /// The page the panel shows goes on saving, with a key of it held down: the key is let go, and the panel
+    /// is on the first page, where it can be pressed.
+    #[test]
+    fn a_key_held_on_a_page_that_goes_is_let_go() {
+        use crate::panel::NavIntentDto;
+        let yaml = with(TEMPLATE, "keys: \"q\"", "hold: \"q\"");
+        let bench = Bench::new("page-held", &yaml);
+        let combat = NavIntentDto::GoToPage {
+            page: "combat".into(),
+        };
+        {
+            let mut panel = bench.panel.lock().unwrap();
+            panel.navigate(&combat).unwrap();
+            panel
+                .press("attack", "root/combat", false, Gesture::Tap)
+                .unwrap();
+            assert!(panel.watches_held_keys());
+            assert_eq!(panel.input().recorded().len(), 1);
+        }
+        let (_, opened) = bench.open();
+        let first = opened.template.clone();
+        let draft = without_page(&first, &root_page("combat"));
+        bench.save(&opened, &as_sent(&draft)).unwrap();
+        let mut panel = bench.panel.lock().unwrap();
+        let sent = panel.input().recorded();
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        assert_eq!(sent[1], plinth_application::KeyEvent::up(sent[0].code));
+        assert!(!panel.watches_held_keys());
+        assert_eq!(panel.render().view.key, "root/menus");
+        panel
+            .press("map", "root/menus", false, Gesture::Tap)
+            .unwrap();
+        assert_eq!(panel.input().recorded().len(), 4, "it is pressed as always");
     }
 }

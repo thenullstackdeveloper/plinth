@@ -325,6 +325,7 @@ export type HeldCommand =
   | "remove_application"
   | "copy_name"
   | "open_editor"
+  | "check_edit"
   | "find_icons"
   | "look_edit"
   | "pick_picture"
@@ -855,7 +856,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * name `options.editor.folders` says is accepted.
  * `open_editor` answers with `options.editor`; `save_edit` keeps the draft, fires `panel-changed` and
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
- * A page of a draft without buttons is always wrong, as it is for Rust.
+ * A page of a draft without buttons is always wrong, and so are a folder without the name it had, or new, and one that
+ * nothing opens, as they are for Rust.
  * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
@@ -1048,36 +1050,52 @@ export function fakeWindow(
   };
   /** How many times icons were asked for. */
   let iconsAsked = 0;
-  /** What is chosen the next times, and the pictures there are, each with its number less one. */
   const isSamePlace = (a: EditPlace, b: EditPlace) =>
     a.kind === "page" && b.kind === "page" ? a.folder === b.folder && a.page === b.page : a.kind === b.kind;
+  /** Whether `button` opens the folder `id`, with what it does in its other languages too if `inOthers`. */
+  const opensFolder = ({ tap, longPress, doubleTap, apart = [] }: EditTemplate["buttons"][number], id: string, inOthers = false) =>
+    [tap, longPress, doubleTap, ...(inOthers ? apart.map(({ action }) => action) : [])].some((action) => {
+      const wanted = `app.open_folder:${id}`;
+      if (action?.kind === "steps") return action.steps.some((step) => step.kind === "app" && step.action === wanted);
+      return action?.kind === "app" && action.action === wanted;
+    });
+  /** The first folder of `draft` with no way to it from the root or the sidebar, going through the others. */
+  const lostFolder = ({ folders, buttons }: EditTemplate) => {
+    const there = new Set<string>();
+    const isSeen = ({ place }: EditTemplate["buttons"][number]) =>
+      place.kind === "sidebar" || place.folder === null || there.has(place.folder);
+    for (let before = -1; before !== there.size; ) {
+      before = there.size;
+      const seen = buttons.filter(isSeen);
+      for (const { id } of folders) if (seen.some((button) => opensFolder(button, id, true))) there.add(id);
+    }
+    return folders.find(({ id }) => !there.has(id));
+  };
   /**
-   * `draft`, made of `was`, as Rust reads it once it is in its file: a page that is new or of another size says its
-   * own, the buttons come page by page, and a folder is in the first one that opens it, or in none if the root does.
+   * `draft`, made of `was`, as Rust reads it once it is in its file: a page that is new, or of another size than the one
+   * its buttons and what it said give it, says its own, the buttons come page by page, and a folder is in the first one that opens it, or in none if the root does.
    */
   const readAgain = (draft: EditTemplate, was: EditTemplate): EditTemplate => {
     const pages = draft.pages.map((page) => {
       const old = was.pages.find(({ place }) => isSamePlace(place, page.place));
       const { rows, cols } = page;
-      return old?.rows === rows && old.cols === cols ? page : { ...page, minRows: rows, minCols: cols };
+      const on = draft.buttons.filter(({ place }) => isSamePlace(place, page.place));
+      const ends = { rows: on.map(({ row, rowSpan }) => row + rowSpan), cols: on.map(({ col, colSpan }) => col + colSpan) };
+      const isAsLarge = Math.max(old?.minRows ?? 0, ...ends.rows) === rows && Math.max(old?.minCols ?? 0, ...ends.cols) === cols;
+      return old !== undefined && isAsLarge ? page : { ...page, minRows: rows, minCols: cols };
     });
     const places: EditPlace[] = [...pages.map(({ place }) => place), { kind: "sidebar" }];
     const buttons = places.flatMap((place) => draft.buttons.filter((button) => isSamePlace(button.place, place)));
-    const opens = ({ tap, longPress, doubleTap }: EditTemplate["buttons"][number], id: string) =>
-      [tap, longPress, doubleTap].some((action) => {
-        const wanted = `app.open_folder:${id}`;
-        if (action?.kind === "steps") return action.steps.some((step) => step.kind === "app" && step.action === wanted);
-        return action?.kind === "app" && action.action === wanted;
-      });
     const folders = draft.folders.map((folder) => {
       const from = buttons
-        .filter((button) => opens(button, folder.id))
+        .filter((button) => opensFolder(button, folder.id))
         .map(({ place }) => (place.kind === "page" ? place.folder : null))
         .filter((one) => one !== folder.id);
       return { ...folder, parent: from.includes(null) ? null : (from.at(0) ?? null) };
     });
     return { ...draft, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
   };
+  /** What is chosen the next times, and the pictures there are, each with its number less one. */
   const picks = [...setup.editorSays.picks];
   const picked: FakePick[] = [];
   /** What the folder is called the next times it is said. */
@@ -2061,6 +2079,7 @@ export function fakeWindow(
           return { id, name, uri, width, height, was: was ?? null } satisfies Picked;
         }
         case "check_edit": {
+          await whileHeld(cmd);
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
           const { key, base, draft } = args as { key: string | null; base: number; draft: EditTemplate };
           // The template the draft is of, as Rust: the panel may show another by the time it is asked.
@@ -2091,6 +2110,13 @@ export function fakeWindow(
               folder: null,
             } satisfies EditProblem;
           }
+          // And after it a folder that is new without a name, or that has lost it.
+          const old = (id: string) => opened.template.folders.find((folder) => folder.id === id);
+          const unnamed = draft.folders.find(({ id, name }) => name === null && old(id)?.name !== null);
+          if (unnamed !== undefined) {
+            const its = of("no-folder-name", "The folder needs a name.", unnamed);
+            return { ...its, button: null, folder: unnamed.id } satisfies EditProblem;
+          }
           const isNew = (id: string) => !opened.template.buttons.some((button) => button.id === id);
           for (const button of draft.buttons) {
             if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
@@ -2099,7 +2125,10 @@ export function fakeWindow(
             }
           }
           const cut = setup.editorSays.without?.find(({ id }) => !draft.buttons.some((button) => button.id === id));
-          return cut?.problem ?? null;
+          if (cut !== undefined) return cut.problem;
+          const lost = lostFolder(draft);
+          if (lost === undefined) return null;
+          return { ...of("no-way-in", `Nothing would open the folder \`${lost.name ?? lost.id}\`.`, lost), button: null } satisfies EditProblem;
         }
         case "save_edit": {
           await whileHeld(cmd);

@@ -1179,6 +1179,8 @@ test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
   const said = settings.locator(".editor__status");
   const boxOf = (name) => page.getByRole("button", { name, exact: true }).boundingBox();
   const small = await boxOf("Chord");
+  // Saving draws the page anew: between the old one and the new one there is no box to measure.
+  const widthNow = async () => (await boxOf("Chord"))?.width ?? 0;
 
   // It has a gap on its right, and Hold below.
   await settings.locator(".editor-panel").getByRole("button", { name: "Chord", exact: true }).click();
@@ -1192,7 +1194,7 @@ test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
   await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
 
   // Two cells and what there is between them, from the same place and as high.
-  await expect.poll(async () => (await boxOf("Chord")).width / small.width, TAKEN).toBeGreaterThanOrEqual(2);
+  await expect.poll(async () => (await widthNow()) / small.width, TAKEN).toBeGreaterThanOrEqual(2);
   const large = await boxOf("Chord");
   expect(large.width / small.width).toBeLessThan(2.5);
   for (const side of ["x", "y", "height"]) expect(Math.abs(large[side] - small[side]), side).toBeLessThan(1.5);
@@ -1203,7 +1205,7 @@ test("a_large_button_is_large_on_the_panel", async ({ editor }) => {
 
   await settings.getByRole("button", { name: "Undo", exact: true }).click();
   await save(settings).click();
-  await expect.poll(async () => Math.abs((await boxOf("Chord")).width - small.width), TAKEN).toBeLessThan(1.5);
+  await expect.poll(async () => Math.abs((await widthNow()) - small.width), TAKEN).toBeLessThan(1.5);
   expect(text(plinth), "the file is as it was").toBe(before);
 });
 
@@ -1317,6 +1319,78 @@ test("the_panel_has_the_new_page_after_saving", async ({ editor }) => {
   await button("Undo").click();
   await saveIt();
   expect(text(plinth)).toBe(after);
+});
+
+test("the_new_folder_opens_goes_back_and_closes_after_a_key", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const small = settings.locator(".editor-panel");
+  const said = settings.locator(".editor__status");
+  const button = (name) => settings.getByRole("button", { name, exact: true });
+  const pane = settings.getByRole("region", { name: "Pages and folders", exact: true });
+  const onPanel = (name) => page.getByRole("button", { name, exact: true });
+  const saveIt = async () => {
+    await save(settings).click();
+    await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  };
+
+  await button("Pages").click();
+  await pane.getByRole("button", { name: "Add a folder", exact: true }).click();
+  await expect(said, "it has no name").toHaveText("The folder needs a name.", TAKEN);
+  await pane.getByRole("textbox", { name: "Name of the folder", exact: true }).fill("Spells");
+  await shot(settings, "editor-new-folder");
+  // Its page is the one in sight.
+  await expect(small.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+  await small.locator(".editor-panel__page").getByRole("button", { name: "Add a button here", exact: true }).first().click();
+  await settings.getByRole("textbox", { name: "Name", exact: true }).fill("Cast");
+  await settings
+    .getByRole("group", { name: "What it does", exact: true })
+    .getByRole("button", { name: "Key", exact: true })
+    .click();
+  // It may be waiting already: pressed again, it would stop.
+  if ((await key(settings).textContent()) !== "Press the key…") await key(settings).click();
+  await expect(key(settings)).toHaveText("Press the key…");
+  await chord(X);
+  await expect(key(settings)).toHaveText("X", TAKEN);
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  await saveIt();
+
+  // What there was is as it was: the folder is some lines more after the others, and what opens it one more on its page.
+  const after = text(plinth);
+  const start = after.indexOf('  - id: "folder_1"');
+  const end = after.indexOf("sidebar:");
+  expect(start).toBeGreaterThan(after.indexOf("id: hammer"));
+  const folder = after.slice(start, end);
+  expect(folder).toContain('name: "Spells"');
+  expect(folder, "it closes, which is what one that says nothing does").not.toContain("after_press");
+  const rest = (after.slice(0, start) + after.slice(end)).split("\n");
+  const opens = rest.filter((line) => line.includes("app.open_folder:folder_1"));
+  expect(opens).toHaveLength(1);
+  expect(rest.filter((line) => line !== opens[0]).join("\n")).toBe(before);
+
+  // The settings go over the panel: it could not be pressed.
+  await closeWindow(await settingsWindow(plinth.child.pid));
+  const notepad = await openNotepad();
+  try {
+    const press = async (name) => {
+      await expect(onPanel(name)).toBeVisible(TAKEN);
+      // It comes in from one side: until it is still, its place is not where it will be.
+      await shot(page, `new-folder-${name.toLowerCase()}`);
+      const { x, y } = await centerOf(page, name);
+      await click(x, y);
+    };
+    await press("Spells");
+    await press("Back");
+    await expect(onPanel("Chord")).toBeVisible(TAKEN);
+    await press("Spells");
+    await press("Cast");
+    await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("x");
+    await expect(onPanel("Chord"), "it closed").toBeVisible(TAKEN);
+    await expect(onPanel("Cast")).toHaveCount(0, TAKEN);
+  } finally {
+    await kill(notepad.pid);
+  }
 });
 
 /** A macro of sixteen steps of every kind, one on a loop, and a button of two states with its name and its keys in two languages. */

@@ -68,6 +68,26 @@ export const WithAProblem: Story = {
   },
 };
 
+/** One that is new has no name yet, and nobody gave it its id. */
+export const AFolderWithoutAName: Story = {
+  name: "Folder without name",
+  args: {
+    template: {
+      ...template,
+      folders: [{ ...template.folders[0], id: "folder_1", name: null }],
+      pages: template.pages.map((page) => (page.place.kind === "page" && page.place.folder === "raid" ? { ...page, place: { ...page.place, folder: "folder_1" } } : page)),
+      buttons: template.buttons.map((one) => (one.id === "open_raid" ? { ...one, tap: { kind: "app", action: "app.open_folder:folder_1" } } : one)),
+    },
+    faulty: "folder:folder_1",
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const folder = (await canvas.findAllByRole("treeitem"))[1];
+    await expect(folder).toHaveAttribute("data-problem");
+    await expect(folder).toHaveAccessibleName(/\bname\b.*folder/i);
+    await expect(canvasElement).not.toHaveTextContent("folder_1");
+  },
+};
+
 export const ReadOnly: Story = {
   args: { onMove: undefined },
   play: async ({ canvas }) => {

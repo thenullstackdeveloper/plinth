@@ -2201,8 +2201,13 @@ main:has(> .panel) {
   gap: 6px;
 }
 
-.page-card > label {
+.page-card > label,
+.page-card > b {
   font-weight: 600;
+}
+
+.page-card > .editor__hint + b {
+  margin-top: 4px;
 }
 
 .page-card > .editor__name {

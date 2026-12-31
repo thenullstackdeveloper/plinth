@@ -437,6 +437,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoName(_) => "Falta o nome do botão.".into(),
         EditError::NoAction(_) => "Falta escolher o que o botão faz.".into(),
         EditError::NoUnlock => "O painel está bloqueado e nenhum botão o desbloquearia.".into(),
+        EditError::NoFolderName(_) => "Falta o nome da pasta.".into(),
         EditError::NoWayIn(which) => format!("Nada abriria a pasta `{which}`."),
         EditError::NoWayOut(which) => format!("Não haveria como voltar da pasta `{which}`."),
         EditError::EmptyPage { name: which, .. } => format!("A página `{which}` ficaria sem botões."),

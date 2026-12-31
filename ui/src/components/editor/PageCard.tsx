@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import type { EditPage } from "../../adapters/panelApi";
+import { MOST_LETTERS } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { Sign } from "./Signs";
 
@@ -12,9 +13,6 @@ export interface PageCardProps {
   onRename: (name: string) => void;
   onRemove: () => void;
 }
-
-/** The most letters the name of a page has, whatever each of them takes, as Rust counts them. */
-const MOST_LETTERS = 24;
 
 /** What there is to change of a page: its name, and taking it away. */
 export function PageCard({ page, readOnly, onRename, onRemove }: PageCardProps) {

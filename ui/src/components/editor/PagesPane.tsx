@@ -1,10 +1,11 @@
 import { type FocusEvent, useEffect, useRef, useState } from "react";
 
 import type { EditPlace } from "../../adapters/panelApi";
-import { leaving } from "../../pagePlaces";
-import { asSeen, placeKey, useEditorStore } from "../../store/editorStore";
+import { leaving, type Target } from "../../pagePlaces";
+import { asSeen, isNoRoom, placeKey, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
+import { FolderCard } from "./FolderCard";
 import { GoneDialog } from "./GoneDialog";
 import { PageCard } from "./PageCard";
 import { folderKey, PageTree } from "./PageTree";
@@ -13,16 +14,16 @@ import { Sign } from "./Signs";
 /** The pages and the folders of the template, in place of the card of the button: what is chosen in the tree is shown and changed. */
 export function PagesPane() {
   const { editor: say } = useTexts();
-  const { editor, template, page: shown, problem, refused, showPage, showPane, addPage, removePage, movePage, renamePage } = useEditorStore();
+  const { editor, template, page: shown, problem, refused, showPage, showPane, addPage, removePage, movePage, renamePage, ...state } = useEditorStore();
   const pane = useRef<HTMLElement>(null);
   /** The folder chosen, with the page of it that is shown: with another one shown, it is not chosen any more. */
   const [folder, setFolder] = useState<{ id: string; page: string } | null>(null);
-  /** The page that is asked about, and its template: another one can be opened meanwhile. */
-  const [asked, setAsked] = useState<{ place: EditPlace; key: string | null } | null>(null);
+  /** The page or the folder that is asked about, and its template: another one can be opened meanwhile. */
+  const [asked, setAsked] = useState<{ target: Target; key: string | null } | null>(null);
   /** The page that was not taken away, being the only one, while the template is that. */
   const [alone, setAlone] = useState<{ place: EditPlace; of: typeof template } | null>(null);
 
-  /** Whether the name of the page that comes next is to be written. */
+  /** Whether the name of the page or the folder that comes next is to be written. */
   const naming = useRef(false);
   /** What has the focus in the pane, or had it until it went. */
   const used = useRef<HTMLElement | null>(null);
@@ -59,17 +60,29 @@ export function PagesPane() {
     setAlone(null);
     addPage(to, { back: say.backButton });
   };
-  const ask = (place: EditPlace) => {
-    const result = leaving(template, { page: place });
+  const makeFolder = () => {
+    setAlone(null);
+    state.addFolder({ back: say.backButton });
+    const { template: now, page: inside } = useEditorStore.getState();
+    const made = now?.folders.at(-1);
+    // Without room for its button there is none more.
+    if (now === template || made === undefined) return;
+    naming.current = true;
+    setFolder({ id: made.id, page: inside });
+  };
+  const ask = (target: Target) => {
+    const result = leaving(template, target);
     showPane("pages");
-    setAlone("why" in result ? { place, of: template } : null);
-    if (!("why" in result)) setAsked({ place, key: editor.key });
+    setAlone("why" in result && "page" in target ? { place: target.page, of: template } : null);
+    if (!("why" in result)) setAsked({ target, key: editor.key });
   };
   // Of the draft as it is now: what is said that goes is what goes.
-  const isStill = asked !== null && asked.key === editor.key && template.pages.some(({ place }) => placeKey(place) === placeKey(asked.place));
-  const going = isStill ? leaving(template, { page: asked.place }) : null;
+  const isThere = (target: Target) =>
+    "page" in target ? template.pages.some(({ place }) => placeKey(place) === placeKey(target.page)) : template.folders.some(({ id }) => id === target.folder);
+  const going = asked !== null && asked.key === editor.key && isThere(asked.target) ? leaving(template, asked.target) : null;
   const stays = () => {
-    if (refused !== null && "message" in refused) return <ReasonText reason={asSeen(template, refused)} />;
+    if (refused !== null && "message" in refused) return <ReasonText reason={asSeen(template, refused, say.folderWithoutName)} />;
+    if (isNoRoom(refused)) return say.noRoomForFolder;
     if (alone === null || alone.of !== template || placeKey(alone.place) !== shown || chosenFolder !== undefined) return null;
     return alone.place.kind === "page" && alone.place.folder !== null ? say.onlyPageOfFolder : say.onlyPage;
   };
@@ -105,6 +118,10 @@ export function PagesPane() {
           <Sign name="plus" />
           {say.addPage}
         </button>
+        <button type="button" className="settings-window__button pages-pane__add" disabled={readOnly} onClick={makeFolder}>
+          <Sign name="folder" />
+          {say.addFolder}
+        </button>
         {chosenFolder !== undefined && (
           <button type="button" className="settings-window__button pages-pane__add" disabled={readOnly} onClick={() => add(chosenFolder.id)}>
             <Sign name="plus" />
@@ -118,7 +135,18 @@ export function PagesPane() {
           page={page}
           readOnly={readOnly}
           onRename={(name) => renamePage(page.place, name)}
-          onRemove={() => ask(page.place)}
+          onRemove={() => ask({ page: page.place })}
+        />
+      )}
+      {chosenFolder !== undefined && (
+        <FolderCard
+          key={folderKey(chosenFolder.id)}
+          folder={chosenFolder}
+          readOnly={readOnly}
+          onRename={(name) => state.renameFolder(chosenFolder.id, name)}
+          onRenamed={state.endRename}
+          onAfterPress={(after) => state.setAfterPress(chosenFolder.id, after)}
+          onRemove={() => ask({ folder: chosenFolder.id })}
         />
       )}
       {why !== null && (
@@ -129,11 +157,11 @@ export function PagesPane() {
       {asked !== null && going !== null && !("why" in going) && (
         <GoneDialog
           template={template}
-          target={{ page: asked.place }}
+          target={asked.target}
           leaving={going}
           onDelete={() => {
             setAsked(null);
-            void removePage(asked.place);
+            void ("page" in asked.target ? removePage(asked.target.page) : state.removeFolder(asked.target.folder));
           }}
           onClose={() => setAsked(null)}
         />

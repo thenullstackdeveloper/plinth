@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import * as panelApi from "../adapters/panelApi";
 import {
+  type AfterPress,
   type EditAction,
   type EditButton,
   type EditFolder,
@@ -10,6 +11,7 @@ import {
   type Editor,
   type EditorImage,
   type EditProblem,
+  type EditStep,
   type EditTemplate,
   type LooksDto,
   type NotSaved,
@@ -18,9 +20,9 @@ import {
   type Saved,
   type TemplateChoice,
 } from "../adapters/panelApi";
-import { duplicated, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
+import { duplicated, freeCells, moved, nudged, type NotDone, resized, type Size, type Spot } from "../buttonPlaces";
 import { NO_LOOK, settled } from "../look";
-import { freshPlaceId, leaving } from "../pagePlaces";
+import { freshPlaceId, GESTURES, leaving, onlyOpenedBy, opensFolder, type Target, unreachable, withItsLanguages } from "../pagePlaces";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -30,10 +32,17 @@ export function placeKey(place: EditPlace): string {
 /** Whether a place is a page of `folder`, null for the root. */
 const inDeck = (place: EditPlace, folder: string | null): boolean => place.kind === "page" && place.folder === folder;
 
-const nameOf = (folder: EditFolder) => folder.name ?? folder.id;
+/** Whether a folder has its id from this window: nobody else has seen it. */
+export const isIdOfOurs = (folder: string): boolean => /^folder_\d+$/.test(folder);
 
-/** The name of a folder after those it is inside: `Raid › Bosses`. */
-export function folderPath(template: EditTemplate, id: string): string {
+/** The most letters the name of a page or a folder has, whatever each of them takes, as Rust counts them. */
+export const MOST_LETTERS = 24;
+
+/** What a folder without a name is called to ask what is wrong with a draft. */
+const standInFor = (folder: EditFolder): string => folder.id.slice(0, MOST_LETTERS);
+
+/** The name of a folder after those it is inside: `Raid › Bosses`. One without a name is called `unnamed`, and never by its id. */
+export function folderPath(template: EditTemplate, id: string, unnamed = "…"): string {
   const path: EditFolder[] = [];
   let next: string | null = id;
   while (next !== null) {
@@ -43,7 +52,8 @@ export function folderPath(template: EditTemplate, id: string): string {
     path.unshift(folder);
     next = folder.parent;
   }
-  return path.length === 0 ? id : path.map(nameOf).join(" › ");
+  if (path.length === 0) return isIdOfOurs(id) ? unnamed : id;
+  return path.map(({ name }) => name ?? unnamed).join(" › ");
 }
 
 /** The name of a page among those of its folder, or its number without one. */
@@ -53,29 +63,49 @@ export function pageName(template: EditTemplate, folder: string | null, page: st
   return at === -1 ? page : (deck[at].name ?? String(at + 1));
 }
 
-/** Every page as its tab names it, those of a folder with their path. */
-export function pageTabs(template: EditTemplate): { key: string; name: string }[] {
+/** Every page as its tab names it, those of a folder with their path, where one without a name is `unnamed`. */
+export function pageTabs(template: EditTemplate, unnamed?: string): { key: string; name: string }[] {
   return template.pages.flatMap(({ place }) => {
     if (place.kind !== "page") return [];
     const name = pageName(template, place.folder, place.page);
     return [
       {
         key: placeKey(place),
-        name: place.folder === null ? name : `${folderPath(template, place.folder)} › ${name}`,
+        name: place.folder === null ? name : `${folderPath(template, place.folder, unnamed)} › ${name}`,
       },
     ];
   });
 }
 
+/** A reason of Rust, with what it says it is of. */
+export type Told = Reason & Partial<Pick<EditProblem, "reason" | "place" | "folder">>;
+
+/** What a page is left without, or a folder. Rust says which one between accents, and nothing else. */
+const WAYS = ["no-way-in", "no-way-out"];
+
 /**
  * `reason` with the page it is of by the name its tab has, which is all that people know of it: Rust says a page
- * without a name by its id. Of a page without buttons it says nothing else between accents.
+ * without a name by its id. Of a page without buttons it says nothing else between accents. A folder without a name
+ * is said as `unnamed`.
  */
-export function asSeen(template: EditTemplate, reason: Reason & Partial<Pick<EditProblem, "reason" | "place">>): Reason {
-  const { place } = reason;
-  const tab = place == null ? undefined : pageTabs(template).find(({ key }) => key === placeKey(place));
+export function asSeen(template: EditTemplate, reason: Told, unnamed?: string): Reason {
+  const { place, folder } = reason;
+  const called = (name: string) => ({ ...reason, message: reason.message.replace(/`.*`/, () => `\`${name}\``) });
+  if (reason.reason !== undefined && WAYS.includes(reason.reason)) {
+    const said = /`(.*)`/.exec(reason.message)?.[1];
+    const isOne = template.folders.some(({ name }) => name === said);
+    const one = template.folders.find((one) => {
+      if (folder != null) return one.id === folder;
+      return !isOne && one.name === null && (one.id === said || standInFor(one) === said);
+    });
+    return one === undefined ? reason : called(one.name ?? unnamed ?? "…");
+  }
+  if (folder != null && reason.reason === "template") {
+    return { ...reason, message: `\`${folderPath(template, folder, unnamed)}\`: ${reason.message}` };
+  }
+  const tab = place == null ? undefined : pageTabs(template, unnamed).find(({ key }) => key === placeKey(place));
   if (tab === undefined) return reason;
-  if (reason.reason === "empty-page") return { ...reason, message: reason.message.replace(/`.*`/, () => `\`${tab.name}\``) };
+  if (reason.reason === "empty-page") return called(tab.name);
   return { ...reason, message: `\`${tab.name}\`: ${reason.message}` };
 }
 
@@ -98,16 +128,25 @@ export function freshId(...templates: (EditTemplate | null)[]): string {
 }
 
 /** What a page or a folder is left without, as Rust says it: a change that does it is not made. */
-const CUT_OFF = ["no-way-in", "no-way-out", "empty-page"];
+const CUT_OFF = [...WAYS, "empty-page"];
 
 const A_KEY: EditAction = { kind: "keys", keys: ["a"] };
+const A_STEP: EditStep = { kind: "keys", keys: ["a"], holdMs: null };
 
-/** Only where `action` goes, if it is a macro: how long it takes, or ending in a wait, is not looked at. */
-function whereItGoes(action: EditAction | null): EditAction | null {
+/**
+ * Only where `action` goes, if it is a macro: how long it takes, or ending in a wait, is not looked at. With other
+ * languages (`isApart`) it goes on being one, or what it does in them would go.
+ */
+function whereItGoes<A extends EditAction | null>(action: A, isApart: boolean): A | EditAction {
   if (action?.kind !== "steps" && action?.kind !== "loop") return action;
   const steps = action.steps.filter(({ kind }) => kind === "app");
-  return steps.length === 0 ? A_KEY : { kind: "steps", steps };
+  if (steps.length > 0) return { kind: "steps", steps };
+  if (!isApart) return A_KEY;
+  return action.kind === "loop" ? { ...action, steps: [A_STEP], everyMs: 1000 } : { ...action, steps: [A_STEP] };
 }
+
+/** What opens the folder `id`. */
+const toFolder = (id: string): EditAction => ({ kind: "app", action: `app.open_folder:${id}` });
 
 /** A button there, without a name or an action. */
 function newButton(id: string, place: EditPlace, row: number, col: number): EditButton {
@@ -133,30 +172,59 @@ function newButton(id: string, place: EditPlace, row: number, col: number): Edit
   };
 }
 
+/** The pages of `template` without buttons, by their `placeKey`. */
+const emptyPages = ({ pages, buttons }: EditTemplate): string[] => {
+  const used = new Set(buttons.map(({ place }) => placeKey(place)));
+  return pages.map(({ place }) => placeKey(place)).filter((key) => !used.has(key));
+};
+
 /**
- * `template` with what its new buttons lack, with something in its new pages and without what may be wrong with
- * the macros that are not as in `saved`, so that a folder cut off is not hidden behind them.
+ * `template` with what its new buttons and folders lack, with something in the pages that were `empty` already and
+ * without what may be wrong with the macros that are not as in `saved`, so that a folder cut off is not hidden behind them.
  */
-function finished(template: EditTemplate, saved: EditTemplate | null): EditTemplate {
+function finished(template: EditTemplate, saved: EditTemplate | null, empty: string[]): EditTemplate {
   const old = new Map(saved?.buttons.map((button) => [button.id, JSON.stringify(button)]));
   const buttons = template.buttons.map((button) => {
     if (old.get(button.id) === JSON.stringify(button)) return button;
+    const { apart = [] } = button;
+    const does = { ...button };
+    for (const gesture of GESTURES) does[gesture] = whereItGoes(button[gesture], apart.some((one) => one.gesture === gesture));
     return {
-      ...button,
+      ...does,
       label: button.label.trim() === "" ? button.id : button.label,
-      tap: whereItGoes(button.tap) ?? (button.shows ? null : A_KEY),
-      longPress: whereItGoes(button.longPress),
-      doubleTap: whereItGoes(button.doubleTap),
+      tap: does.tap ?? (button.shows ? null : A_KEY),
+      ...(apart.length > 0 && { apart: apart.map((one) => ({ ...one, action: whereItGoes(one.action, true) })) }),
     };
   });
-  const isIn = (one: EditTemplate, key: string) => one.pages.some(({ place }) => placeKey(place) === key);
+  const still = emptyPages(template);
   for (const { place } of template.pages) {
     const key = placeKey(place);
-    if ((saved !== null && isIn(saved, key)) || buttons.some((button) => placeKey(button.place) === key)) continue;
+    if (!empty.includes(key) || !still.includes(key)) continue;
     const id = freshId({ ...template, buttons }, saved);
     buttons.push({ ...newButton(id, place, 0, 0), label: id, tap: A_KEY });
   }
-  return { ...template, buttons };
+  const folders = template.folders.map((folder) => ({ ...folder, name: folder.name ?? standInFor(folder) }));
+  return { ...template, folders, buttons };
+}
+
+/** Whether `problem` can still be of `template`: what it lacked is not said once it has it, while it is checked again. */
+function isStill(problem: EditProblem, template: EditTemplate): boolean {
+  const button = template.buttons.find(({ id }) => id === problem.button);
+  if (problem.button !== null && button === undefined) return false;
+  switch (problem.reason) {
+    case "no-name":
+      return button?.label.trim() === "";
+    case "no-action":
+      return button?.tap === null && !button.shows;
+    case "empty-page":
+      return problem.place === null || emptyPages(template).includes(placeKey(problem.place));
+    case "no-folder-name":
+      return template.folders.some(({ id, name }) => id === problem.folder && name === null);
+    case "no-way-in":
+      return unreachable(template).length > 0;
+    default:
+      return true;
+  }
 }
 
 const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -196,12 +264,14 @@ const CHECK_MS = 150;
 type Moment = {
   template: EditTemplate;
   base: number;
-  written: ReadonlySet<string>;
+  written: Written;
   chosen: string | null;
   page: string;
 };
 
-const idsOf = ({ buttons }: EditTemplate): ReadonlySet<string> => new Set(buttons.map(({ id }) => id));
+type Written = ReadonlyMap<string, EditButton>;
+
+const writtenIn = ({ buttons }: EditTemplate): Written => new Map(buttons.map((button) => [button.id, button]));
 
 /** A change: what there was before it and after it, each with the button it was made on. */
 type Step = { before: Moment; after: Moment };
@@ -216,6 +286,12 @@ type JustSaved = Pick<Saved, "notShown" | "still"> &
 /** The key a template has now, by the one it had before the changes were saved: a file alone may be a folder since then. */
 export type KeyNow = (key: string) => string;
 
+/** Why a folder was not added: the page in sight has no gap for the button that would open it. */
+export type NoRoom = { why: "noRoomForFolder" };
+
+export const isNoRoom = (refused: EditorState["refused"]): refused is NoRoom =>
+  refused !== null && "why" in refused && refused.why === "noRoomForFolder";
+
 type EditorState = {
   /** What was opened: everything but the draft. */
   editor: Editor | null;
@@ -226,7 +302,7 @@ type EditorState = {
   /** The number of the text the draft is made of, one of `Editor.bases`. */
   base: number;
   /** The buttons that text has, by their ids. */
-  written: ReadonlySet<string>;
+  written: Written;
   /** The button chosen, by its id. */
   chosen: string | null;
   /** The page shown, by its `placeKey`. */
@@ -240,7 +316,7 @@ type EditorState = {
   /** What a gesture did, copied to be put in another place, also in another template; null for nothing yet. */
   copied: EditAction | null;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
-  refused: Reason | NotDone | null;
+  refused: Told | NotDone | NoRoom | null;
   /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
   pictures: Record<string, EditorImage>;
   /** How the buttons of the draft look, as Rust said last. */
@@ -277,7 +353,10 @@ type EditorState = {
   change(fn: (template: EditTemplate) => EditTemplate, options?: { join?: string }): void;
   /** Puts a new button there, without a name or an action, and chooses it. */
   add(place: EditPlace, row: number, col: number): void;
-  /** Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. */
+  /**
+   * Takes a button away, unless it leaves a page empty or a folder that cannot be opened or left. If it is the only way
+   * into a folder, `refused` says which: with it, it could go.
+   */
   remove(id: string): Promise<void>;
   showPane(pane: "button" | "pages"): void;
   /**
@@ -291,6 +370,22 @@ type EditorState = {
   movePage(place: EditPlace, by: -1 | 1): void;
   /** Calls a page so; with nothing, it has no name. */
   renamePage(place: EditPlace, name: string): void;
+  /**
+   * Adds a folder without a name, with a page as large as the one shown and its way back, called as `words` says, and in
+   * the first gap of the one shown a button that opens it. Without a gap, nothing is added.
+   */
+  addFolder(words: { back: string }): void;
+  /** Takes a folder away with all that is in it and all that leads to it, unless something else is cut off without it. */
+  removeFolder(id: string): Promise<void>;
+  /**
+   * Calls a folder so, and with it the buttons whose tap opens it that were called the same before it was being written:
+   * one it is called as only on the way keeps its name.
+   */
+  renameFolder(id: string, name: string): void;
+  /** The name of a folder is no longer being written: what is written next is another change. */
+  endRename(): void;
+  /** What a folder does after one of its buttons. */
+  setAfterPress(id: string, after: AfterPress): void;
   copy(action: EditAction): void;
   /** Keeps the drawing of a picture that was just chosen. */
   keepPicture(key: string, image: EditorImage): void;
@@ -388,7 +483,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
   /** Shows `moment` as the draft. */
   const show = (moment: Moment) => {
-    const { saved, changedOutside, error } = get();
+    const { saved, changedOutside, error, problem } = get();
     const isSaved = (now: EditTemplate) =>
       sameTemplate(moment.template, now) ||
       sent.some(({ template, base, read }) => base === moment.base && sameTemplate(moment.template, template) && sameTemplate(read, now));
@@ -402,7 +497,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       refused: null,
       // A file that is another one now is still so, whatever is changed: it is answered.
       ...(changedOutside ? { error } : { error: null }),
-      ...(!dirty && { problem: null }),
+      ...((!dirty || (problem !== null && !isStill(problem, moment.template))) && { problem: null }),
     });
     if (dirty) return checkSoon();
     stopChecking();
@@ -420,8 +515,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   const holdsTogether = async (next: EditTemplate): Promise<boolean> => {
     const { editor, template, base, saved, dirty } = get();
     if (editor === null || template === null) return false;
+    // One that this leaves empty has to be said.
+    const empty = emptyPages(template);
     const cutOff = async (one: EditTemplate) => {
-      const problem = await panelApi.checkEdit(editor.key, editor.revision, base, finished(one, saved));
+      const problem = await panelApi.checkEdit(editor.key, editor.revision, base, finished(one, saved, empty));
       return problem !== null && CUT_OFF.includes(problem.reason) ? problem : null;
     };
     try {
@@ -461,6 +558,23 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     next = [];
     joining = undefined;
     show(after);
+  };
+  /**
+   * Takes `target` away with all that leads to it, unless Rust says that something else is cut off. If the page in sight
+   * goes, the first one of those `beside` gives that is left is shown, or the first of all.
+   */
+  const takeAway = async (target: Target, beside: (left: EditTemplate) => (string | undefined)[]) => {
+    const { template } = get();
+    if (template === null) return;
+    const result = leaving(template, target);
+    if ("why" in result || !(await holdsTogether(result.template))) return;
+    const left = result.template;
+    const { page: shown, chosen } = get();
+    const isLeft = (one: string | undefined) => left.pages.some((page) => placeKey(page.place) === one);
+    const page = [shown, ...beside(left), placeKey(left.pages[0].place)].find(isLeft) ?? "";
+    const stays = left.buttons.some(({ id }) => id === chosen);
+    const first = inOrder(left).find((button) => placeKey(button.place) === page);
+    changeTo(left, stays ? chosen : (first?.id ?? null), { page });
   };
   /**
    * Saves the draft. A template of a single file that has to be a folder is one only once the user has said yes to
@@ -521,7 +635,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     saved: null,
     template: null,
     base: 0,
-    written: new Set(),
+    written: new Map(),
     chosen: null,
     page: "",
     pane: "button",
@@ -572,7 +686,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           saved: template,
           template,
           base: editor.revision,
-          written: idsOf(template),
+          written: writtenIn(template),
           page: kept,
           chosen: stays ? chosen : (first?.id ?? null),
           canUndo: past.length > 0,
@@ -600,7 +714,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     change(fn, { join } = {}) {
       const before = now();
       if (before === null) return;
-      const template = fn(before.template);
+      const was = new Map(before.template.buttons.map((button) => [button.id, button]));
+      const changed = fn(before.template);
+      // What a button does in its other languages goes with what it did in this one, or not.
+      const buttons = changed.buttons.map((button) => {
+        const old = was.get(button.id);
+        if (button === old) return button;
+        const { written } = before;
+        return withItsLanguages(button, written.get(button.id) ?? written.get(button.copyOf ?? "") ?? old, changed);
+      });
+      const template = { ...changed, buttons };
       if (sameTemplate(template, before.template)) return;
       const after = { ...before, template };
       const last = past.at(-1);
@@ -624,7 +747,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const gone = template?.buttons.find((button) => button.id === id);
       if (template === null || gone === undefined) return;
       const without = { ...template, buttons: template.buttons.filter((button) => button !== gone) };
-      if (!(await holdsTogether(without))) return;
+      if (!(await holdsTogether(without))) {
+        const { refused, template: now } = get();
+        const isWayIn = now === template && refused !== null && "reason" in refused && refused.reason === "no-way-in";
+        const folder = onlyOpenedBy(template, gone)?.id;
+        if (isWayIn && folder !== undefined) set({ refused: { ...refused, folder } });
+        return;
+      }
       const place = placeKey(gone.place);
       const left = inOrder(without).filter((button) => placeKey(button.place) === place);
       const next = left.find(({ row, col }) => row > gone.row || (row === gone.row && col > gone.col)) ?? left.at(-1);
@@ -657,19 +786,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const key = placeKey(place);
       const at = template?.pages.findIndex((page) => placeKey(page.place) === key) ?? -1;
       if (template === null || at === -1) return;
-      const result = leaving(template, { page: place });
-      if ("why" in result || !(await holdsTogether(result.template))) return;
-      const left = result.template;
-      const { page: shown, chosen } = get();
-      const isLeft = (one: string | undefined) => left.pages.some((page) => placeKey(page.place) === one);
       // The one after it among those of its place, or the one before.
       const folder = place.kind === "page" ? place.folder : null;
-      const beside = left.pages.filter((page) => inDeck(page.place, folder)).map((page) => placeKey(page.place));
       const before = template.pages.slice(0, at).filter((page) => inDeck(page.place, folder)).length;
-      const page = [shown, beside[before], beside.at(-1), placeKey(left.pages[0].place)].find(isLeft) ?? "";
-      const stays = left.buttons.some(({ id }) => id === chosen);
-      const first = inOrder(left).find((button) => placeKey(button.place) === page);
-      changeTo(left, stays ? chosen : (first?.id ?? null), { page });
+      await takeAway({ page: place }, (left) => {
+        const beside = left.pages.filter((page) => inDeck(page.place, folder)).map((page) => placeKey(page.place));
+        return [beside[before], beside.at(-1)];
+      });
     },
 
     movePage(place, by) {
@@ -697,6 +820,63 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         }),
         { join: `page-name:${key}` },
       );
+    },
+
+    addFolder({ back }) {
+      const { template, saved, page: shown } = get();
+      const like = template?.pages.find(({ place }) => placeKey(place) === shown) ?? template?.pages[0];
+      if (template === null || like === undefined || like.place.kind !== "page") return;
+      const [gap] = freeCells(template, like);
+      if (gap === undefined) return set({ refused: { why: "noRoomForFolder" } });
+      const known = [template, saved, ...undoable()];
+      const id = freshPlaceId("folder", ...known);
+      const folder: EditFolder = { id, name: null, nameLanguage: null, afterPress: "close", parent: like.place.folder };
+      const place: EditPlace = { kind: "page", folder: id, page: freshPlaceId("page", ...known) };
+      const page: EditPage = { place, name: null, nameLanguage: null, rows: like.rows, cols: like.cols, minRows: 0, minCols: 0 };
+      const wayBack: EditButton = { ...newButton(freshId(...known), place, 0, 0), label: back, tap: { kind: "app", action: "app.back" } };
+      const withIt = { ...template, folders: [...template.folders, folder], pages: [...template.pages, page], buttons: [...template.buttons, wayBack] };
+      // Without a name, as the folder: they are given it at once.
+      const opens: EditButton = { ...newButton(freshId(withIt, ...known), like.place, ...gap), tap: toFolder(id) };
+      changeTo({ ...withIt, buttons: [...withIt.buttons, opens] }, wayBack.id, { page: placeKey(place) });
+      set({ pane: "pages" });
+    },
+
+    async removeFolder(id) {
+      const { template } = get();
+      if (template === null || !template.folders.some((folder) => folder.id === id)) return;
+      // The page it was under, or the first one.
+      const under = inOrder(template).find((button) => button.place.kind === "page" && opensFolder(button, id));
+      await takeAway({ folder: id }, () => [under && placeKey(under.place)]);
+    },
+
+    renameFolder(id, name) {
+      const written = name.trim() === "" ? null : name;
+      const join = `folder-name:${id}`;
+      // As it was before the first letter: with the others, two names can be the same on the way.
+      const before = join === joining ? past.at(-1)?.before.template : get().template;
+      const was = before?.folders.find((folder) => folder.id === id);
+      if (before == null || was === undefined) return;
+      const opens = before.buttons.filter(({ tap, label }) => same(tap, toFolder(id)) && label === (was.name ?? ""));
+      const follow = new Set(opens.map((button) => button.id));
+      get().change(
+        (template) => ({
+          ...template,
+          folders: template.folders.map((folder) => (folder.id === id ? { ...folder, name: written } : folder)),
+          buttons: template.buttons.map((button) => (follow.has(button.id) ? { ...button, label: written ?? "" } : button)),
+        }),
+        { join },
+      );
+    },
+
+    endRename() {
+      joining = undefined;
+    },
+
+    setAfterPress(id, afterPress) {
+      get().change((template) => ({
+        ...template,
+        folders: template.folders.map((folder) => (folder.id === id ? { ...folder, afterPress } : folder)),
+      }));
     },
 
     copy(action) {
@@ -778,7 +958,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const pages = saved.pages.map(({ place }) => placeKey(place));
       const shown = pages.includes(page) ? page : (pages[0] ?? "");
       const first = inOrder(saved).find(({ place }) => placeKey(place) === shown);
-      changeTo(saved, stays ? chosen : (first?.id ?? null), { page: shown, base: editor.revision, written: idsOf(saved) });
+      changeTo(saved, stays ? chosen : (first?.id ?? null), { page: shown, base: editor.revision, written: writtenIn(saved) });
     },
 
     async readAgain() {
@@ -863,7 +1043,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (get().editor?.key !== key) return;
       forget();
       isMine = false;
-      set({ ...UNTOUCHED, editor: null, saved: null, template: null, base: 0, written: new Set(), chosen: null, page: "", justSaved: null });
+      set({ ...UNTOUCHED, editor: null, saved: null, template: null, base: 0, written: new Map(), chosen: null, page: "", justSaved: null });
       // Whether it can be a folder is not asked any more, and nobody has to say what to do with its changes.
       get().answerFolder(false);
       if (get().asking && !get().saving) void get().answer("discard");

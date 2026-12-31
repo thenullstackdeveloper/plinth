@@ -31,9 +31,9 @@
 //! - `ui/src/testing/fixtures/editor-says.json`: some of what Rust says of a draft, in each
 //!   language, to measure that there is room for it;
 //! - `ui/src/testing/fixtures/leaving.json`: what is left of a template without each of its pages
-//!   and its folders, once all Rust refuses with them gone goes too, as
-//!   `[{ name, template, cases: [{ target, refused, after, links }] }]`, for the UI to take away
-//!   the same and to say it before it does;
+//!   and its folders, once all Rust refuses with them gone goes too, in any language, as
+//!   `[{ name, language, template, cases: [{ target, refused, after, links }] }]`, for the UI to
+//!   take away the same and to say it before it does;
 //! - `ui/src/testing/fixtures/macro-times.json`: how long macros of every kind of step take, as
 //!   `[{ steps, ms }]`, for the UI to count it as Rust does;
 //! - `ui/src/testing/fixtures/key-names.json`: the name of every key a template can have, for the
@@ -81,7 +81,8 @@ use plinth_infra::template_edit::{edited, open, Opened};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_infra::template_text::EditLanguages;
 use plinth_tauri_lib::editor::{
-    open_on, EditActionDto, EditStepDto, EditTemplateDto, OpenedTemplates, PlaceDto,
+    open_on, EditActionDto, EditApartDto, EditButtonDto, EditGestureDto, EditStepDto,
+    EditTemplateDto, OpenedTemplates, PlaceDto,
 };
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Failure, Label, UiLanguage};
@@ -595,6 +596,7 @@ fn editor_says() -> Vec<(String, String)> {
     let edits = [
         ("tooSlow", EditError::Template(too_slow.into())),
         ("noName", EditError::NoName("button_1".into())),
+        ("noFolderName", EditError::NoFolderName("folder_1".into())),
         ("noWayIn", EditError::NoWayIn("Raid".into())),
         ("changed", EditError::Changed),
         ("originalGone", EditError::OriginalGone),
@@ -784,8 +786,18 @@ sidebar: {{ default_side: right, components: [] }}
 
 // --- What goes with a page ---
 
-/// The templates whose pages and folders are taken away one by one.
-const LEFT: [&str; 2] = ["pages", "folders"];
+/// The templates whose pages and folders are taken away one by one, each with the language of who
+/// has it opened: what a button does in the others is not what it shows.
+const LEFT: [(&str, Option<&str>); 7] = [
+    ("pages", None),
+    ("folders", None),
+    ("apart", Some("en")),
+    ("apart", Some("es")),
+    ("apart", Some("fr")),
+    // Without English among its languages, who has it is given what is of nobody.
+    ("apart-old", None),
+    ("apart-old", Some("es")),
+];
 
 /// The fields of a button that say what a gesture does, by the name of the gesture in the UI.
 const GESTURES: [(&str, Option<&str>); 3] = [
@@ -822,14 +834,33 @@ fn lists_of(doc: &mut Value) -> Vec<&mut Vec<Value>> {
 }
 
 /// Takes `action` away from `gesture`, the part of a button that says what it does: true if there is
-/// nothing left of it. Of a macro go its steps, and the waits that are its last ones then.
+/// nothing left of it, in one of its languages at least. Of a macro go its steps, and the waits that
+/// are its last ones then.
 fn without_action(gesture: &mut Value, action: &str) -> bool {
-    if gesture["action"] == action {
-        return true;
+    let languages = gesture.get_mut("languages").and_then(Value::as_object_mut);
+    let mut is_empty = false;
+    for (_, entry) in languages.into_iter().flatten() {
+        is_empty |= without_action(entry, action);
     }
-    let Some(steps) = gesture.get_mut("steps").and_then(Value::as_array_mut) else {
-        return false;
-    };
+    match gesture.get("action") {
+        Some(Value::Object(beside)) => is_empty |= beside.values().any(|one| one == action),
+        one => is_empty |= one.is_some_and(|one| one == action),
+    }
+    match gesture.get_mut("steps") {
+        Some(Value::Object(beside)) => {
+            for steps in beside.values_mut() {
+                is_empty |= without_step(steps, action);
+            }
+        }
+        Some(steps) => is_empty |= without_step(steps, action),
+        None => {}
+    }
+    is_empty
+}
+
+/// Takes `action` away from the `steps` of a macro: true if there is none left.
+fn without_step(steps: &mut Value, action: &str) -> bool {
+    let steps = steps.as_array_mut().unwrap();
     let before = steps.len();
     steps.retain(|step| step["action"] != action);
     if steps.len() == before {
@@ -886,7 +917,12 @@ fn left_of(mut doc: Value, source: &FsTemplateSource) -> (Value, Option<&'static
                 continue;
             }
         };
-        match &error.code {
+        // What fails in one language alone goes in all of them.
+        let code = match &error.code {
+            InvalidCode::InLanguage { code, .. } => code,
+            code => code,
+        };
+        match code {
             InvalidCode::InvalidPageReference(id) => {
                 without_it(&mut doc, &format!("app.go_to_page:{id}"));
             }
@@ -934,13 +970,29 @@ fn links_between(before: &EditTemplateDto, after: &EditTemplateDto) -> Vec<Value
             say("all");
             continue;
         };
-        for (what, was, is) in [
-            ("tap", &was.tap, &is.tap),
-            ("longPress", &was.long_press, &is.long_press),
-            ("doubleTap", &was.double_tap, &is.double_tap),
+        let (before, after) = (was, is);
+        for (what, gesture, was, is) in [
+            ("tap", EditGestureDto::Tap, &was.tap, &is.tap),
+            (
+                "longPress",
+                EditGestureDto::LongPress,
+                &was.long_press,
+                &is.long_press,
+            ),
+            (
+                "doubleTap",
+                EditGestureDto::DoubleTap,
+                &was.double_tap,
+                &is.double_tap,
+            ),
         ] {
+            // A step that goes in another language alone is told too.
+            let apart = |button: &EditButtonDto| -> Vec<EditApartDto> {
+                let its = button.apart.iter().filter(|one| one.gesture == gesture);
+                its.cloned().collect()
+            };
             match is {
-                _ if was == is => {}
+                _ if was == is && apart(before) == apart(after) => {}
                 Some(_) => say("step"),
                 None => say(what),
             }
@@ -952,13 +1004,17 @@ fn links_between(before: &EditTemplateDto, after: &EditTemplateDto) -> Vec<Value
 fn leaving() -> Vec<(String, String)> {
     let catalog = StaticKeybindProvider::none().catalog();
     let source = FsTemplateSource::new(catalog).unwrap();
-    let languages = EditLanguages::default();
-    let read = |doc: &Value| -> EditTemplateDto {
-        let package = TemplatePackage::single_file(doc.to_string());
-        open(&package, &languages).unwrap().template.into()
-    };
     let mut templates = Vec::new();
-    for name in LEFT {
+    for (name, language) in LEFT {
+        let tag = language.map(|tag| LanguageTag::parse(tag).unwrap());
+        let languages = EditLanguages {
+            texts: tag.clone(),
+            keys: tag,
+        };
+        let read = |doc: &Value| -> EditTemplateDto {
+            let package = TemplatePackage::single_file(doc.to_string());
+            open(&package, &languages).unwrap().template.into()
+        };
         let yaml = at(&format!("tests/fixtures/templates/{name}.yaml"));
         let yaml = std::fs::read_to_string(yaml).unwrap();
         source
@@ -998,7 +1054,9 @@ fn leaving() -> Vec<(String, String)> {
             let target = json!({ "folder": folder.id });
             cases.push(case_of(target, &before, left_of(doc, &source), &read));
         }
-        templates.push(json!({ "name": name, "template": before, "cases": cases }));
+        templates.push(
+            json!({ "name": name, "language": language, "template": before, "cases": cases }),
+        );
     }
     // A line for each case: there are many, and each is long.
     let lines: Vec<String> = templates
@@ -1007,8 +1065,9 @@ fn leaving() -> Vec<(String, String)> {
             let cases = one["cases"].as_array().unwrap().iter();
             let cases: Vec<String> = cases.map(|case| format!("    {case}")).collect();
             format!(
-                "  {{\"name\": {}, \"template\": {}, \"cases\": [\n{}\n  ]}}",
+                "  {{\"name\": {}, \"language\": {}, \"template\": {}, \"cases\": [\n{}\n  ]}}",
                 one["name"],
+                one["language"],
                 one["template"],
                 cases.join(",\n")
             )
@@ -1031,6 +1090,13 @@ fn case_of(
     for page in &mut after.pages {
         let was = before.pages.iter().find(|was| was.place == page.place);
         page.clone_from(was.unwrap());
+    }
+    // Nor does the draft say anew, before it is read again, which languages the keys that are left are in.
+    for button in &mut after.buttons {
+        let was = before.buttons.iter().find(|was| was.id == button.id);
+        let was = was.unwrap();
+        button.keys_language.clone_from(&was.keys_language);
+        button.changes_every_language = was.changes_every_language;
     }
     json!({
         "target": target,

@@ -851,6 +851,33 @@ mod tests {
         check(&table);
     }
 
+    /// The page says which folder it is, by its place in the tree: its id is of no use to people, who never
+    /// gave it one.
+    #[test]
+    fn a_folder_without_a_name_is_said_in_each_language() {
+        let unnamed = EditError::NoFolderName("folder_1".into());
+        let edit = || Failure::Edit {
+            name: "mine",
+            error: &unnamed,
+        };
+        let table = [(
+            edit(),
+            "The folder needs a name.",
+            "Falta el nombre de la carpeta.",
+        )];
+        check(&table);
+        for language in UiLanguage::ALL {
+            let said = language.reason(&edit()).message;
+            assert!(!said.contains("folder_1"), "{language:?}: {said}");
+            let button = EditError::NoName("folder_1".into());
+            let of_button = language.reason(&Failure::Edit {
+                name: "mine",
+                error: &button,
+            });
+            assert_ne!(said, of_button.message, "{language:?}: it is of a folder");
+        }
+    }
+
     /// Each says which file it is and, if it is over one, the limit it is over.
     #[test]
     fn why_a_picture_is_not_put_says_its_limit_in_each_language() {

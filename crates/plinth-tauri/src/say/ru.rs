@@ -434,6 +434,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoName(_) => "Кнопке нужно название.".into(),
         EditError::NoAction(_) => "Выбери, что делает кнопка.".into(),
         EditError::NoUnlock => "Панель заблокирована, и ни одна кнопка её не разблокирует.".into(),
+        EditError::NoFolderName(_) => "Папке нужно название.".into(),
         EditError::NoWayIn(which) => format!("Папку `{which}` ничто бы не открывало."),
         EditError::NoWayOut(which) => format!("Из папки `{which}` не было бы пути назад."),
         EditError::EmptyPage { name: which, .. } => format!("Страница `{which}` осталась бы без кнопок."),

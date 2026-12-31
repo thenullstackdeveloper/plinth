@@ -1,5 +1,9 @@
-import type { EditAction, EditButton, EditFolder, EditPage, EditPlace, EditTemplate } from "./adapters/panelApi";
+import type { EditAction, EditApart, EditButton, EditFolder, EditPage, EditPlace, EditTemplate } from "./adapters/panelApi";
 import { placeKey } from "./store/editorStore";
+
+/** What a button is asked with, by its field. */
+export const GESTURES = ["tap", "longPress", "doubleTap"] as const;
+export type Gesture = (typeof GESTURES)[number];
 
 /** What is taken away: a page, or a folder by its id. */
 export type Target = { page: EditPlace } | { folder: string };
@@ -29,12 +33,53 @@ const appsOf = (action: EditAction | null): string[] => {
   return action.steps.flatMap((step) => (step.kind === "app" ? [step.action] : []));
 };
 
-/** The folders that `button` opens, by their ids. Its states only press keys. */
-const opensOf = ({ tap, longPress, doubleTap }: EditButton): string[] =>
-  [tap, longPress, doubleTap]
+/** The folders that `actions` open, by their ids. */
+const openedBy = (actions: (EditAction | null)[]): string[] =>
+  actions
     .flatMap(appsOf)
     .filter((action) => action.startsWith(OPEN))
     .map((action) => action.slice(OPEN.length));
+
+/** The folders that `button` opens as it is shown. Its states only press keys. */
+const opensOf = ({ tap, longPress, doubleTap }: EditButton): string[] => openedBy([tap, longPress, doubleTap]);
+
+/** Whether `button` opens the folder `id`, in some language. */
+export const opensFolder = (button: EditButton, id: string): boolean => openedInAny(button).includes(id);
+
+/** What `gesture` does in the other languages of `button`. */
+const othersOf = ({ apart = [] }: EditButton, gesture: Gesture): EditApart[] => apart.filter((one) => one.gesture === gesture);
+
+/** The folders that `button` opens in some language, first those it opens as it is shown. */
+const openedInAny = (button: EditButton): string[] => [...opensOf(button), ...openedBy((button.apart ?? []).map(({ action }) => action))];
+
+/** `button` with those others, or without any. */
+function withOthers(button: EditButton, apart: EditApart[]): EditButton {
+  const { apart: _, ...bare } = button;
+  return apart.length === 0 ? bare : { ...bare, apart };
+}
+
+/**
+ * Each language some button of `template` does something else in, and null for the one it is shown in. What a button does
+ * on its own, beside its others, is what who has English is given, and whoever has no other.
+ */
+const languagesOf = ({ buttons }: EditTemplate): (string | null)[] => [
+  ...new Set([null, ...buttons.flatMap(({ apart = [] }) => apart.map(({ language }) => language ?? "en"))]),
+];
+
+/** What `gesture` does for who has `language`: what it does in it, or in English, which can be what the button does on its own. */
+function inLanguage(button: EditButton, gesture: Gesture, language: string | null): EditAction | null {
+  const others = othersOf(button, gesture);
+  if (language === null || others.length === 0) return button[gesture];
+  const own = others.find((one) => one.language === language);
+  if (own === undefined && button.keysLanguage === language) return button[gesture];
+  const its = [
+    own,
+    others.find((one) => one.language === "en"),
+    others.find((one) => one.language?.startsWith("en-")),
+    others.find((one) => one.language === null),
+  ].find((one) => one !== undefined);
+  return its === undefined ? button[gesture] : its.action;
+}
 
 /** The buttons of `template` as its file has them: page by page, and the sidebar at the end. */
 const byPage = ({ pages, buttons }: EditTemplate): EditButton[] => {
@@ -42,8 +87,8 @@ const byPage = ({ pages, buttons }: EditTemplate): EditButton[] => {
   return keys.flatMap((key) => buttons.filter(({ place }) => placeKey(place) === key));
 };
 
-/** The folders there is a way to from the root and the sidebar. */
-function reached({ buttons, folders }: EditTemplate): Set<string> {
+/** The folders there is a way to from the root and the sidebar, for who has `language`. */
+function reached({ buttons, folders }: EditTemplate, language: string | null): Set<string> {
   const there = new Set<string>();
   const isSeen = ({ place }: EditButton) => {
     const folder = folderOf(place);
@@ -51,10 +96,24 @@ function reached({ buttons, folders }: EditTemplate): Set<string> {
   };
   for (let before = -1; before !== there.size; ) {
     before = there.size;
-    const open = new Set(buttons.filter(isSeen).flatMap(opensOf));
+    const open = new Set(buttons.filter(isSeen).flatMap((button) => openedBy(GESTURES.map((gesture) => inLanguage(button, gesture, language)))));
     for (const { id } of folders) if (open.has(id)) there.add(id);
   }
   return there;
+}
+
+/** The folders of `template` that nothing opens, in some language at least. */
+export const unreachable = (template: EditTemplate): EditFolder[] => {
+  const all = languagesOf(template).map((language) => reached(template, language));
+  return template.folders.filter(({ id }) => all.some((there) => !there.has(id)));
+};
+
+/** The first folder that `button` opens and that nobody could without it, in some language at least. */
+export function onlyOpenedBy(template: EditTemplate, button: EditButton): EditFolder | undefined {
+  const before = unreachable(template);
+  const lost = unreachable({ ...template, buttons: template.buttons.filter((one) => one !== button) });
+  const opened = openedInAny(button).flatMap((id) => template.folders.filter((folder) => folder.id === id));
+  return opened.find((folder) => lost.includes(folder) && !before.includes(folder));
 }
 
 /** What is left of `action` once `goes` go; null for nothing. The waits a macro is left with at its end go too. */
@@ -66,20 +125,31 @@ function without(action: EditAction, goes: ReadonlySet<string>): EditAction | nu
   return steps.length === 0 ? null : { ...action, steps };
 }
 
-/** `button` without what leads to `goes`, and what of it that is. Without its tap it goes whole: the others cannot be alone. */
+/**
+ * `button` without what leads to `goes`, in every language, and what of it that is. A gesture with nothing left in one of
+ * them goes in all. Without its tap it goes whole: the others cannot be alone.
+ */
 function unlinked(button: EditButton, goes: ReadonlySet<string>): { left: EditButton | null; links: Gone[] } {
   const left = { ...button };
+  const apart: EditApart[] = [];
   const links: Gone[] = [];
-  for (const gesture of ["tap", "longPress", "doubleTap"] as const) {
+  for (const gesture of GESTURES) {
     const action = button[gesture];
     if (action === null) continue;
+    const others = othersOf(button, gesture);
     const rest = without(action, goes);
-    if (rest === action) continue;
-    if (rest === null && gesture === "tap") return { left: null, links: [{ button, what: "all" }] };
-    left[gesture] = rest;
-    links.push({ button, what: rest === null && gesture !== "tap" ? gesture : "step" });
+    const kept = others.flatMap((one) => {
+      const rest = without(one.action, goes);
+      return rest === null ? [] : [rest === one.action ? one : { ...one, action: rest }];
+    });
+    const isWhole = rest !== null && kept.length === others.length;
+    if (isWhole) apart.push(...kept);
+    if (rest === action && kept.every((one, at) => one === others[at]) && isWhole) continue;
+    if (!isWhole && gesture === "tap") return { left: null, links: [{ button, what: "all" }] };
+    left[gesture] = isWhole ? rest : null;
+    links.push({ button, what: !isWhole && gesture !== "tap" ? gesture : "step" });
   }
-  return { left: links.length === 0 ? button : left, links };
+  return links.length === 0 ? { left: button, links } : { left: withOthers(left, apart), links };
 }
 
 /** The folder whose page has the first button that opens the folder `id`, as Rust reads it; none if the root or the sidebar has one. */
@@ -123,16 +193,52 @@ export function leaving(template: EditTemplate, target: Target): Leaving | { why
   const page = "page" in target ? target.page : null;
   if (page !== null && template.pages.filter(({ place }) => folderOf(place) === folderOf(page)).length <= 1) return { why: "onlyPage" };
   const gone = new Set("folder" in target ? [target.folder] : []);
+  // In each language: who has one is not opened a folder by what a button does in another.
+  const languages = languagesOf(template);
   // One that nothing opened already is not of this.
-  const before = reached(template);
+  const before = languages.map((language) => reached(template, language));
   for (;;) {
     const result = takenAway(template, page, gone);
-    const after = reached(result.template);
-    const cutOff = result.template.folders.filter(({ id }) => before.has(id) && !after.has(id));
+    const after = languages.map((language) => reached(result.template, language));
+    const cutOff = result.template.folders.filter(({ id }) => before.some((there, at) => there.has(id) && !after[at].has(id)));
     if (cutOff.length === 0) return result;
     // What opened them may have been part of a button that goes: with them gone, more can go.
     for (const { id } of cutOff) gone.add(id);
   }
+}
+
+/** The field of its file that `action` goes in: with another one, what a button does in its other languages goes. */
+function fieldOf(action: EditAction): string {
+  if (action.kind === "other") return "app";
+  if (action.kind !== "loop") return action.kind;
+  const [step, ...more] = action.steps;
+  return action.asKeys && more.length === 0 && step?.kind === "keys" && step.holdMs === null ? "loop of keys" : "loop";
+}
+
+/**
+ * `button`, which has just been changed, with what it does in its other languages as Rust will leave it: another kind of
+ * action takes that away, and going back to the one it had in the file, `was`, brings it back, but for what leads to a page
+ * or a folder that is no longer in `template`.
+ */
+export function withItsLanguages(button: EditButton, was: EditButton | undefined, template: EditTemplate): EditButton {
+  if (was === undefined || (was.apart === undefined && button.apart === undefined)) return button;
+  const pages = template.pages.flatMap(({ place }) => (place.kind === "page" && place.folder === null ? [GO_TO + place.page] : []));
+  const isHere = new Set([...template.folders.map(({ id }) => OPEN + id), ...pages]);
+  const isGone = (action: string) => (action.startsWith(OPEN) || action.startsWith(GO_TO)) && !isHere.has(action);
+  const apart = GESTURES.flatMap((gesture) => {
+    const [before, now] = [was[gesture], button[gesture]];
+    if (before === null || now === null || fieldOf(before) !== fieldOf(now)) return [];
+    const its = othersOf(button, gesture);
+    if (its.length > 0) return its;
+    const all = othersOf(was, gesture);
+    const gone = new Set(all.flatMap(({ action }) => appsOf(action)).filter(isGone));
+    const back = all.flatMap((one) => {
+      const action = without(one.action, gone);
+      return action === null ? [] : [{ ...one, action }];
+    });
+    return back.length === all.length ? back : [];
+  });
+  return withOthers(button, apart);
 }
 
 /** A page, and the folders that are opened from it, each with its own pages. */
@@ -158,7 +264,11 @@ export function inTree(template: EditTemplate): { pages: Branch[]; sidebar: Bran
     left.delete(id);
     into.push({ folder, pages: enter(id) });
   };
-  const opened = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key).flatMap(opensOf);
+  const opened = (key: string) => {
+    const there = template.buttons.filter(({ place }) => placeKey(place) === key);
+    // One that is only opened in another language is under its page too.
+    return [...there.flatMap(opensOf), ...openedBy(there.flatMap(({ apart = [] }) => apart.map(({ action }) => action)))];
+  };
 
   const pages = enter(null);
   const sidebar: Branch["folders"] = [];

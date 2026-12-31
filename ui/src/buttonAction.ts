@@ -50,7 +50,7 @@ export function destinations(template: EditTemplate, say: Say): { action: string
   );
   const folders = template.folders.map(({ id }) => ({
     action: `app.open_folder:${id}`,
-    name: say.folder(folderPath(template, id)),
+    name: say.folder(folderPath(template, id, say.folderWithoutName)),
   }));
   return [
     { action: "app.next_page", name: say.nextPage },

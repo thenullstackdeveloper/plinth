@@ -418,3 +418,12 @@ components/editor/PagesPane.stories.tsx#APageChosen
 components/editor/PagesPane.stories.tsx#AFolderChosen
 components/editor/PagesPane.stories.tsx#APageThatCannotGo
 components/editor/PagesPane.stories.tsx#AskedBeforeItGoes
+components/editor/FolderCard.stories.tsx#ItCloses
+components/editor/FolderCard.stories.tsx#WithoutAName
+components/editor/FolderCard.stories.tsx#ReadOnly
+components/editor/FolderCard.stories.tsx#EachThingCallsItsOwn
+components/editor/PagesPane.stories.tsx#NoRoomForAFolder
+components/editor/PagesPane.stories.tsx#AFolderIsAskedToo
+components/editor/ButtonCard.stories.tsx#ItWouldEmptyAPage
+components/editor/ButtonCard.stories.tsx#TheQuestionIsNotAskedAlone
+components/editor/PageTree.stories.tsx#AFolderWithoutAName

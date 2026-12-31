@@ -27,7 +27,7 @@ function appAction(action: string, template: EditTemplate, say: Say): string {
     case "app.go_to_page":
       return say.goTo(say.page(pageName(template, null, target)));
     case "app.open_folder":
-      return say.goTo(say.folder(folderPath(template, target)));
+      return say.goTo(say.folder(folderPath(template, target, say.folderWithoutName)));
     case "app.launch":
       return say.open(launcherName(target, say));
     case "app.toggle_lock":

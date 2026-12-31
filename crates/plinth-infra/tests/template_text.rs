@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use plinth_application::editing::{
-    changes, Cell, Change, EditAction, EditButton, EditError, EditGesture, EditPage, EditStep,
-    EditTemplate, Look, OnPanel, Picture, Place,
+    changes, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder, EditGesture,
+    EditPage, EditStep, EditTemplate, Look, OnPanel, Picture, Place,
 };
-use plinth_domain::{ActionCatalog, ActionId, LanguageTag};
+use plinth_domain::{ActionCatalog, ActionId, AfterPress, LanguageTag};
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateAssets, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
@@ -660,6 +660,30 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
             let pointer = pointer_of(root, place);
             root.pointer_mut(&pointer).unwrap()["grid"] = json!({ "rows": rows, "cols": cols });
         }
+        Change::AddFolder(new) => {
+            let mut added = json!({ "id": new.id, "pages": [] });
+            if let Some(name) = &new.name {
+                added["name"] = json!(name);
+            }
+            if let Some(after) = said_after(new.after_press) {
+                added["after_press"] = json!(after);
+            }
+            let folders = root.as_object_mut().unwrap();
+            let folders = folders.entry("folders").or_insert_with(|| json!([]));
+            folders.as_array_mut().unwrap().push(added);
+        }
+        Change::FolderName { id, text, language } => {
+            name_page(folder_in(root, id), Some(text), language.as_ref());
+        }
+        Change::FolderAfterPress { id, after } => {
+            let folder = folder_in(root, id);
+            match said_after(*after) {
+                Some(after) => folder.insert("after_press".into(), json!(after)),
+                None => folder.remove("after_press"),
+            };
+        }
+        // Each test of it says what it wants, whole.
+        Change::ActionIn { .. } => panic!("not one of those done at random"),
         Change::AddPage(new) => {
             let mut added = json!({
                 "id": page_id(&new.place),
@@ -719,6 +743,22 @@ fn folder_of(place: &Place) -> Option<&str> {
     match place {
         Place::Page { folder, .. } => folder.as_deref(),
         Place::Sidebar => None,
+    }
+}
+
+/// The folder `id`, which is there.
+fn folder_in<'a>(root: &'a mut Value, id: &str) -> &'a mut Map<String, Value> {
+    let mut folders = root["folders"].as_array_mut().unwrap().iter_mut();
+    let folder = folders.find(|folder| folder["id"] == id);
+    folder.unwrap().as_object_mut().unwrap()
+}
+
+/// `after` as a template says it: without it, a folder closes.
+fn said_after(after: AfterPress) -> Option<&'static str> {
+    match after {
+        AfterPress::Close => None,
+        AfterPress::Home => Some("home"),
+        AfterPress::Stay => Some("stay"),
     }
 }
 
@@ -1017,10 +1057,11 @@ fn change_of(
 /// The order `changes` gives them in.
 fn rank(change: &Change) -> usize {
     match change {
-        Change::AddPage(_) => 0,
+        Change::AddFolder(_) | Change::AddPage(_) => 0,
         Change::Copy { .. } => 0,
         Change::Remove { .. } => 1,
         Change::Action { .. }
+        | Change::ActionIn { .. }
         | Change::Label { .. }
         | Change::Icon { .. }
         | Change::Image { .. } => 2,
@@ -1029,6 +1070,7 @@ fn rank(change: &Change) -> usize {
         Change::Add(_) => 4,
         Change::RemovePage { .. } | Change::RemoveFolder { .. } => 5,
         Change::OrderPages { .. } | Change::PageName { .. } => 5,
+        Change::FolderName { .. } | Change::FolderAfterPress { .. } => 5,
         Change::Grid { .. } => 5,
         // Of the whole template: never in the changes of a draft.
         Change::Title { .. } | Change::Game(_) => 6,
@@ -1038,6 +1080,7 @@ fn rank(change: &Change) -> usize {
 fn id_of(change: &Change) -> Option<&str> {
     match change {
         Change::Action { id, .. }
+        | Change::ActionIn { id, .. }
         | Change::Label { id, .. }
         | Change::Cell { id, .. }
         | Change::Icon { id, .. }
@@ -1048,7 +1091,10 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::Remove { id } => Some(id),
         // What is copied stays as it is, with its comments.
         Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
-        Change::AddPage(_)
+        Change::AddFolder(_)
+        | Change::AddPage(_)
+        | Change::FolderName { .. }
+        | Change::FolderAfterPress { .. }
         | Change::RemovePage { .. }
         | Change::RemoveFolder { .. }
         | Change::OrderPages { .. }
@@ -1190,6 +1236,7 @@ fn new_button(id: &str, place: Place) -> EditButton {
         copy_of: None,
         keys_language: None,
         changes_every_language: false,
+        apart: Vec::new(),
         on_panel: OnPanel::Shown,
     }
 }
@@ -4129,4 +4176,882 @@ fn a_new_page_with_a_name_in_several_languages_is_told() {
     assert!(write(&new).is_ok());
     new.name_language = Some(tag("es"));
     assert_eq!(write(&new), Err(EditError::OriginalGone));
+}
+
+// --- Folders ---
+
+/// A folder of each kind: its name in one language, in two and in entries of
+/// their own, and none; and each thing it can do after a key, said and not.
+const FOLDERED: &str = r##"schema_version: "1"
+# Made by hand.
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys:   "m", label: 'Map' }  # as in the game
+      - { id: to_raid, position: { row: 0, col: 1 }, action: "app.open_folder:raid", label: "Raid" }
+folders:
+  # With the hammer.
+  - id: tools  # the first
+    name: 'Tools'   # as people say it
+    # To build again.
+    after_press:   home  # back to work
+    pages:
+      - id: main
+        components:
+          - { id: out, position: { row: 0, col: 0 }, action: "app.back", label: 'Out' }  # the way out
+          - { id: to_last, position: { row: 0, col: 1 }, action: "app.open_folder:last", label: "Last" }
+
+  # Of the south.
+  - id: raid
+    after_press: 'stay'
+    name: { en: "Raid", es: 'Banda' }  # in two
+    pages:
+      - id: main
+        components:
+          - { id: raid_out, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+  - id: bags
+    pages:
+      - id: main
+        components:
+          # The way out.
+          - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+  - id: last
+    after_press: close   # as if it said nothing
+    name: "Last"
+    languages:
+      # Of the north.
+      es: { name: "Última" }
+    pages: [{ id: main, components: [{ id: home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }] }]
+sidebar:
+  default_side: right
+  components:
+    - { id: open_tools, position: { row: 0, col: 0 }, action: "app.open_folder:tools", label: "Tools" }  # to work
+    - { id: open_bags, position: { row: 1, col: 0 }, action: "app.open_folder:bags", label: "Bags" }
+"##;
+
+const EVERY_AFTER: [AfterPress; 3] = [AfterPress::Close, AfterPress::Home, AfterPress::Stay];
+
+/// A folder without pages, as the settings make it.
+fn new_folder(id: &str, name: Option<&str>, after_press: AfterPress) -> EditFolder {
+    EditFolder {
+        id: id.into(),
+        name: name.map(str::to_string),
+        name_language: None,
+        after_press,
+        parent: None,
+    }
+}
+
+fn folder_name(id: &str, text: &str, language: Option<&str>) -> Change {
+    Change::FolderName {
+        id: id.into(),
+        text: text.into(),
+        language: language.map(tag),
+    }
+}
+
+fn after_press(id: &str, after: AfterPress) -> Change {
+    Change::FolderAfterPress {
+        id: id.into(),
+        after,
+    }
+}
+
+/// A button that does `action`, called so.
+fn leading(id: &str, place: Place, at: Cell, label: &str, action: &str) -> EditButton {
+    EditButton {
+        label: label.into(),
+        tap: Some(EditAction::App(action.into())),
+        ..small_button(id, place, at)
+    }
+}
+
+/// `yaml` with each end of line, and `wanted` with the same one.
+fn ends_of(yaml: &str, wanted: &str) -> [(&'static str, String, String); 2] {
+    let [(lf, a), (crlf, b)] = both_ends(yaml);
+    let [(_, c), (_, d)] = both_ends(wanted);
+    [(lf, a, c), (crlf, b, d)]
+}
+
+/// What the settings send for a new folder: it, its page, its way out and what
+/// opens it from `from`.
+fn whole_folder(name: &str, after: AfterPress, from: Place, at: Cell) -> Vec<Change> {
+    let inside = page(Some("folder_1"), "page_1");
+    let back = leading("button_1", inside.clone(), cell(0, 0), "Back", "app.back");
+    let open = leading("button_2", from, at, name, "app.open_folder:folder_1");
+    vec![
+        Change::AddFolder(new_folder("folder_1", Some(name), after)),
+        Change::AddPage(new_page(inside, None, 2, 3)),
+        Change::Add(back),
+        Change::Add(open),
+    ]
+}
+
+/// After the others, with a field in each line, and nothing said of what is as
+/// it would be without it.
+#[test]
+fn a_new_folder_closes_after_a_key_and_does_not_write_it() {
+    for (after, line) in [
+        (AfterPress::Close, ""),
+        (AfterPress::Home, "    after_press: \"home\"\n"),
+        (AfterPress::Stay, "    after_press: \"stay\"\n"),
+    ] {
+        let new = format!(
+            r#"  - id: "folder_1"
+    name: "Fishing"
+{line}    pages:
+      - id: "page_1"
+        grid: {{ rows: 2, cols: 3 }}
+        components:
+          - {{ id: "button_1", position: {{ row: 0, col: 0 }}, action: "app.back", label: "Back" }}
+sidebar:
+"#
+        );
+        let opens = r#"      - { id: "button_2", position: { row: 1, col: 0 }, action: "app.open_folder:folder_1", label: "Fishing" }
+folders:
+"#;
+        let wanted = once(&once(FOLDERED, "sidebar:\n", &new), "folders:\n", opens);
+        let all = whole_folder("Fishing", after, page(None, "main"), cell(1, 0));
+        for (end, yaml, wanted) in ends_of(FOLDERED, &wanted) {
+            let text = changed(&yaml, &all, None);
+            is_whole(&text, &wanted, &format!("{after:?}, {end}"));
+            let read = opened_in(&text, "en");
+            let made = read.folders.last().unwrap();
+            assert_eq!((made.id.as_str(), made.after_press), ("folder_1", after));
+        }
+    }
+}
+
+/// The settings make it with a draft, inside another folder too, and what is
+/// written says the draft.
+#[test]
+fn a_folder_inside_a_folder_reads_back() {
+    for (from, parent) in [
+        (page(None, "main"), None),
+        (page(Some("bags"), "main"), Some("bags")),
+        (page(Some("last"), "main"), Some("last")),
+        (Place::Sidebar, None),
+    ] {
+        for (end, yaml) in both_ends(FOLDERED) {
+            let text = after(&yaml, "en", |draft| {
+                let inside = page(Some("folder_1"), "page_1");
+                let mut new = new_folder("folder_1", Some("Fishing"), AfterPress::Stay);
+                new.parent = parent.map(str::to_string);
+                draft.folders.push(new);
+                draft.pages.push(new_page(inside.clone(), None, 1, 2));
+                let opens = "app.open_folder:folder_1";
+                let at = match from {
+                    Place::Sidebar => cell(2, 0),
+                    _ => cell(1, 0),
+                };
+                // The button is in a row more.
+                let its = draft.pages.iter_mut().filter(|page| page.place == from);
+                its.for_each(|page| page.rows = 2);
+                draft
+                    .buttons
+                    .push(leading("button_1", inside, cell(0, 0), "Back", "app.back"));
+                draft
+                    .buttons
+                    .push(leading("button_2", from.clone(), at, "Fishing", opens));
+            });
+            let read = opened_in(&text, "en");
+            let was = opened_in(FOLDERED, "en");
+            assert_eq!(read.folders[..was.folders.len()], was.folders, "{end}");
+            let made = read.folders.last().unwrap();
+            assert_eq!(made.parent.as_deref(), parent, "from {from:?}, {end}");
+            // What there was is all there, in its order.
+            let mut lines = text.lines();
+            for line in FOLDERED.lines().filter(|line| !line.contains("pages: [{")) {
+                assert!(
+                    lines.any(|one| one == line),
+                    "{from:?}, {end}: {line}\n{text}"
+                );
+            }
+        }
+    }
+}
+
+/// The field is made with the first folder, wherever the file ends, and goes
+/// with it.
+#[test]
+fn a_template_without_folders_gets_them() {
+    let bare = "schema_version: \"1\"\npages:\n  - id: main\n    components:\n      - { id: map, position: { row: 0, col: 0 }, keys: 'm', label: \"Map\" }  # as in the game\nsidebar: { default_side: right, components: [] }";
+    let opens = "      - { id: \"button_2\", position: { row: 0, col: 1 }, action: \"app.open_folder:folder_1\", label: \"Fishing\" }\nsidebar:";
+    let folders = "\nfolders:\n  - id: \"folder_1\"\n    name: \"Fishing\"\n    pages:\n      - id: \"page_1\"\n        grid: { rows: 2, cols: 3 }\n        components:\n          - { id: \"button_1\", position: { row: 0, col: 0 }, action: \"app.back\", label: \"Back\" }";
+    let place = page(None, "main");
+    let all = whole_folder("Fishing", AfterPress::Close, place, cell(0, 1));
+    for last in ["", "\n", "\n# The end.\n", "\n\n"] {
+        let was = format!("{bare}{last}");
+        for (end, yaml) in both_ends(&was) {
+            let name = format!("{end}, ending in {last:?}");
+            let text = changed(&yaml, &all, None);
+            // Where the comment at the end is, over it or under it, says nothing of a folder.
+            let lines = |text: &str| -> Vec<String> {
+                let lines = text.lines().filter(|line| !line.is_empty());
+                sorted(lines.map(str::to_string).collect())
+            };
+            let wanted = format!("{}{folders}{last}", once(bare, "sidebar:", opens));
+            assert_eq!(lines(&text), lines(&wanted), "{name}\n{text}");
+            assert!(!text.replace("\r\n", "").contains('\r'), "{name}");
+            assert_eq!(text.contains("\r\n"), end == "CRLF", "{name}");
+            let bare_ends = text.replace("\r\n", "").contains('\n');
+            assert_eq!(bare_ends, end == "LF", "{name}: the ends are mixed");
+            // And it goes away as it came.
+            let gone = [
+                Change::Remove {
+                    id: "button_2".into(),
+                },
+                remove_folder("folder_1"),
+            ];
+            let back = changed(&text, &gone, None);
+            let bare = |text: &str| text.trim_end_matches(['\r', '\n']).to_string();
+            assert_eq!(bare(&back), bare(&yaml), "{name}");
+        }
+    }
+}
+
+/// Before it is said which one, each goes where its name is, and nothing else moves.
+#[test]
+fn a_folder_is_named_where_its_name_is() {
+    for (id, language, from, to) in [
+        ("tools", "en", "name: 'Tools'  ", "name: \"New\"  "),
+        ("tools", "es", "name: 'Tools'  ", "name: \"New\"  "),
+        ("raid", "es", "'Banda'", "\"New\""),
+        ("raid", "en", "en: \"Raid\"", "en: \"New\""),
+        ("raid", "fr", "en: \"Raid\"", "en: \"New\""),
+        ("last", "es", "\"Última\"", "\"New\""),
+        ("last", "en", "name: \"Last\"", "name: \"New\""),
+        ("last", "de", "name: \"Last\"", "name: \"New\""),
+    ] {
+        for (end, yaml, wanted) in ends_of(FOLDERED, &once(FOLDERED, from, to)) {
+            let text = after(&yaml, language, |draft| {
+                let named = draft.folders.iter_mut().find(|folder| folder.id == id);
+                named.unwrap().name = Some("New".into());
+            });
+            is_whole(&text, &wanted, &format!("{id} in {language}, {end}"));
+        }
+    }
+    // One without a name gets one that is the same in all.
+    for (end, yaml) in both_ends(FOLDERED) {
+        let text = after(&yaml, "es", |draft| {
+            let named = draft.folders.iter_mut().find(|folder| folder.id == "bags");
+            named.unwrap().name = Some(HARD_TEXT.into());
+        });
+        let mut expected = read(FOLDERED);
+        folder_in(&mut expected, "bags").insert("name".into(), json!(HARD_TEXT));
+        assert_eq!(read(&text), expected, "{end}");
+        let new: Vec<&str> = {
+            let was: Vec<&str> = FOLDERED.lines().collect();
+            text.lines().filter(|line| !was.contains(line)).collect()
+        };
+        assert_eq!(new.len(), 1, "{end}: {new:?}");
+        assert_eq!(text.lines().count(), FOLDERED.lines().count() + 1, "{end}");
+    }
+}
+
+#[test]
+fn a_folder_says_the_language_of_its_name_and_what_it_does() {
+    for (id, language, name, of, after) in [
+        ("tools", "es", Some("Tools"), None, AfterPress::Home),
+        ("raid", "en", Some("Raid"), Some("en"), AfterPress::Stay),
+        ("raid", "es", Some("Banda"), Some("es"), AfterPress::Stay),
+        ("raid", "fr", Some("Raid"), Some("en"), AfterPress::Stay),
+        ("bags", "es", None, None, AfterPress::Close),
+        ("last", "es", Some("Última"), Some("es"), AfterPress::Close),
+        ("last", "de", Some("Last"), Some("en"), AfterPress::Close),
+    ] {
+        let folders = opened_in(FOLDERED, language).folders;
+        let folder = folders.into_iter().find(|folder| folder.id == id).unwrap();
+        assert_eq!(
+            (
+                folder.name.as_deref(),
+                folder.name_language,
+                folder.after_press
+            ),
+            (name, of.map(tag), after),
+            "{id} in {language}"
+        );
+    }
+}
+
+/// What closes says nothing, unless somebody wrote it and nobody touches it.
+#[test]
+fn what_a_folder_does_changes_alone() {
+    let home = "    after_press:   home  # back to work\n";
+    let last = "    after_press: close   # as if it said nothing\n";
+    for (id, after_is, wanted) in [
+        (
+            "tools",
+            AfterPress::Stay,
+            once(
+                FOLDERED,
+                home,
+                "    after_press:   \"stay\"  # back to work\n",
+            ),
+        ),
+        ("tools", AfterPress::Close, once(FOLDERED, home, "")),
+        (
+            "raid",
+            AfterPress::Home,
+            once(FOLDERED, "'stay'", "\"home\""),
+        ),
+        (
+            "raid",
+            AfterPress::Close,
+            once(FOLDERED, "    after_press: 'stay'\n", ""),
+        ),
+        (
+            "last",
+            AfterPress::Stay,
+            once(FOLDERED, last, &last.replace("close", "\"stay\"")),
+        ),
+    ] {
+        for (end, yaml, wanted) in ends_of(FOLDERED, &wanted) {
+            let text = after(&yaml, "en", |draft| {
+                let folder = draft.folders.iter_mut().find(|folder| folder.id == id);
+                folder.unwrap().after_press = after_is;
+            });
+            is_whole(&text, &wanted, &format!("{id} is {after_is:?}, {end}"));
+        }
+    }
+    // As they are, there is nothing to write: the one that says that it closes goes on saying it.
+    let same = after(FOLDERED, "en", |draft| draft.pages[0].rows += 0);
+    assert_eq!(same, FOLDERED);
+    // One that says nothing gets a line.
+    for after_is in [AfterPress::Home, AfterPress::Stay] {
+        let text = changed(FOLDERED, &[after_press("bags", after_is)], None);
+        let mut expected = read(FOLDERED);
+        let said = json!(said_after(after_is).unwrap());
+        folder_in(&mut expected, "bags").insert("after_press".into(), said);
+        assert_eq!(read(&text), expected);
+        assert_eq!(text.lines().count(), FOLDERED.lines().count() + 1);
+    }
+}
+
+/// A folder and the one inside it go at once, with what opened them, and the
+/// comments stay.
+#[test]
+fn a_folder_goes_with_the_one_inside_it() {
+    for (end, yaml) in both_ends(FOLDERED) {
+        let text = after(&yaml, "en", |draft| {
+            let gone = |place: &Place| matches!(folder_of(place), Some("tools" | "last"));
+            draft.pages.retain(|page| !gone(&page.place));
+            draft
+                .buttons
+                .retain(|one| !gone(&one.place) && one.id != "open_tools");
+            draft
+                .folders
+                .retain(|one| one.id != "tools" && one.id != "last");
+        });
+        let mut expected = read(FOLDERED);
+        let folders = expected["folders"].as_array_mut().unwrap();
+        folders.retain(|one| one["id"] != "tools" && one["id"] != "last");
+        let side = expected["sidebar"]["components"].as_array_mut().unwrap();
+        side.remove(0);
+        assert_eq!(read(&text), expected, "{end}");
+        assert_eq!(
+            texts(&comments(&text), true),
+            texts(&comments(FOLDERED), true),
+            "{end}"
+        );
+        // Not a line that was not there.
+        for line in text.lines() {
+            assert!(FOLDERED.lines().any(|was| was == line), "{end}: {line}");
+        }
+    }
+}
+
+/// Everything a folder can be asked, for each one of `root` that is alone with
+/// its id.
+fn folder_changes(root: &Value) -> Vec<(&'static str, Vec<Change>)> {
+    let mut all = Vec::new();
+    let nothing = Vec::new();
+    let folders = root["folders"].as_array().unwrap_or(&nothing);
+    let is_free = |id: &str| folders.iter().all(|folder| folder["id"] != id);
+    if (root.get("folders").is_none() || !folders.is_empty()) && is_free("folder_1") {
+        for (name, after) in [None, Some(HARD_TEXT)]
+            .into_iter()
+            .flat_map(|name| EVERY_AFTER.map(|after| (name, after)))
+        {
+            let new = new_folder("folder_1", name, after);
+            all.push(("add", vec![Change::AddFolder(new)]));
+        }
+        // With its page and its way out, as it is saved.
+        let mut whole = whole_folder(HARD_TEXT, AfterPress::Stay, Place::Sidebar, cell(0, 0));
+        whole.pop();
+        all.push(("add", whole));
+    }
+    for folder in folders {
+        let Some(id) = folder["id"].as_str() else {
+            continue;
+        };
+        if folders.iter().filter(|one| one["id"] == id).count() > 1 {
+            continue;
+        }
+        let language = match folder.get("name") {
+            Some(Value::Object(names)) => names.keys().next().map(String::as_str),
+            None | Some(Value::String(_)) => None,
+            Some(_) => continue,
+        };
+        all.push(("name", vec![folder_name(id, HARD_TEXT, language)]));
+        let is = folder.get("after_press").and_then(Value::as_str);
+        for after in EVERY_AFTER {
+            // One that says that it closes is not written again for that.
+            if is != Some("close") || after != AfterPress::Close {
+                all.push(("after", vec![after_press(id, after)]));
+            }
+        }
+    }
+    all
+}
+
+#[test]
+fn every_change_of_folders_reads_back() {
+    let done = Mutex::new(BTreeMap::<&str, usize>::new());
+    on_every(&readable(), |(found, root)| {
+        if TemplateText::parse(&found.yaml).is_err() {
+            return Ok(());
+        }
+        let in_lines = !found.yaml.contains("pages: [") && !found.yaml.contains("folders: [");
+        for (kind, all) in folder_changes(root) {
+            for (how, yaml) in [
+                ("", found.yaml.clone()),
+                (" commented", commented(&found.yaml)),
+            ] {
+                for (end, yaml) in both_ends(&yaml) {
+                    let name = format!("{}{how} ({end}), {all:?}", found.name());
+                    let languages = EditLanguages::default();
+                    let text = edited(&Revision::new(&yaml), &all, &languages)
+                        .map_err(|error| format!("{name}: {error:?}"))?;
+                    let read = strict_yaml::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+                    let mut expected = root.clone();
+                    for change in &all {
+                        expect(&mut expected, change, None);
+                    }
+                    if let Some(why) = difference("", &plain(expected), &plain(read)) {
+                        return Err(format!("{name}: {why}"));
+                    }
+                    let whole = |text: &str| sorted(texts(&comments(text), true));
+                    if whole(&yaml) != whole(&text) {
+                        return Err(format!("{name}: a comment is lost or new\n{text}"));
+                    }
+                    let bare = text.replace("\r\n", "");
+                    if bare.contains('\r') || (end == "CRLF" && bare.contains('\n')) {
+                        return Err(format!("{name}: the ends of line are mixed"));
+                    }
+                    if in_lines {
+                        check_lines(kind, &yaml, &text).map_err(|why| format!("{name}: {why}"))?;
+                    }
+                    *done.lock().unwrap().entry(kind).or_default() += 1;
+                }
+            }
+        }
+        Ok(())
+    });
+    let done = done.into_inner().unwrap();
+    for (kind, least) in [("add", 1500), ("name", 100), ("after", 300)] {
+        let times = done.get(kind).copied().unwrap_or_default();
+        assert!(times >= least, "{kind}: only {times} of {done:?}");
+    }
+}
+
+/// The same between brackets, where a folder is part of a line.
+#[test]
+fn the_folders_between_brackets_change_too() {
+    let yaml = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages: [{ id: main, components: [{ id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }] }]
+folders: [
+  { id: bags, after_press: home, pages: [{ id: main, components: [{ id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }] }] },  # to look in
+]
+sidebar: { default_side: right, components: [{ id: open, position: { row: 0, col: 0 }, action: "app.open_folder:bags", label: "Bags" }] }
+"##;
+    let root = read(yaml);
+    let mut all: Vec<Vec<Change>> = folder_changes(&root)
+        .into_iter()
+        .map(|(_, changes)| changes)
+        .collect();
+    assert!(all.len() > 9, "{}", all.len());
+    let place = page(None, "main");
+    let mut whole = whole_folder("Fishing", AfterPress::Home, place, cell(0, 1));
+    whole.push(folder_name("bags", "Bags", None));
+    all.push(whole);
+    for (end, yaml) in both_ends(yaml) {
+        for changes in &all {
+            let text = changed(&yaml, changes, None);
+            let mut expected = root.clone();
+            for change in changes {
+                expect(&mut expected, change, None);
+            }
+            let why = difference("", &plain(expected), &plain(read(&text)));
+            assert_eq!(why, None, "{end}: {changes:?}\n{text}");
+            assert_eq!(text.matches("# to look in").count(), 1, "{end}: {text}");
+        }
+    }
+}
+
+#[test]
+fn a_change_of_a_folder_that_is_not_there_is_told() {
+    let write = |change: Change| {
+        let languages = EditLanguages::default();
+        edited(&Revision::new(FOLDERED), &[change], &languages)
+    };
+    for change in [
+        folder_name("nowhere", "New", None),
+        after_press("nowhere", AfterPress::Stay),
+        after_press("nowhere", AfterPress::Close),
+    ] {
+        let what = format!("{change:?}");
+        assert_eq!(write(change), Err(EditError::NotWhatWasAsked), "{what}");
+    }
+    // The other names of one that comes from another text are not in the draft: they would be lost in silence.
+    let mut new = new_folder("folder_1", Some("Pesca"), AfterPress::Close);
+    assert!(write(Change::AddFolder(new.clone())).is_ok());
+    new.name_language = Some(tag("es"));
+    let written = write(Change::AddFolder(new));
+    assert_eq!(written, Err(EditError::OriginalGone));
+}
+
+// --- What leads to what goes ---
+
+/// The steps left of a macro are as they were written, also those between two
+/// that go.
+#[test]
+fn a_step_between_two_that_go_is_not_touched() {
+    let go = "- { action: \"app.go_to_page:more\" }";
+    let of = |steps: &[&str]| {
+        let lines: String = steps
+            .iter()
+            .map(|step| format!("          {step}\n"))
+            .collect();
+        once(
+            PAGED,
+            "      - { id: to_more,",
+            &format!("      - id: twice\n        position: {{ row: 1, col: 0 }}\n        label: \"Twice\"\n        steps:\n{lines}      - {{ id: to_more,"),
+        )
+    };
+    let b = "- keys:   'b'  # jump";
+    let c = "- { keys: 'c', hold_ms:  80 }  # and hold";
+    let wait = "- wait_ms:   100  # a moment";
+    let there = |id: &str| EditStep::App(format!("app.go_to_page:{id}"));
+    type Case<'a> = (&'a [&'a str], &'a [&'a str]);
+    let cases: [Case<'_>; 6] = [
+        (&[go, b, go, c], &[b, c]),
+        (&[b, go, c, go], &[b, c]),
+        (&[go, b, go, wait, go, c, go], &[b, wait, c]),
+        (&[go, b, c, go], &[b, c]),
+        // The waits it is left with at its end go too.
+        (&[go, b, go, wait], &[b]),
+        // Two that say the same are two.
+        (&[b, go, b, go, b], &[b, b, b]),
+    ];
+    for (steps, left) in cases {
+        for (end, yaml, wanted) in ends_of(&of(steps), &of(left)) {
+            let text = after(&yaml, "en", |draft| {
+                let mut buttons = draft.buttons.iter_mut();
+                let twice = buttons.find(|one| one.id == "twice").unwrap();
+                let Some(EditAction::Steps(steps)) = &mut twice.tap else {
+                    panic!("it is a macro");
+                };
+                steps.retain(|step| *step != there("more"));
+                while matches!(steps.last(), Some(EditStep::Wait(_))) {
+                    steps.pop();
+                }
+            });
+            is_whole(&text, &wanted, &format!("{steps:?}, {end}"));
+        }
+    }
+}
+
+/// Buttons whose keys are others in other languages, in both ways there are to
+/// write them, some of which lead to a page in one language alone.
+const LEADING_APART: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      - id: macro
+        position: { row: 0, col: 0 }
+        label: "Macro"
+        steps:
+          en:
+            - keys:   'a'  # in English
+            - { action: "app.go_to_page:more" }
+          es:
+            - { action: "app.go_to_page:more" }
+            - keys:   'b'  # en español
+            - { action: "app.go_to_page:more" }
+            - { keys: 'c' }
+          fr: [{ keys: 'd' }]  # as it was
+      - id: press
+        position: { row: 0, col: 1 }
+        label: "Press"
+        keys: "k"
+        long_press: { action: { en: "app.next_page", es: "app.go_to_page:more" } }
+      - id: old
+        position: { row: 0, col: 2 }
+        label: "Old"
+        keys: 'o'
+        languages:
+          # Of the south.
+          es: { steps: [{ keys: 'x' }, { action: "app.go_to_page:more" }], label: "Viejo" }
+      - { id: plain, position: { row: 0, col: 3 }, keys: "p", label: "Plain" }
+  - id: more
+    components:
+      - { id: run, position: { row: 0, col: 0 }, keys: "r", label: "Run" }
+sidebar: { default_side: right }
+"##;
+
+/// `LEADING_APART` opened by who has the keys and the texts of `language`.
+fn apart_in(language: &str) -> BTreeMap<String, Vec<EditApart>> {
+    let languages = EditLanguages {
+        texts: Some(tag(language)),
+        keys: Some(tag(language)),
+    };
+    let package = TemplatePackage::single_file(LEADING_APART);
+    let buttons = open(&package, &languages).unwrap().template.buttons;
+    let its = buttons.into_iter().map(|one| (one.id, one.apart));
+    its.filter(|(_, apart)| !apart.is_empty()).collect()
+}
+
+/// The languages that are not the one shown: what leads somewhere in one of
+/// them leads there too.
+#[test]
+fn what_a_button_does_in_its_other_languages_is_read() {
+    let go = || EditStep::App("app.go_to_page:more".into());
+    let step = |key: &str| EditStep::Keys {
+        keys: owned(&[key]),
+        hold_ms: None,
+    };
+    let steps = |language: &str| {
+        EditAction::Steps(match language {
+            "en" => vec![step("a"), go()],
+            "es" => vec![go(), step("b"), go(), step("c")],
+            _ => vec![step("d")],
+        })
+    };
+    let app = |action: &str| EditAction::App(action.into());
+    let old_es = || EditAction::Steps(vec![step("x"), go()]);
+    for (language, others, press, old) in [
+        (
+            "en",
+            ["es", "fr"],
+            ("es", "app.go_to_page:more"),
+            (Some("es"), old_es()),
+        ),
+        (
+            "es",
+            ["en", "fr"],
+            ("en", "app.next_page"),
+            (None, keys("o")),
+        ),
+    ] {
+        let apart = |gesture, language: Option<&str>, action| EditApart {
+            gesture,
+            language: language.map(tag),
+            shown: false,
+            action,
+        };
+        let mut read = apart_in(language);
+        for all in read.values_mut() {
+            all.sort_by_key(|one| one.language.as_ref().map(|tag| tag.as_str().to_string()));
+        }
+        let wanted = BTreeMap::from([
+            (
+                "macro".to_string(),
+                others
+                    .map(|one| apart(EditGesture::Tap, Some(one), steps(one)))
+                    .to_vec(),
+            ),
+            (
+                "press".to_string(),
+                vec![apart(EditGesture::LongPress, Some(press.0), app(press.1))],
+            ),
+            (
+                "old".to_string(),
+                vec![apart(EditGesture::Tap, old.0, old.1)],
+            ),
+        ]);
+        assert_eq!(read, wanted, "{language}");
+    }
+    // There is none in German, and what is shown is the English one, or the one of the button: it is there
+    // too, told apart, since changed as the others it is not a new one in German.
+    let mut read = Vec::new();
+    for (id, apart) in apart_in("de") {
+        for one in apart {
+            let of = one.language.map(|tag| tag.as_str().to_string());
+            let of = of.unwrap_or("its own".into());
+            read.push(format!("{id} {of} {}", one.shown));
+        }
+    }
+    assert_eq!(
+        sorted(read),
+        [
+            "macro en true",
+            "macro es false",
+            "macro fr false",
+            "old es false",
+            "old its own true",
+            "press en true",
+            "press es false",
+        ]
+    );
+}
+
+/// Who has no keys in their language and gives it some makes one of their own,
+/// as before: only what goes with a page changes the ones there are.
+#[test]
+fn a_macro_changed_by_who_has_none_is_still_a_new_one() {
+    let languages = EditLanguages {
+        texts: Some(tag("de")),
+        keys: Some(tag("de")),
+    };
+    let package = TemplatePackage::single_file(LEADING_APART);
+    let from = open(&package, &languages).unwrap().template;
+    let mut to = from.clone();
+    to.buttons[0].tap = Some(EditAction::Steps(vec![EditStep::Wait(50)]));
+    let all = changes(&from, &to);
+    let text = edited(&Revision::new(LEADING_APART), &all, &languages).unwrap();
+    let mut expected = read(LEADING_APART);
+    expected["pages"][0]["components"][0]["steps"]["de"] = json!([{ "wait_ms": 50 }]);
+    assert_eq!(read(&text), expected);
+}
+
+/// Each step goes from the language it is in, whoever has it opened, and the
+/// others are as they were written.
+#[test]
+fn a_step_goes_from_every_language() {
+    let go = "            - { action: \"app.go_to_page:more\" }\n";
+    let wanted = LEADING_APART.replace(go, "");
+    let wanted = once(
+        &wanted,
+        "[{ keys: 'x' }, { action: \"app.go_to_page:more\" }]",
+        "[{ keys: 'x' }]",
+    );
+    let wanted = once(
+        &wanted,
+        "        long_press: { action: { en: \"app.next_page\", es: \"app.go_to_page:more\" } }\n",
+        "",
+    );
+    let without = |action: &mut EditAction| {
+        if let EditAction::Steps(steps) = action {
+            steps.retain(|step| *step != EditStep::App("app.go_to_page:more".into()));
+        }
+    };
+    for language in ["en", "es", "fr", "de"] {
+        for (end, yaml, wanted) in ends_of(LEADING_APART, &wanted) {
+            let languages = EditLanguages {
+                texts: Some(tag(language)),
+                keys: Some(tag(language)),
+            };
+            let package = TemplatePackage::single_file(yaml.as_str());
+            let from = open(&package, &languages).unwrap().template;
+            let mut to = from.clone();
+            for button in &mut to.buttons {
+                button.tap.iter_mut().for_each(without);
+                for apart in &mut button.apart {
+                    without(&mut apart.action);
+                }
+                if button.id == "press" {
+                    button.long_press = None;
+                    button.apart.clear();
+                }
+            }
+            let text = edited(&Revision::new(&yaml), &changes(&from, &to), &languages);
+            let name = format!("{language}, {end}");
+            is_whole(&text.unwrap(), &wanted, &name);
+        }
+    }
+}
+
+/// A step that goes and another one that changes, with one between them that nobody touched.
+#[test]
+fn a_step_between_one_that_goes_and_one_that_changes_is_not_touched() {
+    let of = |first: &str, last: &str| {
+        once(
+            PAGED,
+            "      - { id: to_more,",
+            &format!("      - id: some\n        position: {{ row: 1, col: 0 }}\n        label: \"Some\"\n        steps:\n{first}          - keys:   'b'  # jump\n          - {{ keys: {last}, hold_ms:  80 }}  # and hold\n      - {{ id: to_more,"),
+        )
+    };
+    let go = "          - { action: \"app.go_to_page:more\" }\n";
+    for (end, yaml, wanted) in ends_of(&of(go, "'c'"), &of("", "\"x\"")) {
+        let text = after(&yaml, "en", |draft| {
+            let some = draft.buttons.iter_mut().find(|one| one.id == "some");
+            let Some(EditAction::Steps(steps)) = &mut some.unwrap().tap else {
+                panic!("it is a macro");
+            };
+            steps.remove(0);
+            steps[1] = EditStep::Keys {
+                keys: owned(&["x"]),
+                hold_ms: Some(80),
+            };
+        });
+        is_whole(&text, &wanted, end);
+    }
+}
+
+/// The page a long press led to in Spanish is gone, and the long press with it: another one put there is
+/// not that one again.
+#[test]
+fn a_gesture_put_again_does_not_bring_the_other_languages_back() {
+    let languages = EditLanguages {
+        texts: Some(tag("en")),
+        keys: Some(tag("en")),
+    };
+    let package = TemplatePackage::single_file(LEADING_APART);
+    let from = open(&package, &languages).unwrap().template;
+    let mut to = from.clone();
+    let press = to.buttons.iter_mut().find(|one| one.id == "press").unwrap();
+    press.long_press = Some(EditAction::App("app.home".into()));
+    press.apart.clear();
+    let wanted = once(
+        LEADING_APART,
+        "{ action: { en: \"app.next_page\", es: \"app.go_to_page:more\" } }",
+        "{ action: \"app.home\" }",
+    );
+    let text = edited(
+        &Revision::new(LEADING_APART),
+        &changes(&from, &to),
+        &languages,
+    );
+    assert_eq!(read(&text.unwrap()), read(&wanted));
+}
+
+#[test]
+fn a_change_in_a_language_that_is_not_there_is_told() {
+    let write = |id: &str, gesture, language: Option<&str>, action| {
+        let change = Change::ActionIn {
+            id: id.into(),
+            apart: EditApart {
+                gesture,
+                language: language.map(tag),
+                shown: false,
+                action,
+            },
+        };
+        let languages = EditLanguages::default();
+        edited(&Revision::new(LEADING_APART), &[change], &languages)
+    };
+    let wait = || EditAction::Steps(vec![EditStep::Wait(50)]);
+    let (tap, long) = (EditGesture::Tap, EditGesture::LongPress);
+    assert!(write("macro", tap, Some("es"), wait()).is_ok());
+    assert!(write("old", tap, None, keys("h")).is_ok());
+    for (id, gesture, language, action) in [
+        ("nowhere", tap, Some("es"), wait()),
+        ("macro", tap, Some("de"), wait()),
+        ("macro", tap, None, wait()),
+        // Of another kind, which would be another in every language.
+        ("macro", tap, Some("es"), keys("h")),
+        ("old", tap, Some("fr"), wait()),
+        ("old", tap, Some("es"), keys("h")),
+        ("press", long, Some("es"), keys("h")),
+        ("plain", long, Some("es"), keys("h")),
+        ("plain", tap, Some("es"), keys("h")),
+    ] {
+        let what = format!("{id} in {language:?}: {action:?}");
+        let written = write(id, gesture, language, action);
+        assert_eq!(written, Err(EditError::NotWhatWasAsked), "{what}");
+    }
 }

@@ -39,7 +39,7 @@ const EVERY_KIND: EditTemplate = {
     { place: { kind: "page", folder: null, page: "main" }, name: "Main", nameLanguage: "en", rows: 2, cols: 6, minRows: 1, minCols: 6 },
     { place: { kind: "page", folder: "raid", page: "marks" }, name: null, nameLanguage: null, rows: 1, cols: 1, minRows: 0, minCols: 0 },
   ],
-  folders: [{ id: "raid", name: "Raid", parent: "outer" }],
+  folders: [{ id: "raid", name: "Raid", nameLanguage: "es", afterPress: "stay", parent: "outer" }],
   buttons: [
     {
       ...plain("all", 0),
@@ -59,6 +59,11 @@ const EVERY_KIND: EditTemplate = {
         sublabel: "Of the world",
       },
       copyOf: "first",
+      apart: [
+        { gesture: "tap", language: "en", shown: true, action: { kind: "app", action: "app.home" } },
+        { gesture: "longPress", language: null, shown: false, action: { kind: "app", action: "app.back" } },
+        { gesture: "doubleTap", language: "pt-BR", shown: false, action: { kind: "app", action: "app.home" } },
+      ],
     },
     {
       ...plain("light", 1),

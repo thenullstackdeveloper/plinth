@@ -4,6 +4,7 @@ import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditTemplate } from "../../adapters/panelApi";
 import { type Gesture, missingTarget, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
+import { isIdOfOurs } from "../../store/editorStore";
 import { WithNames } from "../WithNames";
 
 export interface CopyPasteProps {
@@ -28,7 +29,8 @@ export function CopyPaste({ template, button, gesture, copied, disabled, onCopy,
     const why = whyNot(button, gesture, copied);
     if (why !== null) return say[why];
     const missing = missingTarget(copied, template);
-    return missing === null ? null : say.notInTemplate(missing);
+    if (missing === null) return null;
+    return isIdOfOurs(missing) ? say.folderNotHere : say.notInTemplate(missing);
   };
   const why = reason();
   const canPaste = copied !== null && why === null;

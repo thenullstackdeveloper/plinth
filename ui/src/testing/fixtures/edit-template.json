@@ -1,6 +1,35 @@
 {
   "buttons": [
     {
+      "apart": [
+        {
+          "action": {
+            "action": "app.home",
+            "kind": "app"
+          },
+          "gesture": "tap",
+          "language": "en",
+          "shown": true
+        },
+        {
+          "action": {
+            "action": "app.back",
+            "kind": "app"
+          },
+          "gesture": "longPress",
+          "language": null,
+          "shown": false
+        },
+        {
+          "action": {
+            "action": "app.home",
+            "kind": "app"
+          },
+          "gesture": "doubleTap",
+          "language": "pt-BR",
+          "shown": false
+        }
+      ],
       "changesEveryLanguage": true,
       "col": 0,
       "colSpan": 1,
@@ -375,8 +404,10 @@
   "doubleTapMs": 300,
   "folders": [
     {
+      "afterPress": "stay",
       "id": "raid",
       "name": "Raid",
+      "nameLanguage": "es",
       "parent": "outer"
     }
   ],

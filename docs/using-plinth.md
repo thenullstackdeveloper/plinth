@@ -319,7 +319,8 @@ or moves the panel.
 - **Add a button** puts a new one in the first gap, and so does pressing a gap, which has a `+`; the sidebar has
   one while another button fits. It has only a text: give it a **Name** and something to do, and until then it is
   not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its
-  page or the only way into a folder or out of it, and then it says so.
+  page or the only way into a folder or out of it, and then it says so. If it is the only way in, it offers to
+  delete the folder with it.
 - The **Name** changes in the language you see it in, and the others stay. If the button has none in yours, you
   see and change the English one, and it says so. Keys that change with the language of Windows change only in
   yours; another kind of action changes them in every language, and it says so first.
@@ -334,11 +335,19 @@ or moves the panel.
   - **Name of the page** takes up to 24 characters, and changes in the language you see it in. Without one, the page
     is called by its number, in every language. The buttons that lead to it say the new name.
   - The arrows beside a page put it before or after the next one of its place. The first one is the one that opens.
-  - **Delete the page** says first all that goes: its buttons, the folders there is no other way to, and what leads
-    there from other pages. A button whose tap leads there goes whole; of a long press or a double tap, only that;
-    and a macro loses that step, with the waits left at its end. One undo brings it all back.
-  - The only page of the template or of a folder is not deleted, nor one that would leave another page empty or a
-    folder with no way in or out, and it says why.
+  - **Add a folder** puts one in the page you see, also inside another folder: a button that opens it in the first
+    gap, and a page in it, of the size of the one you see, with a `Back` button. Without a gap it is not added, and
+    it says so. It is not saved until you give it a **Name of the folder**, of up to 24 characters. The button that
+    opens it is renamed with it while both are called the same.
+  - **After one of its buttons is touched** says what the folder does: it closes, which is what a new one does, goes
+    back to the start, or stays open.
+  - **Delete the page** and **Delete the folder** say first all that goes: the pages with their buttons, the folders
+    there is no other way to, and what leads there from other pages. A button whose tap leads there goes whole; of a
+    long press or a double tap, only that; and a macro loses that step, with the waits left at its end. What a button
+    does in other languages counts too: if one of them is left with nothing, all of that gesture goes. One undo
+    brings it all back.
+  - The only page of the template or of a folder is not deleted, nor is a page or a folder that would leave another
+    page empty or another folder with no way out, and it says why.
 - **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
   page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
   fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.

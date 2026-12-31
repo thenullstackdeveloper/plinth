@@ -422,6 +422,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::NoName(_) => "ボタンの名前が必要です。".into(),
         EditError::NoAction(_) => "ボタンの動作を選んでください。".into(),
         EditError::NoUnlock => "パネルはロック中で、ロックを解除できるボタンがありません。".into(),
+        EditError::NoFolderName(_) => "フォルダーの名前が必要です。".into(),
         EditError::NoWayIn(which) => format!("フォルダー `{which}` を開くものがなくなります。"),
         EditError::NoWayOut(which) => format!("フォルダー `{which}` から戻る方法がなくなります。"),
         EditError::EmptyPage { name: which, .. } => format!("ページ `{which}` のボタンがなくなります。"),

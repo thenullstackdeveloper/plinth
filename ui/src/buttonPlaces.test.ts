@@ -40,7 +40,7 @@ const button = (id: string, spot: Spot, [rowSpan, colSpan]: [rows: number, cols:
 const templateOf = (...buttons: EditButton[]): EditTemplate => ({
   ...FIXTURE.template,
   pages: [pageOf(MAIN, 2, 4), pageOf(SECOND, 1, 2), pageOf(INSIDE, 1, 2)],
-  folders: [{ id: "box", name: "Box", parent: null }],
+  folders: [{ id: "box", name: "Box", nameLanguage: null, afterPress: "close", parent: null }],
   buttons,
 });
 
