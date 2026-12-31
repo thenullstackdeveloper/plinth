@@ -2,19 +2,21 @@ import { useId, useRef, useState } from "react";
 
 import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/panelApi";
 import type { Size } from "../../buttonPlaces";
+import { changedFace, shownFace } from "../../buttonStates";
 import { useSay } from "../../keyNames";
-import { lookOf, newPicture, pictureKey, pictureName, PRESSED, withColour } from "../../look";
-import { ButtonIcon } from "./ButtonIcon";
+import { lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
 import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
 import { LookWarnings } from "./LookWarnings";
-import { MadeSmaller, PictureField, usePicked } from "./PictureField";
+import { MadeSmaller, PictureField, PictureTile, usePicked } from "./PictureField";
 import { Sign } from "./Signs";
 import { TonePicker } from "./TonePicker";
 
 export interface LookPanelProps {
   button: EditButton;
+  /** The state of the button that is chosen, or null for the button itself. */
+  face?: number | null;
   /** The images there are, by their `pictureKey`. */
   images: Record<string, EditorImage>;
   /** Whether it is only to be read. */
@@ -31,30 +33,33 @@ export interface LookPanelProps {
   onTouched?: (isTouched: boolean) => void;
 }
 
-/** What a row of the look needs: the look there is, and how to change it. */
-type RowProps = Pick<LookPanelProps, "images" | "readOnly" | "onPicture"> & { look: Look; onLook: (look: Look) => void };
+/**
+ * What a row of the look needs: the look there is, and how to change it. In a state, `ofButton` is that of the
+ * button, which is seen where the state has nothing of its own.
+ */
+type RowProps = Pick<LookPanelProps, "images" | "readOnly" | "onPicture"> & {
+  look: Look;
+  ofButton?: Look;
+  onLook: (look: Look) => void;
+};
 
 /** The icon there is, to choose another one or to take it away. */
-function IconRow({ look, vars, images, readOnly, onLook, onPicture }: RowProps & { vars?: Record<string, string> }) {
+function IconRow({ look, ofButton, vars, images, readOnly, onLook, onPicture }: RowProps & { vars?: Record<string, string> }) {
   const say = useSay();
   const id = useId();
   const choose = useRef<HTMLButtonElement>(null);
   const [isChoosing, setIsChoosing] = useState(false);
   const { icon } = look;
   const [picked, setPicked] = usePicked(icon);
-  const name = icon === null ? say.noIcon : pictureName(icon);
+  const seen = icon ?? ofButton?.icon ?? null;
+  const remove = ofButton === undefined ? say.removeIcon : say.backToButton;
   return (
     <>
       <div className="look-panel__row look-panel__icon" role="group" aria-labelledby={id}>
         <span id={id} className="look-panel__label">
           {say.icon}
         </span>
-        <span className="look-panel__tile" style={vars}>
-          <ButtonIcon image={icon === null ? undefined : images[pictureKey(icon)]} />
-        </span>
-        <span className="look-panel__what" title={name}>
-          {name}
-        </span>
+        <PictureTile picture={icon} ofButton={ofButton?.icon} none={say.noIcon} images={images} vars={vars} />
         <button
           ref={choose}
           type="button"
@@ -67,8 +72,8 @@ function IconRow({ look, vars, images, readOnly, onLook, onPicture }: RowProps &
         <button
           type="button"
           className="settings-window__button look-panel__remove"
-          aria-label={say.removeIcon}
-          title={say.removeIcon}
+          aria-label={remove}
+          title={remove}
           disabled={readOnly || icon === null}
           onClick={() => {
             // With nothing left to take away it is off, and the focus would be nowhere.
@@ -80,7 +85,7 @@ function IconRow({ look, vars, images, readOnly, onLook, onPicture }: RowProps &
         </button>
         {isChoosing && (
           <IconPicker
-            chosen={icon?.kind === "named" ? icon.name : null}
+            chosen={seen?.kind === "named" ? seen.name : null}
             onPick={(name, image) => {
               const picked = { kind: "named", name } as const;
               onPicture(pictureKey(picked), image);
@@ -123,33 +128,36 @@ function NameRow({ look, readOnly, onLook }: Pick<RowProps, "look" | "readOnly" 
   );
 }
 
+/** What the button writes of its look, or its state `face`. */
+const ownLook = (button: EditButton, face: number | null): Look => (face === null ? button.look : button.faces[face].look);
+
 /** The tone, the colours and what of them reads badly. */
-function ColourRows({ button, looks = null, readOnly, onChange, onTouched }: LookPanelProps) {
+function ColourRows({ button, face = null, looks = null, readOnly, onChange, onTouched }: LookPanelProps) {
   const say = useSay();
   const id = useId();
-  const { look } = button;
-  const shown = lookOf(looks, button.id);
-  const put = (look: Look, join?: string) => onChange({ ...button, look }, join);
+  const look = ownLook(button, face);
+  const shown = lookOf(looks, button.id, face);
+  const put = (look: Look, join?: string) => onChange(changedFace(button, face, { look }), join);
   return (
     <>
       <div className="look-panel__row" role="group" aria-labelledby={id}>
         <span id={id} className="look-panel__label">
           {say.tone}
         </span>
-        <TonePicker tones={looks?.tones ?? {}} chosen={look.tone} disabled={readOnly} onPick={(tone) => put({ ...look, tone })} />
+        <TonePicker tones={looks?.tones ?? {}} chosen={look.tone} ofButton={face === null ? undefined : button.look.tone} disabled={readOnly} onPick={(tone) => put({ ...look, tone })} />
       </div>
       <ColourList
         vars={shown?.vars}
         own={look.style}
         disabled={readOnly}
         onColour={(token, colour, join) =>
-          // By the button and its state too, though only the button itself is changed here.
-          put(withColour(look, token, colour), join && `colour:${button.id}::${join}`)
+          put(withColour(look, token, colour), join && `colour:${button.id}:${face ?? ""}:${join}`)
         }
         onAllBack={() => put({ ...look, style: {} })}
+        isOfState={face !== null}
         onOpen={(token) => onTouched?.(token === PRESSED)}
       />
-      <LookWarnings look={look} failures={shown?.failures ?? []} />
+      <LookWarnings look={shownFace(button, face).look} failures={shown?.failures ?? []} />
     </>
   );
 }
@@ -157,34 +165,42 @@ function ColourRows({ button, looks = null, readOnly, onChange, onTouched }: Loo
 /**
  * How a button looks, to change it: a row for each thing. What it cannot have is not there, and a line says why:
  * one of the sidebar has no image, size, tone or colours of its own, and the one that quits has nothing but its size.
+ * A state has what it writes over that of the button, and neither a size nor whether its name is seen.
  */
 export function LookPanel(props: LookPanelProps) {
-  const { button, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
+  const { button, face = null, images, readOnly, onChange, onPicture, onSize = () => {}, looks = null } = props;
   const say = useSay();
   const isInSidebar = button.place.kind === "sidebar";
   const quits = button.tap?.kind === "app" && button.tap.action === "app.quit";
   const why = quits ? (isInSidebar ? say.quitSame : say.quitSize) : isInSidebar ? say.onlyInPages : null;
-  const row = { look: button.look, readOnly, onLook: (look: Look) => onChange({ ...button, look }) };
+  const isState = face !== null;
+  const look = ownLook(button, face);
+  const onLook = (look: Look) => onChange(changedFace(button, face, { look }));
+  const row = { look, ofButton: isState ? button.look : undefined, readOnly, onLook };
   return (
     <>
       {!quits && (
         <>
-          <IconRow {...row} vars={lookOf(looks, button.id)?.vars} images={images} onPicture={onPicture} />
-          {!isInSidebar && (
-            <PictureField
-              image={button.look.image}
-              images={images}
-              readOnly={readOnly}
-              onImage={(image) => onChange({ ...button, look: { ...button.look, image } })}
-              onPicture={onPicture}
-            />
-          )}
-          <NameRow {...row} />
+          <div className="look-panel__pictures">
+            <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
+            {!isInSidebar && (
+              <PictureField
+                image={look.image}
+                ofButton={row.ofButton?.image}
+                images={images}
+                readOnly={readOnly}
+                onImage={(image) => onLook({ ...look, image })}
+                onPicture={onPicture}
+              />
+            )}
+          </div>
+          {!isState && <NameRow {...row} />}
         </>
       )}
-      {!isInSidebar && <ButtonSize button={button} disabled={readOnly} onSize={onSize} />}
+      {!isInSidebar && !isState && <ButtonSize button={button} disabled={readOnly} onSize={onSize} />}
+      {isState && <p className="editor__hint look-panel__why">{say.lookOfState}</p>}
       {why !== null && <p className="editor__hint look-panel__why">{why}</p>}
-      {!quits && (isInSidebar ? <LookWarnings look={button.look} failures={[]} /> : <ColourRows {...props} />)}
+      {!quits && (isInSidebar ? <LookWarnings look={shownFace(button, face).look} failures={[]} /> : <ColourRows {...props} />)}
     </>
   );
 }

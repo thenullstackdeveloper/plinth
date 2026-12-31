@@ -101,7 +101,24 @@ export const editor = {
   /** Why the panel leaves a button out. */
   noLauncher: (name: string): string => `The panel does not show it: \`${name}\` is not on this computer, or is hidden.`,
   leadsNowhere: "The panel does not show it: where it goes is not on the panel either.",
-  eachState: "What it sends in each state",
+  /** What chooses one of the states of a button, and what goes with it. */
+  state: "State",
+  /** The button itself: past none of its limits, and what is of both when it writes on and off. */
+  stateNormal: "Normal",
+  stateBoth: "In both",
+  /** Which states change with the button, one by its name or all. */
+  alsoChanges: (state: string): string => `What you change here changes “${state}” too, but for what it has of its own.`,
+  alsoChangesAll: "What you change here changes every state, but for what each has of its own.",
+  /** What a state does not have of its own, and going back to it. */
+  likeTheButton: "Like the button",
+  backToButton: "Back to the button’s",
+  backToItsName: "Back to the button’s name",
+  backToItsKeys: "Back to the button’s",
+  backToItsColours: "Back to the button’s",
+  /** Where a state has an empty name of its own, instead of the one of the button. */
+  emptyName: "Empty: nothing is read",
+  sendsAsButton: "It sends what the button does. What you choose here is only for this state.",
+  lookOfState: "Size and hiding the name are the same in all. What you remove is the button’s.",
   stateOn: "on",
   stateOff: "off",
   stateAbove: (value: string): string => `above ${value}`,
@@ -118,6 +135,9 @@ export const editor = {
   oneRuns: "Another gesture of this button already holds or repeats a key.",
   loopGoes: "On a loop a macro only presses keys.",
   needsTap: "The button needs a tap.",
+  stateKeys: "A state only sends keys: one at a time, or a macro.",
+  stateNoTap: "This button has no tap, so its states send nothing.",
+  stateGesture: "It is the same in every state.",
   /** Why a button is not moved. */
   sidebarApart: "A button does not go from the sidebar to a page, nor back.",
   severalUnder: "It does not fit here: there is more than one button under it.",
@@ -190,16 +210,14 @@ export const editor = {
   colour: "Colour",
   colourCode: "Code",
   opacity: "Opacity",
-  /** What reads badly, with the contrast there is and the one it takes. */
-  readsBadly: {
-    name: (now: string, least: string): string =>
-      `The name is hard to read: a contrast of ${now}, and it takes ${least}.`,
-    second: (now: string, least: string): string =>
-      `The second text is hard to read: a contrast of ${now}, and it takes ${least}.`,
-    icon: (now: string, least: string): string =>
-      `The icon is hard to see: a contrast of ${now}, and it takes ${least}.`,
-    border: (now: string, least: string): string =>
-      `The border is hard to see on the panel: a contrast of ${now}, and it takes ${least}.`,
+  /** What reads badly, all in one sentence: each thing with the contrast there is and the one it takes. */
+  readsBadly: (things: string[]): string => `Too little contrast to see well: ${things.join(", ")}.`,
+  /** Each of those things, as it goes in that sentence. */
+  badThings: {
+    name: (now: string, least: string): string => `name ${now} (needs ${least})`,
+    second: (now: string, least: string): string => `second text ${now} (needs ${least})`,
+    icon: (now: string, least: string): string => `icon ${now} (needs ${least})`,
+    border: (now: string, least: string): string => `border ${now} (needs ${least})`,
   },
   notOverImage: "Over an image Plinth cannot measure whether something can be read.",
   blankKey: "The key will be blank: its name is hidden, and it has no icon or image.",
@@ -244,7 +262,7 @@ export const editor = {
   quitSame: "The quit button always looks the same.",
   /** The pages and the folders, in place of the card of a button. A folder is called so beside its name. */
   pagesAndFolders: "Pages and folders",
-  backToButton: "Back to the button",
+  leavePages: "Back to the button",
   fromSidebar: "From the sidebar",
   addPage: "Add a page",
   addPageInside: "Add a page inside",

@@ -539,11 +539,55 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
     match change {
         Change::Action {
             id,
+            face: Some(_),
+            gesture: EditGesture::LongPress | EditGesture::DoubleTap,
+            ..
+        } => panic!("a state of `{id}` only has a tap"),
+        // A state has its keys in no other language, so the one of the reader is of no matter.
+        Change::Action {
+            id,
+            face: Some(n),
+            action,
+            ..
+        } => {
+            let state = shown_by(root, id, Some(*n));
+            state.retain(|field, _| !ACTIONS.contains(&field.as_str()));
+            if let Some(action) = action {
+                expect_action(state, EditGesture::Tap, Some(action), None);
+            }
+        }
+        Change::Action {
+            id,
+            face: None,
             gesture,
             action,
         } => expect_action(button(root, id), *gesture, action.as_ref(), language),
-        Change::Label { id, text, language } => {
-            let button = button(root, id);
+        Change::Label {
+            id,
+            face,
+            text: None,
+            ..
+        } => {
+            let holder = shown_by(root, id, *face);
+            holder.remove("label");
+            let Some(languages) = holder.get_mut("languages").and_then(Value::as_object_mut) else {
+                return;
+            };
+            for entry in languages.values_mut() {
+                entry.as_object_mut().unwrap().remove("label");
+            }
+            languages.retain(|_, entry| entry.as_object().is_some_and(|entry| !entry.is_empty()));
+            if languages.is_empty() {
+                holder.remove("languages");
+            }
+        }
+        Change::Label {
+            id,
+            face,
+            text: Some(text),
+            language,
+        } => {
+            let button = shown_by(root, id, *face);
             match language {
                 None => {
                     button.insert("label".into(), json!(text));
@@ -987,6 +1031,7 @@ fn change_of(
         let holds = matches!(action, Some(EditAction::Hold(_)));
         (holds || !fields.contains_key("stop_on_key")).then(|| Change::Action {
             id: id.clone(),
+            face: None,
             gesture,
             action,
         })
@@ -1029,7 +1074,8 @@ fn change_of(
             };
             Some(Change::Label {
                 id: id.clone(),
-                text: HARD_TEXT.into(),
+                face: None,
+                text: Some(HARD_TEXT.into()),
                 language: by_language.map(tag),
             })
         }
@@ -1148,7 +1194,8 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
             Change::Action { .. }
             | Change::Icon { icon: None, .. }
             | Change::Image { image: None, .. } => may_go.extend(lines),
-            Change::HideLabel { hidden: false, .. }
+            Change::Label { text: None, .. }
+            | Change::HideLabel { hidden: false, .. }
             | Change::Tone { tone: None, .. }
             | Change::Colour { colour: None, .. } => may_go.extend(lines),
             _ => {}
@@ -1403,6 +1450,7 @@ fn tap(id: &str, action: EditAction) -> Change {
 fn gesture(id: &str, gesture: EditGesture, action: Option<EditAction>) -> Change {
     Change::Action {
         id: id.into(),
+        face: None,
         gesture,
         action,
     }
@@ -1494,7 +1542,8 @@ fn a_template_is_changed_however_it_is_laid_out() {
                 tap("map", EditAction::Hold("w".into())),
                 Change::Label {
                     id: "map".into(),
-                    text: "Chart".into(),
+                    face: None,
+                    text: Some("Chart".into()),
                     language: None,
                 },
                 Change::Remove { id: "run".into() },
@@ -1602,7 +1651,8 @@ fn a_new_value_is_written_in_line() {
     );
     let named = Change::Label {
         id: "map".into(),
-        text: "Carta".into(),
+        face: None,
+        text: Some("Carta".into()),
         language: None,
     };
     assert_eq!(
@@ -1615,7 +1665,8 @@ fn a_new_value_is_written_in_line() {
 fn a_label_is_written_in_its_language() {
     let label = |id: &str, language: Option<&str>| Change::Label {
         id: id.into(),
-        text: HARD_TEXT.into(),
+        face: None,
+        text: Some(HARD_TEXT.into()),
         language: language.map(tag),
     };
     let run = "/pages/1/components/0/label";
@@ -2058,7 +2109,8 @@ fn what_was_not_asked_is_not_written() {
         gesture("nobody", EditGesture::LongPress, None),
         Change::Label {
             id: "nobody".into(),
-            text: "Nobody".into(),
+            face: None,
+            text: Some("Nobody".into()),
             language: None,
         },
         to("nobody", page(None, "main")),
@@ -5054,4 +5106,325 @@ fn a_change_in_a_language_that_is_not_there_is_told() {
         let written = write(id, gesture, language, action);
         assert_eq!(written, Err(EditError::NotWhatWasAsked), "{what}");
     }
+}
+
+// --- The states of a button ---
+
+/// What the state `face` of the button `id` sends.
+fn state_sends(id: &str, face: usize, action: Option<EditAction>) -> Change {
+    Change::Action {
+        id: id.into(),
+        face: Some(face),
+        gesture: EditGesture::Tap,
+        action,
+    }
+}
+
+/// What the state `face` of the button `id` is called.
+fn state_called(id: &str, face: usize, name: Option<&str>, language: Option<&str>) -> Change {
+    Change::Label {
+        id: id.into(),
+        face: Some(face),
+        text: name.map(str::to_string),
+        language: language.map(tag),
+    }
+}
+
+/// The language the name of `state` is written in for who reads in `language`.
+fn language_of_name<'a>(state: &Value, language: Option<&'a str>) -> Option<&'a str> {
+    match state.get("label") {
+        Some(Value::Object(_)) => Some(language.unwrap_or("en")),
+        Some(_) if state.get("languages").is_some() => language,
+        _ => None,
+    }
+}
+
+#[test]
+fn every_state_change_on_every_template_reads_back() {
+    let news = [
+        Some(keys("shift+x")),
+        Some(EditAction::Steps(some_steps())),
+        None,
+        Some(EditAction::Keys(vec!["x".into(), "y".into()])),
+    ];
+    let asked = AtomicUsize::new(0);
+    let taken_away = AtomicUsize::new(0);
+    on_every(&readable(), |(found, root)| {
+        let buttons = known(root);
+        // With comments of its own too: those of what goes are the only ones that do.
+        for yaml in [found.yaml.clone(), commented(&found.yaml)] {
+            for (end, yaml) in both_ends(&yaml) {
+                let name = format!("{} ({end})", found.name());
+                for language in [None, Some("es")] {
+                    for round in 0..news.len() {
+                        let mut all = Vec::new();
+                        for (n, button) in buttons.iter().enumerate() {
+                            for at in 0..states_of(button) {
+                                let state = &button.fields["show"]["states"][at];
+                                let new = news[(n + at + round) % news.len()].clone();
+                                let is_named = (n + at + round) % 2 == 0;
+                                let has = ["label", "keys", "steps", "action"];
+                                let goes = (new.is_none() || !is_named)
+                                    && has.iter().any(|field| state.get(field).is_some());
+                                taken_away.fetch_add(usize::from(goes), Ordering::SeqCst);
+                                all.push(state_sends(&button.id, at, new));
+                                all.push(state_called(
+                                    &button.id,
+                                    at,
+                                    is_named.then_some(HARD_TEXT),
+                                    language_of_name(state, language).filter(|_| is_named),
+                                ));
+                            }
+                        }
+                        asked.fetch_add(all.len(), Ordering::SeqCst);
+                        check_and_blame(&name, &yaml, root, &all, language)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    });
+    let (asked, taken_away) = (asked.into_inner(), taken_away.into_inner());
+    assert!(asked > 1_000, "only {asked} changes were asked");
+    assert!(taken_away > 50, "only {taken_away} took something away");
+}
+
+/// Buttons whose states have their name and their keys in each way they are
+/// written, with a comment beside most of them.
+const STATED: &str = r##"schema_version: "1"
+metadata: { game: "Game", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # Talking or not.
+      - id: mute
+        position: { row: 0, col: 0 }
+        label: "Mute"
+        keys: "f13"  # of the game
+        show:
+          source: self.toggle
+          states:
+            # Nobody hears.
+            - value: on
+              label: 'Muted'  # in red
+              keys: "f14"  # another one
+              tone: danger
+            - { value: off, label: { en: "Talking", es: "Hablando" }, keys: ["f15", "f16"] }  # as always
+      - id: load
+        position: { row: 0, col: 1 }
+        label: "Load"
+        keys: "l"
+        show:
+          source: system.cpu
+          states:
+            - when: { above: 80 }
+              label: "Hot"
+              sublabel: "Too much"
+              languages:
+                es: { label: "Caliente" }
+                fr: { label: "Chaud", sublabel: "Trop" }
+            - { when: { below: 10 } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+#[test]
+fn a_state_changes_only_its_own() {
+    assert_eq!(loads(STATED), Ok(()));
+    for (_, yaml) in both_ends(STATED) {
+        for (change, from, to) in [
+            (state_sends("mute", 0, Some(keys("h"))), "\"f14\"", "\"h\""),
+            (
+                state_sends("mute", 1, Some(keys("shift+h"))),
+                r#"["f15", "f16"]"#,
+                r#""shift+h""#,
+            ),
+            (
+                state_called("mute", 0, Some("Quiet"), None),
+                "'Muted'",
+                r#""Quiet""#,
+            ),
+        ] {
+            let wanted = once(&yaml, from, to);
+            assert_eq!(
+                changed(&yaml, std::slice::from_ref(&change), None),
+                wanted,
+                "{change:?}"
+            );
+            assert_eq!(loads(&wanted), Ok(()));
+        }
+        // A macro in the place of its keys, and the button and the other one as they were.
+        let steps = Some(EditAction::Steps(vec![
+            key_step("a", None),
+            EditStep::Wait(20),
+            key_step("b", None),
+        ]));
+        let mut whole = read(&yaml);
+        let state = shown_by(&mut whole, "mute", Some(0));
+        state.remove("keys");
+        state.insert(
+            "steps".into(),
+            json!([{ "keys": "a" }, { "wait_ms": 20 }, { "keys": "b" }]),
+        );
+        let text = changed(&yaml, &[state_sends("mute", 0, steps)], None);
+        assert_eq!(read(&text), whole, "{text}");
+        assert_eq!(loads(&text), Ok(()));
+        // One that had nothing of its own has it now, whatever the language: its keys have none.
+        for language in [None, Some("es")] {
+            let all = [
+                state_sends("load", 1, Some(keys("i"))),
+                state_called("load", 1, Some("Idle"), None),
+            ];
+            let mut whole = read(&yaml);
+            let state = shown_by(&mut whole, "load", Some(1));
+            state.insert("keys".into(), json!("i"));
+            state.insert("label".into(), json!("Idle"));
+            let text = changed(&yaml, &all, language);
+            assert_eq!(read(&text), whole, "{text}");
+            assert_eq!(loads(&text), Ok(()));
+        }
+        // What the button does is changed alone, and so its states keep theirs.
+        let text = changed(&yaml, &[tap("mute", keys("h"))], None);
+        assert_eq!(text, once(&yaml, "\"f13\"", "\"h\""));
+        // Where there is no such state, it is told.
+        for nowhere in [
+            state_sends("mute", 2, Some(keys("h"))),
+            state_sends("lock", 0, None),
+            state_called("mute", 2, Some("Quiet"), None),
+            state_called("gone", 0, None, None),
+        ] {
+            let why = edited(
+                &Revision::new(&yaml),
+                std::slice::from_ref(&nowhere),
+                &EditLanguages::default(),
+            );
+            assert_eq!(why.err(), Some(EditError::NotWhatWasAsked), "{nowhere:?}");
+        }
+    }
+}
+
+#[test]
+fn a_state_goes_back_to_what_the_button_does() {
+    for (_, yaml) in both_ends(STATED) {
+        // Its line goes, with what is said beside it.
+        assert_eq!(
+            changed(&yaml, &[state_sends("mute", 0, None)], None),
+            without_lines(&yaml, &["# another one"])
+        );
+        assert_eq!(
+            changed(&yaml, &[state_called("mute", 0, None, None)], None),
+            without_lines(&yaml, &["# in red"])
+        );
+        // In a line, with its comma; and the last thing it had leaves the state there.
+        let text = changed(&yaml, &[state_sends("mute", 1, None)], None);
+        assert_eq!(text, once(&yaml, r#", keys: ["f15", "f16"]"#, ""));
+        let text = changed(&text, &[state_called("mute", 1, None, None)], None);
+        let bare = button(&mut read(&text), "mute")["show"]["states"][1].clone();
+        assert_eq!(bare, json!({ "value": "off" }));
+        assert_eq!(loads(&text), Ok(()));
+        // What it does not have is not taken away.
+        for nothing in [
+            state_sends("load", 0, None),
+            state_sends("load", 1, None),
+            state_called("load", 1, None, None),
+        ] {
+            assert_eq!(changed(&yaml, &[nothing], None), yaml);
+        }
+    }
+    // Opened again it has none of its own, and does what the button does.
+    let all = [
+        state_sends("mute", 0, None),
+        state_called("mute", 0, None, None),
+    ];
+    let opened = opened_in(&changed(STATED, &all, None), "en");
+    let face = &opened.buttons[0].faces[0];
+    assert_eq!((&face.tap, &face.label), (&None, &None));
+    assert_eq!(face.look.tone.as_deref(), Some("danger"));
+}
+
+/// As who reads in `language` changes it: opened, changed and written.
+fn state_renamed(language: &str, id: &str, face: usize, name: Option<&str>) -> String {
+    let from = opened_in(STATED, language);
+    let mut draft = from.clone();
+    let mut buttons = draft.buttons.iter_mut();
+    let button = buttons.find(|button| button.id == id).unwrap();
+    button.faces[face].label = name.map(str::to_string);
+    changed(STATED, &changes(&from, &draft), Some(language))
+}
+
+#[test]
+fn the_name_of_a_state_changes_only_in_its_language() {
+    // What it is called and the language it is in, as that of the button.
+    let face = |language: &str, id: &str, n: usize| {
+        let buttons = opened_in(STATED, language).buttons;
+        let face = buttons.iter().find(|one| one.id == id).unwrap().faces[n].clone();
+        let tag = face.label_language.map(|tag| tag.as_str().to_string());
+        (face.label, tag)
+    };
+    let is =
+        |name: &str, language: Option<&str>| (Some(name.to_string()), language.map(str::to_string));
+    assert_eq!(face("es", "mute", 0), is("Muted", None));
+    assert_eq!(face("es", "mute", 1), is("Hablando", Some("es")));
+    assert_eq!(face("fr", "mute", 1), is("Talking", Some("en")));
+    assert_eq!(face("es", "load", 0), is("Caliente", Some("es")));
+    assert_eq!(face("de", "load", 0), is("Hot", Some("en")));
+    assert_eq!(face("es", "load", 1), (None, None));
+
+    let load = "/pages/0/components/1/show/states/0";
+    let mute = "/pages/0/components/0/show/states/1";
+    for (language, id, n, place) in [
+        ("es", "mute", 1, format!("{mute}/label/es")),
+        ("en", "mute", 1, format!("{mute}/label/en")),
+        // It has none in French: the one that is shown is the one that changes.
+        ("fr", "mute", 1, format!("{mute}/label/en")),
+        ("es", "load", 0, format!("{load}/languages/es/label")),
+        ("fr", "load", 0, format!("{load}/languages/fr/label")),
+        ("en", "load", 0, format!("{load}/label")),
+        ("de", "load", 0, format!("{load}/label")),
+    ] {
+        let text = state_renamed(language, id, n, Some("Another"));
+        assert_eq!(
+            read(&text),
+            with_name(STATED, &place, "Another"),
+            "{id} in {language}"
+        );
+        assert_eq!(comments(&text), comments(STATED), "{id} in {language}");
+        assert_eq!(loads(&text), Ok(()));
+    }
+}
+
+/// The one of a language that stayed would be what is read in it.
+#[test]
+fn the_name_of_a_state_taken_away_goes_in_every_language() {
+    for language in ["en", "es", "fr", "de"] {
+        let mut whole = read(STATED);
+        shown_by(&mut whole, "mute", Some(1)).remove("label");
+        let text = state_renamed(language, "mute", 1, None);
+        assert_eq!(read(&text), whole, "{language}: {text}");
+        assert_eq!(loads(&text), Ok(()));
+
+        // An entry with something else stays with it, and one that has nothing left goes.
+        let mut whole = read(STATED);
+        let hot = shown_by(&mut whole, "load", Some(0));
+        hot.remove("label");
+        hot.insert("languages".into(), json!({ "fr": { "sublabel": "Trop" } }));
+        let text = state_renamed(language, "load", 0, None);
+        assert_eq!(read(&text), whole, "{language}: {text}");
+        assert_eq!(loads(&text), Ok(()));
+        for reader in ["en", "es", "fr", "de"] {
+            let opened = opened_in(&text, reader);
+            assert_eq!(opened.buttons[1].faces[0].label, None, "{reader}");
+        }
+    }
+    // Without anything else in any of them, `languages` goes too: it cannot be empty.
+    let bare = once(STATED, r#", sublabel: "Trop""#, "");
+    let text = changed(&bare, &[state_called("load", 0, None, None)], None);
+    let state = button(&mut read(&text), "load")["show"]["states"][0].clone();
+    assert_eq!(
+        state,
+        json!({ "when": { "above": 80 }, "sublabel": "Too much" })
+    );
+    assert_eq!(loads(&text), Ok(()));
 }

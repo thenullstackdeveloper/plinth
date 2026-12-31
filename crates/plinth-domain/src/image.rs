@@ -238,6 +238,8 @@ pub enum UnsupportedImage {
     UnknownBlock,
     /// An SVG that does not say it is one.
     NoSvgNamespace,
+    /// Its header is right, and what comes after it is not an image.
+    Undecodable,
 }
 
 impl fmt::Display for UnsupportedImage {
@@ -254,6 +256,7 @@ impl fmt::Display for UnsupportedImage {
             Self::UnsupportedJpeg => "unsupported JPEG",
             Self::UnknownBlock => "unknown block",
             Self::NoSvgNamespace => "no SVG namespace",
+            Self::Undecodable => "what is in it is no image, or it is damaged",
         })
     }
 }
@@ -607,6 +610,10 @@ mod tests {
             (UnsupportedImage::UnsupportedJpeg, "unsupported JPEG"),
             (UnsupportedImage::UnknownBlock, "unknown block"),
             (UnsupportedImage::NoSvgNamespace, "no SVG namespace"),
+            (
+                UnsupportedImage::Undecodable,
+                "what is in it is no image, or it is damaged",
+            ),
         ] {
             assert_eq!(reason.to_string(), said);
         }

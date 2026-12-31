@@ -1,0 +1,49 @@
+# Buttons with states, as the settings window edits them in its tests: one of two states that writes only
+# one, one that writes both, one that only shows, and one with a tap that has limits.
+schema_version: "1"
+metadata: { game: "Demo", version: "states", author: "thenullstackdeveloper" }
+pages:
+  - id: main
+    name: "Main"
+    components:
+      - id: light
+        position: { row: 0, col: 0 }
+        label: "Light"
+        icon: "lucide:sun"
+        tone: info
+        style: { color.button.border: "#445566", color.button.icon.rest: "#ffeeaa" }
+        keys: "f13"
+        show:
+          source: self.toggle
+          states:
+            # The lamp of the hut.
+            - { value: on, label: "Lit", icon: "lucide:lightbulb", tone: danger, keys: "f14" }
+      - id: door
+        position: { row: 0, col: 1 }
+        label: "Door"
+        keys: "o"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, label: "Open", tone: success }
+            - { value: off, label: "Closed", keys: "c" }
+      - id: load
+        position: { row: 1, col: 0 }
+        label: "{value} %"
+        show:
+          source: system.cpu
+          states:
+            - { when: { above: 80 }, tone: danger }
+            - { when: { below: 10 }, label: "Idle" }
+      - id: heat
+        position: { row: 1, col: 1 }
+        label: "Heat"
+        keys: "h"
+        show:
+          source: system.memory
+          states:
+            - { when: { above: 90 }, keys: "j" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }

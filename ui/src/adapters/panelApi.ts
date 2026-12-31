@@ -670,8 +670,17 @@ export type Look = {
   sublabel: string | null;
 };
 
-/** What a button shows and sends in one of its states: `on`, `off`, `above 80` or `below 10`. */
-export type EditFace = { value: string; label: string | null; tap: EditAction | null; look: Look };
+/**
+ * What a button shows and sends in one of its states: `on`, `off`, `above 80` or `below 10`. What it does not have
+ * is the button's. `labelLanguage` is the one its name is written in, as that of the button.
+ */
+export type EditFace = {
+  value: string;
+  label: string | null;
+  labelLanguage: string | null;
+  tap: EditAction | null;
+  look: Look;
+};
 
 /** Whether the panel shows a button: not one that opens an application that is not here, nor one that leads nowhere. */
 export type EditOnPanel = { kind: "shown" } | { kind: "noLauncher"; name: string } | { kind: "leadsNowhere" };
@@ -767,10 +776,14 @@ export type Editor = {
   readOnly: Reason | null;
 };
 
-/** What is wrong with a draft: `reason` names it, and the rest says where, when it is of a button, of a page (`place`) or of a folder. */
+/**
+ * What is wrong with a draft: `reason` names it, and the rest says where, when it is of a button, of a page (`place`)
+ * or of a folder; `face` is the state of the button it is in, by its place among its `faces`.
+ */
 export type EditProblem = Reason & {
   reason: string;
   button: string | null;
+  face: number | null;
   gesture: "tap" | "longPress" | "doubleTap" | null;
   step: number | null;
   place: EditPlace | null;

@@ -356,6 +356,7 @@ test("what cannot go stays as it is, and it is said", async () => {
     message: "There would be no way back from the folder `Raid`.",
     original: null,
     button: null,
+    face: null,
     gesture: null,
     step: null,
     place: null,
@@ -476,7 +477,7 @@ test("a page undone after it was saved is made of the text that had it, with its
       ? {
           ...one,
           shows: true,
-          faces: [{ value: "on", label: "On", tap: null, look: { ...NO_LOOK, tone: "danger" } }],
+          faces: [{ value: "on", label: "On", labelLanguage: null, tap: null, look: { ...NO_LOOK, tone: "danger" } }],
           look: { ...one.look, image: { kind: "file" as const, path: "img/sword.png" } },
         }
       : one,

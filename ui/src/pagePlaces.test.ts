@@ -159,7 +159,7 @@ describe("what goes with a page", () => {
   });
 
   test("what a state sends is not looked at", () => {
-    const face = { value: "on", label: null, tap: keys("m"), look: ANY.look };
+    const face = { value: "on", label: null, labelLanguage: null, tap: keys("m"), look: ANY.look };
     const shows = button("shows", at("home"), { shows: true, faces: [face], longPress: goTo("maps") });
     const result = gone(twoPages(shows), MAPS);
     expect(find(result, "shows")).toMatchObject({ faces: [face], shows: true, longPress: null });

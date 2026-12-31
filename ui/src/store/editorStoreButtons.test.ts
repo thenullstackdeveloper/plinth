@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { EditAction, EditButton, EditPlace, EditProblem, Editor, EditTemplate } from "../adapters/panelApi";
+import { changedFace } from "../buttonStates";
 import { NO_LOOK } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
 import { asSeen, changeButton, folderPath, freshId, placeKey, useEditorStore } from "./editorStore";
@@ -23,6 +24,7 @@ const problem = (reason: string, message: string, button: string | null = null):
   message,
   original: null,
   button,
+  face: null,
   gesture: null,
   step: null,
   place: null,
@@ -1003,4 +1005,114 @@ test("once it is no longer written, they are the same if they are called the sam
     store().undo();
     expect(called(), what).toEqual(["Raid", "Raid"]);
   }
+});
+
+// --- The states of a button with the pages, the folders and its other languages ---
+
+const steps = (...all: string[]): EditAction => ({
+  kind: "steps",
+  steps: all.map((one) => (one.startsWith("app.") ? { kind: "app", action: one } : { kind: "keys", keys: [one], holdMs: null })),
+});
+const stateOf = (value: string, its: Partial<EditButton["faces"][number]> = {}) => ({ value, label: null, labelLanguage: null, tap: null, look: NO_LOOK, ...its });
+/** Two states, with keys of its own one and a macro the other. */
+const TWO_STATES = [stateOf("on", { label: "Lit", tap: { kind: "keys", keys: ["i"] } }), stateOf("off", { tap: steps("j", "k") })];
+/** Changes the state `face` of the button `id`, going on with the change before if it has the same `join`. */
+const putInState = (id: string, face: number, its: Partial<EditButton["faces"][number]>, join?: string) =>
+  store().change((template) => changeButton(template, id, (button) => changedFace(button, face, its)), { join });
+
+test("what a state is written and written back is no change, also with other languages", async () => {
+  // As Rust sends it, with its other languages before the last field.
+  const { onPanel: seen, ...rest } = { ...EDITOR.template.buttons[0], ...inSpanish(steps("b"), { tap: steps("a") }) };
+  const button = { ...rest, shows: true, faces: TWO_STATES, onPanel: seen };
+  const template = { ...EDITOR.template, buttons: EDITOR.template.buttons.map((one) => (one.id === button.id ? button : one)) };
+  await start({ ...EDITOR, template });
+  putInState(button.id, 0, { label: "Li" });
+  expect(store().dirty).toBe(true);
+  putInState(button.id, 0, { label: "Lit" });
+  expect(buttonOf(button.id)).toEqual(button);
+  expect(store().dirty).toBe(false);
+});
+
+test("what only changes in another language is something to save", async () => {
+  await start(editorWith("map", inSpanish(steps("b"), { tap: steps("a") })));
+  store().change((template) => changeButton(template, "map", (button) => ({ ...button, ...inSpanish(steps("c")) })));
+  expect(store().dirty).toBe(true);
+  store().undo();
+  expect(store().dirty).toBe(false);
+});
+
+test("a page goes with what leads there in another language, and the states of what stays are as they were", async () => {
+  await start(editorWith("map", inSpanish(steps("b", "app.go_to_page:combat"), { tap: steps("a"), shows: true, faces: TWO_STATES })));
+  const first = structuredClone(draft());
+  await store().removePage(at("combat"));
+  expect(buttonOf("map")).toMatchObject({ tap: steps("a"), faces: TWO_STATES, apart: [{ language: "es", action: steps("b") }] });
+  await store().save();
+  await store().open();
+  // Changed once it is saved, and all of it undone.
+  putInState("map", 1, { tap: null });
+  expect(buttonOf("map")?.apart?.[0].action).toEqual(steps("b"));
+  store().undo();
+  expect(store().dirty).toBe(false);
+  store().undo();
+  expect(draft()).toEqual(first);
+  expect(store().dirty).toBe(true);
+  store().redo();
+  expect(store().dirty).toBe(false);
+});
+
+test("without its tap in one language a button goes whole, with its states, and comes back with them", async () => {
+  await start(editorWith("map", inSpanish(steps("app.go_to_page:combat"), { tap: steps("a"), shows: true, faces: TWO_STATES })));
+  const first = structuredClone(draft());
+  await store().removePage(at("combat"));
+  expect(ids()).not.toContain("map");
+  await store().save();
+  await store().open();
+  store().undo();
+  expect(draft()).toEqual(first);
+});
+
+test("the letters of a folder, of a page and of a state are each undone at once", () => {
+  const name = (label: string) => putInState("map", 0, { label }, "name:map:0");
+  store().change((template) => changeButton(template, "map", (button) => ({ ...button, shows: true, faces: TWO_STATES })));
+  write("Ra", "R");
+  name("L");
+  name("Li");
+  write("Ri", "Rio");
+  store().endRename();
+  write("Rios");
+  store().renamePage(at("combat"), "C");
+  name("Liz");
+  const now = () => [folderOf("raid")?.name, draft().pages[1].name, buttonOf("map")?.faces[0].label];
+  const back = [now()];
+  for (let n = 0; n < 6; n += 1) {
+    store().undo();
+    back.push(now());
+  }
+  expect(back).toEqual([
+    ["Rios", "C", "Liz"],
+    ["Rios", "C", "Li"],
+    ["Rios", "Combat", "Li"],
+    ["Rio", "Combat", "Li"],
+    ["R", "Combat", "Li"],
+    ["R", "Combat", "Lit"],
+    ["Raid", "Combat", "Lit"],
+  ]);
+});
+
+test("what is wrong in a state is said until it is known, and goes at once with its button", async () => {
+  await start(editorWith("map", { shows: true, faces: TWO_STATES }));
+  check = (sent) => {
+    const wrong = buttonOf("map", sent)?.faces.findIndex(({ tap }) => tap?.kind === "keys" && tap.keys[0] === "x") ?? -1;
+    return wrong === -1 ? null : { ...problem("template", "It is not a key.", "map"), face: wrong };
+  };
+  putInState("map", 1, { tap: { kind: "keys", keys: ["x"] } });
+  await pass(CHECK_MS);
+  expect(store().problem).toMatchObject({ button: "map", face: 1 });
+  // It has a name and a tap: that is not what it lacked.
+  setLabel("map", "Chart");
+  expect(store().problem).toMatchObject({ button: "map", face: 1 });
+  await store().removePage(at("combat"));
+  expect(store().problem).toMatchObject({ button: "map", face: 1 });
+  await store().remove("map");
+  expect(store().problem).toBeNull();
 });

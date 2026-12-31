@@ -149,6 +149,7 @@
       "faces": [
         {
           "label": "On",
+          "labelLanguage": "es",
           "look": {
             "hideLabel": false,
             "icon": {
@@ -170,6 +171,7 @@
         },
         {
           "label": null,
+          "labelLanguage": null,
           "look": {
             "hideLabel": false,
             "icon": null,

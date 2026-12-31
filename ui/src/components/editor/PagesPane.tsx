@@ -102,7 +102,7 @@ export function PagesPane() {
     >
       <div className="pages-pane__top">
         <h2>{say.pagesAndFolders}</h2>
-        <button type="button" className="step-row__tool" title={say.backToButton} aria-label={say.backToButton} onClick={() => showPane("button")}>
+        <button type="button" className="step-row__tool" title={say.leavePages} aria-label={say.leavePages} onClick={() => showPane("button")}>
           <Sign name="close" />
         </button>
       </div>

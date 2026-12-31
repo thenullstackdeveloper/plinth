@@ -287,9 +287,9 @@ or moves the panel.
   saved. It goes once or on a loop, and on a loop it only presses keys.
 - **Look**, beside the gestures, has the **Icon** of the button. **Choose…** opens the more than 6,000 icons Plinth
   brings, with a search. Their names are in English: `sword` for a sword. The one you pick is at once in the small
-  page, and on the panel once you save. The button beside it takes the icon away. **Choose a file…**, in that
-  list, puts a picture of yours in its place.
-- The **Image** fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
+  page, and on the panel once you save. The button beside it takes the icon away. Point at the small icon to read
+  what it is called. **Choose a file…**, in that list, puts a picture of yours in its place.
+- The **Image**, in the same row, fills the button with a picture of yours: PNG, JPG, WebP, GIF or SVG, still or animated. It is copied
   to the template when you save, and yours is only read. A button of the sidebar takes none.
 - A still picture that is too large is made smaller until it fits, and it says so. The most is 1024 × 1024 pixels and
   1 MB, or 256 × 256 and 256 KB for an icon. An animated one or an SVG over that is not put.
@@ -302,8 +302,8 @@ or moves the panel.
   Press one to change it with the picker of the system or by its code, `#rrggbb`, and all but the text and the icon
   with its opacity. A dot marks those you changed. They go back to the tone's one by one or all at once. The small
   page has the colours of the template, and shows the one of the touch while you choose it.
-- If the name, the second text, the icon or the border is hard to see in those colours, it says so, with the
-  contrast there is and the one it takes. It warns, and lets you save. Over an image it cannot be measured, and it
+- If the name, the second text, the icon or the border is hard to see in those colours, it says so under them, in
+  one sentence, with the contrast there is and the one each needs. It warns, and lets you save. Over an image it cannot be measured, and it
   says that. A button of the sidebar only has its icon and its name, in the colours of the template.
 - **Size**, in **Look** too, is how many cells of its page a button takes, with `−` and `+`. You can also pull the
   corner of the button chosen in the small page, or press `Ctrl`, `Shift` and an arrow on it. It does not grow over
@@ -314,8 +314,20 @@ or moves the panel.
   its own: change either, or take the first one away. With no gap, it says so.
 - The applications are those of [your list](templates.md#launchers). A button that opens one this
   computer does not have is dimmed in the list, with the reason, and is not on the panel.
-- A button that shows something, or has two states, says what it sends in each one. That is changed by hand, in
-  the file, and so is an action this window does not know: it stays as it is.
+- **A button of two states,** or one that changes past a limit, has its **states** over the tabs: `Off` and `On`, or
+  `Normal` and each limit. With more than three they are in a list. Choose one, and the small page shows the button so.
+  In a state you change its name, its keys or its macro, and its icon, image, tone and colours. One that the file has
+  twice is there twice, the second one with a `(2)`: the panel only shows the first.
+- **What a state does not have of its own is the button's.** One of them is the button itself: what you change in it
+  changes the others too, but for what they have of their own, and it says so beside them. With limits it is `Normal`.
+  With two states it is the one the file does not write: `Off` if it only has `on`, and `On` if it only has `off`. If
+  it has both, there is a third one for that, `In both`.
+- To go back to what the button has, there is a **Back to the button’s** beside the icon and the image, under the keys
+  and with the colours, and an arrow beside the name. A name that you delete goes back too. In the file, a state can
+  also have an empty name, `label: ""`: then no name is read on the button, and it says so where the name goes.
+- The long press, the double tap, the size and whether the name is seen are the same in every state, and a state only
+  sends keys. Which states there are, and their limits, are changed by hand, in the file.
+- An action this window does not know stays as it is, and is changed by hand too.
 - **Add a button** puts a new one in the first gap, and so does pressing a gap, which has a `+`; the sidebar has
   one while another button fits. It has only a text: give it a **Name** and something to do, and until then it is
   not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its

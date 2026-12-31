@@ -692,10 +692,11 @@ export type FakeEditor = {
   /** The theme of the template, one of `src/testing/fixtures/themes`; Plinth's default one when absent. */
   theme?: FakeTheme;
   /**
-   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style`. The
-   * fake measures nothing: it is Rust that does, and leaves out what the button does not show.
+   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style`; in all of
+   * its states, or only in `face`, null for the button itself. The fake measures nothing: it is Rust that does,
+   * and leaves out what the button does not show.
    */
-  badly?: { id: string; style?: Record<string, string>; failures: ContrastFailure[] }[];
+  badly?: { id: string; face?: number | null; style?: Record<string, string>; failures: ContrastFailure[] }[];
   /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
   picks?: (FakePick | { refuse: Reason } | null)[];
   /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
@@ -957,6 +958,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       becomesFolder: null,
       reason: "original-gone",
       button: null,
+      face: null,
       gesture: null,
       step: null,
       place: null,
@@ -2034,10 +2036,14 @@ export function fakeWindow(
             "color.button.shadow",
             "color.button.chip.background.rest",
           ].map(property);
-          /** The eight colours of a button with `tone` and `style`, whose icon follows its text. */
-          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+          /** `style` as it is read: its icon follows its text, over that of what is under it too. */
+          const followed = (style: Record<string, string>): Record<string, string> => {
             const text = style["color.button.text.rest"];
-            const own = Object.entries({ ...(text !== undefined && { "color.button.icon.rest": text }), ...style });
+            return { ...(text !== undefined && { "color.button.icon.rest": text }), ...style };
+          };
+          /** The eight colours of a button with `tone` and `style`. */
+          const varsOf = (tone: string | null, style: Record<string, string>): Record<string, string> => {
+            const own = Object.entries(style);
             const all: Record<string, string> = {
               ...theme.vars,
               ...(tone !== null && theme.tones[tone]),
@@ -2049,9 +2055,12 @@ export function fakeWindow(
             const isInSidebar = button.place.kind === "sidebar";
             return [null, ...button.faces.keys()].map((face) => {
               const over = face === null ? null : button.faces[face].look;
-              const style = { ...button.look.style, ...over?.style };
+              const style = { ...followed(button.look.style), ...(over && followed(over.style)) };
               const bad = badly.filter(
-                (one) => one.id === button.id && Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
+                (one) =>
+                  one.id === button.id &&
+                  (one.face === undefined || one.face === face) &&
+                  Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
               );
               return {
                 button: button.id,
@@ -2061,7 +2070,10 @@ export function fakeWindow(
               };
             });
           });
-          const colours = Object.entries(theme.vars).filter(([name]) => name.startsWith("--plinth-color-"));
+          // Those of the tones go apart.
+          const colours = Object.entries(theme.vars).filter(
+            ([name]) => name.startsWith("--plinth-color-") && !name.startsWith("--plinth-color-tone-"),
+          );
           return {
             panel: Object.fromEntries(colours),
             tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
@@ -2090,6 +2102,7 @@ export function fakeWindow(
             message,
             original: null,
             button: id,
+            face: null,
             gesture: null,
             step: null,
             place: null,
@@ -2104,6 +2117,7 @@ export function fakeWindow(
               message: `The page \`${empty.name ?? empty.place.page}\` would have no buttons.`,
               original: null,
               button: null,
+              face: null,
               gesture: null,
               step: null,
               place: empty.place,

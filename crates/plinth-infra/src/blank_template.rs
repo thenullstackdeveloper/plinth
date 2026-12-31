@@ -294,7 +294,8 @@ mod tests {
             Change::Remove { id: "clock".into() },
             Change::Label {
                 id: "lock".into(),
-                text: "Close".into(),
+                face: None,
+                text: Some("Close".into()),
                 language: None,
             },
             Change::Add(map),

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, mocked } from "storybook/test";
+import { expect, fn, mocked, within } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
 import { NO_LOOK } from "../../look";
@@ -58,5 +58,40 @@ export const TakingTheIconAwayKeepsTheRest: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Remove the icon" }));
     const [[button]] = mocked(args.onChange).mock.calls;
     await expect(button).toEqual({ ...args.button, look: { ...args.button.look, icon: null } });
+  },
+};
+
+const lit = (look: Partial<typeof NO_LOOK>) => ({
+  ...MAP,
+  shows: true,
+  look: { ...MAP.look, tone: "info" },
+  faces: [{ value: "on", label: null, labelLanguage: null, tap: null, look: { ...NO_LOOK, ...look } }],
+});
+
+/** What it does not have is the button's, and is seen as such. */
+export const InAState: Story = {
+  args: { button: lit({}), face: 0 },
+  play: async ({ canvas }) => {
+    const icon = canvas.getByRole("group", { name: "Icon" });
+    await expect(icon).toHaveTextContent("lucide:map");
+    await expect(icon).toHaveTextContent("Like the button");
+    await expect(within(icon).getByRole("button", { name: "Back to the button’s" })).toBeDisabled();
+    await expect(canvas.getByRole("group", { name: "Image" })).not.toHaveTextContent("Like the button");
+    await expect(canvas.getByRole("button", { name: "Like the button" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.queryByRole("group", { name: "Size" })).toBeNull();
+  },
+};
+
+/** Back to the button’s, what the state has besides stays, and so does the button. */
+export const AStateGoesBackOneByOne: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { button: lit({ icon: { kind: "named", name: "lucide:lock" }, tone: "danger" }), face: 0 },
+  play: async ({ args, canvas, userEvent }) => {
+    const icon = canvas.getByRole("group", { name: "Icon" });
+    await expect(icon).not.toHaveTextContent("Like the button");
+    await userEvent.click(within(icon).getByRole("button", { name: "Back to the button’s" }));
+    await expect(mocked(args.onChange).mock.calls[0][0]).toEqual(lit({ tone: "danger" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Like the button" }));
+    await expect(mocked(args.onChange).mock.calls[1][0]).toEqual(lit({ icon: { kind: "named", name: "lucide:lock" } }));
   },
 };

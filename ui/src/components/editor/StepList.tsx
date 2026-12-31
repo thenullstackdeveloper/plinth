@@ -18,7 +18,7 @@ const SCROLLED = 12;
 export interface StepListProps {
   template: EditTemplate;
   steps: EditStep[];
-  /** Whether they go on a loop, where nothing goes anywhere. */
+  /** Whether they go on a loop, or are of a state: nothing goes anywhere there. */
   inLoop: boolean;
   disabled?: boolean;
   /** The step with something wrong, counting from 1. */

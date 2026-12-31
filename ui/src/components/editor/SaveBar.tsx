@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
+import { stateCalled } from "../../buttonStates";
+import { useSay } from "../../keyNames";
 import { asSeen, isElsewhere, nameOfTemplate, useEditorStore } from "../../store/editorStore";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
@@ -13,8 +15,9 @@ import { calledAs } from "./EditorPanel";
  */
 export function SaveBar() {
   const { editor: say } = useTexts();
-  const state = useEditorStore();
-  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel } = state;
+  const labelled = useSay();
+  const store = useEditorStore();
+  const { editor, template, error, problem, justSaved, changedOutside, saving, dirty, onPanel } = store;
   const foot = useRef<HTMLDivElement>(null);
   /** The button of the foot that has the focus, or had it until it could not be pressed any more. */
   const used = useRef<HTMLElement | null>(null);
@@ -27,6 +30,8 @@ export function SaveBar() {
   if (editor === null || template === null) return null;
   const { own, copyName, readOnly } = editor;
   const faulty = template.buttons.find(({ id }) => id === problem?.button);
+  /** The state of it that is wrong: what Rust says has only its number. */
+  const state = faulty === undefined ? null : stateCalled(faulty, problem?.face ?? null, labelled);
 
   const line = (): ReactNode => {
     if (error !== null) return <ReasonText reason={error} />;
@@ -34,7 +39,7 @@ export function SaveBar() {
     if (problem !== null) {
       return (
         <>
-          {faulty !== undefined && `${calledAs(faulty, say)}: `}
+          {faulty !== undefined && `${calledAs(faulty, say)}${state === null ? "" : ` (${state})`}: `}
           <ReasonText reason={asSeen(template, problem, say.folderWithoutName)} />
         </>
       );
@@ -61,6 +66,8 @@ export function SaveBar() {
           <>
             {" "}
             {still.applications.length > 0 && `${say.still(still.applications.join(", "))} `}
+            {/* Nobody knows which they are, and the file was not taken away. */}
+            {still.applications.length === 0 && folder && left === null && `${say.fileStays} `}
             <ReasonText reason={still.reason} />
           </>
         )}
@@ -74,7 +81,7 @@ export function SaveBar() {
     );
   };
   const isAlert = error !== null || problem !== null || [justSaved?.still, justSaved?.notShown, justSaved?.left].some((one) => (one ?? null) !== null);
-  const isAway = dirty && isElsewhere(state);
+  const isAway = dirty && isElsewhere(store);
   return (
     <div
       ref={foot}
@@ -87,10 +94,10 @@ export function SaveBar() {
         if (event.relatedTarget !== null) used.current = null;
       }}
     >
-      <button type="button" className="settings-window__button" disabled={!state.canUndo} onClick={state.undo}>
+      <button type="button" className="settings-window__button" disabled={!store.canUndo} onClick={store.undo}>
         {say.undo}
       </button>
-      <button type="button" className="settings-window__button" disabled={!state.canRedo} onClick={state.redo}>
+      <button type="button" className="settings-window__button" disabled={!store.canRedo} onClick={store.redo}>
         {say.redo}
       </button>
       <div className="editor__lines">
@@ -105,21 +112,21 @@ export function SaveBar() {
       </div>
       {changedOutside && (
         <>
-          <button type="button" className="settings-window__button" onClick={() => void state.readAgain()}>
+          <button type="button" className="settings-window__button" onClick={() => void store.readAgain()}>
             {say.readAgain}
           </button>
           <button
             type="button"
             className="settings-window__button"
             disabled={saving}
-            onClick={() => void state.save(true)}
+            onClick={() => void store.save(true)}
           >
             {say.saveInCopy}
           </button>
         </>
       )}
       {dirty && !changedOutside && (
-        <button type="button" className="settings-window__button" disabled={saving} onClick={state.discard}>
+        <button type="button" className="settings-window__button" disabled={saving} onClick={store.discard}>
           {say.discard}
         </button>
       )}
@@ -127,7 +134,7 @@ export function SaveBar() {
         type="button"
         className="settings-window__button editor__save"
         disabled={!dirty || saving || problem !== null || readOnly !== null || changedOutside}
-        onClick={() => void state.save()}
+        onClick={() => void store.save()}
       >
         {say.save}
       </button>

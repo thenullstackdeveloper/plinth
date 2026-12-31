@@ -391,6 +391,7 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
         UnsupportedImage::UnsupportedJpeg => "지원하지 않는 종류의 JPEG예요",
         UnsupportedImage::UnknownBlock => "알 수 없는 블록이 있어요",
         UnsupportedImage::NoSvgNamespace => "SVG 네임스페이스가 없어요",
+        UnsupportedImage::Undecodable => "내용이 이미지가 아니거나 손상되었어요",
     }
 }
 
@@ -536,6 +537,9 @@ fn template_error(error: &TemplateError) -> String {
         }
         TemplateError::InStep { id, step, error } => {
             format!("`{id}` 버튼의 {step}단계: {}", template_error(error))
+        }
+        TemplateError::InState { state, error } => {
+            format!("{}(상태 {state})", template_error(error))
         }
         TemplateError::InStyle { id, error } => {
             format!(

@@ -12,14 +12,16 @@ export interface ColourListProps {
   disabled?: boolean;
   /** A colour as it is changed, or null for the one of its tone; `join` says that it goes on with the change before. */
   onColour: (token: string, colour: string | null, join?: string) => void;
-  /** All of them back to those of its tone. */
+  /** None of its own any more. */
   onAllBack: () => void;
+  /** Whether they are of a state: without its own, it has those of the button. */
+  isOfState?: boolean;
   /** The one that is being changed now, by its token, or null for none. */
   onOpen?: (token: string | null) => void;
 }
 
 /** The eight colours of a button, each with a dot if it is its own, to change one or to go back to those of its tone. */
-export function ColourList({ vars, own, disabled, onColour, onAllBack, onOpen }: ColourListProps) {
+export function ColourList({ vars, own, disabled, onColour, onAllBack, isOfState = false, onOpen }: ColourListProps) {
   const { editor: say } = useTexts();
   const id = useId();
   const first = useRef<HTMLButtonElement>(null);
@@ -51,7 +53,7 @@ export function ColourList({ vars, own, disabled, onColour, onAllBack, onOpen }:
             onAllBack();
           }}
         >
-          {say.backToTones}
+          {isOfState ? say.backToItsColours : say.backToTones}
         </button>
       </div>
       <div className="colour-list__all">
@@ -82,6 +84,7 @@ export function ColourList({ vars, own, disabled, onColour, onAllBack, onOpen }:
           token={open}
           colour={opened}
           isOwn={open in own}
+          back={isOfState ? say.backToButton : undefined}
           takesOpacity={takesOpacity(open)}
           onColour={(colour, join) => onColour(open, colour, join)}
           onBack={() => onColour(open, null)}

@@ -2331,6 +2331,7 @@ main:has(> .panel) {
   box-sizing: border-box;
   display: grid;
   flex: none;
+  position: relative;
   place-items: center;
   width: 32px;
   height: 32px;
@@ -2353,19 +2354,35 @@ main:has(> .panel) {
   object-fit: cover;
 }
 
-.look-panel__told {
-  align-self: stretch;
-  margin: 0;
-  overflow-wrap: anywhere;
+/* That of the button, seen in a state without one of its own. */
+.look-panel__tile[data-of-button] {
+  border-style: dashed;
 }
 
-.look-panel__what {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--plinth-color-button-secondary-text-rest);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The icon and the image share a row, and under them goes what there is to say of either. */
+.look-panel__pictures {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) max-content;
+  align-self: stretch;
+  gap: 8px 16px;
+}
+
+/* The one of the icon is as wide as those under it, if the image leaves room. */
+.look-panel__pictures .look-panel__label {
+  flex: 0 1 84px;
+  width: auto;
+  min-width: max-content;
+}
+
+.look-panel__image > .look-panel__label {
+  flex: none;
+}
+
+.look-panel__told {
+  grid-column: 1 / -1;
+  order: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .look-panel__row > .page-size__side + .page-size__side {
@@ -2555,12 +2572,10 @@ main:has(> .panel) {
 }
 
 .look-warnings {
-  display: flex;
-  flex-direction: column;
   align-self: stretch;
-  gap: 4px;
 }
 
+.look-warnings:not(:empty),
 .look-warnings__one {
   margin: 0;
   padding-inline-start: 8px;
@@ -2687,20 +2702,31 @@ main:has(> .panel) {
   font: inherit;
 }
 
-.editor-card__faces h3,
-.editor-card__faces ul {
-  margin: 0;
-  font-size: inherit;
+/* What it says goes beside them, in the room they leave. */
+.editor-card__states {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px 14px;
 }
 
-.editor-card__faces ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 16px;
-  padding: 2px 0 0;
-  font-size: var(--settings-hint);
-  line-height: 16px;
-  list-style: none;
+.editor-card__states > .editor__field {
+  flex: none;
+}
+
+/* The names of the limits are short. */
+.editor-card__states > .editor__field > .settings-window__select {
+  width: 160px;
+}
+
+/* As tall as the list, or as two lines of what is said. */
+.editor-card__states .editor-choices__one {
+  min-height: 24px;
+}
+
+.editor-card__states > .editor__hint {
+  flex: 1;
+  min-width: 0;
 }
 
 .editor__sign {
@@ -3116,6 +3142,17 @@ main:has(> .panel) {
 .editor__problem {
   margin: 0;
   color: var(--plinth-color-tone-warning-icon);
+}
+
+.editor-card__refused {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.editor-card__refused .page-card__delete {
+  flex: none;
+  margin-top: 0;
 }
 
 .editor-list__button[data-problem] {

@@ -30,6 +30,7 @@ const NO_KEY: EditProblem = {
   original: null,
   reason: "bad-keys",
   button: "map",
+  face: null,
   gesture: "tap",
   step: null,
   place: null,
@@ -789,6 +790,44 @@ test.each([
   expect(store()).toMatchObject({ asking: false, askingFolder: null, dirty: !yes });
 });
 
+// Closing the window asks of the changes, and there are none once they are saved.
+test.each([
+  ["once it is accepted there is nothing to ask", true],
+  ["without it the changes stay, and nobody leaves", false],
+])("leaving while the folder is asked: %s", async (_, yes) => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  const saving = store().save();
+  await pass(0);
+  expect(store().askingFolder).toBe("mine");
+  store().leave(then);
+  store().answerFolder(yes);
+  await saving;
+  await pass(0);
+  expect(store()).toMatchObject({ askingFolder: null, saving: false, dirty: !yes });
+  if (yes) expect(store().asking).toBe(false);
+  else expect(then).not.toHaveBeenCalled();
+  expect(folders()).toEqual(yes ? [null, "mine"] : [null]);
+});
+
+test("what was asked to leave goes on once the folder is accepted, one time", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  store().answerFolder(true);
+  await saving;
+  expect(then).toHaveBeenCalledTimes(1);
+  // Nothing is left of it for the next time.
+  invokeMock.mockImplementation(backend);
+  setKey("map", "j");
+  await store().save();
+  expect(then).toHaveBeenCalledTimes(1);
+});
+
 // Rust says that the panel changed before it answers that it was saved: the panel shows what was saved.
 test("the panel telling of the copy first does not make it another template", async () => {
   onPanel = { ...EDITOR, key: "builtin:editor/", own: false, copyName: "editor 2" };
@@ -924,5 +963,37 @@ test.each([
 
   expect(then).toHaveBeenCalledTimes(1);
   expect(store()).toMatchObject({ asking: false, askingFolder: null, dirty: false });
+  expect(store().editor?.key).toBe("other.yaml");
+});
+
+test("what is asked to leave while the folder is asked has the key the template has then", async () => {
+  becomesAFolder();
+  setKey("map", "h");
+  const then = vi.fn((now: (key: string) => string) => ["editor.yaml", "other.yaml"].map(now));
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  store().answerFolder(true);
+  await saving;
+  expect(then).toHaveBeenCalledTimes(1);
+  expect(then).toHaveReturnedWith(["mine/", "other.yaml"]);
+});
+
+test("nor does it wait for a template that is deleted before the folder is answered", async () => {
+  needsFolder("mine");
+  setKey("map", "h");
+  const then = vi.fn();
+  const saving = store().save();
+  await pass(0);
+  store().leave(then);
+  expect(store()).toMatchObject({ asking: true, askingFolder: "mine" });
+
+  onPanel = structuredClone(OTHER);
+  store().forgetTemplate("editor.yaml");
+  await saving;
+  await pass(CHECK_MS);
+
+  expect(then).toHaveBeenCalledTimes(1);
+  expect(store()).toMatchObject({ asking: false, askingFolder: null, saving: false, dirty: false });
   expect(store().editor?.key).toBe("other.yaml");
 });

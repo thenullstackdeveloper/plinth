@@ -9,6 +9,8 @@ export interface ChoicesProps<T> {
   meaning?: string;
   /** What goes with the one chosen, after them in their line if there is room. */
   children?: ReactNode;
+  /** Whether what is around says already why some cannot be chosen. */
+  areReasonsSaid?: boolean;
   disabled?: boolean;
   onChoose: (value: T) => void;
 }
@@ -26,7 +28,7 @@ export function Reasons({ of }: { of: (string | null | undefined)[] }) {
 }
 
 /** A row of buttons with one pressed. One that cannot be chosen is dimmed, and its reason is in a line under them. */
-export function Choices<T extends string | null>({ name, options, chosen, meaning, children, disabled, onChoose }: ChoicesProps<T>) {
+export function Choices<T extends string | number | null>({ name, options, chosen, meaning, children, areReasonsSaid, disabled, onChoose }: ChoicesProps<T>) {
   const group = (
     <div className="editor-choices" role="group" aria-label={name}>
       {options.map(({ value, name, why }) => (
@@ -55,7 +57,7 @@ export function Choices<T extends string | null>({ name, options, chosen, meanin
         group
       )}
       {meaning !== undefined && <p className="editor__hint">{meaning}</p>}
-      <Reasons of={options.map(({ why }) => why)} />
+      {!areReasonsSaid && <Reasons of={options.map(({ why }) => why)} />}
     </>
   );
 }

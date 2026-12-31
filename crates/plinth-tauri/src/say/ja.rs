@@ -408,6 +408,7 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
         UnsupportedImage::UnsupportedJpeg => "対応していない種類の JPEG です",
         UnsupportedImage::UnknownBlock => "不明なブロックがあります",
         UnsupportedImage::NoSvgNamespace => "SVG の名前空間がありません",
+        UnsupportedImage::Undecodable => "中身が画像ではないか、壊れています",
     }
 }
 
@@ -559,6 +560,9 @@ fn template_error(error: &TemplateError) -> String {
         }
         TemplateError::InStep { id, step, error } => {
             format!("`{id}` のステップ {step}: {}", template_error(error))
+        }
+        TemplateError::InState { state, error } => {
+            format!("{} (状態 {state})", template_error(error))
         }
         TemplateError::InStyle { id, error } => {
             format!(

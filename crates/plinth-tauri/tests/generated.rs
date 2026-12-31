@@ -26,8 +26,8 @@
 //! - `ui/src/testing/fixtures/editor.json`: what the settings window gets to edit
 //!   `tests/fixtures/templates/editor.yaml`, for the fake backend of the UI;
 //! - `ui/src/testing/fixtures/editor-rules.json`: whether a template loads with each action in each
-//!   gesture of buttons of several shapes, as `[{ button, gesture, action, taken }]`, for the UI to
-//!   offer only what does;
+//!   gesture of buttons of several shapes, and of each of their states, as
+//!   `[{ button, face, gesture, action, taken }]`, for the UI to offer only what does;
 //! - `ui/src/testing/fixtures/editor-says.json`: some of what Rust says of a draft, in each
 //!   language, to measure that there is room for it;
 //! - `ui/src/testing/fixtures/leaving.json`: what is left of a template without each of its pages
@@ -657,7 +657,7 @@ fn editor() -> Vec<(String, String)> {
 }
 
 /// Buttons of every shape that changes what their gestures take: what each one writes after its place.
-const SHAPES: [&str; 19] = [
+const SHAPES: [&str; 20] = [
     r#"keys: "m""#,
     r#"keys: "m", icon: "lucide:map""#,
     r#"keys: "m", long_press: { keys: "n" }"#,
@@ -677,7 +677,42 @@ const SHAPES: [&str; 19] = [
     r#"keys: "m", show: { source: system.cpu }"#,
     r#"keys: "m", show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
     r#"keys: "m", show: { source: system.cpu, states: [{ when: { above: 80 }, keys: "n" }] }"#,
+    r#"show: { source: system.cpu, states: [{ when: { above: 80 }, label: "Hot" }] }"#,
 ];
+
+/// `doc` with what `gesture` of the state `face` of the button `it` does written as `action` is in a
+/// button, or without it for `None`. It is put here by hand: what is asked is whether it loads, and
+/// not whether the editor writes it.
+fn with_state(
+    doc: &Value,
+    face: usize,
+    gesture: EditGesture,
+    action: Option<&Map<String, Value>>,
+) -> TemplatePackage {
+    let mut doc = doc.clone();
+    let state = &mut doc["pages"][0]["components"][0]["show"]["states"][face];
+    let state = state.as_object_mut().unwrap();
+    let apart = match gesture {
+        EditGesture::Tap => None,
+        EditGesture::LongPress => Some("long_press"),
+        EditGesture::DoubleTap => Some("double_tap"),
+    };
+    match (apart, action) {
+        (None, action) => {
+            state.retain(|field, _| !DOES.contains(&field.as_str()));
+            state.extend(action.cloned().unwrap_or_default());
+        }
+        (Some(field), Some(action)) => {
+            state.insert(field.to_string(), Value::Object(action.clone()));
+        }
+        (Some(_), None) => {}
+    }
+    // What is JSON is YAML too.
+    TemplatePackage::single_file(doc.to_string())
+}
+
+/// The fields that say what a gesture does.
+const DOES: [&str; 6] = ["keys", "action", "steps", "hold", "loop", "repeat"];
 
 /// Every kind of action the settings window can give to a gesture, and none.
 fn offered() -> Vec<Option<EditAction>> {
@@ -728,14 +763,10 @@ fn offered() -> Vec<Option<EditAction>> {
     all
 }
 
-fn editor_rules() -> Vec<(String, String)> {
-    let catalog = StaticKeybindProvider::none().catalog();
-    let source = FsTemplateSource::new(catalog).unwrap();
-    let languages = EditLanguages::default();
-    let mut rows = Vec::new();
-    for shape in SHAPES {
-        let package = TemplatePackage::single_file(format!(
-            r#"schema_version: "1"
+/// A template with the button `it`, written as `shape` after its place, and a folder to go to.
+fn shaped(shape: &str) -> TemplatePackage {
+    TemplatePackage::single_file(format!(
+        r#"schema_version: "1"
 metadata: {{ game: "Demo", version: "rules", author: "thenullstackdeveloper" }}
 pages:
   - id: main
@@ -750,7 +781,71 @@ folders:
           - {{ id: back, position: {{ row: 0, col: 0 }}, label: "Back", action: "app.back" }}
 sidebar: {{ default_side: right, components: [] }}
 "#
-        ));
+    ))
+}
+
+/// The same of each state of the buttons that have them. Taking away a gesture they do not have is not asked.
+fn state_rules(source: &FsTemplateSource) -> Vec<Value> {
+    let languages = EditLanguages::default();
+    // How each action is written, as the tap of a button.
+    let plain = shaped(SHAPES[0]);
+    let Opened {
+        template, revision, ..
+    } = open(&plain, &languages).unwrap();
+    let written: Vec<Option<Map<String, Value>>> = offered()
+        .iter()
+        .map(|action| {
+            action.as_ref()?;
+            let mut draft = template.clone();
+            draft.buttons[0].tap.clone_from(action);
+            let yaml = edited(&revision, &changes(&template, &draft), &languages).unwrap();
+            let doc = plinth_infra::strict_yaml::from_str(&yaml).unwrap();
+            let mut fields = doc["pages"][0]["components"][0]
+                .as_object()
+                .unwrap()
+                .clone();
+            fields.retain(|field, _| DOES.contains(&field.as_str()));
+            Some(fields)
+        })
+        .collect();
+    let mut rows = Vec::new();
+    for shape in SHAPES {
+        let package = shaped(shape);
+        let doc = plinth_infra::strict_yaml::from_str(&package.yaml).unwrap();
+        let template = open(&package, &languages).unwrap().template;
+        let buttons = EditTemplateDto::from(template.clone()).buttons;
+        for face in 0..template.buttons[0].faces.len() {
+            for (gesture, name) in [
+                (EditGesture::Tap, "tap"),
+                (EditGesture::LongPress, "longPress"),
+                (EditGesture::DoubleTap, "doubleTap"),
+            ] {
+                for (action, written) in offered().into_iter().zip(&written) {
+                    if action.is_none() && gesture != EditGesture::Tap {
+                        continue;
+                    }
+                    let package = with_state(&doc, face, gesture, written.as_ref());
+                    rows.push(json!({
+                        "button": buttons[0],
+                        "face": face,
+                        "gesture": name,
+                        "action": action.map(EditActionDto::from),
+                        "taken": source.load_package(&package).is_ok(),
+                    }));
+                }
+            }
+        }
+    }
+    rows
+}
+
+fn editor_rules() -> Vec<(String, String)> {
+    let catalog = StaticKeybindProvider::none().catalog();
+    let source = FsTemplateSource::new(catalog).unwrap();
+    let languages = EditLanguages::default();
+    let mut rows = Vec::new();
+    for shape in SHAPES {
+        let package = shaped(shape);
         source.load_package(&package).unwrap();
         let Opened {
             template, revision, ..
@@ -770,6 +865,7 @@ sidebar: {{ default_side: right, components: [] }}
                 let yaml = edited(&revision, &changes(&template, &draft), &languages).unwrap();
                 rows.push(json!({
                     "button": buttons[at],
+                    "face": null,
                     "gesture": name,
                     "action": action.map(EditActionDto::from),
                     "taken": source.load_package(&TemplatePackage::single_file(yaml)).is_ok(),
@@ -777,6 +873,7 @@ sidebar: {{ default_side: right, components: [] }}
             }
         }
     }
+    rows.extend(state_rules(&source));
     let lines: Vec<String> = rows.iter().map(|row| format!("  {row}")).collect();
     vec![(
         EDITOR_RULES.to_string(),

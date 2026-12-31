@@ -61,6 +61,11 @@ pub enum TemplateError {
         step: usize,
         error: Box<TemplateError>,
     },
+    /// `error`, in the state `state` of the button it names, counting from 1.
+    InState {
+        state: usize,
+        error: Box<TemplateError>,
+    },
     /// `error`, in the `style` of the button `id`.
     InStyle {
         id: String,
@@ -268,6 +273,7 @@ impl fmt::Display for TemplateError {
             Self::Invalid(invalid) => invalid.fmt(f),
             Self::InLanguage { language, error } => write!(f, "{error} (language `{language}`)"),
             Self::InStep { id, step, error } => write!(f, "`{id}` step {step}: {error}"),
+            Self::InState { state, error } => write!(f, "{error} (state {state})"),
             Self::InStyle { id, error } => write!(f, "invalid style on `{id}`: {error}"),
             Self::Unexpected(what) => f.write_str(what),
         }
@@ -405,6 +411,13 @@ mod tests {
         }
     }
 
+    fn in_state(error: TemplateError) -> TemplateError {
+        TemplateError::InState {
+            state: 1,
+            error: Box::new(error),
+        }
+    }
+
     fn in_style(error: TemplateError) -> TemplateError {
         TemplateError::InStyle {
             id: "map".into(),
@@ -426,6 +439,10 @@ mod tests {
             (
                 in_style(unknown_token()),
                 "invalid style on `map`: unknown theme token `color.button.nope`",
+            ),
+            (
+                in_state(in_step(unknown_key())),
+                "`map` step 2: unknown key name `nokey` in `nokey` (state 1)",
             ),
             // One inside another, each with its own words in its own place.
             (

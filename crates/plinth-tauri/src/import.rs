@@ -472,7 +472,10 @@ fn with_contrast_notes(report: &str, template: &Template, failures: &[ContrastFa
             "title": title,
             "reason": format!(
                 "Low contrast: `{}` on `{}` is {:.1}:1, and it needs {}:1.",
-                failure.foreground, failure.background, failure.ratio, failure.required
+                failure.foreground,
+                failure.background,
+                contrast_said(failure.ratio),
+                failure.required
             ),
             "action": serde_json::Value::Null,
         }));
@@ -480,6 +483,12 @@ fn with_contrast_notes(report: &str, template: &Template, failures: &[ContrastFa
     let mut text = serde_json::to_string_pretty(&written).expect("a report is JSON");
     text.push('\n');
     text
+}
+
+/// A contrast to say with one decimal, never rounded up: one that is just short
+/// would be said as enough. The window says it the same.
+fn contrast_said(ratio: f64) -> f64 {
+    (ratio * 10.0 + 1e-9).floor() / 10.0
 }
 
 /// Asks with `picker` for the file to save the report of `ready` as,
@@ -1492,6 +1501,23 @@ mod tests {
         }
         assert_eq!(report["notes"], Value::Array(notes));
         assert_eq!(report["profile"], "Dim");
+    }
+
+    /// As the window: 4.49 is not the 4.5 that is needed.
+    #[test]
+    fn a_contrast_is_never_said_as_more_than_it_is() {
+        for (ratio, said) in [
+            (4.49, "4.4"),
+            (2.06, "2.0"),
+            (4.5, "4.5"),
+            (2.1, "2.1"),
+            (2.3, "2.3"),
+            (1.0, "1.0"),
+            (1.999, "1.9"),
+            (12.04, "12.0"),
+        ] {
+            assert_eq!(format!("{:.1}", contrast_said(ratio)), said, "{ratio}");
+        }
     }
 
     #[test]

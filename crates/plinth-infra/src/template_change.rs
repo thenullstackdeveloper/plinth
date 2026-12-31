@@ -218,14 +218,16 @@ fn button_of(doc: &Value, id: &str) -> Option<(Place, Path)> {
     })
 }
 
-/// Where what `button` shows is: its own, or that of its state `face`.
-fn face_path(button: &Path, face: Option<usize>) -> Path {
-    let mut path = button.clone();
+/// Where what the button `id` shows and sends is: its own, or that of its state
+/// `face`. `None` if there is no such button or state.
+fn holder_of(doc: &Value, id: &str, face: Option<usize>) -> Option<Path> {
+    let (_, mut path) = button_of(doc, id)?;
     if let Some(face) = face {
         path = join(&path, &["show", "states"]);
         path.push(face.into());
+        at(doc, &path)?;
     }
-    path
+    Some(path)
 }
 
 /// The edit that puts `button` at the end of the list of `place`.
@@ -271,23 +273,30 @@ pub(crate) fn plan(
     let edits = match change {
         Change::Action {
             id,
+            face,
             gesture,
             action,
-        } => button_of(doc, id).map(|(_, path)| {
-            action_edits(
-                doc,
-                &path,
-                *gesture,
-                action.as_ref(),
-                languages.keys.as_ref(),
-            )
-        }),
+        } => holder_of(doc, id, *face)
+            // The other gestures of a state are those of the button.
+            .filter(|_| face.is_none() || *gesture == EditGesture::Tap)
+            .map(|holder| {
+                let keys = languages.keys.as_ref();
+                action_edits(doc, &holder, *gesture, action.as_ref(), keys)
+            }),
         Change::ActionIn { id, apart } => {
             button_of(doc, id).and_then(|(_, path)| action_in_edits(doc, &path, apart))
         }
-        Change::Label { id, text, language } => {
-            let button = button_of(doc, id);
-            button.map(|(_, path)| text_edits(doc, &path, "label", text, language.as_ref()))
+        Change::Label {
+            id,
+            face,
+            text: Some(text),
+            language,
+        } => holder_of(doc, id, *face)
+            .map(|holder| text_edits(doc, &holder, "label", text, language.as_ref())),
+        // A button without a name has no other to go back to.
+        Change::Label { face: None, .. } => None,
+        Change::Label { id, face, .. } => {
+            holder_of(doc, id, *face).map(|holder| without_label(doc, holder))
         }
         Change::Cell { id, place, cell } => button_of(doc, id).and_then(|(from, path)| {
             let mut edits = Vec::new();
@@ -318,22 +327,17 @@ pub(crate) fn plan(
         Change::Image { id, face, image } => picture_edits(doc, id, *face, "image", image.as_ref()),
         Change::HideLabel { id, hidden } => button_of(doc, id)
             .map(|(_, path)| field_edits(doc, path, "hide_label", hidden.then(|| json!(true)))),
-        Change::Tone { id, face, tone } => button_of(doc, id).and_then(|(_, path)| {
-            let holder = face_path(&path, *face);
-            at(doc, &holder)?;
+        Change::Tone { id, face, tone } => holder_of(doc, id, *face).map(|holder| {
             let tone = tone.as_ref().map(|tone| json!(tone));
-            Some(field_edits(doc, holder, "tone", tone))
+            field_edits(doc, holder, "tone", tone)
         }),
         Change::Colour {
             id,
             face,
             token,
             colour,
-        } => button_of(doc, id).and_then(|(_, path)| {
-            let holder = face_path(&path, *face);
-            at(doc, &holder)?;
-            Some(colour_edits(doc, holder, token, colour.as_deref()))
-        }),
+        } => holder_of(doc, id, *face)
+            .map(|holder| colour_edits(doc, holder, token, colour.as_deref())),
         Change::Copy {
             from,
             id,
@@ -480,9 +484,7 @@ fn picture_edits(
     key: &str,
     picture: Option<&Picture>,
 ) -> Option<Vec<Edit>> {
-    let (_, path) = button_of(doc, id)?;
-    let holder = face_path(&path, face);
-    at(doc, &holder)?;
+    let holder = holder_of(doc, id, face)?;
     let value = match picture {
         Some(picture) => Some(json!(written(picture)?)),
         None => None,
@@ -765,7 +767,7 @@ fn action_edits(
             (true, None) => Vec::new(),
             (true, Some((field, _))) => {
                 let mut edits = vec![Edit::Remove(join(&base, &[field]))];
-                edits.extend(without_keys_apart(doc, button));
+                edits.extend(without_in_languages(doc, button, &LANGUAGE_FIELDS));
                 edits
             }
         };
@@ -828,16 +830,10 @@ fn action_edits(
         Some((_, None)) | None if was == field => own(value),
         _ => {
             let mut edits = own(value);
-            edits.extend(without_keys_apart(doc, button));
+            edits.extend(without_in_languages(doc, button, &LANGUAGE_FIELDS));
             edits
         }
     }
-}
-
-/// The edits that take the keys of every entry of `languages` away, with the
-/// entries they leave empty.
-fn without_keys_apart(doc: &Value, button: &Path) -> Vec<Edit> {
-    without_in_languages(doc, button, &LANGUAGE_FIELDS)
 }
 
 /// The edits that take `gone` out of every entry of the `languages` of `holder`,
@@ -873,8 +869,8 @@ fn without_in_languages(doc: &Value, holder: &Path, gone: &[&str]) -> Vec<Edit> 
     edits
 }
 
-/// The edits that leave `text` in the `field` of `holder`, a button, a page or a folder:
-/// where it says it in `language`.
+/// The edits that leave `text` in the `field` of `holder`, a button, one of its
+/// states, a page or a folder: where it says it in `language`.
 fn text_edits(
     doc: &Value,
     holder: &Path,
@@ -904,6 +900,14 @@ fn text_edits(
     };
     path.map(|path| set_value(doc, path, json!(text)))
         .unwrap_or_default()
+}
+
+/// The edits that take the name of `holder`, a state, away in every language: one
+/// that stayed would be what is read in it.
+fn without_label(doc: &Value, holder: Path) -> Vec<Edit> {
+    let mut edits = without_in_languages(doc, &holder, &["label"]);
+    edits.extend(field_edits(doc, holder, "label", None));
+    edits
 }
 
 /// Whether [`button_value`] writes all that `button` has: one the editor made

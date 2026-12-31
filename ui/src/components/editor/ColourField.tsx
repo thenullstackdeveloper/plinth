@@ -9,13 +9,14 @@ export interface ColourFieldProps {
   token: string;
   /** The colour there is, as `#rrggbb` or `#rrggbbaa`. */
   colour: string;
-  /** Whether it is of the button and not of its tone. */
+  /** Whether it is one of its own. */
   isOwn: boolean;
   /** Whether it can be translucent. */
   takesOpacity: boolean;
   /** The colour as it is changed; `join` says that it goes on with the change before. */
   onColour: (colour: string, join?: string) => void;
-  /** Back to the one of its tone. */
+  /** What going back is called, if it is not to the one of its tone. */
+  back?: string;
   onBack: () => void;
   onClose: () => void;
 }
@@ -25,7 +26,7 @@ const written = (rgb: string, alpha: number): string =>
   rgb.toLowerCase() + (alpha === 255 ? "" : alpha.toString(16).padStart(2, "0"));
 
 /** One colour of a button, to change it with the picker of the system, by its code and its opacity. */
-export function ColourField({ token, colour, isOwn, takesOpacity, onColour, onBack, onClose }: ColourFieldProps) {
+export function ColourField({ token, colour, isOwn, takesOpacity, back, onColour, onBack, onClose }: ColourFieldProps) {
   const { editor: say } = useTexts();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -110,7 +111,7 @@ export function ColourField({ token, colour, isOwn, takesOpacity, onColour, onBa
           onBack();
         }}
       >
-        {say.backToTone}
+        {back ?? say.backToTone}
       </button>
     </dialog>
   );

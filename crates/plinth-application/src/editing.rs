@@ -105,12 +105,15 @@ pub struct Look {
     pub sublabel: Option<String>,
 }
 
-/// One of the faces of a button that shows something, to read it.
+/// One of the faces of a button that shows something: what it does not have is
+/// the button's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditFace {
     /// When it shows: `on`, `off`, `above 80` or `below 10`.
     pub value: String,
     pub label: Option<String>,
+    /// The language `label` is written in, as that of the button.
+    pub label_language: Option<LanguageTag>,
     pub tap: Option<EditAction>,
     pub look: Look,
 }
@@ -227,9 +230,10 @@ pub struct EditTemplate {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
-    /// What a gesture does; `None` takes the gesture away.
+    /// What a gesture does, or the tap of the state `face`; `None` takes it away.
     Action {
         id: String,
+        face: Option<usize>,
         gesture: EditGesture,
         action: Option<EditAction>,
     },
@@ -238,10 +242,12 @@ pub enum Change {
         id: String,
         apart: EditApart,
     },
-    /// The name of a button, in `language` if it has it in several.
+    /// The name of a button, or of the state `face` of it, in `language` if it has
+    /// it in several; `None` goes back to that of the button.
     Label {
         id: String,
-        text: String,
+        face: Option<usize>,
+        text: Option<String>,
         language: Option<LanguageTag>,
     },
     Cell {
@@ -418,7 +424,8 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
         if old.label != new.label {
             all.push(Change::Label {
                 id: new.id.clone(),
-                text: new.label.clone(),
+                face: None,
+                text: Some(new.label.clone()),
                 language: new.label_language.clone(),
             });
         }
@@ -445,6 +452,23 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
         }
         all.extend(colour_changes(&new.id, None, &old.look, &new.look));
         for (face, (was, now)) in old.faces.iter().zip(&new.faces).enumerate() {
+            if was.tap != now.tap {
+                all.push(Change::Action {
+                    id: new.id.clone(),
+                    face: Some(face),
+                    gesture: EditGesture::Tap,
+                    action: now.tap.clone(),
+                });
+            }
+            if was.label != now.label {
+                all.push(Change::Label {
+                    id: new.id.clone(),
+                    face: Some(face),
+                    text: now.label.clone(),
+                    // Without a name there is no language it is in.
+                    language: now.label.as_ref().and(now.label_language.clone()),
+                });
+            }
             all.extend(colour_changes(&new.id, Some(face), &was.look, &now.look));
             if was.look.icon != now.look.icon {
                 all.push(Change::Icon {
@@ -510,6 +534,7 @@ fn action_changes(old: &EditButton, new: &EditButton, gesture: EditGesture) -> V
     if was != is && !is_there {
         let change = |action: Option<&EditAction>| Change::Action {
             id: new.id.clone(),
+            face: None,
             gesture,
             action: action.cloned(),
         };

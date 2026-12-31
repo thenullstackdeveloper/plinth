@@ -99,6 +99,7 @@ fn made_by(edit: impl FnOnce(&mut EditTemplate)) -> Vec<Change> {
 fn action(id: &str, gesture: EditGesture, action: Option<EditAction>) -> Change {
     Change::Action {
         id: id.into(),
+        face: None,
         gesture,
         action,
     }
@@ -138,7 +139,8 @@ fn each_difference_is_one_change() {
 
     let named = |language: Option<LanguageTag>| Change::Label {
         id: "map".into(),
-        text: "Mapa".into(),
+        face: None,
+        text: Some("Mapa".into()),
         language,
     };
     assert_eq!(
@@ -251,7 +253,8 @@ fn removing_goes_first() {
             Change::Remove { id: "bag".into() },
             Change::Label {
                 id: "map".into(),
-                text: "Mapa".into(),
+                face: None,
+                text: Some("Mapa".into()),
                 language: None,
             },
             action("run", EditGesture::Tap, Some(keys("h"))),
@@ -323,6 +326,7 @@ fn with_states() -> EditTemplate {
         .map(|value| EditFace {
             value: value.into(),
             label: None,
+            label_language: None,
             tap: None,
             look: Look {
                 icon: named(&format!("lucide:{value}")),
@@ -426,7 +430,8 @@ fn what_a_copy_changes_is_a_change_of_the_copy() {
         made(&|to| to.buttons[4].label = "Sack".into()),
         [Change::Label {
             id: "one".into(),
-            text: "Sack".into(),
+            face: None,
+            text: Some("Sack".into()),
             language: None,
         }]
     );
@@ -1193,4 +1198,75 @@ fn what_lost_its_other_languages_is_written_whole() {
         changes(&from, &to),
         [action(&id, EditGesture::Tap, Some(keys("h")))]
     );
+}
+
+// --- What a state sends and is called ---
+
+#[test]
+fn what_is_changed_of_a_state_is_a_change_of_that_state() {
+    let mut from = with_states();
+    let spanish = LanguageTag::parse("es").ok();
+    let off = &mut from.buttons[1].faces[1];
+    off.label = Some("Cerrada".into());
+    off.label_language.clone_from(&spanish);
+    off.tap = Some(keys("c"));
+    let sends = |id: &str, face: usize, action: Option<EditAction>| Change::Action {
+        id: id.into(),
+        face: Some(face),
+        gesture: EditGesture::Tap,
+        action,
+    };
+    let called = |face: usize, text: Option<&str>, language: Option<LanguageTag>| Change::Label {
+        id: "bag".into(),
+        face: Some(face),
+        text: text.map(str::to_string),
+        language,
+    };
+    let made = |edit: &dyn Fn(&mut EditTemplate)| {
+        let mut to = from.clone();
+        edit(&mut to);
+        changes(&from, &to)
+    };
+
+    assert_eq!(made(&|_| {}), []);
+    assert_eq!(
+        made(&|to| to.buttons[1].faces[0].tap = Some(keys("o"))),
+        [sends("bag", 0, Some(keys("o")))]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[1].faces[1].tap = None),
+        [sends("bag", 1, None)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[1].faces[0].label = Some("Open".into())),
+        [called(0, Some("Open"), None)]
+    );
+    assert_eq!(
+        made(&|to| to.buttons[1].faces[1].label = Some("Atada".into())),
+        [called(1, Some("Atada"), spanish)]
+    );
+    // It goes in every language: there is none to say.
+    let back = made(&|to| to.buttons[1].faces[1].label = None);
+    assert!(
+        matches!(&back[..], [Change::Label { id, face: Some(1), text: None, .. }] if id == "bag"),
+        "{back:?}"
+    );
+    // What the button does is not of its states, though they follow it.
+    assert_eq!(
+        made(&|to| to.buttons[1].tap = Some(keys("j"))),
+        [action("bag", EditGesture::Tap, Some(keys("j")))]
+    );
+
+    // Each thing apart, and in a copy they are changes of the copy.
+    let all = made(&|to| {
+        let mut one = copied(to, 1, "one", page("main"), cell(0, 2));
+        one.faces[0].tap = Some(keys("o"));
+        one.faces[1].tap = None;
+        to.buttons.push(one);
+        to.pages[0].cols = 3;
+    });
+    assert_eq!(all[0], copy("bag", "one", page("main"), cell(0, 2)));
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(all.contains(&sends("one", 0, Some(keys("o")))), "{all:?}");
+    assert!(all.contains(&sends("one", 1, None)), "{all:?}");
 }

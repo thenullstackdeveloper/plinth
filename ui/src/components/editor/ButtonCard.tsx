@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { actionSummary } from "../../actionSummary";
 import type { EditAction, EditButton, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason } from "../../adapters/panelApi";
-import { stateName, whyAbsent } from "../../buttonAction";
+import { whyAbsent } from "../../buttonAction";
 import type { NotDone, Size } from "../../buttonPlaces";
+import { changedFace, shownFace, stateCalled, statesOf } from "../../buttonStates";
+import type { Gesture } from "../../editorRules";
 import { type Say, useSay } from "../../keyNames";
 import { leaving } from "../../pagePlaces";
 import { asSeen, type Told } from "../../store/editorStore";
@@ -18,10 +19,14 @@ import { type CardTab, GestureTabs } from "./GestureTabs";
 import { GoneDialog } from "./GoneDialog";
 import { LookPanel } from "./LookPanel";
 import { Sign } from "./Signs";
+import { StateTabs } from "./StateTabs";
 
 export interface ButtonCardProps {
   template: EditTemplate;
   button: EditButton;
+  /** The state of the button that is seen and changed, by its place; null for the button itself. */
+  face?: number | null;
+  onFace?: (face: number | null) => void;
   image: EditorImage | undefined;
   /** The images there are, by their `pictureKey`. */
   images?: Record<string, EditorImage>;
@@ -32,7 +37,7 @@ export interface ButtonCardProps {
   /** Whether it is only to be read. */
   readOnly: boolean;
   /** What is wrong with it. */
-  problem?: (Reason & Partial<Pick<EditProblem, "gesture" | "step">>) | null;
+  problem?: (Reason & Partial<Pick<EditProblem, "face" | "gesture" | "step">>) | null;
   /** The button as it is after a change; `join` says that it goes on with the change before. */
   onChange: (button: EditButton, join?: string) => void;
   /** What was copied last, null for nothing yet. */
@@ -64,10 +69,21 @@ function whyNotDone({ why, by }: NotDone, { buttons }: EditTemplate, say: Say): 
   return text(other === undefined ? "" : calledAs(other, say));
 }
 
-/** A button, with what each of its gestures does and how, and how it looks, to change it. */
+/** What the state `face` of `button` has for a name once it is empty, by the file: `""` if it was so there, or null. */
+function savedName(saved: EditTemplate | null | undefined, { id, copyOf }: EditButton, face: number): string | null {
+  const before = saved?.buttons.find((one) => one.id === (copyOf ?? id));
+  return before?.faces[face]?.label === "" ? "" : null;
+}
+
+/**
+ * A button, with what each of its gestures does and how, and how it looks, to change it. One with states has them
+ * over that, and what is seen and changed is of the one that is chosen.
+ */
 export function ButtonCard({
   template,
   button,
+  face = null,
+  onFace = () => {},
   image,
   images = {},
   launchers,
@@ -87,6 +103,11 @@ export function ButtonCard({
   onTouched,
 }: ButtonCardProps) {
   const say = useSay();
+  /** The button as it is seen now, and what its state has of its own. */
+  const shown = shownFace(button, face);
+  const own = face === null ? null : button.faces[face];
+  const states = statesOf(button, say);
+  // It is the same card in every state.
   const name = calledAs(button, say);
   const [tab, setTab] = useState<CardTab>("tap");
   const id = useId();
@@ -101,7 +122,34 @@ export function ButtonCard({
   }, []);
   /** How many times something was pasted: what was being chosen gives way to it. */
   const [pasted, setPasted] = useState(0);
-  const hasValue = button.shows && button.label.includes("{value}");
+  const hasValue = button.shows && shown.label.includes("{value}");
+  /** The language of the name that is changed, if it is another one. */
+  const nameLanguage = own === null || own.label !== null ? shown.labelLanguage : null;
+  /** The states that go on with the button. */
+  const others = states.filter((one) => one.face !== null);
+  const tabs = useRef<HTMLElement>(null);
+  /** Two changes go on with each other only in the same gesture and the same state. */
+  const put = (gesture: Gesture, action: EditAction | null, join?: string) =>
+    onChange(
+      face === null ? { ...button, [gesture]: action } : changedFace(button, face, { tap: action }),
+      join && `${button.id}/${face ?? ""}/${gesture}/${join}`,
+    );
+  /** What the empty name of each state was before it was written in: `""`, or null for that of the button. */
+  const emptied = useRef(new Map<number, string | null>());
+  const writeName = (value: string) => {
+    let label: string | null = value;
+    if (own !== null && face !== null) {
+      if (!own.label) emptied.current.set(face, own.label);
+      // Without a name of its own, a state has that of the button; one that is empty in the file goes on so.
+      if (value.trim() === "") {
+        const before = emptied.current.get(face);
+        label = before === undefined ? savedName(saved, button, face) : before;
+      }
+    }
+    onChange(changedFace(button, face, { label }), `name:${button.id}:${face ?? ""}`);
+  };
+  /** What Rust says has only the number of the state. */
+  const faultyState = stateCalled(button, problem?.face ?? null, say);
   /** The folder it was not taken away for, being the only way into it: with it, it can go. */
   const lost = refused !== null && "folder" in refused ? template.folders.find((folder) => folder.id === refused.folder) : undefined;
   const [asks, setAsks] = useState(false);
@@ -110,7 +158,7 @@ export function ButtonCard({
   const going = asks && lost !== undefined ? leaving(template, { folder: lost.id }) : null;
   const absent = whyAbsent(button, launchers, say, saved);
   return (
-    <section className="editor-card" aria-label={name}>
+    <section ref={tabs} className="editor-card" aria-label={name}>
       <div className="editor__field editor-card__top">
         <ButtonIcon image={image} />
         <label htmlFor={id}>{say.name}</label>
@@ -119,11 +167,28 @@ export function ButtonCard({
           id={id}
           type="text"
           className="editor__name"
-          value={button.label}
+          value={own === null ? button.label : (own.label ?? "")}
+          placeholder={own === null ? undefined : own.label === null ? button.label : say.emptyName}
           disabled={readOnly}
           aria-describedby={hasValue ? `${id}-value` : undefined}
-          onChange={(event) => onChange({ ...button, label: event.target.value }, `name:${button.id}`)}
+          onChange={(event) => writeName(event.target.value)}
         />
+        {own !== null && (
+          <button
+            type="button"
+            className="settings-window__button editor-card__tool"
+            aria-label={say.backToItsName}
+            title={say.backToItsName}
+            disabled={readOnly || own.label === null}
+            onClick={() => {
+              // With nothing left to go back from it is off, and the focus would be nowhere.
+              field.current?.focus();
+              onChange(changedFace(button, face, { label: null }));
+            }}
+          >
+            <Sign name="back" />
+          </button>
+        )}
         <span className="editor-card__tools">
           <button
             type="button"
@@ -152,19 +217,30 @@ export function ButtonCard({
           {say.valueIs}
         </p>
       )}
-      {button.labelLanguage !== null && baseOf(button.labelLanguage) !== baseOf(language) && (
-        <p className="editor__hint">{say.notInYours(languageName(language), languageName(button.labelLanguage))}</p>
+      {nameLanguage !== null && baseOf(nameLanguage) !== baseOf(language) && (
+        <p className="editor__hint">{say.notInYours(languageName(language), languageName(nameLanguage))}</p>
       )}
-      {tab !== "look" && button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
+      {tab !== "look" && own === null && button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
       {absent !== null && (
         <p className="editor__hint">
           <WithNames text={absent} />
         </p>
       )}
-      <GestureTabs template={template} button={button} gesture={tab} onGesture={setTab}>
+      {states.length > 0 && (
+        <div className="editor-card__states">
+          <StateTabs states={states} chosen={face} onChoose={onFace} />
+          {own === null && (
+            <p className="editor__hint">{others.length === 1 ? say.alsoChanges(others[0].name) : say.alsoChangesAll}</p>
+          )}
+        </div>
+      )}
+      <GestureTabs template={template} button={button} face={face} gesture={tab} onGesture={setTab}>
         {tab === "look" ? (
           <LookPanel
+            // What is being chosen in a state is not for another one.
+            key={face}
             button={button}
+            face={face}
             images={images}
             readOnly={readOnly}
             onChange={onChange}
@@ -176,15 +252,17 @@ export function ButtonCard({
         ) : (
           <>
             <ActionPicker
-              key={`${tab}/${pasted}`}
+              key={`${tab}/${face}/${pasted}`}
               template={template}
               button={button}
               gesture={tab}
+              face={face}
               launchers={launchers}
               disabled={readOnly}
-              faultyStep={(problem?.gesture ?? tab) === tab ? problem?.step : null}
-              onChange={(action, join) => onChange({ ...button, [tab]: action }, join)}
+              faultyStep={(problem?.gesture ?? tab) === tab && (problem?.face ?? null) === face ? problem?.step : null}
+              onChange={(action, join) => put(tab, action, join)}
             />
+            {own !== null && own.tap === null && <p className="editor__hint">{say.sendsAsButton}</p>}
             {tab === "longPress" && button.longPress !== null && (
               <p className="editor__hint">{say.longPressAt(template.longPressMs)}</p>
             )}
@@ -192,49 +270,51 @@ export function ButtonCard({
               <p className="editor__hint">{say.doubleTapWaits(template.doubleTapMs)}</p>
             )}
             <CopyPaste
-              key={tab}
+              key={`${tab}/${face}`}
               template={template}
               button={button}
               gesture={tab}
+              face={face}
               copied={copied}
               disabled={readOnly}
               onCopy={onCopy}
               onPaste={(action) => {
                 setPasted(pasted + 1);
-                onChange({ ...button, [tab]: action });
+                put(tab, action);
               }}
+              onBack={
+                own === null || own.tap === null
+                  ? undefined
+                  : () => {
+                      setPasted(pasted + 1);
+                      // What was pressed goes away, and the focus would be nowhere.
+                      tabs.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+                      put(tab, null);
+                    }
+              }
             />
           </>
         )}
       </GestureTabs>
-      {button.faces.length > 0 && (
-        <div className="editor-card__faces">
-          <h3 id={`faces-${button.id}`}>{say.eachState}</h3>
-          <ul aria-labelledby={`faces-${button.id}`}>
-            {button.faces.map(({ value, label, tap }) => (
-              <li key={value}>
-                {stateName(value, say)}: {label !== null && `${label} — `}
-                {actionSummary(tap ?? button.tap, template, say)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       {problem !== null && (
         <p className="editor__problem">
+          {faultyState !== null && `${faultyState}: `}
           <ReasonText reason={problem} />
         </p>
       )}
       {refused !== null && (
-        <p className="editor__problem" role="alert">
-          {"why" in refused ? whyNotDone(refused, template, say) : <ReasonText reason={asSeen(template, refused, say.folderWithoutName)} />}
-        </p>
-      )}
-      {lost !== undefined && (
-        <button type="button" className="settings-window__button page-card__delete" onClick={() => setAsks(true)}>
-          <Sign name="remove" />
-          {say.deleteFolder}
-        </button>
+        <div className="editor-card__refused">
+          <p className="editor__problem" role="alert">
+            {"why" in refused ? whyNotDone(refused, template, say) : <ReasonText reason={asSeen(template, refused, say.folderWithoutName)} />}
+          </p>
+          {/* Beside it: under it, a card with everything to say has no room. */}
+          {lost !== undefined && (
+            <button type="button" className="settings-window__button page-card__delete" onClick={() => setAsks(true)}>
+              <Sign name="remove" />
+              {say.deleteFolder}
+            </button>
+          )}
+        </div>
       )}
       {asks && lost !== undefined && going !== null && !("why" in going) && (
         <GoneDialog

@@ -427,3 +427,10 @@ components/editor/PagesPane.stories.tsx#AFolderIsAskedToo
 components/editor/ButtonCard.stories.tsx#ItWouldEmptyAPage
 components/editor/ButtonCard.stories.tsx#TheQuestionIsNotAskedAlone
 components/editor/PageTree.stories.tsx#AFolderWithoutAName
+components/editor/StateTabs.stories.tsx#TwoStates
+components/editor/StateTabs.stories.tsx#BothWritten
+components/editor/StateTabs.stories.tsx#EightLimits
+components/editor/SaveBar.stories.tsx#TheFileStaysToo
+components/editor/LookPanel.stories.tsx#InAState
+components/editor/LookPanel.stories.tsx#AStateGoesBackOneByOne
+components/editor/SaveBar.stories.tsx#WrongInAState

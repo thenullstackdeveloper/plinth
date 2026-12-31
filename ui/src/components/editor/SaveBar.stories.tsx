@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { expect, fn, mocked } from "storybook/test";
 
 import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
+import { NO_LOOK } from "../../look";
 import { useEditorStore } from "../../store/editorStore";
 import { named } from "../../testing/templates";
 import { SaveBar } from "./SaveBar";
@@ -116,6 +117,7 @@ const NO_NAME = {
   message: "The button needs a name.",
   original: null,
   button: "map",
+  face: null,
   gesture: null,
   step: null,
   place: null,
@@ -129,6 +131,20 @@ export const WithAProblem: Story = {
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "Undo" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Discard" })).toBeEnabled();
+  },
+};
+
+/** What Rust says has the number of the state, and it is known by its name. */
+export const WrongInAState: Story = {
+  name: "Wrong state",
+  beforeEach: () => {
+    const faces = ["on", "off"].map((value) => ({ value, label: null, labelLanguage: null, tap: null, look: NO_LOOK }));
+    const template = { ...CHANGED, buttons: CHANGED.buttons.map((one) => (one.id === "map" ? { ...one, shows: true, faces } : one)) };
+    const problem = { ...NO_NAME, reason: "template", message: "It takes too long.", face: 1 };
+    opened({ template, dirty: true, problem, canUndo: true });
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Map (Off): It takes too long.");
   },
 };
 
@@ -190,5 +206,27 @@ export const WithoutTheirNames: Story = {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
       "Saved in v-rising. The panel has it now. The list cannot be read.",
     );
+  },
+};
+
+/** It was a file alone and is a folder now: the file is there too, whoever has it. */
+export const TheFileStaysToo: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () =>
+    opened({
+      editor: { ...DEFAULT_EDITOR, label: "v-rising/" },
+      justSaved: {
+        ...COPIED,
+        copy: false,
+        folder: "v-rising",
+        left: null,
+        still: { applications: [], reason: { message: "The list cannot be read.", original: null } },
+      },
+    }),
+  play: async ({ canvas }) => {
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("Saved. The template is the folder v-rising now.");
+    await expect(alert).toHaveTextContent("The file it was is still there");
+    await expect(alert).toHaveTextContent("The list cannot be read.");
   },
 };

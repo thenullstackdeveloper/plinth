@@ -87,7 +87,8 @@ pub fn picked(path: &Path, use_: ImageUse) -> Result<NewPicture, PictureProblem>
 }
 
 /// `bytes`, those of the file `file`, as `use_` allows them: as they are if they
-/// fit, and made smaller if not. One that moves and an SVG are never changed.
+/// fit, and made smaller if not. One that moves and an SVG are never changed, nor
+/// are their pixels looked at.
 pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, PictureProblem> {
     let broken = |reason| PictureProblem::Broken {
         file: file.to_string(),
@@ -100,23 +101,25 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         ImageError::Malformed(reason) => broken(reason),
     })?;
     let limits = use_.limits();
-    let Some((measured, limit)) = over(&facts, limits) else {
-        return Ok(NewPicture {
-            name: file.to_string(),
-            kind: facts.kind,
-            width: facts.width,
-            height: facts.height,
-            was: None,
-            bytes: bytes.into(),
-        });
+    let too_large = over(&facts, limits);
+    let as_it_is = |bytes: Vec<u8>| NewPicture {
+        name: file.to_string(),
+        kind: facts.kind,
+        width: facts.width,
+        height: facts.height,
+        was: None,
+        bytes: bytes.into(),
     };
     if facts.animated || facts.kind == ImageKind::Svg {
-        return Err(PictureProblem::TooLarge {
-            file: file.to_string(),
-            use_,
-            measured,
-            limit,
-        });
+        return match too_large {
+            None => Ok(as_it_is(bytes)),
+            Some((measured, limit)) => Err(PictureProblem::TooLarge {
+                file: file.to_string(),
+                use_,
+                measured,
+                limit,
+            }),
+        };
     }
     if u64::from(facts.width) * u64::from(facts.height) > MOST_PIXELS {
         return Err(PictureProblem::TooManyPixels {
@@ -126,15 +129,20 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
             max: MOST_PIXELS,
         });
     }
+    // That it ends before it should was looked at already, with its header.
     let whole = Whole::read(&bytes, &facts)
         .ok()
         .flatten()
-        .ok_or_else(|| broken(UnsupportedImage::Truncated))?;
+        .ok_or_else(|| broken(UnsupportedImage::Undecodable))?;
+    // One that fits is read too: without its pixels, the panel would draw nothing.
+    if too_large.is_none() {
+        return Ok(as_it_is(bytes));
+    }
     // What was read is all that is needed from here on.
     drop(bytes);
     let small = whole
         .smaller(limits)
-        .map_err(|_| broken(UnsupportedImage::Truncated))?;
+        .map_err(|_| broken(UnsupportedImage::Undecodable))?;
     let was = whole.seen();
     Ok(NewPicture {
         name: file.to_string(),
@@ -600,6 +608,14 @@ mod tests {
         bytes
     }
 
+    /// A whole one of `side` by `side`: those of `test_images` have no pixels.
+    fn as_still(side: u32, format: ImageFormat) -> Vec<u8> {
+        let image = image::DynamicImage::from(scene(side, side)).into_rgba8();
+        let mut bytes = Cursor::new(Vec::new());
+        image.write_to(&mut bytes, format).unwrap();
+        bytes.into_inner()
+    }
+
     /// Red, green, blue and white, from the top left as it is read.
     const QUARTERS: [[u8; 3]; 4] = [[220, 30, 30], [30, 200, 30], [30, 30, 220], [240, 240, 240]];
 
@@ -738,8 +754,8 @@ mod tests {
         let all: [(&str, Vec<u8>, ImageKind); 7] = [
             ("a.png", png(10, 10), ImageKind::Png),
             ("a.jpg", as_jpeg(&scene(200, 100), None), ImageKind::Jpeg),
-            ("a.webp", webp_image(256, 256), ImageKind::Webp),
-            ("a.gif", gif(256, 256, 1), ImageKind::Gif),
+            ("a.webp", as_still(256, ImageFormat::WebP), ImageKind::Webp),
+            ("a.gif", as_still(256, ImageFormat::Gif), ImageKind::Gif),
             // Animated, too.
             ("b.gif", gif(256, 256, 3), ImageKind::Gif),
             ("b.png", png_of(1000, true), ImageKind::Png),
@@ -953,8 +969,8 @@ mod tests {
         assert_eq!(decoder.color_type(), image::ColorType::L8);
     }
 
-    /// A photo whose first header says less than the next one: the reader goes by
-    /// the last, which is the one that would take the memory.
+    /// A photo with two headers, the second one of a size that would take the
+    /// memory: the reader takes no file that has both.
     #[test]
     fn a_second_header_does_not_hide_a_huge_photo() {
         let photo = as_jpeg(&scene(1500, 1000), None);
@@ -965,6 +981,78 @@ mod tests {
         let two = [&photo[..at], &photo[at..at + 19], &huge[..]].concat();
         let why = fitted("a.jpg", two, ImageUse::ButtonImage).unwrap_err();
         assert!(matches!(why, PictureProblem::Broken { .. }), "{why:?}");
+    }
+
+    /// A photo that is of `width` by `height` for [`describe`], and as large as one
+    /// can be for the reader. After `alone`, a marker without a length, the reader
+    /// takes the next two bytes for one: `FF C0`, the start of the first header, are
+    /// 65472 bytes that it skips, and the second is all it sees.
+    fn of_two_sizes(alone: u8, width: u16, height: u16) -> Vec<u8> {
+        const SKIPPED: usize = 0xFFC0;
+        let photo = as_jpeg(&scene(16, 16), None);
+        let at = photo.windows(2).position(|pair| pair == [0xFF, 0xC0]);
+        let (tables, header) = photo.split_at(at.expect("a baseline header"));
+        let of = |width: u16, height: u16| {
+            let mut header = header.to_vec();
+            header[5..7].copy_from_slice(&height.to_be_bytes());
+            header[7..9].copy_from_slice(&width.to_be_bytes());
+            header
+        };
+        let mut first = of(width, height);
+        first.resize(SKIPPED, 0);
+        let huge = of(u16::MAX, u16::MAX);
+        [tables, &[0xFF, alone], &first[..], &huge[..]].concat()
+    }
+
+    /// Both sizes are of good faith for who reads them: only putting one beside the
+    /// other tells that 12.9 GB would be asked for. What is said is the same
+    /// without that, once they have been: so it is asked of the reading itself.
+    #[test]
+    fn a_size_that_only_the_reader_sees_is_not_read() {
+        for alone in [0xD0, 0x01] {
+            for (width, height) in [(1500, 1000), (100, 100)] {
+                let bytes = of_two_sizes(alone, width, height);
+                let facts = describe(&bytes).unwrap();
+                let said = (u32::from(width), u32::from(height));
+                assert_eq!((facts.width, facts.height), said);
+                let reader = JpegDecoder::new(Cursor::new(&bytes[..])).unwrap();
+                assert_eq!(reader.dimensions(), (65_535, 65_535));
+
+                let read = Whole::read(&bytes, &facts).map(|whole| whole.is_some());
+                assert!(matches!(read, Ok(false)), "{alone:x}: {read:?}");
+            }
+            let why = fitted("a.jpg", of_two_sizes(alone, 1500, 1000), ImageUse::Icon);
+            let broken = matches!(why, Err(PictureProblem::Broken { .. }));
+            assert!(broken, "{alone:x}: it is put");
+        }
+    }
+
+    /// One that would be kept byte by byte is looked at too: the panel would have
+    /// nothing to draw. One that moves is not read, whatever is in it.
+    #[test]
+    fn one_that_fits_and_cannot_be_seen_is_told() {
+        let photo = as_opaque_png(&scene(200, 100));
+        for (what, file, bytes) in [
+            ("no pixels", "a.jpg", jpeg(0xC0, 8, 100, 100)),
+            (
+                "no pixels",
+                "a.png",
+                png_from(&[ihdr(10, 10), chunk(b"IEND", &[])]),
+            ),
+            ("no pixels", "a.webp", webp_image(10, 10)),
+            ("half of them", "a.png", photo[..photo.len() / 2].to_vec()),
+            ("two sizes", "a.jpg", of_two_sizes(0xD0, 100, 100)),
+        ] {
+            for use_ in [ImageUse::ButtonImage, ImageUse::Icon] {
+                let why = fitted(file, bytes.clone(), use_).map(|_| "it is put");
+                let Err(PictureProblem::Broken { file: said, .. }) = why else {
+                    panic!("{file}, {what}: {why:?}");
+                };
+                assert_eq!(said, file);
+            }
+        }
+        let moving = gif(256, 256, 3);
+        assert_kept(&fits("a.gif", &moving, ImageUse::Icon), &moving, "it moves");
     }
 
     fn pixels(width: u32, height: u32) -> ImageMeasure {
@@ -1176,9 +1264,54 @@ mod tests {
         broken("a.png", photo[..photo.len() / 2].to_vec());
     }
 
+    /// Nothing is missing in these: they are read to their end, and what is in them is
+    /// no image. That they are incomplete would send the user to look for another copy.
+    #[test]
+    fn one_that_is_whole_and_cannot_be_read_is_not_said_to_be_incomplete() {
+        let nonsense = png_from(&[
+            ihdr(10, 10),
+            chunk(b"IDAT", b"nothing that can be read"),
+            chunk(b"IEND", &[]),
+        ]);
+        let large = png_from(&[
+            ihdr(1500, 1000),
+            chunk(b"IDAT", b"nothing that can be read"),
+            chunk(b"IEND", &[]),
+        ]);
+        for (file, bytes) in [
+            ("a.png", nonsense),
+            ("large.png", large),
+            ("two sizes.jpg", of_two_sizes(0xD0, 100, 100)),
+        ] {
+            let why = fitted(file, bytes, ImageUse::ButtonImage).map(|_| "it is put");
+            let Err(PictureProblem::Broken { file: said, reason }) = why else {
+                panic!("{file}: {why:?}");
+            };
+            assert_eq!(said, file);
+            assert_ne!(reason, UnsupportedImage::Truncated, "{file}");
+        }
+    }
+
+    /// The end of the file is what was missed.
+    #[test]
+    fn one_whose_file_ends_half_way_is_said_to_be_incomplete() {
+        for (width, height) in [(200, 100), (1500, 1000)] {
+            let photo = as_opaque_png(&scene(width, height));
+            let half = photo[..photo.len() / 2].to_vec();
+            let why = fitted("a.png", half, ImageUse::ButtonImage).map(|_| "it is put");
+            assert_eq!(
+                why,
+                Err(PictureProblem::Broken {
+                    file: "a.png".into(),
+                    reason: UnsupportedImage::Truncated,
+                })
+            );
+        }
+    }
+
     #[test]
     fn a_webp_called_jpg_is_taken() {
-        let bytes = webp_image(10, 10);
+        let bytes = as_still(10, ImageFormat::WebP);
         let picture = fits("photo.jpg", &bytes, ImageUse::ButtonImage);
         assert_eq!(picture.kind, ImageKind::Webp);
         assert_kept(&picture, &bytes, "it");
@@ -1471,6 +1604,7 @@ mod tests {
             from.buttons[0].faces.push(EditFace {
                 value: "on".into(),
                 label: None,
+                label_language: None,
                 tap: None,
                 look,
             });

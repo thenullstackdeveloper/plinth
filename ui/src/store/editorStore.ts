@@ -193,6 +193,8 @@ function finished(template: EditTemplate, saved: EditTemplate | null, empty: str
       ...does,
       label: button.label.trim() === "" ? button.id : button.label,
       tap: does.tap ?? (button.shows ? null : A_KEY),
+      // A state leads nowhere, in any language.
+      faces: button.faces.map((face) => ({ ...face, tap: whereItGoes(face.tap, false) })),
       ...(apart.length > 0 && { apart: apart.map((one) => ({ ...one, action: whereItGoes(one.action, true) })) }),
     };
   });
@@ -229,20 +231,30 @@ function isStill(problem: EditProblem, template: EditTemplate): boolean {
 
 const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others. */
+/**
+ * Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others.
+ * Nor is the language of a name that a state does not have any more.
+ */
 function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
   const bare = (template: EditTemplate) => ({
     ...template,
-    buttons: template.buttons.map((button) => ({ ...button, copyOf: null })),
+    // What a button does in its other languages is put last, wherever it was among its fields.
+    buttons: template.buttons.map(({ apart = [], ...button }) => ({
+      ...button,
+      copyOf: null,
+      faces: button.faces.map((face) => (face.label === null ? { ...face, labelLanguage: null } : face)),
+      apart,
+    })),
   });
   return a === b || same(bare(a), bare(b));
 }
 
 /** Whether what is in both is called the same: opened again in another language, it is not. */
 function saysTheSame(a: EditTemplate, b: EditTemplate): boolean {
-  const said = new Map(a.buttons.map(({ id, label }) => [id, label]));
+  const labels = ({ label, faces }: EditButton) => JSON.stringify([label, faces.map((face) => face.label)]);
+  const said = new Map(a.buttons.map((button) => [button.id, labels(button)]));
   return (
-    b.buttons.every(({ id, label }) => (said.get(id) ?? label) === label) &&
+    b.buttons.every((button) => (said.get(button.id) ?? labels(button)) === labels(button)) &&
     same(a.pages.map(({ name }) => name), b.pages.map(({ name }) => name)) &&
     same(a.folders.map(({ name }) => name), b.folders.map(({ name }) => name))
   );
@@ -463,6 +475,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   const stopChecking = () => {
     checking += 1;
     clearTimeout(timer);
+  };
+
+  /** There is nothing left to ask: does what waited for it, once, with the keys as they are now. */
+  const goOn = () => {
+    const [then, renamed] = [after, became];
+    after = null;
+    set({ asking: false });
+    then?.((key) => (key === renamed?.from ? renamed.to : key));
   };
 
   /** Asks Rust what is wrong with the draft, a moment after the last change. */
@@ -1032,11 +1052,17 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         set({ saving: false, askingFolder: null });
         // Nothing was opened in its place while it was being saved.
         if (get().editor === null) void get().open();
+        // Of one that is gone there is nothing to ask.
+        if (isGone() && !get().dirty) goOn();
       }
       if (get().error !== null) return;
+      // Leaving was asked meanwhile, and there may be nothing left to ask.
+      if (!get().dirty) set({ asking: false });
       // Without changes, what is shown is the template on the panel.
       isMine = true;
       await get().open();
+      if (get().dirty) return set({ asking: after !== null });
+      goOn();
     },
 
     forgetTemplate(key) {
@@ -1057,7 +1083,6 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     async answer(what) {
-      const then = after;
       became = null;
       if (what === "save") {
         await get().save();
@@ -1070,12 +1095,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       } else if (what === "discard") {
         get().discard();
       }
-      after = null;
-      set({ asking: false });
-      if (what === "stay") return;
-      // Saving, above, may have set it.
-      const renamed = became as { from: string | null; to: string } | null;
-      then?.((key) => (key === renamed?.from ? renamed.to : key));
+      if (what === "stay") after = null;
+      goOn();
     },
 
     answerFolder(yes) {

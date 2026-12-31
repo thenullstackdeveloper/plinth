@@ -1008,7 +1008,7 @@ test("settings lists the template's contrast problems", async ({ page }) => {
   await page.goto("/#settings");
   const check = page.getByRole("region", { name: "Template check" });
   await expect(check.getByRole("listitem")).toHaveText([
-    "danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)",
+    "danger_key · color.button.text.rest on color.button.background.rest · 2.0:1 (needs 4.5:1)",
     "theme · color.button.border on color.sidebar.background · 1.5:1 (needs 3:1)",
   ]);
   // A warning, not a refusal: nothing is shown as an error.
@@ -2940,16 +2940,16 @@ const SPOKEN = Object.keys(CATALOGUES) as UiLanguage[];
 
 /** How 2.08 and 4.5 are written in each one, by hand. */
 const RATIOS: Record<UiLanguage, [string, string]> = {
-  en: ["2.1", "4.5"],
-  es: ["2,1", "4,5"],
-  "pt-BR": ["2,1", "4,5"],
-  fr: ["2,1", "4,5"],
-  de: ["2,1", "4,5"],
-  pl: ["2,1", "4,5"],
-  ru: ["2,1", "4,5"],
-  "zh-Hans": ["2.1", "4.5"],
-  ja: ["2.1", "4.5"],
-  ko: ["2.1", "4.5"],
+  en: ["2.0", "4.5"],
+  es: ["2,0", "4,5"],
+  "pt-BR": ["2,0", "4,5"],
+  fr: ["2,0", "4,5"],
+  de: ["2,0", "4,5"],
+  pl: ["2,0", "4,5"],
+  ru: ["2,0", "4,5"],
+  "zh-Hans": ["2.0", "4.5"],
+  ja: ["2.0", "4.5"],
+  ko: ["2.0", "4.5"],
 };
 
 for (const tag of SPOKEN) {

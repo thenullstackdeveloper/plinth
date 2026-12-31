@@ -420,6 +420,7 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
         UnsupportedImage::UnsupportedJpeg => "такой вид JPEG не поддерживается",
         UnsupportedImage::UnknownBlock => "в файле есть неизвестный блок",
         UnsupportedImage::NoSvgNamespace => "не указано пространство имён SVG",
+        UnsupportedImage::Undecodable => "внутри не изображение, или файл повреждён",
     }
 }
 
@@ -559,6 +560,9 @@ fn template_error(error: &TemplateError) -> String {
         }
         TemplateError::InStep { id, step, error } => {
             format!("кнопка `{id}`, шаг {step}: {}", template_error(error))
+        }
+        TemplateError::InState { state, error } => {
+            format!("{} (состояние {state})", template_error(error))
         }
         TemplateError::InStyle { id, error } => {
             format!("ошибка в стиле кнопки `{id}`: {}", template_error(error))

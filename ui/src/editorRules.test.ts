@@ -256,8 +256,60 @@ describe("with several reasons, the first one is said", () => {
   ]);
 });
 
-/** Written by the tests of Rust: what the loader of the templates answers to each one. */
-type Judged = { button: EditButton; gesture: Gesture; action: EditAction | null; taken: boolean };
+/** Why a state cannot do something. */
+type OfState = "stateKeys" | "stateNoTap" | "stateGesture";
+const inState = (of: EditButton, gesture: Gesture, action: EditAction | null): string | null => whyNot(of, gesture, action, 0);
+const state = (value: string, tap: EditAction | null = null): EditButton["faces"][number] => ({
+  value,
+  label: null,
+  labelLanguage: null,
+  tap,
+  look: NO_LOOK,
+});
+/** Those that show something: with a tap, and only to be seen. */
+const TWO_STATES = button({ shows: true, faces: [state("on"), state("off", keys)] });
+const ONLY_SHOWS = button({ shows: true, tap: null, faces: [state("above 80")] });
+const goes: EditAction = { kind: "steps", steps: [{ kind: "keys", keys: ["m"], holdMs: null }, { kind: "app", action: "app.back" }] };
+
+describe("a state", () => {
+  test("a_state_only_sends_keys", () => {
+    for (const action of [keys, steps, unknown]) expect(inState(TWO_STATES, "tap", action), called(action)).toBeNull();
+    const why: OfState = "stateKeys";
+    for (const action of [...RUNNING, ...ONLY_IN_THE_TAP, ...ANYWHERE, goes]) {
+      expect(inState(TWO_STATES, "tap", action), called(action)).toBe(why);
+    }
+    // Nothing of its own is what the button does.
+    expect(inState(TWO_STATES, "tap", null)).toBeNull();
+    expect(whyNot(TWO_STATES, "tap", null), "the button itself needs one").toBe("needsTap");
+  });
+
+  test("a_button_that_only_shows_gives_its_states_no_keys", () => {
+    const why: OfState = "stateNoTap";
+    for (const action of [keys, steps, hold, quit]) expect(inState(ONLY_SHOWS, "tap", action), called(action)).toBe(why);
+    expect(inState(ONLY_SHOWS, "tap", null)).toBeNull();
+  });
+
+  test("its other gestures are those of the button", () => {
+    const why: OfState = "stateGesture";
+    for (const of of [TWO_STATES, ONLY_SHOWS, button({ ...TWO_STATES, longPress: keys })]) {
+      for (const gesture of OTHERS) {
+        for (const action of [keys, steps, hold, ...ANYWHERE]) expect(inState(of, gesture, action), `${gesture}: ${called(action)}`).toBe(why);
+      }
+    }
+  });
+
+  test("the button itself is judged as before", () => {
+    for (const gesture of GESTURES) {
+      for (const action of [keys, hold, quit, null]) {
+        expect(whyNot(TWO_STATES, gesture, action, null)).toBe(whyNot(TWO_STATES, gesture, action));
+      }
+    }
+    expect(whyNot(TWO_STATES, "tap", hold, null)).toBe("showsRuns");
+  });
+});
+
+/** Written by the tests of Rust: what the loader of the templates answers to each one, of the button or of its state `face`. */
+type Judged = { button: EditButton; face: number | null; gesture: Gesture; action: EditAction | null; taken: boolean };
 const judged = shared as unknown as Judged[];
 
 test("what_the_rules_allow_the_loader_takes", () => {
@@ -267,8 +319,11 @@ test("what_the_rules_allow_the_loader_takes", () => {
       expect(some, `there is a ${gesture} that is ${taken ? "" : "not "}taken`).toBe(true);
     }
   }
+  for (const taken of [true, false]) {
+    expect(judged.some((row) => row.face !== null && row.taken === taken), `there is a state that is ${taken}`).toBe(true);
+  }
   const different = judged
-    .map((row) => ({ ...row, why: whyNot(row.button, row.gesture, row.action) }))
+    .map((row) => ({ ...row, why: whyNot(row.button, row.gesture, row.action, row.face) }))
     .filter(({ why, taken }) => (why === null) !== taken);
   expect(different).toEqual([]);
 });

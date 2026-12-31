@@ -556,8 +556,8 @@ const GOLDEN: &[(&str, &str, &str)] = &[
     ),
     (
         "show-panel-action-in-state.yaml",
-        r##"`cpu` has a state whose tap is a panel action; a state only sends keys"##,
-        r##"el toque de un estado de `cpu` es una acción del panel, y un estado solo envía teclas"##,
+        r##"`cpu` has a state whose tap is a panel action; a state only sends keys (state 1)"##,
+        r##"el toque de un estado de `cpu` es una acción del panel, y un estado solo envía teclas (estado 1)"##,
     ),
     (
         "show-param-not-for-source.yaml",

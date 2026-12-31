@@ -407,6 +407,7 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
         UnsupportedImage::UnsupportedJpeg => "ten rodzaj JPEG nie jest obsługiwany",
         UnsupportedImage::UnknownBlock => "zawiera nieznany blok",
         UnsupportedImage::NoSvgNamespace => "brakuje przestrzeni nazw SVG",
+        UnsupportedImage::Undecodable => "jego zawartość nie jest obrazem albo jest uszkodzona",
     }
 }
 
@@ -551,6 +552,9 @@ fn template_error(error: &TemplateError) -> String {
         }
         TemplateError::InStep { id, step, error } => {
             format!("krok {step} w `{id}`: {}", template_error(error))
+        }
+        TemplateError::InState { state, error } => {
+            format!("{} (stan {state})", template_error(error))
         }
         TemplateError::InStyle { id, error } => {
             format!("nieprawidłowy styl w `{id}`: {}", template_error(error))

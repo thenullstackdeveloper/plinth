@@ -864,7 +864,7 @@ export const WithContrastProblems: Story = {
     const check = await canvas.findByRole("region", { name: "Template check" });
     const lines = await within(check).findAllByRole("listitem");
     await expect(lines.map((line) => line.textContent)).toEqual([
-      "danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)",
+      "danger_key · color.button.text.rest on color.button.background.rest · 2.0:1 (needs 4.5:1)",
       "danger_key · color.button.border on color.panel.background · 2.5:1 (needs 3:1)",
     ]);
     await expect(within(check).queryByText("No contrast problems")).toBeNull();
@@ -932,7 +932,7 @@ export const InSpanish: Story = {
 
     const check = await canvas.findByRole("region", { name: "Revisión de la plantilla" });
     await expect(within(check).getByRole("listitem")).toHaveTextContent(
-      "danger_key · color.button.text.rest sobre color.button.background.rest · 2,1:1 (necesita 4,5:1)",
+      "danger_key · color.button.text.rest sobre color.button.background.rest · 2,0:1 (necesita 4,5:1)",
     );
   },
 };

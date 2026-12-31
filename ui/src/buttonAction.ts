@@ -39,7 +39,7 @@ export function kindOf(action: EditAction | null): Kind | null {
   return onlyKey(action) === null ? "macro" : "keys";
 }
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Where a button can go: the next page and the like, the pages of the root and every folder. */
 export function destinations(template: EditTemplate, say: Say): { action: string; name: string }[] {

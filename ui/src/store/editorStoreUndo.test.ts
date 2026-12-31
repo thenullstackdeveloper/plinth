@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { EditProblem, Editor, EditTemplate, Picture } from "../adapters/panelApi";
-import { drawingOf, pictureKey } from "../look";
+import { drawingOf, NO_LOOK, pictureKey } from "../look";
 import editorFixture from "../testing/fixtures/editor.json";
 import { changeButton, useEditorStore } from "./editorStore";
 
@@ -325,6 +325,7 @@ test("without the text that had it, it says so and nothing is saved", async () =
     original: null,
     reason: "original-gone",
     button: null,
+    face: null,
     gesture: null,
     step: null,
     place: null,
@@ -413,5 +414,24 @@ test("one chosen while it is being saved is still to be saved", async () => {
   expect(store().dirty).toBe(true);
   await store().save();
   expect(imagePut("build")).toEqual({ kind: "file", path: "images/fire-8.png" });
+  expect(store().dirty).toBe(false);
+});
+
+// The draft keeps in which language it was, to write it there if it has a name again; the file has nothing of it.
+test("a name of a state that is taken away is as it was saved once it is done again", async () => {
+  const face = { value: "off", label: "Cerrada" as string | null, labelLanguage: "es" as string | null, tap: null, look: NO_LOOK };
+  const withFace = (template: EditTemplate, its: Partial<typeof face>) =>
+    changeButton(template, "map", (button) => ({ ...button, shows: true, faces: [{ ...face, ...its }] }));
+  onPanel = { ...onPanel, template: withFace(onPanel.template, {}) };
+  await store().open();
+  store().change((template) => withFace(template, { label: null }));
+  expect(store().dirty).toBe(true);
+  await store().save();
+  onPanel = { ...onPanel, template: withFace(onPanel.template, { label: null, labelLanguage: null }) };
+  await store().open();
+  expect(store()).toMatchObject({ dirty: false, canUndo: true });
+  store().undo();
+  expect(store().dirty).toBe(true);
+  store().redo();
   expect(store().dirty).toBe(false);
 });

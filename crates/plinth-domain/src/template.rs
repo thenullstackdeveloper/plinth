@@ -2201,16 +2201,19 @@ fn state_adds_a_tap(component: &Component) -> Option<InvalidCode> {
 }
 
 /// The tap of a face only sends keys: it is no panel action and has no
-/// panel step.
+/// panel step. The first face that does is told by its number.
 fn panel_action_in_state(component: &Component) -> Option<InvalidCode> {
     faces(component)
         .iter()
-        .any(|face| match &face.tap {
+        .position(|face| match &face.tap {
             Some(Action::App(_)) => true,
             Some(Action::Sequence(sequence)) => sequence.apps().next().is_some(),
             _ => false,
         })
-        .then_some(InvalidCode::PanelActionInState)
+        .map(|at| InvalidCode::InState {
+            state: at + 1,
+            code: Box::new(InvalidCode::PanelActionInState),
+        })
 }
 
 /// No language gives a tap to a button without one: a button that only
@@ -3064,7 +3067,8 @@ mod tests {
         );
         assert_eq!(
             only(cpu(vec![face(Condition::Below(5)), tapping(home)]).tap(keys_m())).unwrap_err(),
-            on_button("x", InvalidCode::PanelActionInState)
+            // It says which state, as what else is wrong with one: it did not.
+            in_state(2, "x", InvalidCode::PanelActionInState)
         );
         let home_step = Action::Sequence(
             crate::step::Sequence::new(vec![
@@ -3075,7 +3079,7 @@ mod tests {
         );
         assert_eq!(
             only(cpu(vec![tapping(home_step)]).tap(keys_m())).unwrap_err(),
-            on_button("x", InvalidCode::PanelActionInState)
+            in_state(1, "x", InvalidCode::PanelActionInState)
         );
         // What they allow: a face over a button without a tap that changes
         // only what it shows, and keys, steps of keys or a game action over
