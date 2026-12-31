@@ -170,6 +170,8 @@ export type RenderView = {
   grid: KeyGrid;
   /** How the panel moves, as the user chose it in the settings: Rust sends it, the UI only follows it. */
   motion: MotionMode;
+  /** How much the pictures of the template move, as the user chose it in the settings. */
+  movingPictures: MovingPictures;
   /** Whether the mouse is kept off the panel, as the user last chose it, whether or not it acts now: a mouse button shows pressed while it is `true`. */
   mouseGuard: boolean;
   /** The one image behind the whole panel, pages and sidebar alike, that stays still when the page changes: a key of the template's images. Absent when the template has none. */
@@ -193,6 +195,12 @@ export type LayoutMode = "fill" | "fixed";
  * `reduced` fades even when the system animates.
  */
 export type MotionMode = "system" | "always" | "reduced";
+
+/**
+ * How much the pictures of a template move, as Rust names it: `quality` as they are drawn, `balanced` at
+ * about ten frames a second where it can be done, and `performance` not at all.
+ */
+export type MovingPictures = "quality" | "balanced" | "performance";
 
 /** The side of the panel the sidebar is on. */
 export type SidebarSide = "left" | "right";
@@ -385,7 +393,8 @@ export type KeySize = "small" | "medium" | "large";
  * the keys in use, as Rust counts them; the panel's size, in CSS pixels; and
  * where the panel really is (`placed`), which is the window on the main
  * display while the chosen one is missing or no template fits it. Its
- * `monitor` is null when that display has no `id`.
+ * `monitor` is null when that display has no `id`. `onScreen` is whether the
+ * panel is shown on this computer.
  */
 export type DisplaySettings = {
   monitor: string | null;
@@ -396,13 +405,16 @@ export type DisplaySettings = {
   templateSetsKeys: boolean;
   layout: LayoutMode;
   motion: MotionMode;
+  movingPictures: MovingPictures;
   keepMouseOff: boolean;
+  keepWindowsOff: boolean;
   sidebarSide: SidebarSide;
   fitRows: number;
   fitCols: number;
   panelWidth: number;
   panelHeight: number;
   placed: { monitor: string | null; fullScreen: boolean };
+  onScreen: boolean;
 };
 
 /** The displays connected now, in the system's order. */
@@ -435,9 +447,28 @@ export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_motion", { motion });
 }
 
+/** Saves how much the pictures of the template move, and they change at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setMovingPictures(movingPictures: MovingPictures): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_moving_pictures", { movingPictures });
+}
+
 /** Saves whether the mouse is kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_keep_mouse_off", { on });
+}
+
+/** Saves whether the windows of other applications are kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
+export function setKeepWindowsOff(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_keep_windows_off", { on });
+}
+
+/**
+ * Saves whether the panel is shown on this computer, and shows it or takes it away at once; resolves to the
+ * settings as saved. Rejects with the reason in text when they could not be saved: it holds until Plinth closes,
+ * and `settings-changed` has them read again.
+ */
+export function setPanelOnScreen(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_panel_on_screen", { on });
 }
 
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
@@ -660,8 +691,11 @@ export type EditTemplate = {
   doubleTapMs: number;
 };
 
+/** What is drawn in the place of an image that moves: standing still, or slowed. One that cannot be so has none. */
+export type ImageCopies = { still?: string; balanced?: string };
+
 /** The image of a button; `mask` says it is drawn in the colour of the text. */
-export type EditorImage = { uri: string; mask: boolean };
+export type EditorImage = { uri: string; mask: boolean } & ImageCopies;
 
 /** Something a button can open; not `shown` when it is not on this computer, or the user hid it. */
 export type Launcher = { name: string; shown: boolean };
@@ -725,7 +759,7 @@ export type Saved = {
 export type NotSaved = Reason & { changed: boolean; becomesFolder: string | null };
 
 /** A picture the user chose, which is not saved yet; `was` is the size it had, if it was made smaller. */
-export type Picked = { id: number; name: string; uri: string; width: number; height: number; was: [number, number] | null };
+export type Picked = { id: number; name: string; uri: string; width: number; height: number; was: [number, number] | null } & ImageCopies;
 
 /** Asks for a picture for `use`, or null if none is chosen; it rejects with why it is not put. */
 export function pickPicture(use: "icon" | "image"): Promise<Picked | null> {

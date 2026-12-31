@@ -365,12 +365,15 @@ const USING_PARTS = [
 const SETTINGS = [
   "Template",
   "Where the panel goes",
+  "Show the panel on this PC",
   "Show as",
   "Sidebar side",
   "Keep the mouse off the panel",
+  "Keep windows off the panel",
   "Layout",
   "Key size",
   "Animations",
+  "Moving pictures",
   "Language",
   "Template check",
   "Buttons",
@@ -925,6 +928,24 @@ describe("docs", () => {
     for (const name of ["Small", "Medium", "Large"]) {
       expect(keySize, name).toMatch(new RegExp(`\\*\\*${name}\\.?\\*\\*`));
     }
+  });
+
+  it("using plinth explains how much the pictures move", () => {
+    // A part of its own, with the choices in bold as the settings name them.
+    const pictures = part(read(USING), "Moving pictures");
+    expect(pictures, "no part «Moving pictures»").toBeDefined();
+    for (const name of ["Quality", "Balanced", "Performance"]) {
+      expect(pictures, name).toMatch(new RegExp(`\\*\\*${name}\\.?\\*\\*`));
+    }
+    // What cannot be slowed, so nobody takes it for a fault.
+    expect(plain(prose(pictures))).toMatch(/\bSVG\b/);
+  });
+
+  it("the template guide says how to save a picture that can be slowed", () => {
+    const said = paragraphs(prose(read("docs/templates.md"))).filter((each) => /\bBalanced\b/.test(each));
+    expect(said.length, "nothing says what Balanced does to a picture").toBeGreaterThan(0);
+    // With a tool anybody has, and how.
+    expect(read("docs/templates.md")).toMatch(/img2webp[^\n]*-kmax/);
   });
 
   it("using plinth explains both layouts", () => {

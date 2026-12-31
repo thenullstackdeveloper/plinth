@@ -1,6 +1,62 @@
 {
   "templates": [
     {
+      "component": "cpu",
+      "page": "root/home",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "volume_down",
       "page": "root/home",
       "template": "bundled/desktop/",
@@ -52,6 +108,13 @@
     },
     {
       "component": "open_browser",
+      "page": "root/home",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "open_browser",
+      "gesture": "long_press",
       "page": "root/home",
       "template": "bundled/desktop/",
       "timeline": []
@@ -3588,6 +3651,1225 @@
       "component": "quit",
       "page": "sidebar",
       "template": "fixtures/keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "volume_down",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              114,
+              "down"
+            ],
+            [
+              114,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "volume_up",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_apps",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_games",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_browser",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_windows",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_media",
+      "page": "root/home",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_browser",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_explorer",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_calculator",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_onepassword",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_gemini",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_slack",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_telegram",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_whatsapp",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_discord",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_spotify",
+      "page": "apps/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_steam",
+      "page": "games/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_battlenet",
+      "page": "games/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_razer",
+      "page": "games/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "new_tab",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_tab",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reopen_tab",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_tab",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_tab",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reload",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "full_screen",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              87,
+              "down"
+            ],
+            [
+              87,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "full_screen",
+      "page": "browser/main",
+      "press": 2,
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              87,
+              "down"
+            ],
+            [
+              87,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "address_bar",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "history",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "downloads",
+      "page": "browser/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "cut",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "select_all",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "task_manager",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "show_desktop",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "screenshot",
+      "page": "windows/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "prev_track",
+      "page": "media/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              165,
+              "down"
+            ],
+            [
+              165,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "play_pause",
+      "page": "media/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_track",
+      "page": "media/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "stop_media",
+      "page": "media/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              166,
+              "down"
+            ],
+            [
+              166,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mute",
+      "page": "media/main",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/desktop-simple.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/desktop-simple.yaml",
       "timeline": []
     },
     {

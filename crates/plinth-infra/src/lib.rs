@@ -13,6 +13,7 @@ pub mod front_app;
 pub mod icon_library;
 pub mod image_check;
 pub mod image_import;
+pub mod image_rate;
 pub mod image_still;
 pub mod input_log;
 #[cfg(target_os = "linux")]
@@ -47,4 +48,5 @@ pub mod template_fs;
 pub mod template_text;
 pub mod theme_scalars;
 pub mod win_keys;
+pub mod window_guard;
 pub mod window_placement;

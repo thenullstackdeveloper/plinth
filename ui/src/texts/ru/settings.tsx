@@ -27,11 +27,16 @@ export const settings: Texts["settings"] = {
     windowOn: (name) => `В окне: ${name}`,
     windowOnMain: "В окне на основном мониторе",
   },
+  onScreen: { title: "Показывать панель на этом ПК", hint: "Без неё Plinth остаётся в трее" },
   shownAs: { title: "Показывать", fullScreen: "Во весь экран", window: "В окне" },
   sidebarSide: { title: "Боковая панель", left: "Слева", right: "Справа" },
   mouse: {
     title: "Не пускать мышь на панель",
-    hint: "Только когда панель во весь экран и не на основном мониторе",
+    hint: "Только во весь экран и не на основном мониторе",
+  },
+  windows: {
+    title: "Не пускать окна на панель",
+    hint: "С панелью во весь экран уходят на основной монитор",
   },
   layout: { title: "Компоновка", fill: "Заполнить экран", fixed: "Фикс. размер" },
   keySize: {
@@ -51,7 +56,7 @@ export const settings: Texts["settings"] = {
       // After "до", the genitive.
       const row = plural("ru", rows, { one: "ряда", few: "рядов", many: "рядов", other: "ряда" });
       const key = plural("ru", cols, { one: "кнопки", few: "кнопок", many: "кнопок", other: "кнопки" });
-      return `Помещается до ${rows} ${row} × ${cols} ${key}`;
+      return `До ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -62,6 +67,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Сдвиг и зум, даже если Windows просит меньше движения",
     systemHint: "Сдвиг и зум, если Windows не просит меньше движения",
     reducedHint: "Затухание вместо сдвига и зума",
+  },
+  movingPictures: {
+    title: "Движущиеся рисунки",
+    quality: "Качество",
+    balanced: "Баланс",
+    performance: "Скорость",
+    qualityHint: "Как нарисованы",
+    balancedHint: "10 кадров в секунду, где возможно",
+    performanceHint: "Неподвижны",
   },
   language: {
     title: "Язык · Language",

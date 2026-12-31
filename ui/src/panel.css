@@ -210,6 +210,8 @@ main:has(> .panel) {
   font-size: var(--plinth-font-label-size);
   font-weight: var(--plinth-font-label-weight);
   line-height: var(--plinth-font-label-line-height);
+  /* A <button> centres its text by itself; a key that only shows a reading is a <div>, which does not. */
+  text-align: center;
   /* A tap is a press at once, never the start of a double-tap zoom. */
   touch-action: manipulation;
   transition:
@@ -711,44 +713,68 @@ main:has(> .panel) {
 
 /* The layer of the template error card, over the pages and the sidebar. It
    lets touches through around the card, so the panel stays usable while the
-   card is shown; App sets the template's tokens on it, as on .panel. */
+   card is shown; App sets the template's tokens on it, as on .panel. The card
+   is sized from it, as a dialog from its layer, so it has no padding either. */
 .template-error-layer {
   position: fixed;
   inset: 0;
   z-index: 1;
+  container: panel-dialog / size;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  box-sizing: border-box;
-  padding: var(--plinth-size-page-padding);
   pointer-events: none;
 }
 
-/* The card: the sidebar's colours and the labels' type, so it reads like the
-   rest of the panel (`color.button.text.rest` on `color.sidebar.background` is
-   14.0:1). A long message scrolls inside it, never out of the window. */
+/* The card: the box and the sizes of the panel's dialogs (`.panel-dialog`,
+   below), with Close beside the words, so it covers fewer keys
+   (`color.button.text.rest` on `color.sidebar.background` is 14.0:1). A long
+   message scrolls inside it, never out of the window. */
 .template-error-card {
   pointer-events: auto;
   color-scheme: dark; /* its scroll bar */
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--plinth-size-sidebar-gap);
-  max-width: 100%;
-  max-height: 100%;
-  width: 560px;
-  padding: var(--plinth-size-sidebar-padding) var(--plinth-size-page-padding);
-  background-color: var(--plinth-color-sidebar-background);
-  color: var(--plinth-color-button-text-rest);
-  border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
-  border-radius: var(--plinth-size-button-radius);
-  font-family: var(--plinth-font-label-family);
-  font-size: var(--plinth-font-label-size);
-  line-height: var(--plinth-font-label-line-height);
+  align-items: flex-end;
+  gap: calc(var(--dialog-scale) * 12px);
+  width: calc(var(--dialog-scale) * 560px);
+  margin-top: var(--dialog-edge);
 }
 
+/* The title, which stays, and the reason, which scrolls under it: as tall as
+   the card, which is what makes a long reason scroll, and in its middle when
+   Close is taller. */
+.template-error-card__words {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* With the largest type, a narrower window does not have 200px for the words
+   beside Close: it goes under them. */
+@container panel-dialog (width < 480px) {
+  .template-error-card {
+    flex-direction: column;
+  }
+
+  .template-error-card__words {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+}
+
+/* Up to three lines, so a long name leaves room for the reason. */
 .template-error-card__title {
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   margin: 0;
+  font-size: 1.25em;
   font-weight: var(--plinth-font-label-weight);
 }
 
@@ -776,27 +802,17 @@ main:has(> .panel) {
 
 .template-error-card__close {
   flex: none;
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* Close is a panel button, as the quit dialog's: at least a finger's size. */
-.template-error-card__close > .plinth-button {
-  flex: none;
-  min-height: var(--plinth-size-touch-target-min);
-  min-width: var(--plinth-size-touch-target-min);
-  padding: 0 var(--plinth-size-page-padding);
 }
 
 /* The error strip, over the bottom of the page and out of its layout, so no
    key moves or changes size: inside `.page`, which leaves the sidebar out,
    or in the window when no view has come. Its layer is a zooming page's
    (motion.ts), which it covers by coming after it, and the template error
-   card's, which covers it the same way; the quit dialog is over both.
-   Its colours and type are that card's, but its text stops growing at 16px
-   on lines of 20px: with the padding and the widest border (4px) it is 60px
-   high at most, less than the smallest key (64px), so it never covers more
-   than one row. */
+   card's, which covers it the same way; the panel's dialogs are over both.
+   Its colours are that card's, but its text does not grow with the window: it
+   is the theme's label up to 16px, on lines of 20px. With the padding and the
+   widest border (4px) it is 60px high at most, less than the smallest key
+   (64px), so it never covers more than one row. */
 .error-strip {
   position: absolute;
   left: var(--plinth-size-page-padding);
@@ -832,80 +848,139 @@ main:has(> .panel) {
    Its fixed 60% black dims what is under it and takes every touch, so
    nothing else presses or swipes while it is open. It fades in over
    `motion.page-transition.duration` whatever the Animations setting: a fade is what
-   Reduce motion does anyway. */
-.quit-dialog-layer {
+   Reduce motion does anyway. The box is sized from it, so it has no padding,
+   which a container query leaves out: the box keeps its own distance to the
+   edges of the window. */
+.panel-dialog-layer {
   position: fixed;
   inset: 0;
   z-index: 2;
+  container: panel-dialog / size;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  padding: var(--plinth-size-page-padding);
   background-color: rgb(0 0 0 / 60%);
-  animation: quit-dialog-fade-in var(--plinth-motion-page-transition-duration) ease-out;
+  animation: panel-dialog-fade-in var(--plinth-motion-page-transition-duration) ease-out;
 }
 
-@keyframes quit-dialog-fade-in {
+@keyframes panel-dialog-fade-in {
   from {
     opacity: 0;
   }
 }
 
-/* The box: the template error card's colours and type, as wide as its
-   text needs and never wider than the window. If the window is too low the
-   text is cut before the buttons, which keep the size of a sidebar button. */
-.quit-dialog {
+/* The sizes of the box, and of the template error card's, all from the tokens
+   and all times `--dialog-scale`, which grows with the window in three steps:
+   1 in the panel's own, 300px high, and 1.25 and 1.5 from that many times its
+   height. It stops there, where the default button of 64px is 96px high, the
+   most `size.button.min` allows. A window too narrow for the larger box keeps
+   the smaller one.
+   The letters are the theme's from 16px to 24px, so the largest type fits too.
+   A button is never lower than two lines of them. */
+.panel-dialog,
+.template-error-card {
+  --dialog-scale: 1;
+  --dialog-text: calc(var(--dialog-scale) * clamp(16px, var(--plinth-font-label-size), 24px));
+  --dialog-pad: calc(var(--dialog-scale) * clamp(16px, 2 * var(--plinth-size-page-padding), 24px));
+  --dialog-button: max(
+    min(var(--dialog-scale) * var(--plinth-size-button-min), 96px),
+    2 * 1.2 * var(--dialog-text) + 2 * var(--plinth-size-button-border-width)
+  );
+}
+
+@container panel-dialog (width >= 600px) and (height >= 375px) {
+  .panel-dialog,
+  .template-error-card {
+    --dialog-scale: 1.25;
+  }
+}
+
+@container panel-dialog (width >= 720px) and (height >= 450px) {
+  .panel-dialog,
+  .template-error-card {
+    --dialog-scale: 1.5;
+  }
+}
+
+/* The box of both: the sidebar's colours and the labels' type, so it reads
+   like the rest of the panel, and never out of the window. */
+.panel-dialog,
+.template-error-card {
+  --dialog-edge: min(var(--plinth-size-page-padding), 8px);
+
   box-sizing: border-box;
   display: flex;
-  flex-direction: column;
-  gap: var(--plinth-size-sidebar-gap);
-  width: max-content;
-  max-width: 100%;
-  max-height: 100%;
+  max-width: min(100% - 2 * var(--dialog-edge), var(--dialog-scale) * 900px);
+  max-height: calc(100% - 2 * var(--dialog-edge));
   overflow: hidden;
-  padding: var(--plinth-size-sidebar-padding) var(--plinth-size-page-padding);
+  padding: var(--dialog-pad);
   background-color: var(--plinth-color-sidebar-background);
   color: var(--plinth-color-button-text-rest);
   border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
-  border-radius: var(--plinth-size-button-radius);
+  border-radius: min(var(--plinth-size-button-radius), 24px);
   font-family: var(--plinth-font-label-family);
-  font-size: var(--plinth-font-label-size);
-  line-height: var(--plinth-font-label-line-height);
+  font-size: var(--dialog-text);
+  line-height: 1.25;
 }
 
-.quit-dialog__title {
-  flex: 0 1 auto;
-  min-height: 0;
+/* A dialog is as wide as its text needs. If the window is too low the text is
+   cut before the buttons, which keep their size. */
+.panel-dialog {
+  flex-direction: column;
+  width: max-content;
+}
+
+/* The question, the text and the buttons' labels take up to two lines, and
+   end in dots after the last. */
+.panel-dialog__title,
+.panel-dialog__text,
+.panel-dialog__buttons .plinth-button__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.panel-dialog__title {
+  min-height: 0;
   margin: 0;
+  font-size: 1.25em;
   font-weight: var(--plinth-font-label-weight);
 }
 
-.quit-dialog__text {
+.panel-dialog__text {
   min-height: 0;
-  margin: 0;
-  overflow: hidden;
+  margin: 4px 0 0;
 }
 
-.quit-dialog__buttons {
+/* With the largest type, a second line has no room under 375px. */
+@container panel-dialog (height < 375px) {
+  .panel-dialog__text {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* The buttons, equal and from side to side of the box. */
+.panel-dialog__buttons {
   flex: none;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--plinth-size-sidebar-gap);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(var(--dialog-scale) * var(--plinth-size-page-gap));
+  margin-top: calc(var(--dialog-scale) * 12px);
 }
 
-/* As large as a button of the sidebar, so a finger finds them as easily:
-   its width at least, wider for a longer text, and its height, which
-   PanelDialog reads from the sidebar on screen (`size.button.min` without
-   one). A text longer than the window ends in dots. */
-.quit-dialog__buttons > .plinth-button {
-  flex: 0 1 auto;
-  width: max-content;
-  min-width: calc(var(--plinth-size-sidebar-width) - 2 * var(--plinth-size-sidebar-padding));
-  height: var(--quit-dialog-button-height, var(--plinth-size-button-min));
-  min-height: var(--plinth-size-touch-target-min);
-  padding: 0 var(--plinth-size-page-padding);
+/* As wide as the sidebar at least, but never so wide that the two do not fit
+   in an upright window. Close is one of them. */
+.panel-dialog__buttons > .plinth-button,
+.template-error-card__close > .plinth-button {
+  min-width: min(var(--dialog-scale) * var(--plinth-size-sidebar-width), 240px, 40cqw);
+  min-height: var(--dialog-button);
+  padding: 0 calc(var(--dialog-pad) / 2);
+  font-size: var(--dialog-text);
+  line-height: 1.2;
 }
 
 /* The import window's frame: the same page on `#import`, on the panel's
@@ -1244,7 +1319,7 @@ main:has(> .panel) {
   align-items: center;
   gap: 1px 16px;
   margin: 0;
-  padding: 6px 0;
+  padding: 4px 0;
   border: 0;
   border-bottom: 1px solid var(--settings-line);
 }
@@ -1283,38 +1358,48 @@ main:has(> .panel) {
   line-height: 16px;
 }
 
-.settings-window__options-row,
-.settings-window__switch {
+.settings-window__switch,
+.settings-window__listed > .settings-window__select {
   grid-row: 1 / span 2;
   grid-column: 2;
 }
 
-/* With nothing to explain there is only one row, and both are centred in it. */
-.settings-window__setting:not(:has(> .settings-window__hints)) > .settings-window__options-row {
+/* With nothing to read under the name there is only one row, and all is centred in it. */
+.settings-window__setting:not(:has(> .settings-window__hints)) > .settings-window__switch-label,
+.settings-window__setting:not(:has(> .settings-window__hints)) .settings-window__switch,
+.settings-window__listed:not(:has(> .settings-window__hints)) > .settings-window__select {
   grid-row: 1;
 }
 
+/* What explains a row of choices goes under it, as wide as the setting, one after
+   another while they fit: beside the choices there is only room for a few words. */
+.settings-window__options-row {
+  grid-row: 1;
+}
+
+.settings-window__setting:has(> .settings-window__options-row) > .settings-window__hints {
+  flex-flow: row wrap;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  column-gap: 12px;
+}
+
 /* As wide as its longest choice, and never wider than what the name leaves. */
-.settings-window__language > .settings-window__select {
+.settings-window__language > .settings-window__select,
+.settings-window__listed > .settings-window__select {
   width: auto;
   max-width: 250px;
   height: var(--settings-option-height);
 }
 
-/* Its choices are too long to share the row with its name. */
-.settings-window__setting[data-stacked] {
-  grid-template-columns: auto;
-  justify-content: start;
-}
-
-.settings-window__setting[data-stacked] > .settings-window__options-row {
-  grid-row: auto;
-  grid-column: 1;
-  margin-top: 6px;
+/* A name with its line under it is an odd number of pixels tall: with this one it is centred on a whole one. */
+.settings-window__listed:has(> .settings-window__hints) > .settings-window__select {
+  margin-top: 1px;
 }
 
 .settings-window__options-row {
   display: flex;
+  grid-column: 2;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--settings-line);
@@ -1405,7 +1490,7 @@ main:has(> .panel) {
 /* The template check, whose lines the import window draws in a box. */
 .settings-window .import-view__notes {
   gap: 2px;
-  padding: 11px 0;
+  padding: 9px 0;
   border: 0;
 }
 

@@ -41,6 +41,7 @@
     "locked": false,
     "motion": "always",
     "mouseGuard": true,
+    "movingPictures": "quality",
     "pageTransitionMs": 200,
     "sidebar": [
       {

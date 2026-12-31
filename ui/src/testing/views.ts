@@ -114,6 +114,8 @@ export function viewWith(
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     // What Rust sends before the user chooses: the panel always animates.
     motion: "always",
+    // What Rust sends before the user chooses: the pictures move as they are drawn.
+    movingPictures: "quality",
     // What Rust sends before the user chooses: the mouse is kept off the panel.
     mouseGuard: true,
     // No `panelBackgroundId` unless given: Rust leaves it out for a template without `panel_background`.

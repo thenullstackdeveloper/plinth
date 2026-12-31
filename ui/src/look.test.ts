@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { EditorImage, EditTemplate, Look } from "./adapters/panelApi";
-import { drawingOf, hasLook, isBlank, NO_LOOK, pictureKey, settled, withColour } from "./look";
+import { drawingOf, drawingOfPicked, hasLook, isBlank, NO_LOOK, pictureKey, settled, withColour } from "./look";
 import editTemplate from "./testing/fixtures/edit-template.json";
 
 const OWN: [what: string, its: Partial<Look>][] = [
@@ -28,6 +28,13 @@ test("a picture is called as the template writes it", () => {
   expect(pictureKey({ kind: "named", name: "game:lorc/crossed-swords" })).toBe("game:lorc/crossed-swords");
   expect(pictureKey({ kind: "file", path: "img/a.png" })).toBe("img/a.png");
   expect(pictureKey({ kind: "new", id: 7 })).toBe("new:7");
+});
+
+test("the drawing of a picture just chosen has its copies, if it moves", () => {
+  const picked = { id: 7, name: "a.gif", uri: "moving", width: 8, height: 8, was: null };
+  expect(drawingOfPicked(picked)).toEqual({ uri: "moving", mask: false });
+  const copies = { still: "still", balanced: "slowed" };
+  expect(drawingOfPicked({ ...picked, ...copies })).toEqual({ uri: "moving", mask: false, ...copies });
 });
 
 test("a button is drawn with its icon, or with its image without one", () => {

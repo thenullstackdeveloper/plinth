@@ -12,6 +12,7 @@ import type {
   EditProblem,
   Editor,
   FoundIcons,
+  ImageCopies,
   EditTemplate,
   Effects,
   Gestures,
@@ -24,6 +25,7 @@ import type {
   Look,
   LooksDto,
   MotionMode,
+  MovingPictures,
   NavIntent,
   NavTransition,
   NotSaved,
@@ -163,13 +165,15 @@ export type FakeFolder = {
   pages: ComponentDto[][];
   pageIds: string[];
   pageNames?: (string | null)[];
+  /** The rows and columns of each page, by index, when its `grid` has more than its buttons reach. */
+  grids?: { rows: number; cols: number }[];
 };
 
 /** A saved choice of display: `set_display_settings`'s arguments. */
 export type SavedPlace = Pick<DisplaySettings, "monitor" | "fullScreen">;
 
-/** The saved settings the fake can start from: where the panel goes, the key size chosen and the layout. */
-export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout">;
+/** The saved settings the fake can start from: where the panel goes, the key size chosen, the layout and whether it is on this computer. */
+export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout" | "onScreen">;
 
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
@@ -203,7 +207,8 @@ export type FakeOptions = {
   displays?: Display[];
   /**
    * What was saved before Plinth settings opens: where the panel goes, the window on the primary
-   * display when absent; the key size, `medium` when absent, and the layout, `fill` when absent.
+   * display when absent; the key size, `medium` when absent; the layout, `fill` when absent; and
+   * whether the panel is on this computer, which it is when absent.
    */
   saved?: Partial<SavedSettings>;
   /** Which of the times icons are asked for fail, the first one being 1. */
@@ -246,6 +251,8 @@ export type FakeOptions = {
   lockRules?: Record<string, boolean>;
   /** How the panel moves, as the user chose it in the settings; `always`, Rust's default, when absent. */
   motion?: MotionMode;
+  /** How much the pictures move, as the user chose it in the settings; `quality`, Rust's default, when absent. */
+  movingPictures?: MovingPictures;
   /**
    * Button id → the launcher it opens. A button's `appAction` is only `launch`, as Rust sends it,
    * so the fake is told which launcher. None when absent.
@@ -606,9 +613,9 @@ function templateData(options: FakeOptions): TemplateData {
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
-    folders: (options.folders ?? []).map((folder) => ({
+    folders: (options.folders ?? []).map(({ grids, ...folder }) => ({
       ...folder,
-      pages: folder.pages.map((components) => withGrid(components)),
+      pages: folder.pages.map((components, i) => ({ ...withGrid(components), ...grids?.[i] })),
     })),
     opens: options.opens ?? {},
     swipeWhenLocked: options.swipeWhenLocked ?? false,
@@ -677,7 +684,7 @@ export type FakeEditor = {
 export type FakeTheme = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
 
 /** A picture of the user: `uri` tells it apart from others. */
-export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] };
+export type FakePick = { name: string; uri: string; width: number; height: number; was?: [number, number] } & ImageCopies;
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
@@ -748,7 +755,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * is the saved display while it is among them, and otherwise the window on the primary one, as
  * Rust's `placement` does. With `options.refuse`, a display is refused with that
  * text and nothing changes; without it, `set_display_settings`, `set_key_size`,
- * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
+ * `set_layout`, `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen` and `set_sidebar_side`
  * keep what they get, fire `panel-changed`, as Rust does before it answers,
  * and answer with all the settings, `Medium` keys and `fill`, unless `options.saved` says
  * others, and `options.motion` at first, as `display_settings` does after, with the
@@ -759,9 +766,14 @@ export type FakeCall = { cmd: string; args: unknown };
  * as large as the largest (`templateSetsKeys`), the same in both layouts, as Rust's `fits_key` and
  * `template_sets_keys`; and the grid that fits it with that size; every view carries the
  * grid of that size too, unless `options.grid` gives one, and the
- * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
+ * motion, how much the pictures move, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
- * `set_keep_mouse_off` change, as the side is the view's and the settings'.
+ * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
+ * kept off it, on at first too, is only of the settings. With the panel off this computer
+ * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
+ * at once, as the user's own. On again, the template of the application in use comes back.
+ * `set_moving_pictures` does as those, but fires `panel-readings`: with the same images, only the view
+ * is asked for again. `options.movingPictures` is the one at first, and a name Rust does not know is refused.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -814,7 +826,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "refuse" | "locked" | "asked"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "movingPictures" | "refuse" | "locked" | "asked"> & {
   data: TemplateData;
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
@@ -851,12 +863,13 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     data: templateData(options),
     defaultTheme: defaultTheme.vars,
     displays: options.displays ?? DEFAULT_DISPLAYS,
-    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", ...options.saved },
+    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", onScreen: true, ...options.saved },
     refuse: options.refuse,
     locked: options.locked,
     asked: options.asked,
     grid: options.grid,
     motion: options.motion ?? "always",
+    movingPictures: options.movingPictures,
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
     importDone: options.importDone ?? DEFAULT_IMPORT_DONE,
     startupErrors: [...(options.startupErrors ?? [])],
@@ -929,6 +942,7 @@ export function fakeWindow(
     locked: setup.locked ?? false,
     sidebarSide: setup.sidebarSide ?? "right",
     motion: setup.motion ?? "always",
+    movingPictures: setup.movingPictures ?? "quality",
     /** Whether the mouse is kept off the panel, as Rust's `keep_mouse_off`: on before the user chooses. */
     mouseGuard: true,
     /** The ids of the buttons whose key is held down, as Rust's `RuntimeState::active`. */
@@ -949,7 +963,7 @@ export function fakeWindow(
    * The settings the view does not hold too: whether the mouse is kept off and the side are
    * `state`'s. Where the panel is comes from these and the displays.
    */
-  let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion"> = {
+  let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion" | "onScreen"> = {
     ...setup.saved,
     motion: state.motion,
   };
@@ -1063,6 +1077,8 @@ export function fakeWindow(
   const refuseIfTold = () => {
     if (setup.refuse !== undefined) throw reason(setup.refuse);
   };
+  /** Whether the windows of other applications are kept off the panel. */
+  let keepWindowsOff = true;
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => {
     const fit = capacity(setup.defaultTheme, keyInUse());
@@ -1073,6 +1089,8 @@ export function fakeWindow(
       keysThatFit: (["small", "medium", "large"] as const).filter(fitsKey),
       templateSetsKeys: templateSetsKeys(),
       keepMouseOff: state.mouseGuard,
+      keepWindowsOff,
+      movingPictures: state.movingPictures,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,
       fitCols: fit.cols,
@@ -1211,6 +1229,7 @@ export function fakeWindow(
     gestures: data.gestures,
     grid: setup.grid ?? { ...capacity(data.theme, keyInUse()), mode: displaySettings.layout },
     motion: state.motion,
+    movingPictures: state.movingPictures,
     mouseGuard: state.mouseGuard,
     // Left out without one, as Rust leaves it out for a template without `panel_background`.
     ...(data.panelBackgroundId !== undefined && { panelBackgroundId: data.panelBackgroundId }),
@@ -1384,11 +1403,13 @@ export function fakeWindow(
       const refused = original === null ? "did not load" : "no se cargó";
       throw { message: `\`${label}\` ${refused}: ${message}`, original };
     }
-    if ((templates.app ?? null) !== null) {
+    if (displaySettings.onScreen && (templates.app ?? null) !== null) {
       if (key === templates.active?.key) return dropQuestion();
       ask(key);
       return tellQuestion();
     }
+    // Whatever was asked was about another one.
+    dropQuestion();
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
     emit("panel-changed", null);
@@ -1416,7 +1437,7 @@ export function fakeWindow(
    */
   const settle = () => {
     behind = state.locked;
-    if (behind) return;
+    if (behind || !displaySettings.onScreen) return;
     const own = templates.waiting ?? templates.active;
     const inUse = applications.saved.find(({ program }) => program === applications.inUse);
     const wanted = inUse && (applications.kept?.[inUse.program] ?? inUse.template);
@@ -1648,8 +1669,29 @@ export function fakeWindow(
           state.motion = (args as { motion: MotionMode }).motion;
           displaySettings = { ...displaySettings, motion: state.motion };
           return changed();
+        case "set_moving_pictures": {
+          // Tauri refuses the call without its argument, and Rust a name it does not know.
+          const { movingPictures } = args as { movingPictures?: MovingPictures };
+          if (movingPictures === undefined) {
+            throw "invalid args `movingPictures` for command `set_moving_pictures`: command set_moving_pictures missing required key movingPictures";
+          }
+          if (!["quality", "balanced", "performance"].includes(movingPictures)) {
+            throw `unknown moving pictures \`${movingPictures}\``;
+          }
+          state.movingPictures = movingPictures;
+          // The template and its images are the same: only the view is asked for again.
+          emit("panel-readings", null);
+          return settingsNow();
+        }
         case "set_keep_mouse_off":
           state.mouseGuard = (args as { on: boolean }).on;
+          return changed();
+        case "set_keep_windows_off":
+          keepWindowsOff = (args as { on: boolean }).on;
+          return changed();
+        case "set_panel_on_screen":
+          displaySettings = { ...displaySettings, onScreen: (args as { on: boolean }).on };
+          if (displaySettings.onScreen) settle();
           return changed();
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
@@ -1810,8 +1852,7 @@ export function fakeWindow(
           if ("refuse" in pick) throw pick.refuse;
           const known = picked.findIndex(({ uri }) => uri === pick.uri);
           const id = known === -1 ? picked.push(pick) : known + 1;
-          const { name, uri, width, height, was } = pick;
-          return { id, name, uri, width, height, was: was ?? null } satisfies Picked;
+          return { ...pick, id, was: pick.was ?? null } satisfies Picked;
         }
         case "check_edit": {
           if (setup.editorSays.problem !== undefined) return setup.editorSays.problem;
@@ -1875,7 +1916,10 @@ export function fakeWindow(
               becomesFolder: folderName,
             } satisfies NotSaved;
           }
-          const files = Object.entries(pictures).map(([id, path]) => [path, { uri: picked[Number(id) - 1].uri, mask: false }]);
+          const files = Object.entries(pictures).map(([id, path]) => {
+            const { uri, still, balanced } = picked[Number(id) - 1];
+            return [path, { uri, mask: false, still, balanced }];
+          });
           const isShown = (templates.active?.key ?? null) === from;
           revisions += 1;
           // Those of the icons that were put, as Rust reads them again.

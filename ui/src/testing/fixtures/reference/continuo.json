@@ -63,6 +63,7 @@
     "locked": false,
     "motion": "always",
     "mouseGuard": true,
+    "movingPictures": "quality",
     "pageTransitionMs": 200,
     "panelBackgroundId": "t1i0",
     "sidebar": [

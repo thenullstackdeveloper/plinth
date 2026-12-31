@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
+use plinth_application::ports::{
+    DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion, MovingPictures,
+};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
     AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, InputError,
@@ -30,14 +32,20 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use crate::applications::{
     app_on_panel, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now, Picked,
 };
-use crate::displays::{in_turn, place_panel_at, placed, platform_display_names, PanelPlace};
+use crate::displays::{
+    follow_switch, in_turn, place_panel_at, placed, platform_display_names, PanelPlace,
+};
 use crate::editor::{asks_first, AfterClose};
 use crate::import::{
     accept_import, cancel_and_close, save_import_report, summary_of, ImportDoneDto, ImportState,
     ImportSummaryDto,
 };
-use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView};
+use crate::panel::{
+    layout_name, motion_name, moving_pictures_name, Answer, GestureDto, NavIntentDto, Panel,
+    RenderView,
+};
 use crate::press_gate::PressGate;
+use crate::readings::READINGS_CHANGED_EVENT;
 use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
 use crate::templates::{
     choose_for_display, parse_template_key, template_loads, Refusal, TemplateFolders,
@@ -503,9 +511,14 @@ pub struct DisplaySettingsDto {
     pub layout: &'static str,
     /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
     pub motion: &'static str,
+    /// How much the pictures move, as [`moving_pictures_name`] names it.
+    pub moving_pictures: &'static str,
     /// Whether the mouse is kept off the panel while it is full screen on a
     /// display that is not the primary one.
     pub keep_mouse_off: bool,
+    /// Whether the windows of other applications are kept off it, with the
+    /// same condition.
+    pub keep_windows_off: bool,
     /// `"left"` or `"right"`, as [`sidebar_side_name`] names it.
     pub sidebar_side: &'static str,
     /// The rows, and the keys in a row, that fit the panel with the key size
@@ -516,6 +529,8 @@ pub struct DisplaySettingsDto {
     pub panel_width: u16,
     pub panel_height: u16,
     pub placed: PlacedDto,
+    /// Whether the panel is shown on this computer.
+    pub on_screen: bool,
 }
 
 impl DisplaySettingsDto {
@@ -547,13 +562,16 @@ impl DisplaySettingsDto {
             template_sets_keys: panel.template_sets_keys(),
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
+            moving_pictures: moving_pictures_name(panel.moving_pictures()),
             keep_mouse_off: panel.keep_mouse_off(),
+            keep_windows_off: panel.keep_windows_off(),
             sidebar_side: sidebar_side_name(panel.sidebar_side()),
             fit_rows: narrow(fit.rows),
             fit_cols: narrow(fit.cols),
             panel_width: panel.size().width,
             panel_height: panel.size().height,
             placed,
+            on_screen: panel.is_on_screen(),
         }
     }
 }
@@ -592,6 +610,17 @@ pub fn parse_motion(name: &str) -> Option<Motion> {
         "always" => Some(Motion::Always),
         "system" => Some(Motion::System),
         "reduced" => Some(Motion::Reduced),
+        _ => None,
+    }
+}
+
+/// How much the pictures move that the UI names `name`, or `None` for a name
+/// it never sends.
+pub fn parse_moving_pictures(name: &str) -> Option<MovingPictures> {
+    match name {
+        "quality" => Some(MovingPictures::Quality),
+        "balanced" => Some(MovingPictures::Balanced),
+        "performance" => Some(MovingPictures::Performance),
         _ => None,
     }
 }
@@ -878,6 +907,30 @@ pub async fn set_motion(
     Ok(saved)
 }
 
+/// Takes how much the user wants the pictures to move, `"quality"`,
+/// `"balanced"` or `"performance"`, saves it and tells the panel to ask for
+/// its view again, without its images: they are the same, and megabytes. It is
+/// never refused. Answers with the settings as saved.
+#[tauri::command]
+pub async fn set_moving_pictures(
+    moving_pictures: String,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let to = parse_moving_pictures(&moving_pictures)
+        .ok_or_else(|| format!("unknown moving pictures `{moving_pictures}`"))?;
+    let placed = placed_now(&app);
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_moving_pictures(to);
+        DisplaySettingsDto::of(&panel, placed)
+    };
+    if let Err(e) = app.emit(READINGS_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI how much the pictures move: {e}");
+    }
+    Ok(saved)
+}
+
 /// Takes whether the user wants the mouse kept off the panel, saves it and
 /// tells the panel, which redraws its mouse button. It is never refused: it
 /// changes where the mouse goes, not what the panel holds. Answers with the
@@ -898,6 +951,52 @@ pub async fn set_keep_mouse_off(
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
     }
     Ok(saved)
+}
+
+/// Takes whether the user wants the windows of other applications kept off the
+/// panel, saves it and tells the windows of Plinth. It is never refused: it
+/// changes where those windows go, not what the panel holds. Answers with the
+/// settings as saved.
+#[tauri::command]
+pub async fn set_keep_windows_off(
+    on: bool,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let placed = placed_now(&app);
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_keep_windows_off(on);
+        DisplaySettingsDto::of(&panel, placed)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
+/// Takes whether the user wants the panel shown on this computer, saves it and
+/// puts its window in view or out of it ([`follow_switch`]). Taken off, it lets
+/// go of everything first. It is never refused. Answers with the settings as
+/// saved; if they could not be, with why, and the settings, told that they
+/// changed, read what holds until Plinth closes.
+#[tauri::command]
+pub async fn set_panel_on_screen(on: bool, app: AppHandle) -> Result<DisplaySettingsDto, String> {
+    let panel = app.state::<Mutex<AppPanel>>();
+    let unsaved = in_turn(|| -> Result<_, String> {
+        let unsaved = panel.lock().map_err(|e| e.to_string())?.set_on_screen(on);
+        follow_switch(&app, on);
+        Ok(unsaved)
+    })?;
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    if let Some(error) = unsaved {
+        return Err(language_now(&app).explain(&Failure::Store(&error)));
+    }
+    let placed = placed_now(&app);
+    let panel = panel.lock().map_err(|e| e.to_string())?;
+    Ok(DisplaySettingsDto::of(&panel, placed))
 }
 
 /// Takes the side the user wants the sidebar on, `"left"` or `"right"`,
@@ -1383,7 +1482,7 @@ mod tests {
     {
         super::answer_button(panel, gate, input, UiLanguage::English)
     }
-    use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
+    use crate::panel::{moving_pictures_name, FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::say::UiLanguage;
     use crate::templates::{columns_template, ten_columns_template, TemplateFolders};
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
@@ -2000,7 +2099,9 @@ sidebar:
             template_sets_keys: false,
             layout: "fixed",
             motion: "reduced",
+            moving_pictures: "balanced",
             keep_mouse_off: false,
+            keep_windows_off: true,
             sidebar_side: "left",
             fit_rows: 2,
             fit_cols: 7,
@@ -2010,10 +2111,11 @@ sidebar:
                 monitor: Some(r"\\.\DISPLAY1".into()),
                 full_screen: false,
             },
+            on_screen: false,
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","movingPictures":"balanced","keepMouseOff":false,"keepWindowsOff":true,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false},"onScreen":false}"#
         );
     }
 
@@ -2228,7 +2330,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","movingPictures":"quality","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false},"onScreen":true}"#
         );
         panel.set_key_size(KeySize::Medium);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
@@ -2247,7 +2349,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","movingPictures":"quality","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false},"onScreen":true}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
@@ -2275,14 +2377,14 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","movingPictures":"quality","keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false},"onScreen":true}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");
     }
 
     #[test]
-    fn display_settings_carry_the_mouse_and_the_side() {
+    fn display_settings_carry_the_mouse_the_windows_and_the_side() {
         let saved = Prefs {
             sidebar_side: SidebarSide::Left,
             ..InMemoryConfigStore::default().load().unwrap()
@@ -2298,13 +2400,35 @@ sidebar:
         .expect("the template loads");
         let json = serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap();
         assert!(
-            json.contains(r#""keepMouseOff":true,"sidebarSide":"left""#),
+            json.contains(r#""keepMouseOff":true,"keepWindowsOff":true,"sidebarSide":"left""#),
             "{json}"
         );
     }
 
     #[test]
-    fn the_settings_change_the_mouse_and_the_side_and_save_them() {
+    fn display_settings_say_whether_the_panel_is_on_screen() {
+        for on in [true, false] {
+            let panel = Panel::new(
+                &TemplatePackage::single_file(KEYS_TEMPLATE),
+                StaticKeybindProvider::demo(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::new(Prefs {
+                    panel_on_screen: on,
+                    ..InMemoryConfigStore::default().load().unwrap()
+                }),
+                PANEL_SIZE,
+            )
+            .expect("the template loads");
+            let settings = DisplaySettingsDto::of(&panel, nowhere());
+            assert_eq!(settings.on_screen, on);
+            // The other choices do not change with it.
+            assert!(settings.keep_mouse_off && settings.keep_windows_off);
+        }
+    }
+
+    #[test]
+    fn the_settings_change_the_mouse_the_windows_and_the_side_and_save_them() {
         let (panel, _) = repeat_panel();
         let mut panel = panel.into_inner().unwrap();
         assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
@@ -2316,6 +2440,11 @@ sidebar:
         panel.set_keep_mouse_off(false);
         assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
         assert!(!panel.config().load().unwrap().keep_mouse_off);
+
+        assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_windows_off);
+        panel.set_keep_windows_off(false);
+        assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_windows_off);
+        assert!(!panel.config().load().unwrap().keep_windows_off);
 
         panel.set_sidebar_side(SidebarSide::Left);
         assert_eq!(panel.sidebar_side(), SidebarSide::Left);
@@ -2367,6 +2496,66 @@ sidebar:
             assert_eq!(parse_motion(name), Some(motion));
         }
         assert_eq!(parse_motion("fast"), None);
+    }
+
+    #[test]
+    fn moving_pictures_are_named_as_the_ui_sends_them() {
+        for (moving, name) in [
+            (MovingPictures::Quality, "quality"),
+            (MovingPictures::Balanced, "balanced"),
+            (MovingPictures::Performance, "performance"),
+        ] {
+            assert_eq!(moving_pictures_name(moving), name);
+            assert_eq!(parse_moving_pictures(name), Some(moving));
+        }
+        for name in ["", "Balanced", "fast"] {
+            assert_eq!(parse_moving_pictures(name), None, "{name}");
+        }
+    }
+
+    /// What both sides write by hand: the interface sends the command and its
+    /// argument by these names, and one that is not among those of the window
+    /// is refused before it runs.
+    #[test]
+    fn the_window_can_send_set_moving_pictures() {
+        let all = include_str!("lib.rs");
+        assert!(all.contains("commands::set_motion,"));
+        assert!(
+            all.contains("commands::set_moving_pictures,"),
+            "`set_moving_pictures` is not among the commands of lib.rs"
+        );
+        // Tauri reads `moving_pictures` from `movingPictures`.
+        assert!(include_str!("commands.rs").contains("    moving_pictures: String,\n"));
+        // Told that the panel changed, the UI asks for all the images again, which
+        // are megabytes and the same.
+        let (_, body) = include_str!("commands.rs")
+            .split_once("pub async fn set_moving_pictures(")
+            .unwrap();
+        let (body, _) = body.split_once("#[tauri::command]").unwrap();
+        assert!(
+            !body.contains("PANEL_CHANGED_EVENT, ()"),
+            "it asks for the images"
+        );
+        let call = r#"("set_moving_pictures", { movingPictures"#;
+        assert!(
+            include_str!("../../../ui/src/adapters/panelApi.ts").contains(call),
+            "no `{call}` in panelApi.ts"
+        );
+    }
+
+    #[test]
+    fn display_settings_carry_the_moving_pictures() {
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+        let said = |panel: &_| {
+            let settings = serde_json::to_value(DisplaySettingsDto::of(panel, nowhere())).unwrap();
+            settings["movingPictures"].clone()
+        };
+        assert_eq!(said(&panel), "quality");
+        for name in ["balanced", "performance", "quality"] {
+            panel.set_moving_pictures(parse_moving_pictures(name).unwrap());
+            assert_eq!(said(&panel), name);
+        }
     }
 
     // --- The language ---

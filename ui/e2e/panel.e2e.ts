@@ -6,6 +6,7 @@ import referenceInLanguages from "../src/testing/fixtures/reference/in-languages
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
+import { cutTextsIn, splitWordsIn } from "./cutTexts";
 import {
   app,
   calls,
@@ -1167,42 +1168,8 @@ test("the mouse button that was down before the question does not answer it", as
 
 // --- What the panel says fits in it, in each language ---
 
-/**
- * The texts under `scope` that are not whole on screen. The box of a `Range` is the one of all its
- * letters, also those that an ellipsis takes the place of, which `scrollWidth` may not count. The
- * label of a button that hides it is not on screen.
- */
-function cutTexts(scope: Locator): Promise<string[]> {
-  return scope.evaluate((root) => {
-    const cut: string[] = [];
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode;
-      if (text.textContent?.trim() === "") continue;
-      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const letters = range.getBoundingClientRect();
-      const limits = [new DOMRect(0, 0, window.innerWidth, window.innerHeight)];
-      for (let element = text.parentElement; element !== null; element = element.parentElement) {
-        if (getComputedStyle(element).overflow !== "visible") limits.push(element.getBoundingClientRect());
-      }
-      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters. It
-      // is also taller than its line in the font of Windows, and more so the larger the label is.
-      const inLine = parseFloat(getComputedStyle(text.parentElement!).lineHeight) || Infinity;
-      const down = 2 + Math.max(0, (range.getClientRects()[0].height - inLine) / 2);
-      const whole = limits.every(
-        (limit) =>
-          letters.left >= limit.left - 0.5 &&
-          letters.right <= limit.right + 0.5 &&
-          letters.top >= limit.top - down &&
-          letters.bottom <= limit.bottom + down,
-      );
-      if (!whole) cut.push(text.textContent ?? "");
-    }
-    return cut;
-  });
-}
+/** The texts under `scope` that are not whole on screen. */
+const cutTexts = (scope: Locator): Promise<string[]> => scope.evaluate(cutTextsIn);
 
 const REFUSED = "chrome could not be opened: The system cannot find the file specified. (0x80070002)";
 const UNREAD = "components `a` and `b` share a cell on page 0";
@@ -1240,16 +1207,27 @@ for (const { tag, name } of TEN_LANGUAGES) {
   };
 }
 
-/** The panel of `IN_ENSHROUDED` in the language `tag`, once it hears of what Rust tells it. */
-async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
+/** The size the panel's window opens with. */
+const OWN_WINDOW = { width: 900, height: 300 };
+
+/** The panel of `IN_ENSHROUDED` in the language `tag`, in a window of `size`, once it hears of what Rust tells it. */
+async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}, size = OWN_WINDOW): Promise<void> {
+  await page.setViewportSize(size);
   await installFakeBackend(page, { ...IN_ENSHROUDED, language: { offered: TEN_LANGUAGES, chosen: tag }, ...options });
   await page.goto(`/?lang=${tag}`);
   await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const heard = async () =>
     (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event);
   await expect.poll(heard).toEqual(expect.arrayContaining(["template-question", "template-error"]));
-  expect(page.viewportSize()).toEqual({ width: 900, height: 300 });
 }
+
+/** Where the dialogs are whole in every language: with the largest type a theme allows, and on a touch screen. */
+const DIALOG_WINDOWS: { where: string; options: FakeOptions; size: typeof OWN_WINDOW }[] = [
+  { where: "", options: {}, size: OWN_WINDOW },
+  { where: " with the max theme", options: { theme: maxTheme }, size: OWN_WINDOW },
+  { where: " on a touch screen", options: {}, size: { width: 1920, height: 480 } },
+  { where: " with the max theme on a touch screen", options: { theme: maxTheme }, size: { width: 1920, height: 480 } },
+];
 
 /** The lines of a dialog are `title`, `text` and its two buttons, and each is whole. */
 async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]): Promise<void> {
@@ -1261,18 +1239,20 @@ async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]
 }
 
 for (const [tag, said] of Object.entries(SAID)) {
-  test(`the quit dialog is whole in ${said.language}`, async ({ page }) => {
-    await openSpeaking(page, tag);
-    // The button of the sidebar is the template's.
-    await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
-    await expectWholeDialog(page, said.quit);
-  });
+  for (const { where, options, size } of DIALOG_WINDOWS) {
+    test(`the quit dialog is whole in ${said.language}${where}`, async ({ page }) => {
+      await openSpeaking(page, tag, options, size);
+      // The button of the sidebar is the template's.
+      await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
+      await expectWholeDialog(page, said.quit);
+    });
 
-  test(`the question about changing template is whole in ${said.language}`, async ({ page }) => {
-    await openSpeaking(page, tag);
-    await emitTemplatePicked(page, "raid.yaml");
-    await expectWholeDialog(page, said.question);
-  });
+    test(`the question about changing template is whole in ${said.language}${where}`, async ({ page }) => {
+      await openSpeaking(page, tag, options, size);
+      await emitTemplatePicked(page, "raid.yaml");
+      await expectWholeDialog(page, said.question);
+    });
+  }
 
   test(`the error strip is whole in ${said.language}`, async ({ page }) => {
     await openSpeaking(page, tag, { failPress: { componentId: "volume_up", error: REFUSED } });
@@ -1342,7 +1322,7 @@ const saying = (buttons: ComponentDto[], texts: Record<string, Faces>, face: num
 function* pagesIn(template: BundledInLanguages, tag: string) {
   const { sidebar, language, pages } = template.texts[tag];
   for (const [key, { folder, name, buttons }] of Object.entries(pages)) {
-    const { components } = template.pages[key];
+    const { components, rows, cols } = template.pages[key];
     const faces = Math.max(...Object.values(buttons).map((all) => all.length));
     for (let face = 0; face < faces; face++) {
       const page = saying(components, buttons, face);
@@ -1363,36 +1343,17 @@ function* pagesIn(template: BundledInLanguages, tag: string) {
               ...shared,
               pages: [[app("open_it", "Open it", "open_folder", 0, 0)]],
               opens: { open_it: deck },
-              folders: [{ id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name] }],
+              folders: [
+                { id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name], grids: [{ rows, cols }] },
+              ],
             };
       yield { key, face, folder, lines: page.map(({ label, sublabel }) => `${label ?? ""}${sublabel ?? ""}`), options };
     }
   }
 }
 
-/**
- * The words under `scope` that go on in another line. Only of the letters that are written with
- * spaces between words: Chinese, Japanese and Korean change line anywhere.
- */
-function splitWords(scope: Locator): Promise<string[]> {
-  return scope.evaluate((root) => {
-    const split: string[] = [];
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode as Text;
-      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
-      for (const { 0: word, index } of text.data.matchAll(/[\p{Script=Latin}\p{Script=Cyrillic}\p{M}]+/gu)) {
-        const range = document.createRange();
-        // The box of a soft hyphen that is drawn counts as one of the letter after it.
-        range.setStart(text, text.data[index - 1] === "\u00ad" ? index + 1 : index);
-        range.setEnd(text, index + word.length);
-        const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
-        if (lines.size > 1) split.push(`${word} (${text.data})`);
-      }
-    }
-    return split;
-  });
-}
+/** The words under `scope` that go on in another line. */
+const splitWords = (scope: Locator): Promise<string[]> => scope.evaluate(splitWordsIn);
 
 /** The window, and the whole of a low touch screen. */
 const PANEL_SIZES = [

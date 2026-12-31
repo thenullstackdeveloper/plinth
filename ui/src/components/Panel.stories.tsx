@@ -10,6 +10,7 @@ import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
 import { desktopPanel } from "../testing/desktop";
+import { playDesktopMoves, playDesktopStandsStill } from "../testing/desktopPlay";
 import { playDesktop } from "../testing/docsPlay";
 import { playNiebla, playNieblaFullScreen, playNieblaStandsStill, playNieblaStandsStillInTheWindow } from "../testing/nieblaPlay";
 import { appComponent, component, viewWith } from "../testing/views";
@@ -75,10 +76,26 @@ export const Default: Story = {
 /** The built-in `desktop/`, the template Plinth opens with the first time, on its page `home`. */
 export const Desktop: Story = {
   name: "Desktop",
-  beforeEach: () => {
-    usePanelStore.setState(desktopPanel());
+  beforeEach: async () => {
+    usePanelStore.setState(await desktopPanel());
   },
-  play: playDesktop,
+  play: async (context) => {
+    await playDesktop(context);
+    await playDesktopMoves(context);
+  },
+};
+
+/** With Reduce motion the cabin and the machines of its folders stand still, each on its first frame. */
+export const DesktopStandsStill: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: async () => {
+    const { view, images } = await desktopPanel();
+    usePanelStore.setState({ view: { ...view, motion: "reduced" }, images });
+  },
+  play: async (context) => {
+    await playDesktop(context);
+    await playDesktopStandsStill(context);
+  },
 };
 
 export const SidebarLeft: Story = {
@@ -129,22 +146,39 @@ export const ShowsTheCurrentPage: Story = {
   },
 };
 
-/** The dialog's buttons are as large as a button of the sidebar, Quit's there, each way. */
-export const QuitDialogMatchesTheSidebar: Story = {
+/** A sidebar of `count` buttons, the last of them Quit. */
+const sidebarOf = (count: number) => [
+  ...Array.from({ length: count - 1 }, (_, at) => appComponent(`lock_${at}`, `Lock ${at + 1}`, "toggle_lock")),
+  appComponent("quit", "Quit", "quit"),
+];
+
+/**
+ * The dialog's buttons have a size of their own, 64px tall in this window. They were as tall as a button
+ * of the sidebar, which grows the fewer it has.
+ */
+export const QuitDialogKeepsItsSizeWhateverTheSidebar: Story = {
   name: "Quit dialog",
-  beforeEach: showing({}),
+  beforeEach: showing({ sidebar: sidebarOf(2) }),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const aside = canvas.getByRole("complementary", { name: "Sidebar" });
-    const sidebarQuit = within(aside).getByRole("button", { name: "Quit" });
-    await userEvent.click(sidebarQuit);
-    await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
-    const quit = sidebarQuit.getBoundingClientRect();
-    const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
-    for (const button of within(dialog).getAllByRole("button")) {
-      const b = button.getBoundingClientRect();
-      await expect(Math.abs(b.width - quit.width)).toBeLessThanOrEqual(1);
-      await expect(Math.abs(b.height - quit.height)).toBeLessThanOrEqual(1);
-    }
+    /** How tall Quit is in the sidebar, and each button of the dialog it opens. */
+    const heights = async () => {
+      const aside = canvas.getByRole("complementary", { name: "Sidebar" });
+      const quit = within(aside).getByRole("button", { name: "Quit" });
+      await userEvent.click(quit);
+      await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+      const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
+      const heightOf = (el: Element) => Math.round(el.getBoundingClientRect().height);
+      return { sidebar: heightOf(quit), dialog: within(dialog).getAllByRole("button").map(heightOf) };
+    };
+    const withTwo = await heights();
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(canvas.queryByRole("alertdialog")).toBeNull());
+    usePanelStore.setState({ view: viewWith(pages, { sidebar: sidebarOf(5) }) });
+    await canvas.findByRole("button", { name: "Lock 4" });
+    const withFive = await heights();
+
+    await expect(withTwo.sidebar).toBeGreaterThan(withFive.sidebar);
+    await expect({ withTwo: withTwo.dialog, withFive: withFive.dialog }).toEqual({ withTwo: [64, 64], withFive: [64, 64] });
   },
 };
 

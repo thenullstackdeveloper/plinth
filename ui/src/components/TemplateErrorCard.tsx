@@ -28,18 +28,20 @@ export function TemplateErrorCard({ error, onClose }: TemplateErrorCardProps) {
   const close = useAsItCame(error, () => texts.close);
   return (
     <div className="template-error-card" role="alert">
-      <p className="template-error-card__title">
-        <WithNames text={title} />
-      </p>
-      <div className="template-error-card__reason">
-        <p className="template-error-card__message">
-          <WithNames text={error.message} />
+      <div className="template-error-card__words">
+        <p className="template-error-card__title">
+          <WithNames text={title} />
         </p>
-        {error.original !== null && (
-          <p className="template-error-card__original" lang="en">
-            <WithNames text={error.original} />
+        <div className="template-error-card__reason">
+          <p className="template-error-card__message">
+            <WithNames text={error.message} />
           </p>
-        )}
+          {error.original !== null && (
+            <p className="template-error-card__original" lang="en">
+              <WithNames text={error.original} />
+            </p>
+          )}
+        </div>
       </div>
       <div className="template-error-card__close">
         <PanelButton component={CLOSE} label={close} allowImage={false} onPress={() => onClose()} />

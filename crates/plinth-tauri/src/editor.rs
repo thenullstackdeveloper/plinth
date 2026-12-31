@@ -15,8 +15,8 @@ use plinth_application::{
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    button_failures, Action, AppAction, ComponentId, DeckId, ImageOrigin, ImageUse, InvalidCode,
-    LanguageTag, Location, NamedIcon, PanelSize, Template, Theme, ThemeOverrides,
+    button_failures, Action, AppAction, ComponentId, DeckId, ImageKind, ImageOrigin, ImageUse,
+    InvalidCode, LanguageTag, Location, NamedIcon, PanelSize, Template, Theme, ThemeOverrides,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -504,6 +504,31 @@ impl From<EditTemplateDto> for EditTemplate {
 pub struct EditorImageDto {
     pub uri: String,
     pub mask: bool,
+    #[serde(flatten)]
+    pub copies: CopiesDto,
+}
+
+/// The copies of an image that moves, which the page draws in its place when
+/// the user chose so, as the panel does: standing still, and slowed. One that
+/// does not move, or cannot be so, has none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct CopiesDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub still: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub balanced: Option<String>,
+}
+
+impl CopiesDto {
+    fn of(kind: ImageKind, animated: bool, bytes: &[u8]) -> Self {
+        if !animated {
+            return Self::default();
+        }
+        Self {
+            still: data_uri::still_of(kind, bytes),
+            balanced: data_uri::slowed_of(kind, bytes),
+        }
+    }
 }
 
 /// The template on the panel, to edit it.
@@ -1091,6 +1116,7 @@ fn dress(
                 .or_insert_with(|| EditorImageDto {
                     uri: data_uri::of(asset),
                     mask: !matches!(asset.origin, ImageOrigin::File(_)),
+                    copies: CopiesDto::of(asset.kind, asset.animated, &asset.bytes),
                 });
         }
     }
@@ -1560,11 +1586,13 @@ pub struct PickedDto {
     pub height: u32,
     /// The size it had, if it was made smaller.
     pub was: Option<(u32, u32)>,
+    #[serde(flatten)]
+    pub copies: CopiesDto,
 }
 
 impl PickedDto {
-    /// `picture`, kept with the number `id`.
-    pub fn of(id: u64, picture: &NewPicture) -> Self {
+    /// `picture`, kept with the number `id`, and its `copies`.
+    pub fn of(id: u64, picture: &NewPicture, copies: CopiesDto) -> Self {
         Self {
             id,
             name: picture.name.clone(),
@@ -1572,6 +1600,7 @@ impl PickedDto {
             width: picture.width,
             height: picture.height,
             was: picture.was,
+            copies,
         }
     }
 }
@@ -1608,7 +1637,8 @@ pub async fn pick_picture(
     // breaks only this.
     let name = path.file_name().unwrap_or(path.as_os_str());
     let file = name.to_string_lossy().into_owned();
-    let picture = tauri::async_runtime::spawn_blocking(move || picked(&path, use_.into()))
+    let read = move || picked(&path, use_.into()).map(with_copies);
+    let (picture, copies) = tauri::async_runtime::spawn_blocking(read)
         .await
         .unwrap_or_else(|e| {
             let detail = e.to_string();
@@ -1620,7 +1650,13 @@ pub async fn pick_picture(
         return Ok(None);
     }
     let id = app.state::<NewPictures>().keep(picture.clone());
-    Ok(Some(PickedDto::of(id, &picture)))
+    Ok(Some(PickedDto::of(id, &picture, copies)))
+}
+
+/// `picture`, with what the page draws in its place if it moves.
+fn with_copies(picture: NewPicture) -> (NewPicture, CopiesDto) {
+    let copies = CopiesDto::of(picture.kind, picture.animated, &picture.bytes);
+    (picture, copies)
 }
 
 /// Saves `draft`, made of the template `opened`. One of the user's is written
@@ -5054,9 +5090,10 @@ sidebar:
     fn picture(name: &str, what: &str) -> NewPicture {
         NewPicture {
             name: name.into(),
-            kind: plinth_domain::ImageKind::Svg,
+            kind: ImageKind::Svg,
             width: 8,
             height: 8,
+            animated: false,
             was: None,
             bytes: SWORD
                 .replace("<rect", &format!("<!--{what}--><rect"))
@@ -5202,13 +5239,154 @@ sidebar:
             "data:image/svg+xml;base64,{}",
             data_uri::base64(&small.bytes)
         );
-        let sent = |picture: &NewPicture| serde_json::to_value(PickedDto::of(7, picture)).unwrap();
+        let sent = |picture: &NewPicture| {
+            let (picture, copies) = with_copies(picture.clone());
+            serde_json::to_value(PickedDto::of(7, &picture, copies)).unwrap()
+        };
         let mut wanted = serde_json::json!({
             "id": 7, "name": "fire.svg", "uri": uri, "width": 8, "height": 8, "was": [3000, 2000],
         });
         assert_eq!(sent(&small), wanted);
         wanted["was"] = serde_json::Value::Null;
         assert_eq!(sent(&fire()), wanted);
+    }
+
+    /// The tape of Night Shift, of fifteen frames a second, as the user would choose it.
+    fn tape() -> NewPicture {
+        let bytes = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
+        plinth_infra::image_import::fitted("tape.webp", bytes, ImageUse::ButtonImage).unwrap()
+    }
+
+    /// The template Plinth opens with, `desktop/`, on the panel, and the user's folder empty.
+    fn desktop_on_panel(test: &str) -> Bench {
+        const KEY: &str = "builtin:desktop/";
+        let mut bench = Bench::showing(test, None, None, &[]);
+        let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates");
+        bench.folders.builtin = TemplateDir::new(bundled);
+        let panel = Panel::new(
+            &read(&bench.folders, Some(KEY)).unwrap(),
+            StaticKeybindProvider::none(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads")
+        .named(Some(KEY.into()));
+        bench.panel = Mutex::new(panel);
+        bench
+    }
+
+    /// Those of `images` with a copy of theirs under `suffix`, each by its own URI.
+    fn copies_on_panel(
+        images: &BTreeMap<String, String>,
+        suffix: &str,
+    ) -> BTreeMap<String, String> {
+        let copy_of = |(id, uri): (&String, &String)| {
+            let copy = images.get(&format!("{id}{suffix}"))?;
+            Some((uri.clone(), copy.clone()))
+        };
+        images.iter().filter_map(copy_of).collect()
+    }
+
+    /// The small panel of the settings can stand still and be slowed as the panel does.
+    #[test]
+    fn the_page_has_the_copies_of_each_picture_that_moves() {
+        let bench = desktop_on_panel("moving-copies");
+        let (dto, _) = bench.open_shown();
+        assert_eq!(dto.read_only, None);
+        let on_panel = bench.panel.lock().unwrap().template_images();
+        let stills = copies_on_panel(&on_panel, "-still");
+        let slowed = copies_on_panel(&on_panel, "-balanced");
+
+        let mut moving = Vec::new();
+        for (path, image) in &dto.images {
+            assert!(
+                image.copies.still.as_ref() == stills.get(&image.uri),
+                "{path}"
+            );
+            assert!(
+                image.copies.balanced.as_ref() == slowed.get(&image.uri),
+                "{path}"
+            );
+            if image.copies.still.is_some() {
+                moving.push((path.as_str(), image.copies.balanced.is_some()));
+            }
+        }
+        // The background is of no button.
+        assert_eq!(
+            moving,
+            [
+                ("images/games.webp", false),
+                ("images/media.webp", true),
+                ("images/scope.webp", true),
+                ("images/windows.webp", false),
+            ]
+        );
+        // One that does not move says nothing more.
+        let still = serde_json::to_value(&dto.images["images/bone.webp"]).unwrap();
+        assert_eq!(still.as_object().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_picture_of_the_user_that_moves_has_its_copies_before_it_is_saved_and_after() {
+        let (picture, copies) = with_copies(tape());
+        let sent = serde_json::to_value(PickedDto::of(7, &picture, copies.clone())).unwrap();
+        assert!(copies.still.is_some() && copies.balanced.is_some());
+        assert!(sent["still"] == serde_json::json!(copies.still));
+        assert!(sent["balanced"] == serde_json::json!(copies.balanced));
+
+        let bench = dressed("picture-moves", "user");
+        let (_, opened) = bench.open_shown();
+        let draft = with_image(&opened, "skull");
+        bench
+            .save_pictured(&opened, &draft, &chosen(7, tape()), None)
+            .unwrap();
+        let image = &bench.open_shown().0.images["images/tape.webp"];
+        assert!(image.copies == copies, "the small panel has others");
+        let on_panel = bench.panel.lock().unwrap().template_images();
+        for (suffix, copy) in [("-still", copies.still), ("-balanced", copies.balanced)] {
+            let there = copies_on_panel(&on_panel, suffix);
+            assert!(there.get(&image.uri) == copy.as_ref(), "no {suffix}");
+        }
+    }
+
+    /// Night Shift is the template most will edit: a button, a state of another and a picture that
+    /// moves, saved in a copy with all it had.
+    #[test]
+    fn the_template_plinth_opens_with_is_edited_in_a_copy() {
+        let bench = desktop_on_panel("desktop-edited");
+        let (_, opened) = bench.open_shown();
+        let mut draft = with_image(&opened, "open_games");
+        let hot = &mut button(&mut draft, "cpu").faces[0].look;
+        assert_eq!(hot.image, Some(Picture::File("images/red.webp".into())));
+        hot.image = Some(Picture::New(7));
+        let checked = bench.check_pictured(&opened, &draft, &chosen(7, tape()));
+        assert_eq!(checked.unwrap().not_shown, None);
+        let saved = bench
+            .save_pictured(&opened, &draft, &chosen(7, tape()), None)
+            .unwrap();
+
+        assert_eq!(saved.key, "desktop/");
+        let pictures = |root: &Path| -> BTreeMap<String, Vec<u8>> {
+            let of = |(path, bytes): (std::path::PathBuf, Vec<u8>)| {
+                (
+                    path.file_name().unwrap().to_string_lossy().into_owned(),
+                    bytes,
+                )
+            };
+            files_in(&root.join("images")).into_iter().map(of).collect()
+        };
+        let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop");
+        let mut wanted = pictures(&bundled);
+        wanted.insert("tape.webp".into(), tape().bytes.to_vec());
+        assert!(pictures(&bench.root.join("user/desktop")) == wanted);
+        let (now, _) = bench.open_shown();
+        assert_eq!(now.key.as_deref(), Some("desktop/"));
+        let mut template = EditTemplate::from(now.template);
+        let image = Some(Picture::File("images/tape.webp".into()));
+        assert_eq!(button(&mut template, "open_games").look.image, image);
+        assert_eq!(button(&mut template, "cpu").faces[0].look.image, image);
     }
 
     #[test]

@@ -52,6 +52,8 @@ pub struct NewPicture {
     pub kind: ImageKind,
     pub width: u32,
     pub height: u32,
+    /// Whether it moves.
+    pub animated: bool,
     /// The size it had, if it was made smaller.
     pub was: Option<(u32, u32)>,
     pub bytes: Arc<[u8]>,
@@ -107,6 +109,7 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         kind: facts.kind,
         width: facts.width,
         height: facts.height,
+        animated: facts.animated,
         was: None,
         bytes: bytes.into(),
     };
@@ -149,6 +152,7 @@ pub fn fitted(file: &str, bytes: Vec<u8>, use_: ImageUse) -> Result<NewPicture, 
         kind: small.kind,
         width: small.width,
         height: small.height,
+        animated: false,
         was: (was != (small.width, small.height)).then_some(was),
         bytes: small.bytes.into(),
     })
@@ -1090,7 +1094,9 @@ mod tests {
         ] {
             let limit = pixels(side.into(), side.into());
             let whole = gif(side, side, 2);
-            assert_kept(&fits("a.gif", &whole, use_), &whole, "one that fits");
+            let kept = fits("a.gif", &whole, use_);
+            assert_kept(&kept, &whole, "one that fits");
+            assert!(kept.animated, "it is said that it moves");
             for (width, height) in [(side + 1, 10), (10, side + 1)] {
                 let measured = pixels(width.into(), height.into());
                 assert_too_large("a.gif", gif(width, height, 2), use_, measured, limit);
@@ -1449,6 +1455,7 @@ mod tests {
             kind: ImageKind::Svg,
             width: 8,
             height: 8,
+            animated: false,
             was: None,
             bytes: format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><!--{what}--></svg>"#)
                 .into_bytes()

@@ -1,10 +1,13 @@
+import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
-import { onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
+import { type DisplaySettings, displaySettings, onPanelChanged, onSettingsChanged } from "../../adapters/panelApi";
 import { freeCells, moved, type Spot } from "../../buttonPlaces";
 import { shownFace, statesOf } from "../../buttonStates";
 import { useKeyLabels, useSay } from "../../keyNames";
+import { paintedEditorImages } from "../../image";
 import { drawingOf } from "../../look";
+import { isReduced } from "../../motion";
 import { usePointerDrag } from "../../pointerDrag";
 import { changeButton, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
@@ -44,6 +47,21 @@ export function ButtonsView() {
     const stops = [subscription(onPanelChanged(again)), subscription(onSettingsChanged(again))];
     return () => stops.forEach((stop) => stop());
   }, [open]);
+
+  /** How the user chose that the panel moves, which is chosen in another section: until it is known, nothing does. */
+  const [moves, setMoves] = useState<Pick<DisplaySettings, "motion" | "movingPictures"> | null>(null);
+  useEffect(() => {
+    let isGone = false;
+    displaySettings().then(
+      (settings) => !isGone && setMoves(settings),
+      () => {},
+    );
+    return () => {
+      isGone = true;
+    };
+  }, []);
+  // The system's `null` before its preference is known: as if not reduced.
+  const isStill = isReduced(moves?.motion ?? "reduced", useReducedMotion() ?? false);
 
   // Another keyboard may be in use when the window comes back.
   useEffect(() => {
@@ -161,7 +179,7 @@ export function ButtonsView() {
     );
   }
   // What was just read goes before what was kept of when it was chosen.
-  const images = { ...state.pictures, ...editor.images };
+  const images = paintedEditorImages({ ...state.pictures, ...editor.images }, isStill, moves?.movingPictures ?? "quality");
   const chosen = template.buttons.find(({ id }) => id === state.chosen);
   // Another button begins with its first one, and a file read again may have fewer.
   const states = chosen === undefined ? [] : statesOf(chosen, labelled);

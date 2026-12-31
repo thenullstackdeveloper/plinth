@@ -294,6 +294,18 @@ pub enum Motion {
     Reduced,
 }
 
+/// How much the moving pictures of a template move: its backgrounds and those of its keys.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MovingPictures {
+    /// As they are drawn.
+    #[default]
+    Quality,
+    /// At about ten frames a second, those that can be slowed.
+    Balanced,
+    /// They stand still.
+    Performance,
+}
+
 /// Persisted user preferences.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
@@ -303,9 +315,17 @@ pub struct Prefs {
     pub key_size: KeySize,
     pub layout: Layout,
     pub motion: Motion,
+    pub moving_pictures: MovingPictures,
     /// Whether the mouse is kept off the panel while it is full screen on a
     /// display that is not the main one. On unless the user turns it off.
     pub keep_mouse_off: bool,
+    /// Whether the windows of other applications are kept off the panel while
+    /// it is full screen on a display that is not the main one. On unless the
+    /// user turns it off.
+    pub keep_windows_off: bool,
+    /// Whether the panel is shown on this computer. On unless the user takes it
+    /// off.
+    pub panel_on_screen: bool,
     /// The language chosen for Plinth and its templates; `None` follows the
     /// system.
     pub language: Option<plinth_domain::LanguageTag>,

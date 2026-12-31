@@ -85,9 +85,11 @@ fn window_builder<'a, R: Runtime, M: Manager<R>>(
     }
 }
 
-/// Creates the panel window, applying every field of [`panel_window_spec`].
+/// Creates the panel window, applying every field of [`panel_window_spec`]; not
+/// `on_screen`, it is as ready as any other, but hidden.
 pub fn build_panel_window<R: Runtime, M: Manager<R>>(
     manager: &M,
+    on_screen: bool,
 ) -> tauri::Result<WebviewWindow<R>> {
     let spec = panel_window_spec();
     window_builder(manager, spec.label, "")
@@ -101,6 +103,7 @@ pub fn build_panel_window<R: Runtime, M: Manager<R>>(
         .skip_taskbar(spec.skip_taskbar)
         .shadow(spec.shadow)
         .resizable(spec.resizable)
+        .visible(on_screen)
         .build()
 }
 

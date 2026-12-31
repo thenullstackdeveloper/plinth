@@ -6676,6 +6676,46 @@ test("a_picture_goes_on_the_button", async ({ page }) => {
   expect(find(await savedTemplate(page), "open_raid")?.look.image).toBeNull();
 });
 
+/** One that moves, with what Rust sends to draw in its place: standing still, and slowed. */
+const FLAME: FakePick = { ...OWN_FIRE, name: "flame.svg", still: svgOf("#301008"), balanced: svgOf("#802010") };
+
+for (const [chosen, options, drawn] of [
+  ["Quality", { movingPictures: "quality" }, FLAME.uri],
+  ["Balanced", { movingPictures: "balanced" }, FLAME.balanced],
+  ["Performance", { movingPictures: "performance" }, FLAME.still],
+  ["Reduce motion", { movingPictures: "quality", motion: "reduced" }, FLAME.still],
+] satisfies [string, FakeOptions, string | undefined][]) {
+  test(`with ${chosen} the pictures of the small panel move as those of the panel`, async ({ page }) => {
+    const { editor } = withButton("map", { look: { ...NO_LOOK, image: FIRE } });
+    const images = { [FIRE.path]: { uri: FLAME.uri, mask: false, still: FLAME.still, balanced: FLAME.balanced } };
+    const { templates } = inFolder();
+    await openButtons(page, { ...options, templates, editor: { ...editor, images, picks: [FLAME, FLAME] } });
+    await expect(smallImage(page, "Map"), "one of the template").toHaveAttribute("src", drawn!);
+    await expect(row(page, "Map").locator("img"), "and in the list").toHaveAttribute("src", drawn!);
+    await putImage(page, "Raid");
+    await expect(smallImage(page, "Raid"), "one just chosen").toHaveAttribute("src", drawn!);
+    await expect(imageRow(page, "Raid").locator("img"), "and in its row").toHaveAttribute("src", drawn!);
+    await savedTemplate(page);
+    await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+    await expect(smallImage(page, "Raid"), "and once it is saved").toHaveAttribute("src", drawn!);
+    await openIcons(page, "Raid");
+    await ownIcon(page).click();
+    await expect(smallIcon(page, "Raid"), "and one that is an icon").toHaveAttribute("src", drawn!);
+  });
+}
+
+test("what is chosen in Moving pictures is seen in the small panel, with changes that are not saved too", async ({ page }) => {
+  await openButtons(page, inFolder(FLAME));
+  await putImage(page, "Raid");
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", FLAME.uri);
+  await menu(page).getByRole("button", { name: "Panel", exact: true }).click();
+  await page.getByRole("combobox", { name: "Moving pictures" }).selectOption("performance");
+  await expect.poll(() => argsOf(page, "set_moving_pictures")).toEqual([{ movingPictures: "performance" }]);
+  await menu(page).getByRole("button", { name: "Buttons", exact: true }).click();
+  await expect(smallImage(page, "Raid")).toHaveAttribute("src", FLAME.still!);
+  await expect(save(page), "the change is still there").toBeEnabled();
+});
+
 test("without a picture chosen nothing changes", async ({ page }) => {
   await openButtons(page, inFolder(null, null));
   await openLook(page, "Raid");

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { safeImageSrc, stillImages } from "./image";
+import type { MovingPictures } from "./adapters/panelApi";
+import { paintedEditorImages, paintedImages, safeImageSrc } from "./image";
 
 test("safeImageSrc accepts png, webp, jpeg, gif and svg data uris", () => {
   for (const uri of [
@@ -50,16 +51,55 @@ const GIF = "data:image/gif;base64,R0lGODlh";
 const STILL = "data:image/png;base64,iVBORw0KGgo=";
 const PNG = "data:image/png;base64,ab+/";
 
-test("stillImages with reduced motion paints the first frame of each image that has one", () => {
-  const images = { t1i0: GIF, "t1i0-still": STILL, t1i1: PNG };
-  expect(stillImages(images, true)).toEqual({ t1i0: STILL, "t1i0-still": STILL, t1i1: PNG });
+const SLOWED = "data:image/gif;base64,R0lGODlhAQ==";
+
+/** `t1i0` moves and can be slowed, `t1i1` moves and cannot, and `t1i2` never moves. */
+const IMAGES = { t1i0: GIF, "t1i0-still": STILL, "t1i0-balanced": SLOWED, t1i1: GIF, "t1i1-still": STILL, t1i2: PNG };
+
+test.each<[MovingPictures, boolean, { slowed: string; other: string }]>([
+  ["quality", false, { slowed: GIF, other: GIF }],
+  ["balanced", false, { slowed: SLOWED, other: GIF }],
+  ["performance", false, { slowed: STILL, other: STILL }],
+  // With motion reduced they all stand still, whatever is chosen.
+  ["quality", true, { slowed: STILL, other: STILL }],
+  ["balanced", true, { slowed: STILL, other: STILL }],
+  ["performance", true, { slowed: STILL, other: STILL }],
+])("with %s, and motion reduced %s, each image is painted as it has to be", (moving, reduced, { slowed, other }) => {
+  const images = { ...IMAGES };
+  const painted = paintedImages(images, reduced, moving);
+  expect([painted.t1i0, painted.t1i1, painted.t1i2]).toEqual([slowed, other, PNG]);
   // The map of the store is left as it was.
-  expect(images.t1i0).toBe(GIF);
-  // A `-still` with no image of its own adds none.
-  expect(stillImages({ "t1i2-still": STILL }, true)).toEqual({ "t1i2-still": STILL });
+  expect(images).toEqual(IMAGES);
 });
 
-test("stillImages without reduced motion gives the map as it is", () => {
-  const images = { t1i0: GIF, "t1i0-still": STILL, t1i1: PNG };
-  expect(stillImages(images, false)).toBe(images);
+test("with nothing to change the images are the very same map", () => {
+  // Another one would paint every key again with each reading.
+  expect(paintedImages(IMAGES, false, "quality")).toBe(IMAGES);
+});
+
+test("an image without a still copy, or without a slowed one, is painted as it is", () => {
+  for (const [reduced, moving] of [[true, "quality"], [false, "performance"], [false, "balanced"]] as const) {
+    expect(paintedImages({ t1i0: GIF }, reduced, moving).t1i0, moving).toBe(GIF);
+  }
+  // A copy with no image of its own adds none.
+  const alone = { "t1i2-still": STILL, "t1i3-balanced": SLOWED };
+  expect(paintedImages(alone, true, "quality")).toEqual(alone);
+  expect(paintedImages(alone, false, "balanced")).toEqual(alone);
+});
+
+test("the images of the editor are painted as those of the panel, each with its own copies", () => {
+  const editor = {
+    slowed: { uri: GIF, mask: false, still: STILL, balanced: SLOWED },
+    moving: { uri: GIF, mask: false, still: STILL },
+    plain: { uri: PNG, mask: true },
+  };
+  for (const moving of ["quality", "balanced", "performance"] as const) {
+    for (const reduced of [false, true]) {
+      const onPanel = paintedImages(IMAGES, reduced, moving);
+      const { slowed, moving: other, plain } = paintedEditorImages(editor, reduced, moving);
+      const said = `${moving}, reduced ${reduced}`;
+      expect([slowed.uri, other.uri, plain.uri], said).toEqual([onPanel.t1i0, onPanel.t1i1, onPanel.t1i2]);
+      expect(plain.mask, said).toBe(true);
+    }
+  }
 });

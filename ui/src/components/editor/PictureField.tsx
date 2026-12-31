@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { type EditorImage, type Picked, pickPicture, type Picture, type Reason, reasonOf } from "../../adapters/panelApi";
 import { useSay } from "../../keyNames";
-import { newPicture, pictureKey, pictureName } from "../../look";
+import { drawingOfPicked, newPicture, pictureKey, pictureName } from "../../look";
 import { ReasonText } from "../ReasonText";
 import { ButtonIcon } from "./ButtonIcon";
 import { Sign } from "./Signs";
@@ -114,7 +114,7 @@ export function PictureField({ image, ofButton, images, readOnly, onImage, onPic
   const { pick, refused, forget } = usePick("image", (picked) => {
     const picture = newPicture(picked);
     setPicked(picked);
-    onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+    onPicture(pictureKey(picture), drawingOfPicked(picked));
     onImage(picture);
   });
   const remove = ofButton === undefined ? say.removeImage : say.backToButton;

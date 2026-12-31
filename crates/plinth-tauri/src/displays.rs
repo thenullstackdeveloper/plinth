@@ -6,14 +6,16 @@
 
 use std::sync::atomic::{AtomicBool, AtomicIsize};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use plinth_application::{
     AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher, GameKeybindProvider,
-    InputSender, WindowPlacement,
+    InputSender, PlacementError, WindowPlacement,
 };
+use plinth_infra::window_guard::{Display, Note, Pause};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
-use crate::applications::{follow_of, tell_question};
+use crate::applications::{follow_of, settle_now, tell_question};
 use crate::commands::{
     system_monitors, AppPanel, PlacedDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
 };
@@ -21,6 +23,7 @@ use crate::panel::Panel;
 use crate::templates::Refusal;
 use crate::templates::{follow_with_app, TemplateFolders};
 use crate::tray::rebuild_templates_menu;
+use crate::visibility::{on_change, Unseen};
 use crate::window::{apply_placement, MonitorInfo, Placement};
 
 /// The display watcher of the running platform. Only Windows has a real
@@ -113,6 +116,53 @@ pub fn platform_mouse_guard(
     _switch: Arc<AtomicBool>,
 ) -> MouseGuardHandle {
     MouseGuardHandle {}
+}
+
+/// What keeps the windows of other applications off the panel, managed by the
+/// app so that it lasts as long as Plinth runs.
+pub struct WindowGuardHandle {
+    #[cfg(target_os = "windows")]
+    _guard: plinth_infra::window_guard::WindowsWindowGuard,
+}
+
+/// Keeps the windows of other applications off the panel on the running
+/// platform. On Windows it starts the window guard on the panel window, whose
+/// handle `panel_hwnd` gets once the window exists, while `switch` is on;
+/// elsewhere it does nothing. With `made_up` displays, which only a test build
+/// has, it takes them for those of the computer, and the panel for full screen
+/// on the first. It moves nothing while `pause` says so, and `note`, which only
+/// a test build has too, takes what it hears and does.
+#[cfg(target_os = "windows")]
+pub fn platform_window_guard(
+    panel_hwnd: Arc<AtomicIsize>,
+    switch: Arc<AtomicBool>,
+    made_up: Option<Vec<Display>>,
+    pause: Arc<Pause>,
+    note: Note,
+) -> WindowGuardHandle {
+    use plinth_infra::window_guard::{displays, WindowsWindowGuard};
+    let guard = match made_up {
+        None => WindowsWindowGuard::start(panel_hwnd, switch, Box::new(displays), pause, note),
+        Some(made_up) => WindowsWindowGuard::start_over_the_first(
+            panel_hwnd,
+            switch,
+            Box::new(move || made_up.clone()),
+            pause,
+            note,
+        ),
+    };
+    WindowGuardHandle { _guard: guard }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn platform_window_guard(
+    _panel_hwnd: Arc<AtomicIsize>,
+    _switch: Arc<AtomicBool>,
+    _made_up: Option<Vec<Display>>,
+    _pause: Arc<Pause>,
+    _note: Note,
+) -> WindowGuardHandle {
+    WindowGuardHandle {}
 }
 
 /// The panel window's `HWND` as an integer, so that `plinth-infra` needs
@@ -309,9 +359,9 @@ fn follow_then_tell(follow: impl FnOnce(), tell: impl FnOnce()) {
 /// Gives `panel` the size and the template for the displays connected now,
 /// `monitors`, with the template the application in use wants, as `apps` says,
 /// and says where its window goes. A question about a template that leaves
-/// goes with it. A locked panel keeps its template while it fits; if
-/// another one would have come up, it is noted, to follow the displays again
-/// once it is unlocked.
+/// goes with it. A panel off this computer follows no application. A locked
+/// panel keeps its template while it fits; if another one would have come up,
+/// it is noted, to follow the displays again once it is unlocked.
 pub fn follow_panel<I, P, C, S>(
     folders: &TemplateFolders,
     apps: &mut AppFollow,
@@ -324,7 +374,7 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    let wanted = apps.wanted();
+    let wanted = apps.wanted().filter(|_| panel.is_on_screen());
     let locked = panel.is_locked();
     let decide = |wanted: Option<&str>| {
         follow_with_app(
@@ -356,6 +406,69 @@ where
     Ok(follow.placement)
 }
 
+/// Shows `window`, the panel's, again if the system minimized it, unless the
+/// panel is off this computer: `on_screen` says so ([`Panel::is_on_screen`]).
+pub fn show_if_on_screen(
+    on_screen: bool,
+    window: &dyn WindowPlacement,
+) -> Result<(), PlacementError> {
+    if on_screen {
+        window.show_without_focus()
+    } else {
+        Ok(())
+    }
+}
+
+/// Takes the panel's `window` out of view. Not with Tauri on Windows: its
+/// `show` would give the panel the focus, and, shown without it
+/// ([`show_if_on_screen`]), Tauri would still take it for hidden and not hide
+/// it a second time.
+#[cfg(target_os = "windows")]
+fn hide_window<R: Runtime>(window: &WebviewWindow<R>) {
+    if let Some(hwnd) = panel_hwnd(window) {
+        plinth_infra::window_placement::WindowsWindowPlacement::new(hwnd).hide();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn hide_window<R: Runtime>(window: &WebviewWindow<R>) {
+    if let Err(e) = window.hide() {
+        eprintln!("plinth: could not hide the panel: {e}");
+    }
+}
+
+/// Puts the panel's `window` in view without the focus, wherever it is.
+fn show_window<R: Runtime>(window: &WebviewWindow<R>) {
+    // The placement does nothing there.
+    #[cfg(not(target_os = "windows"))]
+    if let Err(e) = window.show() {
+        eprintln!("plinth: could not show the panel: {e}");
+    }
+    if let Err(e) = platform_window_placement(window).show_without_focus() {
+        eprintln!("plinth: could not show the panel: {e}");
+    }
+}
+
+/// Puts the window of the panel in view, or takes it out, as the user has just
+/// chosen, `on_screen`, with the turn already taken ([`in_turn`]) and the panel
+/// let go. Back, it is up to date before it is seen: its place, its size and its
+/// template are those for the displays and the application there are now.
+pub(crate) fn follow_switch<R: Runtime>(app: &AppHandle<R>, on_screen: bool) {
+    let window = app.get_webview_window("main");
+    if !on_screen {
+        window.iter().for_each(hide_window);
+    }
+    on_change(app, Unseen::TurnedOff, !on_screen);
+    if on_screen {
+        follow_now(app);
+    }
+    settle_now(app);
+    if on_screen {
+        // Also if the displays could not be followed.
+        window.iter().for_each(show_window);
+    }
+}
+
 /// [`on_displays_changed`]'s work, with its turn already taken.
 fn follow_now<R: Runtime>(app: &AppHandle<R>) {
     let monitors = match system_monitors(app) {
@@ -365,7 +478,7 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
             return;
         }
     };
-    let target = {
+    let (target, on_screen) = {
         let mut apps = follow_of(app);
         let state = app.state::<Mutex<AppPanel>>();
         let mut panel = match state.lock() {
@@ -384,7 +497,7 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
             }
         };
         rebuild_templates_menu(app, &panel);
-        placement
+        (placement, panel.is_on_screen())
     };
     tell_question(app);
     let Some(window) = app.get_webview_window("main") else {
@@ -393,7 +506,7 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
     };
     // The system minimizes the panel when its display is removed: show it
     // again, without the focus, before moving it.
-    if let Err(e) = platform_window_placement(&window).show_without_focus() {
+    if let Err(e) = show_if_on_screen(on_screen, platform_window_placement(&window).as_ref()) {
         eprintln!("plinth: could not show the panel: {e}");
     }
     if let Err(e) = place_panel_at(&window, &target) {
@@ -409,11 +522,21 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
 /// does not start, Plinth goes on without following the displays.
 pub(crate) fn watch_displays<R: Runtime>(app: &AppHandle<R>) {
     let handle = app.clone();
-    let on_change = Box::new(move || {
+    let pause = Arc::clone(&app.state::<Arc<Pause>>());
+    watch_with(&platform_display_watcher(), pause, move || {
         let app = handle.clone();
         std::thread::spawn(move || on_displays_changed(&app));
     });
-    if let Err(e) = platform_display_watcher().watch(on_change) {
+}
+
+/// Starts `watcher`. Each change is told to `pause` first, at once: `follow`
+/// takes its time, and no window may be moved meanwhile.
+fn watch_with(watcher: &dyn DisplayWatcher, pause: Arc<Pause>, follow: impl Fn() + Send + 'static) {
+    let on_change = Box::new(move || {
+        pause.changed(Instant::now());
+        follow();
+    });
+    if let Err(e) = watcher.watch(on_change) {
         eprintln!("plinth: the panel will not follow the displays: {e}");
     }
 }
@@ -442,6 +565,68 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn a_change_of_displays_pauses_the_windows_before_the_panel_follows() {
+        let watcher = plinth_application::testing::FakeDisplayWatcher::default();
+        let pause = Arc::new(Pause::default());
+        let (said, followed) = std::sync::mpsc::channel();
+        watch_with(&watcher, Arc::clone(&pause), {
+            let pause = Arc::clone(&pause);
+            move || {
+                let _ = said.send(pause.clear(Instant::now()));
+            }
+        });
+        assert!(pause.clear(Instant::now()), "nothing has changed yet");
+
+        watcher.fire();
+
+        assert_eq!(followed.try_iter().collect::<Vec<_>>(), [false]);
+        assert!(!pause.clear(Instant::now()));
+    }
+
+    /// The window of the panel, which counts how many times it is shown.
+    #[derive(Default)]
+    struct ShownWindow(std::cell::Cell<usize>);
+
+    impl WindowPlacement for ShownWindow {
+        fn show_without_focus(&self) -> Result<(), PlacementError> {
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_display_that_comes_back_does_not_show_it() {
+        use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+        let mut panel = Panel::new(
+            &plinth_infra::template_dir::TemplatePackage::single_file(crate::panel::KEYS_TEMPLATE),
+            plinth_infra::keybinds_static::StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            crate::panel::PANEL_SIZE,
+        )
+        .unwrap();
+        // The display goes, which minimizes the window, and comes back.
+        let shown_after = |on_screen: bool| {
+            let window = ShownWindow::default();
+            for _ in ["goes", "comes back"] {
+                show_if_on_screen(on_screen, &window).unwrap();
+            }
+            window.0.get()
+        };
+
+        assert_eq!(
+            shown_after(panel.is_on_screen()),
+            2,
+            "on, each change shows it"
+        );
+        panel.set_on_screen(false);
+        assert_eq!(shown_after(panel.is_on_screen()), 0, "off, none does");
+        panel.set_on_screen(true);
+        assert_eq!(shown_after(panel.is_on_screen()), 2, "on again");
     }
 
     #[test]

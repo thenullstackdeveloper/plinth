@@ -3,6 +3,8 @@
 //! padding) rather than pulled in as a dependency.
 
 use plinth_domain::{ImageAsset, ImageKind};
+use plinth_infra::image_rate::slowed;
+use plinth_infra::image_still::{first_frame_png, first_instant_svg};
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -40,6 +42,23 @@ pub fn of_bytes(kind: ImageKind, bytes: &[u8]) -> String {
         ImageKind::Svg => "image/svg+xml",
     };
     format!("data:{mime};base64,{}", base64(bytes))
+}
+
+/// The animated image `bytes` standing still, for when the user wants no motion:
+/// the first frame of a GIF, an APNG or a WebP, as a PNG, or an SVG held at its
+/// first instant. `None` if its frames cannot be read.
+pub fn still_of(kind: ImageKind, bytes: &[u8]) -> Option<String> {
+    if kind == ImageKind::Svg {
+        first_instant_svg(bytes).map(|svg| of_bytes(ImageKind::Svg, &svg))
+    } else {
+        first_frame_png(bytes, kind).map(|png| of_bytes(ImageKind::Png, &png))
+    }
+}
+
+/// The animated image `bytes` at about ten frames a second, or `None` if it
+/// cannot be slowed.
+pub fn slowed_of(kind: ImageKind, bytes: &[u8]) -> Option<String> {
+    slowed(bytes, kind).map(|bytes| of_bytes(kind, &bytes))
 }
 
 /// An SVG of Plinth as `data:image/svg+xml;base64,…`.

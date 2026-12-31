@@ -23,24 +23,27 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet, a template for everyday
-use with an icon of [Lucide](https://lucide.dev) on each key, named as `lucide:<name>` (see
-[Icons Plinth brings](#icons-plinth-brings)). It opens on
+use, drawn as the cabin of a loading station at night: a picture behind the panel, one on each key,
+and an icon of [Lucide](https://lucide.dev) on those of its folders and the volume, named as
+`lucide:<name>` (see [Icons Plinth brings](#icons-plinth-brings)). It opens on
 one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
-and the memory above 85 % (see [`show`](#show)), `Volume down` and `Volume up`, and a key for
+and the memory above 85 % (see [`show`](#show)), where a tap on the CPU opens the Task Manager,
+`Volume down` and `Volume up`, told by their icon alone, and a key for
 each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
 `games`, of launchers (see [Launchers](#launchers)); `browser`, Microsoft Edge shortcuts, whose
 `full_screen` key is a key of two states: it sends F11 and says `Exit full screen` while full
 screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
-next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
+next, stop and mute). The large key opens `browser`, and held, the browser itself (see
+[`long_press`](#long_press)). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
 `Mouse`, under the lock, keeps the mouse off the panel or lets it in
 (`app.toggle_mouse_guard`).
-It is a good example of a template with named icons and folders. `v-rising/`,
+It is a good example of a template with pictures, named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
 game-icons.net and Lucide named the same way (`game:lorc/castle`), stays in **Built-in**, and so
 does `features.yaml`, a page for each thing a button can do (see
-[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
-copy built into the program, so the panel always starts.
+[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons in
+two rows of five, without pictures or icons, a copy built into the program, so the panel always starts.
 
 The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
 `Reload templates` in the same menu to read both folders again; the panel keeps the template it
@@ -83,8 +86,11 @@ says:
 
 - **`desktop/`** is for everyday use: what is looked at and pressed most on its page `home`, and
   the rest one tap away in its folders. It only gains a key that is worth having every day. Its
-  icons are Lucide's, by name (`icon: "lucide:globe"`): the folder holds only its
-  `template.yaml`.
+  icons are Lucide's, by name (`icon: "lucide:globe"`), and its pictures are in its folder
+  `images`, drawn by `ui/scripts/night-shift/`. It fits a panel of 640×272 or more; how it was
+  before, which fits one of 496×248, is
+  [`desktop-simple.yaml`](https://github.com/thenullstackdeveloper/plinth/blob/main/crates/plinth-tauri/tests/reference/desktop-simple.yaml),
+  which is not installed.
 - **`features.yaml`** shows and tries every function of the format, one page each, without
   image files: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
   with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
@@ -1539,6 +1545,24 @@ Some rare ones keep playing, such as an animated image whose frames Plinth canno
 of 16 bits per channel, for one), and an SVG with `animation` or `animation-play-state` as
 `!important` in the `style` attribute of an element.
 
+**Moving pictures.** The user chooses in **Plinth settings** how much the images of any template
+move: **Quality** plays them as they are, **Performance** leaves them still as **Reduce motion** does, and
+**Balanced** shows about ten frames a second of a GIF, an APNG or a WebP that has more than twelve. Plinth
+leaves out of the file the frames that nothing needs and gives their time to the ones before them. It does
+not compress anything again, so it is as sharp, and the loop lasts the same.
+
+A frame can only be left out if the next one paints over all of it. Most tools save just what changes from
+one frame to the next, and then every frame is needed: with **Balanced** that image plays as it is, and so
+does an SVG. To save a WebP that can be slowed, write a whole frame every third one, with `img2webp`, which
+comes with [libwebp](https://developers.google.com/speed/webp/docs/img2webp):
+
+```sh
+img2webp -loop 0 -kmin 2 -kmax 3 -lossy -q 60 -d 67 frame-*.png -o moving.webp
+```
+
+`-d 67` is 67 ms a frame, 15 a second. The file is larger than without `-kmin` and `-kmax`, so check it is
+within the [limits](#limits).
+
 **A moving background.** An animated image of any of these formats can go behind a page or behind
 the whole [panel](#backgrounds), with any theme, but it is drawn all the time the panel is on screen, not
 only when a key is pressed. On one computer, with the panel at rest at 120 Hz, the theme
@@ -1841,6 +1865,8 @@ The reference templates are in
 fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
+- `desktop-simple.yaml`, the built-in `desktop/` as it was before its pictures: two rows of five keys
+  with an icon each;
 - `full/`, a folder template that uses every field of the format: a button image (an animated
   GIF), a WebP icon, a JPEG one and an SVG one, `hide_label`, a default and a page background,
   a `theme` with a `base` and tokens over it, a `style`, a `tone` on a button and on a face,

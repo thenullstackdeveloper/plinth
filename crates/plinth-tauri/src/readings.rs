@@ -13,8 +13,9 @@ use tauri::{Emitter, Manager};
 use crate::commands;
 use crate::panel::Panel;
 
-/// Event telling the UI the value or the face of a button on screen
-/// changed, so it asks for the view again, without its images. Same name in
+/// Event telling the UI the value or the face of a button on screen changed,
+/// or how much the pictures move, so it asks for the view again, without its
+/// images. Same name in
 /// `ui/src/adapters/panelApi.ts`.
 pub const READINGS_CHANGED_EVENT: &str = "panel-readings";
 

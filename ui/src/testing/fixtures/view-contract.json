@@ -29,6 +29,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -268,6 +269,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -501,6 +503,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -745,6 +748,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -989,6 +993,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -1222,6 +1227,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -1465,6 +1471,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -1714,6 +1721,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -1953,6 +1961,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -2195,6 +2204,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -2438,6 +2448,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -2680,6 +2691,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -2922,6 +2934,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -3161,6 +3174,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -3400,6 +3414,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -3642,6 +3657,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -3890,6 +3906,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -4129,6 +4146,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -4377,6 +4395,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -4616,6 +4635,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -4849,6 +4869,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -5084,6 +5105,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -5329,6 +5351,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -5586,6 +5609,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -5846,6 +5870,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -6096,6 +6121,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -6357,6 +6383,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -6618,6 +6645,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -6868,6 +6896,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -7118,6 +7147,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -7374,6 +7404,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -7613,6 +7644,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -7855,6 +7887,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -8088,6 +8121,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -8320,6 +8354,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -8552,6 +8587,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -8784,6 +8820,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -9022,6 +9059,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -9270,6 +9308,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -9525,6 +9564,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -9766,6 +9806,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -10008,6 +10049,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -10250,6 +10292,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -10506,6 +10549,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -10747,6 +10791,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -11005,6 +11050,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -11253,6 +11299,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -11508,6 +11555,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -11759,6 +11807,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -12014,6 +12063,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -12255,6 +12305,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -12506,6 +12557,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -12761,6 +12813,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -13002,6 +13055,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -13249,6 +13303,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -13497,6 +13552,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -13752,6 +13808,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -14007,6 +14064,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -14268,6 +14326,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -14516,6 +14575,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -14771,6 +14831,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -15012,6 +15073,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -15253,6 +15315,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -15494,6 +15557,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -15741,6 +15805,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -15998,6 +16063,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -16258,6 +16324,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -16518,6 +16585,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -16777,6 +16845,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -17036,6 +17105,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -17298,6 +17368,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -17559,6 +17630,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -17820,6 +17892,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -18087,6 +18160,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -18335,6 +18409,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -18589,6 +18664,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -18840,6 +18916,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -19094,6 +19171,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -19327,6 +19405,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -19582,6 +19661,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -19833,6 +19913,7 @@
             "locked": true,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -20087,6 +20168,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {
@@ -20341,6 +20423,7 @@
             "locked": false,
             "motion": "always",
             "mouseGuard": true,
+            "movingPictures": "quality",
             "pageTransitionMs": 200,
             "sidebar": [
               {

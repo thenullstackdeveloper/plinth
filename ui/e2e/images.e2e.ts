@@ -8,9 +8,13 @@ import {
   emitReadings,
   type FakeOptions,
   game,
+  hold,
   installFakeBackend,
+  loopButton,
+  readout,
   spanning,
 } from "./fakeBackend";
+import type { MovingPictures } from "../src/adapters/panelApi";
 import { blankPoint, box, swipe } from "./gestures";
 
 /**
@@ -43,6 +47,48 @@ const svgUri = (markup: string) => `data:image/svg+xml;base64,${btoa(markup)}`;
 const SQUARE_SVG = svgUri(
   '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#c0392b"/></svg>',
 );
+
+/** How far the middle of each line of text of a key is from the middle of the key, by the text. */
+const offCentre = (page: Page): Promise<Record<string, number>> =>
+  page.locator(".page-slide .plinth-button").evaluateAll((keys) =>
+    Object.fromEntries(
+      keys.flatMap((key) => {
+        const face = key.getBoundingClientRect();
+        return [...key.querySelectorAll(".plinth-button__label, .plinth-button__sublabel")].map((line) => {
+          const letters = document.createRange();
+          letters.selectNodeContents(line);
+          const { left, right } = letters.getBoundingClientRect();
+          return [line.textContent ?? "", Math.abs((left + right) / 2 - (face.left + face.right) / 2)];
+        });
+      }),
+    ),
+  );
+
+for (const layout of ["fill", "fixed"] as const) {
+  test(`a key that only shows a reading has it in the middle, as a button has its name, with ${layout} keys`, async ({
+    page,
+  }) => {
+    const over = { imageId: "t1i0" };
+    await installFakeBackend(page, {
+      pages: [
+        [
+          { ...game("button", "Map", 0, 0), ...over },
+          { ...readout("clock", "9:05", 0, 1), ...over },
+          { ...spanning(readout("memory", "RAM", 0, 2), 1, 2), ...over, sublabel: "41 %" },
+          readout("plain", "12 %", 0, 4),
+        ],
+      ],
+      images: { t1i0: SQUARE_SVG },
+      saved: { monitor: null, fullScreen: false, layout, keySize: "large" },
+    });
+    await page.goto("/");
+    await expect(page.locator(".page-surface")).toHaveAttribute("data-mode", layout);
+    await expect(page.getByRole("img", { name: "9:05" })).toBeVisible();
+    const off = await offCentre(page);
+    expect(Object.keys(off)).toEqual(["Map", "9:05", "RAM", "41 %", "12 %"]);
+    for (const [text, by] of Object.entries(off)) expect(by, text).toBeLessThanOrEqual(1);
+  });
+}
 
 test("a button image fills the button and keeps its name", async ({ page }) => {
   const png = await drawnPng(page, 8);
@@ -675,4 +721,120 @@ test("a reload never shows it moving", async ({ page }) => {
     expect(await painted(urisOf(name).still), `${name}: the still is painted`).toBeGreaterThan(0);
     expect(await painted(urisOf(name).moving), `${name}: times the moving one was painted`).toBe(0);
   }
+});
+
+// --- How much the pictures move ---
+
+/** `ANIMATED_GIF` with each frame shown for a second, as another image: what a slowed one is to the UI. */
+const BALANCED_GIF = `data:image/gif;base64,${btoa(atob(ANIMATED_GIF.split(",")[1]).replaceAll("\x04\0\x32\0", "\x04\0\x64\0"))}`;
+
+/** Sets how much the pictures move, as the settings window does. Rust tells the panel, which asks for its view again. */
+const setMovingPictures = (page: Page, movingPictures: MovingPictures): Promise<unknown> =>
+  page.evaluate(
+    (args) =>
+      (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__.invoke("set_moving_pictures", args),
+    { movingPictures },
+  );
+
+/** How many times the images were asked for. */
+const imagesAsked = async (page: Page): Promise<number> =>
+  (await calls(page)).filter(({ cmd }) => cmd === "template_images").length;
+
+for (const { place, template, painter } of PLACES) {
+  test(`the pictures change at once, and none is asked for again: ${place}`, async ({ page }) => {
+    expect(BALANCED_GIF).not.toBe(ANIMATED_GIF);
+    const still = await drawnPng(page, 4);
+    await installFakeBackend(page, {
+      ...template("t1i0"),
+      images: { t1i0: ANIMATED_GIF, "t1i0-balanced": BALANCED_GIF, "t1i0-still": still },
+    });
+    await page.goto("/");
+    // As it is drawn, until another thing is chosen.
+    await expect.poll(() => paintedBy(painter(page))).toBe(ANIMATED_GIF);
+    const asked = await imagesAsked(page);
+    const drawn = await painter(page).elementHandle();
+
+    for (const [moving, uri] of [
+      ["balanced", BALANCED_GIF],
+      ["performance", still],
+      ["quality", ANIMATED_GIF],
+    ] as const) {
+      await setMovingPictures(page, moving);
+      await expect.poll(() => paintedBy(painter(page)), moving).toBe(uri);
+      // How the pages move is another choice.
+      await expect(page.locator(".panel")).toHaveAttribute("data-motion", "always");
+      // The template is not loaded again: what painted it is still there.
+      expect(await drawn!.evaluate((element) => element.isConnected), moving).toBe(true);
+    }
+    expect(await imagesAsked(page)).toBe(asked);
+  });
+
+  test(`what cannot be slowed moves with Balanced, and stands still with Performance: ${place}`, async ({ page }) => {
+    await installFakeBackend(page, { ...template("t1i0"), images: svgImages("smil"), movingPictures: "balanced" });
+    await page.goto("/");
+    await expect.poll(() => paintedBy(painter(page))).toBe(urisOf("smil").moving);
+    expect(await standsStill(page, painter(page)), "still with Balanced").toBe(false);
+
+    await setMovingPictures(page, "performance");
+    await expect.poll(() => paintedBy(painter(page))).toBe(urisOf("smil").still);
+    expect(await standsStill(page, painter(page)), "still with Performance").toBe(true);
+  });
+
+  test(`with reduce motion it stands still, whatever is chosen: ${place}`, async ({ page }) => {
+    const still = await drawnPng(page, 4);
+    await installFakeBackend(page, {
+      ...template("t1i0"),
+      images: { t1i0: ANIMATED_GIF, "t1i0-balanced": BALANCED_GIF, "t1i0-still": still },
+      motion: "reduced",
+    });
+    await page.goto("/");
+    for (const moving of ["balanced", "performance", "quality"] as const) {
+      await setMovingPictures(page, moving);
+      await painted(page);
+      expect(await paintedBy(painter(page)), moving).toBe(still);
+    }
+  });
+}
+
+/** Until the page has been painted a few times: what a change brings is on it. */
+const painted = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame += 1) await new Promise((done) => requestAnimationFrame(done));
+  });
+
+test("a held key and a loop go on when the pictures change, and their light does not begin again", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[hold("run", "Run", 0, 0), loopButton("farm", "Farm", 0, 1), { ...game("map", "Map", 0, 2), imageId: "t1i0" }]],
+    loops: { farm: 1000 },
+    images: { t1i0: ANIMATED_GIF, "t1i0-balanced": BALANCED_GIF, "t1i0-still": await drawnPng(page, 4) },
+  });
+  await page.goto("/");
+  const [run, farm] = [page.getByRole("button", { name: "Run" }), page.getByRole("button", { name: "Farm" })];
+  await run.click();
+  await farm.click();
+  await expect(run).toHaveAttribute("data-active", "hold");
+  await expect(farm).toHaveAttribute("data-active", "loop");
+  /** When each animation of the loop's key began. */
+  const began = () =>
+    farm.evaluate(async (key) => {
+      const pulses = key.getAnimations({ subtree: true }).filter((each) => each instanceof CSSAnimation);
+      await Promise.all(pulses.map((pulse) => pulse.ready));
+      return pulses.map((pulse) => pulse.startTime);
+    });
+  const before = await began();
+  expect(before.length, "the light of the loop moves").toBeGreaterThan(0);
+  const sent = async () => (await calls(page)).filter(({ cmd }) => /press|touch/.test(cmd)).length;
+  const presses = await sent();
+
+  const picture = page.getByRole("button", { name: "Map" }).locator("img");
+  for (const [moving, uri] of [["balanced", BALANCED_GIF], ["quality", ANIMATED_GIF]] as const) {
+    await setMovingPictures(page, moving);
+    await expect(picture).toHaveAttribute("src", uri);
+    await expect(run).toHaveAttribute("data-active", "hold");
+    await expect(farm).toHaveAttribute("data-active", "loop");
+    expect(await began(), moving).toEqual(before);
+  }
+  expect(await sent()).toBe(presses);
 });

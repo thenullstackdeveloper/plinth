@@ -4,7 +4,7 @@ import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/pan
 import type { Size } from "../../buttonPlaces";
 import { changedFace, shownFace } from "../../buttonStates";
 import { useSay } from "../../keyNames";
-import { lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
+import { drawingOfPicked, lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
 import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
@@ -94,7 +94,7 @@ function IconRow({ look, ofButton, vars, images, readOnly, onLook, onPicture }: 
             onFile={(picked) => {
               const picture = newPicture(picked);
               setPicked(picked);
-              onPicture(pictureKey(picture), { uri: picked.uri, mask: false });
+              onPicture(pictureKey(picture), drawingOfPicked(picked));
               onLook({ ...look, icon: picture });
             }}
             onClose={() => setIsChoosing(false)}
