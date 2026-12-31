@@ -2,7 +2,7 @@
 
 use plinth_application::editing::{
     changes, Cell, Change, EditAction, EditApart, EditButton, EditFace, EditFolder, EditGesture,
-    EditPage, EditTemplate, Look, OnPanel, Picture, Place,
+    EditPage, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{AfterPress, LanguageTag};
 
@@ -83,6 +83,7 @@ fn template() -> EditTemplate {
             button("run", page("more"), cell(0, 0), "w"),
             button("lock", Place::Sidebar, cell(0, 0), "l"),
         ],
+        theme: EditTheme::default(),
         long_press_ms: 500,
         double_tap_ms: 300,
     }
@@ -1269,4 +1270,114 @@ fn what_is_changed_of_a_state_is_a_change_of_that_state() {
     assert_eq!(all.len(), 3, "{all:?}");
     assert!(all.contains(&sends("one", 0, Some(keys("o")))), "{all:?}");
     assert!(all.contains(&sends("one", 1, None)), "{all:?}");
+}
+
+// --- The theme ---
+
+fn themed(base: Option<&str>, own: usize) -> EditTheme {
+    EditTheme {
+        base: base.map(str::to_string),
+        own,
+    }
+}
+
+fn theme(base: Option<&str>, keep_own: bool) -> Change {
+    Change::Theme {
+        base: base.map(str::to_string),
+        keep_own,
+    }
+}
+
+/// What changes from a template on the theme `was` to the same one on `is`.
+fn between(was: &EditTheme, is: &EditTheme) -> Vec<Change> {
+    let on = |theme: &EditTheme| EditTemplate {
+        theme: theme.clone(),
+        ..template()
+    };
+    changes(&on(was), &on(is))
+}
+
+#[test]
+fn the_theme_is_one_change() {
+    for (was, is, wanted) in [
+        (
+            themed(None, 0),
+            themed(Some("neon"), 0),
+            theme(Some("neon"), false),
+        ),
+        (
+            themed(Some("arte"), 0),
+            themed(Some("neon"), 0),
+            theme(Some("neon"), false),
+        ),
+        // Its own values stay, or all of them go, with the theme it had or on another one.
+        (
+            themed(Some("arte"), 18),
+            themed(Some("neon"), 18),
+            theme(Some("neon"), true),
+        ),
+        (
+            themed(None, 18),
+            themed(Some("neon"), 18),
+            theme(Some("neon"), true),
+        ),
+        (
+            themed(Some("arte"), 18),
+            themed(Some("arte"), 0),
+            theme(Some("arte"), false),
+        ),
+        (
+            themed(Some("arte"), 18),
+            themed(Some("neon"), 0),
+            theme(Some("neon"), false),
+        ),
+        (
+            themed(None, 18),
+            themed(Some("default"), 0),
+            theme(Some("default"), false),
+        ),
+    ] {
+        assert_eq!(between(&was, &is), [wanted], "from {was:?} to {is:?}");
+    }
+}
+
+/// To write no theme and to write `default` are the same: who writes one of them goes on writing it.
+#[test]
+fn no_theme_is_the_default_one() {
+    let every = [None, Some("default"), Some("neon")];
+    for own in [0, 3] {
+        for base in every {
+            let same = themed(base, own);
+            assert_eq!(between(&same, &same), [], "{same:?}");
+        }
+        for (was, is) in [(None, Some("default")), (Some("default"), None)] {
+            assert_eq!(between(&themed(was, own), &themed(is, own)), [], "{own}");
+        }
+    }
+}
+
+#[test]
+fn the_theme_goes_after_the_folders_and_before_the_sizes() {
+    let all = after(|to| {
+        to.theme = themed(Some("neon"), 0);
+        to.pages[0].cols = 4;
+        to.folders[0].after_press = AfterPress::Stay;
+        to.buttons[1].tap = Some(keys("x"));
+    });
+    assert_eq!(
+        all,
+        [
+            action("b", EditGesture::Tap, Some(keys("x"))),
+            Change::FolderAfterPress {
+                id: "tools".into(),
+                after: AfterPress::Stay,
+            },
+            theme(Some("neon"), false),
+            Change::Grid {
+                place: page("first"),
+                rows: 1,
+                cols: 4,
+            },
+        ]
+    );
 }

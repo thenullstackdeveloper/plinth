@@ -5,11 +5,11 @@ import { buttonsOn } from "../../buttonPlaces";
 import { type Branch, inTree } from "../../pagePlaces";
 import { placeKey } from "../../store/editorStore";
 import { useTexts } from "../../texts";
-import { Sign } from "./Signs";
+import { Sign, type SignProps } from "./Signs";
 
 export interface PageTreeProps {
   template: EditTemplate;
-  /** The page or the folder chosen: a page by its `placeKey`, a folder as `folder:<id>`. */
+  /** What is chosen: a page by its `placeKey`, a folder as `folder:<id>`, and all of it as `template`. */
   chosen: string;
   /** What has something wrong, by the same key. */
   faulty?: string | null;
@@ -21,10 +21,13 @@ export interface PageTreeProps {
 /** What a folder is chosen by, among the pages. */
 export const folderKey = (id: string): string => `folder:${id}`;
 
-/** A line of the tree: how far in it is, and where it goes among those of its place, if it is a page. */
-type Line = { key: string; level: number; name: string; more: string; page: { place: EditPlace; first: boolean; last: boolean } | null };
+/** What the template as a whole is chosen by, among its pages. */
+export const TEMPLATE_KEY = "template";
 
-/** Every page and folder of a template, each folder under the page that opens it, to choose one and put them in order. */
+/** A line of the tree: how far in it is, and where it goes among those of its place, if it is a page. */
+type Line = { key: string; sign: SignProps["name"]; level: number; name: string; more: string; page: { place: EditPlace; first: boolean; last: boolean } | null };
+
+/** The template as a whole and every page and folder of it, each folder under the page that opens it, to choose one and put them in order. */
 export function PageTree({ template, chosen, faulty = null, onChoose, onMove }: PageTreeProps) {
   const { editor: say } = useTexts();
   const tree = useRef<HTMLDivElement>(null);
@@ -33,6 +36,7 @@ export function PageTree({ template, chosen, faulty = null, onChoose, onMove }: 
     pages.flatMap(({ page: { place, name }, folders }, at) => [
       {
         key: placeKey(place),
+        sign: "page",
         level,
         name: name ?? say.pageNumber(at + 1),
         more: say.buttonsOn(buttonsOn(template, place).length),
@@ -42,11 +46,12 @@ export function PageTree({ template, chosen, faulty = null, onChoose, onMove }: 
     ]);
   const ofFolders = (folders: Branch["folders"], level: number): Line[] =>
     folders.flatMap(({ folder: { id, name }, pages }) => [
-      { key: folderKey(id), level, name: name ?? say.folderWithoutName, more: say.aFolder, page: null },
+      { key: folderKey(id), sign: "folder", level, name: name ?? say.folderWithoutName, more: say.aFolder, page: null },
       ...ofPages(pages, level + 1),
     ]);
   const { pages, sidebar } = inTree(template);
-  const own = ofPages(pages, 1);
+  const whole: Line = { key: TEMPLATE_KEY, sign: "palette", level: 1, name: say.wholeTemplate, more: say.itsTheme, page: null };
+  const own = [whole, ...ofPages(pages, 1)];
   const apart = ofFolders(sidebar, 1);
   const lines = [...own, ...apart];
 
@@ -93,7 +98,7 @@ export function PageTree({ template, chosen, faulty = null, onChoose, onMove }: 
     else itemOf(lines[to[event.key]]?.key)?.focus();
   };
 
-  const draw = ({ key, level, name, more, page }: Line) => (
+  const draw = ({ key, sign, level, name, more, page }: Line) => (
     <div
       key={key}
       role="treeitem"
@@ -116,7 +121,7 @@ export function PageTree({ template, chosen, faulty = null, onChoose, onMove }: 
         )
       }
     >
-      <Sign name={page === null ? "folder" : "page"} />
+      <Sign name={sign} />
       <span className="page-tree__name">{name}</span>{" "}
       <small className="page-tree__more">{more}</small>
       {page !== null &&

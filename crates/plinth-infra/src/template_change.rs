@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use plinth_application::{
     Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder, EditGesture, EditPage,
-    EditStep, Look, Picture, Place,
+    EditStep, EditTheme, Look, Picture, Place,
 };
 use plinth_domain::{AfterPress, LanguageTag};
 use serde_json::{json, Map, Value};
@@ -407,6 +407,7 @@ pub(crate) fn plan(
             let after = written_after(*after).map(|after| json!(after));
             field_edits(doc, folder, "after_press", after)
         }),
+        Change::Theme { base, keep_own } => Some(theme_edits(doc, base.as_deref(), *keep_own)),
         Change::Title { text, language } => metadata_edits(doc, "name", text, language.as_ref()),
         Change::Game(game) => metadata_edits(doc, "game", game, None),
     };
@@ -461,6 +462,24 @@ fn metadata_edits(
     };
     let is_there = language.is_none() || at(doc, &path).is_some();
     is_there.then(|| set_value(doc, path, json!(text)))
+}
+
+/// The edits that put the template on the theme `base`. Its own values stay with
+/// `keep_own`, and `base` goes beside them; without any, only its name is written,
+/// and nothing for the one there is without a theme.
+fn theme_edits(doc: &Value, base: Option<&str>, keep_own: bool) -> Vec<Edit> {
+    let field = Seg::from("theme");
+    if keep_own && own_count(doc) > 0 {
+        return field_edits(doc, vec![field], "base", base.map(|name| json!(name)));
+    }
+    let written = base.filter(|name| *name != EditTheme::DEFAULT);
+    field_edits(doc, Vec::new(), "theme", written.map(|name| json!(name)))
+}
+
+/// How many values of its own the `theme` of `doc` has over the one of Plinth.
+pub(crate) fn own_count(doc: &Value) -> usize {
+    let theme = doc.get("theme").and_then(Value::as_object);
+    theme.map_or(0, |theme| theme.keys().filter(|key| *key != "base").count())
 }
 
 /// The edits that leave `value` in the field `key` of `holder`, or no such field

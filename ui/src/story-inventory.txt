@@ -434,3 +434,14 @@ components/editor/SaveBar.stories.tsx#TheFileStaysToo
 components/editor/LookPanel.stories.tsx#InAState
 components/editor/LookPanel.stories.tsx#AStateGoesBackOneByOne
 components/editor/SaveBar.stories.tsx#WrongInAState
+components/editor/ThemeChoice.stories.tsx#OnATheme
+components/editor/ThemeChoice.stories.tsx#ANewTheme
+components/editor/ThemeChoice.stories.tsx#ReadOnly
+components/editor/ThemeChoice.stories.tsx#EachOneIsChosen
+components/editor/TemplateCard.stories.tsx#WithoutATheme
+components/editor/TemplateCard.stories.tsx#WithItsOwnValues
+components/editor/TemplateCard.stories.tsx#WithOneValue
+components/editor/TemplateCard.stories.tsx#ReadOnly
+components/editor/TemplateCard.stories.tsx#EachThingCallsItsOwn
+components/editor/PagesPane.stories.tsx#TheWholeTemplateChosen
+components/editor/PageTree.stories.tsx#TheWholeTemplate

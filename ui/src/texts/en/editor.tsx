@@ -304,6 +304,28 @@ export const editor = {
   noRoomForFolder: "There is no room on this page for the button that would open the folder.",
   /** The name of the button that is put in a new page of a folder. */
   backButton: "Back",
+  /** What is of the whole template, before its pages, and what there is of it, said beside its name. */
+  wholeTemplate: "The whole template",
+  itsTheme: "theme",
+  theme: "Theme",
+  /** The themes of Plinth, by their names in the format. */
+  themes: {
+    default: "Plinth",
+    neon: "Neon",
+    mosaico: "Mosaic",
+    continuo: "Continuous",
+    arte: "Art",
+    cristal: "Glass",
+  } as Record<string, string>,
+  /** What is written on the key of the sample of a theme. */
+  sampleLetters: "Aa",
+  /** What a template changes by itself of its theme, one colour or size or several, and that another theme leaves it. */
+  ownValues: (n: number): string =>
+    plural("en", n, {
+      one: `This template has ${n} colour or size of its own. It stays with any theme.`,
+      other: `This template has ${n} colours and sizes of its own. They stay with any theme.`,
+    }),
+  dropOwnValues: "Remove them",
   /** What a gesture does, copied to another place. */
   copy: "Copy",
   paste: "Paste",

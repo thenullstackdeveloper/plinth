@@ -152,12 +152,44 @@ pub struct FsTemplateSource {
 /// `style` as the loader reads the one of a button: each token with its colour,
 /// and the icon following the text.
 pub fn style_of(style: &BTreeMap<String, String>) -> Result<ThemeOverrides, TemplateInvalid> {
-    // It is asked for each button while a colour is dragged.
-    static CATALOG: OnceLock<ThemeCatalog> = OnceLock::new();
-    let catalog = CATALOG.get_or_init(|| embedded_catalog().expect("the tokens of Plinth load"));
     let entries = style.iter();
     let entries = entries.map(|(token, colour)| (token.clone(), Value::from(colour.as_str())));
-    read_style(catalog, &entries.collect())
+    read_style(themes(), &entries.collect())
+}
+
+/// The themes of Plinth, read once: they are asked for with each change of a draft,
+/// and for each of its buttons.
+pub fn themes() -> &'static ThemeCatalog {
+    static CATALOG: OnceLock<ThemeCatalog> = OnceLock::new();
+    CATALOG.get_or_init(|| embedded_catalog().expect("the tokens of Plinth load"))
+}
+
+/// The values the `theme` of `yaml` has over its base, as the loader reads them.
+pub fn own_values(yaml: &str) -> Result<Vec<(String, TokenValue)>, TemplateError> {
+    let doc = strict_yaml::from_str(yaml)?;
+    let (_, entries) = base_and_entries(doc.get("theme"))?;
+    parse_overrides(themes(), &entries).map_err(theme_err)
+}
+
+/// The theme of Plinth that `node`, a `theme`, writes, and what it has over it.
+fn base_and_entries(
+    node: Option<&Value>,
+) -> Result<(Option<String>, serde_json::Map<String, Value>), TemplateError> {
+    let mut entries = serde_json::Map::new();
+    let base = match node {
+        None => None,
+        Some(Value::String(name)) => Some(name.clone()),
+        Some(Value::Object(map)) => {
+            entries.clone_from(map);
+            match entries.remove("base") {
+                None => None,
+                Some(Value::String(name)) => Some(name),
+                Some(_) => return Err(TemplateError::Theme(ThemeProblem::BaseNotAName)),
+            }
+        }
+        Some(_) => return Err(TemplateError::Theme(ThemeProblem::NotANameOrAMap)),
+    };
+    Ok((base, entries))
 }
 
 /// The entries of a `style`, checked like those of a `theme` and then against the
@@ -341,20 +373,8 @@ impl FsTemplateSource {
         &self,
         node: Option<&Value>,
     ) -> Result<(Option<ThemeName>, Theme), TemplateError> {
-        let none = serde_json::Map::new();
-        match node {
-            None => self.resolve_theme(None, &none),
-            Some(Value::String(name)) => self.resolve_theme(Some(name), &none),
-            Some(Value::Object(map)) => {
-                let mut entries = map.clone();
-                match entries.remove("base") {
-                    None => self.resolve_theme(None, &entries),
-                    Some(Value::String(name)) => self.resolve_theme(Some(&name), &entries),
-                    Some(_) => Err(TemplateError::Theme(ThemeProblem::BaseNotAName)),
-                }
-            }
-            Some(_) => Err(TemplateError::Theme(ThemeProblem::NotANameOrAMap)),
-        }
+        let (base, entries) = base_and_entries(node)?;
+        self.resolve_theme(base.as_deref(), &entries)
     }
 
     /// `entries` over the theme `base` of the catalog, or `default`.

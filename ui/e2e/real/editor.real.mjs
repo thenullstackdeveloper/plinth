@@ -307,6 +307,52 @@ test("a_colour_is_on_the_panel_after_saving", async ({ editor }) => {
   expect(text(plinth), "the file is as it was").toBe(before);
 });
 
+test("the_panel_changes_its_theme_after_saving", async ({ editor }) => {
+  const plinth = await editor();
+  const { page, settingsPage: settings } = plinth;
+  const before = text(plinth);
+  const key = page.getByRole("button", { name: "Key", exact: true });
+  const small = settings.locator(".editor-panel").getByRole("button", { name: "Key", exact: true });
+  const said = settings.locator(".editor__status");
+  const pane = settings.getByRole("region", { name: "Pages and folders", exact: true });
+  const theme = (name) => pane.getByRole("radio", { name, exact: true });
+  // Saving draws the page anew: between the old one and the new one there is no button to look at.
+  const onPanel = () => behind(key).catch(() => null);
+  const asItWas = await behind(key);
+  await expect.poll(() => behind(small), "both have the colours of the template").toBe(asItWas);
+
+  await settings.getByRole("button", { name: "Pages", exact: true }).click();
+  await pane.getByRole("treeitem", { name: /^The whole template/ }).click();
+  await expect(theme("Plinth")).toBeChecked();
+  await theme("Neon").click();
+  await expect(theme("Neon")).toBeChecked();
+  await expect.poll(() => behind(small), TAKEN).toBe("rgba(5, 6, 10, 0.85)");
+  await shot(settings, "editor-theme");
+  expect(text(plinth), "nothing is written before it is saved").toBe(before);
+  expect(await behind(key), "nor does the panel change").toBe(asItWas);
+
+  await save(settings).click();
+  await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  await expect.poll(onPanel, TAKEN).toBe("rgba(5, 6, 10, 0.85)");
+  await shot(page, "panel-theme");
+  // A line more, at its end, with the end of the others.
+  const end = before.includes("\r\n") ? "\r\n" : "\n";
+  expect(text(plinth)).toBe(`${before}theme: "neon"${end}`);
+
+  // Chosen and not undone, the one of Plinth takes the line away: the file is as it was.
+  await theme("Plinth").click();
+  await expect(save(settings)).toBeEnabled(TAKEN);
+  await save(settings).click();
+  await expect.poll(onPanel, TAKEN).toBe(asItWas);
+  await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+  expect(text(plinth)).toBe(before);
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(theme("Neon")).toBeChecked();
+  await expect(save(settings)).toBeEnabled(TAKEN);
+  await save(settings).click();
+  await expect.poll(onPanel, TAKEN).toBe("rgba(5, 6, 10, 0.85)");
+});
+
 test("the_colour_is_picked_with_the_keyboard", async ({ editor }) => {
   const [SPACE, ENTER, LEFT, DOWN] = [0x39, 0x1c, 0x14b, 0x150];
   const { settingsPage: settings } = await editor();
@@ -341,7 +387,7 @@ test("the colours of a template with large pictures are answered in time", async
     let buttons = 0;
     for (let turn = 0; turn < 20; turn += 1) {
       const from = performance.now();
-      const looks = await invoke("look_edit", { key, revision, draft: template });
+      const looks = await invoke("look_edit", { key, revision, base: revision, draft: template });
       times.push(Math.round(performance.now() - from));
       buttons = looks.buttons.length;
     }
@@ -1735,6 +1781,15 @@ for (const [language, tag, title] of [
           await look(`the whole look of a button of ${name}, in one of them`, `whole-${id}-state`);
         });
       }
+
+      await test.step("the theme of the template", async () => {
+        await settings.locator(".editor__pages").click();
+        await settings.locator('.page-tree [data-key="template"]').click();
+        await expect(settings.locator(".pages-pane [role=radio]")).toHaveCount(6);
+        await look("the theme of the template", "theme");
+        await settings.locator(".editor__pages").click();
+        await expect(settings.locator(".pages-pane")).toHaveCount(0);
+      });
 
       await test.step("the question of the changes that are not saved", async () => {
         await choose("open_tools");

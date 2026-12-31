@@ -6,18 +6,19 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use plinth_application::theme_css::{button_vars, theme_vars};
+use plinth_application::theme_css::{button_vars, css_variable, theme_vars};
 use plinth_application::{
     changes, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock, ConfigStore,
     EditAction, EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture, EditPage,
-    EditStep, EditTemplate, GameKeybindProvider, InputSender, KeyLabels, Launchers, Look, OnPanel,
-    Picture, PictureProblem, Place, ReadProblem, StoreError, TemplateError, ThemeVar,
+    EditStep, EditTemplate, EditTheme, GameKeybindProvider, InputSender, KeyLabels, Launchers,
+    Look, OnPanel, Picture, PictureProblem, Place, ReadProblem, StoreError, TemplateError,
+    ThemeVar,
 };
-use plinth_domain::theme::Tone;
+use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
-    button_failures, Action, AfterPress, AppAction, ComponentId, DeckId, ImageOrigin, ImagePath,
-    ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, NamedPart, PanelSize, Template, Theme,
-    ThemeOverrides,
+    button_failures, key_capacity_with, Action, AfterPress, AppAction, ComponentId, DeckId,
+    ImageOrigin, ImagePath, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, NamedPart,
+    PanelSize, Template, Theme, ThemeOverrides, TokenPath, TokenValue,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -25,7 +26,7 @@ use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateAssets, TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
-use plinth_infra::template_fs::{style_of, FsTemplateSource};
+use plinth_infra::template_fs::{own_values, style_of, themes, FsTemplateSource};
 use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -245,6 +246,14 @@ pub struct EditFolderDto {
     pub parent: Option<String>,
 }
 
+/// The theme of a template, and how many values of its own it has over it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditThemeDto {
+    pub base: Option<String>,
+    pub own: usize,
+}
+
 /// A template as the page edits it, and as it gives it back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -252,6 +261,7 @@ pub struct EditTemplateDto {
     pub pages: Vec<EditPageDto>,
     pub folders: Vec<EditFolderDto>,
     pub buttons: Vec<EditButtonDto>,
+    pub theme: EditThemeDto,
     pub long_press_ms: u32,
     pub double_tap_ms: u32,
 }
@@ -553,6 +563,10 @@ impl From<EditTemplate> for EditTemplateDto {
                 })
                 .collect(),
             buttons: each(template.buttons),
+            theme: EditThemeDto {
+                base: template.theme.base,
+                own: template.theme.own,
+            },
             long_press_ms: template.long_press_ms,
             double_tap_ms: template.double_tap_ms,
         }
@@ -591,6 +605,10 @@ impl From<EditTemplateDto> for EditTemplate {
                 })
                 .collect(),
             buttons: each(template.buttons),
+            theme: EditTheme {
+                base: template.theme.base,
+                own: template.theme.own,
+            },
             long_press_ms: template.long_press_ms,
             double_tap_ms: template.double_tap_ms,
         }
@@ -603,6 +621,14 @@ impl From<EditTemplateDto> for EditTemplate {
 pub struct EditorImageDto {
     pub uri: String,
     pub mask: bool,
+}
+
+/// A theme of Plinth, with some of its colours and sizes, by the custom properties of the
+/// panel, to draw a sample of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ThemeSampleDto {
+    pub name: String,
+    pub vars: BTreeMap<String, String>,
 }
 
 /// The template on the panel, to edit it.
@@ -631,6 +657,8 @@ pub struct EditorDto {
     pub bases: Vec<u64>,
     /// Those of its buttons, by what the template writes.
     pub images: BTreeMap<String, EditorImageDto>,
+    /// The themes it can go on, in the order of the catalog.
+    pub themes: Vec<ThemeSampleDto>,
     /// What a button can open, in the order of the list.
     pub launchers: Vec<LauncherDto>,
     /// Why it can only be looked at, if so.
@@ -756,12 +784,20 @@ pub struct Opened {
     pub languages: EditLanguages,
     /// What the changes of a draft are counted from.
     pub template: EditTemplate,
-    /// The one its colours are of: no change here is of it.
-    pub theme: Theme,
+    /// The values the text of `base` has over its theme.
+    pub own: Vec<(String, TokenValue)>,
 }
 
-/// A text a template had, with the languages it was shown in.
-type Before = Arc<(Revision, EditLanguages)>;
+/// A text a template had, with the languages it was shown in and the values it has over its
+/// theme, already read.
+#[derive(Debug)]
+struct Text {
+    revision: Revision,
+    languages: EditLanguages,
+    own: Vec<(String, TokenValue)>,
+}
+
+type Before = Arc<Text>;
 
 /// A template the page has open, by its number, and the texts it comes from,
 /// the oldest first.
@@ -778,12 +814,20 @@ impl Kept {
         let Opened {
             revision,
             languages,
+            own,
             ..
         } = &*self.opened;
         let mut before = self.before.clone();
-        before.push((self.number, Arc::new((revision.clone(), languages.clone()))));
+        before.push((
+            self.number,
+            Arc::new(Text {
+                revision: revision.clone(),
+                languages: languages.clone(),
+                own: own.clone(),
+            }),
+        ));
         let size = |all: &[(u64, Before)]| -> usize {
-            all.iter().map(|(_, text)| text.0.text().len()).sum()
+            all.iter().map(|(_, text)| text.revision.text().len()).sum()
         };
         while before.len() > 1 && size(&before) > KEPT_BEFORE {
             before.remove(0);
@@ -901,7 +945,11 @@ impl OpenedTemplates {
             let (_, before) = before.ok_or(EditError::OriginalGone)?;
             (opened, Arc::clone(before))
         };
-        let (text, languages) = &*before;
+        let Text {
+            revision: text,
+            languages,
+            own,
+        } = &*before;
         let package = TemplatePackage {
             yaml: text.text().to_string(),
             assets: opened.assets.clone(),
@@ -910,8 +958,22 @@ impl OpenedTemplates {
             template: open(&package, languages)?.template,
             base: text.clone(),
             languages: languages.clone(),
+            own: own.clone(),
             ..(*opened).clone()
         }))
+    }
+
+    /// The values the text of number `base` has over its theme, for a draft of the one of
+    /// number `revision`; none if it is not kept.
+    fn own_of(&self, revision: u64, base: u64) -> Option<Vec<(String, TokenValue)>> {
+        let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = state.1.iter().find(|kept| kept.number == revision)?;
+        if base == revision {
+            return Some(kept.opened.own.clone());
+        }
+        let mut before = kept.before.iter();
+        let (_, text) = before.find(|(number, _)| *number == base)?;
+        Some(text.own.clone())
     }
 }
 
@@ -919,10 +981,18 @@ impl OpenedTemplates {
 /// nobody can go back to it without losing them.
 fn change_each(before: &mut Vec<(u64, Before)>, changes: &[Change]) {
     before.retain_mut(|(_, text)| {
-        let (revision, languages) = &**text;
+        let Text {
+            revision,
+            languages,
+            own,
+        } = &**text;
         match edited(revision, changes, languages) {
             Ok(yaml) => {
-                *text = Arc::new((Revision::new(&yaml), languages.clone()));
+                *text = Arc::new(Text {
+                    revision: Revision::new(&yaml),
+                    languages: languages.clone(),
+                    own: own.clone(),
+                });
                 true
             }
             Err(_) => false,
@@ -1055,6 +1125,8 @@ impl Situation {
 pub struct Checked {
     pub package: TemplatePackage,
     pub template: EditTemplate,
+    /// The values it has over its theme.
+    pub own: Vec<(String, TokenValue)>,
     /// Why the panel could not show it, which only counts if it is not on it.
     pub not_shown: Option<EditError>,
     /// The file each of its new pictures is, by its number.
@@ -1121,6 +1193,7 @@ pub fn check(
     match not_shown {
         Some(why) if is_on_panel => Err(why),
         not_shown => Ok(Checked {
+            own: own_values(&package.yaml)?,
             package,
             template,
             not_shown,
@@ -1304,6 +1377,38 @@ pub struct LooksDto {
     pub buttons: Vec<ButtonLookDto>,
 }
 
+/// How a draft looks, and what fits the panel with its theme.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DraftLooksDto {
+    #[serde(flatten)]
+    pub looks: LooksDto,
+    pub room: RoomDto,
+}
+
+/// The most rows and columns a page can have on the panel, and in the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomDto {
+    pub max_rows: u32,
+    pub max_cols: u32,
+    pub window_rows: u32,
+    pub window_cols: u32,
+}
+
+impl RoomDto {
+    /// With the sizes of `theme`, on a panel of `size`.
+    fn of(theme: &Theme, size: PanelSize) -> Self {
+        let most = key_capacity_with(theme, size, SMALLEST_KEY);
+        let window = key_capacity_with(theme, PANEL_SIZE, SMALLEST_KEY);
+        Self {
+            max_rows: most.rows,
+            max_cols: most.cols,
+            window_rows: window.rows,
+            window_cols: window.cols,
+        }
+    }
+}
+
 /// The colours of a button, or of its state `face`, and what of it reads badly.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ButtonLookDto {
@@ -1394,20 +1499,87 @@ fn shown_style(button: &EditButton, face: Option<usize>) -> Result<ThemeOverride
     }
 }
 
-/// How the buttons of `draft` look, made of the template of number `revision`.
+/// How the buttons of `draft` look, made of the text `base` of the template of number `revision`.
 #[tauri::command]
 pub async fn look_edit(
     key: Option<String>,
     revision: u64,
+    base: u64,
     draft: EditTemplateDto,
     app: AppHandle,
+) -> Result<DraftLooksDto, String> {
+    // The number says which template it is.
+    let _ = key;
+    let size = situation_now(&app).size;
+    let all = app.state::<OpenedTemplates>();
+    look_and_room(&all, revision, base, &draft.into(), size)
+}
+
+/// [`look_on`], with what fits a panel of `size`: the sizes of a theme change it, and so
+/// do those the template has over it.
+fn look_and_room(
+    all: &OpenedTemplates,
+    revision: u64,
+    base: u64,
+    draft: &EditTemplate,
+    size: PanelSize,
+) -> Result<DraftLooksDto, String> {
+    Ok(DraftLooksDto {
+        looks: look_on(all, revision, base, draft)?,
+        room: RoomDto::of(&theme_of_draft(all, revision, base, draft)?, size),
+    })
+}
+
+/// How the buttons of `draft` look with its theme: the values over it are those of the text `base`.
+fn look_on(
+    all: &OpenedTemplates,
+    revision: u64,
+    base: u64,
+    draft: &EditTemplate,
 ) -> Result<LooksDto, String> {
-    // Every text it had before has the same theme.
-    let opened = app
-        .state::<OpenedTemplates>()
-        .get(key.as_deref(), revision, revision)
-        .map_err(|error| error.to_string())?;
-    looks_of(&opened.theme, &draft.into())
+    looks_of(&theme_of_draft(all, revision, base, draft)?, draft)
+}
+
+/// The theme `draft` is on, with the values over it that it keeps of the text `base`.
+fn theme_of_draft(
+    all: &OpenedTemplates,
+    revision: u64,
+    base: u64,
+    draft: &EditTemplate,
+) -> Result<Theme, String> {
+    let own = all.own_of(revision, base);
+    let own = own.ok_or_else(|| EditError::OriginalGone.to_string())?;
+    let own = if draft.theme.own > 0 { own } else { Vec::new() };
+    let name = ThemeName::new(draft.theme.name()).map_err(|error| error.to_string())?;
+    let theme = themes().resolve_with(&name, own);
+    theme.map_err(|error| error.to_string())
+}
+
+/// What the sample of a theme is drawn with: the panel, and a button on it.
+const SAMPLE_TOKENS: [&str; 6] = [
+    "color.panel.background",
+    "color.button.background.rest",
+    "color.button.text.rest",
+    "color.button.border",
+    "size.button.border-width",
+    "size.button.radius",
+];
+
+/// Every theme of Plinth with what its sample is drawn with, in the order of the catalog.
+fn theme_samples() -> Vec<ThemeSampleDto> {
+    let path = |token| TokenPath::new(token).expect("the name of a token");
+    let wanted = SAMPLE_TOKENS.map(|token| css_variable(&path(token)));
+    let names = themes().theme_names().into_iter();
+    names
+        .filter_map(|name| {
+            let mut vars = by_name(theme_vars(&themes().resolve_with(name, Vec::new()).ok()?));
+            vars.retain(|var, _| wanted.contains(var));
+            Some(ThemeSampleDto {
+                name: name.to_string(),
+                vars,
+            })
+        })
+        .collect()
 }
 
 /// Some of the icons Plinth brings that were looked for, and how many there are
@@ -1602,8 +1774,7 @@ where
     let opened = open(&package, &languages)?;
     let mut template = opened.template;
     let images = dress(&mut template, &loaded, launchers.as_ref());
-    let most = loaded.key_capacity(size, SMALLEST_KEY);
-    let window = loaded.key_capacity(PANEL_SIZE, SMALLEST_KEY);
+    let room = RoomDto::of(loaded.theme(), size);
     let label = folders.title_of(key, language);
     let read_only = opened.read_only.as_ref().map(|error| {
         let name = &label;
@@ -1617,19 +1788,20 @@ where
         assets: package.assets,
         languages,
         template,
-        theme: loaded.theme().clone(),
+        own: own_values(&package.yaml)?,
     });
     Ok(EditorDto {
         label,
         own: own_name(key).is_some(),
         copy_name: copy_name_on(folders, key, language),
         template: dto,
-        max_rows: most.rows,
-        max_cols: most.cols,
-        window_rows: window.rows,
-        window_cols: window.cols,
+        max_rows: room.max_rows,
+        max_cols: room.max_cols,
+        window_rows: room.window_rows,
+        window_cols: room.window_cols,
         max_sidebar: loaded.sidebar_capacity(size),
         images,
+        themes: theme_samples(),
         launchers: launchers
             .names()
             .into_iter()
@@ -2221,7 +2393,7 @@ fn keep_saved(
         assets: checked.package.assets,
         languages: opened.languages.clone(),
         template: checked.template,
-        theme: opened.theme.clone(),
+        own: checked.own,
     };
     all.saved(from, saved, title)
 }
@@ -2510,6 +2682,10 @@ mod tests {
                 away,
                 lock,
             ],
+            theme: EditTheme {
+                base: Some("neon".into()),
+                own: 3,
+            },
             long_press_ms: 400,
             double_tap_ms: 300,
         }
@@ -5090,6 +5266,21 @@ sidebar:
         assert_eq!(desk.save(&first), Err(EditError::OriginalGone));
     }
 
+    /// `package` as a template of the user that has just been opened.
+    fn as_opened(package: &TemplatePackage) -> Opened {
+        let languages = EditLanguages::default();
+        let read = open(package, &languages).unwrap();
+        Opened {
+            key: Some("mine.yaml".into()),
+            base: read.revision.clone(),
+            revision: read.revision,
+            assets: package.assets.clone(),
+            languages,
+            template: read.template,
+            own: own_values(&package.yaml).unwrap(),
+        }
+    }
+
     /// Every template of the repository, as a file of the user.
     fn every_template() -> Vec<(std::path::PathBuf, TemplatePackage)> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -5138,7 +5329,6 @@ sidebar:
                     texts: LanguageTag::parse("es").ok(),
                     keys: LanguageTag::parse("es").ok(),
                 };
-                let theme = load(package).unwrap().theme().clone();
                 let on_disk = |yaml: String| {
                     let package = TemplatePackage {
                         yaml,
@@ -5152,7 +5342,7 @@ sidebar:
                         assets: package.assets,
                         languages: languages.clone(),
                         template: opened.template,
-                        theme: theme.clone(),
+                        own: Vec::new(),
                     }
                 };
                 // On another template, so that its size says nothing.
@@ -5198,7 +5388,7 @@ sidebar:
 
     use plinth_application::editing::tells;
     use plinth_application::theme_css::{css_variable, override_vars, theme_vars};
-    use plinth_domain::theme::Tone;
+    use plinth_domain::theme::{ThemeName, Tone};
     use plinth_domain::{contrast_failures, ContrastFailure, TokenPath, STYLE_TOKENS};
 
     const REST: &str = "color.button.background.rest";
@@ -5220,6 +5410,15 @@ sidebar:
 
     fn by_name(vars: Vec<plinth_application::ThemeVar>) -> BTreeMap<String, String> {
         vars.into_iter().map(|var| (var.name, var.value)).collect()
+    }
+
+    /// The colours the text `opened` is based on has on the panel, as the loader reads them.
+    fn theme_of(opened: &Opened) -> Theme {
+        let package = TemplatePackage {
+            yaml: opened.base.text().to_string(),
+            assets: opened.assets.clone(),
+        };
+        load(&package).unwrap().theme().clone()
     }
 
     /// The look of the button `id`, or of its state `face`.
@@ -5258,7 +5457,7 @@ sidebar:
             let on = &mut mute.faces[0].look;
             on.style = BTreeMap::from([(BORDER.into(), "#77889980".into())]);
         }
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
         let tone = |name: &str| &looks.tones[name];
         let is = |face, token: &str| look(&looks, "mute", face).vars[&var(token)].clone();
 
@@ -5288,8 +5487,10 @@ sidebar:
         for (path, package) in every_template() {
             let name = path.display();
             let loaded = load(&package).unwrap();
-            let opened = open(&package, &EditLanguages::default()).unwrap();
-            let looks = looks_of(loaded.theme(), &opened.template)
+            let opened = as_opened(&package);
+            let all = OpenedTemplates::default();
+            let number = all.read(opened.clone());
+            let looks = look_on(&all, number, number, &opened.template)
                 .unwrap_or_else(|why| panic!("{name}: {why}"));
             let theme = by_name(theme_vars(loaded.theme()));
 
@@ -5381,9 +5582,9 @@ sidebar:
         // No template says so, but a button that is moved there keeps it in the draft.
         button(&mut draft, "lock").look.tone = Some("danger".into());
         set(&mut draft, "lock", TEXT, "#262a3b");
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
         let lock = look(&looks, "lock", None);
-        assert_eq!(lock.vars, eight(&by_name(theme_vars(&opened.theme))));
+        assert_eq!(lock.vars, eight(&by_name(theme_vars(&theme_of(&opened)))));
         assert_eq!(lock.failures, []);
         // Nor is what is wrong with the template told of a button without colours.
         assert_eq!(told_of(&looks, "map"), []);
@@ -5396,11 +5597,11 @@ sidebar:
         for wrong in ["#12345", "red", "", "#11223380"] {
             let mut draft = opened.template.clone();
             set(&mut draft, "map", TEXT, wrong);
-            assert!(looks_of(&opened.theme, &draft).is_err(), "{wrong}");
+            assert!(looks_of(&theme_of(&opened), &draft).is_err(), "{wrong}");
         }
         let mut draft = opened.template.clone();
         button(&mut draft, "map").look.tone = Some("pink".into());
-        assert!(looks_of(&opened.theme, &draft).is_err());
+        assert!(looks_of(&theme_of(&opened), &draft).is_err());
     }
 
     /// The loader looks at the second text in every language, and so does the
@@ -5424,7 +5625,7 @@ sidebar:
             let mut draft = opened.template.clone();
             // Dark on dark; the second text follows the name.
             set(&mut draft, "wolf", TEXT, "#30323c");
-            let looks = looks_of(&opened.theme, &draft).unwrap();
+            let looks = looks_of(&theme_of(&opened), &draft).unwrap();
             let told = told_of(&looks, "wolf");
             assert!(
                 told.iter().any(|(text, _)| text == TEXT),
@@ -5443,7 +5644,7 @@ sidebar:
         let mut draft = opened.template.clone();
         set(&mut draft, "map", TEXT, "#30323c");
         set(&mut draft, "wolf", TEXT, "#30323c");
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
         assert_eq!(look(&looks, "map", None).vars[&var(icon)], "#30323c");
         let icons = |id: &str| {
             let told = told_of(&looks, id);
@@ -5483,7 +5684,7 @@ sidebar:
                 assets: package.assets.clone(),
                 languages: languages.clone(),
                 template: read.template,
-                theme: load(&package).unwrap().theme().clone(),
+                own: Vec::new(),
             };
             let quits = Some(EditAction::App("app.quit".into()));
             let mut dim = opened.template.clone();
@@ -5500,7 +5701,7 @@ sidebar:
                 let checked =
                     check(&opened, draft, &situation).unwrap_or_else(|why| panic!("{name}: {why}"));
                 let in_settings = contrast_failures(&load(&checked.package).unwrap());
-                let looks = looks_of(&opened.theme, draft).unwrap();
+                let looks = looks_of(&theme_of(&opened), draft).unwrap();
                 let same = |card: &ContrastFailureDto, other: &ContrastFailure| {
                     let other = ContrastFailureDto::from(other);
                     let component = card.component.clone();
@@ -5563,12 +5764,12 @@ sidebar:
         let load_ = button(&mut draft, "load");
         grey(&mut load_.faces[1].look, BORDER, "#11121a");
         // An image of Plinth is none a template can have: only the card is asked of it.
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
         let over_an_image = &look(&looks, "door", Some(1)).failures;
         assert_eq!(over_an_image, &[], "nothing can be measured over it");
         button(&mut draft, "door").faces[1].look.image = None;
 
-        let looks = looks_of(&opened.theme, &draft).unwrap();
+        let looks = looks_of(&theme_of(&opened), &draft).unwrap();
         let pairs = |id: &str, face| -> Vec<String> {
             let failures = look(&looks, id, face).failures.iter();
             failures.map(|one| one.foreground.clone()).collect()
@@ -5668,7 +5869,9 @@ sidebar:
             )
             .unwrap();
         let loaded = load(&read(&bench.folders, desk.now.key.as_deref()).unwrap()).unwrap();
-        assert_eq!(&opened.theme, loaded.theme());
+        let own = own_values(&desk.text()).unwrap();
+        assert_eq!(&opened.own, &own);
+        assert_eq!(&theme_of(&opened), loaded.theme());
     }
 
     #[test]
@@ -5677,7 +5880,7 @@ sidebar:
         let (_, opened) = bench.open();
         let mut draft = opened.template.clone();
         set(&mut draft, "map", BORDER, "#11121a");
-        let sent = serde_json::to_value(looks_of(&opened.theme, &draft).unwrap()).unwrap();
+        let sent = serde_json::to_value(looks_of(&theme_of(&opened), &draft).unwrap()).unwrap();
         assert_eq!(sent["panel"][var("color.panel.background")], "#11121a");
         assert!(sent["tones"]["group-6"][var(REST)].is_string());
         let map = &sent["buttons"][0];
@@ -7121,7 +7324,6 @@ sidebar:
                     texts: LanguageTag::parse("es").ok(),
                     keys: LanguageTag::parse("es").ok(),
                 };
-                let theme = load(package).unwrap().theme().clone();
                 let on_disk = |yaml: &str| {
                     let package = TemplatePackage {
                         yaml: yaml.to_string(),
@@ -7135,7 +7337,7 @@ sidebar:
                         assets: package.assets,
                         languages: languages.clone(),
                         template: opened.template,
-                        theme: theme.clone(),
+                        own: Vec::new(),
                     }
                 };
                 if open(package, &languages).unwrap().read_only.is_some() {
@@ -7731,7 +7933,6 @@ sidebar:
             if first.read_only.is_some() {
                 continue;
             }
-            let theme = load(package).unwrap().theme().clone();
             let on_disk = |yaml: &str| {
                 let package = TemplatePackage {
                     yaml: yaml.to_string(),
@@ -7745,7 +7946,7 @@ sidebar:
                     assets: package.assets,
                     languages: languages.clone(),
                     template: opened.template,
-                    theme: theme.clone(),
+                    own: Vec::new(),
                 }
             };
             for folder in &first.template.folders {
@@ -7910,7 +8111,7 @@ sidebar:
                         (None, BTreeMap::new(), Some(problem))
                     }
                 };
-                let mut looks = looks_of(&opened.theme, &draft).unwrap();
+                let mut looks = looks_of(&theme_of(opened), &draft).unwrap();
                 // As much as any computer agrees on.
                 for failure in looks.buttons.iter_mut().flat_map(|one| &mut one.failures) {
                     failure.ratio = (failure.ratio * 100.0).round() / 100.0;
@@ -7962,6 +8163,518 @@ sidebar:
                 assert_eq!(&is[what], value, "{}: {what}", was["name"]);
             }
         }
+        assert_eq!(answered, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
+    }
+
+    // --- The theme ---
+
+    use plinth_infra::template_fs::own_values;
+
+    const THEMED: &str = include_str!("../tests/fixtures/templates/editor-theme.yaml");
+    /// The colour the panel has in [`THEMED`], and the ones of its values that are not colours.
+    const NIGHT: &str = "#14141c";
+
+    /// The themes of Plinth, and the values of each.
+    fn themes_there_are() -> plinth_domain::ThemeCatalog {
+        plinth_infra::design_tokens::embedded_catalog().unwrap()
+    }
+
+    fn themes() -> Vec<String> {
+        let all = themes_there_are();
+        let names = all.theme_names().into_iter();
+        names.map(|name| name.to_string()).collect()
+    }
+
+    fn themed(base: Option<&str>, own: usize) -> EditTheme {
+        EditTheme {
+            base: base.map(str::to_string),
+            own,
+        }
+    }
+
+    /// [`THEMED`] with `lines` as its theme.
+    fn themed_as(lines: &str) -> String {
+        let from = THEMED.find("theme:\n").unwrap();
+        let to = THEMED.find("pages:\n").unwrap();
+        format!("{}{lines}{}", &THEMED[..from], &THEMED[to..])
+    }
+
+    /// How `draft` looks, made of the text `base`, as the page asks it of what it has open.
+    fn asked_of(desk: &Desk<'_>, base: u64, draft: &EditTemplate) -> Result<LooksDto, String> {
+        look_on(&desk.bench.all, desk.now.revision, base, &as_sent(draft))
+    }
+
+    #[test]
+    fn every_theme_of_the_catalog_has_a_sample() {
+        // Whatever the theme of the template and the values it has: a sample is of the theme alone.
+        for (n, yaml) in [TEMPLATE, THEMED].into_iter().enumerate() {
+            let bench = Bench::new(&format!("theme-samples-{n}"), yaml);
+            let samples = bench.open().0.themes;
+            let names: Vec<_> = samples.iter().map(|sample| sample.name.clone()).collect();
+            assert_eq!(names, themes(), "all of them, in their order");
+            let mut different = std::collections::BTreeSet::new();
+            for ThemeSampleDto { name, vars } in &samples {
+                let of = ThemeName::new(name).unwrap();
+                let theme = themes_there_are().resolve_with(&of, vec![]).unwrap();
+                let theme = by_name(theme_vars(&theme));
+                for (var, value) in vars {
+                    assert_eq!(theme.get(var), Some(value), "{name}: {var}");
+                }
+                // What is under a button, and the button.
+                for token in ["color.panel.background", REST, TEXT, BORDER] {
+                    assert!(vars.contains_key(&var(token)), "{name} without {token}");
+                }
+                different.insert(format!("{vars:?}"));
+            }
+            assert_eq!(different.len(), names.len(), "each has its own");
+        }
+    }
+
+    /// What the settings say of a draft before it is saved is what the panel would have, on every theme, with the
+    /// values the template has over it and without them.
+    #[test]
+    fn the_looks_are_those_of_the_theme_of_the_draft() {
+        let situation = Situation {
+            on_panel: None,
+            size: PANEL_SIZE,
+            locked: false,
+        };
+        let mut with_own = 0;
+        let mut told = std::collections::BTreeSet::new();
+        for (path, package) in every_template() {
+            let name = path.display();
+            let opened = as_opened(&package);
+            if open(&package, &EditLanguages::default())
+                .unwrap()
+                .read_only
+                .is_some()
+            {
+                continue;
+            }
+            let has = opened.template.theme.own;
+            with_own += usize::from(has > 0);
+            let all = OpenedTemplates::default();
+            let number = all.read(opened.clone());
+            for theme in themes() {
+                for own in std::collections::BTreeSet::from([0, has]) {
+                    let mut draft = opened.template.clone();
+                    draft.theme = themed(Some(&theme), own);
+                    let draft = as_sent(&draft);
+                    let looks = look_on(&all, number, number, &draft)
+                        .unwrap_or_else(|why| panic!("{name} on {theme}: {why}"));
+                    let checked = check(&opened, &draft, &situation)
+                        .unwrap_or_else(|why| panic!("{name} on {theme}: {why}"));
+                    let written = load(&checked.package).unwrap();
+                    assert_eq!(
+                        looks,
+                        looks_of(written.theme(), &draft).unwrap(),
+                        "{name} on {theme}, {own} of its own"
+                    );
+                    for one in &looks.buttons {
+                        if !one.failures.is_empty() {
+                            told.insert((path.clone(), one.button.clone(), theme.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(with_own >= 2, "only {with_own} have values of their own");
+        assert!(!told.is_empty(), "nothing reads badly on any theme");
+    }
+
+    /// A grey text reads on the nearly black keys of its theme and not on those of another one: it is said of that
+    /// button with the draft on the other, and of nobody else.
+    #[test]
+    fn what_reads_badly_with_the_theme_of_the_draft_is_told_at_once() {
+        let bench = Bench::new("theme-badly", THEMED);
+        let desk = Desk::new(&bench);
+        let (number, opened) = desk.moment();
+        let badly = |base: &str, own: usize| {
+            let mut draft = opened.clone();
+            draft.theme = themed(Some(base), own);
+            let looks = asked_of(&desk, number, &draft).unwrap();
+            let told = looks.buttons.into_iter();
+            let told = told.filter(|one| one.failures.iter().any(|f| f.foreground == TEXT));
+            told.map(|one| (one.button, one.face)).collect::<Vec<_>>()
+        };
+        // A state is pale, and has the light text of any theme over it.
+        let pale = ("door".to_string(), Some(1));
+        let grey = ("chat".to_string(), None);
+        for own in [3, 0] {
+            assert_eq!(badly("arte", own), std::slice::from_ref(&pale), "{own}");
+            assert_eq!(badly("default", own), [grey.clone(), pale.clone()], "{own}");
+        }
+        assert_eq!(bench.file(), THEMED, "nothing is written to know it");
+    }
+
+    /// Undone once it is saved, the draft is of the text there was, with the values that one had: those of the file
+    /// now, which has none, say nothing of it.
+    #[test]
+    fn a_draft_of_an_older_text_has_its_own_values() {
+        let bench = Bench::new("theme-older", THEMED);
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        assert_eq!(first.1.theme, themed(Some("arte"), 3));
+        let was = asked_of(&desk, first.0, &first.1).unwrap();
+        assert_eq!(was.panel[&var("color.panel.background")], NIGHT);
+
+        desk.save(&of(&first, |draft| draft.theme.own = 0)).unwrap();
+        let second = desk.moment();
+        assert_eq!(second.1.theme, themed(Some("arte"), 0));
+        let bare = asked_of(&desk, second.0, &second.1).unwrap();
+        assert_ne!(bare.panel[&var("color.panel.background")], NIGHT);
+        assert_eq!(asked_of(&desk, first.0, &first.1).unwrap(), was);
+        // On another theme too, and with none of them.
+        let on_neon = of(&first, |draft| draft.theme.base = Some("neon".into()));
+        let looks = asked_of(&desk, first.0, &on_neon.1).unwrap();
+        assert_eq!(looks.panel[&var("color.panel.background")], NIGHT);
+        let bare_again = of(&first, |draft| draft.theme.own = 0);
+        assert_eq!(asked_of(&desk, first.0, &bare_again.1).unwrap(), bare);
+
+        // The same after its title is changed, which writes each of its texts again.
+        rename(&bench, "mine.yaml", "Mist", "Demo");
+        assert_eq!(asked_of(&desk, first.0, &first.1).unwrap(), was);
+        let opened = bench
+            .all
+            .get(Some("mine.yaml"), desk.now.revision, first.0)
+            .unwrap();
+        assert_eq!(opened.own, own_values(THEMED).unwrap());
+        assert_eq!(
+            bench.all.own_of(desk.now.revision, first.0),
+            Some(own_values(THEMED).unwrap())
+        );
+        assert_eq!(
+            bench.all.own_of(desk.now.revision, second.0),
+            Some(Vec::new())
+        );
+
+        // And in a copy, whose older texts are those of the original.
+        desk.save_as(&(second.0, second.1.clone()), true).unwrap();
+        assert_eq!(asked_of(&desk, first.0, &first.1).unwrap(), was);
+    }
+
+    /// The page can ask before it opens again what it has just saved: its values are those of what was written, and
+    /// not of what it was made of.
+    #[test]
+    fn what_was_just_saved_has_its_own_values() {
+        let bench = Bench::new("theme-just-saved", THEMED);
+        let (dto, opened) = bench.open();
+        let first = dto.revision;
+        let mut bare = opened.template.clone();
+        bare.theme.own = 0;
+        let checked = bench.save(&opened, &bare).unwrap();
+        let second = keep_saved(&bench.all, first, &opened, checked, "mine.yaml", None);
+        assert_eq!(bench.all.own_of(second, second), Some(Vec::new()));
+        let its = own_values(THEMED).unwrap();
+        assert_eq!(bench.all.own_of(second, first), Some(its.clone()));
+
+        let undone = bench.all.get(Some("mine.yaml"), second, first).unwrap();
+        let checked = bench.save(&undone, &opened.template).unwrap();
+        let third = keep_saved(&bench.all, second, &undone, checked, "mine.yaml", None);
+        assert_eq!(bench.all.own_of(third, third), Some(its));
+        assert_eq!(bench.all.own_of(third, second), Some(Vec::new()));
+    }
+
+    #[test]
+    fn of_a_text_that_is_not_kept_nothing_is_said() {
+        let bench = Bench::new("theme-gone", THEMED);
+        let desk = Desk::new(&bench);
+        let (number, draft) = desk.moment();
+        for (revision, base) in [(number, 77), (77, number), (77, 77)] {
+            assert_eq!(bench.all.own_of(revision, base), None, "{revision}, {base}");
+            let said = look_on(&bench.all, revision, base, &draft);
+            assert!(said.is_err(), "{revision}, {base}");
+        }
+    }
+
+    /// Every way it is changed is saved, and undone and done again, with the file as it was each time, whatever its
+    /// ends of line; and the panel has it.
+    #[test]
+    fn a_theme_is_saved_undone_and_done_again() {
+        let ends = [("lf", THEMED.to_string()), ("crlf", crlf(THEMED))];
+        for (end, yaml) in ends {
+            let on_panel = |bench: &Bench| {
+                let sent = serde_json::to_value(bench.panel.lock().unwrap().render()).unwrap();
+                sent["theme"].clone()
+            };
+            for (n, (theme, wanted)) in [
+                (
+                    themed(Some("neon"), 3),
+                    with(&yaml, "base: 'arte'", r#"base: "neon""#),
+                ),
+                (themed(Some("arte"), 0), String::new()),
+                (themed(Some("mosaico"), 0), String::new()),
+                (themed(Some("default"), 0), String::new()),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let bench = Bench::new(&format!("theme-undo-{end}-{n}"), &yaml);
+                let mut desk = Desk::new(&bench);
+                let first = desk.moment();
+                let was_on_panel = on_panel(&bench);
+                let changed = of(&first, |draft| draft.theme = theme.clone());
+                desk.save(&changed).unwrap();
+                let after = desk.text();
+                if !wanted.is_empty() {
+                    assert_eq!(after, wanted, "{end}: {theme:?}");
+                }
+                assert_ne!(after, yaml);
+                let loaded = load(&TemplatePackage::single_file(&after)).unwrap();
+                assert_eq!(loaded.theme_name().as_str(), theme.base.as_deref().unwrap());
+                let vars = serde_json::to_value(by_name(theme_vars(loaded.theme()))).unwrap();
+                assert_eq!(on_panel(&bench), vars, "{end}: {theme:?}");
+                assert_ne!(on_panel(&bench), was_on_panel);
+                for _ in 0..2 {
+                    desk.save(&first).unwrap();
+                    assert_eq!(desk.text(), yaml, "{end}: {theme:?} undone");
+                    assert_eq!(on_panel(&bench), was_on_panel);
+                    desk.save(&changed).unwrap();
+                    assert_eq!(desk.text(), after, "{end}: {theme:?} done again");
+                }
+            }
+        }
+    }
+
+    fn crlf(yaml: &str) -> String {
+        yaml.replace("\r\n", "\n").replace('\n', "\r\n")
+    }
+
+    /// The one of Plinth is not written: the file says nothing of a theme, which is what the page is told.
+    #[test]
+    fn the_default_is_saved_as_no_theme_and_is_no_change_after() {
+        let bench = Bench::new("theme-default", &themed_as("theme: arte\n"));
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let default = of(&first, |draft| {
+            draft.theme = themed(Some("default"), 0);
+        });
+        desk.save(&default).unwrap();
+        assert_eq!(desk.text(), themed_as(""));
+        let now = desk.moment();
+        assert_eq!(now.1.theme, themed(None, 0));
+        assert_eq!(changes(&now.1, &default.1), []);
+        // One that writes it goes on writing it while nobody chooses another.
+        for lines in ["theme: default\n", ""] {
+            let bench = Bench::new("theme-same", &themed_as(lines));
+            let (_, opened) = bench.open();
+            for base in [None, Some("default")] {
+                let mut draft = opened.template.clone();
+                draft.theme.base = base.map(str::to_string);
+                let checked = bench.save(&opened, &as_sent(&draft)).unwrap();
+                assert_eq!(checked.package.yaml, themed_as(lines), "{base:?}");
+            }
+        }
+    }
+
+    /// One Plinth does not have is only in a file somebody wrote by hand, and in no draft of the window: it is told,
+    /// and nothing is written.
+    #[test]
+    fn a_theme_that_is_none_of_plinth_is_told() {
+        let by_hand = themed_as("theme: paper\n");
+        assert!(load(&TemplatePackage::single_file(&by_hand)).is_err());
+        let over_it = themed_as("theme: { base: paper, size.button.radius: \"12px\" }\n");
+        assert!(load(&TemplatePackage::single_file(&over_it)).is_err());
+
+        let bench = Bench::new("theme-paper", THEMED);
+        let desk = Desk::new(&bench);
+        let (number, opened) = desk.moment();
+        for name in ["paper", "", "Neon", "neon "] {
+            for own in [0, 3] {
+                let mut draft = opened.clone();
+                draft.theme = themed(Some(name), own);
+                assert!(asked_of(&desk, number, &draft).is_err(), "`{name}`");
+                let opened = bench.all.get(Some("mine.yaml"), number, number).unwrap();
+                let refused = bench.save(&opened, &draft).unwrap_err();
+                assert!(matches!(refused, EditError::Template(_)), "{refused:?}");
+                let problem = problem_of(&refused, "mine", UiLanguage::English);
+                assert_eq!((problem.reason, problem.button), ("template", None));
+            }
+        }
+        assert_eq!(bench.file(), THEMED);
+    }
+
+    /// All of its own values stay or none does. A draft that counts others is not of this text, and what it says
+    /// would be lost.
+    #[test]
+    fn a_draft_that_counts_other_values_is_not_written() {
+        for (n, (yaml, has)) in [(THEMED.to_string(), 3), (themed_as("theme: arte\n"), 0)]
+            .into_iter()
+            .enumerate()
+        {
+            let bench = Bench::new(&format!("theme-count-{n}"), &yaml);
+            let (_, opened) = bench.open();
+            assert_eq!(opened.template.theme.own, has);
+            for own in [1, 2, 4].into_iter().filter(|own| *own != has) {
+                let mut draft = opened.template.clone();
+                draft.theme.own = own;
+                let refused = bench.save(&opened, &draft).unwrap_err();
+                assert_eq!(refused, EditError::NotWhatWasAsked, "{own} and not {has}");
+            }
+            assert_eq!(bench.file(), yaml);
+        }
+    }
+
+    /// The one of Plinth stays as it is.
+    #[test]
+    fn a_theme_chosen_in_one_of_plinth_goes_to_the_copy() {
+        let bench = dressed("theme-copy", "builtin");
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        desk.save(&of(&first, |draft| draft.theme.base = Some("neon".into())))
+            .unwrap();
+        assert!(desk.now.own);
+        assert_eq!(said(&desk.text())["theme"], "neon");
+        let original = read(&bench.folders, Some("builtin:dressed/")).unwrap();
+        assert_eq!(original.yaml, DRESSED);
+        desk.save(&first).unwrap();
+        assert_eq!(desk.text(), dressed_as("Dressed 2"));
+    }
+
+    /// How much fits is of the draft too: with its own sizes gone, or back, or on another theme, it is what the page
+    /// is told once that is saved.
+    #[test]
+    fn what_fits_the_panel_is_that_of_the_draft() {
+        let large = "theme:\n  base: arte\n  size.button.min: \"96px\"\n";
+        let bench = Bench::new("theme-room", &themed_as(large));
+        let mut desk = Desk::new(&bench);
+        let first = desk.moment();
+        let size = bench.panel.lock().unwrap().size();
+        let told = |now: &EditorDto| RoomDto {
+            max_rows: now.max_rows,
+            max_cols: now.max_cols,
+            window_rows: now.window_rows,
+            window_cols: now.window_cols,
+        };
+        let asked = |desk: &Desk<'_>, (base, draft): &(u64, EditTemplate)| {
+            let draft = as_sent(draft);
+            let all = &desk.bench.all;
+            let answer = look_and_room(all, desk.now.revision, *base, &draft, size).unwrap();
+            let sent = serde_json::to_value(&answer).unwrap();
+            assert!(sent["buttons"].is_array() && sent["room"]["maxCols"].is_u64());
+            answer.room
+        };
+        let with_its_own = told(&desk.now);
+        assert_eq!(asked(&desk, &first), with_its_own);
+        let on_neon = of(&first, |draft| draft.theme.base = Some("neon".into()));
+        let bare = of(&first, |draft| draft.theme.own = 0);
+        for changed in [on_neon, bare] {
+            let before = asked(&desk, &changed);
+            desk.save(&changed).unwrap();
+            assert_eq!(before, told(&desk.now), "{:?}", changed.1.theme);
+        }
+        let without = told(&desk.now);
+        assert!(
+            without.max_rows > with_its_own.max_rows && without.max_cols > with_its_own.max_cols
+        );
+        // Undone after it is saved, it is that of the text it had.
+        assert_eq!(asked(&desk, &first), with_its_own);
+
+        // It is what the template takes, on a panel of another size too, where the window is as it was.
+        for (yaml, (base, draft)) in [(themed_as(large), &first), (desk.text(), &desk.moment())] {
+            let loaded = load(&TemplatePackage::single_file(&yaml)).unwrap();
+            for size in [
+                PANEL_SIZE,
+                PanelSize {
+                    width: 1920,
+                    height: 720,
+                },
+            ] {
+                let revision = desk.now.revision;
+                let room = look_and_room(&bench.all, revision, *base, draft, size).unwrap();
+                let most = loaded.key_capacity(size, SMALLEST_KEY);
+                let window = loaded.key_capacity(PANEL_SIZE, SMALLEST_KEY);
+                let room = room.room;
+                assert_eq!((room.max_rows, room.max_cols), (most.rows, most.cols));
+                assert_eq!(
+                    (room.window_rows, room.window_cols),
+                    (window.rows, window.cols)
+                );
+            }
+        }
+    }
+
+    /// A page that only fits with the sizes of the template says so when they go, and nothing is written.
+    #[test]
+    fn a_page_that_does_not_fit_without_its_own_sizes_is_told() {
+        let tight =
+            "theme:\n  base: arte\n  size.page.gap: \"4px\"\n  size.page.padding: \"0px\"\n";
+        let yaml = themed_as(tight);
+        let bench = Bench::new("theme-tight", &yaml);
+        let (dto, opened) = bench.open();
+        let mut draft = opened.template.clone();
+        draft.pages[0].cols = u16::try_from(dto.max_cols).unwrap();
+        draft.theme.base = Some("neon".into());
+        bench.save(&opened, &draft).expect("it fits with them");
+        let (_, opened) = bench.open();
+        let was = bench.file();
+        draft.theme.own = 0;
+        let refused = bench.save(&opened, &draft).unwrap_err();
+        assert!(matches!(refused, EditError::DoesNotFit(_)), "{refused:?}");
+        let problem = problem_of(&refused, "mine", UiLanguage::English);
+        assert_eq!(problem.reason, "does-not-fit");
+        assert_eq!(bench.file(), was);
+    }
+
+    /// Each theme the page can ask for of [`THEMED`], what it is answered of its looks and how the template is once
+    /// it is saved. `ui/src/store/editorStoreTheme.test.ts` makes each draft as the window does, and the fake
+    /// backend of the page answers the same to it.
+    #[test]
+    fn what_the_page_asks_of_the_theme_is_answered() {
+        let bench = Bench::new("theme-asked", THEMED);
+        let (dto, opened) = bench.open();
+        let has = opened.template.theme.own;
+        let mut asked = Vec::new();
+        for base in themes() {
+            for own in [has, 0] {
+                let mut draft = opened.template.clone();
+                // The one it is on is left as it is.
+                draft.theme = themed(Some(&base), own);
+                let sent = serde_json::to_value(EditTemplateDto::from(draft)).unwrap();
+                let read: EditTemplateDto = serde_json::from_value(sent.clone()).unwrap();
+                let draft = EditTemplate::from(read);
+                let mut looks = look_on(&bench.all, dto.revision, dto.revision, &draft).unwrap();
+                for failure in looks.buttons.iter_mut().flat_map(|one| &mut one.failures) {
+                    failure.ratio = (failure.ratio * 100.0).round() / 100.0;
+                }
+                let situation = Situation::of(&*bench.panel.lock().unwrap());
+                let checked = check(&opened, &draft, &situation).unwrap();
+                asked.push(serde_json::json!({
+                    "name": format!("{base}, {own} of its own"),
+                    "theme": sent["theme"],
+                    "looks": looks,
+                    // As it is read again.
+                    "after": EditTemplateDto::from(checked.template).theme,
+                }));
+            }
+        }
+        // What the values of the template are over any theme.
+        let own = opened.own.iter().map(|(token, _)| {
+            let theme = by_name(theme_vars(&theme_of(&opened)));
+            (var(token), theme[&var(token)].clone())
+        });
+        let own: BTreeMap<String, String> = own.collect();
+        let answered = serde_json::json!({
+            "opened": EditTemplateDto::from(opened.template.clone()),
+            "own": own,
+            "asked": asked,
+        });
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ui/src/testing/fixtures/editor-theme.json"
+        );
+        if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
+            let asked: Vec<String> = asked.iter().map(|one| format!("    {one}")).collect();
+            let text = format!(
+                "{{\n  \"opened\": {},\n  \"own\": {},\n  \"asked\": [\n{}\n  ]\n}}\n",
+                answered["opened"],
+                answered["own"],
+                asked.join(",\n")
+            );
+            std::fs::write(path, text).unwrap();
+        }
+        let shared: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         assert_eq!(answered, shared, "run it with PLINTH_UPDATE_FIXTURES=1");
     }
 }

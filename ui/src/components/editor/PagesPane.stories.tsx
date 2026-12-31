@@ -63,6 +63,26 @@ export const AFolderChosen: Story = {
   },
 };
 
+/** What is of all of it has a card of its own, and the page in sight stays. */
+export const TheWholeTemplateChosen: Story = {
+  name: "Whole template chosen",
+  beforeEach: () => opened({ template: { ...template, theme: { base: "neon", own: 2 } } }),
+  play: async ({ canvas, userEvent }) => {
+    const whole = await canvas.findByRole("treeitem", { name: /^The whole template/ });
+    await expect(canvas.queryByRole("radiogroup")).toBeNull();
+    await userEvent.click(whole);
+    await expect(whole).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getAllByRole("treeitem", { selected: true })).toHaveLength(1);
+    await expect(canvas.getByRole("radio", { name: "Neon" })).toBeChecked();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(useEditorStore.getState().page).toBe("/menus");
+    await userEvent.click(canvas.getByRole("radio", { name: "Glass" }));
+    await expect(useEditorStore.getState().template?.theme).toEqual({ base: "cristal", own: 2 });
+    await userEvent.click(canvas.getByRole("button", { name: "Remove them" }));
+    await expect(useEditorStore.getState().template?.theme).toEqual({ base: "cristal", own: 0 });
+  },
+};
+
 export const NoRoomForAFolder: Story = {
   name: "No room left",
   beforeEach: () => opened({ page: "/combat", refused: { why: "noRoomForFolder" } }),

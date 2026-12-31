@@ -1,0 +1,35 @@
+# What the settings window edits in the tests of the theme: one of Plinth with some values of its own over it, and
+# buttons with a tone, with colours of their own and with states.
+schema_version: "1"
+metadata: { game: "Demo", version: "editor-theme", author: "thenullstackdeveloper" }
+theme:
+  # Over the frames.
+  base: 'arte'   # the frames
+  color.panel.background: "#14141c"  # the night
+  color.button.border: '#8a6a2a'
+  # Rounder than theirs.
+  size.button.radius: "12px"
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map", icon: "lucide:map" }
+      - { id: heal, position: { row: 0, col: 1 }, keys: "h", label: "Heal", tone: danger }
+      # Grey: it reads on what is nearly black, and only there.
+      - id: chat
+        position: { row: 1, col: 0 }
+        keys: "enter"
+        label: "Chat"
+        style: { color.button.text.rest: "#969696" }
+      - id: door
+        position: { row: 1, col: 1 }
+        keys: "f"
+        label: "Door"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, label: "Open", tone: success }
+            - { value: off, style: { color.button.background.rest: "#d8d8d8" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }

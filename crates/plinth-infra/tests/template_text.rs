@@ -11,13 +11,14 @@ use std::sync::Mutex;
 
 use plinth_application::editing::{
     changes, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder, EditGesture,
-    EditPage, EditStep, EditTemplate, Look, OnPanel, Picture, Place,
+    EditPage, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{ActionCatalog, ActionId, AfterPress, LanguageTag};
+use plinth_infra::design_tokens::embedded_catalog;
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateAssets, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
-use plinth_infra::template_fs::{style_of, FsTemplateSource};
+use plinth_infra::template_fs::{own_values, style_of, FsTemplateSource};
 use plinth_infra::template_text::{EditLanguages, TemplateText};
 use serde_json::{json, Map, Value};
 
@@ -768,6 +769,27 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
                 language.as_ref(),
             );
         }
+        Change::Theme { base, keep_own } => {
+            let root = root.as_object_mut().unwrap();
+            let is_own = |(key, _): (&String, &Value)| key != "base";
+            let theme = root.get_mut("theme").and_then(Value::as_object_mut);
+            let theme = theme.filter(|theme| *keep_own && theme.iter().any(is_own));
+            let written = base.as_deref().filter(|name| *name != "default");
+            match (theme, base, written) {
+                (Some(theme), Some(name), _) => {
+                    theme.insert("base".into(), json!(name));
+                }
+                (Some(theme), None, _) => {
+                    theme.remove("base");
+                }
+                (None, _, Some(name)) => {
+                    root.insert("theme".into(), json!(name));
+                }
+                (None, _, None) => {
+                    root.remove("theme");
+                }
+            }
+        }
         Change::Title { text, language } => match language {
             None => root["metadata"]["name"] = json!(text),
             Some(tag) => root["metadata"]["name"][tag.as_str()] = json!(text),
@@ -1117,6 +1139,7 @@ fn rank(change: &Change) -> usize {
         Change::RemovePage { .. } | Change::RemoveFolder { .. } => 5,
         Change::OrderPages { .. } | Change::PageName { .. } => 5,
         Change::FolderName { .. } | Change::FolderAfterPress { .. } => 5,
+        Change::Theme { .. } => 5,
         Change::Grid { .. } => 5,
         // Of the whole template: never in the changes of a draft.
         Change::Title { .. } | Change::Game(_) => 6,
@@ -1145,7 +1168,7 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::RemoveFolder { .. }
         | Change::OrderPages { .. }
         | Change::PageName { .. } => None,
-        Change::Title { .. } | Change::Game(_) => None,
+        Change::Theme { .. } | Change::Title { .. } | Change::Game(_) => None,
     }
 }
 
@@ -5427,4 +5450,387 @@ fn the_name_of_a_state_taken_away_goes_in_every_language() {
         json!({ "when": { "above": 80 }, "sublabel": "Too much" })
     );
     assert_eq!(loads(&text), Ok(()));
+}
+
+// --- The theme ---
+
+const THEMES: [&str; 6] = ["default", "neon", "mosaico", "continuo", "arte", "cristal"];
+
+fn theme(base: Option<&str>, keep_own: bool) -> Change {
+    Change::Theme {
+        base: base.map(str::to_string),
+        keep_own,
+    }
+}
+
+/// A template with `lines` as its `theme`, between a comment and its pages.
+fn with_theme(lines: &str) -> String {
+    format!(
+        r##"schema_version: "1"
+# Made by hand.
+metadata: {{ game: 'Game', version: "1", author: "me" }}   # mine
+# How it looks.
+{lines}
+# What it has.
+pages:
+  - id: main
+    components:
+      - {{ id: map, position: {{ row: 0, col: 0 }}, keys:   "m", label: 'Map' }}  # as in the game
+sidebar:
+  default_side: right
+  components:
+    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"##
+    )
+}
+
+/// The ways a template writes its theme, as [`with_theme`] takes it, with what is read of it.
+const WRITTEN: [(&str, Option<&str>, usize); 11] = [
+    ("", None, 0),
+    ("theme: default", Some("default"), 0),
+    ("theme:   'arte'   # the frames", Some("arte"), 0),
+    ("\"theme\": \"arte\"", Some("arte"), 0),
+    ("theme:\n  base: arte", Some("arte"), 0),
+    ("theme: { base: arte }  # the frames", Some("arte"), 0),
+    (IN_LINES, Some("arte"), 3),
+    (NO_BASE, None, 2),
+    (BETWEEN_BRACKETS, Some("arte"), 2),
+    ("theme: { size.button.radius: \"12px\" }", None, 1),
+    (
+        "theme: {\n  color.button.border: \"#8a6a2a\",  # gold\n  base: arte\n}",
+        Some("arte"),
+        1,
+    ),
+];
+
+const IN_LINES: &str = r##"theme:
+  # Over the frames.
+  base:   'arte'   # the frames
+  color.panel.background: "#14141c"  # the night
+
+  # Rounder than theirs.
+  size.button.radius: '12px'
+  font.label.line-height: 1.3"##;
+
+const NO_BASE: &str = r##"theme:
+  # The night.
+  color.panel.background: "#14141c"   # dark
+  size.button.radius: "12px""##;
+
+const BETWEEN_BRACKETS: &str = r##"theme: { base: "arte", color.panel.background: '#14141c', size.button.radius: "12px" }  # mine"##;
+
+#[test]
+fn the_theme_is_opened_as_it_is_written() {
+    for (lines, base, own) in WRITTEN {
+        for (end, yaml) in both_ends(&with_theme(lines)) {
+            let read = opened_in(&yaml, "en").theme;
+            let wanted = EditTheme {
+                base: base.map(str::to_string),
+                own,
+            };
+            assert_eq!(read, wanted, "{lines} ({end})");
+        }
+    }
+}
+
+/// `yaml` as the settings leave it on the theme `base`, its own values kept or not.
+fn on_theme(yaml: &str, base: Option<&str>, keep_own: bool) -> String {
+    after(yaml, "en", |draft| {
+        draft.theme.base = base.map(str::to_string);
+        if !keep_own {
+            draft.theme.own = 0;
+        }
+    })
+}
+
+/// Checks that the file with `was` as its `theme` has `is` once `base` is chosen, and that nothing else of it
+/// changes. Nothing, for a theme it does not write any more, takes its line too.
+fn becomes(was: &str, base: Option<&str>, keep_own: bool, is: &str) {
+    let (from, to) = (with_theme(was), with_theme(is));
+    let to = if is.is_empty() {
+        once(&to, "\n\n", "\n")
+    } else {
+        to
+    };
+    for (end, yaml, wanted) in ends_of(&from, &to) {
+        let text = on_theme(&yaml, base, keep_own);
+        is_whole(&text, &wanted, &format!("{was}\non {base:?} ({end})"));
+    }
+}
+
+#[test]
+fn only_the_theme_changes_in_the_file() {
+    for (was, is) in [
+        ("theme: default", "theme: \"neon\""),
+        (
+            "theme:   'arte'   # the frames",
+            "theme:   \"neon\"   # the frames",
+        ),
+        ("\"theme\": \"arte\"", "\"theme\": \"neon\""),
+        (
+            "theme: { base: arte }  # the frames",
+            "theme: \"neon\"  # the frames",
+        ),
+    ] {
+        becomes(was, Some("neon"), true, is);
+        becomes(was, Some("neon"), false, is);
+    }
+}
+
+/// One that says nothing gets a line at the end, whatever its last one is.
+#[test]
+fn a_template_without_a_theme_gets_one() {
+    let bare = once(&with_theme("theme: arte"), "theme: arte\n", "");
+    for tail in ["", "\n# The end.\n", "effects:\n  press: ripple\n"] {
+        let from = format!("{bare}{tail}");
+        for (end, yaml) in both_ends(&from) {
+            let text = on_theme(&yaml, Some("neon"), true);
+            assert_eq!(read(&text)["theme"], json!("neon"));
+            let line = if end == "CRLF" {
+                "theme: \"neon\"\r\n"
+            } else {
+                "theme: \"neon\"\n"
+            };
+            is_whole(&once(&text, line, ""), &yaml, &format!("{tail:?} ({end})"));
+            // And taken away again, it is as it was.
+            assert_eq!(on_theme(&text, None, true), yaml, "{tail:?} ({end})");
+        }
+    }
+}
+
+#[test]
+fn the_own_values_stay() {
+    becomes(
+        IN_LINES,
+        Some("neon"),
+        true,
+        &once(IN_LINES, "'arte'", "\"neon\""),
+    );
+    becomes(
+        IN_LINES,
+        Some("default"),
+        true,
+        &once(IN_LINES, "'arte'", "\"default\""),
+    );
+    becomes(
+        BETWEEN_BRACKETS,
+        Some("neon"),
+        true,
+        &once(BETWEEN_BRACKETS, "\"arte\"", "\"neon\""),
+    );
+    // One that writes no theme of Plinth gets it beside them.
+    becomes(
+        NO_BASE,
+        Some("neon"),
+        true,
+        &format!("{NO_BASE}\n  base: \"neon\""),
+    );
+    // And they are the ones there were, read as the panel reads them.
+    for lines in [IN_LINES, NO_BASE, BETWEEN_BRACKETS] {
+        let yaml = with_theme(lines);
+        let own = own_values(&yaml).unwrap();
+        for name in THEMES {
+            let text = on_theme(&yaml, Some(name), true);
+            assert_eq!(own_values(&text).unwrap(), own, "{lines} on {name}");
+        }
+    }
+}
+
+/// All of them at once, and only what they say of themselves in a line of its own stays: it may say more than that.
+#[test]
+fn they_go_when_asked() {
+    let comments = "# Over the frames.\n# Rounder than theirs.";
+    for name in ["arte", "neon"] {
+        becomes(
+            IN_LINES,
+            Some(name),
+            false,
+            &format!("theme: \"{name}\"\n{comments}"),
+        );
+        becomes(
+            BETWEEN_BRACKETS,
+            Some(name),
+            false,
+            &format!("theme: \"{name}\"  # mine"),
+        );
+        becomes(
+            NO_BASE,
+            Some(name),
+            false,
+            &format!("theme: \"{name}\"\n# The night."),
+        );
+    }
+}
+
+#[test]
+fn the_default_without_own_values_takes_the_field_away() {
+    for base in [None, Some("default")] {
+        for was in [
+            "theme:   'arte'   # the frames",
+            "\"theme\": \"arte\"",
+            "theme:\n  base: arte",
+        ] {
+            becomes(was, base, true, "");
+        }
+        becomes(BETWEEN_BRACKETS, base, false, "");
+        // What they say of themselves in lines of their own stays where it is.
+        becomes(NO_BASE, base, false, "  # The night.");
+        becomes(
+            IN_LINES,
+            base,
+            false,
+            "  # Over the frames.\n  # Rounder than theirs.",
+        );
+    }
+}
+
+/// The one it is on already is no change, however it writes it: nobody asked to write it in another way.
+#[test]
+fn the_theme_it_is_on_writes_nothing() {
+    for (lines, base, own) in WRITTEN {
+        for (end, yaml) in both_ends(&with_theme(lines)) {
+            let same = match base {
+                None | Some("default") => vec![None, Some("default")],
+                Some(name) => vec![Some(name)],
+            };
+            for base in same {
+                assert_eq!(
+                    on_theme(&yaml, base, true),
+                    yaml,
+                    "{lines} on {base:?} ({end})"
+                );
+                if own == 0 {
+                    assert_eq!(on_theme(&yaml, base, false), yaml, "{lines} ({end})");
+                }
+            }
+        }
+    }
+}
+
+/// The lines of the `theme` of `yaml`, with the comments after what is in it; none without it.
+fn theme_lines(yaml: &str) -> Option<Range<usize>> {
+    let lines: Vec<&str> = yaml.lines().collect();
+    let starts = |line: &&str| line.starts_with("theme:") || line.starts_with("\"theme\":");
+    let start = lines.iter().position(starts)?;
+    let within = lines[start + 1..].iter().take_while(|line| {
+        says_nothing(line) || indent_of(line) > 0 || line.starts_with(['}', ']'])
+    });
+    Some(start..start + 1 + within.count())
+}
+
+/// Every theme, with the values the template has and without them, on every template there is, commented or not.
+#[test]
+fn every_theme_on_every_template_reads_back() {
+    let done = Mutex::new(BTreeMap::<&str, usize>::new());
+    on_every(&readable(), |(found, root)| {
+        if TemplateText::parse(&found.yaml).is_err() || !root.is_object() {
+            return Ok(());
+        }
+        let kind = match root.get("theme") {
+            None => "none",
+            Some(Value::String(_)) => "a name",
+            Some(Value::Object(_)) => "a map",
+            Some(_) => return Ok(()),
+        };
+        for (how, yaml) in [
+            ("", found.yaml.clone()),
+            (" commented", commented(&found.yaml)),
+        ] {
+            for (end, yaml) in both_ends(&yaml) {
+                for (base, keep_own) in std::iter::once(None)
+                    .chain(THEMES.map(Some))
+                    .flat_map(|base| [(base, true), (base, false)])
+                {
+                    let change = [theme(base, keep_own)];
+                    let name = format!("{}{how} ({end}), {change:?}", found.name());
+                    let languages = EditLanguages::default();
+                    let text = edited(&Revision::new(&yaml), &change, &languages)
+                        .map_err(|error| format!("{name}: {error:?}"))?;
+                    let read = strict_yaml::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+                    let mut expected = root.clone();
+                    expect(&mut expected, &change[0], None);
+                    if let Some(why) = difference("", &expected, &read) {
+                        return Err(format!("{name}: {why}"));
+                    }
+                    let whole = |text: &str| texts(&comments(text), true);
+                    if whole(&yaml) != whole(&text) {
+                        return Err(format!(
+                            "{name}: a comment is lost, new or in another place\n{text}"
+                        ));
+                    }
+                    let bare = text.replace("\r\n", "");
+                    if bare.contains('\r') || (end == "CRLF" && bare.contains('\n')) {
+                        return Err(format!("{name}: the ends of line are mixed"));
+                    }
+                    // What is before and after its lines is as it was.
+                    let was: Vec<&str> = yaml.split_inclusive('\n').collect();
+                    let is: Vec<&str> = text.split_inclusive('\n').collect();
+                    let is_right = match theme_lines(&yaml) {
+                        Some(lines) => {
+                            let rest = was.len() - lines.end;
+                            is.len() >= lines.start + rest
+                                && was[..lines.start] == is[..lines.start]
+                                && was[lines.end..] == is[is.len() - rest..]
+                        }
+                        None => {
+                            let mut left = is.clone();
+                            left.retain(|line| !line.starts_with("theme: "));
+                            left.concat().trim_end() == yaml.trim_end()
+                        }
+                    };
+                    if !is_right {
+                        return Err(format!("{name}: another line changed\n{text}"));
+                    }
+                    *done.lock().unwrap().entry(kind).or_default() += 1;
+                }
+            }
+        }
+        Ok(())
+    });
+    let done = done.into_inner().unwrap();
+    for (kind, least) in [("none", 8000), ("a name", 300), ("a map", 800)] {
+        let times = done.get(kind).copied().unwrap_or_default();
+        assert!(times >= least, "{kind}: only {times} of {done:?}");
+    }
+}
+
+/// The values are those the loader puts over the theme: with it, they make the one of the panel.
+#[test]
+fn the_own_values_are_read_as_the_panel_reads_them() {
+    let source = FsTemplateSource::new(ActionCatalog::default()).unwrap();
+    let catalog = embedded_catalog().unwrap();
+    let written = WRITTEN.map(|(lines, ..)| (lines.to_string(), with_theme(lines)));
+    let of_the_repository = that_load()
+        .into_iter()
+        .map(|found| (found.name(), found.yaml));
+    let mut with_some = 0;
+    for (name, yaml) in written.into_iter().chain(of_the_repository) {
+        let doc = read(&yaml);
+        let (base, theme) = source.map_theme(doc.get("theme")).unwrap();
+        let own = own_values(&yaml).unwrap_or_else(|error| panic!("{name}: {error}"));
+        with_some += usize::from(!own.is_empty());
+        let base = base.unwrap_or_else(plinth_domain::theme::ThemeName::default_name);
+        assert_eq!(
+            catalog.resolve_with(&base, own.clone()).unwrap(),
+            theme,
+            "{name}"
+        );
+        let opened = opened_in(&yaml, "en").theme;
+        assert_eq!(opened.own, own.len(), "{name}");
+    }
+    assert!(with_some >= 7, "only {with_some}");
+}
+
+/// Those that no template could have are an error, and so is what is no template.
+#[test]
+fn own_values_that_cannot_be_are_told() {
+    for wrong in [
+        "theme: { color.button.nope: \"#7a1f2b\" }",
+        "theme: { color.quit.background: \"#7a1f2b\" }",
+        "theme: { color.button.background.rest: \"#fff\" }",
+        "theme: { base: arte, size.button.radius: 12 }",
+        "theme: [",
+    ] {
+        assert!(own_values(&with_theme(wrong)).is_err(), "{wrong}");
+    }
 }

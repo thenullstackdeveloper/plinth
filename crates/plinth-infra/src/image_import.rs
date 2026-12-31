@@ -556,7 +556,7 @@ mod tests {
     use image::metadata::Orientation;
     use image::{ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, RgbImage, RgbaImage};
     use plinth_application::{
-        Cell, EditAction, EditButton, EditFace, EditPage, Look, OnPanel, Picture, Place,
+        Cell, EditAction, EditButton, EditFace, EditPage, EditTheme, Look, OnPanel, Picture, Place,
     };
     use plinth_domain::{ImageMeasure, ImagePolicy, UnsupportedImage};
     use std::io::Cursor;
@@ -1434,6 +1434,7 @@ mod tests {
             pages: Vec::<EditPage>::new(),
             folders: Vec::new(),
             buttons: buttons.map(|(n, look)| button(n, look)).collect(),
+            theme: EditTheme::default(),
             long_press_ms: 400,
             double_tap_ms: 300,
         }

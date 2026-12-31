@@ -4,15 +4,15 @@
 
 use plinth_application::{
     Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep,
-    EditTemplate, Look, OnPanel, Picture, Place,
+    EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
 };
 use plinth_domain::{AfterPress, GestureTimes, LanguageTag, NamedIcon};
 use serde_json::Value;
 
 use crate::strict_yaml;
 use crate::template_change::{
-    action_field, at, button_lists, entry_of, has_keys_apart, items, others_of, read_action, text,
-    Seg,
+    action_field, at, button_lists, entry_of, has_keys_apart, items, others_of, own_count,
+    read_action, text, Seg,
 };
 use crate::template_dir::TemplatePackage;
 use crate::template_text::{comments_of, EditLanguages, TemplateText};
@@ -146,8 +146,22 @@ fn template_of(doc: &Value, languages: &EditLanguages) -> EditTemplate {
         pages,
         folders,
         buttons,
+        theme: theme_of(doc),
         long_press_ms: times("long_press_ms", default.long_press().as_millis()),
         double_tap_ms: times("double_tap_ms", default.double_tap().as_millis()),
+    }
+}
+
+/// The theme `doc` writes, by its name or beside its own values.
+fn theme_of(doc: &Value) -> EditTheme {
+    let base = match doc.get("theme") {
+        Some(Value::String(name)) => Some(name.clone()),
+        Some(theme) => text(theme, "base"),
+        None => None,
+    };
+    EditTheme {
+        base,
+        own: own_count(doc),
     }
 }
 
@@ -401,6 +415,24 @@ mod tests {
             ("a: 1\n", false),
         ] {
             assert_eq!(keeps_the_comments(before, after), kept, "{after}");
+        }
+    }
+
+    /// There is nothing to keep beside it, whatever is asked.
+    #[test]
+    fn a_theme_alone_in_its_map_is_written_by_its_name() {
+        let change = |keep_own| {
+            [Change::Theme {
+                base: Some("neon".into()),
+                keep_own,
+            }]
+        };
+        let languages = EditLanguages::default();
+        for theme in ["theme: { base: arte }", "theme:\n  base: arte"] {
+            for keep_own in [true, false] {
+                let text = edited(&Revision::new(theme), &change(keep_own), &languages);
+                assert_eq!(text.as_deref(), Ok("theme: \"neon\""), "{theme}");
+            }
         }
     }
 

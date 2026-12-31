@@ -44,7 +44,12 @@ import type {
 } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
 import editorFixture from "../src/testing/fixtures/editor.json" with { type: "json" };
+import arteTheme from "../src/testing/fixtures/themes/arte.json" with { type: "json" };
+import continuoTheme from "../src/testing/fixtures/themes/continuo.json" with { type: "json" };
+import cristalTheme from "../src/testing/fixtures/themes/cristal.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
+import mosaicoTheme from "../src/testing/fixtures/themes/mosaico.json" with { type: "json" };
+import neonTheme from "../src/testing/fixtures/themes/neon.json" with { type: "json" };
 
 /** A game button in the cell `row`, `col`. */
 export function game(id: string, label: string, row: number, col: number): ComponentDto {
@@ -689,14 +694,15 @@ export type FakeEditor = {
   still?: Saved["still"];
   /** Pictures more than those of `DEFAULT_EDITOR`, by what the template writes. */
   images?: Editor["images"];
-  /** The theme of the template, one of `src/testing/fixtures/themes`; Plinth's default one when absent. */
-  theme?: FakeTheme;
+  /** The values the template has over its theme, by the custom properties of the panel: they count while its draft keeps them. */
+  ownValues?: Record<string, string>;
   /**
-   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style`; in all of
+   * What `look_edit` says reads badly of the button `id`, always or only while its look has the `style` or the draft is
+   * on the `theme` of that name; in all of
    * its states, or only in `face`, null for the button itself. The fake measures nothing: it is Rust that does,
    * and leaves out what the button does not show.
    */
-  badly?: { id: string; face?: number | null; style?: Record<string, string>; failures: ContrastFailure[] }[];
+  badly?: { id: string; face?: number | null; style?: Record<string, string>; theme?: string; failures: ContrastFailure[] }[];
   /** What is chosen each time a picture is asked for, in order: one, why it is not put, or null for none. */
   picks?: (FakePick | { refuse: Reason } | null)[];
   /** What the folder a template of a single file would be is called each time it is saved; the last one from then on. */
@@ -859,7 +865,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * answers with its new number, and `check_edit` finds nothing wrong, unless `options.editor` says so.
  * A page of a draft without buttons is always wrong, and so are a folder without the name it had, or new, and one that
  * nothing opens, as they are for Rust.
- * `look_edit` answers with the colours of `options.editor.theme`, and what `options.editor.badly` says.
+ * `look_edit` answers with the colours of the theme of the draft, with `options.editor.ownValues` over it while it has any and
+ * the text it is made of too,
+ * and what `options.editor.badly` says.
  * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
@@ -889,8 +897,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   editor: Editor;
   /** What the section of the buttons opens for a blank template. */
   blank: EditTemplate;
-  /** What the colours of a draft come from: the theme, its tones, and what is said that reads badly. */
-  looks: { theme: FakeTheme; badly: NonNullable<FakeEditor["badly"]> };
+  /** What the colours of a draft come from: each theme with its tones, the values of the template, and what is said that reads badly. */
+  looks: { themes: Record<string, FakeTheme>; ownValues: Record<string, string>; badly: NonNullable<FakeEditor["badly"]> };
   editorSays: Pick<FakeEditor, "problem" | "without" | "refuse" | "changed" | "still" | "notShown" | "left"> &
     Required<Pick<FakeEditor, "picks" | "folders">>;
   editorChangedSays: NotSaved;
@@ -938,7 +946,11 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
     blank: BLANK_EDITOR,
-    looks: { theme: options.editor?.theme ?? defaultTheme, badly: options.editor?.badly ?? [] },
+    looks: {
+      themes: { default: defaultTheme, neon: neonTheme, mosaico: mosaicoTheme, continuo: continuoTheme, arte: arteTheme, cristal: cristalTheme },
+      ownValues: options.editor?.ownValues ?? {},
+      badly: options.editor?.badly ?? [],
+    },
     editorSays: {
       problem: options.editor?.problem,
       without: options.editor?.without,
@@ -1027,6 +1039,8 @@ export function fakeWindow(
    * is saved: `options.editor` for the one there is at first.
    */
   const editors = new Map<string | null, Editor>();
+  /** The texts that have values of their own over their theme, by their numbers. */
+  const withOwn = new Set<number>();
   let revisions = setup.editor.revision;
   /** What the section opens now, for the template on the panel. */
   const editorNow = (): Editor => {
@@ -1048,6 +1062,7 @@ export function fakeWindow(
       bases: [revisions],
     };
     editors.set(key, opened);
+    if (opened.template.theme.own > 0) withOwn.add(revisions);
     return opened;
   };
   /** How many times icons were asked for. */
@@ -1095,7 +1110,12 @@ export function fakeWindow(
         .filter((one) => one !== folder.id);
       return { ...folder, parent: from.includes(null) ? null : (from.at(0) ?? null) };
     });
-    return { ...draft, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
+    // Plinth's own is not written: it is what there is without a theme. One that writes it goes on writing it.
+    const isDefault = (base: string | null) => (base ?? "default") === "default";
+    const { base, own } = draft.theme;
+    const stays = own === was.theme.own && isDefault(base) && isDefault(was.theme.base);
+    const theme = stays ? was.theme : { base: isDefault(base) && own === 0 ? null : base, own };
+    return { ...draft, theme, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
   };
   /** What is chosen the next times, and the pictures there are, each with its number less one. */
   const picks = [...setup.editorSays.picks];
@@ -2022,9 +2042,14 @@ export function fakeWindow(
           return { total: all.length, icons } satisfies FoundIcons;
         }
         case "look_edit": {
-          const { draft } = structuredClone(args) as { draft: EditTemplate };
+          const { key, base: from, draft } = structuredClone(args) as { key: string | null; base: number; draft: EditTemplate };
           await whileHeld(cmd);
-          const { theme, badly } = setup.looks;
+          if (editors.get(key)?.bases.includes(from) !== true) throw setup.originalGone;
+          const { themes, ownValues, badly } = setup.looks;
+          const themeName = draft.theme.base ?? "default";
+          const base = themes[themeName];
+          if (base === undefined) throw new Error(`there is no theme \`${themeName}\``);
+          const theme = { ...base, vars: { ...base.vars, ...(draft.theme.own > 0 && withOwn.has(from) && ownValues) } };
           const property = (token: string) => `--plinth-${token.replaceAll(".", "-")}`;
           const tokens = [
             "color.button.background.rest",
@@ -2060,6 +2085,7 @@ export function fakeWindow(
                 (one) =>
                   one.id === button.id &&
                   (one.face === undefined || one.face === face) &&
+                  (one.theme === undefined || one.theme === themeName) &&
                   Object.entries(one.style ?? {}).every(([token, colour]) => style[token] === colour),
               );
               return {
@@ -2203,6 +2229,7 @@ export function fakeWindow(
             ...(isNewFolder && { key: `${folderName}/`, label: `${before.label}.yaml` === from ? `${folderName}/` : before.label }),
           };
           editors.set(after.key, after);
+          if (after.template.theme.own > 0) withOwn.add(revisions);
           const { key, label, revision } = after;
           if (isCopy) {
             const copy = { key: key ?? "", label };

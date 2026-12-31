@@ -231,13 +231,17 @@ function isStill(problem: EditProblem, template: EditTemplate): boolean {
 
 const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+/** The theme `template` is on, whether it writes it or not. */
+export const themeOf = ({ theme }: Pick<EditTemplate, "theme">): string => theme.base ?? "default";
+
 /**
  * Whether two templates are the same. What a button is a copy of is no change: once saved, it is one like the others.
- * Nor is the language of a name that a state does not have any more.
+ * Nor is the language of a name that a state does not have any more, nor to write the theme there is without any.
  */
 function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
   const bare = (template: EditTemplate) => ({
     ...template,
+    theme: { ...template.theme, base: themeOf(template) },
     // What a button does in its other languages is put last, wherever it was among its fields.
     buttons: template.buttons.map(({ apart = [], ...button }) => ({
       ...button,
@@ -398,6 +402,10 @@ type EditorState = {
   endRename(): void;
   /** What a folder does after one of its buttons. */
   setAfterPress(id: string, after: AfterPress): void;
+  /** Puts the template on a theme of Plinth, null for the one it has without any; its own values stay over it. */
+  setTheme(base: string | null): void;
+  /** Takes away every value the template has over its theme. */
+  dropOwnValues(): void;
   copy(action: EditAction): void;
   /** Keeps the drawing of a picture that was just chosen. */
   keepPicture(key: string, image: EditorImage): void;
@@ -899,6 +907,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }));
     },
 
+    setTheme(base) {
+      get().change((template) => ({ ...template, theme: { ...template.theme, base } }));
+    },
+
+    dropOwnValues() {
+      get().change((template) => ({ ...template, theme: { ...template.theme, own: 0 } }));
+    },
+
     copy(action) {
       set({ copied: action });
     },
@@ -1010,7 +1026,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         if (done === null || isGone()) return;
         const { key, label, revision, notShown, still, left, pictures } = done;
         settle(pictures);
-        const { onPanel, template: now, pictures: drawings } = get();
+        const { onPanel, template: now, pictures: drawings, editor: opened } = get();
         const saved = settled(template, pictures);
         sent.push({ template: saved, base, read: saved });
         const draft = now && settled(now, pictures);
@@ -1024,6 +1040,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         set({
           editor: {
             ...editor,
+            // What fits may be of a newer draft by now.
+            ...opened,
             key,
             label,
             revision,
@@ -1113,18 +1131,19 @@ let asked = 0;
 let answered = 0;
 // They are asked of each draft. One that comes after the answer to a newer one is not shown, and one that
 // fails leaves what there was.
-useEditorStore.subscribe(({ template, editor }, before) => {
+useEditorStore.subscribe(({ template, editor, base }, before) => {
   if (template === before.template) return;
   const turn = ++asked;
   // What was asked of another template is not waited for any more.
   if (editor?.key !== before.editor?.key) answered = turn - 1;
   if (template === null || editor === null) return;
   panelApi
-    .lookEdit(editor.key, editor.revision, template)
-    .then((looks) => {
+    .lookEdit(editor.key, editor.revision, base, template)
+    .then(({ room, ...looks }) => {
       if (turn <= answered) return;
       answered = turn;
-      useEditorStore.setState({ looks });
+      // What fits is of the theme of the draft, as its colours are.
+      useEditorStore.setState(({ editor: now }) => ({ looks, ...(room !== undefined && now !== null && { editor: { ...now, ...room } }) }));
     })
     .catch(() => {});
 });

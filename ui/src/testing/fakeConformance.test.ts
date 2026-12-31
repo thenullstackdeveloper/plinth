@@ -11,7 +11,8 @@ import {
   LOCK_RULES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
-import type { EditProblem, EditTemplate } from "../adapters/panelApi";
+import type { EditProblem, EditTemplate, EditTheme, LooksDto } from "../adapters/panelApi";
+import themeEdits from "./fixtures/editor-theme.json";
 import pageEdits from "./fixtures/page-edits.json";
 import contract from "./fixtures/view-contract.json";
 import defaultTheme from "./fixtures/themes/default.json";
@@ -82,6 +83,40 @@ describe("the e2e fake backend", () => {
     if (after === null) return;
     await invoke("save_edit", { ...sent, asCopy: false, folder: null });
     expect(await invoke("open_editor", {})).toMatchObject({ template: after });
+  });
+
+  // `what_the_page_asks_of_the_theme_is_answered` of the same file.
+  const { opened, own, asked } = themeEdits as unknown as {
+    opened: EditTemplate;
+    own: Record<string, string>;
+    asked: { name: string; theme: EditTheme; looks: LooksDto; after: EditTheme }[];
+  };
+  test.each(asked.map((one) => [one.name, one] as const))("the fake answers of the theme as Rust does: %s", async (_, { theme, looks, after }) => {
+    const w: Record<string, unknown> = {};
+    // It does not measure what reads badly: it is told.
+    const badly = looks.buttons.map(({ button, face, failures }) => ({ id: button, face, theme: theme.base ?? undefined, failures }));
+    fakeWindow(fakeSetup({ editor: { template: opened, ownValues: own, badly } }), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    const { key, revision } = (await invoke("open_editor", {})) as { key: string; revision: number };
+    const sent = { key, revision, base: revision, draft: { ...opened, theme } };
+    expect(await invoke("look_edit", sent)).toEqual(looks);
+    expect(await invoke("check_edit", sent)).toBeNull();
+    await invoke("save_edit", { ...sent, asCopy: false, folder: null });
+    expect(await invoke("open_editor", {})).toMatchObject({ template: { theme: after } });
+    // And undone: with the values it had, which the file has not any more.
+    const saved = (await invoke("open_editor", {})) as { revision: number };
+    const undone = (await invoke("look_edit", { key, revision: saved.revision, base: revision, draft: opened })) as LooksDto;
+    const was = asked.find((one) => one.theme.base === opened.theme.base && one.theme.own === opened.theme.own);
+    expect(undone.panel).toEqual(was?.looks.panel);
+  });
+
+  test("the fake knows no theme that Plinth does not have", async () => {
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup({ editor: { template: opened } }), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    const { key, revision } = (await invoke("open_editor", {})) as { key: string; revision: number };
+    const draft = { ...opened, theme: { base: "paper", own: 0 } };
+    await expect(invoke("look_edit", { key, revision, base: revision, draft })).rejects.toThrow("paper");
   });
 
   /** `count` keys in a row. */

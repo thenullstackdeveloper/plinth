@@ -4,6 +4,7 @@ import type { Look as ButtonLook, ContrastFailure, EditAction, EditButton, Edito
 import { NO_LOOK } from "../src/look";
 import type { UiLanguage } from "../src/texts/languages";
 import statesFixture from "../src/testing/fixtures/editor-states.json" with { type: "json" };
+import themeFixture from "../src/testing/fixtures/editor-theme.json" with { type: "json" };
 import rustSays from "../src/testing/fixtures/editor-says.json" with { type: "json" };
 import allKeys from "../src/testing/fixtures/key-names.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
@@ -4993,7 +4994,8 @@ const WATER: FakePick = { name: "water.svg", uri: svgOf("#1030c0"), width: 8, he
 const LARGE: FakePick = { name: "photo.jpg", uri: svgOf("#10c030"), width: 1024, height: 683, was: [3000, 2000] };
 
 /** What is chosen in the tree of the pages, by its place in it, whatever the language. */
-const treeAt = (page: Page, index: number): Locator => page.locator("[role=treeitem]").nth(index);
+/** The page or the folder that is there in the tree. The template as a whole goes before all of them. */
+const treeAt = (page: Page, index: number): Locator => page.locator('[role=treeitem]:not([data-key="template"])').nth(index);
 
 /** Opens the pages, in place of the card of the button. */
 async function reachPages(page: Page): Promise<void> {
@@ -5045,6 +5047,24 @@ const MANY_PAGES: FakeOptions & { editor: FakeEditor } = (() => {
     },
   };
 })();
+
+/** The same on a theme with every value of its own there can be. */
+const MANY_ON_ARTE: FakeOptions & { editor: FakeEditor } = {
+  editor: { template: { ...MANY_PAGES.editor.template!, theme: { base: "arte", own: 41 } } },
+};
+
+/** Chooses the template as a whole, whose theme and all that is said of it is there without scrolling. */
+async function expectThemeInSight(page: Page): Promise<void> {
+  await page.locator('[role=treeitem][data-key="template"]').click();
+  const themes = page.locator(".pages-pane [role=radiogroup] [role=radio]");
+  await expect(themes).toHaveCount(6);
+  for (const one of await themes.all()) await expect(one).toBeInViewport({ ratio: 1 });
+  for (const one of await page.locator(".pages-pane .page-card button:not([role=radio])").all()) await expect(one).toBeInViewport({ ratio: 1 });
+}
+async function reachTheme(page: Page): Promise<void> {
+  await reachPages(page);
+  await expectThemeInSight(page);
+}
 
 /**
  * The first of those pages with all its room taken, by what opens a folder and two that open the same one, which has more
@@ -5726,6 +5746,26 @@ const LOOKS: Look[] = [
       await expect(page.locator(".page-card input")).toBeVisible();
     },
   },
+  ...[
+    { name: "the theme of the template, with as many values of its own as it can have", options: () => MANY_ON_ARTE },
+    { name: "the theme of a template without values of its own", options: () => MANY_PAGES },
+  ].map((one) => ({ ...one, reach: async (page: Page) => reachTheme(page) })),
+  {
+    name: "the theme of the template, with something wrong at the foot and another one on the panel",
+    options: (tag) => ({
+      ...TWO,
+      editor: { ...MANY_ON_ARTE.editor, problem: { ...BAD_KEY, reason: "template", message: rustSays[tag].tooSlow, button: "b1_0" } },
+    }),
+    reach: async (page) => {
+      await reachPages(page);
+      await treeAt(page, 0).click();
+      await page.locator(".page-card input").fill("Wwwwwwwwwwwwwwwwwwwwwwww");
+      await emitTemplatePicked(page, "other.yaml");
+      await expect(page.locator(".editor__other")).toBeVisible();
+      await expect(page.locator(".editor__foot [role=alert]")).toBeVisible();
+      await expectThemeInSight(page);
+    },
+  },
   {
     name: "a folder chosen among the pages",
     options: () => MANY_PAGES,
@@ -6375,11 +6415,17 @@ const lookNow = async (page: Page, id: string): Promise<ButtonLook | undefined> 
   return last && find(last.draft, id)?.look;
 };
 
+/** `editor` with its template on the theme `base`. */
+const onThe = (base: string, editor: FakeEditor = {}): FakeEditor => ({
+  ...editor,
+  template: { ...(editor.template ?? DEFAULT_EDITOR.template), theme: { base, own: 0 } },
+});
+
 test("the_small_panel_has_the_colours_of_the_template", async ({ page }) => {
   const icon = { kind: "named", name: "lucide:hammer" } as const;
   const style = { [HALO]: "#11223344", [SHADOW]: "#55667788", [DISC]: "#99aabb" };
   const { editor } = withButton("build", { look: { ...NO_LOOK, icon, tone: "danger", style } });
-  await openButtons(page, { editor: { ...editor, theme: neon } });
+  await openButtons(page, { editor: onThe("neon", editor) });
   await onPanel(page, "Map").click();
 
   // One without colours of its own, though it is the one that is chosen: that is said outside of it.
@@ -6804,10 +6850,10 @@ test("over an image the small panel has the icon and the name, or the name at th
   }
 });
 
-/** The theme of Plinth with its panel and its buttons of `colour`. */
-function allOf(colour: string): typeof defaultTheme {
+/** A template with its panel and its buttons of `colour`, over the theme of Plinth. */
+function allOf(colour: string): FakeEditor {
   const painted = ["color.panel.background", REST, BORDER].map((token) => [`--plinth-${token.replaceAll(".", "-")}`, colour]);
-  return { ...defaultTheme, vars: { ...defaultTheme.vars, ...Object.fromEntries(painted) } };
+  return { template: { ...DEFAULT_EDITOR.template, theme: { base: null, own: painted.length } }, ownValues: Object.fromEntries(painted) };
 }
 
 for (const [what, colour] of [
@@ -6816,7 +6862,7 @@ for (const [what, colour] of [
   ["neither light nor dark", "#6f6f6f"],
 ]) {
   test(`the button chosen is told apart on a template that is ${what}`, async ({ page }) => {
-    await openButtons(page, { editor: { theme: allOf(colour) } });
+    await openButtons(page, { editor: allOf(colour) });
     await onPanel(page, "Map").click();
     await expectDrawn(page, panel(page), "backgroundColor", colour);
     /** The lines around `one`: the colour and how wide of each. */
@@ -6859,7 +6905,7 @@ test("the disc is behind an icon that is a file too", async ({ page }) => {
 
 test("the button that quits has its own colours in the small panel", async ({ page }) => {
   const { editor } = withButton("lock", { tap: { kind: "app", action: "app.quit" } });
-  await openButtons(page, { editor: { ...editor, theme: neon } });
+  await openButtons(page, { editor: onThe("neon", editor) });
   await expectDrawn(page, onPanel(page, "Lock"), "backgroundColor", colourIn(neon.vars, "color.quit.background"));
 });
 
@@ -7903,11 +7949,12 @@ test("the_backend_of_these_tests_answers_of_the_states_as_rust", async ({ page }
     await installFakeBackend(other, { editor: { template: STATES_ASKED.opened, badly } });
     await other.goto("/#settings");
     const said = await other.evaluate(
-      (draft) =>
-        (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<LooksDto> } }).__TAURI_INTERNALS__.invoke(
-          "look_edit",
-          { key: "editor.yaml", revision: 1, draft },
-        ),
+      async (draft) => {
+        type Invoke = <T>(cmd: string, args: unknown) => Promise<T>;
+        const { invoke } = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } }).__TAURI_INTERNALS__;
+        const { key, revision } = await invoke<Editor>("open_editor", {});
+        return invoke<LooksDto>("look_edit", { key, revision, base: revision, draft });
+      },
       draft,
     );
     expect(said.buttons, name).toEqual(looks.buttons);
@@ -8067,7 +8114,9 @@ test("everything_with_the_keyboard", async ({ page }) => {
 const pagesButton = (page: Page): Locator => page.getByRole("button", { name: "Pages", exact: true });
 const pagesPane = (page: Page): Locator => page.getByRole("region", { name: "Pages and folders", exact: true });
 const pageTree = (page: Page): Locator => page.getByRole("tree", { name: "Pages and folders", exact: true });
-const branches = (page: Page): Locator => pageTree(page).getByRole("treeitem");
+/** The pages and the folders. The template as a whole goes before all of them, and is not one. */
+const branches = (page: Page): Locator => pageTree(page).locator('[role=treeitem]:not([data-key="template"])');
+const wholeTemplate = (page: Page): Locator => pageTree(page).getByRole("treeitem", { name: /^The whole template\b/ });
 /** The page or the folder `name` in the tree, whatever else it says of it. */
 const branch = (page: Page, name: string): Locator =>
   pageTree(page).getByRole("treeitem", { name: new RegExp(`^${name}\\b`) });
@@ -8543,15 +8592,21 @@ test("the tree is walked with the arrows, and Enter chooses", async ({ page }) =
   // One of them is reached with Tab, and only one.
   await expect(pageTree(page).locator('[role=treeitem][tabindex="0"]')).toHaveCount(1);
   for (const [key, name] of [
-    ["ArrowUp", "Menus"],
+    // The template as a whole goes before the first page now.
+    ["ArrowUp", "The whole template"],
+    ["ArrowUp", "The whole template"],
+    ["ArrowDown", "Menus"],
     ["ArrowDown", "Raid"],
     ["ArrowDown", "Marks"],
     ["ArrowDown", "Combat"],
     ["ArrowDown", "Combat"],
     ["ArrowUp", "Marks"],
-    ["Home", "Menus"],
+    ["Home", "The whole template"],
     ["End", "Combat"],
-    ["Home", "Menus"],
+    ["Home", "The whole template"],
+    // It has nothing inside: what comes after is beside it.
+    ["ArrowRight", "The whole template"],
+    ["ArrowDown", "Menus"],
     // Into what it has, and back to what has it.
     ["ArrowRight", "Raid"],
     ["ArrowRight", "Marks"],
@@ -8590,7 +8645,7 @@ test("the focus is not lost when a page is added, taken away or undone", async (
   await expect(chosen).toBeFocused();
   // From there everything goes on with the keyboard.
   await page.keyboard.press("Home");
-  await expect(branch(page, "Menus")).toBeFocused();
+  await expect(wholeTemplate(page)).toBeFocused();
   await page.keyboard.press("Control+KeyZ");
   await expect(branch(page, "Fishing")).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
@@ -9491,3 +9546,317 @@ for (const { tag } of TEN_LANGUAGES) {
     expect(lines).toBe(1);
   });
 }
+
+// --- The theme ---
+
+const THEMED = themeFixture as unknown as { opened: EditTemplate; own: Record<string, string> };
+/** A template on `arte` with three values of its own, and buttons with a tone, with colours of their own and with states. */
+const ON_ARTE: FakeOptions & { editor: FakeEditor } = { editor: { template: THEMED.opened, ownValues: THEMED.own } };
+/** Each theme by its name in the format, as the window calls it. */
+const THEMES = { default: "Plinth", neon: "Neon", mosaico: "Mosaic", continuo: "Continuous", arte: "Art", cristal: "Glass" } as const;
+const PANEL = "color.panel.background";
+
+const themes = (page: Page): Locator => pagesPane(page).getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio");
+const themeCalled = (page: Page, name: keyof typeof THEMES): Locator =>
+  pagesPane(page).getByRole("radio", { name: THEMES[name], exact: true });
+/** How many values of its own the template has is said, and what takes them away. */
+const ownSaid = (page: Page): Locator => pagesPane(page).getByText(/\bof its own\b/);
+const dropOwn = (page: Page): Locator => pagesPane(page).getByRole("button", { name: "Remove them", exact: true });
+
+/** Opens the pages, with the template as a whole chosen. */
+async function openTheme(page: Page, options: FakeOptions = {}): Promise<void> {
+  await openPages(page, options);
+  await wholeTemplate(page).click();
+  await expect(themes(page)).toHaveCount(6);
+}
+const expectOnTheme = async (page: Page, name: keyof typeof THEMES): Promise<void> => {
+  await expect(themeCalled(page, name)).toBeChecked();
+  await expect(pagesPane(page).getByRole("radio", { checked: true })).toHaveCount(1);
+};
+const expectPanelOf = (page: Page, colour: string, why?: string): Promise<void> => expectDrawn(page, panel(page), "backgroundColor", colour, why);
+
+test("the whole template is chosen before its pages, and the page in sight stays", async ({ page }) => {
+  await openPages(page);
+  const all = pageTree(page).getByRole("treeitem");
+  await expect(all).toHaveCount(5);
+  await expect(all.first()).toHaveAccessibleName(/^The whole template\b/);
+  await expect(all.first()).toHaveAttribute("aria-level", "1");
+  await expect(all.first().getByRole("button"), "it goes nowhere").toHaveCount(0);
+  await expect(themes(page)).toHaveCount(0);
+  await branch(page, "Combat").click();
+
+  await wholeTemplate(page).click();
+  await expect(wholeTemplate(page)).toHaveAttribute("aria-selected", "true");
+  await expect(pageTree(page).locator('[aria-selected="true"]')).toHaveCount(1);
+  await expect(tab(page, "Combat")).toHaveAttribute("aria-selected", "true");
+  await expect(onPanel(page, "Attack")).toBeVisible();
+  await expect(themes(page)).toHaveText(Object.values(THEMES).map((name) => new RegExp(name)));
+  await expect(pageNameField(page)).toHaveCount(0);
+  await expect(deletePage(page)).toHaveCount(0);
+  // Another tab, a page of the tree or a new one leave it.
+  await tab(page, "Menus").click();
+  await expectPageShown(page, "Menus");
+  await expect(themes(page)).toHaveCount(0);
+  for (const [name, choose] of [
+    ["Menus", () => branch(page, "Menus").click()],
+    ["Raid", () => branch(page, "Raid").click()],
+    ["Page 3", () => addPage(page).click()],
+  ] as const) {
+    await wholeTemplate(page).click();
+    await expect(themes(page)).toHaveCount(6);
+    await choose();
+    await expect(branch(page, name)).toHaveAttribute("aria-selected", "true");
+    await expect(themes(page), name).toHaveCount(0);
+  }
+});
+
+test("each theme has a sample of its own, and the template is on one", async ({ page }) => {
+  await openTheme(page);
+  await expectOnTheme(page, "default");
+  await expect(ownSaid(page), "there is nothing to say").toHaveCount(0);
+  await expect(dropOwn(page)).toHaveCount(0);
+  for (const { name, vars } of DEFAULT_EDITOR.themes) {
+    const inside = await themeCalled(page, name as keyof typeof THEMES).evaluate((radio) =>
+      [...radio.querySelectorAll("*")].map((one) => {
+        const { backgroundColor, borderTopColor } = getComputedStyle(one);
+        return { backgroundColor, borderTopColor };
+      }),
+    );
+    const behind = inside.map(({ backgroundColor }) => backgroundColor);
+    expect(behind, `the panel of ${name}`).toContain(await asDrawn(page, colourIn(vars, PANEL)));
+    expect(behind, `a key of ${name}`).toContain(await asDrawn(page, colourIn(vars, REST)));
+    expect(inside.map(({ borderTopColor }) => borderTopColor), `its border, ${name}`).toContain(await asDrawn(page, colourIn(vars, BORDER)));
+  }
+});
+
+test("a_theme_is_chosen_saved_and_undone", async ({ page }) => {
+  await openTheme(page, ON_ARTE);
+  await expectOnTheme(page, "arte");
+  await expect(save(page)).toBeDisabled();
+  await themeCalled(page, "neon").click();
+  await expectOnTheme(page, "neon");
+  await themeCalled(page, "cristal").click();
+  await expectOnTheme(page, "cristal");
+  await undoButton(page).click();
+  await expectOnTheme(page, "neon");
+  expect(await savedTemplate(page), "only the theme, and its own values stay").toEqual({ ...THEMED.opened, theme: { base: "neon", own: 3 } });
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(save(page)).toBeDisabled();
+  await expectOnTheme(page, "neon");
+  await expect(wholeTemplate(page), "what was chosen in the pages stays").toHaveAttribute("aria-selected", "true");
+
+  // Undone once it is saved, and saved so; and done again.
+  await undoButton(page).click();
+  await expectOnTheme(page, "arte");
+  await expect(undoButton(page)).toBeDisabled();
+  expect(await savedTemplate(page)).toEqual(THEMED.opened);
+  const [first, second] = await saved(page);
+  expect(second.base, "it is made of the text that had it").toBe(first.base);
+  await redoButton(page).click();
+  await expectOnTheme(page, "neon");
+  await expect(save(page)).toBeEnabled();
+  await discardButton(page).click();
+  await expectOnTheme(page, "arte");
+});
+
+test("going to another theme and back leaves nothing to save, nor does Plinth's own once it is saved", async ({ page }) => {
+  await openTheme(page);
+  await themeCalled(page, "default").click();
+  await expect(undoButton(page), "it is on it already").toBeDisabled();
+  await themeCalled(page, "neon").click();
+  await expect(save(page)).toBeEnabled();
+  await themeCalled(page, "default").click();
+  await expectOnTheme(page, "default");
+  await expect(save(page)).toBeDisabled();
+
+  // The file says nothing of a theme then, which is not another one.
+  await themeCalled(page, "neon").click();
+  await savedTemplate(page);
+  await themeCalled(page, "default").click();
+  await savedTemplate(page);
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await emitPanelChanged(page);
+  await expectOnTheme(page, "default");
+  await expect(save(page)).toBeDisabled();
+});
+
+test("the_small_panel_changes_at_once", async ({ page }) => {
+  await openTheme(page, { editor: { template: THEMED.opened } });
+  /** What the small panel has to be on `theme`. */
+  const expectAllOf = async (theme: typeof neon, name: string) => {
+    await expectPanelOf(page, colourIn(theme.vars, PANEL), `the panel, on ${name}`);
+    // Without colours of its own, with a tone, and one of the sidebar.
+    await expectDrawn(page, small(page, "map"), "backgroundColor", colourIn(theme.vars, REST), name);
+    await expectDrawn(page, small(page, "map"), "borderTopColor", colourIn(theme.vars, BORDER), name);
+    await expectDrawn(page, small(page, "heal"), "borderTopColor", colourIn(theme.tones.danger, BORDER), name);
+    await expectDrawn(page, small(page, "heal"), "backgroundColor", colourIn(theme.tones.danger, REST), name);
+    await expectDrawn(page, small(page, "lock"), "backgroundColor", colourIn(theme.vars, REST), name);
+    // Its text is its own, and the rest is of the theme.
+    await expectDrawn(page, small(page, "chat"), "color", "#969696", name);
+    await expectDrawn(page, small(page, "chat"), "backgroundColor", colourIn(theme.vars, REST), name);
+  };
+  await themeCalled(page, "neon").click();
+  await expectAllOf(neon, "neon");
+  await themeCalled(page, "default").click();
+  await expectAllOf(defaultTheme, "default");
+  await undoButton(page).click();
+  await expectAllOf(neon, "neon again");
+  expect(await saved(page), "nothing is saved for it").toEqual([]);
+
+  // So do the samples in the look of a button: its tones and its colours, and those of one of its states.
+  await openLookOf(page, "heal");
+  const toneSamples = () =>
+    toneCalled(page, "Success").evaluate((tone) => [tone, ...tone.querySelectorAll("*")].map((one) => getComputedStyle(one).borderTopColor));
+  await expect.poll(toneSamples).toContain(await asDrawn(page, colourIn(neon.tones.success, BORDER)));
+  const swatch = (name: string) => partOf(page, "Colours").locator(".colour-list__one", { hasText: name }).locator(".colour-list__swatch > *");
+  await expectDrawn(page, swatch("Border"), "backgroundColor", colourIn(neon.tones.danger, BORDER));
+  // Undone, what was chosen by then is what is chosen again.
+  await undoButton(page).click();
+  await openLookOf(page, "heal");
+  await expect.poll(toneSamples, "and back").not.toContain(await asDrawn(page, colourIn(neon.tones.success, BORDER)));
+  // The window is always as Plinth.
+  await expectDrawn(page, page.locator(".settings-window"), "color", colourIn(defaultTheme.vars, "color.text.default"));
+});
+
+test("the answer of an older theme is not shown over that of the last one", async ({ page }) => {
+  await openTheme(page);
+  await expectPanelOf(page, colourIn(defaultTheme.vars, PANEL));
+  await holdAnswers(page, "look_edit");
+  await themeCalled(page, "arte").click();
+  await themeCalled(page, "neon").click();
+  await expect.poll(() => heldAnswers(page, "look_edit")).toBe(2);
+  await expectOnTheme(page, "neon");
+  await letAnswerGo(page, "look_edit", 1);
+  await expectPanelOf(page, colourIn(neon.vars, PANEL));
+  await letAnswerGo(page, "look_edit", 0);
+  await isPainted(page);
+  await expectPanelOf(page, colourIn(neon.vars, PANEL));
+});
+
+test("the_own_values_are_counted_and_taken_away", async ({ page }) => {
+  await openTheme(page, ON_ARTE);
+  const its = THEMED.own["--plinth-color-panel-background"];
+  await expect(ownSaid(page)).toContainText(/\b3 colours and sizes\b.*\bstay\b/);
+  await expectPanelOf(page, its);
+  // They stay over any theme, and what they do not say is of the theme.
+  await themeCalled(page, "neon").click();
+  await expectDrawn(page, small(page, "map"), "backgroundColor", colourIn(neon.vars, REST));
+  await expectPanelOf(page, its);
+  await expect(ownSaid(page)).toContainText(/\b3\b/);
+
+  await dropOwn(page).click();
+  await expect(ownSaid(page)).toHaveCount(0);
+  await expect(dropOwn(page)).toHaveCount(0);
+  await expectOnTheme(page, "neon");
+  await expectPanelOf(page, colourIn(neon.vars, PANEL));
+  await undoButton(page).click();
+  await expect(ownSaid(page)).toContainText(/\b3\b/);
+  await expectPanelOf(page, its);
+  await redoButton(page).click();
+  await expectPanelOf(page, colourIn(neon.vars, PANEL));
+
+  expect((await savedTemplate(page)).theme).toEqual({ base: "neon", own: 0 });
+  await expect(foot(page)).toHaveText("Saved. The panel has it now.");
+  await expect(ownSaid(page)).toHaveCount(0);
+  // The file has none any more, and undoing brings back those it had.
+  await undoButton(page).click();
+  await expect(ownSaid(page)).toContainText(/\b3\b/);
+  await expectPanelOf(page, its);
+  await undoButton(page).click();
+  await expectOnTheme(page, "arte");
+  expect(await savedTemplate(page)).toEqual(THEMED.opened);
+  const [first, second] = await saved(page);
+  expect(second.base).toBe(first.base);
+});
+
+test("one value of its own is said as one", async ({ page }) => {
+  await openTheme(page, withTemplate({ theme: { base: null, own: 1 } }));
+  await expect(ownSaid(page)).toContainText(/\b1 colour or size\b/);
+  await expectOnTheme(page, "default");
+  await dropOwn(page).click();
+  await expect(ownSaid(page)).toHaveCount(0);
+  expect((await savedTemplate(page)).theme.own).toBe(0);
+});
+
+test("a_button_that_reads_badly_with_the_new_theme_says_so", async ({ page }) => {
+  // As Rust says it of this template: the grey text on the keys of one theme, and a pale state on any of them.
+  const badly = [
+    { id: "chat", theme: "default", failures: [{ ...BAD.name, ratio: 3.77 }] },
+    { id: "door", face: 1, failures: [{ ...BAD.name, ratio: 1.17 }] },
+  ];
+  await openTheme(page, { editor: { ...ON_ARTE.editor, badly } });
+  await openLookOf(page, "chat");
+  const said = anyCard(page).locator(".look-warnings");
+  await expect(said).toHaveText("");
+  // With its card open it is said at once, also for what the theme comes back with.
+  await pagesButton(page).click();
+  await wholeTemplate(page).click();
+  await themeCalled(page, "default").click();
+  await expectOnTheme(page, "default");
+  await openLookOf(page, "chat");
+  await expectSaidBadly(said, [["name", 3.7, 4.5]]);
+  await undoButton(page).click();
+  await expect(said).toHaveText("");
+  await redoButton(page).click();
+  await expectSaidBadly(said, [["name", 3.7, 4.5]]);
+  expect(await saved(page), "nobody had to save it").toEqual([]);
+  // It is no fault: it is saved all the same. And one without that text says nothing.
+  await expect(alert(page)).toHaveCount(0);
+  await openLookOf(page, "heal");
+  await expect(said).toHaveText("");
+  expect((await savedTemplate(page)).theme.base).toBe("default");
+});
+
+test("a theme is chosen with the keyboard", async ({ page }) => {
+  await openTheme(page, ON_ARTE);
+  await wholeTemplate(page).focus();
+  await tabTo(page, themeCalled(page, "arte"), "the theme it is on");
+  await expectFocus(page, "Tab");
+  // The arrows choose, and go round; Home and End go to the ends.
+  for (const [key, name] of [
+    ["ArrowRight", "cristal"],
+    ["ArrowRight", "default"],
+    ["ArrowDown", "neon"],
+    ["ArrowLeft", "default"],
+    ["ArrowUp", "cristal"],
+    ["Home", "default"],
+    ["Home", "default"],
+    ["End", "cristal"],
+    ["ArrowLeft", "arte"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(themeCalled(page, name), key).toBeFocused();
+    await expectOnTheme(page, name);
+    await expectFocus(page, key);
+  }
+  // The group is one stop: the next one is what takes its own values away, and before it, what is over it.
+  await page.keyboard.press("Tab");
+  await expect(dropOwn(page)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(themeCalled(page, "arte"), "back on the one chosen").toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(dropOwn(page)).toHaveCount(0);
+  await expectFocus(page, "taking its own values away");
+  const isInPane = () => pagesPane(page).evaluate((pane) => pane.contains(document.activeElement));
+  await expect.poll(isInPane, "the focus stays in the pages").toBe(true);
+  await page.keyboard.press("Control+KeyZ");
+  await expect(dropOwn(page)).toBeVisible();
+  await expectFocus(page, "Ctrl+Z");
+});
+
+test("the theme of a template that is only to be read is seen, and not changed", async ({ page }) => {
+  await openTheme(page, { editor: { ...ON_ARTE.editor, readOnly: true } });
+  await expectOnTheme(page, "arte");
+  for (const one of await themes(page).all()) await expect(one).toBeDisabled();
+  await expect(ownSaid(page)).toContainText(/\b3\b/);
+  await expect(dropOwn(page)).toBeDisabled();
+});
+
+test("the theme of one of Plinth is saved in a copy", async ({ page }) => {
+  await openTheme(page, { editor: { ...ON_ARTE.editor, own: false } });
+  await themeCalled(page, "neon").click();
+  expect((await savedTemplate(page)).theme).toEqual({ base: "neon", own: 3 });
+  await expect(foot(page)).toContainText("editor 2");
+  await expectOnTheme(page, "neon");
+});

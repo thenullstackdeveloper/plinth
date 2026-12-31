@@ -60,7 +60,7 @@ test("every draft that is asked of Rust is one the window makes", () => {
 
 test.each(Object.keys(MADE))("it is sent as Rust reads it: %s", async (name) => {
   const draft = MADE[name]();
-  await lookEdit("mine.yaml", 3, draft);
+  await lookEdit("mine.yaml", 3, 2, draft);
   await checkEdit("mine.yaml", 3, 2, draft);
   await saveEdit("mine.yaml", 3, 2, draft, false, null);
   // Through the text it crosses as, where what is not there is not the same as null.

@@ -360,6 +360,12 @@ or moves the panel.
     brings it all back.
   - The only page of the template or of a folder is not deleted, nor is a page or a folder that would leave another
     page empty or another folder with no way out, and it says why.
+  - **The whole template**, before the first page, has its **Theme**: one of the six of Plinth, each with a sample.
+    The small page has its colours at once, and **Look** says of each button what reads badly with it; how round the
+    buttons are and how thick their border is are seen on the panel, once you save.
+  - If the template has colours and sizes of its own over the theme, it says how many. They stay with any theme;
+    **Remove them** takes them all away, and undoing brings them back. In the file, a comment in a line of its own
+    stays, and one beside a value goes with it. If a page no longer fits without them, the foot says so.
 - **To move a button,** drag it to a gap, or over another one to change places. Hold it over the tab of another
   page to go there. The ones of the sidebar stay in it. With the keyboard, `Ctrl` and an arrow. One that does not
   fit, or that would leave a page empty or a folder with no way in or out, goes back and says why.

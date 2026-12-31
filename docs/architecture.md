@@ -472,7 +472,8 @@ boundary and **only sends intent, never keys**.
   How a button looks, and each of its states, is in the draft as the template writes it (`Look`); its icon,
   its tone, its colours and whether its name is seen are changed, and a draft whose look is not the one that would
   be written is refused. `look_edit` gives the colours of each button and state of a draft and what of them reads
-  badly, over the theme that was opened: the page works out neither. The page has the pictures by
+  badly, and how many rows and columns fit, with the theme of the draft: the page works out none of it. The values
+  over the theme are those of the text the draft is made of, which are kept already read. The page has the pictures by
   their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over `icon_library::search`).
   A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
   languages, its comments) is only there. Undoing what was saved goes back to a draft of an earlier

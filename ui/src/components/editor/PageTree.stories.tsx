@@ -35,18 +35,20 @@ export const PagesAndAFolder: Story = {
   play: async ({ canvas }) => {
     const items = await canvas.findAllByRole("treeitem");
     await expect(items.map((item) => [level(item), item.getAttribute("aria-selected")])).toEqual([
+      // The template as a whole goes before its pages.
+      [1, "false"],
       [1, "true"],
       [2, "false"],
       [3, "false"],
       [1, "false"],
     ]);
-    for (const [at, name] of ["Menus", "Raid", "Marks", "Combat"].entries()) {
+    for (const [at, name] of ["The whole template", "Menus", "Raid", "Marks", "Combat"].entries()) {
       await expect(items[at]).toHaveAccessibleName(expect.stringContaining(name));
     }
     // The first does not go up, nor the last down, and one that is alone goes nowhere.
     await expect(canvas.getByRole("button", { name: "Move Menus up" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "Move Combat down" })).toBeDisabled();
-    await expect(within(items[2]).queryAllByRole("button")).toEqual([]);
+    await expect(within(items[3]).queryAllByRole("button")).toEqual([]);
   },
 };
 
@@ -55,7 +57,8 @@ export const FromTheSidebar: Story = {
   play: async ({ canvas }) => {
     const group = await canvas.findByRole("group", { name: "From the sidebar" });
     await expect(within(group).getAllByRole("treeitem")).toHaveLength(2);
-    await expect(canvas.getAllByRole("treeitem")).toHaveLength(4);
+    // The two pages of the root, and the template.
+    await expect(canvas.getAllByRole("treeitem")).toHaveLength(5);
   },
 };
 
@@ -65,6 +68,15 @@ export const WithAProblem: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("treeitem", { name: /^Combat/ })).toHaveAttribute("data-problem");
     await expect(canvas.getByRole("treeitem", { name: /^Menus/ })).not.toHaveAttribute("data-problem");
+  },
+};
+
+/** Chosen as a whole, none of its pages is. */
+export const TheWholeTemplate: Story = {
+  args: { chosen: "template" },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("treeitem", { selected: true })).toHaveAccessibleName(/^The whole template/);
+    await expect(canvas.getAllByRole("treeitem", { selected: true })).toHaveLength(1);
   },
 };
 
@@ -81,7 +93,7 @@ export const AFolderWithoutAName: Story = {
     faulty: "folder:folder_1",
   },
   play: async ({ canvas, canvasElement }) => {
-    const folder = (await canvas.findAllByRole("treeitem"))[1];
+    const folder = (await canvas.findAllByRole("treeitem"))[2];
     await expect(folder).toHaveAttribute("data-problem");
     await expect(folder).toHaveAccessibleName(/\bname\b.*folder/i);
     await expect(canvasElement).not.toHaveTextContent("folder_1");
@@ -91,7 +103,7 @@ export const AFolderWithoutAName: Story = {
 export const ReadOnly: Story = {
   args: { onMove: undefined },
   play: async ({ canvas }) => {
-    await expect(await canvas.findAllByRole("treeitem")).toHaveLength(4);
+    await expect(await canvas.findAllByRole("treeitem")).toHaveLength(5);
     for (const button of canvas.queryAllByRole("button")) await expect(button).toBeDisabled();
   },
 };
@@ -103,11 +115,13 @@ export const EachThingCallsItsOwn: Story = {
     await expect(mocked(args.onChoose).mock.calls).toEqual([["/combat"]]);
     await userEvent.click(canvas.getByRole("treeitem", { name: /^Raid/ }));
     await expect(mocked(args.onChoose).mock.lastCall).toEqual(["folder:raid"]);
+    await userEvent.click(canvas.getByRole("treeitem", { name: /^The whole template/ }));
+    await expect(mocked(args.onChoose).mock.lastCall).toEqual(["template"]);
     // Moving one does not choose it.
     await userEvent.click(canvas.getByRole("button", { name: "Move Combat up" }));
     await expect(mocked(args.onMove!).mock.calls).toEqual([[{ kind: "page", folder: null, page: "combat" }, -1]]);
     await userEvent.click(canvas.getByRole("button", { name: "Move Menus down" }));
     await expect(mocked(args.onMove!).mock.lastCall).toEqual([{ kind: "page", folder: null, page: "menus" }, 1]);
-    await expect(mocked(args.onChoose)).toHaveBeenCalledTimes(2);
+    await expect(mocked(args.onChoose)).toHaveBeenCalledTimes(3);
   },
 };

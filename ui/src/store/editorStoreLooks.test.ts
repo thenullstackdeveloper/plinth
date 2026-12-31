@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 const EDITOR = editorFixture as Editor;
 
-type Asked = { key: string | null; revision: number; draft: EditTemplate; answer: (looks: LooksDto) => void; fail: () => void };
+type Asked = { key: string | null; revision: number; base: number; draft: EditTemplate; answer: (looks: LooksDto) => void; fail: () => void };
 
 /** What `look_edit` was asked, in order, to be answered when the test says. */
 let asked: Asked[];
@@ -45,7 +45,7 @@ beforeEach(async () => {
         return { active: { key: EDITOR.key, label: EDITOR.label } };
       case "look_edit":
         return new Promise((answer, fail) => {
-          asked.push({ ...(structuredClone(args) as Pick<Asked, "key" | "revision" | "draft">), answer, fail: () => fail("no") });
+          asked.push({ ...(structuredClone(args) as Pick<Asked, "key" | "revision" | "base" | "draft">), answer, fail: () => fail("no") });
         });
       default:
         return null;
@@ -58,7 +58,7 @@ beforeEach(async () => {
 test("how the buttons look is asked when the template is opened, and of each change", async () => {
   expect(store().looks, "nothing is said of it yet").toBeNull();
   const first = await nthAsked(0);
-  expect(first).toMatchObject({ key: EDITOR.key, revision: EDITOR.revision, draft: EDITOR.template });
+  expect(first).toMatchObject({ key: EDITOR.key, revision: EDITOR.revision, base: EDITOR.revision, draft: EDITOR.template });
   first.answer(looksOf(first));
   await vi.waitFor(() => expect(store().looks).toEqual(looksOf(first)));
 
@@ -95,4 +95,27 @@ test("one that fails leaves what was said before", async () => {
   await settled();
   expect(store().looks).toEqual(looksOf(first));
   expect(store().error, "nor is it an error of the template").toBeNull();
+});
+
+// The values the template has over its theme are those of that text, and Rust has them by its number.
+test("the text the draft is made of goes with it, also once it was saved and undone", async () => {
+  const { revision } = EDITOR;
+  const saved = revision + 1;
+  const reply = invokeMock.getMockImplementation()!;
+  let onDisk = EDITOR;
+  invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === "open_editor") return structuredClone(onDisk);
+    if (cmd !== "save_edit") return reply(cmd, args as Parameters<typeof reply>[1]);
+    onDisk = { ...EDITOR, revision: saved, bases: [revision, saved], template: (args as { draft: EditTemplate }).draft };
+    return { key: EDITOR.key, label: EDITOR.label, revision: saved, notShown: null, still: null, pictures: {}, left: null };
+  });
+  rename("Chart");
+  await store().save();
+  expect(store().editor?.revision).toBe(saved);
+  store().undo();
+  await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ revision: saved, base: revision, draft: EDITOR.template }));
+  store().redo();
+  rename("Atlas");
+  await vi.waitFor(() => expect(asked.at(-1)?.draft.buttons[0].label).toBe("Atlas"));
+  expect(asked.at(-1)).toMatchObject({ revision: saved, base: store().base });
 });

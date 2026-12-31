@@ -215,12 +215,32 @@ pub struct EditFolder {
     pub parent: Option<String>,
 }
 
+/// The theme of a template: one of Plinth, and how many values of its own the template has over it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EditTheme {
+    /// The one it writes, if it writes any: without it, it is `default`.
+    pub base: Option<String>,
+    /// How many of its own values it keeps.
+    pub own: usize,
+}
+
+impl EditTheme {
+    /// What a template that writes no theme is on.
+    pub const DEFAULT: &str = "default";
+
+    /// The theme it is on, whether it writes it or not.
+    pub fn name(&self) -> &str {
+        self.base.as_deref().unwrap_or(Self::DEFAULT)
+    }
+}
+
 /// A template, to edit it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditTemplate {
     pub pages: Vec<EditPage>,
     pub folders: Vec<EditFolder>,
     pub buttons: Vec<EditButton>,
+    pub theme: EditTheme,
     pub long_press_ms: u32,
     pub double_tap_ms: u32,
 }
@@ -332,6 +352,11 @@ pub enum Change {
     FolderAfterPress {
         id: String,
         after: AfterPress,
+    },
+    /// The theme the template goes on; its own values stay over it, or all of them go.
+    Theme {
+        base: Option<String>,
+        keep_own: bool,
     },
     /// The size of a page.
     Grid {
@@ -503,6 +528,7 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             .map(Change::Add),
     );
     all.extend(page_changes(from, to));
+    all.extend(theme_change(&from.theme, &to.theme));
     all.extend(
         to.pages
             .iter()
@@ -646,6 +672,16 @@ fn page_changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
         after: folder.after_press,
     }));
     all
+}
+
+/// What changes of the theme between `was` and `is`. To write none and to write
+/// `default` are the same.
+fn theme_change(was: &EditTheme, is: &EditTheme) -> Option<Change> {
+    let changes = was.name() != is.name() || was.own != is.own;
+    changes.then(|| Change::Theme {
+        base: is.base.clone(),
+        keep_own: is.own > 0,
+    })
 }
 
 /// The folder of the page at `place`, none for one of the root, and its id.
@@ -863,6 +899,7 @@ mod tests {
                 button("build", 0, 1),
                 button("far", 1, 2),
             ],
+            theme: EditTheme::default(),
             long_press_ms: 400,
             double_tap_ms: 300,
         }

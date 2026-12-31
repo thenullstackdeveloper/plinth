@@ -372,6 +372,10 @@
         }
       }
     ],
+    "theme": {
+      "base": null,
+      "own": 0
+    },
     "longPressMs": 400,
     "doubleTapMs": 300
   },
@@ -406,6 +410,74 @@
       "mask": true
     }
   },
+  "themes": [
+    {
+      "name": "default",
+      "vars": {
+        "--plinth-color-button-background-rest": "#262a3b",
+        "--plinth-color-button-border": "#626a90",
+        "--plinth-color-button-text-rest": "#e6e8f0",
+        "--plinth-color-panel-background": "#11121a",
+        "--plinth-size-button-border-width": "1px",
+        "--plinth-size-button-radius": "10px"
+      }
+    },
+    {
+      "name": "neon",
+      "vars": {
+        "--plinth-color-button-background-rest": "#05060ad9",
+        "--plinth-color-button-border": "#39e3ff",
+        "--plinth-color-button-text-rest": "#f2f4ff",
+        "--plinth-color-panel-background": "#07080c",
+        "--plinth-size-button-border-width": "2px",
+        "--plinth-size-button-radius": "8px"
+      }
+    },
+    {
+      "name": "mosaico",
+      "vars": {
+        "--plinth-color-button-background-rest": "#2b2e38",
+        "--plinth-color-button-border": "#6e7385",
+        "--plinth-color-button-text-rest": "#ffffff",
+        "--plinth-color-panel-background": "#0e0f13",
+        "--plinth-size-button-border-width": "0px",
+        "--plinth-size-button-radius": "20px"
+      }
+    },
+    {
+      "name": "continuo",
+      "vars": {
+        "--plinth-color-button-background-rest": "#0a0d1a59",
+        "--plinth-color-button-border": "#c9d2ff",
+        "--plinth-color-button-text-rest": "#ffffff",
+        "--plinth-color-panel-background": "#070912",
+        "--plinth-size-button-border-width": "1px",
+        "--plinth-size-button-radius": "16px"
+      }
+    },
+    {
+      "name": "arte",
+      "vars": {
+        "--plinth-color-button-background-rest": "#17120b",
+        "--plinth-color-button-border": "#9a7633",
+        "--plinth-color-button-text-rest": "#f3e3b5",
+        "--plinth-color-panel-background": "#0b0906",
+        "--plinth-size-button-border-width": "0px",
+        "--plinth-size-button-radius": "4px"
+      }
+    },
+    {
+      "name": "cristal",
+      "vars": {
+        "--plinth-color-button-background-rest": "#0b102066",
+        "--plinth-color-button-border": "#ffffff73",
+        "--plinth-color-button-text-rest": "#ffffff",
+        "--plinth-color-panel-background": "#0b1020",
+        "--plinth-size-button-border-width": "1px",
+        "--plinth-size-button-radius": "16px"
+      }
+    }
+  ],
   "launchers": [
     {
       "name": "browser",

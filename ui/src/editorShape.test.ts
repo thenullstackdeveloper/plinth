@@ -40,6 +40,7 @@ const EVERY_KIND: EditTemplate = {
     { place: { kind: "page", folder: "raid", page: "marks" }, name: null, nameLanguage: null, rows: 1, cols: 1, minRows: 0, minCols: 0 },
   ],
   folders: [{ id: "raid", name: "Raid", nameLanguage: "es", afterPress: "stay", parent: "outer" }],
+  theme: { base: "neon", own: 3 },
   buttons: [
     {
       ...plain("all", 0),

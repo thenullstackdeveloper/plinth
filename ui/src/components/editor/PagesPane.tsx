@@ -8,16 +8,17 @@ import { ReasonText } from "../ReasonText";
 import { FolderCard } from "./FolderCard";
 import { GoneDialog } from "./GoneDialog";
 import { PageCard } from "./PageCard";
-import { folderKey, PageTree } from "./PageTree";
+import { folderKey, PageTree, TEMPLATE_KEY } from "./PageTree";
 import { Sign } from "./Signs";
+import { TemplateCard } from "./TemplateCard";
 
-/** The pages and the folders of the template, in place of the card of the button: what is chosen in the tree is shown and changed. */
+/** The template as a whole, its pages and its folders, in place of the card of the button: what is chosen in the tree is shown and changed. */
 export function PagesPane() {
   const { editor: say } = useTexts();
   const { editor, template, page: shown, problem, refused, showPage, showPane, addPage, removePage, movePage, renamePage, ...state } = useEditorStore();
   const pane = useRef<HTMLElement>(null);
-  /** The folder chosen, with the page of it that is shown: with another one shown, it is not chosen any more. */
-  const [folder, setFolder] = useState<{ id: string; page: string } | null>(null);
+  /** The folder or the template chosen, by its key, with the page that is shown: with another one shown, it is not chosen any more. */
+  const [apart, setApart] = useState<{ key: string; page: string } | null>(null);
   /** The page or the folder that is asked about, and its template: another one can be opened meanwhile. */
   const [asked, setAsked] = useState<{ target: Target; key: string | null } | null>(null);
   /** The page that was not taken away, being the only one, while the template is that. */
@@ -42,14 +43,17 @@ export function PagesPane() {
 
   if (editor === null || template === null) return null;
   const readOnly = editor.readOnly !== null;
-  const chosenFolder = folder?.page === shown ? template.folders.find(({ id }) => id === folder.id) : undefined;
-  const page = template.pages.find(({ place }) => placeKey(place) === shown);
+  const other = apart?.page === shown ? apart.key : null;
+  const chosenFolder = template.folders.find(({ id }) => folderKey(id) === other);
+  const isWhole = other === TEMPLATE_KEY;
+  const page = isWhole || chosenFolder !== undefined ? undefined : template.pages.find(({ place }) => placeKey(place) === shown);
 
   const choose = (key: string) => {
     const opened = template.folders.find(({ id }) => folderKey(id) === key);
     const first = template.pages.find(({ place }) => place.kind === "page" && place.folder === opened?.id);
-    const next = opened === undefined ? key : first === undefined ? shown : placeKey(first.place);
-    setFolder(opened === undefined ? null : { id: opened.id, page: next });
+    const isPage = opened === undefined && key !== TEMPLATE_KEY;
+    const next = isPage ? key : first === undefined ? shown : placeKey(first.place);
+    setApart(isPage ? null : { key, page: next });
     setAlone(null);
     showPage(next);
     // What was not done is said until something else is.
@@ -68,7 +72,7 @@ export function PagesPane() {
     // Without room for its button there is none more.
     if (now === template || made === undefined) return;
     naming.current = true;
-    setFolder({ id: made.id, page: inside });
+    setApart({ key: folderKey(made.id), page: inside });
   };
   const ask = (target: Target) => {
     const result = leaving(template, target);
@@ -83,7 +87,7 @@ export function PagesPane() {
   const stays = () => {
     if (refused !== null && "message" in refused) return <ReasonText reason={asSeen(template, refused, say.folderWithoutName)} />;
     if (isNoRoom(refused)) return say.noRoomForFolder;
-    if (alone === null || alone.of !== template || placeKey(alone.place) !== shown || chosenFolder !== undefined) return null;
+    if (alone === null || alone.of !== template || placeKey(alone.place) !== shown || page === undefined) return null;
     return alone.place.kind === "page" && alone.place.folder !== null ? say.onlyPageOfFolder : say.onlyPage;
   };
   const why = stays();
@@ -108,7 +112,7 @@ export function PagesPane() {
       </div>
       <PageTree
         template={template}
-        chosen={chosenFolder === undefined ? shown : folderKey(chosenFolder.id)}
+        chosen={page === undefined ? (other ?? shown) : shown}
         faulty={faulty}
         onChoose={choose}
         onMove={readOnly ? undefined : movePage}
@@ -129,7 +133,16 @@ export function PagesPane() {
           </button>
         )}
       </div>
-      {chosenFolder === undefined && page !== undefined && (
+      {isWhole && (
+        <TemplateCard
+          theme={template.theme}
+          themes={editor.themes}
+          readOnly={readOnly}
+          onTheme={state.setTheme}
+          onDropOwn={state.dropOwnValues}
+        />
+      )}
+      {page !== undefined && (
         <PageCard
           key={shown}
           page={page}

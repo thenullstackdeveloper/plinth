@@ -737,14 +737,21 @@ export type AfterPress = "close" | "home" | "stay";
 /** A folder, and the one it is opened from, null for the root. `nameLanguage` is as that of a page. */
 export type EditFolder = { id: string; name: string | null; nameLanguage: string | null; afterPress: AfterPress; parent: string | null };
 
+/** The theme of a template: the one of Plinth it writes, null for none, which is `default`; and how many values of its own it has over it. */
+export type EditTheme = { base: string | null; own: number };
+
 /** A template to edit: what `open_editor` gives, and the draft `check_edit` and `save_edit` take. */
 export type EditTemplate = {
   pages: EditPage[];
   folders: EditFolder[];
   buttons: EditButton[];
+  theme: EditTheme;
   longPressMs: number;
   doubleTapMs: number;
 };
+
+/** A theme of Plinth, with some of its colours and sizes, by the custom properties of the panel, to draw a sample of it. */
+export type ThemeSample = { name: string; vars: Record<string, string> };
 
 /** The image of a button; `mask` says it is drawn in the colour of the text. */
 export type EditorImage = { uri: string; mask: boolean };
@@ -773,6 +780,8 @@ export type Editor = {
   bases: number[];
   images: Record<string, EditorImage>;
   launchers: Launcher[];
+  /** The themes the template can go on. */
+  themes: ThemeSample[];
   readOnly: Reason | null;
 };
 
@@ -858,9 +867,12 @@ export type LooksDto = {
   buttons: ButtonLookDto[];
 };
 
-/** How the buttons of `draft` look, made of the template of number `revision`. */
-export function lookEdit(key: string | null, revision: number, draft: EditTemplate): Promise<LooksDto> {
-  return invoke<LooksDto>("look_edit", { key, revision, draft });
+/** How much fits the panel and the window with the theme of a draft. */
+export type Room = Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCols">;
+
+/** How the buttons of `draft` look, made of the text `base` of the template of number `revision`, and what fits with its theme. */
+export function lookEdit(key: string | null, revision: number, base: number, draft: EditTemplate): Promise<LooksDto & { room?: Room }> {
+  return invoke<LooksDto & { room?: Room }>("look_edit", { key, revision, base, draft });
 }
 
 /** What is wrong with `draft`, made of the text `base`, or null. Nothing is written. */
