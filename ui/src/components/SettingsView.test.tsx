@@ -573,6 +573,57 @@ test("a change of the panel reads the settings again", async () => {
   expect(right).toHaveProperty("checked", false);
 });
 
+/** Holds back what the backend answers to `command` from now on: each one is let go, in any order, with its place. */
+function holdBack(command: string): (() => void)[] {
+  const answers = invokeMock.getMockImplementation()!;
+  const held: (() => void)[] = [];
+  invokeMock.mockImplementation((asked, args) => {
+    const answer = answers(asked, args);
+    if (asked !== command) return answer;
+    return new Promise((resolve) => held.push(() => resolve(answer)));
+  });
+  return held;
+}
+
+test("settings read before a change and answered after it do not undo what is shown", async () => {
+  backend(3, 8);
+  show();
+  const list = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Moving pictures" });
+  await waitFor(() => expect(handlers["panel-changed"]).toBeDefined());
+  const held = holdBack("display_settings");
+  await act(async () => emit("panel-changed"));
+  expect(held).toHaveLength(1);
+
+  await userEvent.selectOptions(list, "Balanced");
+  await waitFor(() => expect(list.value).toBe("balanced"));
+  await act(async () => held[0]());
+
+  expect(list.value).toBe("balanced");
+  // What changed elsewhere meanwhile is not lost: they are read again.
+  expect(held).toHaveLength(2);
+  saved = { ...saved, sidebarSide: "left" };
+  await act(async () => emit("settings-changed"));
+  await act(async () => held.slice(1).forEach((letGo) => letGo()));
+  expect(list.value).toBe("balanced");
+  expect(screen.getByRole("radio", { name: "Left" })).toHaveProperty("checked", true);
+});
+
+test("the answer to a change that comes after that of a later one is not shown", async () => {
+  backend(3, 8);
+  show();
+  const list = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Moving pictures" });
+  const held = holdBack("set_moving_pictures");
+  await userEvent.selectOptions(list, "Balanced");
+  await userEvent.selectOptions(list, "Performance");
+  expect(held).toHaveLength(2);
+
+  await act(async () => held[1]());
+  expect(list.value).toBe("performance");
+  await act(async () => held[0]());
+
+  expect(list.value).toBe("performance");
+});
+
 /** What the window listens to: the settings and the miniature of the panel, each on its own. */
 const LISTENED = ["panel-changed", "panel-changed", "panel-readings", "settings-changed", "settings-changed"];
 

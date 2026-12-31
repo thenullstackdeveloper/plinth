@@ -411,11 +411,16 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
   const [checks, setChecks] = useState<TemplateCheck | null>(null);
   /** The last read asked for: an older answer that comes later is not shown. */
   const reading = useRef(0);
+  /** The changes sent, and the last of them whose answer is shown. */
+  const changes = useRef({ sent: 0, shown: 0 });
   const read = useCallback(() => {
     const turn = ++reading.current;
+    const { shown } = changes.current;
     Promise.all([listDisplays(), displaySettings()]).then(
       ([list, saved]) => {
         if (turn !== reading.current) return;
+        // A change was answered meanwhile: this may be from before it.
+        if (shown !== changes.current.shown) return read();
         setDisplays(list);
         setSettings(saved);
       },
@@ -427,11 +432,15 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
   useSettingsChanges(read);
   useEffect(read, [read]);
 
-  /** Shows what Rust saved, or why it refused. */
+  /** Shows what Rust saved, unless a later change is shown already, or why it refused. */
   const answer = (request: Promise<DisplaySettings>) => {
+    const turn = ++changes.current.sent;
     request.then(
       (saved) => {
-        setSettings(saved);
+        if (turn > changes.current.shown) {
+          changes.current.shown = turn;
+          setSettings(saved);
+        }
         onError(null);
       },
       (e: unknown) => onError(reasonOf(e)),
