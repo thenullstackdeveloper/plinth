@@ -3,8 +3,11 @@
 //! button says; a widget never fires anything.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
+use crate::image::ImagePath;
 use crate::show::{write_tenths, MemoryUse};
+use crate::theme::Rgba8;
 
 /// The most letters the name of a widget, or one of its words, has.
 const MAX_NAME: usize = 32;
@@ -66,6 +69,25 @@ pub struct WidgetUse {
     pub look: Option<Word>,
     pub params: BTreeMap<Word, ParamValue>,
     pub hide_value: bool,
+}
+
+/// What a template writes in the place of a part of a look, understood by how it is
+/// written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartValue {
+    Colour(Rgba8),
+    /// Relative to the folder of the widget in that of the template.
+    Image(ImagePath),
+    Time(Duration),
+}
+
+/// What a template changes of a widget, for all its buttons that have it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WidgetLooks {
+    /// The values of the template for the settings of the widget.
+    pub settings: BTreeMap<Word, ParamValue>,
+    /// The parts of each look, by its name.
+    pub looks: BTreeMap<Word, BTreeMap<Word, PartValue>>,
 }
 
 /// How what it reads is.

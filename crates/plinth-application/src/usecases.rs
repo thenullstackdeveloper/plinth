@@ -2,7 +2,6 @@
 //! outbound ports. The UI layer (in a later phase) calls these entry points; it
 //! never touches the ports or the domain directly.
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use plinth_domain::{
@@ -23,8 +22,7 @@ use crate::ports::{
 };
 use crate::theme_css::{css_value, override_vars, theme_vars};
 use crate::widgets::{
-    drawing_colours, level_style, look_key, toggled_at_rest, LookCard, NoWidgets, PartKind, Shape,
-    Widgets,
+    drawing_colours, level_style, look_key, toggled_at_rest, Changed, NoWidgets, Shape, Widgets,
 };
 
 /// The unified error of the application layer.
@@ -807,9 +805,9 @@ pub fn query_render_state(
 }
 
 /// [`query_render_state`] with the widgets of the buttons, which `widgets`
-/// knows: with a level that changes the key, its colours are those of the level,
-/// over those of the button, and the button has no picture, which would hide
-/// them.
+/// knows, and what the template changes of them: with a level that changes the key,
+/// its colours are those of the level, over those of the button, and the picture of
+/// the button, which would hide them, is not there.
 pub fn query_render_state_with(
     template: &Template,
     state: &RuntimeState,
@@ -835,23 +833,28 @@ pub fn query_render_state_with(
             } else {
                 style.clone()
             };
-            let of_level = look
-                .zip(state.widgets().get(&c.id))
-                .and_then(|(look, answer)| {
-                    level_style(look, answer.1.level, template.theme(), &BTreeMap::new())
-                });
-            (
-                widget_view(&c.id, used, look, &own, template, state),
-                of_level,
-            )
+            let look = look.map(|look| Changed::of(template, &used.name, look));
+            let level = state.widgets().get(&c.id).map(|(_, answer)| answer.level);
+            let level = level.unwrap_or(Level::Ok);
+            let of_level = look.as_ref().and_then(|changed| {
+                level_style(changed.look, level, template.theme(), &changed.colours)
+            });
+            let image = match &look {
+                Some(changed) => changed.picture(level, c.visual.image),
+                None => c.visual.image,
+            };
+            let view = widget_view(&c.id, used, look.as_ref(), &own, template, state);
+            (view, of_level, image)
         });
-        let (widget, of_level) = widget.map_or((None, None), |(view, of)| (Some(view), of));
+        let (widget, of_level, image) = match widget {
+            Some((view, of_level, image)) => (Some(view), of_level, image),
+            None => (None, None, c.visual.image),
+        };
         // Those of the level win over the ones it has while it is on too.
         let of_level = of_level.map(|of_level| match is_toggled {
             true => of_level.merged(&of_level.as_toggled()),
             false => of_level,
         });
-        let image = c.visual.image.filter(|_| of_level.is_none());
         let style = match &of_level {
             Some(of_level) => style.merged(of_level),
             None => style,
@@ -960,12 +963,13 @@ pub fn query_render_state_with(
 }
 
 /// What the widget of the button `id` shows, `used` as its template says and with
-/// the `look` it has there: what its brain last answered, and the parts of its
-/// drawing, over `own`, the colours the button changes of the theme.
+/// the `look` it has there and what the template changes of it: what its brain last
+/// answered, and the parts of its drawing, over `own`, the colours the button
+/// changes of the theme.
 fn widget_view(
     id: &ComponentId,
     used: &WidgetUse,
-    look: Option<&LookCard>,
+    look: Option<&Changed<'_>>,
     own: &ThemeOverrides,
     template: &Template,
     state: &RuntimeState,
@@ -973,16 +977,14 @@ fn widget_view(
     // What was answered is of this widget: another template has another state.
     let answer = state.widgets().get(id).map(|(_, answer)| answer);
     let level = answer.map(|answer| answer.level);
-    let colours = look.map(|look| {
-        drawing_colours(look, level, template.theme(), own, &BTreeMap::new())
+    let colours = look.map(|changed| {
+        drawing_colours(changed.look, level, template.theme(), own, &changed.colours)
             .into_iter()
             .map(|(id, colour)| (id, css_value(&TokenValue::Color(colour))))
     });
-    let times = look.into_iter().flat_map(|look| &look.parts);
-    let times = times.filter_map(|part| match &part.kind {
-        PartKind::Time { default_ms, .. } => Some((part.id.clone(), format!("{default_ms}ms"))),
-        _ => None,
-    });
+    let times = look.into_iter().flat_map(Changed::times);
+    let times = times.map(|(id, ms)| (id, format!("{ms}ms")));
+    let look = look.map(|changed| changed.look);
     let parts = colours.into_iter().flatten().chain(times).collect();
     WidgetView {
         look: look.map_or_else(String::new, |look| look_key(&used.name, &look.id)),

@@ -85,5 +85,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${text} 在 ${background} 上 · ${ratio}:1（需要 ${needed}:1）`,
     theme: (text, background, ratio, needed) =>
       `主题 · ${text} 在 ${background} 上 · ${ratio}:1（需要 ${needed}:1）`,
+    widget: (widget, what) => `${widget}：${what}`,
+    widgets: {
+      notRead: "“widget.yaml” 是链接，或者无法打开",
+      notYaml: "“widget.yaml” 不是 Plinth 能读取的 YAML，因此完全不使用",
+      tooLarge: "“widget.yaml” 超过 64 KB，因此完全不使用",
+      unknownVersion: "“widget.yaml” 没有写 “version: 1”，因此完全不使用",
+      tooMany: "只使用前 16 个小组件的 “widget.yaml”，而它排在后面",
+      unknownKey: (at) => `“${at}” 不该出现在 “widget.yaml” 中`,
+      unknownLook: (look) => `没有图形 “${look}”`,
+      unknownPart: (look, part) => `${look} 没有 “${part}”`,
+      unknownSetting: (setting) => `没有设置 “${setting}”`,
+      wrongKind: (at) => `“${at}” 的写法不对`,
+      outOfRange: (at) => `“${at}” 的值不可用`,
+      imageNotRead: (at) => `“${at}” 的图片不存在或无法使用`,
+      crossed: (at) => `“${at}” 没有低于另一个界限，因此使用更低的值`,
+      missing: (button) => `Plinth 没有这个小组件，而按钮 “${button}” 需要它`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}，${{ ok: "平时", warn: "警告时", alarm: "报警时" }[level]} · “${part}” 在按键上 · ${ratio}:1（需要 ${needed}:1）`,
+      overImage: (look) => `${look} 下面有图片，因此无法测量其颜色的对比度`,
+    },
   },
 };

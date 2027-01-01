@@ -31,8 +31,14 @@
 //! An `icon` that names one of the icons Plinth brings (`lucide:swords`) is
 //! taken from `icon_library` instead, in any template, and counts for none
 //! of those limits.
+//!
+//! What a template changes of a widget is in `widgets/<name>/` of its folder
+//! (`widget_yaml`): its `widget.yaml`, and its pictures, which are images of the
+//! template as the others, after them and within the same limits. Nothing that is
+//! wrong there stops the template from loading: it is noted, in
+//! [`Loaded::widget_notes`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -41,7 +47,7 @@ use jsonschema::error::{TypeKind, ValidationErrorKind};
 use jsonschema::{JsonType, ValidationError};
 use plinth_application::{
     IconProblem, ImageProblem, ReadProblem, ShapeProblem, ShapeType, TemplateError, TemplateSource,
-    ThemeProblem, VersionProblem,
+    ThemeProblem, VersionProblem, WidgetNote,
 };
 use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::show::{Condition, Face};
@@ -54,9 +60,10 @@ use plinth_domain::{
     HoldEffect, IconNameError, ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath,
     ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
     LongPressEffect, MemoryUnit, NamedIcon, NamedPart, Page, PageId, PageTransition, ParamValue,
-    PressEffect, SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template,
-    TemplateBuilder, TemplateInvalid, TemplateMetadata, TemplateTitle, Theme, ThemeCatalog,
-    ThemeOverrides, TokenKind, TokenValue, VisualProps, WidgetName, WidgetUse, Word,
+    PartValue, PressEffect, SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step,
+    Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, TemplateTitle, Theme,
+    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps, WidgetLooks, WidgetName,
+    WidgetUse, Word,
 };
 use serde_json::Value;
 
@@ -65,10 +72,11 @@ use crate::icon_library;
 use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
 use crate::strict_yaml;
-use crate::template_dir::{TemplateAssets, TemplatePackage};
+use crate::template_dir::{FileProblem, TemplateAssets, TemplatePackage};
 use crate::theme_scalars::{
     parse_font_weight, parse_hex_color, parse_hundredths, parse_ms, parse_px,
 };
+use crate::widget_yaml::{read_widget, MAX_WIDGET_FILE};
 
 /// The JSON Schema is embedded in the binary so the adapter is self-contained.
 const SCHEMA_SRC: &str = include_str!("../../../schema/plinth.template.schema.json");
@@ -141,6 +149,14 @@ fn shape_type(of: JsonType) -> ShapeType {
         JsonType::Array => ShapeType::List,
         JsonType::Object => ShapeType::Map,
     }
+}
+
+/// A template as it is loaded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Loaded {
+    pub template: Template,
+    /// What was not read of what it changes of its widgets, and of which one.
+    pub widget_notes: Vec<(WidgetName, WidgetNote)>,
 }
 
 pub struct FsTemplateSource {
@@ -247,6 +263,12 @@ impl FsTemplateSource {
     /// Parses + validates + maps a template and reads the images it
     /// references from its folder.
     pub fn load_package(&self, package: &TemplatePackage) -> Result<Template, TemplateError> {
+        Ok(self.load_noting(package)?.template)
+    }
+
+    /// [`FsTemplateSource::load_package`], with what is not read of what the template
+    /// changes of its widgets, which never stops it from loading.
+    pub fn load_noting(&self, package: &TemplatePackage) -> Result<Loaded, TemplateError> {
         // A key written twice is refused, wherever it is.
         let doc = strict_yaml::from_str(&package.yaml)?;
 
@@ -278,7 +300,7 @@ impl FsTemplateSource {
         doc: &Value,
         schema_version: SchemaVersion,
         images: &mut ImageLoader<'_>,
-    ) -> Result<Template, TemplateError> {
+    ) -> Result<Loaded, TemplateError> {
         let meta_node = doc.get("metadata").ok_or_else(|| missing("metadata"))?;
         let (title, titles) = map_titles(meta_node)?;
         let metadata = TemplateMetadata {
@@ -339,7 +361,13 @@ impl FsTemplateSource {
         let (theme_base, theme) = self.map_theme(doc.get("theme"))?;
         let effects = map_effects(doc.get("effects"))?;
         let gestures = map_gestures(doc.get("gestures"))?;
-        TemplateBuilder::new(schema_version, metadata)
+        // After all the images of the template: what is left of their limits is for
+        // those of its widgets.
+        let in_folders = folders.iter().flat_map(Folder::pages);
+        let buttons = pages.iter().chain(in_folders).flat_map(Page::components);
+        let widgets = buttons.filter_map(|button| Some(&button.widget.as_ref()?.name));
+        let changed = ChangedWidgets::read(widgets, images);
+        let template = TemplateBuilder::new(schema_version, metadata)
             .pages(pages)
             .folders(folders)
             .sidebar(sidebar)
@@ -354,6 +382,8 @@ impl FsTemplateSource {
                     .and_then(Value::as_bool),
             )
             .images(images.finish())
+            .widgets(changed.looks)
+            .widget_pictures(changed.pictures)
             .english_base(
                 ["pages", "folders", "sidebar"]
                     .iter()
@@ -361,7 +391,11 @@ impl FsTemplateSource {
                     .any(has_a_map_by_language),
             )
             .build()
-            .map_err(domain_err)
+            .map_err(domain_err)?;
+        Ok(Loaded {
+            template,
+            widget_notes: changed.notes,
+        })
     }
 
     /// The base the template's `theme` writes, and the theme resolved
@@ -1124,7 +1158,7 @@ impl FsTemplateSource {
     ) -> Result<Template, TemplateError> {
         let version = schema_version(doc)?.ok_or_else(|| missing("schema_version"))?;
         let mut images = ImageLoader::new(assets);
-        self.map_template(doc, version, &mut images)
+        Ok(self.map_template(doc, version, &mut images)?.template)
     }
 }
 
@@ -1145,6 +1179,78 @@ impl TemplateSource for FsTemplateSource {
 const MAX_TEMPLATE_IMAGES: usize = 64;
 const MAX_TEMPLATE_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// The most pictures of its widgets that are looked for, those that are wrong too:
+/// twice as many as a template may bring.
+const MOST_LOOKED_FOR: usize = 2 * MAX_TEMPLATE_IMAGES;
+
+/// The most widgets a template can change something of.
+const MAX_CHANGED_WIDGETS: usize = 16;
+
+/// What a template changes of its widgets, from the `widget.yaml` of each.
+#[derive(Default)]
+struct ChangedWidgets {
+    looks: BTreeMap<WidgetName, WidgetLooks>,
+    /// The image of each of their pictures, by its path from the template's folder.
+    pictures: BTreeMap<ImagePath, ImageRef>,
+    notes: Vec<(WidgetName, WidgetNote)>,
+}
+
+impl ChangedWidgets {
+    /// Of the widgets `names`, those the buttons of the template ask for, in their
+    /// order: no other folder of `widgets/` is read, and of those with a file only the
+    /// first [`MAX_CHANGED_WIDGETS`]. What is wrong is noted and left out, each thing by
+    /// itself.
+    fn read<'a>(names: impl Iterator<Item = &'a WidgetName>, images: &mut ImageLoader<'_>) -> Self {
+        let mut all = Self::default();
+        let mut seen = BTreeSet::new();
+        let names = names.filter(|&name| seen.insert(name));
+        let with_file: Vec<_> = names
+            .filter(|name| images.assets.has_widget_file(name))
+            .collect();
+        for (place, name) in with_file.into_iter().enumerate() {
+            if place < MAX_CHANGED_WIDGETS {
+                all.read_one(name, images);
+            } else {
+                all.notes.push((name.clone(), WidgetNote::TooMany));
+            }
+        }
+        all
+    }
+
+    fn read_one(&mut self, name: &WidgetName, images: &mut ImageLoader<'_>) {
+        let text = match images.assets.read_widget_file(name, MAX_WIDGET_FILE) {
+            Ok(bytes) => String::from_utf8(bytes).map_err(|_| WidgetNote::NotYaml),
+            Err(FileProblem::TooLarge { .. } | FileProblem::Grew) => Err(WidgetNote::TooLarge),
+            Err(_) => Err(WidgetNote::NotRead),
+        };
+        let (mut changed, mut notes) = match text {
+            Ok(text) => read_widget(&text),
+            Err(note) => (WidgetLooks::default(), vec![note]),
+        };
+        for (look, parts) in &mut changed.looks {
+            parts.retain(|part, value| {
+                let PartValue::Image(path) = value else {
+                    return true;
+                };
+                let path = path.in_widget(name);
+                let image = images.load_for_widget(path.clone());
+                match image {
+                    Some(image) => {
+                        self.pictures.insert(path, image);
+                    }
+                    None => notes.push(WidgetNote::ImageNotRead {
+                        at: format!("{}.{}", look.as_str(), part.as_str()),
+                    }),
+                }
+                image.is_some()
+            });
+        }
+        self.looks.insert(name.clone(), changed);
+        let notes = notes.into_iter().map(|note| (name.clone(), note));
+        self.notes.extend(notes);
+    }
+}
+
 /// The images of one template, read as its components reference them: each
 /// file once, in order of first appearance, so its index is its `ImageRef`.
 /// A file is known by its canonical path, so two spellings of it (another
@@ -1160,6 +1266,8 @@ struct ImageLoader<'a> {
     by_path: HashMap<ImagePath, usize>,
     by_file: HashMap<PathBuf, usize>,
     by_name: HashMap<NamedIcon, usize>,
+    /// How many pictures of its widgets have been looked for.
+    looked_for: usize,
 }
 
 impl<'a> ImageLoader<'a> {
@@ -1172,6 +1280,7 @@ impl<'a> ImageLoader<'a> {
             by_path: HashMap::new(),
             by_file: HashMap::new(),
             by_name: HashMap::new(),
+            looked_for: 0,
         }
     }
 
@@ -1184,6 +1293,11 @@ impl<'a> ImageLoader<'a> {
             return self.library(raw, named, use_);
         }
         let path = ImagePath::parse(raw).map_err(domain_err)?;
+        self.load_file(path, use_)
+    }
+
+    /// The image file at `path` for `use_`.
+    fn load_file(&mut self, path: ImagePath, use_: ImageUse) -> Result<ImageRef, TemplateError> {
         if let Some(&index) = self.by_path.get(&path) {
             return self.reuse(index, use_);
         }
@@ -1238,6 +1352,27 @@ impl<'a> ImageLoader<'a> {
         self.by_path.insert(path, index);
         self.by_file.insert(file, index);
         Ok(ImageRef(index))
+    }
+
+    /// The picture at `path` for the key of a widget, with the limits of the image of a
+    /// button, or `None` if it cannot be one. One that goes wrong does not stop the
+    /// template, so nothing else ends a file with thousands of them: one there is no
+    /// room for is not read, and past [`MOST_LOOKED_FOR`] none is looked for.
+    fn load_for_widget(&mut self, path: ImagePath) -> Option<ImageRef> {
+        const USE: ImageUse = ImageUse::ButtonImage;
+        if !self.by_path.contains_key(&path) {
+            self.looked_for += 1;
+            if self.looked_for > MOST_LOOKED_FOR {
+                return None;
+            }
+            let found = self.assets.find(&path, USE.limits().max_bytes)?;
+            let has_room = self.files < MAX_TEMPLATE_IMAGES
+                && self.bytes.saturating_add(found.bytes) <= MAX_TEMPLATE_IMAGE_BYTES;
+            if !has_room && !self.by_file.contains_key(&found.path) {
+                return None;
+            }
+        }
+        self.load_file(path, USE).ok()
     }
 
     /// The icon Plinth brings named `raw`, only in an `icon`: taken from
@@ -6965,5 +7100,610 @@ sidebar:
         let long = "a".repeat(41);
         let (problem, _) = title_problem(titled(&format!("{{ en: \"{long}\", ja: \"霧\" }}")));
         assert_eq!(problem, TitleProblem::TooLong);
+    }
+
+    // --- What a template changes of its widgets, in `widgets/` ---
+
+    use crate::template_dir::TemplateDir;
+    use plinth_domain::{PartValue, WidgetLooks};
+
+    const METER: &str = "performance-meter";
+    const METER_FILE: &str = "widgets/performance-meter/widget.yaml";
+
+    /// The template folder `t/` below a folder of the test, with `files`, with a button for
+    /// each of `images` and one for each of `widgets`, by its name.
+    struct WithWidgets {
+        root: PathBuf,
+    }
+
+    impl WithWidgets {
+        fn new(test: &str, widgets: &[&str], images: &[String], files: &[(&str, Vec<u8>)]) -> Self {
+            let root = image_folder(&format!("widgets-{test}"), &[]);
+            let folder = root.join("t");
+            std::fs::create_dir_all(&folder).unwrap();
+            let buttons: String = (0..)
+                .zip(widgets)
+                .map(|(i, name)| {
+                    format!(
+                        "      - {{ id: w{i}, position: {{ row: {}, col: {} }}, widget: {{ name: {name} }} }}\n",
+                        20 + i / 10,
+                        i % 10
+                    )
+                })
+                .collect();
+            let yaml = with_images(images).replace("sidebar:", &format!("{buttons}sidebar:"));
+            std::fs::write(folder.join("template.yaml"), yaml).unwrap();
+            let made = Self { root };
+            for (path, bytes) in files {
+                made.write(path, bytes);
+            }
+            made
+        }
+
+        /// One with a single meter, whose file says `says`.
+        fn meter(test: &str, says: &str, files: &[(&str, Vec<u8>)]) -> Self {
+            let made = Self::new(test, &[METER], &[], files);
+            made.write(METER_FILE, format!("version: 1\n{says}").as_bytes());
+            made
+        }
+
+        fn folder(&self) -> PathBuf {
+            self.root.join("t")
+        }
+
+        fn write(&self, path: &str, bytes: &[u8]) {
+            let file = self.folder().join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, bytes).unwrap();
+        }
+
+        /// As Plinth reads it from its folder.
+        fn load(&self) -> Result<Template, String> {
+            let package = TemplateDir::new(self.root.clone()).read("t/").unwrap();
+            let src = FsTemplateSource::new(catalog()).unwrap();
+            src.load_package(&package).map_err(|e| e.to_string())
+        }
+
+        /// The same, which loads whatever is wrong in its `widgets/`.
+        fn loaded(&self) -> Template {
+            self.load().unwrap_or_else(|e| panic!("it loads: {e}"))
+        }
+    }
+
+    impl Drop for WithWidgets {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// What `template` changes of the widget `name`; of one it changes nothing of, nothing.
+    fn changed(template: &Template, name: &str) -> WidgetLooks {
+        let name = WidgetName::new(name).unwrap();
+        template.widgets().get(&name).cloned().unwrap_or_default()
+    }
+
+    /// The names of the parts it changes of the radar.
+    fn radar_parts(template: &Template) -> Vec<String> {
+        let looks = changed(template, METER).looks;
+        let radar = looks.get(&word("radar")).into_iter().flatten();
+        radar.map(|(part, _)| part.as_str().to_string()).collect()
+    }
+
+    /// Whether `bytes` are those of an image of `template`.
+    fn brings(template: &Template, bytes: &[u8]) -> bool {
+        template
+            .images()
+            .iter()
+            .any(|image| &image.bytes[..] == bytes)
+    }
+
+    #[test]
+    fn a_template_says_what_it_changes_of_each_of_its_widgets() {
+        let (glass, face) = (png(3, 2), png(5, 4));
+        let bench = WithWidgets::new(
+            "says",
+            &[METER, "my-clock", METER],
+            &["face.png".into()],
+            &[
+                ("face.png", face.clone()),
+                (METER_FILE, b"version: 1\nsettings: { cpu_warn: 75 }\nlooks:\n  radar: { signal: '#7dffa0', turn: 2s, glass: glass.png }\n".to_vec()),
+                ("widgets/performance-meter/glass.png", glass.clone()),
+                // Nobody has this one here: its file is read all the same.
+                ("widgets/my-clock/widget.yaml", b"version: 1\nlooks: { dial: { hand: '#ff0000' } }\n".to_vec()),
+            ],
+        );
+        let template = bench.loaded();
+
+        let meter = changed(&template, METER);
+        assert_eq!(
+            meter.settings,
+            values(&[("cpu_warn", ParamValue::Number(75))])
+        );
+        assert_eq!(radar_parts(&template), ["glass", "signal", "turn"]);
+        let radar = &meter.looks[&word("radar")];
+        assert_eq!(
+            radar[&word("turn")],
+            PartValue::Time(Duration::from_secs(2))
+        );
+        let red = plinth_domain::Rgba8 {
+            r: 255,
+            g: 0,
+            b: 0,
+            a: 255,
+        };
+        assert_eq!(
+            changed(&template, "my-clock").looks[&word("dial")][&word("hand")],
+            PartValue::Colour(red)
+        );
+        assert_eq!(template.images().len(), 2);
+        assert!(brings(&template, &glass) && brings(&template, &face));
+        // It is of the template, in whatever language it is shown.
+        let spanish = LanguageTag::parse("es").unwrap();
+        let shown = template.in_language(Some(&spanish), None).shown(|_| false);
+        assert_eq!(shown.widgets(), template.widgets());
+    }
+
+    /// Its own pictures keep their numbers: those of its widgets go after them.
+    #[test]
+    fn the_pictures_of_the_widgets_go_after_those_of_the_template() {
+        let bench = WithWidgets::meter(
+            "after",
+            "looks: { radar: { glass: glass.png } }\n",
+            &[("widgets/performance-meter/glass.png", png(3, 2))],
+        );
+        bench.write("a.png", &png(5, 4));
+        let yaml = with_images(&["a.png".into()]).replace(
+            "sidebar:",
+            "      - { id: w, position: { row: 1, col: 0 }, widget: { name: performance-meter } }\nsidebar:",
+        );
+        bench.write("template.yaml", yaml.as_bytes());
+        let template = bench.loaded();
+        let button = &template.pages()[0].components()[0];
+        assert_eq!(button.visual.image, Some(ImageRef(0)));
+        assert_eq!(template.images().len(), 2);
+        assert!(template.images()[1].bytes[..] == png(3, 2)[..]);
+    }
+
+    #[test]
+    fn a_widget_folder_nobody_names_is_not_read() {
+        let says = b"version: 1\nlooks: { radar: { signal: '#7dffa0', glass: glass.png } }\n";
+        let glass = png(3, 2);
+        let bench = WithWidgets::new(
+            "nobody",
+            &["my-clock"],
+            &[],
+            &[
+                (METER_FILE, says.to_vec()),
+                ("widgets/performance-meter/glass.png", glass.clone()),
+                ("widgets/widget.yaml", says.to_vec()),
+                ("widget.yaml", says.to_vec()),
+            ],
+        );
+        let template = bench.loaded();
+        assert_eq!(changed(&template, METER), WidgetLooks::default());
+        assert_eq!(changed(&template, "my-clock"), WidgetLooks::default());
+        assert_eq!(template.images().len(), 0);
+
+        // With a button that names it, it is.
+        let yaml = std::fs::read_to_string(bench.folder().join("template.yaml")).unwrap();
+        bench.write("template.yaml", yaml.replace("my-clock", METER).as_bytes());
+        let template = bench.loaded();
+        assert_eq!(radar_parts(&template), ["glass", "signal"]);
+        assert!(brings(&template, &glass));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_widget_folder_is_refused() {
+        use std::os::unix::fs::symlink;
+        let says = b"version: 1\nlooks: { radar: { signal: '#7dffa0', glass: glass.png } }\n";
+        let glass = png(3, 2);
+        // Out of the folder, and in it: a link is never followed.
+        for (place, of) in [("outside", "outside"), ("inside", "t/other")] {
+            for linked in [
+                "widgets",
+                "widgets/performance-meter",
+                METER_FILE,
+                "widgets/performance-meter/glass.png",
+            ] {
+                let bench = WithWidgets::new("linked", &[METER], &[], &[]);
+                let real = bench.root.join(of);
+                let of_all = |path: &str| real.join(path.strip_prefix("widgets/").unwrap());
+                for (path, bytes) in [
+                    (METER_FILE, &says[..]),
+                    ("widgets/performance-meter/glass.png", &glass[..]),
+                ] {
+                    let behind = of_all(path);
+                    std::fs::create_dir_all(behind.parent().unwrap()).unwrap();
+                    std::fs::write(behind, bytes).unwrap();
+                    bench.write(path, bytes);
+                }
+                let what = format!("{linked}, {place}");
+                // As real files, all of it is read.
+                assert_eq!(radar_parts(&bench.loaded()), ["glass", "signal"], "{what}");
+
+                let link = bench.folder().join(linked);
+                let target = match linked {
+                    "widgets" => real.clone(),
+                    path => of_all(path),
+                };
+                if link.is_dir() {
+                    std::fs::remove_dir_all(&link).unwrap();
+                } else {
+                    std::fs::remove_file(&link).unwrap();
+                }
+                symlink(target, &link).unwrap();
+                let template = bench.loaded();
+                let kept: &[&str] = if linked.ends_with("glass.png") {
+                    &["signal"]
+                } else {
+                    &[]
+                };
+                assert_eq!(radar_parts(&template), kept, "{what}");
+                assert_eq!(template.images().len(), 0, "{what}");
+            }
+        }
+    }
+
+    /// Each of these would be a picture, if it were followed.
+    #[test]
+    fn a_picture_out_of_the_widget_folder_is_not_read() {
+        let (own, other) = (png(3, 2), png(5, 4));
+        let bench = WithWidgets::meter("out", "", &[]);
+        for path in [
+            "glass.png",
+            "widgets/glass.png",
+            "widgets/my-clock/glass.png",
+            "widgets/performance-meter/con.png",
+        ] {
+            // Windows keeps this name for itself, and has no such file.
+            let _ = std::fs::create_dir_all(bench.folder().join(path).parent().unwrap());
+            let _ = std::fs::write(bench.folder().join(path), &other);
+        }
+        bench.write("widgets/performance-meter/in/own.png", &own);
+        std::fs::write(bench.root.join("glass.png"), &other).unwrap();
+        let whole = bench.folder().join("glass.png");
+        let whole = whole.to_str().unwrap().to_string();
+        let out = [
+            // That of the template: a path of this file begins in its own folder.
+            "glass.png",
+            "../glass.png",
+            "../../glass.png",
+            "../../../glass.png",
+            "../my-clock/glass.png",
+            "in/../../glass.png",
+            "..\\glass.png",
+            "./../glass.png",
+            "widgets/glass.png",
+            "con.png",
+            "CON.png",
+            "com1.png",
+            "in/nul.png",
+            "C:glass.png",
+            "C:\\glass.png",
+            "\\\\server\\share\\glass.png",
+            "//server/share/glass.png",
+            "file:///glass.png",
+            "http://127.0.0.1/glass.png",
+            "%2e%2e/glass.png",
+            whole.as_str(),
+        ];
+        for path in out {
+            let path = path.replace('\'', "''");
+            bench.write(
+                METER_FILE,
+                format!("version: 1\nlooks: {{ radar: {{ glass: '{path}', glass_alarm: 'in/own.png', turn: 2s }} }}\n")
+                    .as_bytes(),
+            );
+            let template = bench.loaded();
+            assert_eq!(radar_parts(&template), ["glass_alarm", "turn"], "{path}");
+            assert_eq!(template.images().len(), 1, "{path}");
+            assert!(brings(&template, &own), "{path}");
+        }
+    }
+
+    /// The limits are those of the picture of a button.
+    #[test]
+    fn a_picture_that_is_not_one_of_a_button_is_left_out() {
+        const MIB: usize = 1024 * 1024;
+        let in_it = |name: &str| format!("widgets/performance-meter/{name}");
+        for (name, bytes, is_read) in [
+            ("wide.png", png(1024, 1), true),
+            ("wider.png", png(1025, 1), false),
+            ("tall.png", png(1, 1024), true),
+            ("taller.png", png(1, 1025), false),
+            ("mib.png", png_of_len(MIB), true),
+            ("more.png", png_of_len(MIB + 1), false),
+            ("really.webp", png(3, 2), false),
+            ("words.png", b"not a picture".to_vec(), false),
+            ("cut.png", png(3, 2)[..20].to_vec(), false),
+            ("empty.png", Vec::new(), false),
+            ("words.svg", b"<svg".to_vec(), false),
+        ] {
+            let says = format!("looks: {{ radar: {{ glass: {name}, turn: 2s }} }}\n");
+            let bench = WithWidgets::meter("sizes", &says, &[(&in_it(name), bytes)]);
+            let template = bench.loaded();
+            let parts: &[&str] = if is_read {
+                &["glass", "turn"]
+            } else {
+                &["turn"]
+            };
+            assert_eq!(radar_parts(&template), parts, "{name}");
+            assert_eq!(template.images().len(), usize::from(is_read), "{name}");
+        }
+        // Nor is one that is not there, or a folder called so.
+        let bench = WithWidgets::meter(
+            "folder",
+            "looks: { radar: { glass: dir.png, glass_alarm: gone.png, turn: 2s } }\n",
+            &[(&in_it("dir.png/x.txt"), b"x".to_vec())],
+        );
+        assert_eq!(radar_parts(&bench.loaded()), ["turn"]);
+    }
+
+    /// They count with those of the template: 64 files and 16 MiB in all. Those of the
+    /// template are first, and a template that loads without its `widgets/` loads with it.
+    #[test]
+    fn its_pictures_count_with_those_of_the_template() {
+        const MIB: usize = 1024 * 1024;
+        let glasses = "looks: { radar: { glass: a.png }, bar: { glass: b.png } }\n";
+        for (test, own, each, glass, of_widgets) in [
+            ("files-62", 62, 200, 200, 2),
+            ("files-63", 63, 200, 200, 1),
+            ("files-64", 64, 200, 200, 0),
+            // Fourteen of a MiB, and two more.
+            ("bytes-14", 14, MIB, MIB, 2),
+            ("bytes-15", 15, MIB, MIB, 1),
+            ("bytes-16", 16, MIB, 200, 0),
+        ] {
+            let images: Vec<String> = (0..own).map(|i| format!("p{i}.png")).collect();
+            let bench = WithWidgets::new(test, &[METER], &images, &[]);
+            for image in &images {
+                bench.write(image, &png_of_len(each));
+            }
+            bench.write(METER_FILE, format!("version: 1\n{glasses}").as_bytes());
+            for name in ["a.png", "b.png"] {
+                bench.write(
+                    &format!("widgets/performance-meter/{name}"),
+                    &png_of_len(glass),
+                );
+            }
+            let template = bench.loaded();
+            assert_eq!(template.images().len(), own + of_widgets, "{test}");
+            let looks = changed(&template, METER).looks;
+            let read: usize = looks.values().map(BTreeMap::len).sum();
+            assert_eq!(read, of_widgets, "{test}");
+            let buttons = template.pages()[0].components();
+            assert!(
+                buttons[..own].iter().all(|one| one.visual.image.is_some()),
+                "{test}: the template has all of its own"
+            );
+        }
+    }
+
+    /// A file counts once, in however many parts it is, and if a button has it too.
+    #[test]
+    fn a_picture_in_several_parts_counts_once() {
+        let images: Vec<String> = (0..63)
+            .map(|i| format!("p{i}.png"))
+            .chain(["widgets/performance-meter/a.png".into()])
+            .collect();
+        let bench = WithWidgets::new("once", &[METER], &images, &[]);
+        for image in &images {
+            bench.write(image, &png(1, 1));
+        }
+        bench.write(
+            METER_FILE,
+            b"version: 1\nlooks: { radar: { glass: a.png, glass_alarm: a.png }, bar: { glass: a.png } }\n",
+        );
+        let template = bench.loaded();
+        assert_eq!(template.images().len(), 64);
+        assert_eq!(radar_parts(&template), ["glass", "glass_alarm"]);
+    }
+
+    /// A file of 64 KiB is read, and one of a byte more is not: nor is a bit of it.
+    #[test]
+    fn a_widget_file_has_64_kib_at_most() {
+        const MOST: usize = 64 * 1024;
+        let says = |length: usize| {
+            let mut text = "looks: { radar: { turn: 2s } }\nversion: 1\n#".to_string();
+            text.extend(std::iter::repeat_n('x', length - text.len()));
+            text.into_bytes()
+        };
+        for (length, is_read) in [(MOST, true), (MOST + 1, false), (4 * MOST, false)] {
+            let bench = WithWidgets::new("64-kib", &[METER], &[], &[(METER_FILE, says(length))]);
+            assert_eq!(says(length).len(), length);
+            let parts: &[&str] = if is_read { &["turn"] } else { &[] };
+            assert_eq!(radar_parts(&bench.loaded()), parts, "{length}");
+        }
+    }
+
+    #[test]
+    fn a_widget_file_that_cannot_be_read_leaves_the_template() {
+        for (what, bytes) in [
+            ("no text", b"version: 1\n\xff\xfe".to_vec()),
+            ("no YAML", b"version: 1\nlooks: {".to_vec()),
+            ("nothing", Vec::new()),
+        ] {
+            let bench = WithWidgets::new("broken", &[METER], &[], &[(METER_FILE, bytes)]);
+            assert_eq!(
+                changed(&bench.loaded(), METER),
+                WidgetLooks::default(),
+                "{what}"
+            );
+        }
+        // And a folder called as the file.
+        let inside = format!("{METER_FILE}/x.txt");
+        let bench = WithWidgets::new("dir", &[METER], &[], &[(&inside, b"x".to_vec())]);
+        assert_eq!(changed(&bench.loaded(), METER), WidgetLooks::default());
+    }
+
+    /// Of sixteen widgets, and no more: a template does not say how much is read by how many
+    /// names it has.
+    #[test]
+    fn what_it_changes_of_sixteen_widgets_is_read() {
+        for count in [16, 17, 40] {
+            let names: Vec<String> = (0..count).map(|i| format!("widget-{i:02}")).collect();
+            let bench = WithWidgets::new(
+                "sixteen",
+                &names.iter().map(String::as_str).collect::<Vec<_>>(),
+                &[],
+                &[],
+            );
+            for name in &names {
+                bench.write(
+                    &format!("widgets/{name}/widget.yaml"),
+                    b"version: 1\nsettings: { a: 1 }\n",
+                );
+            }
+            let template = bench.loaded();
+            let read = names
+                .iter()
+                .filter(|name| changed(&template, name) != WidgetLooks::default());
+            assert_eq!(read.count(), 16, "of {count}");
+            assert!(template.widgets().len() <= 16, "of {count}");
+        }
+    }
+
+    /// A template that is a file alone has no such folder, whatever there is beside it.
+    #[test]
+    fn a_single_file_changes_nothing_of_its_widgets() {
+        let bench = WithWidgets::meter("alone", "looks: { radar: { turn: 2s } }\n", &[]);
+        let yaml = std::fs::read_to_string(bench.folder().join("template.yaml")).unwrap();
+        bench.write("alone.yaml", yaml.as_bytes());
+        let package = TemplateDir::new(bench.folder()).read("alone.yaml").unwrap();
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_package(&package).unwrap();
+        assert_eq!(template.widgets(), &BTreeMap::new());
+        assert!(template.find_component(&ComponentId::new("w0")).is_some());
+    }
+
+    /// As the window edits it, with a picture the user has just chosen and nobody has written.
+    #[test]
+    fn a_picture_that_is_not_written_yet_leaves_those_of_the_widgets() {
+        let bench = WithWidgets::new(
+            "unwritten",
+            &[METER],
+            &["images/new.png".into()],
+            &[
+                (
+                    METER_FILE,
+                    b"version: 1\nlooks: { radar: { glass: glass.png } }\n".to_vec(),
+                ),
+                ("widgets/performance-meter/glass.png", png(3, 2)),
+            ],
+        );
+        let mut package = TemplateDir::new(bench.root.clone()).read("t/").unwrap();
+        let new = ImagePath::parse("images/new.png").unwrap();
+        package.assets = package
+            .assets
+            .with_new(BTreeMap::from([(new, png(5, 4).into())]));
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_package(&package).unwrap();
+        assert_eq!(radar_parts(&template), ["glass"]);
+        assert!(brings(&template, &png(3, 2)) && brings(&template, &png(5, 4)));
+    }
+
+    /// The notes of `bench`, by the name of the widget.
+    fn notes(bench: &WithWidgets) -> Vec<(String, WidgetNote)> {
+        let package = TemplateDir::new(bench.root.clone()).read("t/").unwrap();
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let loaded = src.load_noting(&package).unwrap_or_else(|e| panic!("{e}"));
+        let notes = loaded.widget_notes.into_iter();
+        notes
+            .map(|(name, note)| (name.as_str().to_string(), note))
+            .collect()
+    }
+
+    /// A widget the template changes nothing of takes the place of no other.
+    #[test]
+    fn only_the_widgets_with_a_file_count() {
+        let names: Vec<String> = (0..20).map(|i| format!("widget-{i:02}")).collect();
+        let bench = WithWidgets::new(
+            "with-a-file",
+            &names.iter().map(String::as_str).collect::<Vec<_>>(),
+            &[],
+            &[],
+        );
+        let says = b"version: 1\nsettings: { a: 1 }\n";
+        for name in &names[4..] {
+            bench.write(&format!("widgets/{name}/widget.yaml"), says);
+        }
+        assert_eq!(notes(&bench), []);
+        assert_eq!(bench.loaded().widgets().len(), 16);
+        // One more, and it is the last of them that is left out.
+        bench.write("widgets/widget-03/widget.yaml", says);
+        assert_eq!(
+            notes(&bench),
+            [("widget-19".to_string(), WidgetNote::TooMany)]
+        );
+    }
+
+    /// A file with more wrong pictures than any template has: nobody waits for all of
+    /// them to be looked for, and each is told.
+    #[test]
+    fn wrong_pictures_without_an_end_are_not_looked_for() {
+        let parts = |count: usize| -> String {
+            (0..count)
+                .map(|i| format!("gone{i}: gone{i}.png, "))
+                .collect()
+        };
+        let glass = [("widgets/performance-meter/glass.png", png(3, 2))];
+        for (wrong, is_read) in [(127, true), (128, false), (2000, false)] {
+            // It is the last of them by its name.
+            let says = format!(
+                "looks: {{ radar: {{ {} zglass: glass.png }} }}\n",
+                parts(wrong)
+            );
+            let bench = WithWidgets::meter("endless", &says, &glass);
+            let told = notes(&bench);
+            assert_eq!(told.len(), wrong + usize::from(!is_read), "{wrong}");
+            assert_eq!(
+                bench.loaded().images().len(),
+                usize::from(is_read),
+                "{wrong}"
+            );
+        }
+    }
+
+    /// Windows opens a device where it reads `con`, and there is no folder called so.
+    #[test]
+    fn a_widget_called_as_a_device_has_no_file() {
+        let bench = WithWidgets::new("device", &["con", "nul", "com1"], &[], &[]);
+        for name in ["con", "nul", "com1"] {
+            // Where such a folder can be made, it is not read either.
+            let folder = bench.folder().join("widgets").join(name);
+            if std::fs::create_dir_all(&folder).is_ok() {
+                let _ = std::fs::write(folder.join("widget.yaml"), b"version: 1\n");
+            }
+        }
+        assert_eq!(notes(&bench), []);
+        assert_eq!(bench.loaded().widgets(), &BTreeMap::new());
+    }
+
+    /// One picture is one, by whichever of its names a disk that ignores the case is
+    /// asked for it, also when there is no room for another.
+    #[test]
+    fn a_picture_by_another_case_is_the_same_one() {
+        let images: Vec<String> = (0..64).map(|i| format!("p{i}.png")).collect();
+        let bench = WithWidgets::new("case", &[METER], &images, &[]);
+        for image in &images {
+            bench.write(image, &png(1, 1));
+        }
+        let own = "widgets/performance-meter/glass.png";
+        let yaml = std::fs::read_to_string(bench.folder().join("template.yaml")).unwrap();
+        bench.write("template.yaml", yaml.replace("p63.png", own).as_bytes());
+        bench.write(own, &png(3, 2));
+        bench.write(
+            METER_FILE,
+            b"version: 1\nlooks: { radar: { glass: GLASS.png } }\n",
+        );
+        let ignores_case = bench.folder().join(own.replace("glass", "GLASS")).exists();
+        let template = bench.loaded();
+        assert_eq!(template.images().len(), 64);
+        let parts: &[&str] = if ignores_case { &["glass"] } else { &[] };
+        assert_eq!(radar_parts(&template), parts);
+        let name = WidgetName::new(METER).unwrap();
+        let painted = template.widget_picture(&name, &ImagePath::parse("GLASS.png").unwrap());
+        assert_eq!(painted.is_some(), ignores_case);
     }
 }

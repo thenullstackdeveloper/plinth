@@ -833,6 +833,9 @@ a look is an SVG with its styles that draws it. Plinth trusts neither, though to
 | What a brain is asked and answers, as types: `WidgetAsk`, `WidgetAnswer` | `plinth-domain`, `widget.rs` |
 | The port `Widgets`, the card (`WidgetCard`), which value of a setting wins (`resolve`) and when a brain is asked (`ask_widgets`) | `plinth-application`, `widgets.rs` |
 | The colours of its key and of its drawing | `plinth-application`, `query_render_state_with` |
+| What a template changes of it: `WidgetLooks`, its settings and the parts of its looks | `plinth-domain`, `widget.rs` |
+| The `widget.yaml` that says so, and its pictures | `plinth-infra`, `widget_yaml.rs` and `template_fs.rs` |
+| What is wrong with it (`check_widgets`, `check_colours`) | `plinth-application`, `widgets.rs` |
 | The files, the JSON, the interpreter and the check of the drawings | `plinth-infra`, `plugins/` |
 | The card, the source of the brain (`brain.ts`), the compiled one (`brain.wasm`) and the looks | `plugins/<name>/` |
 | The drawing on the panel, in a shadow root of its own | `ui/src/components/WidgetCell.tsx` |
@@ -878,6 +881,15 @@ them, or `wide`, under them. With `"beats": true` the edge of its key beats in t
 `style` of the button. One that falls short of 3:1 against its key, at rest or as it is touched, goes lighter
 or darker, in its own hue and just enough (`nearest_told`, in `contrast.rs`). What a template writes is painted
 as it is, and `look_failures` says what falls short of it.
+
+**What a template changes of it** is in `widgets/<name>/` of its folder, read with the template and with the
+guards of its images: no link, nothing outside the folder, and every limit looked at before anything is opened or
+unfolded (`strict_yaml::from_str_within`, for what a YAML repeats). It is read without knowing the widget: a value
+is what it is written as, a colour, a time, a picture or a setting, and `widget_yaml` leaves out only what is none of them.
+Its pictures are images of the template, after its own, so they have their still copies and their slowed ones. What the
+card does not take is not used when it is painted or asked, and the template loads whatever there is:
+`Loaded::widget_notes` has what was not read, `check_widgets` and `check_colours` say the rest, and **Template
+check** shows it all.
 
 **To change a brain**, edit `plugins/<name>/brain.ts`, run `npm ci` in `plugins/` once and then
 `node build.mjs`. The module is versioned with its source: CI compiles it again and compares the bytes.

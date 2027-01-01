@@ -83,6 +83,7 @@ A folder counts as a template only if:
     images\
       fireball.png
       frost.webp
+    widgets\                   what it changes of a widget, if anything
 ```
 
 ### The title
@@ -1042,6 +1043,77 @@ A template asks for one of those Plinth comes with, by its `name`:
   `image` goes under the drawing, and goes away while the key is red, which it would hide.
 - **It takes no `show`, `sublabel` or `icon`**: `` `cpu` has a `widget`, which does not allow `show` ``. Nor
   does it go in the sidebar: `` `cpu` is in the sidebar, which does not allow `widget` ``.
+- **Its colours, its pictures, its speed and its limits can be those of the template**: see
+  [What a template changes of a widget](#what-a-template-changes-of-a-widget).
+
+### What a template changes of a widget
+
+A template in a folder can have its own colours, pictures, speed and limits for a widget. They are for all
+of its buttons with that widget, and for no other template. It says them in `widgets/<name>/widget.yaml`, `name`
+being that of the widget, with the pictures beside it:
+
+```text
+my-mage\
+  template.yaml
+  widgets\
+    performance-meter\
+      widget.yaml
+      glass.webp
+      glass-red.webp
+```
+
+```yaml
+version: 1
+settings: { cpu_warn: 75, cpu_alarm: 90 }
+looks:
+  radar:
+    signal: "#7dffa0"
+    mark: "#ff7a5c"
+    signal_alarm: "#ffb0a0"
+    key_alarm: "#5e1409"
+    text_alarm: "#ffe0d0"
+    turn: "2.5s"
+  gauge:
+    glass: "glass.webp"
+    glass_alarm: "glass-red.webp"
+```
+
+Everything but `version` can be left out, and what is left out is as the widget comes. `looks` has the
+drawings by the name the `look` of a button has, and each one its parts. Those of `performance-meter`:
+
+| Part | In | What it is |
+|---|---|---|
+| `signal` | `radar` | its rings, what goes round and its dots |
+| `signal_alarm` | `radar` | all of that, in the alarm |
+| `mark` | `radar` | the dot of the warning |
+| `turn` | `radar` | how long it takes to go round, from 1 to 20 seconds |
+| `fill` | `gauge`, `bar` | what fills, and the track under it |
+| `fill_warn`, `fill_alarm` | `gauge`, `bar` | the same, in the warning and in the alarm |
+| `key_warn`, `text_warn`, `border_warn` | `gauge`, `bar` | the key, its texts and its edge, in the warning |
+| `key_alarm`, `text_alarm`, `border_alarm` | `radar`, `gauge`, `bar` | the same, in the alarm |
+| `glass` | `radar`, `gauge`, `bar` | a picture under the drawing |
+| `glass_alarm` | `radar`, `gauge`, `bar` | the one of the alarm |
+
+- **`settings`** are its limits, in percent: `cpu_warn` and `memory_warn`, from 10 to 99, and `cpu_alarm` and
+  `memory_alarm`, from 11 to 100. A warning goes under its alarm: one that does not is lowered until it does.
+- **A colour** is `"#rrggbb"` or `"#rrggbbaa"`, in quotes: without them YAML takes it for a comment. It is
+  painted as it is written, and never goes lighter or darker by itself.
+- **A time** is `"4s"`, `"2.5s"` or `"2500ms"`.
+- **A picture** is a path from the folder of `widget.yaml`, with the rules of any other [path](#paths). It is an
+  image like those of the template: it has the limits of the `image` of a button, and counts towards
+  the 64 files and the 16 MiB, after all the others.
+- **`glass` goes in the place of the `image` of the button.** Where the level changes the key, which is the
+  alarm in all of them and the warning in `gauge` and `bar`, neither is there, since it would hide the colour: only
+  `glass_alarm`, in the alarm.
+
+The file has 64 KB at most, and is read with the template, when it goes on the panel. Only the folders of the
+widgets its buttons ask for are read, 16 at most, and never through a link.
+
+**Nothing wrong in it stops the template from loading**, nor changes what its buttons do. What is wrong is as
+the widget comes, the rest of the file is used, and **Plinth settings** says what and where under
+**Template check**, such as `performance-meter: radar has no “sinal”`. It says too which colours are not
+told from their key, at 3:1 for the drawing and 4.5:1 for the texts, and which ones are over a picture, where
+that cannot be measured.
 
 ### `style`
 
@@ -1754,7 +1826,8 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 | `background`, `panel_background` | 2048×2048 | 4 MiB |
 
 - **Per template:** at most **64 distinct image files and 16 MiB** between them; `template.yaml`
-  does not count.
+  does not count. Those of its [widgets](#what-a-template-changes-of-a-widget) do, and are the ones left out if
+  there is no room.
 - A file used in several places counts once, but has to meet the limits of each use: an image
   that is fine as a background can be too large for an icon.
 - The same limits hold for every format, still or animated, SVG included. The width and height
@@ -1957,7 +2030,8 @@ colours and of every button with a [`tone`](#tones) or a [`style`](#style) of it
 pair of the template on screen that falls short under **Template check**, one line each, such as
 `dim · color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)` (the button's
 id, or `theme`, the two tokens, the ratio they have and the one they need), or says
-`No contrast problems`. A template picked in the tray is checked as soon as it is on screen. The
+`No contrast problems`. What is wrong with what it says of a [widget](#what-a-template-changes-of-a-widget)
+is there too. A template picked in the tray is checked as soon as it is on screen. The
 settings window and the import window are always drawn with Plinth's `default` theme; a template's
 theme is only for the panel, its quit dialog, its error card and its error strip.
 

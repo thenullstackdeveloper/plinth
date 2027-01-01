@@ -1,0 +1,696 @@
+{
+  "colours": {
+    "images": {},
+    "levels": {
+      "alarm": [
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 0,
+          "enabled": false,
+          "id": "b0",
+          "label": "B0",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#5e1409",
+            "--plinth-color-button-background-rest": "#5e1409",
+            "--plinth-color-button-border": "#ff8800",
+            "--plinth-color-button-icon-rest": "#ffe0d0",
+            "--plinth-color-button-secondary-text-rest": "#ffe0d0",
+            "--plinth-color-button-text-rest": "#ffe0d0"
+          },
+          "widget": {
+            "beats": true,
+            "hideValue": false,
+            "level": "alarm",
+            "look": "performance-meter/radar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 91,
+              "mark": 0,
+              "points": 9,
+              "warn": 30
+            },
+            "parts": {
+              "mark": "#ff00ff",
+              "signal": "#2060ff",
+              "signal_alarm": "#ffc000",
+              "turn": "2500ms"
+            },
+            "shape": "square",
+            "value": {
+              "text": "91",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 1,
+          "enabled": false,
+          "id": "b1",
+          "label": "B1",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#300000",
+            "--plinth-color-button-background-rest": "#300000",
+            "--plinth-color-button-border": "#ff0000",
+            "--plinth-color-button-icon-rest": "#ffd0d0",
+            "--plinth-color-button-secondary-text-rest": "#ffd0d0",
+            "--plinth-color-button-text-rest": "#ffd0d0"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "alarm",
+            "look": "performance-meter/gauge",
+            "numbers": {
+              "alarm": 40,
+              "fill": 91,
+              "mark": 0,
+              "points": 9,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#00c0ff",
+              "fill_alarm": "#80ff00",
+              "fill_warn": "#ffffff"
+            },
+            "shape": "square",
+            "value": {
+              "text": "91",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 2,
+          "enabled": false,
+          "id": "b2",
+          "label": "B2",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#200020",
+            "--plinth-color-button-background-rest": "#200020",
+            "--plinth-color-button-border": "#ff00c0",
+            "--plinth-color-button-icon-rest": "#ffc0ff",
+            "--plinth-color-button-secondary-text-rest": "#ffc0ff",
+            "--plinth-color-button-text-rest": "#ffc0ff"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "alarm",
+            "look": "performance-meter/bar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 91,
+              "mark": 0,
+              "points": 9,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#c000ff",
+              "fill_alarm": "#ffff00",
+              "fill_warn": "#00ffc0"
+            },
+            "shape": "wide",
+            "value": {
+              "text": "91",
+              "unit": "percent"
+            }
+          }
+        }
+      ],
+      "ok": [
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 0,
+          "enabled": false,
+          "id": "b0",
+          "label": "B0",
+          "row": 0,
+          "widget": {
+            "beats": true,
+            "hideValue": false,
+            "level": "ok",
+            "look": "performance-meter/radar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 29,
+              "mark": 0,
+              "points": 2,
+              "warn": 30
+            },
+            "parts": {
+              "mark": "#ff00ff",
+              "signal": "#2060ff",
+              "signal_alarm": "#ffc000",
+              "turn": "2500ms"
+            },
+            "shape": "square",
+            "value": {
+              "text": "29",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 1,
+          "enabled": false,
+          "id": "b1",
+          "label": "B1",
+          "row": 0,
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "ok",
+            "look": "performance-meter/gauge",
+            "numbers": {
+              "alarm": 40,
+              "fill": 29,
+              "mark": 0,
+              "points": 2,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#00c0ff",
+              "fill_alarm": "#80ff00",
+              "fill_warn": "#ffffff"
+            },
+            "shape": "square",
+            "value": {
+              "text": "29",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 2,
+          "enabled": false,
+          "id": "b2",
+          "label": "B2",
+          "row": 0,
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "ok",
+            "look": "performance-meter/bar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 29,
+              "mark": 0,
+              "points": 2,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#c000ff",
+              "fill_alarm": "#ffff00",
+              "fill_warn": "#00ffc0"
+            },
+            "shape": "wide",
+            "value": {
+              "text": "29",
+              "unit": "percent"
+            }
+          }
+        }
+      ],
+      "warn": [
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 0,
+          "enabled": false,
+          "id": "b0",
+          "label": "B0",
+          "row": 0,
+          "widget": {
+            "beats": true,
+            "hideValue": false,
+            "level": "warn",
+            "look": "performance-meter/radar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 35,
+              "mark": 3,
+              "points": 3,
+              "warn": 30
+            },
+            "parts": {
+              "mark": "#ff00ff",
+              "signal": "#2060ff",
+              "signal_alarm": "#ffc000",
+              "turn": "2500ms"
+            },
+            "shape": "square",
+            "value": {
+              "text": "35",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 1,
+          "enabled": false,
+          "id": "b1",
+          "label": "B1",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#605000",
+            "--plinth-color-button-background-rest": "#605000",
+            "--plinth-color-button-border": "#c0a000",
+            "--plinth-color-button-icon-rest": "#ffff00",
+            "--plinth-color-button-secondary-text-rest": "#ffff00",
+            "--plinth-color-button-text-rest": "#ffff00"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "warn",
+            "look": "performance-meter/gauge",
+            "numbers": {
+              "alarm": 40,
+              "fill": 35,
+              "mark": 3,
+              "points": 3,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#00c0ff",
+              "fill_alarm": "#80ff00",
+              "fill_warn": "#ffffff"
+            },
+            "shape": "square",
+            "value": {
+              "text": "35",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 2,
+          "enabled": false,
+          "id": "b2",
+          "label": "B2",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#004040",
+            "--plinth-color-button-background-rest": "#004040",
+            "--plinth-color-button-border": "#00c0c0",
+            "--plinth-color-button-icon-rest": "#ffffff",
+            "--plinth-color-button-secondary-text-rest": "#ffffff",
+            "--plinth-color-button-text-rest": "#ffffff"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "warn",
+            "look": "performance-meter/bar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 35,
+              "mark": 3,
+              "points": 3,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#c000ff",
+              "fill_alarm": "#ffff00",
+              "fill_warn": "#00ffc0"
+            },
+            "shape": "wide",
+            "value": {
+              "text": "35",
+              "unit": "percent"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "pictures": {
+    "images": {
+      "t1i0": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiIHZpZXdCb3g9IjAgMCA4IDgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiMyMDQwYzAiLz48L3N2Zz4=",
+      "t1i1": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiIHZpZXdCb3g9IjAgMCA4IDgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiM2MDQwODAiLz48L3N2Zz4="
+    },
+    "levels": {
+      "alarm": [
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 0,
+          "enabled": false,
+          "id": "b0",
+          "imageId": "t1i1",
+          "label": "B0",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#63272c",
+            "--plinth-color-button-background-rest": "#491d20",
+            "--plinth-color-button-border": "#e23645",
+            "--plinth-color-button-icon-rest": "#f7e3e5",
+            "--plinth-color-button-secondary-text-rest": "#f7e3e5",
+            "--plinth-color-button-text-rest": "#f7e3e5"
+          },
+          "widget": {
+            "beats": true,
+            "hideValue": false,
+            "level": "alarm",
+            "look": "performance-meter/radar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 91,
+              "mark": 0,
+              "points": 9,
+              "warn": 30
+            },
+            "parts": {
+              "mark": "#e54e5b",
+              "signal": "#e6e8f0",
+              "signal_alarm": "#e54e5b",
+              "turn": "4000ms"
+            },
+            "shape": "square",
+            "value": {
+              "text": "91",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 1,
+          "enabled": false,
+          "id": "b1",
+          "imageId": "t1i1",
+          "label": "B1",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#63272c",
+            "--plinth-color-button-background-rest": "#491d20",
+            "--plinth-color-button-border": "#e23645",
+            "--plinth-color-button-icon-rest": "#f7e3e5",
+            "--plinth-color-button-secondary-text-rest": "#f7e3e5",
+            "--plinth-color-button-text-rest": "#f7e3e5"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "alarm",
+            "look": "performance-meter/gauge",
+            "numbers": {
+              "alarm": 40,
+              "fill": 91,
+              "mark": 0,
+              "points": 9,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#e6e8f0",
+              "fill_alarm": "#f7e3e5",
+              "fill_warn": "#f7ede3"
+            },
+            "shape": "square",
+            "value": {
+              "text": "91",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 2,
+          "enabled": false,
+          "id": "b2",
+          "imageId": "t1i1",
+          "label": "B2",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#63272c",
+            "--plinth-color-button-background-rest": "#491d20",
+            "--plinth-color-button-border": "#e23645",
+            "--plinth-color-button-icon-rest": "#f7e3e5",
+            "--plinth-color-button-secondary-text-rest": "#f7e3e5",
+            "--plinth-color-button-text-rest": "#f7e3e5"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "alarm",
+            "look": "performance-meter/bar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 91,
+              "mark": 0,
+              "points": 9,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#e6e8f0",
+              "fill_alarm": "#f7e3e5",
+              "fill_warn": "#f7ede3"
+            },
+            "shape": "wide",
+            "value": {
+              "text": "91",
+              "unit": "percent"
+            }
+          }
+        }
+      ],
+      "ok": [
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 0,
+          "enabled": false,
+          "id": "b0",
+          "imageId": "t1i0",
+          "label": "B0",
+          "row": 0,
+          "widget": {
+            "beats": true,
+            "hideValue": false,
+            "level": "ok",
+            "look": "performance-meter/radar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 29,
+              "mark": 0,
+              "points": 2,
+              "warn": 30
+            },
+            "parts": {
+              "mark": "#e6505d",
+              "signal": "#e6e8f0",
+              "signal_alarm": "#e54e5b",
+              "turn": "4000ms"
+            },
+            "shape": "square",
+            "value": {
+              "text": "29",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 1,
+          "enabled": false,
+          "id": "b1",
+          "imageId": "t1i0",
+          "label": "B1",
+          "row": 0,
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "ok",
+            "look": "performance-meter/gauge",
+            "numbers": {
+              "alarm": 40,
+              "fill": 29,
+              "mark": 0,
+              "points": 2,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#e6e8f0",
+              "fill_alarm": "#f7e3e5",
+              "fill_warn": "#f7ede3"
+            },
+            "shape": "square",
+            "value": {
+              "text": "29",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 2,
+          "enabled": false,
+          "id": "b2",
+          "imageId": "t1i0",
+          "label": "B2",
+          "row": 0,
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "ok",
+            "look": "performance-meter/bar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 29,
+              "mark": 0,
+              "points": 2,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#e6e8f0",
+              "fill_alarm": "#f7e3e5",
+              "fill_warn": "#f7ede3"
+            },
+            "shape": "wide",
+            "value": {
+              "text": "29",
+              "unit": "percent"
+            }
+          }
+        }
+      ],
+      "warn": [
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 0,
+          "enabled": false,
+          "id": "b0",
+          "imageId": "t1i0",
+          "label": "B0",
+          "row": 0,
+          "widget": {
+            "beats": true,
+            "hideValue": false,
+            "level": "warn",
+            "look": "performance-meter/radar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 35,
+              "mark": 3,
+              "points": 3,
+              "warn": 30
+            },
+            "parts": {
+              "mark": "#e6505d",
+              "signal": "#e6e8f0",
+              "signal_alarm": "#e54e5b",
+              "turn": "4000ms"
+            },
+            "shape": "square",
+            "value": {
+              "text": "35",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 1,
+          "enabled": false,
+          "id": "b1",
+          "label": "B1",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#634527",
+            "--plinth-color-button-background-rest": "#49331d",
+            "--plinth-color-button-border": "#e28c36",
+            "--plinth-color-button-icon-rest": "#f7ede3",
+            "--plinth-color-button-secondary-text-rest": "#f7ede3",
+            "--plinth-color-button-text-rest": "#f7ede3"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "warn",
+            "look": "performance-meter/gauge",
+            "numbers": {
+              "alarm": 40,
+              "fill": 35,
+              "mark": 3,
+              "points": 3,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#e6e8f0",
+              "fill_alarm": "#f7e3e5",
+              "fill_warn": "#f7ede3"
+            },
+            "shape": "square",
+            "value": {
+              "text": "35",
+              "unit": "percent"
+            }
+          }
+        },
+        {
+          "actionKind": "none",
+          "appAction": null,
+          "col": 2,
+          "enabled": false,
+          "id": "b2",
+          "label": "B2",
+          "row": 0,
+          "style": {
+            "--plinth-color-button-background-pressed": "#634527",
+            "--plinth-color-button-background-rest": "#49331d",
+            "--plinth-color-button-border": "#e28c36",
+            "--plinth-color-button-icon-rest": "#f7ede3",
+            "--plinth-color-button-secondary-text-rest": "#f7ede3",
+            "--plinth-color-button-text-rest": "#f7ede3"
+          },
+          "widget": {
+            "beats": false,
+            "hideValue": false,
+            "level": "warn",
+            "look": "performance-meter/bar",
+            "numbers": {
+              "alarm": 40,
+              "fill": 35,
+              "mark": 3,
+              "points": 3,
+              "warn": 30
+            },
+            "parts": {
+              "fill": "#e6e8f0",
+              "fill_alarm": "#f7e3e5",
+              "fill_warn": "#f7ede3"
+            },
+            "shape": "wide",
+            "value": {
+              "text": "35",
+              "unit": "percent"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

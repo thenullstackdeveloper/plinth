@@ -716,8 +716,30 @@ export type ContrastFailure = {
 /** A language of a template, and how many of its texts do not have it. */
 export type LanguageCheck = { tag: string; missing: number };
 
-/** What there is to say of a template: the pairs of its colours that fall short of their contrast, and the languages it is in. */
-export type TemplateCheck = { contrast: ContrastFailure[]; languages: LanguageCheck[] };
+/**
+ * Something a template says of a widget, `widget` by its key, that is not used as it is written or is not seen. Each thing
+ * is named as its file writes it: `at` is a part by its look, `radar.turn`, or a setting by itself, `cpu_warn`.
+ */
+export type WidgetCheck = { widget: string } & (
+  /** Its file is a link or cannot be opened, is no YAML, is over 64 KB, or is of another version; or it is one more than the sixteen that are read. */
+  | { kind: "notRead" | "notYaml" | "tooLarge" | "unknownVersion" | "tooMany" }
+  | { kind: "unknownLook"; look: string }
+  | { kind: "unknownPart"; look: string; part: string }
+  | { kind: "unknownSetting"; setting: string }
+  | { kind: "unknownKey" | "wrongKind" | "outOfRange" | "imageNotRead" | "crossed"; at: string }
+  /** The button `button` asks for it, and nobody has it. */
+  | { kind: "missing"; button: string }
+  /** A colour that is not told from the key it is on in that level, with the ratio they have and the one they need. */
+  | { kind: "contrast"; look: string; part: string; level: WidgetDto["level"]; ratio: number; required: number }
+  /** Its colours cannot be measured over a picture. */
+  | { kind: "overImage"; look: string }
+);
+
+/**
+ * What there is to say of a template: the pairs of its colours that fall short of their contrast, the languages it is in,
+ * and what is wrong with what it says of its widgets.
+ */
+export type TemplateCheck = { contrast: ContrastFailure[]; languages: LanguageCheck[]; widgets: WidgetCheck[] };
 
 /** What there is to say of the active template: a warning, as the template stays on screen. */
 export function templateChecks(): Promise<TemplateCheck> {

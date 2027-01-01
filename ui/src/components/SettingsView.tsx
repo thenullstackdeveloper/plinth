@@ -30,6 +30,7 @@ import {
   templateChecks,
   type LanguageCheck,
   type TemplateCheck,
+  type WidgetCheck,
 } from "../adapters/panelApi";
 import { contrastSaid } from "../contrast";
 import { mainDisplay } from "../displayMap";
@@ -114,28 +115,52 @@ function ContrastLine({ failure }: { failure: ContrastFailure }) {
     : check.button(component, foreground, background, ratio, needed);
 }
 
+/** What is wrong with what the template says of a widget, as one line: `performance-meter: radar has no “sinal”`. */
+function WidgetLine({ wrong }: { wrong: WidgetCheck }) {
+  const { widget, widgets } = useTexts().settings.check;
+  const number = useNumbers();
+  const what = (): string => {
+    if ("ratio" in wrong) return widgets.contrast(wrong.look, wrong.part, wrong.level, number(contrastSaid(wrong.ratio), 1), number(wrong.required));
+    if ("part" in wrong) return widgets[wrong.kind](wrong.look, wrong.part);
+    if ("look" in wrong) return widgets[wrong.kind](wrong.look);
+    if ("at" in wrong) return widgets[wrong.kind](wrong.at);
+    if ("setting" in wrong) return widgets[wrong.kind](wrong.setting);
+    if ("button" in wrong) return widgets[wrong.kind](wrong.button);
+    return widgets[wrong.kind];
+  };
+  return widget(wrong.widget, what());
+}
+
 /**
  * The pairs of a template's colours that fall short of their contrast under
- * `heading`, one line each; `none` when there are none, or nothing at all
- * without it; and `children` after them. A warning: the template is used as it is.
+ * `heading`, one line each, and after them what is wrong with its `widgets`; `none` when no
+ * colour falls short, or nothing at all without it; and `children` after them. A warning: the
+ * template is used as it is.
  */
 export function ContrastProblems(props: {
   heading: string;
   failures: ContrastFailure[];
+  widgets?: WidgetCheck[];
   none?: string;
   children?: ReactNode;
 }) {
-  if (props.failures.length === 0 && props.none === undefined) return null;
+  const widgets = props.widgets ?? [];
+  const isTold = props.failures.length === 0 && widgets.every(({ kind }) => kind !== "contrast");
+  if (isTold && widgets.length === 0 && props.none === undefined) return null;
   return (
     <section className="import-view__notes" aria-label={props.heading}>
       <h2 className="import-view__heading">{props.heading}</h2>
-      {props.failures.length === 0 ? (
-        <p className="import-view__summary">{props.none}</p>
-      ) : (
+      {isTold && props.none !== undefined && <p className="import-view__summary">{props.none}</p>}
+      {props.failures.length + widgets.length > 0 && (
         <ul className="import-view__list">
           {props.failures.map((failure, index) => (
             <li className="import-view__note" key={index}>
               <ContrastLine failure={failure} />
+            </li>
+          ))}
+          {widgets.map((wrong, index) => (
+            <li className="import-view__note" key={`widget-${index}`}>
+              <WidgetLine wrong={wrong} />
             </li>
           ))}
         </ul>
@@ -587,7 +612,7 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
           </>
         )}
         {checks !== null && (
-          <ContrastProblems heading={texts.check.title} failures={checks.contrast} none={texts.check.none}>
+          <ContrastProblems heading={texts.check.title} failures={checks.contrast} widgets={checks.widgets} none={texts.check.none}>
             <LanguagesOf languages={checks.languages} />
           </ContrastProblems>
         )}

@@ -85,5 +85,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${background} の上の ${text} · ${ratio}:1 (必要: ${needed}:1)`,
     theme: (text, background, ratio, needed) =>
       `テーマ · ${background} の上の ${text} · ${ratio}:1 (必要: ${needed}:1)`,
+    widget: (widget, what) => `${widget}: ${what}`,
+    widgets: {
+      notRead: "「widget.yaml」はリンクか、開けないファイルです",
+      notYaml: "「widget.yaml」は Plinth が読める YAML ではないため、使われません",
+      tooLarge: "「widget.yaml」は 64 KB を超えているため、使われません",
+      unknownVersion: "「widget.yaml」に「version: 1」がないため、使われません",
+      tooMany: "「widget.yaml」が使われるのは最初の 16 個のウィジェットだけで、これはその後です",
+      unknownKey: (at) => `「${at}」は「widget.yaml」に書けません`,
+      unknownLook: (look) => `「${look}」という図はありません`,
+      unknownPart: (look, part) => `${look} に「${part}」はありません`,
+      unknownSetting: (setting) => `「${setting}」という設定はありません`,
+      wrongKind: (at) => `「${at}」の書き方が正しくありません`,
+      outOfRange: (at) => `「${at}」に使えない値があります`,
+      imageNotRead: (at) => `「${at}」の画像がないか、使えません`,
+      crossed: (at) => `「${at}」がもう一方のしきい値を下回っていないため、より低い値を使います`,
+      missing: (button) => `Plinth にこのウィジェットはありませんが、ボタン「${button}」が使おうとしています`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}、${{ ok: "通常時", warn: "警告時", alarm: "アラーム時" }[level]} · キーの上の「${part}」 · ${ratio}:1 (必要: ${needed}:1)`,
+      overImage: (look) => `${look} の下に画像があるため、色のコントラストを測れません`,
+    },
   },
 };

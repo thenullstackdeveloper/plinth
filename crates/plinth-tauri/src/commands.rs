@@ -12,13 +12,13 @@ use plinth_application::ports::{
 };
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    AppFollow, Association, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider,
-    HubSender, InputError, InputSender, KeyEvent,
+    AppFollow, Association, Clock, ColourNote, ConfigStore, CursorKeeper, DisplayNames,
+    GameKeybindProvider, HubSender, InputError, InputSender, KeyEvent, WidgetNote,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
     contrast_failures, key_capacity_with, ContrastFailure, Gesture, GridSize, LanguageTag,
-    PanelSize, SidebarSide,
+    PanelSize, SidebarSide, WidgetName,
 };
 use plinth_infra::clock::SystemClock;
 use plinth_infra::design_tokens::embedded_catalog;
@@ -44,8 +44,8 @@ use crate::import::{
     ImportSummaryDto,
 };
 use crate::panel::{
-    layout_name, motion_name, moving_pictures_name, slow_pictures, unlocking, Answer, GestureDto,
-    NavIntentDto, Panel, PicturesToSlow, RenderView, StartupError,
+    layout_name, level_name, motion_name, moving_pictures_name, slow_pictures, unlocking, Answer,
+    GestureDto, NavIntentDto, Panel, PicturesToSlow, RenderView, StartupError,
 };
 use crate::panels::{Changed, Panels};
 use crate::press_gate::PressGate;
@@ -1312,13 +1312,123 @@ pub struct LanguageCheckDto {
     pub missing: usize,
 }
 
+/// Something a template says of a widget, by its key, that is not used as it is
+/// written, or is not seen.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WidgetCheckDto {
+    pub widget: String,
+    #[serde(flatten)]
+    pub what: WidgetProblemDto,
+}
+
+/// What is wrong with it, by its `kind`. Each thing is named as its file writes it: `at`
+/// is a part by its look, `radar.turn`, or a setting by itself, `cpu_warn`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WidgetProblemDto {
+    NotRead,
+    NotYaml,
+    TooLarge,
+    TooMany,
+    UnknownVersion,
+    UnknownKey {
+        at: String,
+    },
+    UnknownLook {
+        look: String,
+    },
+    UnknownPart {
+        look: String,
+        part: String,
+    },
+    UnknownSetting {
+        setting: String,
+    },
+    WrongKind {
+        at: String,
+    },
+    OutOfRange {
+        at: String,
+    },
+    ImageNotRead {
+        at: String,
+    },
+    Crossed {
+        at: String,
+    },
+    Missing {
+        button: String,
+    },
+    /// `part` is not told from the key it is on in `level`.
+    Contrast {
+        look: String,
+        part: String,
+        level: &'static str,
+        ratio: f64,
+        required: f64,
+    },
+    /// The colours of `look` cannot be measured over a picture.
+    OverImage {
+        look: String,
+    },
+}
+
+impl From<WidgetNote> for WidgetProblemDto {
+    fn from(note: WidgetNote) -> Self {
+        match note {
+            WidgetNote::NotRead => Self::NotRead,
+            WidgetNote::NotYaml => Self::NotYaml,
+            WidgetNote::TooLarge => Self::TooLarge,
+            WidgetNote::TooMany => Self::TooMany,
+            WidgetNote::UnknownVersion => Self::UnknownVersion,
+            WidgetNote::UnknownKey { at } => Self::UnknownKey { at },
+            WidgetNote::UnknownLook(look) => Self::UnknownLook { look },
+            WidgetNote::UnknownPart { look, part } => Self::UnknownPart { look, part },
+            WidgetNote::UnknownSetting(setting) => Self::UnknownSetting { setting },
+            WidgetNote::WrongKind { at } => Self::WrongKind { at },
+            WidgetNote::OutOfRange { at } => Self::OutOfRange { at },
+            WidgetNote::ImageNotRead { at } => Self::ImageNotRead { at },
+            WidgetNote::Crossed { at } => Self::Crossed { at },
+            // Its name is that of the widget, which each one says.
+            WidgetNote::Missing { button, name: _ } => Self::Missing {
+                button: button.as_str().to_string(),
+            },
+        }
+    }
+}
+
+impl From<ColourNote> for WidgetProblemDto {
+    fn from(note: ColourNote) -> Self {
+        match note {
+            ColourNote::NotTold {
+                look,
+                part,
+                level,
+                ratio,
+                required,
+            } => Self::Contrast {
+                look: look.as_str().to_string(),
+                part: part.as_str().to_string(),
+                level: level_name(level),
+                ratio,
+                required,
+            },
+            ColourNote::OverImage { look } => Self::OverImage {
+                look: look.as_str().to_string(),
+            },
+        }
+    }
+}
+
 /// What `Template check` says of a template: the pairs of its colours that
-/// fall short, and the languages it is in.
+/// fall short, the languages it is in, and what is wrong with what it says of its
+/// widgets.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TemplateCheckDto {
     pub contrast: Vec<ContrastFailureDto>,
     pub languages: Vec<LanguageCheckDto>,
+    pub widgets: Vec<WidgetCheckDto>,
 }
 
 /// What there is to say of the template on screen, as loaded.
@@ -1329,6 +1439,14 @@ where
     C: Clock,
     S: ConfigStore,
 {
+    let of = |widget: WidgetName, what: WidgetProblemDto| WidgetCheckDto {
+        widget: widget.as_str().to_string(),
+        what,
+    };
+    let notes = panel.widget_notes().into_iter();
+    let notes = notes.map(|(widget, note)| of(widget, note.into()));
+    let colours = panel.widget_colours().into_iter();
+    let colours = colours.map(|(widget, note)| of(widget, note.into()));
     TemplateCheckDto {
         contrast: contrast_failures(panel.loaded_template())
             .iter()
@@ -1343,11 +1461,12 @@ where
                 missing,
             })
             .collect(),
+        widgets: notes.chain(colours).collect(),
     }
 }
 
 /// Plinth settings' `Template check`: the pairs of the active template's
-/// colours that fall short, and its languages. It only warns: the template stays on screen.
+/// colours that fall short, its languages and its widgets. It only warns: the template stays on screen.
 #[tauri::command]
 pub fn template_checks(panel: State<'_, Mutex<AppPanel>>) -> Result<TemplateCheckDto, String> {
     let panel = panel.lock().map_err(|e| e.to_string())?;
@@ -3327,6 +3446,7 @@ sidebar:
                     { "tag": "es", "missing": 0 },
                     { "tag": "fr", "missing": 2 },
                 ],
+                "widgets": [],
             })
         );
         // Written as before, nobody says which language its own texts are in.
@@ -3335,11 +3455,12 @@ sidebar:
             serde_json::json!({
                 "contrast": [],
                 "languages": [{ "tag": "es", "missing": 0 }],
+                "widgets": [],
             })
         );
         assert_eq!(
             checks_of(KEYS_TEMPLATE),
-            serde_json::json!({ "contrast": [], "languages": [] })
+            serde_json::json!({ "contrast": [], "languages": [], "widgets": [] })
         );
     }
 

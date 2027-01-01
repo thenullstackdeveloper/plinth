@@ -2,16 +2,17 @@
 //! brain is asked.
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::Duration;
 
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    contrast, nearest_told, ComponentId, LanguageTag, Level, ParamValue, Readings, Requirement,
-    Rgba8, RuntimeState, Srgb8, Template, Theme, ThemeOverrides, TokenPath, TokenValue, Values,
-    WidgetAnswer, WidgetAsk, WidgetName, WidgetUse, Word, STYLE_TOKENS,
+    contrast, nearest_told, Component, ComponentId, Container, ImageRef, LanguageTag, Level,
+    ParamValue, PartValue, Readings, Requirement, Rgba8, RuntimeState, Srgb8, Template, Theme,
+    ThemeOverrides, TokenPath, TokenValue, Values, WidgetAnswer, WidgetAsk, WidgetLooks,
+    WidgetName, WidgetUse, Word, STYLE_TOKENS,
 };
 
 use crate::ports::SystemReadings;
@@ -74,6 +75,16 @@ pub enum SettingKind {
 }
 
 impl SettingKind {
+    /// Whether `value` is of its type, be it one it can have or not.
+    fn is_of(&self, value: &ParamValue) -> bool {
+        matches!(
+            (self, value),
+            (Self::Number { .. }, ParamValue::Number(_))
+                | (Self::Flag { .. }, ParamValue::Flag(_))
+                | (Self::Choice { .. }, ParamValue::Choice(_))
+        )
+    }
+
     /// Whether `value` is one it can have: of its type, and within it.
     fn takes(&self, value: &ParamValue) -> bool {
         match (self, value) {
@@ -162,6 +173,28 @@ pub enum PartKind {
     },
 }
 
+impl PartKind {
+    /// Whether `value` is of its type, be it one it can have or not.
+    fn is_of(&self, value: &PartValue) -> bool {
+        matches!(
+            (self, value),
+            (Self::Colour { .. }, PartValue::Colour(_))
+                | (Self::Image, PartValue::Image(_))
+                | (Self::Time { .. }, PartValue::Time(_))
+        )
+    }
+
+    /// Whether `value` is one it can have: of its type, and within it.
+    fn takes(&self, value: &PartValue) -> bool {
+        match (self, value) {
+            (Self::Time { min_ms, max_ms, .. }, PartValue::Time(time)) => {
+                (u128::from(*min_ms)..=u128::from(*max_ms)).contains(&time.as_millis())
+            }
+            _ => self.is_of(value),
+        }
+    }
+}
+
 /// Why a brain gave no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WidgetError {
@@ -188,9 +221,8 @@ pub struct LookFailure {
 /// The colours of the drawing of `look` that fall short of 3:1 against the key
 /// they are on, in `theme`, on a button with `tone` and `style` over it: each part
 /// in each level, on the key that level leaves, at rest and as it is touched, once
-/// and by its worst. A part `fill_warn` takes the place of `fill` in that level; one
-/// without another for a level is measured in it, painted then or not, which only
-/// the brain knows.
+/// and by its worst. A part `fill_warn` takes the place of `fill` in that level, and
+/// the [`MARK`] is only of the warning; any other is measured in each level.
 ///
 /// `parts` are the colours that somebody wrote over those the look comes with, of
 /// the drawing and of the key: they are measured as they are. The others are as
@@ -205,22 +237,23 @@ pub fn look_failures(
     look: &LookCard,
     parts: &BTreeMap<Word, Rgba8>,
 ) -> Vec<LookFailure> {
-    let own = theme.button_style(false, tone, style);
+    failures_over(theme, &theme.button_style(false, tone, style), look, parts)
+}
+
+/// [`look_failures`] over `own`, the colours the button changes of the theme.
+fn failures_over(
+    theme: &Theme,
+    own: &ThemeOverrides,
+    look: &LookCard,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> Vec<LookFailure> {
     let mut failures = Vec::new();
-    for level in [Level::Ok, Level::Warn, Level::Alarm] {
-        let painted = drawing_colours(look, Some(level), theme, &own, parts);
-        let grounds = grounds_in(look, level, theme, &own, parts);
+    for level in LEVELS {
+        let painted = drawing_colours(look, Some(level), theme, own, parts);
+        let grounds = grounds_in(look, level, theme, own, parts);
         for (part, colour) in painted {
-            // Each level has its own, or the one that is for all.
-            let is_of_level = match level_of(&part) {
-                Some(of) => of == level,
-                None => !has_own(look, &part, level),
-            };
-            let ratio = grounds
-                .iter()
-                .map(|&ground| contrast(colour.over(ground), ground))
-                .fold(f64::INFINITY, f64::min);
-            if is_of_level && ratio < Requirement::NonText.minimum() {
+            let ratio = worst_of(colour, &grounds);
+            if is_painted_in(look, &part, level) && ratio < Requirement::NonText.minimum() {
                 failures.push(LookFailure {
                     look: look.id.clone(),
                     part,
@@ -274,6 +307,28 @@ pub fn drawing_colours(
         .collect()
 }
 
+/// The contrast of `colour` over the one of `grounds` it is least told from.
+fn worst_of(colour: Rgba8, grounds: &[Srgb8]) -> f64 {
+    grounds
+        .iter()
+        .map(|&ground| contrast(colour.over(ground), ground))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The dot of a warning that does not change the key: the part a look paints in that
+/// level alone, though its name does not end as those of a level.
+const MARK: &str = "mark";
+
+/// Whether the drawing of `look` has its part `id` in `level`: each level has its
+/// own, or the one that is for all.
+fn is_painted_in(look: &LookCard, id: &Word, level: Level) -> bool {
+    match level_of(id) {
+        Some(of) => of == level,
+        None if id.as_str() == MARK => level == Level::Warn,
+        None => !has_own(look, id, level),
+    }
+}
+
 /// How the parts of a level end.
 const OF_LEVELS: [(&str, Level); 2] = [("_warn", Level::Warn), ("_alarm", Level::Alarm)];
 
@@ -301,23 +356,34 @@ fn grounds_in(
     own: &ThemeOverrides,
     parts: &BTreeMap<Word, Rgba8>,
 ) -> Vec<Srgb8> {
+    let page = match theme.get("color.panel.background") {
+        Some(TokenValue::Color(page)) => page.opaque(),
+        _ => None,
+    };
+    let keys = keys_in(look, level, theme, own, parts).into_iter();
+    keys.filter_map(|key| key.opaque().or_else(|| Some(key.over(page?))))
+        .collect()
+}
+
+/// The colours of the key of a button with `look` in `level`: at rest and as it is
+/// touched.
+fn keys_in(
+    look: &LookCard,
+    level: Level,
+    theme: &Theme,
+    own: &ThemeOverrides,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> Vec<Rgba8> {
     let own = match level_style(look, level, theme, parts) {
         Some(of_level) => own.merged(&of_level),
         None => own.clone(),
     };
+    let [rest, _, _, pressed, ..] = STYLE_TOKENS;
     let of = |token: &str| match own.get(token).or_else(|| theme.get(token))? {
         TokenValue::Color(colour) => Some(*colour),
         _ => None,
     };
-    let page = of("color.panel.background").and_then(Rgba8::opaque);
-    let [rest, _, _, pressed, ..] = STYLE_TOKENS;
-    [rest, pressed]
-        .into_iter()
-        .filter_map(|token| {
-            let key = of(token)?;
-            key.opaque().or_else(|| Some(key.over(page?)))
-        })
-        .collect()
+    [rest, pressed].into_iter().filter_map(of).collect()
 }
 
 /// The colours the key of a button with `look` has with `level`, or `None` if it
@@ -331,11 +397,10 @@ pub(crate) fn level_style(
     theme: &Theme,
     parts: &BTreeMap<Word, Rgba8>,
 ) -> Option<ThemeOverrides> {
-    if level == Level::Warn && !look.warn_key {
+    if !changes_key(look, level) {
         return None;
     }
     let (end, _) = OF_LEVELS.iter().find(|(_, of)| *of == level)?;
-    let nothing = ThemeOverrides::default();
     let colour = |token: &str, part: &str, from: Option<&str>| {
         let id = format!("{part}{end}");
         let part = look.parts.iter().find(|one| one.id.as_str() == id)?;
@@ -345,6 +410,7 @@ pub(crate) fn level_style(
         let token = TokenPath::new(token).ok()?;
         let from = from.map_or(Some(own.clone()), |from| TokenPath::new(from).ok())?;
         let written = parts.get(&part.id).copied();
+        let nothing = ThemeOverrides::default();
         let colour = written.or_else(|| colour_of(&from, *tone, &nothing, theme))?;
         Some((token, TokenValue::Color(colour)))
     };
@@ -419,6 +485,381 @@ pub struct Stopped {
 /// for: `performance-meter/radar`.
 pub fn look_key(name: &WidgetName, look: &Word) -> String {
     format!("{}/{}", name.as_str(), look.as_str())
+}
+
+/// Something of what a template says of a widget that is not used as it is written.
+/// Each thing is named as its file writes it: a part by its look, `radar.turn`, and a
+/// setting by itself, `cpu_warn`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum WidgetNote {
+    /// Its file is a link, or cannot be opened.
+    NotRead,
+    NotYaml,
+    TooLarge,
+    /// One more widget than those a template can change something of.
+    TooMany,
+    UnknownVersion,
+    /// The file says something that is none of what it has.
+    UnknownKey {
+        at: String,
+    },
+    UnknownLook(String),
+    UnknownPart {
+        look: String,
+        part: String,
+    },
+    UnknownSetting(String),
+    WrongKind {
+        at: String,
+    },
+    OutOfRange {
+        at: String,
+    },
+    ImageNotRead {
+        at: String,
+    },
+    /// A limit that is not under the one it has to be, and is moved there.
+    Crossed {
+        at: String,
+    },
+    /// A button asks for a widget nobody has.
+    Missing {
+        button: ComponentId,
+        name: String,
+    },
+}
+
+/// What `template` says of its widgets that `widgets` do not take, each thing once:
+/// what its buttons ask for, in their order, and then what it changes of each widget.
+/// Of one nobody has, only that, for each of its buttons.
+pub fn check_widgets(template: &Template, widgets: &dyn Widgets) -> Vec<(WidgetName, WidgetNote)> {
+    let mut notes = Vec::new();
+    // A file of somebody else may have thousands of them.
+    let mut told = HashSet::new();
+    let mut note = |name: &WidgetName, note: WidgetNote| {
+        let said = (name.clone(), note);
+        if told.insert(said.clone()) {
+            notes.push(said);
+        }
+    };
+    for button in template.components() {
+        let Some(used) = &button.widget else { continue };
+        let Some(card) = widgets.card(&used.name) else {
+            let missing = WidgetNote::Missing {
+                button: button.id.clone(),
+                name: used.name.as_str().to_string(),
+            };
+            note(&used.name, missing);
+            continue;
+        };
+        let asked = used.look.as_ref();
+        if let Some(unknown) = asked.filter(|asked| look_of(&card, asked).is_none()) {
+            let unknown = unknown.as_str().to_string();
+            note(&used.name, WidgetNote::UnknownLook(unknown));
+        }
+        for (id, value) in &used.params {
+            if let Some(wrong) = wrong_setting(&card.params, id, value) {
+                note(&used.name, wrong);
+            }
+        }
+    }
+    for (name, changed) in template.widgets() {
+        let Some(card) = widgets.card(name) else {
+            continue;
+        };
+        for (id, value) in &changed.settings {
+            if let Some(wrong) = wrong_setting(&card.settings, id, value) {
+                note(name, wrong);
+            }
+        }
+        for id in resolve(&card, &Values::new(), &changed.settings).moved {
+            let at = id.as_str().to_string();
+            note(name, WidgetNote::Crossed { at });
+        }
+        for (id, parts) in &changed.looks {
+            let Some(look) = look_of(&card, id) else {
+                note(name, WidgetNote::UnknownLook(id.as_str().to_string()));
+                continue;
+            };
+            for (part, value) in parts {
+                if let Some(wrong) = wrong_part(look, part, value) {
+                    note(name, wrong);
+                }
+            }
+        }
+    }
+    notes
+}
+
+/// The look `id` of `card`, and no other in its place.
+fn look_of<'a>(card: &'a WidgetCard, id: &Word) -> Option<&'a LookCard> {
+    card.looks.iter().find(|look| look.id == *id)
+}
+
+/// What is wrong with `value` for the one of `settings` called `id`, if anything is.
+fn wrong_setting(settings: &[Setting], id: &Word, value: &ParamValue) -> Option<WidgetNote> {
+    let at = id.as_str().to_string();
+    let Some(setting) = settings.iter().find(|setting| setting.id == *id) else {
+        return Some(WidgetNote::UnknownSetting(at));
+    };
+    if !setting.kind.is_of(value) {
+        return Some(WidgetNote::WrongKind { at });
+    }
+    (!setting.kind.takes(value)).then_some(WidgetNote::OutOfRange { at })
+}
+
+/// What is wrong with `value` for the part `id` of `look`, if anything is.
+fn wrong_part(look: &LookCard, id: &Word, value: &PartValue) -> Option<WidgetNote> {
+    let Some(part) = look.parts.iter().find(|part| part.id == *id) else {
+        return Some(WidgetNote::UnknownPart {
+            look: look.id.as_str().to_string(),
+            part: id.as_str().to_string(),
+        });
+    };
+    let at = format!("{}.{}", look.id.as_str(), id.as_str());
+    if !part.kind.is_of(value) {
+        return Some(WidgetNote::WrongKind { at });
+    }
+    (!part.kind.takes(value)).then_some(WidgetNote::OutOfRange { at })
+}
+
+/// What a template changes of one look of a widget: of each part, only what the look
+/// takes there.
+pub(crate) struct Changed<'a> {
+    pub(crate) look: &'a LookCard,
+    /// The colours it writes, of the drawing and of the key.
+    pub(crate) colours: BTreeMap<Word, Rgba8>,
+    name: &'a WidgetName,
+    template: &'a Template,
+    parts: Option<&'a BTreeMap<Word, PartValue>>,
+}
+
+impl<'a> Changed<'a> {
+    /// What `template` changes of `look`, of the widget `name`.
+    pub(crate) fn of(template: &'a Template, name: &'a WidgetName, look: &'a LookCard) -> Self {
+        let changed: Option<&WidgetLooks> = template.widgets().get(name);
+        let mut changed = Self {
+            look,
+            colours: BTreeMap::new(),
+            name,
+            template,
+            parts: changed.and_then(|changed| changed.looks.get(&look.id)),
+        };
+        let parts = look.parts.iter();
+        let colours = parts.filter_map(|part| match changed.value(part)? {
+            PartValue::Colour(colour) => Some((part.id.clone(), *colour)),
+            _ => None,
+        });
+        changed.colours = colours.collect();
+        changed
+    }
+
+    /// The value the template gives to `part`, if it is one it can have.
+    fn value(&self, part: &PartCard) -> Option<&'a PartValue> {
+        let written = self.parts?.get(&part.id)?;
+        part.kind.takes(written).then_some(written)
+    }
+
+    /// Each time of the look, in milliseconds: the one it writes, or the one it comes
+    /// with.
+    pub(crate) fn times(&self) -> Vec<(Word, u128)> {
+        let parts = self.look.parts.iter();
+        let times = parts.filter_map(|part| {
+            let PartKind::Time { default_ms, .. } = part.kind else {
+                return None;
+            };
+            let ms = match self.value(part) {
+                Some(PartValue::Time(time)) => time.as_millis(),
+                _ => default_ms.into(),
+            };
+            Some((part.id.clone(), ms))
+        });
+        times.collect()
+    }
+
+    /// The picture of the key in `level`, `own` being that of the button: the `glass`
+    /// of the template, or `own`. Where the level changes the key they would hide its
+    /// colours, so there it is only the one the template has for that level,
+    /// `glass_alarm`.
+    pub(crate) fn picture(&self, level: Level, own: Option<ImageRef>) -> Option<ImageRef> {
+        if !changes_key(self.look, level) {
+            return self.glass("glass").or(own);
+        }
+        let (end, _) = OF_LEVELS.iter().find(|(_, of)| *of == level)?;
+        self.glass(&format!("glass{end}"))
+    }
+
+    /// The image of the part `id` of the key.
+    fn glass(&self, id: &str) -> Option<ImageRef> {
+        let mut parts = self.look.parts.iter();
+        let part = parts.find(|part| part.on_key && part.id.as_str() == id)?;
+        match self.value(part)? {
+            PartValue::Image(path) => self.template.widget_picture(self.name, path),
+            _ => None,
+        }
+    }
+}
+
+/// Whether `level` changes the key of a button with `look`: always the alarm, and the
+/// warning only in the looks that say so.
+fn changes_key(look: &LookCard, level: Level) -> bool {
+    match level {
+        Level::Ok => false,
+        Level::Warn => look.warn_key,
+        Level::Alarm => true,
+    }
+}
+
+/// What there is to say of the colours a template writes for a widget.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ColourNote {
+    /// The one of `part` is not told from the key it is on in `level`: the `ratio` they
+    /// have, the lowest of all the buttons with that look, and the one they need.
+    NotTold {
+        look: Word,
+        part: Word,
+        level: Level,
+        ratio: f64,
+        required: f64,
+    },
+    /// Some of them are over a picture, where nobody can measure them.
+    OverImage { look: Word },
+}
+
+/// What `template` writes for its widgets and is not told from the key, or cannot be
+/// measured, each thing once: the colours of the drawings, at 3:1, and those of the
+/// text of a key it changes, at 4.5:1. Each button is measured with its own colours and,
+/// if its tap turns something, also as it is while that is on. What the template does
+/// not write, Plinth chooses so that it is told ([`drawing_colours`]).
+pub fn check_colours(template: &Template, widgets: &dyn Widgets) -> Vec<(WidgetName, ColourNote)> {
+    let theme = template.theme();
+    // By the widget, the look and the part, and then the level.
+    let mut short: BTreeMap<(&WidgetName, Word, Word, usize), (f64, f64)> = BTreeMap::new();
+    let mut over: BTreeSet<(&WidgetName, Word)> = BTreeSet::new();
+    for container in template.containers() {
+        let has_background = has_background(template, &container);
+        for button in container.components() {
+            let Some(used) = &button.widget else { continue };
+            let card = widgets.card(&used.name);
+            let card = card.as_deref();
+            let Some(look) = card.and_then(|card| card.look(used.look.as_ref())) else {
+                continue;
+            };
+            let changed = Changed::of(template, &used.name, look);
+            let written = &changed.colours;
+            for own in looks_of_key(theme, button) {
+                let of_drawing = failures_over(theme, &own, look, written)
+                    .into_iter()
+                    .filter(|failure| written.contains_key(&failure.part))
+                    .map(|failure| (failure, Requirement::NonText));
+                let of_text = text_failures(theme, &own, look, written)
+                    .into_iter()
+                    .map(|failure| (failure, Requirement::Text));
+                let failures: Vec<_> = of_drawing.chain(of_text).collect();
+                for (place, level) in LEVELS.into_iter().enumerate() {
+                    let on_picture = changed.picture(level, button.visual.image).is_some()
+                        || has_background
+                            && keys_in(look, level, theme, &own, written)
+                                .iter()
+                                .any(|key| key.opaque().is_none());
+                    if on_picture {
+                        if is_written_in(look, level, written) {
+                            over.insert((&used.name, look.id.clone()));
+                        }
+                        continue;
+                    }
+                    for (failure, needed) in failures.iter().filter(|(one, _)| one.level == level) {
+                        let (look, part) = (failure.look.clone(), failure.part.clone());
+                        let worst = short
+                            .entry((&used.name, look, part, place))
+                            .or_insert((f64::INFINITY, needed.minimum()));
+                        worst.0 = worst.0.min(failure.ratio);
+                    }
+                }
+            }
+        }
+    }
+    let short = short
+        .into_iter()
+        .map(|((name, look, part, place), (ratio, required))| {
+            let level = LEVELS[place];
+            let note = ColourNote::NotTold {
+                look,
+                part,
+                level,
+                ratio,
+                required,
+            };
+            (name.clone(), note)
+        });
+    let over = over.into_iter();
+    let over = over.map(|(name, look)| (name.clone(), ColourNote::OverImage { look }));
+    short.chain(over).collect()
+}
+
+const LEVELS: [Level; 3] = [Level::Ok, Level::Warn, Level::Alarm];
+
+/// Whether there is a picture behind the buttons of `container`.
+fn has_background(template: &Template, container: &Container<'_>) -> bool {
+    let of_page = match container {
+        Container::Page { key, .. } => template.page_background(key),
+        Container::Sidebar(_) => None,
+    };
+    of_page.or(template.panel_background()).is_some()
+}
+
+/// The colours `button` changes of `theme` in each way its key is seen: as it is and, if
+/// its tap turns something, while that is on.
+fn looks_of_key(theme: &Theme, button: &Component) -> Vec<ThemeOverrides> {
+    let own = theme.button_style(button.quits(), button.tone, &button.style);
+    let on = button.panel_toggle().map(|_| toggled_at_rest(theme, &own));
+    std::iter::once(own).chain(on).collect()
+}
+
+/// The text of each level that changes the key of `look`, where it is not told from that
+/// key and somebody wrote either of the two in `parts`.
+fn text_failures(
+    theme: &Theme,
+    own: &ThemeOverrides,
+    look: &LookCard,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> Vec<LookFailure> {
+    let [_, text, ..] = STYLE_TOKENS;
+    let of_level = |(end, level): (&str, Level)| {
+        let [part, key] = ["text", "key"].map(|part| Word::new(&format!("{part}{end}")));
+        let part = part?;
+        if !parts.contains_key(&part) && !parts.contains_key(&key?) {
+            return None;
+        }
+        let style = level_style(look, level, theme, parts)?;
+        let Some(TokenValue::Color(colour)) = style.get(text) else {
+            return None;
+        };
+        let ratio = worst_of(*colour, &grounds_in(look, level, theme, own, parts));
+        (ratio < Requirement::Text.minimum()).then(|| LookFailure {
+            look: look.id.clone(),
+            part,
+            level,
+            ratio,
+        })
+    };
+    OF_LEVELS.into_iter().filter_map(of_level).collect()
+}
+
+/// Whether `parts` has a colour that is measured in `level`: of what the drawing has then,
+/// or of the key and its text, if that level changes them.
+fn is_written_in(look: &LookCard, level: Level, parts: &BTreeMap<Word, Rgba8>) -> bool {
+    look.parts
+        .iter()
+        .filter(|part| parts.contains_key(&part.id))
+        .any(|part| match part.on_key {
+            true => {
+                changes_key(look, level)
+                    && level_of(&part.id) == Some(level)
+                    && !part.id.as_str().starts_with("border")
+            }
+            false => is_painted_in(look, &part.id, level),
+        })
 }
 
 /// No widget at all: every name is unknown.
@@ -571,7 +1012,9 @@ pub fn ask_widgets(
             asked.changed |= state.forget_widget(id);
             continue;
         };
-        let ask = ask_of(used, &card, readings, mine.get(&used.name));
+        let of_template = template.widgets().get(&used.name);
+        let of_template = of_template.map(|changed| &changed.settings);
+        let ask = ask_of(used, &card, readings, mine.get(&used.name), of_template);
         let before = state.widgets().get(id);
         if before.is_some_and(|(question, _)| *question == ask) {
             continue;
@@ -596,12 +1039,13 @@ pub fn ask_widgets(
 }
 
 /// What the brain of `card` is asked for a button that uses it as `used` says,
-/// with what the user chose.
+/// with what the user chose and what its template says.
 fn ask_of(
     used: &WidgetUse,
     card: &WidgetCard,
     readings: &Readings,
     mine: Option<&Values>,
+    of_template: Option<&Values>,
 ) -> WidgetAsk {
     let nothing = Values::new();
     let params = card.params.iter().map(|param| {
@@ -613,7 +1057,12 @@ fn ask_of(
     WidgetAsk {
         name: used.name.clone(),
         params: params.collect(),
-        settings: resolve(card, mine.unwrap_or(&nothing), &nothing).values,
+        settings: resolve(
+            card,
+            mine.unwrap_or(&nothing),
+            of_template.unwrap_or(&nothing),
+        )
+        .values,
         readings: card.read_of(readings),
     }
 }
@@ -1543,5 +1992,437 @@ mod tests {
             |page: &[(&str, Rgba8)]| failures_of("gauge", &theme_with(page), &seen, None, &white);
         assert_eq!(on(&[]), []);
         assert_eq!(on(&light), [("fill".to_string(), "ok", 1.0)]);
+    }
+
+    // --- What a template changes of a widget ---
+
+    use plinth_domain::{
+        Action, AfterPress, AppAction, FolderId, NavIntent, PartValue, WidgetLooks,
+    };
+
+    /// A page with the meters `uses`, by their ids, in a template that changes of them what
+    /// `settings` and `looks` say.
+    fn that_changes(
+        uses: &[(&str, WidgetUse)],
+        settings: &[(&str, ParamValue)],
+        looks: &[(&str, &[(&str, PartValue)])],
+    ) -> Template {
+        let buttons = (0..).zip(uses);
+        let buttons = buttons.map(|(col, (id, used))| shows(id, col, used.clone()));
+        let looks = looks.iter().map(|(look, parts)| {
+            let parts = parts.iter().map(|(id, value)| (word(id), value.clone()));
+            (word(look), parts.collect())
+        });
+        let changed = WidgetLooks {
+            settings: values(settings),
+            looks: looks.collect(),
+        };
+        TemplateFixture::new()
+            .page(buttons.collect())
+            .builder()
+            .widgets(BTreeMap::from([(performance_meter(&[]).name, changed)]))
+            .build()
+            .unwrap()
+    }
+
+    fn one_meter() -> Vec<(&'static str, WidgetUse)> {
+        vec![("cpu", performance_meter(&[]))]
+    }
+
+    /// What is said of `template`, all of `performance-meter`, in an order of its own.
+    fn said_of(template: &Template) -> Vec<WidgetNote> {
+        let notes = check_widgets(template, &FakeWidgets::new());
+        let meter = performance_meter(&[]).name;
+        assert!(notes.iter().all(|(name, _)| *name == meter), "{notes:?}");
+        sorted(notes.into_iter().map(|(_, note)| note).collect())
+    }
+
+    fn sorted(mut notes: Vec<WidgetNote>) -> Vec<WidgetNote> {
+        notes.sort_by_key(|note| format!("{note:?}"));
+        notes
+    }
+
+    fn seconds(tenths: u64) -> PartValue {
+        PartValue::Time(Duration::from_millis(tenths * 100))
+    }
+
+    fn glass() -> PartValue {
+        PartValue::Image(plinth_domain::ImagePath::parse("glass.png").unwrap())
+    }
+
+    /// C17: the limits of the template are those of its brains, but for what the user says.
+    #[test]
+    fn the_limits_of_the_template_reach_the_brain() {
+        let template = that_changes(
+            &one_meter(),
+            &[("cpu_warn", number(30)), ("cpu_alarm", number(40))],
+            &[],
+        );
+        let asked = |mine: &[(&str, ParamValue)]| {
+            let widgets = FakeWidgets::new();
+            let mine = BTreeMap::from([(performance_meter(&[]).name, values(mine))]);
+            ask_widgets(
+                &ids(&["cpu"]),
+                &template,
+                &mut fresh(),
+                &read(35, 61),
+                &widgets,
+                &mine,
+                &mut || true,
+            );
+            let settings = widgets.asks()[0].settings.clone();
+            ["cpu_warn", "cpu_alarm", "memory_warn"].map(|id| settings[&word(id)].clone())
+        };
+        assert_eq!(asked(&[]), [number(30), number(40), number(85)]);
+        assert_eq!(
+            asked(&[("cpu_alarm", number(50))]),
+            [number(30), number(50), number(85)]
+        );
+        // The one that gives way is not that of the user.
+        assert_eq!(
+            asked(&[("cpu_warn", number(60))]),
+            [number(60), number(61), number(85)]
+        );
+    }
+
+    #[test]
+    fn a_template_that_changes_what_there_is_says_nothing() {
+        let all = that_changes(
+            &[
+                ("cpu", performance_meter(&[("measure", choice("cpu"))])),
+                (
+                    "ram",
+                    WidgetUse {
+                        look: Some(word("gauge")),
+                        ..performance_meter(&[("unit", choice("gb"))])
+                    },
+                ),
+            ],
+            // The ends of the range are in it.
+            &[("cpu_warn", number(1)), ("cpu_alarm", number(100))],
+            &[
+                (
+                    "radar",
+                    &[
+                        ("signal", PartValue::Colour(grey(0xff))),
+                        ("key_alarm", PartValue::Colour(grey(0))),
+                        ("glass", glass()),
+                        ("turn", seconds(200)),
+                    ],
+                ),
+                ("gauge", &[("glass_alarm", glass())]),
+            ],
+        );
+        assert_eq!(said_of(&all), []);
+        let quickest = that_changes(&one_meter(), &[], &[("radar", &[("turn", seconds(10))])]);
+        assert_eq!(said_of(&quickest), []);
+        // And one that changes nothing.
+        let nothing = page_of(&[("cpu", &[])]);
+        assert_eq!(check_widgets(&nothing, &FakeWidgets::new()), []);
+        let without = TemplateFixture::new().page(vec![ComponentBuilder::button("map").build()]);
+        assert_eq!(check_widgets(&without.build(), &FakeWidgets::new()), []);
+    }
+
+    /// C19: what the widget does not have, or cannot have, each by its name.
+    #[test]
+    fn what_the_widget_does_not_take_is_told() {
+        let at = |at: &str| at.to_string();
+        let white = PartValue::Colour(grey(0xff));
+        let in_settings = [
+            (
+                "cpu_wran",
+                number(75),
+                WidgetNote::UnknownSetting(at("cpu_wran")),
+            ),
+            // It is of the button, and not of the widget.
+            (
+                "measure",
+                choice("cpu"),
+                WidgetNote::UnknownSetting(at("measure")),
+            ),
+            (
+                "cpu_warn",
+                ParamValue::Flag(true),
+                WidgetNote::WrongKind { at: at("cpu_warn") },
+            ),
+            (
+                "cpu_warn",
+                choice("high"),
+                WidgetNote::WrongKind { at: at("cpu_warn") },
+            ),
+            (
+                "cpu_warn",
+                number(0),
+                WidgetNote::OutOfRange { at: at("cpu_warn") },
+            ),
+            (
+                "cpu_alarm",
+                number(101),
+                WidgetNote::OutOfRange {
+                    at: at("cpu_alarm"),
+                },
+            ),
+            (
+                "cpu_alarm",
+                number(-5),
+                WidgetNote::OutOfRange {
+                    at: at("cpu_alarm"),
+                },
+            ),
+        ];
+        for (id, value, said) in in_settings {
+            let template = that_changes(&one_meter(), &[(id, value.clone())], &[]);
+            assert_eq!(said_of(&template), [said], "{id}: {value:?}");
+        }
+        let unknown = |part: &str| WidgetNote::UnknownPart {
+            look: at("radar"),
+            part: at(part),
+        };
+        let wrong = |place: &str| WidgetNote::WrongKind { at: at(place) };
+        let out = |place: &str| WidgetNote::OutOfRange { at: at(place) };
+        let in_radar = [
+            ("sinal", white.clone(), unknown("sinal")),
+            // Another look has it.
+            ("fill", white.clone(), unknown("fill")),
+            ("key_warn", white.clone(), unknown("key_warn")),
+            ("signal", glass(), wrong("radar.signal")),
+            ("signal", seconds(20), wrong("radar.signal")),
+            ("key_alarm", glass(), wrong("radar.key_alarm")),
+            ("glass", white.clone(), wrong("radar.glass")),
+            ("turn", white.clone(), wrong("radar.turn")),
+            ("turn", seconds(9), out("radar.turn")),
+            ("turn", seconds(201), out("radar.turn")),
+            ("turn", seconds(0), out("radar.turn")),
+        ];
+        for (id, value, said) in in_radar {
+            let template = that_changes(&one_meter(), &[], &[("radar", &[(id, value.clone())])]);
+            assert_eq!(said_of(&template), [said], "{id}: {value:?}");
+        }
+        let sonar = that_changes(&one_meter(), &[], &[("sonar", &[("signal", white)])]);
+        assert_eq!(said_of(&sonar), [WidgetNote::UnknownLook(at("sonar"))]);
+    }
+
+    /// C19: with several, all of them.
+    #[test]
+    fn all_that_the_widget_does_not_take_is_told() {
+        let white = PartValue::Colour(grey(0xff));
+        let template = that_changes(
+            &one_meter(),
+            &[("cpu_wran", number(75)), ("memory_warn", number(0))],
+            &[
+                (
+                    "radar",
+                    &[
+                        ("sinal", white.clone()),
+                        ("turn", seconds(500)),
+                        ("mark", white),
+                    ],
+                ),
+                ("sonar", &[]),
+            ],
+        );
+        let expected = vec![
+            WidgetNote::UnknownSetting("cpu_wran".into()),
+            WidgetNote::OutOfRange {
+                at: "memory_warn".into(),
+            },
+            WidgetNote::UnknownPart {
+                look: "radar".into(),
+                part: "sinal".into(),
+            },
+            WidgetNote::OutOfRange {
+                at: "radar.turn".into(),
+            },
+            WidgetNote::UnknownLook("sonar".into()),
+        ];
+        assert_eq!(said_of(&template), sorted(expected));
+    }
+
+    /// The warning is the one that moves, and so the one that is named.
+    #[test]
+    fn limits_of_the_template_that_cross_are_told() {
+        let crossed =
+            |settings: &[(&str, ParamValue)]| said_of(&that_changes(&one_meter(), settings, &[]));
+        let at = |at: &str| vec![WidgetNote::Crossed { at: at.into() }];
+        assert_eq!(
+            crossed(&[("cpu_warn", number(90)), ("cpu_alarm", number(50))]),
+            at("cpu_warn")
+        );
+        // They cross from the same number.
+        assert_eq!(
+            crossed(&[("memory_warn", number(50)), ("memory_alarm", number(50))]),
+            at("memory_warn")
+        );
+        // It is not under the alarm the widget comes with, 80.
+        assert_eq!(crossed(&[("cpu_warn", number(85))]), at("cpu_warn"));
+        assert_eq!(
+            crossed(&[("cpu_warn", number(49)), ("cpu_alarm", number(50))]),
+            []
+        );
+    }
+
+    /// C22: the one of each button, wherever it is, and nothing of what it would change, which
+    /// nobody here can tell.
+    #[test]
+    fn a_widget_nobody_has_is_told_by_its_button() {
+        let gone = WidgetUse {
+            name: WidgetName::new("not-here").unwrap(),
+            look: Some(word("dial")),
+            ..performance_meter(&[("speed", number(3))])
+        };
+        let changed = WidgetLooks {
+            settings: values(&[("speed", number(3))]),
+            looks: BTreeMap::from([(
+                word("dial"),
+                BTreeMap::from([(word("hand"), PartValue::Colour(grey(0)))]),
+            )]),
+        };
+        let open = Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+            FolderId::new("more").unwrap(),
+        )));
+        let back = Action::App(AppAction::Navigate(NavIntent::Back));
+        let template = TemplateFixture::new()
+            .page(vec![
+                shows("first", 0, gone.clone()),
+                shows("cpu", 1, performance_meter(&[])),
+                ComponentBuilder::button("open").at(0, 2).tap(open).build(),
+            ])
+            .folder(
+                "more",
+                AfterPress::Close,
+                vec![vec![
+                    shows("second", 0, gone.clone()),
+                    ComponentBuilder::button("back").at(0, 1).tap(back).build(),
+                ]],
+            )
+            .builder()
+            .widgets(BTreeMap::from([(gone.name.clone(), changed)]))
+            .build()
+            .unwrap();
+        let missing = |id: &str| {
+            (
+                gone.name.clone(),
+                WidgetNote::Missing {
+                    button: ComponentId::new(id),
+                    name: "not-here".into(),
+                },
+            )
+        };
+        assert_eq!(
+            check_widgets(&template, &FakeWidgets::new()),
+            [missing("first"), missing("second")]
+        );
+        assert_eq!(check_widgets(&template, &NoWidgets).len(), 3);
+    }
+
+    /// A button that asks for what its widget does not have has what it comes with, and it is
+    /// told: its look, and each of its `params`, by its name.
+    #[test]
+    fn what_a_button_asks_for_and_is_not_there_is_told() {
+        let dial = WidgetUse {
+            look: Some(word("dial")),
+            ..performance_meter(&[])
+        };
+        let notes = said_of(&that_changes(&[("cpu", dial)], &[], &[]));
+        assert_eq!(notes, [WidgetNote::UnknownLook("dial".into())]);
+        for (param, value) in [("measure", choice("network")), ("glow", number(3))] {
+            let used = performance_meter(&[(param, value)]);
+            let notes = said_of(&that_changes(&[("cpu", used)], &[], &[]));
+            assert_eq!(notes.len(), 1, "{param}: {notes:?}");
+            assert!(format!("{notes:?}").contains(param), "{notes:?}");
+        }
+    }
+
+    /// C20: a translucent key lets through what is behind it, and a picture there cannot be
+    /// measured either; a solid one hides it.
+    #[test]
+    fn a_picture_seen_through_the_key_is_not_measured() {
+        let clear = Rgba8 { a: 0x80, ..grey(0) };
+        let black = BTreeMap::from([(word("signal"), PartValue::Colour(grey(0)))]);
+        let changed = WidgetLooks {
+            settings: Values::new(),
+            looks: BTreeMap::from([(word("radar"), black)]),
+        };
+        let behind = plinth_domain::ImageAsset {
+            origin: plinth_domain::ImageOrigin::File(
+                plinth_domain::ImagePath::parse("behind.png").unwrap(),
+            ),
+            kind: plinth_domain::ImageKind::Png,
+            width: 1,
+            height: 1,
+            animated: false,
+            bytes: Arc::from(&b"png"[..]),
+        };
+        let said = |key: Rgba8, of_the_page: bool, of_the_panel: bool| {
+            let mut button = shows("cpu", 0, performance_meter(&[]));
+            button.style = own(&[(KEY, key), (TOUCHED, key)]);
+            let image = |has: bool| has.then_some(ImageRef(0));
+            let template = TemplateFixture::new()
+                .page(vec![button])
+                .builder()
+                .images(vec![behind.clone()])
+                .theme(theme_with(&[]))
+                .background(image(of_the_page))
+                .panel_background(image(of_the_panel))
+                .widgets(BTreeMap::from([(
+                    performance_meter(&[]).name,
+                    changed.clone(),
+                )]))
+                .build()
+                .unwrap();
+            let notes = check_colours(&template, &FakeWidgets::new()).into_iter();
+            let notes = notes.map(|(_, note)| match note {
+                ColourNote::NotTold { level, .. } => format!("{level:?}"),
+                ColourNote::OverImage { .. } => "over".into(),
+            });
+            notes.collect::<Vec<_>>()
+        };
+        assert_eq!(said(clear, false, false), ["Ok", "Warn"]);
+        assert_eq!(said(clear, true, false), ["over"]);
+        assert_eq!(said(clear, false, true), ["over"]);
+        assert_eq!(said(grey(0), true, true), ["Ok", "Warn"]);
+    }
+
+    /// What a key says on a colour the template writes is read too, though the template does
+    /// not write its text.
+    #[test]
+    fn the_text_of_a_key_it_changes_is_measured() {
+        let of = |parts: &[(&str, PartValue)]| {
+            let template = that_changes(&one_meter(), &[], &[("radar", parts)]);
+            let template = TemplateFixture::new()
+                .page(template.pages()[0].components().to_vec())
+                .builder()
+                .theme(theme_with(&[]))
+                .widgets(template.widgets().clone())
+                .build()
+                .unwrap();
+            let notes = check_colours(&template, &FakeWidgets::new()).into_iter();
+            let notes = notes.map(|(_, note)| match note {
+                ColourNote::NotTold {
+                    part,
+                    level,
+                    required,
+                    ..
+                } => (part.as_str().to_string(), level, required),
+                ColourNote::OverImage { .. } => panic!("there is no picture"),
+            });
+            notes.collect::<Vec<_>>()
+        };
+        let text = |required| ("text_alarm".to_string(), Level::Alarm, required);
+        // Its text is white, and nobody says another.
+        let white = ("key_alarm", PartValue::Colour(grey(0xff)));
+        assert_eq!(of(std::slice::from_ref(&white)), [text(4.5)]);
+        let black = ("text_alarm", PartValue::Colour(grey(0)));
+        assert_eq!(of(&[white, black]), []);
+        // 4:1 is enough for a drawing, and not to read.
+        let dim = grey(0x70);
+        assert!(of_grey(dim) > 3.0 && of_grey(dim) < 4.5);
+        assert_eq!(of(&[("text_alarm", PartValue::Colour(dim))]), [text(4.5)]);
+        assert_eq!(of(&[("signal_alarm", PartValue::Colour(dim))]), []);
+    }
+
+    /// The contrast of `colour` on the key of the alarm of [`theme_with`], the worst of two.
+    fn of_grey(colour: Rgba8) -> f64 {
+        of(colour, grey(0x08))
     }
 }

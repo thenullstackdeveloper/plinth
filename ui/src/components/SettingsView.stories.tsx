@@ -12,6 +12,7 @@ import type {
   MotionMode,
   RenderView,
   SidebarSide,
+  WidgetCheck,
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { desktopPanel } from "../testing/desktop";
@@ -91,6 +92,9 @@ let settings: DisplaySettings;
 /** What `template_checks` answers, with no languages: the pairs of the active template's colours that fall short. */
 let checks: ContrastFailure[] = [];
 
+/** And what it says of its widgets. */
+let widgetChecks: WidgetCheck[] = [];
+
 /** The handlers of each event the view listens to, by event name. */
 let handlers: Record<string, (() => void)[]> = {};
 
@@ -111,7 +115,7 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * The backend as the Tauri commands answer: `set_display_settings`,
  * `set_key_size`, `set_layout`, `set_motion`, `set_moving_pictures`, `set_keep_mouse_off`,
  * `set_keep_windows_off`, `set_panel_on_screen` and `set_sidebar_side` save what they get and answer with all the settings, or
- * throw `failSet` when it is given; `template_checks` answers `checks`,
+ * throw `failSet` when it is given; `template_checks` answers `checks` and `widgetChecks`,
  * `list_templates` the built-in `desktop/`, on the panel, and
  * `default_theme` the default theme. The panel is where the choice puts it,
  * or the window on the main display when that one is missing, unless `saved`
@@ -168,7 +172,7 @@ function backend(
       settings = { ...settings, ...inUse(settings) };
       return settings;
     }
-    if (cmd === "template_checks") return { contrast: checks, languages: [] };
+    if (cmd === "template_checks") return { contrast: checks, languages: [], widgets: widgetChecks };
     if (cmd === "set_motion") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, motion: (args as { motion: MotionMode }).motion };
@@ -213,6 +217,7 @@ const meta = {
     usePanelStore.setState(usePanelStore.getInitialState(), true);
     mocked(invoke).mockReset();
     checks = [];
+    widgetChecks = [];
     handlers = {};
     mocked(listen).mockReset();
     mocked(listen).mockImplementation(async (event, handler) => {
@@ -315,7 +320,7 @@ export const WithATouchScreen: Story = {
         return null;
       }
       // The built-in templates are whole in the ten.
-      if (cmd === "template_checks") return { contrast: [], languages: LANGUAGES.map(({ tag }) => ({ tag, missing: 0 })) };
+      if (cmd === "template_checks") return { contrast: [], languages: LANGUAGES.map(({ tag }) => ({ tag, missing: 0 })), widgets: [] };
       return answer(cmd, args);
     });
   },
@@ -954,6 +959,31 @@ export const WithContrastProblems: Story = {
     ]);
     await expect(within(check).queryByText("No contrast problems")).toBeNull();
     // A warning, not a refusal.
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+export const WithAWidgetWrittenBadly: Story = {
+  name: "Widget warnings",
+  beforeEach: () => {
+    widgetChecks = [
+      { widget: "performance-meter", kind: "unknownPart", look: "radar", part: "sinal" },
+      { widget: "performance-meter", kind: "outOfRange", at: "radar.turn" },
+      { widget: "performance-meter", kind: "imageNotRead", at: "radar.glass" },
+      { widget: "performance-meter", kind: "crossed", at: "cpu_warn" },
+      { widget: "performance-meter", kind: "contrast", look: "gauge", part: "fill", level: "warn", ratio: 1.4, required: 3 },
+      { widget: "my-clock", kind: "missing", button: "time" },
+    ];
+  },
+  play: async ({ canvas }) => {
+    const check = await canvas.findByRole("region", { name: "Template check" });
+    const lines = await within(check).findAllByRole("listitem");
+    const said = ["sinal", "radar.turn", "radar.glass", "cpu_warn", "fill", "time"];
+    await expect(lines).toHaveLength(said.length);
+    for (const [i, name] of said.entries()) await expect(lines[i]).toHaveTextContent(name);
+    await expect(lines[0]).toHaveTextContent("performance-meter");
+    await expect(lines[5]).toHaveTextContent("my-clock");
+    // A warning, not a refusal: the template is used as it is.
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };

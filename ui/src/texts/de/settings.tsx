@@ -90,5 +90,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${text} auf ${background} · ${ratio}:1 (nötig: ${needed}:1)`,
     theme: (text, background, ratio, needed) =>
       `Design · ${text} auf ${background} · ${ratio}:1 (nötig: ${needed}:1)`,
+    widget: (widget, what) => `${widget}: ${what}`,
+    widgets: {
+      notRead: "„widget.yaml“ ist ein Link oder lässt sich nicht öffnen",
+      notYaml: "„widget.yaml“ ist kein YAML, das Plinth lesen kann, und wird nicht verwendet",
+      tooLarge: "„widget.yaml“ ist größer als 64 KB und wird nicht verwendet",
+      unknownVersion: "in „widget.yaml“ steht nicht „version: 1“, daher wird sie nicht verwendet",
+      tooMany: "nur die „widget.yaml“ der ersten 16 Widgets wird verwendet, und dieses kommt danach",
+      unknownKey: (at) => `„${at}“ gehört nicht in „widget.yaml“`,
+      unknownLook: (look) => `die Darstellung „${look}“ gibt es nicht`,
+      unknownPart: (look, part) => `${look} hat kein „${part}“`,
+      unknownSetting: (setting) => `die Einstellung „${setting}“ gibt es nicht`,
+      wrongKind: (at) => `„${at}“ ist nicht richtig geschrieben`,
+      outOfRange: (at) => `„${at}“ hat einen Wert, der nicht möglich ist`,
+      imageNotRead: (at) => `das Bild von „${at}“ fehlt oder lässt sich nicht verwenden`,
+      crossed: (at) => `„${at}“ liegt nicht unter dem anderen Grenzwert, daher gilt ein niedrigerer`,
+      missing: (button) => `Plinth hat dieses Widget nicht, und der Button „${button}“ verlangt es`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}, ${{ ok: "in Ruhe", warn: "bei der Warnung", alarm: "beim Alarm" }[level]} · „${part}“ auf der Taste · ${ratio}:1 (nötig: ${needed}:1)`,
+      overImage: (look) => `unter ${look} liegt ein Bild, daher lässt sich der Kontrast der Farben nicht messen`,
+    },
   },
 };

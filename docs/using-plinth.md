@@ -290,6 +290,10 @@ problems**. It only warns: the template stays as it is.
 Under them, the languages the template is in, and how many texts each one lacks, such as `French: 3 texts
 missing`: those are shown in English. How to write them is in [Languages](templates.md#languages).
 
+With them is what is wrong in what the template changes of a widget, such as `performance-meter: radar has no
+“sinal”`, and which widget it asks for that Plinth does not have. The template works all the same, and that part is as
+the widget comes: see [What a template changes of a widget](templates.md#what-a-template-changes-of-a-widget).
+
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
 
 ### Templates

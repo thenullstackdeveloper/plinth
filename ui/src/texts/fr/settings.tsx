@@ -91,5 +91,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${text} sur ${background} · ${ratio}:1 (il faut ${needed}:1)`,
     theme: (text, background, ratio, needed) =>
       `thème · ${text} sur ${background} · ${ratio}:1 (il faut ${needed}:1)`,
+    widget: (widget, what) => `${widget} : ${what}`,
+    widgets: {
+      notRead: "« widget.yaml » est un lien ou ne peut pas être ouvert",
+      notYaml: "« widget.yaml » n’est pas un YAML que Plinth peut lire : rien n’en est utilisé",
+      tooLarge: "« widget.yaml » dépasse 64 Ko : rien n’en est utilisé",
+      unknownVersion: "« widget.yaml » n’indique pas « version: 1 » : rien n’en est utilisé",
+      tooMany: "seul le « widget.yaml » des 16 premiers widgets est utilisé, et celui-ci vient après",
+      unknownKey: (at) => `« ${at} » n’a pas sa place dans « widget.yaml »`,
+      unknownLook: (look) => `il n’a pas de dessin « ${look} »`,
+      unknownPart: (look, part) => `${look} n’a pas de « ${part} »`,
+      unknownSetting: (setting) => `il n’a pas de paramètre « ${setting} »`,
+      wrongKind: (at) => `« ${at} » n’est pas écrit comme il faut`,
+      outOfRange: (at) => `« ${at} » a une valeur impossible`,
+      imageNotRead: (at) => `l’image de « ${at} » est absente ou inutilisable`,
+      crossed: (at) => `« ${at} » n’est pas sous son autre limite : une valeur plus basse est utilisée`,
+      missing: (button) => `Plinth n’a pas ce widget, et le bouton « ${button} » le demande`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}, ${{ ok: "au repos", warn: "à l’avertissement", alarm: "à l’alarme" }[level]} · « ${part} » sur la touche · ${ratio}:1 (il faut ${needed}:1)`,
+      overImage: (look) => `${look} a une image dessous : le contraste de ses couleurs ne peut pas être mesuré`,
+    },
   },
 };

@@ -92,5 +92,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${text} на ${background} · ${ratio}:1 (нужно ${needed}:1)`,
     theme: (text, background, ratio, needed) =>
       `тема · ${text} на ${background} · ${ratio}:1 (нужно ${needed}:1)`,
+    widget: (widget, what) => `${widget}: ${what}`,
+    widgets: {
+      notRead: "«widget.yaml» — это ссылка, или его не удаётся открыть",
+      notYaml: "«widget.yaml» — не YAML, который Plinth может прочитать, поэтому он не используется",
+      tooLarge: "«widget.yaml» больше 64 КБ, поэтому он не используется",
+      unknownVersion: "в «widget.yaml» нет «version: 1», поэтому он не используется",
+      tooMany: "используется только «widget.yaml» первых 16 виджетов, а этот идёт дальше",
+      unknownKey: (at) => `«${at}» не место в «widget.yaml»`,
+      unknownLook: (look) => `у него нет рисунка «${look}»`,
+      unknownPart: (look, part) => `у ${look} нет «${part}»`,
+      unknownSetting: (setting) => `у него нет настройки «${setting}»`,
+      wrongKind: (at) => `«${at}» записано не так, как нужно`,
+      outOfRange: (at) => `у «${at}» недопустимое значение`,
+      imageNotRead: (at) => `изображения для «${at}» нет, или его нельзя использовать`,
+      crossed: (at) => `«${at}» не ниже второго порога, поэтому используется значение поменьше`,
+      missing: (button) => `в Plinth нет этого виджета, а его просит кнопка «${button}»`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}, ${{ ok: "в покое", warn: "при предупреждении", alarm: "при тревоге" }[level]} · «${part}» на клавише · ${ratio}:1 (нужно ${needed}:1)`,
+      overImage: (look) => `под ${look} есть изображение, поэтому контраст цветов измерить нельзя`,
+    },
   },
 };

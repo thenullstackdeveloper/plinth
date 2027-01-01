@@ -7551,6 +7551,71 @@ sidebar:
         assert!(shown.any(|asset| *asset.bytes == *fire().bytes));
     }
 
+    /// What a template changes of its widgets is in its folder, and so it is in the copy of one
+    /// of Plinth; the panel has it after saving, there and in one of the user's.
+    #[test]
+    fn saving_keeps_what_a_template_changes_of_its_widgets() {
+        const SAYS: &str = "version: 1\nlooks: { radar: { turn: 2s, glass: glass.svg } }\n";
+        for (folder, key) in [("builtin", "builtin:metered/"), ("user", "metered/")] {
+            let mut bench = Bench::showing("metered", None, None, &[]);
+            let root = bench.root.join(folder).join("metered");
+            let widgets = root.join("widgets/performance-meter");
+            std::fs::create_dir_all(&widgets).unwrap();
+            let meter =
+                "{ id: meter, position: { row: 0, col: 2 }, widget: { name: performance-meter } }";
+            let yaml = with(
+                &titled(TEMPLATE, "Metered"),
+                "      - { id: map,",
+                &format!("      - {meter}\n      - {{ id: map,"),
+            );
+            std::fs::write(root.join("template.yaml"), yaml).unwrap();
+            std::fs::write(widgets.join("widget.yaml"), SAYS).unwrap();
+            std::fs::write(widgets.join("glass.svg"), SWORD).unwrap();
+            let shown = Panel::new(
+                &read(&bench.folders, Some(key)).unwrap(),
+                StaticKeybindProvider::none(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::default(),
+                PANEL_SIZE,
+            )
+            .expect("the template loads")
+            .named(Some(key.to_string()));
+            bench.panel = Arc::new(Mutex::new(shown));
+            let changed = |bench: &Bench| {
+                let panel = bench.panel.lock().unwrap();
+                let template = panel.loaded_template();
+                let has_glass =
+                    |image: &plinth_domain::ImageAsset| *image.bytes == *SWORD.as_bytes();
+                (
+                    template.widgets().clone(),
+                    template.images().iter().any(has_glass),
+                )
+            };
+            let original = files_in(&root);
+
+            let (_, opened) = bench.open_shown();
+            let saved = bench.save_as(&opened, &with_h(&opened), false).unwrap();
+
+            let copy = bench
+                .root
+                .join("user")
+                .join(saved.key.trim_end_matches('/'));
+            assert_eq!(copy == root, folder == "user", "{folder}");
+            let copied = copy.join("widgets/performance-meter");
+            let there = |path: &str| std::fs::read_to_string(copied.join(path)).unwrap();
+            assert_eq!(there("widget.yaml"), SAYS, "{folder}");
+            assert_eq!(there("glass.svg"), SWORD, "{folder}");
+            if folder == "builtin" {
+                assert_eq!(files_in(&root), original);
+            }
+            assert_eq!(bench.shown(), Some(saved.key), "{folder}");
+            let (widgets, has_glass) = changed(&bench);
+            assert!(has_glass, "{folder}: the panel has the glass");
+            assert_eq!(widgets.len(), 1, "{folder}");
+        }
+    }
+
     #[test]
     fn a_picture_no_longer_used_stays() {
         let bench = dressed("picture-stays", "user");

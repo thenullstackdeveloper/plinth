@@ -11,6 +11,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::error::{InvalidCode, TemplateInvalid};
+use crate::widget::WidgetName;
 
 /// The image formats a template may use, still or animated: four raster
 /// formats and SVG, which the window only ever paints as an image.
@@ -113,6 +114,13 @@ impl ImagePath {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// This path, of a picture a template gives to the widget `name`, from the
+    /// template's folder: in `widgets/<name>/`, two parts more than it may
+    /// write.
+    pub fn in_widget(&self, name: &WidgetName) -> Self {
+        Self(format!("widgets/{}/{}", name.as_str(), self.0))
     }
 
     /// The format the extension promises.

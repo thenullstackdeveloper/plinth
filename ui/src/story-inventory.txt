@@ -230,6 +230,7 @@ components/SettingsView.stories.tsx#TheMovingPictures
 components/SettingsView.stories.tsx#ALongRefusalIsReadWithoutScrolling
 components/SettingsView.stories.tsx#PickingTheCheckedChoiceDismissesTheRefusal
 components/SettingsView.stories.tsx#WithContrastProblems
+components/SettingsView.stories.tsx#WithAWidgetWrittenBadly
 components/SettingsView.stories.tsx#WithoutContrastProblems
 components/SettingsView.stories.tsx#InSpanish
 components/Sidebar.stories.tsx#Unlocked

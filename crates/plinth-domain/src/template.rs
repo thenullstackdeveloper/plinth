@@ -11,7 +11,7 @@ use std::convert::Infallible;
 use crate::action::{Action, AppAction, LauncherName, LoopAction, Ref};
 use crate::error::{FitArea, InvalidCode, Location, TemplateInvalid};
 use crate::gesture::{Gesture, GestureTimes};
-use crate::image::{ImageAsset, ImageRef};
+use crate::image::{ImageAsset, ImagePath, ImageRef};
 use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::language::{choose, decimal_mark, LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
@@ -19,7 +19,7 @@ use crate::runtime::LockRule;
 use crate::show::{Condition, Face, Reading, Show, Source};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeName, ThemeOverrides, Tone, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
-use crate::widget::WidgetUse;
+use crate::widget::{WidgetLooks, WidgetName, WidgetUse};
 
 /// Identifier of a component, unique within the template.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -745,6 +745,8 @@ pub struct TemplateBuilder {
     gestures: GestureTimes,
     swipe_disabled_when_locked: Option<bool>,
     english_base: bool,
+    widgets: BTreeMap<WidgetName, WidgetLooks>,
+    widget_pictures: BTreeMap<ImagePath, ImageRef>,
 }
 
 impl TemplateBuilder {
@@ -771,6 +773,8 @@ impl TemplateBuilder {
             gestures: GestureTimes::default(),
             swipe_disabled_when_locked: None,
             english_base: false,
+            widgets: BTreeMap::new(),
+            widget_pictures: BTreeMap::new(),
         }
     }
 
@@ -804,6 +808,19 @@ impl TemplateBuilder {
 
     pub fn images(mut self, images: Vec<ImageAsset>) -> Self {
         self.images = images;
+        self
+    }
+
+    /// What it changes of each widget, by its name.
+    pub fn widgets(mut self, widgets: BTreeMap<WidgetName, WidgetLooks>) -> Self {
+        self.widgets = widgets;
+        self
+    }
+
+    /// Which of the images each picture of [`TemplateBuilder::widgets`] is, by its
+    /// path from the template's folder ([`ImagePath::in_widget`]).
+    pub fn widget_pictures(mut self, pictures: BTreeMap<ImagePath, ImageRef>) -> Self {
+        self.widget_pictures = pictures;
         self
     }
 
@@ -916,6 +933,8 @@ impl TemplateBuilder {
             gestures: self.gestures,
             swipe_disabled_when_locked: self.swipe_disabled_when_locked,
             english_base: self.english_base,
+            widgets: self.widgets,
+            widget_pictures: self.widget_pictures,
             decimal_mark: '.',
         })
     }
@@ -1276,6 +1295,9 @@ pub struct Template {
     /// of its texts, or the keys of a gesture, has its languages beside it. Else nobody says which
     /// language it is in, as in the templates written before that.
     english_base: bool,
+    /// What it changes of each widget its buttons have, by its name.
+    widgets: BTreeMap<WidgetName, WidgetLooks>,
+    widget_pictures: BTreeMap<ImagePath, ImageRef>,
     /// What goes before the decimals of the number of a widget.
     decimal_mark: char,
 }
@@ -1334,6 +1356,17 @@ impl Template {
     /// stays still when the page changes. `None` when the template has none.
     pub fn panel_background(&self) -> Option<ImageRef> {
         self.panel_background
+    }
+
+    /// What it changes of each widget, by its name.
+    pub fn widgets(&self) -> &BTreeMap<WidgetName, WidgetLooks> {
+        &self.widgets
+    }
+
+    /// The image at `path` in the folder of the widget `name`, if the template has
+    /// it.
+    pub fn widget_picture(&self, name: &WidgetName, path: &ImagePath) -> Option<ImageRef> {
+        self.widget_pictures.get(&path.in_widget(name)).copied()
     }
 
     /// The template's images, in the order `ImageRef` counts them.
@@ -2522,8 +2555,8 @@ fn fits(area: FitArea, needed: u32, available: u32) -> Result<(), TemplateInvali
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::ImageKind;
     use crate::image::ImageRef;
-    use crate::image::{ImageKind, ImagePath};
     use crate::key::{KeyChord, KeyMacro, ScanCode};
     use crate::language::FaceEntry;
     use crate::show::Condition;

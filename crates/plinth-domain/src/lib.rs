@@ -64,8 +64,8 @@ pub use view::{
     ViewKey, MAX_DISPLAY_NAME_CHARS,
 };
 pub use widget::{
-    Level, ParamValue, Readings, Values, WidgetAnswer, WidgetAsk, WidgetName, WidgetUse,
-    WidgetValue, Word,
+    Level, ParamValue, PartValue, Readings, Values, WidgetAnswer, WidgetAsk, WidgetLooks,
+    WidgetName, WidgetUse, WidgetValue, Word,
 };
 
 #[cfg(test)]

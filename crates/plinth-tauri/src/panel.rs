@@ -14,24 +14,24 @@ use plinth_application::usecases::{
     can_unlock, check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
 use plinth_application::{
-    ask_widgets, look_key, navigate, press, query_render_state_with, read_for_widgets,
-    read_sources, reading_now, release_all, ActionKind, ActiveView, AppError, Background, Clock,
-    ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
-    Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, NoWidgets, Outcome, PageView,
-    Prefs, Shape, StoreError, SystemReadings, UprightBar, WidgetUnit, WidgetValueView, WidgetView,
-    Widgets, ASK_EVERY,
+    ask_widgets, check_colours, check_widgets, look_key, navigate, press, query_render_state_with,
+    read_for_widgets, read_sources, reading_now, release_all, ActionKind, ActiveView, AppError,
+    Background, Clock, ColourNote, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
+    GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
+    NoWidgets, Outcome, PageView, Prefs, Shape, StoreError, SystemReadings, UprightBar, WidgetNote,
+    WidgetUnit, WidgetValueView, WidgetView, Widgets, ASK_EVERY,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, BarShape, Component, ComponentId, Effects, Gesture, GestureTimes,
     HoldEffect, ImageAsset, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, Level,
     LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
-    Room, RuntimeState, SidebarSide, Template, ViewKey,
+    Room, RuntimeState, SidebarSide, Template, ViewKey, WidgetName,
 };
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::template_dir::TemplatePackage;
-use plinth_infra::template_fs::FsTemplateSource;
+use plinth_infra::template_fs::{FsTemplateSource, Loaded};
 use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 
@@ -600,6 +600,15 @@ pub struct WidgetValueDto {
     pub unit: &'static str,
 }
 
+/// `level` as the UI knows it.
+pub(crate) fn level_name(level: Level) -> &'static str {
+    match level {
+        Level::Ok => "ok",
+        Level::Warn => "warn",
+        Level::Alarm => "alarm",
+    }
+}
+
 impl From<WidgetView> for WidgetDto {
     fn from(view: WidgetView) -> Self {
         WidgetDto {
@@ -609,11 +618,7 @@ impl From<WidgetView> for WidgetDto {
                 Shape::Wide => "wide",
             },
             beats: view.beats,
-            level: match view.level {
-                Level::Ok => "ok",
-                Level::Warn => "warn",
-                Level::Alarm => "alarm",
-            },
+            level: level_name(view.level),
             numbers: view
                 .numbers
                 .into_iter()
@@ -716,6 +721,8 @@ where
     /// The template as it was loaded: what every fit check goes on, so a
     /// template that fits keeps fitting whatever launchers show.
     full_template: Template,
+    /// What was not read of what `full_template` changes of its widgets.
+    widget_notes: Vec<(WidgetName, WidgetNote)>,
     /// The template on screen: `full_template` in the language it takes
     /// for `languages` (`Template::language_for`), with only the launchers
     /// `launchers` shows (`Template::shown`). The view, the presses and the
@@ -848,7 +855,10 @@ where
         size: PanelSize,
     ) -> Result<Self, NotShown> {
         let source = FsTemplateSource::new(provider.catalog()).map_err(NotShown::DidNotLoad)?;
-        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
+        let Loaded {
+            template,
+            widget_notes,
+        } = source.load_noting(package).map_err(NotShown::DidNotLoad)?;
         // Saved preferences win over the template; none yet means first launch.
         let saved = config.load().ok();
         let key_size = saved
@@ -900,6 +910,7 @@ where
         let panel = Self {
             template: shown,
             full_template: template,
+            widget_notes,
             languages,
             keys: None,
             spoken,
@@ -964,6 +975,20 @@ where
         &self.full_template
     }
 
+    /// What is wrong with what the template on screen says of its widgets: what was
+    /// not read of it, and what the widgets there are do not take.
+    pub fn widget_notes(&self) -> Vec<(WidgetName, WidgetNote)> {
+        let read = self.widget_notes.iter().cloned();
+        read.chain(check_widgets(&self.full_template, self.widgets.as_ref()))
+            .collect()
+    }
+
+    /// The colours it writes for its widgets that are not told from their keys, or
+    /// cannot be measured.
+    pub fn widget_colours(&self) -> Vec<(WidgetName, ColourNote)> {
+        check_colours(&self.full_template, self.widgets.as_ref())
+    }
+
     /// Replaces the template with `package`, chosen by the user as `name`.
     /// On success the panel starts over on page 0, unlocked, on the same
     /// side, with new image ids, and the choice is saved; a template that
@@ -975,11 +1000,12 @@ where
     ) -> Result<(), NotShown> {
         let source =
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
-        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
-        template
+        let loaded = source.load_noting(package).map_err(NotShown::DidNotLoad)?;
+        loaded
+            .template
             .check_fit_in(self.room, KeySize::Small.px())
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
-        self.put_template(template, Some(name));
+        self.put_template(loaded, Some(name));
         self.left.remove(name);
         self.last_template = Some(name.to_string());
         self.save_prefs();
@@ -1051,14 +1077,15 @@ where
     ) -> Result<(), NotShown> {
         let source =
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
-        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
-        template
+        let loaded = source.load_noting(package).map_err(NotShown::DidNotLoad)?;
+        loaded
+            .template
             .check_fit_in(self.room, KeySize::Small.px())
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         let (for_app, held_back, starts_over) = (self.for_app, self.held_back, self.starts_over);
         let mut back = self.state.at_rest();
         let locked = self.state.is_locked();
-        self.put_template(template, name.as_deref());
+        self.put_template(loaded, name.as_deref());
         // It is the same one: why it is there does not change.
         (self.for_app, self.held_back, self.starts_over) = (for_app, held_back, starts_over);
         if locked {
@@ -1166,14 +1193,15 @@ where
     ) -> Result<(), NotShown> {
         let source =
             FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
-        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
-        template
+        let loaded = source.load_noting(package).map_err(NotShown::DidNotLoad)?;
+        loaded
+            .template
             .check_fit_in(room, KeySize::Small.px())
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         for key in [self.template_name.clone(), name.map(str::to_string)] {
             key.and_then(|key| self.left.remove(&key));
         }
-        self.put_template(template, name);
+        self.put_template(loaded, name);
         self.take_room(room);
         Ok(())
     }
@@ -1266,11 +1294,15 @@ where
         }
     }
 
-    /// Puts `template`, named `name`, on screen: page 0, unlocked, on the
+    /// Puts `loaded`, a template named `name`, on screen: page 0, unlocked, on the
     /// same side, with new image ids, nothing read and every button that
     /// shows a source due at once. What the template before kept running
     /// is stopped first: its buttons are gone.
-    fn put_template(&mut self, template: Template, name: Option<&str>) {
+    fn put_template(&mut self, loaded: Loaded, name: Option<&str>) {
+        let Loaded {
+            template,
+            widget_notes,
+        } = loaded;
         self.release_all();
         self.for_app = false;
         self.held_back = false;
@@ -1287,6 +1319,7 @@ where
             self.launchers.as_ref(),
         );
         self.full_template = template;
+        self.widget_notes = widget_notes;
         self.state = RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
         self.template_name = name.map(str::to_string);
     }
@@ -9338,6 +9371,33 @@ sidebar:
         assert!(panel.set_own_language(LanguageTag::parse("es").unwrap()));
         assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "46");
         assert_eq!(widgets.asks().len(), 1);
+    }
+
+    /// What was not read of a template is of that one: another has its own, and the same one
+    /// mended has none.
+    #[test]
+    fn another_template_takes_what_was_not_read_with_it() {
+        let file = "widgets/performance-meter/widget.yaml";
+        let folder = |test: &str, says: &str| image_folder(test, &[(file, says.into())]);
+        let wrong = folder("widget-wrong", "version: 2\n");
+        let broken = folder("widget-broken", "looks: {");
+        let well = folder("widget-well", "version: 1\n");
+        let of = |folder: &Path| folder_package(folder, with_buttons(&[CPU]));
+        let (mut panel, _, _) = metered(&[CPU]);
+        let notes = |panel: &TestPanel<InMemoryConfigStore>| -> Vec<WidgetNote> {
+            let notes = panel.widget_notes().into_iter();
+            notes.map(|(_, note)| note).collect()
+        };
+        assert_eq!(notes(&panel), []);
+        panel.switch_template("wrong/", &of(&wrong)).unwrap();
+        assert_eq!(notes(&panel), [WidgetNote::UnknownVersion]);
+        panel.switch_template("broken/", &of(&broken)).unwrap();
+        assert_eq!(notes(&panel), [WidgetNote::NotYaml]);
+        panel.put_edited(&of(&well)).unwrap();
+        assert_eq!(notes(&panel), []);
+        for folder in [wrong, broken, well] {
+            let _ = std::fs::remove_dir_all(folder);
+        }
     }
 
     /// A template without widgets asks for no drawing.

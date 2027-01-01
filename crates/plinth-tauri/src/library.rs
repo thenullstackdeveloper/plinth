@@ -829,6 +829,49 @@ mod tests {
         );
     }
 
+    /// What a template changes of its widgets goes with it, whole, and from then on each has
+    /// its own.
+    #[test]
+    fn a_copy_has_the_widget_folder() {
+        const SAYS: &[u8] = b"version: 1\nlooks: { radar: { glass: in/glass.png } }\n";
+        for folder in ["builtin", "user"] {
+            let yaml = titled(KEYS_TEMPLATE, "Raid");
+            let file = |path: &str| format!("{folder}/raid/{path}");
+            let desk = Desk::new(
+                "widgets",
+                &[
+                    (&file("template.yaml"), yaml.as_bytes()),
+                    (&file("widgets/performance-meter/widget.yaml"), SAYS),
+                    (&file("widgets/performance-meter/in/glass.png"), WOLF),
+                    // Of a widget none of its buttons has, and a file of its author.
+                    (&file("widgets/my-clock/widget.yaml"), MIST),
+                    (&file("widgets/notes.txt"), b"by hand"),
+                ],
+            );
+            let widgets = |of: &str| {
+                let mut files = desk.files(of);
+                files.remove("template.yaml");
+                files
+            };
+            let original = widgets(&format!("{folder}/raid"));
+            assert_eq!(original.len(), 4);
+            let key = if folder == "builtin" {
+                "builtin:raid/"
+            } else {
+                "raid/"
+            };
+            assert_eq!(duplicate(&desk, key), Ok("Raid 2/".to_string()), "{folder}");
+            assert_eq!(widgets("user/Raid 2"), original, "{folder}");
+
+            let of_the_copy = "user/Raid 2/widgets/performance-meter/";
+            for (path, bytes) in [("widget.yaml", MIST), ("in/glass.png", MIST)] {
+                std::fs::write(desk.root.join(of_the_copy).join(path), bytes).unwrap();
+            }
+            assert_ne!(widgets("user/Raid 2"), original, "{folder}");
+            assert_eq!(widgets(&format!("{folder}/raid")), original, "{folder}");
+        }
+    }
+
     /// Those of Plinth have a title now, and the copy is called after it and not
     /// after their folder.
     #[test]

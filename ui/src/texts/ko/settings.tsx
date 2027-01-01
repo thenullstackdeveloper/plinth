@@ -85,5 +85,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${background} 위에 ${text} · ${ratio}:1 (${needed}:1 필요)`,
     theme: (text, background, ratio, needed) =>
       `테마 · ${background} 위에 ${text} · ${ratio}:1 (${needed}:1 필요)`,
+    widget: (widget, what) => `${widget}: ${what}`,
+    widgets: {
+      notRead: "“widget.yaml” 파일이 링크이거나 열 수 없어요",
+      notYaml: "“widget.yaml” 파일이 Plinth가 읽을 수 있는 YAML이 아니어서 사용하지 않아요",
+      tooLarge: "“widget.yaml” 파일이 64 KB를 넘어서 사용하지 않아요",
+      unknownVersion: "“widget.yaml” 파일에 “version: 1”이 없어서 사용하지 않아요",
+      tooMany: "처음 16개 위젯의 “widget.yaml”만 사용하는데, 이 위젯은 그 뒤에 있어요",
+      unknownKey: (at) => `“${at}” 항목은 “widget.yaml”에 쓸 수 없어요`,
+      unknownLook: (look) => `“${look}” 그림이 없어요`,
+      unknownPart: (look, part) => `${look}에 “${part}” 항목이 없어요`,
+      unknownSetting: (setting) => `“${setting}” 설정이 없어요`,
+      wrongKind: (at) => `“${at}” 항목을 쓰는 방식이 잘못됐어요`,
+      outOfRange: (at) => `“${at}” 항목에 쓸 수 없는 값이 있어요`,
+      imageNotRead: (at) => `“${at}” 항목의 이미지가 없거나 사용할 수 없어요`,
+      crossed: (at) => `“${at}” 항목이 다른 기준보다 낮지 않아서 더 낮은 값을 사용해요`,
+      missing: (button) => `Plinth에 이 위젯이 없는데 “${button}” 버튼이 요청해요`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}, ${{ ok: "평소", warn: "경고일 때", alarm: "알람일 때" }[level]} · 키 위에 “${part}” · ${ratio}:1 (${needed}:1 필요)`,
+      overImage: (look) => `${look} 아래에 이미지가 있어서 색의 대비를 잴 수 없어요`,
+    },
   },
 };

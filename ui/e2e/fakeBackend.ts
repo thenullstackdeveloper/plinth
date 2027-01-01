@@ -44,6 +44,7 @@ import type {
   TemplateList,
   TemplateQuestion,
   ThemeVars,
+  WidgetCheck,
   WidgetDto,
 } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
@@ -289,6 +290,8 @@ export type FakeOptions = {
   contrast?: ContrastFailure[];
   /** The languages `template_checks` says the template is in, and what each lacks. None when absent. */
   languages?: LanguageCheck[];
+  /** What `template_checks` says of the widgets of the template. Nothing when absent. */
+  widgetChecks?: WidgetCheck[];
   /** The language the template is shown in; `null`, as for one that does not say it, when absent. */
   templateLanguage?: string | null;
   /** What `import_summary` answers, for the import window; `DEFAULT_IMPORT_SUMMARY` when absent. */
@@ -642,6 +645,26 @@ export const THREE_DISPLAYS: Display[] = [
   { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, scale: 1, primary: false },
 ];
 
+/** One of each thing `template_checks` can say of a widget, for a template whose author wrote it badly. */
+export const WIDGET_CHECKS: WidgetCheck[] = [
+  { widget: "performance-meter", kind: "notRead" },
+  { widget: "performance-meter", kind: "notYaml" },
+  { widget: "performance-meter", kind: "tooLarge" },
+  { widget: "performance-meter", kind: "unknownVersion" },
+  { widget: "performance-meter", kind: "tooMany" },
+  { widget: "performance-meter", kind: "unknownKey", at: "colours" },
+  { widget: "performance-meter", kind: "unknownLook", look: "sonar" },
+  { widget: "performance-meter", kind: "unknownPart", look: "radar", part: "sinal" },
+  { widget: "performance-meter", kind: "unknownSetting", setting: "cpu_wran" },
+  { widget: "performance-meter", kind: "wrongKind", at: "radar.signal" },
+  { widget: "performance-meter", kind: "outOfRange", at: "radar.turn" },
+  { widget: "performance-meter", kind: "imageNotRead", at: "radar.glass" },
+  { widget: "performance-meter", kind: "crossed", at: "cpu_warn" },
+  { widget: "my-clock", kind: "missing", button: "time" },
+  { widget: "performance-meter", kind: "contrast", look: "gauge", part: "fill", level: "ok", ratio: 1.04, required: 3 },
+  { widget: "performance-meter", kind: "overImage", look: "bar" },
+];
+
 /** `count` pairs of colours that fall short of their contrast, each of its own button: `key_1`, `key_2`… */
 export function contrastProblems(count: number): ContrastFailure[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -693,6 +716,8 @@ type TemplateData = {
   contrast: ContrastFailure[];
   /** The languages it is in, and what each lacks. */
   languages: LanguageCheck[];
+  /** What is wrong with what it says of its widgets. */
+  widgetChecks: WidgetCheck[];
   /** The language it is shown in, if it says it. */
   language: string | null;
   /** The key of `images` behind the whole panel, if any. */
@@ -723,6 +748,7 @@ function templateData(options: FakeOptions): TemplateData {
     on: options.on ?? {},
     contrast: options.contrast ?? [],
     languages: options.languages ?? [],
+    widgetChecks: options.widgetChecks ?? [],
     language: options.templateLanguage ?? null,
     ...(options.panelBackgroundId !== undefined && { panelBackgroundId: options.panelBackgroundId }),
   };
@@ -926,7 +952,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * tray does, and `emitReadings` give buttons new labels and fire
  * `panel-readings`, as Rust's reading thread does. A button with no tap
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
- * view unchanged. `template_checks` answers with the template's `options.contrast` and `options.languages`, and
+ * view unchanged. `template_checks` answers with the template's `options.contrast`, `options.languages` and `options.widgetChecks`, and
  * `default_theme` with the default theme, whatever the template's. `fit_settings_window` answers
  * with nothing, and the page keeps its size, unless it has the window of `giveWindow`. The import window's `import_summary` answers with
  * `options.importSummary`, `import_accept` and `import_save_report` with
@@ -2084,7 +2110,7 @@ export function fakeWindow(
           return null;
         case "template_checks":
           await whileHeld(cmd);
-          return { contrast: data.contrast, languages: data.languages };
+          return { contrast: data.contrast, languages: data.languages, widgets: data.widgetChecks };
         case "default_theme":
           return setup.defaultTheme;
         case "list_templates": {

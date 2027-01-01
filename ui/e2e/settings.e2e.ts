@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
-import type { KeySize, OpenApplication } from "../src/adapters/panelApi";
+import type { KeySize, OpenApplication, WidgetCheck } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import { asRead } from "../src/testing/saying";
 import { CATALOGUES } from "../src/texts";
@@ -36,6 +36,7 @@ import {
   readout,
   TEN_LANGUAGES,
   THREE_DISPLAYS,
+  WIDGET_CHECKS,
 } from "./fakeBackend";
 import { expectFits, giveWindow, leaveSection, resizeByHand, settled, type Size, sizeOf, sizesAsked, SMALL, unreached, widenLetters } from "./windowSize";
 
@@ -1196,6 +1197,20 @@ test("settings lists the template's contrast problems", async ({ page }) => {
   // Another template picked in the tray is checked again.
   await emitPanelChanged(page);
   await expect(check.getByText("No contrast problems")).toBeVisible();
+  await expect(check.getByRole("listitem")).toHaveCount(0);
+});
+
+test("the review of the template says what is wrong with a widget, by its name in the file", async ({ page }) => {
+  const sinal: WidgetCheck = { widget: "performance-meter", kind: "unknownPart", look: "radar", part: "sinal" };
+  await openSpeaking(page, "es", { widgetChecks: [sinal] });
+  const check = page.getByRole("region", { name: "Revisión de la plantilla" });
+  await expect(check.getByRole("listitem")).toHaveText(["performance-meter: radar no tiene «sinal»"]);
+  // It is a warning: the template is used, and nothing is shown as an error.
+  await expect(check.getByText("Sin problemas de contraste")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Mended and picked again, it has nothing to say.
+  await emitPanelChanged(page);
   await expect(check.getByRole("listitem")).toHaveCount(0);
 });
 
@@ -3288,6 +3303,19 @@ for (const tag of SPOKEN) {
     await openSpeaking(page, tag, { contrast: contrastProblems(1) });
     const line = contrastCheck(page).getByRole("listitem").first();
     for (const ratio of RATIOS[tag]) await expect(line).toContainText(`${ratio}:1`);
+  });
+}
+
+for (const tag of SPOKEN) {
+  test(`in ${tag} all that can be wrong with a widget is read whole`, async ({ page }) => {
+    await openSpeaking(page, tag, { widgetChecks: WIDGET_CHECKS });
+    const lines = contrastCheck(page).getByRole("listitem");
+    await expect(lines).toHaveCount(WIDGET_CHECKS.length);
+    for (const line of await lines.all()) {
+      await line.scrollIntoViewIfNeeded();
+      const cut = await line.evaluate((each) => each.scrollWidth > each.clientWidth + 1 || each.getBoundingClientRect().right > innerWidth);
+      expect(cut, (await line.textContent()) ?? "").toBe(false);
+    }
   });
 }
 

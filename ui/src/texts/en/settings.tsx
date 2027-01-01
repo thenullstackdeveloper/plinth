@@ -96,5 +96,28 @@ export const settings = {
       `${id} · ${text} on ${background} · ${ratio}:1 (needs ${needed}:1)`,
     theme: (text: string, background: string, ratio: string, needed: string): string =>
       `theme · ${text} on ${background} · ${ratio}:1 (needs ${needed}:1)`,
+    /** What is wrong with what it says of a widget, `widget` by its key: a line each, `what` being one of those under it. */
+    widget: (widget: string, what: string): string => `${widget}: ${what}`,
+    widgets: {
+      notRead: "“widget.yaml” is a link, or cannot be opened",
+      notYaml: "“widget.yaml” is not YAML Plinth can read, so none of it is used",
+      tooLarge: "“widget.yaml” is over 64 KB, so none of it is used",
+      unknownVersion: "“widget.yaml” does not say “version: 1”, so none of it is used",
+      tooMany: "only the “widget.yaml” of the first 16 widgets is used, and this one comes later",
+      /** What is named is as the file writes it: a part by its drawing, `radar.turn`, or a setting, `cpu_warn`. */
+      unknownKey: (at: string): string => `“${at}” has no place in “widget.yaml”`,
+      unknownLook: (look: string): string => `it has no drawing “${look}”`,
+      unknownPart: (look: string, part: string): string => `${look} has no “${part}”`,
+      unknownSetting: (setting: string): string => `it has no setting “${setting}”`,
+      wrongKind: (at: string): string => `“${at}” is not written as it has to be`,
+      outOfRange: (at: string): string => `“${at}” has a value it cannot have`,
+      imageNotRead: (at: string): string => `the image of “${at}” is not there or cannot be used`,
+      crossed: (at: string): string => `“${at}” is not under the limit it goes with, so a lower one is used`,
+      missing: (button: string): string => `Plinth does not have this widget, and the button “${button}” asks for it`,
+      /** A colour that is not told from the key it is on in `level`. */
+      contrast: (look: string, part: string, level: "ok" | "warn" | "alarm", ratio: string, needed: string): string =>
+        `${look}, ${{ ok: "at rest", warn: "in the warning", alarm: "in the alarm" }[level]} · “${part}” on the key · ${ratio}:1 (needs ${needed}:1)`,
+      overImage: (look: string): string => `${look} has an image under it, so the contrast of its colours cannot be measured`,
+    },
   },
 };

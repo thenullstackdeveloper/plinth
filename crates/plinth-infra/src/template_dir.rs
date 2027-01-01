@@ -29,9 +29,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use plinth_application::{ImageProblem, ReadProblem, TemplateError};
-use plinth_domain::ImagePath;
+use plinth_domain::{ImagePath, WidgetName};
 
 use crate::data_dir::DataDir;
+use crate::widget_yaml::WIDGET_FILE;
 
 /// The file a template folder holds its YAML in.
 pub const FOLDER_TEMPLATE_FILE: &str = "template.yaml";
@@ -222,46 +223,120 @@ impl TemplateAssets {
         let Some(root) = self.folder() else {
             return Err(TemplateError::Image(ImageProblem::SingleFile));
         };
-        let leaves = || TemplateError::Image(ImageProblem::LeavesTheFolder { path: shown() });
-        let unreadable = |e: std::io::Error| {
-            TemplateError::Image(ImageProblem::Unreadable {
-                path: shown(),
-                detail: e.to_string(),
+        let found = Found::in_folder(root, path.parts(), max_bytes);
+        found.and_then(|found| found.read(max_bytes)).map_err(|e| {
+            let (path, max) = (shown(), max_bytes);
+            TemplateError::Image(match e {
+                FileProblem::LeavesTheFolder => ImageProblem::LeavesTheFolder { path },
+                FileProblem::System(e) => ImageProblem::Unreadable {
+                    path,
+                    detail: e.to_string(),
+                },
+                FileProblem::NotARegularFile => ImageProblem::NotARegularFile { path },
+                FileProblem::TooLarge { bytes } => ImageProblem::TooLarge { path, bytes, max },
+                FileProblem::Grew => ImageProblem::Grew { path, max },
             })
-        };
+        })
+    }
 
+    /// The image at `path` with what [`TemplateAssets::read`] checks before it opens
+    /// it, and without opening it. `None` if it cannot be read, or is not written yet.
+    pub(crate) fn find(&self, path: &ImagePath, max_bytes: u64) -> Option<Found> {
+        if self.unwritten(path).is_some() {
+            return None;
+        }
+        Found::in_folder(self.folder()?, path.parts(), max_bytes).ok()
+    }
+
+    /// Whether the template has something where what it changes of the widget `name`
+    /// is said, be it a file that can be read or not. Of a name Windows keeps for a
+    /// device it has nothing: no folder is called so.
+    pub(crate) fn has_widget_file(&self, name: &WidgetName) -> bool {
+        let Some(folder) = self.folder() else {
+            return false;
+        };
+        let mut file = folder.to_path_buf();
+        file.extend(widget_file(name));
+        !is_reserved(name.as_str()) && !is_gone(&file)
+    }
+
+    /// Reads what the template changes of the widget `name`, at most `max_bytes`, with
+    /// the checks of [`TemplateAssets::read`].
+    pub(crate) fn read_widget_file(
+        &self,
+        name: &WidgetName,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, FileProblem> {
+        let folder = self.folder().ok_or(FileProblem::NotARegularFile)?;
+        Found::in_folder(folder, widget_file(name).into_iter(), max_bytes)?.read(max_bytes)
+    }
+}
+
+/// The path of what a template changes of the widget `name`, by its parts.
+fn widget_file(name: &WidgetName) -> [&str; 3] {
+    ["widgets", name.as_str(), WIDGET_FILE]
+}
+
+/// Why a file of a template is not read.
+#[derive(Debug)]
+pub(crate) enum FileProblem {
+    /// There is a link on the way to it, or it is somewhere else.
+    LeavesTheFolder,
+    System(std::io::Error),
+    NotARegularFile,
+    TooLarge {
+        bytes: u64,
+    },
+    /// It was small enough when it was looked at, and no longer.
+    Grew,
+}
+
+/// A file of the folder of a template that can be opened: see
+/// [`TemplateAssets::read`].
+#[derive(Debug)]
+pub(crate) struct Found {
+    /// Its canonical path.
+    pub(crate) path: PathBuf,
+    pub(crate) bytes: u64,
+}
+
+impl Found {
+    /// The one `parts` lead to below `root`, if it is no longer than `max_bytes`.
+    fn in_folder<'a>(
+        root: &Path,
+        parts: impl Iterator<Item = &'a str>,
+        max_bytes: u64,
+    ) -> Result<Self, FileProblem> {
         let mut full = root.to_path_buf();
-        for part in path.parts() {
+        for part in parts {
             full.push(part);
-            let meta = std::fs::symlink_metadata(&full).map_err(unreadable)?;
+            let meta = std::fs::symlink_metadata(&full).map_err(FileProblem::System)?;
             if meta.file_type().is_symlink() {
-                return Err(leaves());
+                return Err(FileProblem::LeavesTheFolder);
             }
         }
-        let canonical_root = root.canonicalize().map_err(unreadable)?;
-        let canonical = full.canonicalize().map_err(unreadable)?;
-        if !canonical.starts_with(&canonical_root) {
-            return Err(leaves());
+        let canonical_root = root.canonicalize().map_err(FileProblem::System)?;
+        let path = full.canonicalize().map_err(FileProblem::System)?;
+        if !path.starts_with(&canonical_root) {
+            return Err(FileProblem::LeavesTheFolder);
         }
-        let meta = std::fs::metadata(&canonical).map_err(unreadable)?;
+        let meta = std::fs::metadata(&path).map_err(FileProblem::System)?;
         if !meta.is_file() {
-            return Err(TemplateError::Image(ImageProblem::NotARegularFile {
-                path: shown(),
-            }));
+            return Err(FileProblem::NotARegularFile);
         }
-        if meta.len() > max_bytes {
-            return Err(TemplateError::Image(ImageProblem::TooLarge {
-                path: shown(),
-                bytes: meta.len(),
-                max: max_bytes,
-            }));
+        let bytes = meta.len();
+        if bytes > max_bytes {
+            return Err(FileProblem::TooLarge { bytes });
         }
-        let file = std::fs::File::open(&canonical).map_err(unreadable)?;
+        Ok(Self { path, bytes })
+    }
+
+    /// Its bytes, at most `max_bytes` of them.
+    fn read(self, max_bytes: u64) -> Result<Vec<u8>, FileProblem> {
+        let file = std::fs::File::open(&self.path).map_err(FileProblem::System)?;
         read_capped(file, max_bytes).map_err(|error| match error {
-            CappedError::System(e) => unreadable(e),
-            CappedError::TooLong { max } => {
-                TemplateError::Image(ImageProblem::Grew { path: shown(), max })
-            }
+            CappedError::System(e) => FileProblem::System(e),
+            CappedError::TooLong { .. } => FileProblem::Grew,
         })
     }
 }

@@ -91,5 +91,25 @@ export const settings: Texts["settings"] = {
       `${id} · ${text} na tle ${background} · ${ratio}:1 (wymagane ${needed}:1)`,
     theme: (text, background, ratio, needed) =>
       `motyw · ${text} na tle ${background} · ${ratio}:1 (wymagane ${needed}:1)`,
+    widget: (widget, what) => `${widget}: ${what}`,
+    widgets: {
+      notRead: "„widget.yaml” jest dowiązaniem albo nie da się go otworzyć",
+      notYaml: "„widget.yaml” nie jest plikiem YAML, który Plinth potrafi odczytać, więc nic z niego nie jest używane",
+      tooLarge: "„widget.yaml” ma ponad 64 KB, więc nic z niego nie jest używane",
+      unknownVersion: "w „widget.yaml” nie ma „version: 1”, więc nic z niego nie jest używane",
+      tooMany: "używany jest tylko „widget.yaml” pierwszych 16 widgetów, a ten jest dalej",
+      unknownKey: (at) => `„${at}” nie pasuje do „widget.yaml”`,
+      unknownLook: (look) => `nie ma rysunku „${look}”`,
+      unknownPart: (look, part) => `${look} nie ma „${part}”`,
+      unknownSetting: (setting) => `nie ma ustawienia „${setting}”`,
+      wrongKind: (at) => `„${at}” nie jest zapisane tak, jak trzeba`,
+      outOfRange: (at) => `„${at}” ma wartość, której mieć nie może`,
+      imageNotRead: (at) => `obrazu dla „${at}” nie ma albo nie da się go użyć`,
+      crossed: (at) => `„${at}” nie jest poniżej swojego drugiego progu, więc używany jest niższy`,
+      missing: (button) => `Plinth nie ma tego widgetu, a prosi o niego przycisk „${button}”`,
+      contrast: (look, part, level, ratio, needed) =>
+        `${look}, ${{ ok: "w spoczynku", warn: "przy ostrzeżeniu", alarm: "w stanie alarmowym" }[level]} · „${part}” na tle klawisza · ${ratio}:1 (wymagane ${needed}:1)`,
+      overImage: (look) => `pod ${look} jest obraz, więc nie da się zmierzyć kontrastu jego kolorów`,
+    },
   },
 };

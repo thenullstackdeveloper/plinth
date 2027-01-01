@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { Display, DisplaySettings, KeySize, LanguageCheck, Reason } from "../adapters/panelApi";
+import type { Display, DisplaySettings, KeySize, LanguageCheck, Reason, WidgetCheck } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
 import { CATALOGUES, TextsProvider } from "../texts";
@@ -992,7 +992,7 @@ async function languagesChecked(language: UiLanguage, region: string, languages:
   backend(3, 8);
   const answer = invokeMock.getMockImplementation()!;
   invokeMock.mockImplementation((command, args) =>
-    command === "template_checks" ? Promise.resolve({ contrast: [], languages }) : answer(command, args),
+    command === "template_checks" ? Promise.resolve({ contrast: [], languages, widgets: [] }) : answer(command, args),
   );
   render(
     <TextsProvider language={language}>
@@ -1032,6 +1032,97 @@ test("the template check says the languages in the one of Plinth", async () => {
 
 test("a template that says no language has no line for them", async () => {
   expect(await languagesChecked("en", "Template check", [])).toEqual({ said: ["No contrast problems"], lacks: [] });
+});
+
+/** What the review of the template says in `language` with `widgets` wrong, its contrast problems and its languages. */
+async function widgetsChecked(language: UiLanguage, widgets: WidgetCheck[], contrast: typeof SHORT = []) {
+  backend(3, 8);
+  const answer = invokeMock.getMockImplementation()!;
+  const languages: LanguageCheck[] = [{ tag: "es", missing: 0 }];
+  invokeMock.mockImplementation((command, args) =>
+    command === "template_checks" ? Promise.resolve({ contrast, languages, widgets }) : answer(command, args),
+  );
+  const { unmount } = render(
+    <TextsProvider language={language}>
+      <SettingsView onError={() => {}} />
+    </TextsProvider>,
+  );
+  const check = await screen.findByRole("region", { name: CATALOGUES[language].settings.check.title });
+  const lines = within(check)
+    .queryAllByRole("listitem")
+    .map((line) => line.textContent ?? "");
+  const said = check.textContent ?? "";
+  unmount();
+  return { lines, said };
+}
+
+const METER = "performance-meter";
+
+/** One of each thing that can be wrong, with what its line has to have: what the author looks for in the file. */
+const WIDGETS_WRONG: [WidgetCheck, string[]][] = [
+  [{ widget: METER, kind: "notRead" }, ["widget.yaml"]],
+  [{ widget: METER, kind: "notYaml" }, ["widget.yaml"]],
+  [{ widget: METER, kind: "tooLarge" }, ["widget.yaml", "64"]],
+  [{ widget: METER, kind: "unknownVersion" }, ["version"]],
+  [{ widget: METER, kind: "tooMany" }, ["16"]],
+  [{ widget: METER, kind: "unknownKey", at: "colours" }, ["colours"]],
+  [{ widget: METER, kind: "unknownLook", look: "sonar" }, ["sonar"]],
+  [{ widget: METER, kind: "unknownPart", look: "radar", part: "sinal" }, ["radar", "sinal"]],
+  [{ widget: METER, kind: "unknownSetting", setting: "cpu_wran" }, ["cpu_wran"]],
+  [{ widget: METER, kind: "wrongKind", at: "radar.turn" }, ["radar.turn"]],
+  [{ widget: METER, kind: "outOfRange", at: "radar.turn" }, ["radar.turn"]],
+  [{ widget: METER, kind: "imageNotRead", at: "radar.turn" }, ["radar.turn"]],
+  [{ widget: METER, kind: "crossed", at: "cpu_warn" }, ["cpu_warn"]],
+  [{ widget: "my-clock", kind: "missing", button: "time" }, ["time"]],
+  [{ widget: METER, kind: "contrast", look: "gauge", part: "fill", level: "ok", ratio: 1.96, required: 3 }, ["gauge", "fill"]],
+  [{ widget: METER, kind: "contrast", look: "gauge", part: "fill", level: "warn", ratio: 1.96, required: 3 }, ["gauge", "fill"]],
+  [{ widget: METER, kind: "contrast", look: "gauge", part: "fill", level: "alarm", ratio: 1.96, required: 3 }, ["gauge", "fill"]],
+  [{ widget: METER, kind: "overImage", look: "gauge" }, ["gauge"]],
+];
+
+test.each(Object.keys(CATALOGUES) as UiLanguage[])("what is wrong with a widget is said in %s, a line each", async (language) => {
+  const { lines } = await widgetsChecked(language, WIDGETS_WRONG.map(([wrong]) => wrong));
+  expect(lines).toHaveLength(WIDGETS_WRONG.length);
+  WIDGETS_WRONG.forEach(([{ widget, kind }, names], i) => {
+    for (const name of [widget, ...names]) expect(lines[i], `${kind} says ${name}`).toContain(name);
+  });
+  // Each says another thing, the levels too.
+  expect(new Set(lines).size).toBe(lines.length);
+  // The ratio as that of any other pair: cut, and with the decimals of the language.
+  const mark = DECIMAL_MARKS[language];
+  for (const line of lines.filter((_, i) => WIDGETS_WRONG[i][0].kind === "contrast")) {
+    expect(line).toContain(`1${mark}9:1`);
+    expect(line).toMatch(/[^\d.,]3:1/);
+  }
+  if (language === "en") return;
+  const english = (await widgetsChecked("en", WIDGETS_WRONG.map(([wrong]) => wrong))).lines;
+  lines.forEach((line, i) => expect(line, "in its own language").not.toBe(english[i]));
+});
+
+test("what a widget does not have is a whole sentence in Spanish", async () => {
+  const { lines } = await widgetsChecked("es", [{ widget: METER, kind: "unknownPart", look: "radar", part: "sinal" }]);
+  expect(lines).toEqual(["performance-meter: radar no tiene «sinal»"]);
+});
+
+test("the widgets are in the same list as the contrast of the template, after it", async () => {
+  const { none } = CATALOGUES.en.settings.check;
+  const contrast: WidgetCheck = { widget: METER, kind: "contrast", look: "gauge", part: "fill", level: "ok", ratio: 1, required: 3 };
+  const both = await widgetsChecked("en", [contrast], SHORT);
+  expect(both.lines).toHaveLength(SHORT.length + 1);
+  expect(both.lines[0]).toContain("danger_key");
+  expect(both.lines.at(-1)).toContain("performance-meter");
+  expect(both.said).not.toContain(none);
+
+  // A colour of a widget that is not told from its key is a contrast problem; another thing of it is not.
+  const own = await widgetsChecked("en", [contrast]);
+  expect(own.lines).toHaveLength(1);
+  expect(own.said).not.toContain(none);
+  const other = await widgetsChecked("en", [{ widget: METER, kind: "notYaml" }]);
+  expect(other.lines).toHaveLength(1);
+  expect(other.said).toContain(none);
+  const nothing = await widgetsChecked("en", []);
+  expect(nothing.lines).toEqual([]);
+  expect(nothing.said).toContain(none);
 });
 
 test("a contrast that falls short is a whole sentence in Spanish", () => {
