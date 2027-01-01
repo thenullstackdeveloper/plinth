@@ -23,6 +23,7 @@ export function radarSaying(said: Pick<WidgetDto, "level" | "numbers" | "value">
   return {
     look: RADAR,
     shape: "square",
+    beats: true,
     parts: { signal: "#7dffa0", signal_alarm: "#ff7a5c", mark: "#ff5a3c", turn: "4000ms" },
     hideValue: false,
     ...said,

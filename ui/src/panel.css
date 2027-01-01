@@ -846,21 +846,47 @@ main:has(> .panel) {
   container-type: size;
 }
 
-/* The drawing and, beside it, the value over the name. On a face that is not half as wide again as it is tall the
-   drawing goes over them, and they share one line. Without a drawing there are only the two, in the middle. */
+/* The drawing and, beside it, the value over the name; on a face that is not half as wide again as it is tall, over
+   them. A drawing that is `wide`, such as a bar, goes under them at any size. Without a drawing there are only the two,
+   in the middle. All of it is sized from the face: `--room` is the width the texts have, `--value-letters` what the
+   longest value takes of it, in its letters, and `--rt-name-letters` how many the longest word of the name has, so it is
+   made smaller before it is broken, and is broken before it is cut. Both have room for wider letters than those of the
+   Mac: the heaviest of Segoe UI, that of Windows, and some more. */
 .plinth-widget__face {
+  --room: 90cqw;
+  --value-letters: 3.6;
+  --least: 11px;
   position: absolute;
   inset: 0;
   display: grid;
   align-items: center;
   justify-items: center;
+  align-content: center;
   box-sizing: border-box;
   padding: 5cqmin;
 }
 
-.plinth-widget__face[data-shape] {
+.plinth-widget__face[data-unit="gb"] {
+  --value-letters: 5.3;
+  --least: 10px;
+}
+
+.plinth-widget__face[data-shape="square"] {
+  --room: calc(100cqw - 98cqmin);
   grid-template-columns: auto minmax(0, 1fr);
+  align-content: normal;
   gap: 2cqmin;
+}
+
+.plinth-widget__face[data-shape="wide"] {
+  --room: calc(100cqw - 18cqmin);
+  --tallest: min(26cqmin, 56px);
+  --value: max(var(--least), min(var(--tallest), var(--room) * 0.56 / var(--value-letters)));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: normal;
+  gap: 5cqmin;
+  padding: 9cqmin;
 }
 
 /* The cage of the drawing: whatever its styles say of its host, `contain` keeps it in this box, and no touch is its. */
@@ -872,12 +898,19 @@ main:has(> .panel) {
   pointer-events: none;
 }
 
+.plinth-widget__face[data-shape="wide"] > .plinth-widget__drawing {
+  order: 1;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
 .plinth-widget__drawing > * {
   position: absolute;
   inset: 0;
 }
 
-.plinth-widget .plinth-button__text {
+.plinth-widget__face > .plinth-button__text {
   min-width: 0;
   max-width: 100%;
   line-height: 1.1;
@@ -886,59 +919,127 @@ main:has(> .panel) {
 /* The value of a widget, the largest of the button, with the shadow of its name. */
 .plinth-button__value {
   display: block;
-  font-size: clamp(var(--plinth-font-label-size), 30cqmin, 64px);
+  font-size: clamp(var(--least), min(30cqmin, var(--room) / var(--value-letters)), 64px);
   font-weight: bolder;
   white-space: nowrap;
   text-shadow: 0 1px 3px var(--plinth-color-label-shadow);
 }
 
-/* Beside a drawing it is as large as lets `100 %` fit in what the drawing leaves. */
-.plinth-widget__face[data-shape] .plinth-button__value {
-  font-size: clamp(var(--plinth-font-label-size), min(30cqmin, (100cqw - 98cqmin) / 3.1), 64px);
+.plinth-widget__face > .plinth-button__text > .plinth-button__label {
+  --name: 15cqmin;
+  /* Its lines are so close that the head of its letters goes over the first: it is not cut for that. */
+  margin-top: -1px;
+  padding-top: 1px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  max-width: 100%;
+  font-size: clamp(10px, min(var(--name), var(--name-room, var(--room)) / (var(--rt-name-letters) * 0.68)), 30px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The name at one side and the value at the other. They are as tall for any unit, and so the bar under them is the same. */
+.plinth-widget__face[data-shape="wide"] > .plinth-button__text {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 0.25em;
+  justify-self: stretch;
+  min-height: calc(var(--tallest) * 1.1);
+}
+
+.plinth-widget__face[data-shape="wide"] > .plinth-button__text > .plinth-button__value {
+  flex: none;
+  font-size: var(--value);
+}
+
+.plinth-widget__face[data-shape="wide"] > .plinth-button__text > .plinth-button__label {
+  --name: 17cqmin;
+  --name-room: calc(var(--room) - var(--value) * var(--value-letters) - 0.5em);
+  -webkit-line-clamp: 3;
+  margin-right: auto;
+  text-align: start;
 }
 
 @container (aspect-ratio < 3/2) {
-  .plinth-widget__face {
-    padding: 4cqmin;
-  }
-
-  .plinth-widget__face[data-shape] {
+  .plinth-widget__face[data-shape="square"] {
+    --room: 94cqw;
+    --value: clamp(var(--least), min(14cqmin, var(--room) / var(--value-letters)), 34px);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
-    gap: 1cqmin;
+    /* The lines are closer than the letters of some fonts are tall, as those of Segoe UI: this is what goes over. */
+    gap: calc(var(--value) * 0.32);
+    padding: 1.5cqmin 3cqmin 3cqmin;
   }
 
-  .plinth-widget__face[data-shape] > .plinth-widget__drawing {
-    height: 58cqmin;
+  .plinth-widget__face[data-shape="square"] > .plinth-widget__drawing {
+    height: 100%;
+    max-height: 64cqmin;
   }
 
-  .plinth-widget__face[data-shape] > .plinth-button__text {
+  .plinth-widget__face[data-shape="square"] > .plinth-button__text {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: center;
-    gap: 0.25em;
-    font-size: clamp(11px, 14cqmin, 34px);
+    /* Nothing in the smallest keys, where there is no room for it. */
+    gap: max(0px, 1cqmin - 0.6px) 0.25em;
+    line-height: 1.05;
   }
 
-  .plinth-widget__face[data-shape] > .plinth-button__text > :is(.plinth-button__value, .plinth-button__label) {
-    display: block;
-    font-size: inherit;
-    white-space: nowrap;
-  }
-
-  /* The name is the one that is cut. */
-  .plinth-widget__face[data-shape] > .plinth-button__text > .plinth-button__value {
+  .plinth-widget__face[data-shape="square"] > .plinth-button__text > .plinth-button__value {
     flex: none;
+    font-size: var(--value);
   }
 
-  .plinth-widget__face[data-shape] > .plinth-button__text > .plinth-button__label {
-    min-width: 0;
+  .plinth-widget__face[data-shape="square"] > .plinth-button__text > .plinth-button__label {
+    --name: 14cqmin;
+    line-height: 1;
+  }
+
+  /* There is no room for the two on a line: where they do not fit, the name goes over the value. */
+  .plinth-widget__face[data-shape="wide"] {
+    --edge: max(3px, 13cqmin - 4px);
+    --room: calc(100cqw - 2 * var(--edge));
+    --tallest: min(18cqw, 56px);
+    --value: max(var(--least), min(var(--tallest), var(--room) / var(--value-letters)));
+    gap: max(1px, 5cqmin - 1px);
+    padding: var(--edge);
+  }
+
+  .plinth-widget__face[data-shape="wide"] > .plinth-button__text {
+    flex-wrap: wrap-reverse;
+    line-height: 1.05;
+  }
+
+  .plinth-widget__face[data-shape="wide"] > .plinth-button__text > .plinth-button__label {
+    --name: 14cqw;
+    --name-room: var(--room);
+    -webkit-line-clamp: 2;
   }
 }
 
-/* In the alarm the edge of the button beats, slowly: a layer of `color.button.border` under the drawing and the texts,
-   of which only the opacity changes, so nothing is painted again. With the pictures still, so is it. */
-.plinth-widget[data-level="alarm"]::before {
+/* With no text to be seen the drawing has all of the face. */
+.plinth-widget__face[data-shape][data-alone] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.plinth-widget__face[data-shape][data-alone] > .plinth-button__text {
+  position: absolute;
+}
+
+.plinth-widget__face[data-shape="square"][data-alone] > .plinth-widget__drawing {
+  height: 88cqmin;
+  max-height: none;
+}
+
+/* In the alarm the edge of the button beats, slowly, if its drawing asks for it (`data-beats`): a layer of
+   `color.button.border` under the drawing and the texts, of which only the opacity changes, so nothing is painted again.
+   With the pictures still, so is it. */
+.plinth-widget[data-level="alarm"][data-beats]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -948,7 +1049,7 @@ main:has(> .panel) {
   animation: plinth-widget-alarm 2s ease-in-out infinite;
 }
 
-.plinth-widget[data-level="alarm"][data-motion="still"]::before {
+.plinth-widget[data-level="alarm"][data-beats][data-motion="still"]::before {
   animation: none;
 }
 

@@ -868,7 +868,16 @@ is asked again two seconds later, and the others go on.
 **The looks** (`look_svg.rs`). One is refused if it has a `script`, a `foreignObject`, an `iframe` or an
 element that is not of SVG, an attribute that runs something, or anything that points out of the drawing.
 They travel apart from the view, as the images do: `widget_looks` gives them by their key,
-`performance-meter/radar`.
+`performance-meter/radar`. On its host each finds `data-level`; each number, as `--n-<name>` and
+`data-<name>`; each part of its own, as `--w-<part>`; and `data-motion`, `full`, `steps` or `still`, which is
+how the pictures of the panel move. In `steps` what turns does so `--w-steps` times each turn, ten each
+second. It draws the figure and no text. Its `shape` says where it goes: `square`, beside the texts or over
+them, or `wide`, under them. With `"beats": true` the edge of its key beats in the alarm.
+
+**Its colours** (`drawing_colours`, in `widgets.rs`) come from the token its card says, with the `tone` and the
+`style` of the button. One that falls short of 3:1 against its key, at rest or as it is touched, goes lighter
+or darker, in its own hue and just enough (`nearest_told`, in `contrast.rs`). What a template writes is painted
+as it is, and `look_failures` says what falls short of it.
 
 **To change a brain**, edit `plugins/<name>/brain.ts`, run `npm ci` in `plugins/` once and then
 `node build.mjs`. The module is versioned with its source: CI compiles it again and compares the bytes.

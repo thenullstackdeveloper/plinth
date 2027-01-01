@@ -26,8 +26,8 @@ pub mod widget;
 pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
 pub use contrast::{
-    button_failures, chip_failures, contrast, contrast_failures, luminance, needs_the_ground,
-    theme_failures, ContrastFailure, Ground, Requirement, CONTRAST_PAIRS,
+    button_failures, chip_failures, contrast, contrast_failures, luminance, nearest_told,
+    needs_the_ground, theme_failures, ContrastFailure, Ground, Requirement, CONTRAST_PAIRS,
 };
 pub use error::{
     app_name, other_condition, ByLanguage, DomainError, FitArea, InvalidCode, Location, NamedPart,

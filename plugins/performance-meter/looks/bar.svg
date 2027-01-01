@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+  <style>
+    /* `--half` is half of its height: it is in the middle of what it is given, and its lines go a little further. */
+    :host { --fill: var(--w-fill); --half: max(5px, 17%); }
+    :host([data-level="warn"]) { --fill: var(--w-fill_warn); }
+    :host([data-level="alarm"]) { --fill: var(--w-fill_alarm); }
+    .hole { x: 0; y: calc(50% - var(--half)); width: 100%; height: calc(2 * var(--half)); rx: 6px; fill: var(--fill); }
+    .empty { opacity: 0.22; }
+    /* It slides into the hole, so its round end keeps its shape. */
+    .full { transform-box: fill-box; transform: translateX(calc(var(--n-fill, 0) * 1% - 100%)); transition: transform 200ms; }
+    :host(:not([data-fill])) .full, :host([data-fill="0"]) .full { visibility: hidden; }
+    :host([data-motion="still"]) .full { transition: none; }
+    .shown { fill: #fff; }
+    /* The bar is open at the sides of each, and the key is seen there: what is full may be of their colour. */
+    .limit, .gap { --wide: max(2px, 1%); --side: 0px; x: calc(var(--at) - var(--side)); y: calc(50% - var(--half) - 4px);
+      width: calc(var(--wide) + 2 * var(--side)); height: calc(2 * var(--half) + 8px); fill: currentColor; shape-rendering: crispEdges; }
+    .gap { --side: var(--wide); fill: #000; }
+    /* In their place, and never out of the sides. */
+    .warn { --at: clamp(0px, var(--n-warn) * 1% - var(--wide) / 2, 100% - var(--wide)); }
+    .alarm { --at: clamp(0px, var(--n-alarm) * 1% - var(--wide) / 2, 100% - var(--wide)); }
+    :host(:not([data-warn])) .warn, :host(:not([data-alarm])) .alarm { visibility: hidden; }
+  </style>
+  <mask id="seen" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+    <rect class="hole shown"/>
+    <rect class="gap warn"/>
+    <rect class="gap alarm"/>
+  </mask>
+  <g mask="url(#seen)">
+    <rect class="hole empty"/>
+    <rect class="hole full"/>
+  </g>
+  <rect class="limit warn"/>
+  <rect class="limit alarm"/>
+</svg>

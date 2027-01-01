@@ -1,16 +1,21 @@
 //! Performance Meter as Plinth installs it: its card, its looks and its brain,
 //! the compiled one, in `plugins/performance-meter/`.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
 
-use plinth_application::{resolve, PartKind, SettingKind, WidgetCard, WidgetRead, Widgets};
+use plinth_application::{
+    drawing_colours, look_failures, resolve, LookCard, PartKind, SettingKind, Shape, WidgetCard,
+    WidgetRead, Widgets,
+};
 use plinth_domain::testing::{choice, values, word};
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    LanguageTag, Level, MemoryUse, ParamValue, Readings, Values, WidgetAnswer, WidgetAsk,
-    WidgetName, WidgetValue,
+    contrast, LanguageTag, Level, MemoryUse, ParamValue, Readings, Rgba8, Srgb8, ThemeOverrides,
+    TokenPath, TokenValue, Values, WidgetAnswer, WidgetAsk, WidgetName, WidgetValue,
 };
+use plinth_infra::design_tokens::embedded_catalog;
 use plinth_infra::plugins::WasmWidgets;
 
 fn repo() -> PathBuf {
@@ -35,13 +40,19 @@ fn card(widgets: &WasmWidgets) -> WidgetCard {
     (*card).clone()
 }
 
-/// What it answers to `measure` of what was read, with what it comes with.
+/// What it answers to `measure` of what was read, in percent and with what it comes
+/// with.
 fn asked(measure: &str, readings: Readings) -> WidgetAnswer {
+    asked_in("percent", measure, readings)
+}
+
+/// [`asked`], with its number in `unit`.
+fn asked_in(unit: &str, measure: &str, readings: Readings) -> WidgetAnswer {
     let widgets = plinths_own();
     let nothing = Values::new();
     let ask = WidgetAsk {
         name: name(),
-        params: values(&[("measure", choice(measure)), ("unit", choice("percent"))]),
+        params: values(&[("measure", choice(measure)), ("unit", choice(unit))]),
         settings: resolve(&card(&widgets), &nothing, &nothing).values,
         readings,
     };
@@ -177,6 +188,285 @@ fn what_cannot_be_read_has_no_value() {
         assert_eq!(seen(&answer), (None, Level::Ok, 0, 0), "{measure}");
         assert_eq!(answer.numbers[&word("fill")], 0, "{measure}");
     }
+}
+
+/// C7: only the number is another. The drawing and the limits go in percent.
+#[test]
+fn the_memory_in_gigabytes_is_drawn_as_its_percent() {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    // 19.5 of 31.9 GB, as a computer of 32 has them.
+    let usual = MemoryUse {
+        total_bytes: 319 * GIB / 10,
+        available_bytes: 319 * GIB / 10 - 195 * GIB / 10,
+    };
+    for (memory, tenths, level) in [
+        (usual, 195, Level::Ok),
+        (memory_of(0), 0, Level::Ok),
+        (memory_of(84), 840, Level::Ok),
+        (memory_of(85), 850, Level::Warn),
+        (memory_of(95), 950, Level::Alarm),
+        (memory_of(100), 1000, Level::Alarm),
+    ] {
+        let readings = Readings {
+            cpu: Some(33),
+            memory: Some(memory),
+        };
+        let percent = asked("memory", readings);
+        let gigabytes = asked_in("gb", "memory", readings);
+        assert_eq!(
+            gigabytes,
+            WidgetAnswer {
+                value: Some(WidgetValue::GigabyteTenths(tenths)),
+                ..percent.clone()
+            },
+            "{tenths}"
+        );
+        assert_eq!(gigabytes.level, level, "{tenths}");
+        let fill = i32::from(memory.percent());
+        assert_eq!(gigabytes.numbers[&word("fill")], fill, "{tenths}");
+        assert_eq!(percent.value, Some(WidgetValue::Percent(memory.percent())));
+    }
+    // The processor has no gigabytes, whatever its button asks for.
+    let readings = Readings {
+        cpu: Some(46),
+        memory: Some(usual),
+    };
+    assert_eq!(asked_in("gb", "cpu", readings), asked("cpu", readings));
+    // And what cannot be read is no gigabytes either.
+    let unread = asked_in("gb", "memory", Readings::default());
+    assert_eq!(seen(&unread), (None, Level::Ok, 0, 0));
+}
+
+/// C6: whatever the warning is, the two lines of a gauge and of a bar are told.
+#[test]
+fn the_limits_are_told_to_the_drawing() {
+    let limits = |answer: &WidgetAnswer| ["warn", "alarm"].map(|id| answer.numbers[&word(id)]);
+    assert_eq!(limits(&cpu(46)), [70, 80]);
+    assert_eq!(limits(&memory(46)), [85, 95]);
+    assert_eq!(limits(&asked("cpu", Readings::default())), [70, 80]);
+}
+
+/// The look `id` of the card.
+fn look_in<'a>(card: &'a WidgetCard, id: &str) -> &'a LookCard {
+    let look = card.looks.iter().find(|look| look.id.as_str() == id);
+    look.unwrap_or_else(|| panic!("there is no look `{id}`"))
+}
+
+#[test]
+fn it_comes_with_a_radar_a_gauge_and_a_bar() {
+    let card = card(&plinths_own());
+    let looks: Vec<_> = card
+        .looks
+        .iter()
+        .map(|look| (look.id.as_str(), look.shape, look.warn_key, look.beats))
+        .collect();
+    assert_eq!(
+        looks,
+        [
+            // The warning of the radar is its dot; and only its edge beats in the alarm.
+            ("radar", Shape::Square, false, true),
+            ("gauge", Shape::Square, true, false),
+            ("bar", Shape::Wide, true, false),
+        ]
+    );
+}
+
+/// C6: what fills changes with each level, and so do the background, the text and
+/// the border of the key, which are those of the tones. The two lines are of the
+/// colour of the text, which is told from its key in every theme.
+#[test]
+fn the_gauge_and_the_bar_change_with_each_level() {
+    let card = card(&plinths_own());
+    for id in ["gauge", "bar"] {
+        let look = look_in(&card, id);
+        let of = |part: &str| {
+            let found = look.parts.iter().find(|one| one.id.as_str() == part);
+            let found = found.unwrap_or_else(|| panic!("`{id}` has no `{part}`"));
+            (found.on_key, found.kind.clone())
+        };
+        for (part, toned) in [
+            ("fill", None),
+            ("fill_warn", Some(Tone::Warning)),
+            ("fill_alarm", Some(Tone::Danger)),
+        ] {
+            let (on_key, kind) = of(part);
+            assert!(!on_key, "{id}, {part}");
+            assert!(
+                matches!(kind, PartKind::Colour { tone, .. } if tone == toned),
+                "{id}, {part}: {kind:?}"
+            );
+        }
+        for (level, toned) in [("warn", Tone::Warning), ("alarm", Tone::Danger)] {
+            for (part, token) in [
+                ("key", "color.button.background.rest"),
+                ("text", "color.button.text.rest"),
+                ("border", "color.button.border"),
+            ] {
+                let part = format!("{part}_{level}");
+                let (on_key, kind) = of(&part);
+                assert!(on_key, "{id}, {part}");
+                assert!(
+                    matches!(&kind, PartKind::Colour { from, tone } if from.as_str() == token && *tone == Some(toned)),
+                    "{id}, {part}: {kind:?}"
+                );
+            }
+        }
+        for part in ["glass", "glass_alarm"] {
+            assert_eq!(of(part), (true, PartKind::Image), "{id}");
+        }
+    }
+}
+
+/// C10: with the colours each theme gives it, on a key of any tone, at rest and as
+/// it is touched, in each level.
+#[test]
+fn every_drawing_is_told_from_its_key_in_every_theme_and_tone() {
+    let card = card(&plinths_own());
+    let catalog = embedded_catalog().expect("the tokens are good");
+    let (mut measured, mut failures) = (0, Vec::new());
+    for name in catalog.theme_names() {
+        let theme = catalog.resolve_with(name, vec![]).expect("it is a theme");
+        for tone in std::iter::once(None).chain(Tone::ALL.map(Some)) {
+            for id in ["radar", "gauge", "bar"] {
+                measured += 1;
+                let (style, parts) = (ThemeOverrides::default(), [].into());
+                for short in look_failures(&theme, &style, tone, look_in(&card, id), &parts) {
+                    // The dot of the warning is there only then.
+                    if short.part.as_str() == "mark" && short.level != Level::Warn {
+                        continue;
+                    }
+                    failures.push(format!(
+                        "theme `{name}`, tone `{}`, {id}, {:?}: `{}` is {:.2}:1",
+                        tone.map_or("none", Tone::as_str),
+                        short.level,
+                        short.part.as_str(),
+                        short.ratio
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!(measured, 6 * 13 * 3, "every theme, with each tone and none");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// C10: as it is painted, on a key with a colour of its own too; and what is red for
+/// the warning and the alarm is red to the eye wherever it is put.
+#[test]
+fn what_is_painted_is_told_from_its_key_and_its_red_stays_red() {
+    const KEY: &str = "color.button.background.rest";
+    const TOUCHED: &str = "color.button.background.pressed";
+    let is_red = |c: Rgba8| {
+        let [r, g, b] = [c.r, c.g, c.b].map(i32::from);
+        r >= 120 && r - g >= 50 && r - b >= 50
+    };
+    let card = card(&plinths_own());
+    let catalog = embedded_catalog().expect("the tokens are good");
+    let (mut changed, mut wrong) = (0, Vec::new());
+    for name in catalog.theme_names() {
+        let theme = catalog.resolve_with(name, vec![]).expect("it is a theme");
+        let colour = |own: &ThemeOverrides, token: &str| {
+            let value = own.get(token).or_else(|| theme.get(token));
+            match value.expect("every theme has it") {
+                TokenValue::Color(colour) => *colour,
+                other => panic!("{token}: {other:?}"),
+            }
+        };
+        let page = colour(&ThemeOverrides::default(), "color.panel.background");
+        let page = page.opaque().expect("the page is solid");
+        let light = [KEY, TOUCHED].map(|token| {
+            let white = Srgb8 {
+                r: 240,
+                g: 240,
+                b: 240,
+            };
+            (
+                TokenPath::new(token).unwrap(),
+                TokenValue::Color(white.into()),
+            )
+        });
+        let light: ThemeOverrides = light.into_iter().collect();
+        let owns = std::iter::once(None)
+            .chain(Tone::ALL.map(Some))
+            .map(|tone| theme.button_style(false, tone, &ThemeOverrides::default()))
+            .chain([light]);
+        for (place, own) in owns.enumerate() {
+            for (look, part, level) in [
+                ("radar", "signal", Level::Ok),
+                ("radar", "signal", Level::Warn),
+                ("radar", "mark", Level::Warn),
+                ("radar", "signal_alarm", Level::Alarm),
+                ("gauge", "fill", Level::Ok),
+                ("gauge", "fill_warn", Level::Warn),
+                ("gauge", "fill_alarm", Level::Alarm),
+                ("bar", "fill", Level::Ok),
+            ] {
+                let look = look_in(&card, look);
+                let nothing = BTreeMap::new();
+                let painted = drawing_colours(look, Some(level), &theme, &own, &nothing);
+                let painted = painted[&word(part)];
+                // The key each level leaves: that of a tone, or its own.
+                let key = match level {
+                    Level::Alarm => theme.tone_style(Tone::Danger),
+                    Level::Warn if look.warn_key => theme.tone_style(Tone::Warning),
+                    _ => own.clone(),
+                };
+                for token in [KEY, TOUCHED] {
+                    let behind = colour(&key, token).over(page);
+                    let ratio = contrast(painted.over(behind), behind);
+                    if ratio < 3.0 {
+                        wrong.push(format!("{name}, {place}: `{part}` is {ratio:.2}:1"));
+                    }
+                }
+                if ["mark", "signal_alarm"].contains(&part) {
+                    let red = colour(&theme.tone_style(Tone::Danger), "color.button.border");
+                    changed += usize::from(painted != red);
+                    if !is_red(painted) {
+                        wrong.push(format!("{name}, {place}: `{part}` is {painted:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // Without a change some are not told.
+    assert!(changed > 20, "{changed}");
+}
+
+/// What a template writes is its own: it is not touched, and it is said.
+#[test]
+fn a_colour_somebody_wrote_is_painted_as_it_is() {
+    let card = card(&plinths_own());
+    let theme = embedded_catalog().unwrap().defaults();
+    let none = ThemeOverrides::default();
+    let black = Rgba8 {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    let look = look_in(&card, "gauge");
+    let written = BTreeMap::from([(word("fill"), black)]);
+    let painted = drawing_colours(look, Some(Level::Ok), &theme, &none, &written);
+    assert_eq!(painted[&word("fill")], black);
+    let said = look_failures(&theme, &none, None, look, &written);
+    let said: Vec<_> = said
+        .iter()
+        .map(|one| (one.part.as_str(), one.level))
+        .collect();
+    assert_eq!(said, [("fill", Level::Ok)]);
+    // On a key somebody wrote, those the look comes with are told from that one.
+    let white = Rgba8 {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
+    let written = BTreeMap::from([(word("key_warn"), white)]);
+    assert_eq!(look_failures(&theme, &none, None, look, &written), []);
+    let painted = drawing_colours(look, Some(Level::Warn), &theme, &none, &written);
+    let fill = painted[&word("fill_warn")].opaque().unwrap();
+    assert!(contrast(fill, white.opaque().unwrap()) >= 3.0, "{fill:?}");
 }
 
 #[test]

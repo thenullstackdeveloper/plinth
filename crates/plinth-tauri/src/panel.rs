@@ -578,6 +578,8 @@ pub struct WidgetDto {
     /// Where the drawing goes: `"square"`, beside the text or over it, or
     /// `"wide"`, under it.
     pub shape: &'static str,
+    /// Whether the edge of the key beats in the alarm.
+    pub beats: bool,
     /// `"ok"`, `"warn"` or `"alarm"`.
     pub level: &'static str,
     /// What the brain tells its drawing, by name.
@@ -606,6 +608,7 @@ impl From<WidgetView> for WidgetDto {
                 Shape::Square => "square",
                 Shape::Wide => "wide",
             },
+            beats: view.beats,
             level: match view.level {
                 Level::Ok => "ok",
                 Level::Warn => "warn",
@@ -8933,6 +8936,8 @@ sidebar:
         let widget = &cpu["widget"];
         assert_eq!(widget["look"], "performance-meter/radar");
         assert_eq!(widget["shape"], "square");
+        // Its edge beats in the alarm, and only if its card says so.
+        assert_eq!(widget["beats"], true);
         assert_eq!(widget["level"], "ok");
         assert_eq!(widget["hideValue"], false);
         assert_eq!(
@@ -8945,6 +8950,7 @@ sidebar:
         assert_eq!(
             sent,
             [
+                "beats",
                 "hideValue",
                 "level",
                 "look",
@@ -9361,6 +9367,236 @@ sidebar:
         for (at, asked) in [(0, 1), (100, 2), (200, 2)] {
             crate::readings::read_once(&panel, start + Duration::from_millis(at), || {});
             assert_eq!(widgets.asks().len(), asked, "{at}");
+        }
+    }
+
+    // --- The widgets Plinth comes with, from the template to the panel ---
+
+    /// A page with a button for each of `uses`, named by its place, `b0`, and with
+    /// `more` in it; what it reads, and the widgets in `plugins/`.
+    fn with_plinths_own(
+        uses: &[&str],
+        more: &str,
+    ) -> (TestPanel<InMemoryConfigStore>, Arc<FakeReadings>) {
+        let buttons: Vec<String> = (0..)
+            .zip(uses)
+            .map(|(col, with)| {
+                format!(
+                    "id: b{col}, position: {{ row: 0, col: {col} }}{more}, \
+                     widget: {{ name: performance-meter, {with} }}"
+                )
+            })
+            .collect();
+        let buttons: Vec<&str> = buttons.iter().map(String::as_str).collect();
+        let (mut panel, readings, _) = metered(&buttons);
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        panel.set_widgets(Arc::new(plinth_infra::plugins::WasmWidgets::builtin(&repo)));
+        (panel, readings)
+    }
+
+    /// C7: the number is the only thing that changes, and it is written as the
+    /// language of Plinth does.
+    #[test]
+    fn the_memory_in_gigabytes_has_the_drawing_it_has_in_percent() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        for look in ["radar", "gauge", "bar"] {
+            let uses = ["percent", "gb"]
+                .map(|unit| format!("look: {look}, params: {{ measure: memory, unit: {unit} }}"));
+            let (mut panel, readings) = with_plinths_own(&[&uses[0], &uses[1]], "");
+            let start = Instant::now();
+            // 19.5 of 31.9 GB, and nearly all of them.
+            for (step, used, percent, texts, level) in [
+                (0, 195, "61", ["19.5", "19,5", "19,5"], "ok"),
+                (1, 308, "97", ["30.8", "30,8", "30,8"], "alarm"),
+            ] {
+                let total_bytes = 319 * GIB / 10;
+                readings.set_memory(Some(MemoryUse {
+                    total_bytes,
+                    available_bytes: total_bytes - used * GIB / 10,
+                }));
+                assert!(panel.read_due(start + EVERY * step));
+                for (language, text) in ["en", "es", "fr"].into_iter().zip(texts) {
+                    panel.set_own_language(LanguageTag::parse(language).unwrap());
+                    let [mut in_percent, mut in_gigabytes] =
+                        ["b0", "b1"].map(|id| button_of(&panel, id));
+                    let value = |button: &mut serde_json::Value| {
+                        button["id"].take();
+                        button["col"].take();
+                        button["widget"]["value"].take()
+                    };
+                    let said = |text, unit| serde_json::json!({ "text": text, "unit": unit });
+                    assert_eq!(value(&mut in_percent), said(percent, "percent"));
+                    assert_eq!(value(&mut in_gigabytes), said(text, "gb"), "{language}");
+                    assert_eq!(in_percent, in_gigabytes, "{look}, {language}");
+                    let widget = &in_gigabytes["widget"];
+                    assert_eq!(widget["look"], format!("performance-meter/{look}"));
+                    assert_eq!(widget["level"], level);
+                    assert_eq!(widget["numbers"]["fill"].to_string(), percent);
+                    assert_eq!(widget["numbers"]["warn"], 85);
+                    assert_eq!(widget["numbers"]["alarm"], 95);
+                }
+            }
+        }
+    }
+
+    /// C6: the key of a gauge and of a bar takes the colours of the warning and of
+    /// the alarm, as it is touched too, whatever its own are; that of a radar, only
+    /// those of the alarm. And the edge beats only in the radar.
+    #[test]
+    fn a_key_changes_with_the_levels_its_look_says() {
+        let uses = ["look: radar", "look: gauge", "look: bar"];
+        let green = r##", tone: success, style: { color.button.border: "#123456" }"##;
+        let (mut panel, readings) = with_plinths_own(&uses, green);
+        let toned = panel_with(&with_buttons(&[
+            r#"id: warning, position: { row: 0, col: 0 }, tone: warning, keys: "m""#,
+            r#"id: danger, position: { row: 0, col: 1 }, tone: danger, keys: "m""#,
+        ]));
+        let colours = |button: &serde_json::Value| {
+            [
+                "background-rest",
+                "background-pressed",
+                "text-rest",
+                "border",
+            ]
+            .map(|part| {
+                let colour = &button["style"][format!("--plinth-color-button-{part}")];
+                colour.as_str().expect("it has one").to_string()
+            })
+        };
+        let of = |tone: &str| colours(&button_of(&toned, tone));
+        let start = Instant::now();
+        let mut at = |step: u32, load: u8| {
+            readings.set_cpu_load(Ok(Some(load)));
+            panel.read_due(start + EVERY * step);
+            ["b0", "b1", "b2"].map(|id| button_of(&panel, id))
+        };
+        let calm = at(0, 69).map(|button| colours(&button));
+        assert_eq!(calm[0][3], "#123456");
+        assert!(calm.iter().all(|one| *one == calm[0]));
+
+        let warned = at(1, 70);
+        assert_eq!(
+            warned.clone().map(|button| colours(&button)),
+            [calm[0].clone(), of("warning"), of("warning")]
+        );
+        assert!(warned
+            .iter()
+            .all(|button| button["widget"]["level"] == "warn"));
+
+        let alarmed = at(2, 80);
+        assert_eq!(
+            alarmed.clone().map(|button| colours(&button)),
+            [of("danger"), of("danger"), of("danger")]
+        );
+        let beats = alarmed.map(|button| button["widget"]["beats"].clone());
+        assert_eq!(beats, [true, false, false]);
+
+        assert_eq!(at(3, 46).map(|button| colours(&button)), calm);
+    }
+
+    /// C8: a dash, and nothing in the drawing, whichever it is.
+    #[test]
+    fn what_cannot_be_read_is_empty_in_every_look() {
+        let uses = [
+            "look: gauge",
+            "look: bar",
+            "look: gauge, params: { measure: memory, unit: gb }",
+            "look: bar, params: { measure: memory, unit: gb }",
+        ];
+        let (mut panel, readings) = with_plinths_own(&uses, "");
+        readings.set_cpu_load(Ok(None));
+        readings.set_memory(None);
+        panel.read_due(Instant::now());
+        for (place, look) in ["gauge", "bar", "gauge", "bar"].into_iter().enumerate() {
+            let widget = button_of(&panel, &format!("b{place}"))["widget"].clone();
+            assert_eq!(widget["look"], format!("performance-meter/{look}"));
+            assert_eq!(widget["value"], serde_json::Value::Null);
+            assert_eq!(widget["level"], "ok");
+            assert_eq!(widget["numbers"]["fill"], 0);
+        }
+    }
+
+    /// C4: a button whose tap is the lock, or the one that keeps the mouse off, is red in the
+    /// alarm while it is on too. Calm, its drawing is told from the key it has then.
+    #[test]
+    fn a_toggle_that_is_on_goes_red_in_the_alarm() {
+        for look in ["radar", "gauge", "bar"] {
+            let uses = format!("look: {look}");
+            let (mut panel, readings) =
+                with_plinths_own(&[&uses], r#", action: "app.toggle_lock""#);
+            let toned = panel_with(&with_buttons(&[
+                r#"id: danger, position: { row: 0, col: 1 }, tone: danger, keys: "m""#,
+            ]));
+            let red = button_of(&toned, "danger")["style"].clone();
+            let red = |part: &str| red[format!("--plinth-color-button-{part}-rest")].clone();
+            let start = Instant::now();
+            let at = |panel: &mut TestPanel<InMemoryConfigStore>, step: u32, load: u8| {
+                readings.set_cpu_load(Ok(Some(load)));
+                panel.read_due(start + EVERY * step);
+                button_of(panel, "b0")
+            };
+            let off = at(&mut panel, 0, 46);
+            press_here(&mut panel, "b0").unwrap();
+            assert!(panel.render().locked);
+
+            let theme = panel.render().theme;
+            let on = at(&mut panel, 1, 47);
+            assert_eq!(
+                on["style"], off["style"],
+                "{look}: on, it is as the theme says"
+            );
+            let part = if look == "radar" { "signal" } else { "fill" };
+            let hex = |colour: &str| {
+                let byte = |at: usize| u8::from_str_radix(&colour[at..at + 2], 16).unwrap();
+                plinth_domain::Srgb8 {
+                    r: byte(1),
+                    g: byte(3),
+                    b: byte(5),
+                }
+            };
+            let behind = hex(&theme["--plinth-color-button-background-toggled"]);
+            let painted = on["widget"]["parts"][part].as_str().unwrap();
+            let ratio = plinth_domain::contrast(hex(painted), behind);
+            assert!(ratio >= 3.0, "{look}: {painted} is {ratio:.2}:1");
+
+            let alarmed = at(&mut panel, 2, 91);
+            for state in ["rest", "toggled"] {
+                let of = |part: &str| {
+                    alarmed["style"][format!("--plinth-color-button-{part}-{state}")].clone()
+                };
+                for part in ["background", "text"] {
+                    assert_eq!(of(part), red(part), "{look}: {part}, {state}");
+                }
+            }
+            assert_eq!(at(&mut panel, 3, 46)["style"], off["style"]);
+        }
+    }
+
+    /// A text that shows the CPU and a widget that draws it are of the same reading, asked for
+    /// once.
+    #[test]
+    fn a_text_and_a_widget_read_the_processor_once() {
+        let text = r#"id: text, position: { row: 0, col: 2 }, label: "{value}", show: { source: system.cpu }"#;
+        for buttons in [[CPU, text], [text, CPU]] {
+            let (mut panel, readings, widgets) = metered(&buttons);
+            // As the thread that reads gives them to every panel.
+            let system = Arc::clone(&readings) as Arc<dyn SystemReadings>;
+            let round = Arc::new(crate::readings::RoundReadings::new(system));
+            panel.set_readings(Arc::clone(&round) as Arc<dyn SystemReadings>);
+            let start = Instant::now();
+            for step in 0..3 {
+                readings.set_cpu_load(Ok(Some(50 + step)));
+                round.new_round();
+                assert!(panel.read_due(start + EVERY * u32::from(step)));
+                let calls = usize::from(step) + 1;
+                assert_eq!(readings.cpu_load_calls(), calls);
+                assert_eq!(widgets.asks().len(), calls);
+                let said = (50 + step).to_string();
+                let shown = button_of(&panel, "cpu")["widget"]["value"]["text"].clone();
+                assert_eq!(shown, said.as_str());
+                let label = button_of(&panel, "text")["label"].to_string();
+                assert!(label.contains(&said), "{label}");
+            }
         }
     }
 }

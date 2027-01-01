@@ -22,6 +22,8 @@ export const panel: Texts["panel"] = {
     title: (name) => `\`${name}\` не загружается`,
     close: "Закрыть",
   },
+  noValue: "нет данных",
+  levelSaid: (level) => (level === "warn" ? "предупреждение" : "тревога"),
   page: "Страница",
   sidebar: "Боковая панель",
   where: {

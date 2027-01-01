@@ -462,7 +462,7 @@ test("a drawing with a program in it runs none", async ({ page }) => {
 });
 
 test("a widget with no drawing keeps its name, a dash and its tap", async ({ page }) => {
-  const unknown: WidgetDto = { look: "nobody/nothing", shape: "square", level: "ok", numbers: {}, parts: {}, value: null, hideValue: false };
+  const unknown: WidgetDto = { look: "nobody/nothing", shape: "square", beats: false, level: "ok", numbers: {}, parts: {}, value: null, hideValue: false };
   await installFakeBackend(page, withRadar(unknown, {}));
   await page.goto("/");
   await expect(cpu(page)).toContainText("\u2013", READ);
@@ -547,7 +547,7 @@ test("a widget with a long press and no tap takes the long press, and is not dim
 test("a widget with nothing to do only shows", async ({ page }) => {
   await installFakeBackend(page, { pages: [[withWidget(readout("cpu", "CPU", 0, 0), CPU_46), keys("browser", "Browser", 0, 1)]], looks: PLAIN });
   await page.goto("/");
-  const key = page.getByRole("img", { name: "CPU" });
+  const key = page.getByRole("meter", { name: "CPU" });
   await expect.poll(() => key.evaluate(dotsIn).then((all) => all?.length)).toBe(1);
   await expect(key).toContainText(/46\s?%/, READ);
   const { x, y, width, height } = await box(key);

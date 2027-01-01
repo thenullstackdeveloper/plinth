@@ -22,6 +22,8 @@ export const panel: Texts["panel"] = {
     title: (name) => `読み込みエラー: \`${name}\``,
     close: "閉じる",
   },
+  noValue: "データなし",
+  levelSaid: (level) => (level === "warn" ? "警告" : "アラーム"),
   page: "ページ",
   sidebar: "サイドバー",
   where: {

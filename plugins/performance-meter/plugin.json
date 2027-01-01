@@ -88,6 +88,7 @@
       "file": "looks/radar.svg",
       "shape": "square",
       "warn_key": false,
+      "beats": true,
       "parts": [
         {
           "id": "signal",
@@ -120,6 +121,188 @@
           "min": 1000,
           "max": 20000,
           "default": 4000
+        },
+        {
+          "id": "key_alarm",
+          "label": { "en": "Background in the alarm", "es": "Fondo en alarma", "pt-BR": "Fundo no alarme", "fr": "Fond en alarme", "de": "Hintergrund im Alarm", "pl": "Tło w alarmie", "ru": "Фон при тревоге", "zh-Hans": "报警时的背景", "ja": "アラーム中の背景", "ko": "알람 중 배경" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.background.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "text_alarm",
+          "label": { "en": "Text in the alarm", "es": "Texto en alarma", "pt-BR": "Texto no alarme", "fr": "Texte en alarme", "de": "Text im Alarm", "pl": "Tekst w alarmie", "ru": "Текст при тревоге", "zh-Hans": "报警时的文字", "ja": "アラーム中の文字", "ko": "알람 중 글자" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.text.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "border_alarm",
+          "label": { "en": "Border in the alarm", "es": "Borde en alarma", "pt-BR": "Borda no alarme", "fr": "Bordure en alarme", "de": "Rand im Alarm", "pl": "Obramowanie w alarmie", "ru": "Рамка при тревоге", "zh-Hans": "报警时的边框", "ja": "アラーム中の枠", "ko": "알람 중 테두리" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "danger"
+        },
+        {
+          "id": "glass",
+          "label": { "en": "Glass", "es": "Cristal", "pt-BR": "Vidro", "fr": "Vitre", "de": "Glas", "pl": "Szkło", "ru": "Стекло", "zh-Hans": "玻璃", "ja": "ガラス", "ko": "유리" },
+          "on": "key",
+          "type": "image"
+        },
+        {
+          "id": "glass_alarm",
+          "label": { "en": "Glass in the alarm", "es": "Cristal en alarma", "pt-BR": "Vidro no alarme", "fr": "Vitre en alarme", "de": "Glas im Alarm", "pl": "Szkło w alarmie", "ru": "Стекло при тревоге", "zh-Hans": "报警时的玻璃", "ja": "アラーム中のガラス", "ko": "알람 중 유리" },
+          "on": "key",
+          "type": "image"
+        }
+      ]
+    },
+    {
+      "id": "gauge",
+      "label": { "en": "Gauge", "es": "Medidor", "pt-BR": "Medidor", "fr": "Jauge", "de": "Rundanzeige", "pl": "Wskaźnik", "ru": "Шкала", "zh-Hans": "仪表", "ja": "メーター", "ko": "게이지" },
+      "file": "looks/gauge.svg",
+      "shape": "square",
+      "parts": [
+        {
+          "id": "fill",
+          "label": { "en": "Fill", "es": "Relleno", "pt-BR": "Preenchimento", "fr": "Remplissage", "de": "Füllung", "pl": "Wypełnienie", "ru": "Заполнение", "zh-Hans": "填充", "ja": "塗り", "ko": "채움" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest"
+        },
+        {
+          "id": "fill_warn",
+          "label": { "en": "Fill in the warning", "es": "Relleno en aviso", "pt-BR": "Preenchimento no aviso", "fr": "Remplissage en avertissement", "de": "Füllung bei Warnung", "pl": "Wypełnienie w ostrzeżeniu", "ru": "Заполнение при предупреждении", "zh-Hans": "警告时的填充", "ja": "警告中の塗り", "ko": "경고 중 채움" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest",
+          "tone": "warning"
+        },
+        {
+          "id": "fill_alarm",
+          "label": { "en": "Fill in the alarm", "es": "Relleno en alarma", "pt-BR": "Preenchimento no alarme", "fr": "Remplissage en alarme", "de": "Füllung im Alarm", "pl": "Wypełnienie w alarmie", "ru": "Заполнение при тревоге", "zh-Hans": "报警时的填充", "ja": "アラーム中の塗り", "ko": "알람 중 채움" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "key_warn",
+          "label": { "en": "Background in the warning", "es": "Fondo en aviso", "pt-BR": "Fundo no aviso", "fr": "Fond en avertissement", "de": "Hintergrund bei Warnung", "pl": "Tło w ostrzeżeniu", "ru": "Фон при предупреждении", "zh-Hans": "警告时的背景", "ja": "警告中の背景", "ko": "경고 중 배경" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.background.rest",
+          "tone": "warning"
+        },
+        {
+          "id": "text_warn",
+          "label": { "en": "Text in the warning", "es": "Texto en aviso", "pt-BR": "Texto no aviso", "fr": "Texte en avertissement", "de": "Text bei Warnung", "pl": "Tekst w ostrzeżeniu", "ru": "Текст при предупреждении", "zh-Hans": "警告时的文字", "ja": "警告中の文字", "ko": "경고 중 글자" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.text.rest",
+          "tone": "warning"
+        },
+        {
+          "id": "border_warn",
+          "label": { "en": "Border in the warning", "es": "Borde en aviso", "pt-BR": "Borda no aviso", "fr": "Bordure en avertissement", "de": "Rand bei Warnung", "pl": "Obramowanie w ostrzeżeniu", "ru": "Рамка при предупреждении", "zh-Hans": "警告时的边框", "ja": "警告中の枠", "ko": "경고 중 테두리" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "warning"
+        },
+        {
+          "id": "key_alarm",
+          "label": { "en": "Background in the alarm", "es": "Fondo en alarma", "pt-BR": "Fundo no alarme", "fr": "Fond en alarme", "de": "Hintergrund im Alarm", "pl": "Tło w alarmie", "ru": "Фон при тревоге", "zh-Hans": "报警时的背景", "ja": "アラーム中の背景", "ko": "알람 중 배경" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.background.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "text_alarm",
+          "label": { "en": "Text in the alarm", "es": "Texto en alarma", "pt-BR": "Texto no alarme", "fr": "Texte en alarme", "de": "Text im Alarm", "pl": "Tekst w alarmie", "ru": "Текст при тревоге", "zh-Hans": "报警时的文字", "ja": "アラーム中の文字", "ko": "알람 중 글자" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.text.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "border_alarm",
+          "label": { "en": "Border in the alarm", "es": "Borde en alarma", "pt-BR": "Borda no alarme", "fr": "Bordure en alarme", "de": "Rand im Alarm", "pl": "Obramowanie w alarmie", "ru": "Рамка при тревоге", "zh-Hans": "报警时的边框", "ja": "アラーム中の枠", "ko": "알람 중 테두리" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "danger"
+        },
+        {
+          "id": "glass",
+          "label": { "en": "Glass", "es": "Cristal", "pt-BR": "Vidro", "fr": "Vitre", "de": "Glas", "pl": "Szkło", "ru": "Стекло", "zh-Hans": "玻璃", "ja": "ガラス", "ko": "유리" },
+          "on": "key",
+          "type": "image"
+        },
+        {
+          "id": "glass_alarm",
+          "label": { "en": "Glass in the alarm", "es": "Cristal en alarma", "pt-BR": "Vidro no alarme", "fr": "Vitre en alarme", "de": "Glas im Alarm", "pl": "Szkło w alarmie", "ru": "Стекло при тревоге", "zh-Hans": "报警时的玻璃", "ja": "アラーム中のガラス", "ko": "알람 중 유리" },
+          "on": "key",
+          "type": "image"
+        }
+      ]
+    },
+    {
+      "id": "bar",
+      "label": { "en": "Bar", "es": "Barra", "pt-BR": "Barra", "fr": "Barre", "de": "Balken", "pl": "Pasek", "ru": "Полоса", "zh-Hans": "条形", "ja": "バー", "ko": "막대" },
+      "file": "looks/bar.svg",
+      "shape": "wide",
+      "parts": [
+        {
+          "id": "fill",
+          "label": { "en": "Fill", "es": "Relleno", "pt-BR": "Preenchimento", "fr": "Remplissage", "de": "Füllung", "pl": "Wypełnienie", "ru": "Заполнение", "zh-Hans": "填充", "ja": "塗り", "ko": "채움" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest"
+        },
+        {
+          "id": "fill_warn",
+          "label": { "en": "Fill in the warning", "es": "Relleno en aviso", "pt-BR": "Preenchimento no aviso", "fr": "Remplissage en avertissement", "de": "Füllung bei Warnung", "pl": "Wypełnienie w ostrzeżeniu", "ru": "Заполнение при предупреждении", "zh-Hans": "警告时的填充", "ja": "警告中の塗り", "ko": "경고 중 채움" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest",
+          "tone": "warning"
+        },
+        {
+          "id": "fill_alarm",
+          "label": { "en": "Fill in the alarm", "es": "Relleno en alarma", "pt-BR": "Preenchimento no alarme", "fr": "Remplissage en alarme", "de": "Füllung im Alarm", "pl": "Wypełnienie w alarmie", "ru": "Заполнение при тревоге", "zh-Hans": "报警时的填充", "ja": "アラーム中の塗り", "ko": "알람 중 채움" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "key_warn",
+          "label": { "en": "Background in the warning", "es": "Fondo en aviso", "pt-BR": "Fundo no aviso", "fr": "Fond en avertissement", "de": "Hintergrund bei Warnung", "pl": "Tło w ostrzeżeniu", "ru": "Фон при предупреждении", "zh-Hans": "警告时的背景", "ja": "警告中の背景", "ko": "경고 중 배경" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.background.rest",
+          "tone": "warning"
+        },
+        {
+          "id": "text_warn",
+          "label": { "en": "Text in the warning", "es": "Texto en aviso", "pt-BR": "Texto no aviso", "fr": "Texte en avertissement", "de": "Text bei Warnung", "pl": "Tekst w ostrzeżeniu", "ru": "Текст при предупреждении", "zh-Hans": "警告时的文字", "ja": "警告中の文字", "ko": "경고 중 글자" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.text.rest",
+          "tone": "warning"
+        },
+        {
+          "id": "border_warn",
+          "label": { "en": "Border in the warning", "es": "Borde en aviso", "pt-BR": "Borda no aviso", "fr": "Bordure en avertissement", "de": "Rand bei Warnung", "pl": "Obramowanie w ostrzeżeniu", "ru": "Рамка при предупреждении", "zh-Hans": "警告时的边框", "ja": "警告中の枠", "ko": "경고 중 테두리" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "warning"
         },
         {
           "id": "key_alarm",

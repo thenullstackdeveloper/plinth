@@ -76,6 +76,8 @@ export type WidgetDto = {
   look: string;
   /** Where the drawing goes: `square` beside the text, or over it on a key that is not wide, and `wide` under it. */
   shape: "square" | "wide";
+  /** Whether the edge of the key beats in the alarm: only where the drawing asks for it. */
+  beats: boolean;
   level: "ok" | "warn" | "alarm";
   /** What the brain tells its drawing, by name: whole numbers. */
   numbers: Record<string, number>;

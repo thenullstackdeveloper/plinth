@@ -2,11 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { CPU_46, CPU_91, RADAR, UNREAD } from "../../e2e/radar";
+import { CPU_46, CPU_74, CPU_91, RADAR, UNREAD } from "../../e2e/radar";
 import type { ComponentDto, WidgetDto } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
-import { TextsProvider } from "../texts";
+import { CATALOGUES, TextsProvider } from "../texts";
 import type { UiLanguage } from "../texts/languages";
 import { PanelButton } from "./PageView";
 import { WidgetCell } from "./WidgetCell";
@@ -116,9 +116,166 @@ test.each(["longPress", "doubleTap"] as const)("a widget with only a %s that wou
   expect(screen.getByRole("button", { name: /CPU/ }).getAttribute("aria-disabled")).toBe("true");
 });
 
-test("a widget that only shows says its value in its name", () => {
-  tapless({});
-  expect(screen.getByRole("img").getAttribute("aria-label")).toBe("CPU 46%");
+/** With whichever space there is between a number and its unit. */
+const spaced = (text: string | null) => text?.replace(/\s/g, " ") ?? null;
+
+/** How the two levels are said, and that there is no reading, in `language`. */
+const wordsIn = (language: UiLanguage) => {
+  const { noValue, levelSaid } = CATALOGUES[language]!.panel;
+  const words = { noValue, warn: levelSaid("warn"), alarm: levelSaid("alarm") };
+  for (const [what, word] of Object.entries(words)) expect(word.trim(), `${what} in ${language}`).not.toBe("");
+  return words;
+};
+
+const PERCENT: Record<UiLanguage, (n: number) => string> = {
+  en: (n) => `${n}%`,
+  es: (n) => `${n} %`,
+  "pt-BR": (n) => `${n}%`,
+  fr: (n) => `${n} %`,
+  de: (n) => `${n} %`,
+  pl: (n) => `${n}%`,
+  ru: (n) => `${n} %`,
+  "zh-Hans": (n) => `${n}%`,
+  ja: (n) => `${n}%`,
+  ko: (n) => `${n}%`,
+};
+const TAGS = Object.keys(PERCENT) as UiLanguage[];
+
+/** The key `CPU` with `widget` in `language`, with a tap or only showing. */
+function keyIn(language: UiLanguage, widget: WidgetDto, over: Partial<ComponentDto> = {}) {
+  const shown = { ...component("cpu", "CPU"), widget, ...over };
+  return render(
+    <TextsProvider language={language}>
+      <PanelButton component={shown} label="CPU" allowImage onPress={vi.fn()} />
+    </TextsProvider>,
+  );
+}
+/** What a screen reader calls the only button there is. */
+function buttonName(): string {
+  let name = "";
+  screen.getByRole("button", { name: (said) => ((name = said), true) });
+  return name;
+}
+
+const ONLY_SHOWS = { actionKind: "none", enabled: false } as const;
+
+test.each(TAGS)("in %s a widget that only shows is a meter that says its value, its unit and its level", (language) => {
+  const words = wordsIn(language);
+  for (const [widget, now, said] of [
+    [CPU_46, 46, []],
+    [CPU_74, 74, [words.warn]],
+    [CPU_91, 91, [words.alarm]],
+  ] as const) {
+    const { unmount } = keyIn(language, widget, ONLY_SHOWS);
+    const meter = screen.getByRole("meter", { name: "CPU" });
+    const [least, most, at] = ["aria-valuemin", "aria-valuemax", "aria-valuenow"].map((name) => meter.getAttribute(name));
+    expect([least, most, at]).toEqual(["0", "100", String(now)]);
+    const text = spaced(meter.getAttribute("aria-valuetext")) ?? "";
+    expect(text).toContain(PERCENT[language](now));
+    for (const word of said) expect(text).toContain(word);
+    if (said.length === 0) for (const word of [words.warn, words.alarm]) expect(text).not.toContain(word);
+    unmount();
+  }
+});
+
+test.each(TAGS)("in %s a widget with no reading is an image that says there is none", (language) => {
+  const { noValue } = wordsIn(language);
+  keyIn(language, UNREAD, ONLY_SHOWS);
+  const image = screen.getByRole("img");
+  const name = image.getAttribute("aria-label") ?? "";
+  expect(name).toContain("CPU");
+  expect(name).toContain(noValue);
+  expect(name).not.toMatch(/[\d\u2013]/);
+  // Nothing of a number that is not there.
+  expect(image.getAttributeNames().filter((each) => each.startsWith("aria-value"))).toEqual([]);
+  expect(screen.queryByRole("meter")).toBeNull();
+});
+
+test.each(TAGS)("in %s a widget with a tap is a button that says its value and its level", (language) => {
+  const words = wordsIn(language);
+  const named = (widget: WidgetDto) => {
+    const { unmount } = keyIn(language, widget);
+    const name = spaced(buttonName()) ?? "";
+    expect(screen.queryByRole("meter")).toBeNull();
+    unmount();
+    return name;
+  };
+  const times = (name: string, what: string) => name.split(what).length - 1;
+  const [calm, warned, alarmed, unread] = [CPU_46, CPU_74, CPU_91, UNREAD].map(named);
+  // Each thing once, and nothing of the level while there is nothing to say.
+  for (const [name, value] of [[calm, 46], [warned, 74], [alarmed, 91]] as const) {
+    expect([times(name, "CPU"), times(name, PERCENT[language](value))], name).toEqual([1, 1]);
+  }
+  expect([times(calm, words.warn), times(calm, words.alarm)], calm).toEqual([0, 0]);
+  expect(times(warned, words.warn), warned).toBe(1);
+  expect(times(alarmed, words.alarm), alarmed).toBe(1);
+  expect(unread).toContain("CPU");
+  expect(unread).toContain(words.noValue);
+  expect(unread).not.toMatch(/\d/);
+});
+
+test("the level is said in Spanish and in French as those who read them say it", () => {
+  const said = (language: UiLanguage, widget: WidgetDto) => {
+    const { unmount } = keyIn(language, widget, ONLY_SHOWS);
+    const text = spaced(screen.getByRole("meter", { name: "CPU" }).getAttribute("aria-valuetext"));
+    unmount();
+    return text;
+  };
+  expect([said("es", CPU_46), said("es", CPU_74), said("es", CPU_91)]).toEqual(["46 %", "74 %, aviso", "91 %, alarma"]);
+  expect([said("fr", CPU_74), said("fr", CPU_91)]).toEqual(["74 %, avertissement", "91 %, alarme"]);
+  expect(said("es", { ...CPU_74, value: { text: "19,5", unit: "gb" } })).toBe("19,5 GB, aviso");
+});
+
+test.each(["longPress", "doubleTap"] as const)("a widget with only a %s says its value and its level, as a button", (gesture) => {
+  keyIn("es", CPU_74, { ...ONLY_SHOWS, [gesture]: { enabled: true } });
+  expect(screen.queryByRole("meter")).toBeNull();
+  const name = spaced(buttonName());
+  for (const what of ["CPU", "74 %", "aviso"]) expect(name).toContain(what);
+});
+
+test("what is not shown of a widget is said all the same", () => {
+  const { unmount } = keyIn("es", { ...CPU_74, hideValue: true }, { ...ONLY_SHOWS, hideLabel: true });
+  expect(spaced(screen.getByRole("meter", { name: "CPU" }).getAttribute("aria-valuetext"))).toBe("74 %, aviso");
+  unmount();
+  keyIn("es", { ...CPU_74, hideValue: true }, { hideLabel: true });
+  const name = spaced(buttonName());
+  for (const what of ["CPU", "74 %", "aviso"]) expect(name).toContain(what);
+});
+
+test("a brain that has said nothing is no reading either", () => {
+  keyIn("en", { ...CPU_46, numbers: {}, value: null }, ONLY_SHOWS);
+  expect(screen.getByRole("img").getAttribute("aria-label")).toContain(wordsIn("en").noValue);
+});
+
+/** The name of the only button as it is seen, or nothing when it is out of sight. */
+const nameSeen = () => screen.getByRole("button").querySelector(".plinth-button__label")?.textContent;
+const HIDDEN: WidgetDto = { ...UNREAD, look: "nobody/nothing", hideValue: true };
+
+test.each([
+  ["nothing of it can be seen", HIDDEN, "CPU"],
+  ["all there is to see is a dash", { ...HIDDEN, hideValue: false }, "CPU"],
+  ["its value is seen", { ...CPU_46, look: "nobody/nothing" }, undefined],
+  ["its drawing is seen", { ...HIDDEN, look: RADAR }, undefined],
+] as const)("a Quit with a widget and its name hidden is never blank: %s", (_, widget, seen) => {
+  usePanelStore.setState({ looks: { [RADAR]: SVG } });
+  keyIn("en", widget, { appAction: "quit", hideLabel: true });
+  expect(nameSeen()).toBe(seen);
+});
+
+test("a picture is enough for the name of a button with a widget to stay hidden", () => {
+  usePanelStore.setState({ images: { own: "data:image/png;base64,iVBORw0KGgo=" } });
+  keyIn("en", HIDDEN, { appAction: "quit", hideLabel: true, imageId: "own" });
+  expect(nameSeen()).toBeUndefined();
+});
+
+test.each([
+  ["4000ms", "40"],
+  ["20000ms", "200"],
+  ["1000ms", "10"],
+])("a turn of %s is told in %s steps, ten each second", (turn, steps) => {
+  const { container } = render(cell({ widget: { ...CPU_46, parts: { ...CPU_46.parts, turn } }, motion: "steps" }));
+  const host = rootIn(container)!.host as HTMLElement;
+  expect(host.style.getPropertyValue("--w-steps")).toBe(steps);
 });
 
 test.each([

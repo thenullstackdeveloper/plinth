@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">
+  <style>
+    :host { --fill: var(--w-fill); }
+    :host([data-level="warn"]) { --fill: var(--w-fill_warn); }
+    :host([data-level="alarm"]) { --fill: var(--w-fill_alarm); }
+    /* An arc of 270 degrees, which begins at the bottom on the left. */
+    .arc { fill: none; stroke: var(--fill); stroke-width: 11; stroke-linecap: round; }
+    .empty { opacity: 0.22; }
+    .full { stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--n-fill, 0)); transition: stroke-dashoffset 200ms; }
+    /* A line of no length would still have its two round ends. */
+    :host(:not([data-fill])) .full, :host([data-fill="0"]) .full { visibility: hidden; }
+    :host([data-motion="still"]) .full { transition: none; }
+    .limit, .gap { fill: none; transform-origin: 50px 50px; }
+    .limit { stroke: currentColor; stroke-width: 2.4; }
+    /* The arc is open around each, and the key is seen there: what is full may be of their colour. */
+    .gap { stroke: #000; stroke-width: 7.4; }
+    .warn { transform: rotate(calc(-135deg + var(--n-warn) * 2.7deg)); }
+    .alarm { transform: rotate(calc(-135deg + var(--n-alarm) * 2.7deg)); }
+    :host(:not([data-warn])) .warn, :host(:not([data-alarm])) .alarm { visibility: hidden; }
+  </style>
+  <mask id="gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+    <rect width="100" height="100" fill="#fff"/>
+    <path class="gap warn" d="M50 0v10"/>
+    <path class="gap alarm" d="M50 0v10"/>
+  </mask>
+  <g mask="url(#gaps)">
+    <path class="arc empty" d="M21.7 78.3A40 40 0 1 1 78.3 78.3"/>
+    <path class="arc full" pathLength="100" d="M21.7 78.3A40 40 0 1 1 78.3 78.3"/>
+  </g>
+  <path class="limit warn" d="M50 1v7"/>
+  <path class="limit alarm" d="M50 1v7"/>
+</svg>

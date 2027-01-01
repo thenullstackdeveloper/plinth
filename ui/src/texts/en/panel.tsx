@@ -25,6 +25,9 @@ export const panel = {
     title: (name: string): string => `\`${name}\` did not load`,
     close: "Close",
   },
+  /** What a screen reader says of a widget whose value cannot be read, and of the level of one, after its value. */
+  noValue: "no reading",
+  levelSaid: (level: "warn" | "alarm"): string => (level === "warn" ? "warning" : "alarm"),
   /** What a screen reader says of the two parts of the panel, and of where the page on screen sits. */
   page: "Page",
   sidebar: "Sidebar",

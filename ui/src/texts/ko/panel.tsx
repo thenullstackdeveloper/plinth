@@ -22,6 +22,8 @@ export const panel: Texts["panel"] = {
     title: (name) => `\`${name}\` 불러오기 실패`,
     close: "닫기",
   },
+  noValue: "데이터 없음",
+  levelSaid: (level) => (level === "warn" ? "경고" : "알람"),
   page: "페이지",
   sidebar: "사이드바",
   where: {

@@ -103,6 +103,7 @@ struct LookFile {
     file: String,
     shape: ShapeFile,
     warn_key: Option<bool>,
+    beats: Option<bool>,
     parts: Vec<PartFile>,
 }
 
@@ -401,6 +402,7 @@ fn look_of(written: LookFile) -> Result<LookCard, CardProblem> {
             ShapeFile::Wide => Shape::Wide,
         },
         warn_key: written.warn_key.unwrap_or(true),
+        beats: written.beats.unwrap_or(false),
         parts,
     })
 }
@@ -555,6 +557,8 @@ mod tests {
                         label: said("Radar"),
                         shape: Shape::Square,
                         warn_key: false,
+                        // What it is when nobody says it.
+                        beats: false,
                         parts: vec![
                             part(
                                 "signal",
@@ -587,11 +591,26 @@ mod tests {
                         shape: Shape::Wide,
                         // What it is when nobody says it.
                         warn_key: true,
+                        beats: false,
                         parts: vec![],
                     },
                 ],
             }
         );
+    }
+
+    /// The edge of its key, in the alarm: only if it asks for it.
+    #[test]
+    fn a_look_says_whether_its_key_beats() {
+        let beats = |said: &Value| {
+            let card = changed(|card| card["looks"][1]["beats"] = said.clone());
+            let card = card.unwrap_or_else(|why| panic!("{said}: {why:?}")).card;
+            card.looks.iter().map(|look| look.beats).collect::<Vec<_>>()
+        };
+        assert_eq!(beats(&json!(true)), [false, true]);
+        assert_eq!(beats(&json!(false)), [false, false]);
+        let why = refused(|card| card["looks"][1]["beats"] = json!("slowly"));
+        assert!(why.contains("slowly"), "{why}");
     }
 
     /// At any depth, so that one written wrong is never passed over.

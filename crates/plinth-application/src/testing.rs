@@ -936,7 +936,8 @@ fn colour(id: &str, on_key: bool, from: &str, tone: Option<Tone>) -> PartCard {
 }
 
 /// The card of `performance-meter` in English, with two looks: `radar`, whose
-/// key does not change with the warning, and `gauge`, whose key does.
+/// key does not change with the warning and beats in the alarm, and `gauge`, whose
+/// key does, and never beats.
 pub fn performance_meter_card() -> WidgetCard {
     const BACKGROUND: &str = "color.button.background.rest";
     const TEXT: &str = "color.button.text.rest";
@@ -972,6 +973,8 @@ pub fn performance_meter_card() -> WidgetCard {
     ];
     let gauge = [
         colour("fill", false, ICON, None),
+        colour("fill_warn", false, ICON, Some(Tone::Warning)),
+        colour("fill_alarm", false, ICON, Some(Tone::Danger)),
         colour("key_warn", true, BACKGROUND, Some(Tone::Warning)),
         colour("text_warn", true, TEXT, Some(Tone::Warning)),
         colour("border_warn", true, BORDER, Some(Tone::Warning)),
@@ -999,6 +1002,7 @@ pub fn performance_meter_card() -> WidgetCard {
                 label: said("Radar"),
                 shape: Shape::Square,
                 warn_key: false,
+                beats: true,
                 parts: [&radar[..], &of_the_alarm].concat(),
             },
             LookCard {
@@ -1006,6 +1010,7 @@ pub fn performance_meter_card() -> WidgetCard {
                 label: said("Gauge"),
                 shape: Shape::Square,
                 warn_key: true,
+                beats: false,
                 parts: [&gauge[..], &of_the_alarm].concat(),
             },
         ],

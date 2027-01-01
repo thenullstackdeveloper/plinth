@@ -309,6 +309,16 @@ components/TemplatePicker.stories.tsx#AFailureInTheTrayIsToldOnThePanel
 components/TemplatePicker.stories.tsx#AFailureFromBeforeItWasOpen
 components/TemplatePicker.stories.tsx#EveryFailureOfTheStart
 components/ThemeGallery.stories.tsx#Gallery
+components/WidgetButton.stories.tsx#Gauge
+components/WidgetButton.stories.tsx#Bar
+components/WidgetButton.stories.tsx#Sizes
+components/WidgetButton.stories.tsx#RadarFits
+components/WidgetButton.stories.tsx#GaugeFits
+components/WidgetButton.stories.tsx#BarFits
+components/WidgetButton.stories.tsx#RadarFitsInWindows
+components/WidgetButton.stories.tsx#GaugeFitsInWindows
+components/WidgetButton.stories.tsx#BarFitsInWindows
+components/WidgetButton.stories.tsx#Themes
 components/WidgetCell.stories.tsx#Radar
 components/WidgetCell.stories.tsx#Warning
 components/WidgetCell.stories.tsx#Alarm

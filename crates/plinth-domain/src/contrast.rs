@@ -29,6 +29,59 @@ pub fn contrast(a: Srgb8, b: Srgb8) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
+/// The colour closest to `colour` with a contrast of `minimum` or more against every one of
+/// `grounds`: itself if it has it, or else one of its hue, lighter or darker, whichever changes it
+/// less. A translucent one that falls short is made solid first. `None` if no lightness of its hue
+/// has it.
+pub fn nearest_told(colour: Rgba8, grounds: &[Srgb8], minimum: f64) -> Option<Rgba8> {
+    let is_told = |c: Rgba8| {
+        grounds
+            .iter()
+            .all(|&ground| contrast(c.over(ground), ground) >= minimum)
+    };
+    let solid = Rgba8 { a: 255, ..colour };
+    if let Some(own) = [colour, solid].into_iter().find(|&c| is_told(c)) {
+        return Some(own);
+    }
+    let change = |c: &Rgba8| -> u32 {
+        [(c.r, colour.r), (c.g, colour.g), (c.b, colour.b)]
+            .map(|(a, b)| u32::from(a.abs_diff(b)).pow(2))
+            .iter()
+            .sum()
+    };
+    // The first one that has it on the way to white, and on the way to black.
+    [255, 0]
+        .into_iter()
+        .filter_map(|end| {
+            (1..=255)
+                .map(|step| Rgba8::from(towards(solid, end, step)))
+                .find(|&c| is_told(c))
+        })
+        .min_by_key(change)
+}
+
+/// `c` with its hue and its saturation, those of HSL, and its lightness `step` of 255 of the way to
+/// that of `end`: 255, white, or 0, black.
+fn towards(c: Rgba8, end: u8, step: u8) -> Srgb8 {
+    let [r, g, b] = [c.r, c.g, c.b].map(f64::from);
+    let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+    // Twice the lightness, and how far apart the channels can be with it.
+    let sum = high + low;
+    let room = |sum: f64| sum.min(510.0 - sum);
+    let to = sum + (2.0 * f64::from(end) - sum) * f64::from(step) / 255.0;
+    let scale = if high > low {
+        room(to) / room(sum)
+    } else {
+        0.0
+    };
+    let channel = |own: f64| ((to + (2.0 * own - sum) * scale) / 2.0).round() as u8;
+    Srgb8 {
+        r: channel(r),
+        g: channel(g),
+        b: channel(b),
+    }
+}
+
 /// What is behind a button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ground {
@@ -605,6 +658,89 @@ mod tests {
         let failure = failure_of(&failures, BORDER, PANEL).expect("the faint border falls short");
         let ratio = contrast(rgb("#4d4d53"), rgb("#11121a"));
         assert!((failure.ratio - ratio).abs() < 1e-9, "{}", failure.ratio);
+    }
+
+    /// The hue of a colour in degrees, as HSL has it.
+    fn hue(c: Rgba8) -> f64 {
+        let [r, g, b] = [c.r, c.g, c.b].map(f64::from);
+        let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+        let part = match high {
+            _ if high == r => (g - b) / (high - low),
+            _ if high == g => 2.0 + (b - r) / (high - low),
+            _ => 4.0 + (r - g) / (high - low),
+        };
+        (part * 60.0).rem_euclid(360.0)
+    }
+
+    #[test]
+    fn a_colour_told_from_what_is_behind_it_is_left_as_it_is() {
+        let grounds = [rgb("#262a3b"), rgb("#343a55")];
+        for colour in ["#e6e8f0", "#ffffffc0"] {
+            assert_eq!(
+                nearest_told(rgba(colour), &grounds, 3.0),
+                Some(rgba(colour)),
+                "{colour}"
+            );
+        }
+        assert_eq!(nearest_told(rgba(BLACK), &[], 3.0), Some(rgba(BLACK)));
+    }
+
+    const BLACK: &str = "#000000";
+
+    /// A red on the red keys of two themes, a blue on a light key, and a grey, which has no hue.
+    #[test]
+    fn a_colour_that_falls_short_changes_as_little_as_it_can_and_keeps_its_hue() {
+        for (colour, grounds, is_lighter) in [
+            ("#e23645", ["#491d20", "#63272c"], true),
+            ("#ff6b60", ["#b3261e", "#cc3b31"], true),
+            ("#8ab4f8", ["#ffffff", "#e0e0e0"], false),
+            ("#707070", ["#000000", "#505050"], true),
+        ] {
+            let colour = rgba(colour);
+            let grounds = grounds.map(rgb);
+            let lowest = |c: Rgba8| {
+                let c = c.opaque().unwrap();
+                grounds
+                    .iter()
+                    .fold(21.0, |low: f64, &g| low.min(contrast(c, g)))
+            };
+            assert!(lowest(colour) < 3.0, "{colour:?}");
+            let told = nearest_told(colour, &grounds, 3.0).expect("there is one");
+            assert!(lowest(told) >= 3.0, "{told:?}");
+            // Just enough: a step less is not.
+            assert!(lowest(told) < 3.1, "{told:?} has {}", lowest(told));
+            let light = |c: Rgba8| luminance(c.opaque().unwrap());
+            assert_eq!(light(told) > light(colour), is_lighter, "{told:?}");
+            if colour.r != colour.g {
+                let turned = (hue(told) - hue(colour)).abs();
+                assert!(turned.min(360.0 - turned) < 2.0, "{told:?}");
+            } else {
+                assert_eq!([told.g, told.b], [told.r; 2]);
+            }
+        }
+    }
+
+    /// From between the two, to the nearest.
+    #[test]
+    fn it_goes_to_the_side_where_it_changes_less() {
+        let on = |ground: &str| nearest_told(rgba("#808080"), &[rgb(ground)], 3.0).unwrap();
+        assert!(on("#707070").r > 0x80);
+        assert!(on("#a0a0a0").r < 0x80);
+    }
+
+    #[test]
+    fn a_faint_colour_is_made_solid_before_it_is_changed() {
+        let black = [rgb(BLACK)];
+        assert_eq!(
+            nearest_told(rgba("#ff000020"), &black, 3.0),
+            Some(rgba("#ff0000"))
+        );
+    }
+
+    #[test]
+    fn with_no_lightness_that_is_told_there_is_none() {
+        let all = [rgb(BLACK), rgb("#777777"), rgb("#ffffff")];
+        assert_eq!(nearest_told(rgba("#e23645"), &all, 4.5), None);
     }
 
     #[test]

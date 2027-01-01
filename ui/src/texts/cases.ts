@@ -10,6 +10,7 @@ export const cases: Record<string, unknown[][]> = {
   "panel.question.keep": [["‹onPanel›"]],
   "panel.failed.press": [["‹button›"]],
   "panel.templateError.title": [["‹name›"]],
+  "panel.levelSaid": [["warn"], ["alarm"]],
   "panel.where.page": [[3, 12]],
   "panel.where.pageNamed": [[3, 12, "‹name›"]],
   "panel.where.folder": [["‹path›"]],
@@ -178,7 +179,7 @@ export const sameInSeveral: Record<string, string[]> = {
     "editor.copy", "editor.copied", "editor.keys.stop", "editor.keyGroups.letters", "editor.keyGroups.digits",
     "editor.keyGroups.numpad", "editor.launchers.browser", "editor.launchers.calculator", "importing.cancel",
     "importing.accept", "library.edit", "library.editOne", "library.duplicate", "library.duplicateOne",
-    "library.titleField", "library.cancel", "panel.quit.cancel", "panel.question.text", "panel.page", "panel.sidebar",
+    "library.titleField", "library.cancel", "panel.levelSaid", "panel.quit.cancel", "panel.question.text", "panel.page", "panel.sidebar",
     "panel.where.page", "panel.where.pageNamed", "settings.shownAs.title", "settings.movingPictures.balanced", "settings.language.title",
     "settings.check.languages", "settings.check.missing",
   ],
@@ -186,7 +187,10 @@ export const sameInSeveral: Record<string, string[]> = {
     "editor.save", "editor.actionOfPlinth", "editor.tones.warning", "editor.tones.success", "editor.colourNames.rest",
     "editor.colourNames.text", "editor.opacity", "editor.rows", "editor.columns", "editor.background",
     "editor.keys.rshift", "editor.keys.rctrl", "editor.keys.ralt", "editor.keys.stop", "editor.keyGroups.digits",
-    "library.blank", "settings.keySize.small", "settings.keySize.medium", "settings.keySize.large",
+    "library.blank", "panel.levelSaid", "settings.keySize.small", "settings.keySize.medium", "settings.keySize.large",
+  ],
+  "pt-BR,fr": [
+    "panel.levelSaid",
   ],
   "de,pl": [
     "editor.aMacro", "importing.contrast",

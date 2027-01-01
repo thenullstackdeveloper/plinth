@@ -1188,14 +1188,17 @@ A template asks for one of those Plinth comes with, by its `name`:
     hide_value: true
 ```
 
-- **`performance-meter`** is the load of the CPU, or the memory in use, as a radar that goes round
+- **`performance-meter`** is the load of the CPU, or the memory in use. Its radar goes round
   once every four seconds and has a dot for each 10 % it reaches. At its warning the dot of that ten
   turns red: 70 % for the CPU and 85 % for the memory. At its alarm, 80 % and 95 %, all of it turns red,
   and so does the key. It is read every two seconds, while it is on screen.
-- **`look`** says which of its drawings. `performance-meter` has one, `radar`.
+- **`look`** says which of its drawings: `radar`, which it has when nothing is written; `gauge`, an arc that
+  fills; or `bar`. The last two have a thin line at the warning and another at the alarm, and with them the
+  key takes the colours of the tone `warning` at the warning.
 - **`params`** are its settings in this button, each a whole number, `true` or `false`, or one of its
   options. `performance-meter` takes `measure`: `cpu`, which it has when nothing is written, or
-  `memory`. Anything else is refused:
+  `memory`; and `unit`, for the number of the memory: `percent`, or `gb`. The drawing and the limits are in
+  percent with both. Anything else is refused:
   `` `cpu` gives its widget a `measure` that is not a whole number, `true`, `false` or an option ``.
 - **`hide_value`**, when `true`, leaves the drawing and the name, without the number.
 - **A `look` or a setting the widget does not have is as the widget comes**, and a widget Plinth does
@@ -2748,6 +2751,9 @@ against the key already:
   its icon on its chip, where
   those colours give the chip, the icon or the key. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.
+- **The drawing of a [`widget`](#widget) is always told from its key**, at 3:1: a colour it takes
+  from the theme or from the button that falls short goes lighter or darker, in its own hue, just enough. Over
+  the button's `image` it is measured against the key all the same.
 - **Over the picture of the whole panel nothing is measured** of a button of the sidebar that
   depends on it: its border, and what goes on a translucent key. The section **Buttons** of Plinth
   settings says so. One of a page is still measured over `color.panel.background`.

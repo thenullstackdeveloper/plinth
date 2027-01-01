@@ -6948,3 +6948,18 @@ fn a_button_with_a_widget_is_never_written_without_it() {
     let written = edited(&opened.revision, &[Change::Add(again)], &languages);
     assert!(written.is_err(), "{written:?}");
 }
+
+/// C10: over a picture nothing of a drawing is measured, and the editor says so of
+/// any button that has one: it is told of it with a widget too.
+#[test]
+fn a_widget_over_a_picture_is_opened_with_its_picture() {
+    let pictured = WITH_A_WIDGET.replace(r#"keys: "ctrl+shift+esc""#, r#"image: "img/glass.webp""#);
+    let package = TemplatePackage::single_file(&pictured);
+    let opened = open(&package, &EditLanguages::default()).unwrap();
+    let of = |id: &str| {
+        let button = opened.template.buttons.iter().find(|one| one.id == id);
+        button.unwrap().look.image.clone()
+    };
+    assert_eq!(of("cpu"), Some(Picture::File("img/glass.webp".into())));
+    assert_eq!(of("ram"), None);
+}

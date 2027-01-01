@@ -19,6 +19,9 @@
     :host([data-mark="8"]) .tenth:nth-child(8),
     :host([data-mark="9"]) .tenth:nth-child(9),
     :host([data-mark="10"]) .tenth:nth-child(10) { fill: var(--w-mark); }
+    /* Ten steps each second, whatever a turn takes, and all at once: each begins to fade with a step of the trail. */
+    :host([data-motion="steps"]) :is(.sweep, .tenth) { animation-timing-function: steps(var(--w-steps)); }
+    :host([data-motion="steps"]) .tenth { animation-delay: calc(var(--w-turn) * (round(var(--at) * var(--w-steps)) / var(--w-steps) - 1)); }
     :host([data-motion="still"]) :is(.sweep, .tenth) { animation: none; }
     @keyframes turn { to { transform: rotate(1turn); } }
     @keyframes fade { from { opacity: 1; } to { opacity: 0.5; } }

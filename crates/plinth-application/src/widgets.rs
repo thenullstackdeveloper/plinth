@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    ComponentId, LanguageTag, ParamValue, Readings, RuntimeState, Template, TokenPath, Values,
-    WidgetAnswer, WidgetAsk, WidgetName, WidgetUse, Word,
+    contrast, nearest_told, ComponentId, LanguageTag, Level, ParamValue, Readings, Requirement,
+    Rgba8, RuntimeState, Srgb8, Template, Theme, ThemeOverrides, TokenPath, TokenValue, Values,
+    WidgetAnswer, WidgetAsk, WidgetName, WidgetUse, Word, STYLE_TOKENS,
 };
 
 use crate::ports::SystemReadings;
@@ -103,6 +104,8 @@ pub struct LookCard {
     pub shape: Shape,
     /// Whether the warning changes the key.
     pub warn_key: bool,
+    /// Whether the edge of the key beats in the alarm.
+    pub beats: bool,
     pub parts: Vec<PartCard>,
 }
 
@@ -168,6 +171,227 @@ pub enum WidgetError {
     Crashed(String),
     Off,
     Unknown,
+}
+
+/// A part of the drawing of a look that is not told from its key.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LookFailure {
+    pub look: Word,
+    pub part: Word,
+    /// The level the key and the part are so with.
+    pub level: Level,
+    /// The contrast of the two, from 1 to 21: the lowest of that of the key at
+    /// rest and that of the key while it is touched.
+    pub ratio: f64,
+}
+
+/// The colours of the drawing of `look` that fall short of 3:1 against the key
+/// they are on, in `theme`, on a button with `tone` and `style` over it: each part
+/// in each level, on the key that level leaves, at rest and as it is touched, once
+/// and by its worst. A part `fill_warn` takes the place of `fill` in that level; one
+/// without another for a level is measured in it, painted then or not, which only
+/// the brain knows.
+///
+/// `parts` are the colours that somebody wrote over those the look comes with, of
+/// the drawing and of the key: they are measured as they are. The others are as
+/// [`drawing_colours`] paints them, so one of those is here only if no lightness of
+/// its hue is told from that key.
+///
+/// Over a picture there is nothing to measure: who asks knows whether there is one.
+pub fn look_failures(
+    theme: &Theme,
+    style: &ThemeOverrides,
+    tone: Option<Tone>,
+    look: &LookCard,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> Vec<LookFailure> {
+    let own = theme.button_style(false, tone, style);
+    let mut failures = Vec::new();
+    for level in [Level::Ok, Level::Warn, Level::Alarm] {
+        let painted = drawing_colours(look, Some(level), theme, &own, parts);
+        let grounds = grounds_in(look, level, theme, &own, parts);
+        for (part, colour) in painted {
+            // Each level has its own, or the one that is for all.
+            let is_of_level = match level_of(&part) {
+                Some(of) => of == level,
+                None => !has_own(look, &part, level),
+            };
+            let ratio = grounds
+                .iter()
+                .map(|&ground| contrast(colour.over(ground), ground))
+                .fold(f64::INFINITY, f64::min);
+            if is_of_level && ratio < Requirement::NonText.minimum() {
+                failures.push(LookFailure {
+                    look: look.id.clone(),
+                    part,
+                    level,
+                    ratio,
+                });
+            }
+        }
+    }
+    failures
+}
+
+/// The colour of each part of the drawing of `look` as it is painted in `level`, in
+/// `theme` and over `own`, the colours the button changes of it: the one of `parts`,
+/// which somebody wrote, as it is; or the one it comes with, changed just enough to
+/// be told from the key it is on ([`nearest_told`]).
+///
+/// Without a `level`, which is before the brain first answers, a part with a tone of
+/// its own is as it comes: it is of a level there is not yet.
+pub fn drawing_colours(
+    look: &LookCard,
+    level: Option<Level>,
+    theme: &Theme,
+    own: &ThemeOverrides,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> BTreeMap<Word, Rgba8> {
+    let of_drawing = look.parts.iter().filter(|part| !part.on_key);
+    of_drawing
+        .filter_map(|part| {
+            let PartKind::Colour { from, tone } = &part.kind else {
+                return None;
+            };
+            if let Some(written) = parts.get(&part.id) {
+                return Some((part.id.clone(), *written));
+            }
+            let colour = colour_of(from, *tone, own, theme)?;
+            if level.is_none() && tone.is_some() {
+                return Some((part.id.clone(), colour));
+            }
+            let on = match level_of(&part.id) {
+                Some(own) => own,
+                // Where another takes its place it is not painted: it stays as it was.
+                None => level
+                    .filter(|&level| !has_own(look, &part.id, level))
+                    .unwrap_or(Level::Ok),
+            };
+            let grounds = grounds_in(look, on, theme, own, parts);
+            let told = nearest_told(colour, &grounds, Requirement::NonText.minimum());
+            Some((part.id.clone(), told.unwrap_or(colour)))
+        })
+        .collect()
+}
+
+/// How the parts of a level end.
+const OF_LEVELS: [(&str, Level); 2] = [("_warn", Level::Warn), ("_alarm", Level::Alarm)];
+
+/// The level the part `id` is for, which its name says; `None` for one of any.
+fn level_of(id: &Word) -> Option<Level> {
+    let ends = |(end, _): &&(&str, Level)| id.as_str().ends_with(end);
+    OF_LEVELS.iter().find(ends).map(|(_, level)| *level)
+}
+
+/// Whether `look` has another part that takes the place of `id` in `level`.
+fn has_own(look: &LookCard, id: &Word, level: Level) -> bool {
+    let end = OF_LEVELS.iter().find(|(_, of)| *of == level);
+    end.is_some_and(|(end, _)| {
+        let own = format!("{}{end}", id.as_str());
+        look.parts.iter().any(|part| part.id.as_str() == own)
+    })
+}
+
+/// What is behind the drawing of `look` in `level`: the key at rest and as it is
+/// touched, over the page where they are translucent.
+fn grounds_in(
+    look: &LookCard,
+    level: Level,
+    theme: &Theme,
+    own: &ThemeOverrides,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> Vec<Srgb8> {
+    let own = match level_style(look, level, theme, parts) {
+        Some(of_level) => own.merged(&of_level),
+        None => own.clone(),
+    };
+    let of = |token: &str| match own.get(token).or_else(|| theme.get(token))? {
+        TokenValue::Color(colour) => Some(*colour),
+        _ => None,
+    };
+    let page = of("color.panel.background").and_then(Rgba8::opaque);
+    let [rest, _, _, pressed, ..] = STYLE_TOKENS;
+    [rest, pressed]
+        .into_iter()
+        .filter_map(|token| {
+            let key = of(token)?;
+            key.opaque().or_else(|| Some(key.over(page?)))
+        })
+        .collect()
+}
+
+/// The colours the key of a button with `look` has with `level`, or `None` if it
+/// does not change: always in the alarm, and with the warning only in the looks that
+/// say so. They are the parts `key_…`, `text_…` and `border_…` of the level, those of
+/// `parts` if somebody wrote them there; what the key has while it is touched goes
+/// with the first, and its icon and its second text with its text.
+pub(crate) fn level_style(
+    look: &LookCard,
+    level: Level,
+    theme: &Theme,
+    parts: &BTreeMap<Word, Rgba8>,
+) -> Option<ThemeOverrides> {
+    if level == Level::Warn && !look.warn_key {
+        return None;
+    }
+    let (end, _) = OF_LEVELS.iter().find(|(_, of)| *of == level)?;
+    let nothing = ThemeOverrides::default();
+    let colour = |token: &str, part: &str, from: Option<&str>| {
+        let id = format!("{part}{end}");
+        let part = look.parts.iter().find(|one| one.id.as_str() == id)?;
+        let PartKind::Colour { from: own, tone } = &part.kind else {
+            return None;
+        };
+        let token = TokenPath::new(token).ok()?;
+        let from = from.map_or(Some(own.clone()), |from| TokenPath::new(from).ok())?;
+        let written = parts.get(&part.id).copied();
+        let colour = written.or_else(|| colour_of(&from, *tone, &nothing, theme))?;
+        Some((token, TokenValue::Color(colour)))
+    };
+    let [background, text, border, pressed, ..] = STYLE_TOKENS;
+    let colours: ThemeOverrides = [
+        colour(background, "key", None),
+        colour(pressed, "key", Some(pressed)),
+        colour(text, "text", None),
+        colour(border, "border", None),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    Some(colours.with_icon_following_text())
+}
+
+/// The colour of the token `from` for a part of a widget: that of `tone` in
+/// `theme`, whatever the button says; or, without one, that of the button, whose
+/// own colours are `own`. `None` if it is not a colour.
+fn colour_of(
+    from: &TokenPath,
+    tone: Option<Tone>,
+    own: &ThemeOverrides,
+    theme: &Theme,
+) -> Option<Rgba8> {
+    let toned = tone.map(|tone| theme.tone_style(tone));
+    let over = toned.as_ref().unwrap_or(own);
+    match over
+        .get(from.as_str())
+        .or_else(|| theme.get(from.as_str()))?
+    {
+        TokenValue::Color(colour) => Some(*colour),
+        _ => None,
+    }
+}
+
+/// `own`, the colours of a button, as they are seen while what its tap turns is on:
+/// those of the theme for a toggle that is on, in the place of those of rest and of
+/// the one it has while it is touched, which then it has not.
+pub(crate) fn toggled_at_rest(theme: &Theme, own: &ThemeOverrides) -> ThemeOverrides {
+    let [background, _, _, pressed, ..] = STYLE_TOKENS;
+    let on = |token: &str, from: &str| {
+        let on = theme.get(&format!("{}.toggled", from.strip_suffix(".rest")?))?;
+        Some((TokenPath::new(token).ok()?, on.clone()))
+    };
+    let at_rest = STYLE_TOKENS.iter().filter_map(|token| on(token, token));
+    own.merged(&at_rest.chain(on(pressed, background)).collect())
 }
 
 /// The widgets there are.
@@ -418,7 +642,8 @@ mod tests {
         choice, performance_meter, values, word, ComponentBuilder, TemplateFixture,
     };
     use plinth_domain::{
-        Component, Level, MemoryUse, PageId, ParamValue, SidebarSide, WidgetUse, WidgetValue,
+        contrast, Component, Level, MemoryUse, PageId, ParamValue, SidebarSide, Srgb8,
+        ThemeCatalog, TokenRule, TokenSpec, TokenValue, WidgetUse, WidgetValue,
     };
 
     const GIB: u64 = 1024 * 1024 * 1024;
@@ -1049,5 +1274,274 @@ mod tests {
         let none = read_for_widgets(&all, &template, &NoWidgets, &readings);
         assert_eq!(none, Readings::default());
         assert_eq!((readings.cpu_load_calls(), readings.memory_calls()), (0, 0));
+    }
+
+    // --- The colours of a drawing ---
+
+    const KEY: &str = "color.button.background.rest";
+    const TOUCHED: &str = "color.button.background.pressed";
+    const ICON: &str = "color.button.icon.rest";
+
+    fn grey(level: u8) -> Rgba8 {
+        Rgba8 {
+            r: level,
+            g: level,
+            b: level,
+            a: 255,
+        }
+    }
+
+    /// A theme of dark keys with a light icon and light keys for the tone `muted`,
+    /// where everything of a drawing is told from its key, but for `changes`.
+    fn theme_with(changes: &[(&str, Rgba8)]) -> Theme {
+        let red = Rgba8 {
+            r: 0xe0,
+            g: 0x20,
+            b: 0x20,
+            a: 255,
+        };
+        let mut colours: BTreeMap<&str, Rgba8> = BTreeMap::from([
+            ("color.panel.background", grey(0)),
+            (KEY, grey(0)),
+            (TOUCHED, grey(0x10)),
+            (ICON, grey(0xff)),
+            ("color.button.text.rest", grey(0xff)),
+            ("color.button.border", grey(0xff)),
+            ("color.tone.danger.background.rest", grey(0x04)),
+            ("color.tone.danger.background.pressed", grey(0x08)),
+            ("color.tone.danger.text", grey(0xff)),
+            ("color.tone.danger.icon", grey(0xff)),
+            ("color.tone.danger.border", red),
+            ("color.tone.warning.background.rest", grey(0x04)),
+            ("color.tone.warning.background.pressed", grey(0x08)),
+            ("color.tone.warning.text", grey(0xff)),
+            ("color.tone.warning.icon", grey(0xff)),
+            ("color.tone.warning.border", grey(0xff)),
+            ("color.tone.muted.background.rest", grey(0xf0)),
+            ("color.tone.muted.background.pressed", grey(0xff)),
+            ("color.tone.muted.text", grey(0)),
+            ("color.tone.muted.icon", grey(0)),
+            ("color.tone.muted.border", grey(0)),
+        ]);
+        colours.extend(changes.iter().copied());
+        let specs = colours.into_iter().map(|(path, colour)| TokenSpec {
+            path: TokenPath::new(path).unwrap(),
+            default: TokenValue::Color(colour),
+            themeable: true,
+            fixed: false,
+            rule: TokenRule::Any,
+            alias: None,
+        });
+        ThemeCatalog::new(specs.collect()).unwrap().defaults()
+    }
+
+    /// What a button changes of the theme.
+    fn own(colours: &[(&str, Rgba8)]) -> ThemeOverrides {
+        let colours = colours.iter().map(|(path, colour)| {
+            let path = TokenPath::new(path).unwrap();
+            (path, TokenValue::Color(*colour))
+        });
+        colours.collect()
+    }
+
+    /// Each part of `look` that is not told from its key, with its level and what
+    /// it has, in order.
+    fn failures_of(
+        look: &str,
+        theme: &Theme,
+        style: &ThemeOverrides,
+        tone: Option<Tone>,
+        parts: &[(&str, Rgba8)],
+    ) -> Vec<(String, &'static str, f64)> {
+        let card = performance_meter_card();
+        let look = card.look(Some(&word(look))).unwrap();
+        let parts = parts.iter().map(|(id, colour)| (word(id), *colour));
+        let mut all: Vec<_> = look_failures(theme, style, tone, look, &parts.collect())
+            .into_iter()
+            .map(|failure| {
+                assert_eq!(failure.look, look.id);
+                let level = match failure.level {
+                    Level::Ok => "ok",
+                    Level::Warn => "warn",
+                    Level::Alarm => "alarm",
+                };
+                // Two decimals, as a contrast is said.
+                let ratio = (failure.ratio * 100.0).round() / 100.0;
+                (failure.part.as_str().to_string(), level, ratio)
+            })
+            .collect();
+        all.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        all
+    }
+
+    /// Of the theme with `changes`, with nothing of the button, and `parts` as somebody
+    /// wrote them: those the look comes with are always told.
+    fn written_failures(
+        look: &str,
+        changes: &[(&str, Rgba8)],
+        parts: &[(&str, Rgba8)],
+    ) -> Vec<(String, &'static str, f64)> {
+        let nothing = ThemeOverrides::default();
+        failures_of(look, &theme_with(changes), &nothing, None, parts)
+    }
+
+    fn of(a: Rgba8, b: Rgba8) -> f64 {
+        let opaque = |colour: Rgba8| -> Srgb8 { colour.opaque().unwrap() };
+        (contrast(opaque(a), opaque(b)) * 100.0).round() / 100.0
+    }
+
+    /// Neither its images nor its times have a contrast.
+    #[test]
+    fn a_drawing_told_from_its_key_says_nothing() {
+        for look in ["radar", "gauge"] {
+            assert_eq!(written_failures(look, &[], &[]), [], "{look}");
+        }
+    }
+
+    /// Once, by the worst of the two.
+    #[test]
+    fn a_drawing_is_measured_on_its_key_at_rest_and_as_it_is_touched() {
+        let dim = grey(0x70);
+        for (rest, touched) in [(grey(0), grey(0x50)), (grey(0x50), grey(0))] {
+            assert!(of(dim, grey(0)) > 3.0 && of(dim, grey(0x50)) < 3.0);
+            let key = [(KEY, rest), (TOUCHED, touched)];
+            let failures = written_failures("gauge", &key, &[("fill", dim)]);
+            let ratio = of(dim, grey(0x50));
+            assert_eq!(failures, [("fill".to_string(), "ok", ratio)]);
+        }
+    }
+
+    /// 3:1, as an icon.
+    #[test]
+    fn a_drawing_is_told_just_under_its_limit() {
+        let fails = |level: u8| {
+            let parts = [("fill", grey(level))];
+            !written_failures("gauge", &[(TOUCHED, grey(0))], &parts).is_empty()
+        };
+        let on_black =
+            |level: u8| contrast(grey(level).opaque().unwrap(), grey(0).opaque().unwrap());
+        assert!(on_black(0x59) < 3.0 && on_black(0x5a) > 3.0);
+        assert!(fails(0x59));
+        assert!(!fails(0x5a));
+    }
+
+    /// The key of the warning only where the look changes it.
+    #[test]
+    fn each_level_is_measured_on_the_key_it_leaves() {
+        let light = [
+            ("color.tone.warning.background.rest", grey(0xff)),
+            ("color.tone.warning.background.pressed", grey(0xff)),
+        ];
+        assert_eq!(
+            written_failures("gauge", &light, &[("fill_warn", grey(0xff))]),
+            [("fill_warn".to_string(), "warn", 1.0)]
+        );
+        // The radar warns with a dot, on the key it had.
+        assert_eq!(
+            written_failures("radar", &light, &[("signal", grey(0xff))]),
+            []
+        );
+        // So does any that says so, though it has a colour for it.
+        let calm = LookCard {
+            warn_key: false,
+            ..performance_meter_card()
+                .look(Some(&word("gauge")))
+                .unwrap()
+                .clone()
+        };
+        let (theme, nothing) = (theme_with(&light), ThemeOverrides::default());
+        assert_eq!(
+            look_failures(
+                &theme,
+                &nothing,
+                None,
+                &calm,
+                &[(word("fill_warn"), grey(0xff))].into()
+            ),
+            []
+        );
+        let light = [("color.tone.danger.background.pressed", grey(0xff))];
+        for (look, part) in [("gauge", "fill_alarm"), ("radar", "signal_alarm")] {
+            let failures = written_failures(look, &light, &[(part, grey(0xff))]);
+            assert!(
+                failures.contains(&(part.to_string(), "alarm", 1.0)),
+                "{failures:?}"
+            );
+            assert!(failures.iter().all(|(_, level, _)| *level == "alarm"));
+        }
+    }
+
+    /// The dot of the warning is on the key of the button, whatever it is.
+    #[test]
+    fn the_dot_of_the_warning_is_measured_too() {
+        let failures = written_failures("radar", &[], &[("mark", grey(0x08))]);
+        assert!(
+            failures
+                .iter()
+                .any(|(part, level, _)| part == "mark" && *level == "warn"),
+            "{failures:?}"
+        );
+        assert!(
+            failures.iter().all(|(part, ..)| part == "mark"),
+            "{failures:?}"
+        );
+    }
+
+    /// Over those it comes with, whichever they are.
+    #[test]
+    fn the_colours_somebody_changed_are_the_ones_measured() {
+        let theme = theme_with(&[]);
+        let nothing = ThemeOverrides::default();
+        let changed = |parts: &[(&str, Rgba8)]| failures_of("radar", &theme, &nothing, None, parts);
+        // One drawing for the two levels: it is not told in either.
+        assert_eq!(
+            changed(&[("signal", grey(0))]),
+            ["ok", "warn"].map(|level| ("signal".to_string(), level, 1.0))
+        );
+        let white = grey(0xff);
+        // What the look comes with is told from the key somebody wrote.
+        assert_eq!(changed(&[("key_alarm", white)]), []);
+        let failures = changed(&[("key_alarm", white), ("signal_alarm", white)]);
+        assert!(
+            failures.contains(&("signal_alarm".to_string(), "alarm", 1.0)),
+            "{failures:?}"
+        );
+        assert!(failures.iter().all(|(_, level, _)| *level == "alarm"));
+    }
+
+    /// A part with a tone of its own is not of the button, nor is the key of the
+    /// alarm.
+    #[test]
+    fn the_colours_of_the_button_are_those_of_its_calm() {
+        let theme = theme_with(&[]);
+        let nothing = ThemeOverrides::default();
+        let on = |style: &ThemeOverrides, tone, parts: &[(&str, Rgba8)]| {
+            failures_of("gauge", &theme, style, tone, parts)
+        };
+        let white = [("fill", grey(0xff)), ("fill_warn", grey(0xff))];
+        let light = own(&[(KEY, grey(0xff)), (TOUCHED, grey(0xff))]);
+        assert_eq!(on(&light, None, &[]), []);
+        assert_eq!(on(&light, None, &white), [("fill".to_string(), "ok", 1.0)]);
+        // The tone brings its key and its icon, and the style goes over it.
+        let muted = Some(Tone::Muted);
+        assert_eq!(on(&nothing, muted, &[]), []);
+        assert_eq!(on(&own(&[(ICON, grey(0xf0))]), muted, &[]), []);
+        let light = [("fill", grey(0xf0))];
+        assert_eq!(
+            on(&nothing, muted, &light),
+            [("fill".to_string(), "ok", 1.0)]
+        );
+    }
+
+    #[test]
+    fn a_translucent_key_shows_the_page_under_it() {
+        let clear = Rgba8 { a: 0, ..grey(0) };
+        let light = [("color.panel.background", grey(0xff))];
+        let seen = own(&[(KEY, clear)]);
+        let white = [("fill", grey(0xff))];
+        let on =
+            |page: &[(&str, Rgba8)]| failures_of("gauge", &theme_with(page), &seen, None, &white);
+        assert_eq!(on(&[]), []);
+        assert_eq!(on(&light), [("fill".to_string(), "ok", 1.0)]);
     }
 }

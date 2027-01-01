@@ -225,7 +225,7 @@ if ($found -ne 'desktop, features.yaml, v-rising') { throw 'not the three templa
 $plugins = Join-Path $installed 'plugins'
 $found = (Get-ChildItem $plugins -Recurse -File | ForEach-Object { $_.FullName.Substring($plugins.Length + 1) } | Sort-Object) -join ', '
 "Widgets installed: $found"
-$expected = 'brain.wasm', 'looks\radar.svg', 'plugin.json' | ForEach-Object { "performance-meter\$_" }
+$expected = 'brain.wasm', 'looks\bar.svg', 'looks\gauge.svg', 'looks\radar.svg', 'plugin.json' | ForEach-Object { "performance-meter\$_" }
 if ($found -ne ($expected -join ', ')) { throw 'not the widgets Plinth brings' }
 
 # The language it was installed in, as Windows numbers them: 1033 is English.

@@ -776,6 +776,9 @@ against the key already:
   its icon on its chip, where
   those colours give the chip, the icon or the key. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.
+- **The drawing of a [`widget`](templates.md#widget) is always told from its key**, at 3:1: a colour it takes
+  from the theme or from the button that falls short goes lighter or darker, in its own hue, just enough. Over
+  the button's `image` it is measured against the key all the same.
 - **Over the picture of the whole panel nothing is measured** of a button of the sidebar that
   depends on it: its border, and what goes on a translucent key. The section **Buttons** of Plinth
   settings says so. One of a page is still measured over `color.panel.background`.

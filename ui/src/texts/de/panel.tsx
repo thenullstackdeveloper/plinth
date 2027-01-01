@@ -22,6 +22,8 @@ export const panel: Texts["panel"] = {
     title: (name) => `\`${name}\` nicht geladen`,
     close: "Schließen",
   },
+  noValue: "kein Wert",
+  levelSaid: (level) => (level === "warn" ? "Warnung" : "Alarm"),
   page: "Seite",
   sidebar: "Seitenleiste",
   where: {

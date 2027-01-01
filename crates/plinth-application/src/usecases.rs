@@ -2,14 +2,14 @@
 //! outbound ports. The UI layer (in a later phase) calls these entry points; it
 //! never touches the ports or the domain directly.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
-use plinth_domain::theme::Tone;
 use plinth_domain::{
     limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
     DomainError, Gesture, ImageRef, KeyChord, LauncherName, Level, MemoryUnit, NavIntent,
-    NavTransition, PanelToggle, Reading, Refusal, RuntimeState, Source, Template, Theme,
-    ThemeOverrides, TokenPath, TokenValue, ViewKey, Visible, WidgetUse, WidgetValue, STYLE_TOKENS,
+    NavTransition, PanelToggle, Reading, Refusal, RuntimeState, Source, Template, ThemeOverrides,
+    TokenValue, ViewKey, Visible, WidgetUse, WidgetValue,
 };
 
 use crate::dto::{
@@ -22,7 +22,10 @@ use crate::ports::{
     ProviderError, ResolveError, SystemReadings, TemplateError, TemplateSource,
 };
 use crate::theme_css::{css_value, override_vars, theme_vars};
-use crate::widgets::{look_key, NoWidgets, PartKind, Shape, WidgetCard, Widgets};
+use crate::widgets::{
+    drawing_colours, level_style, look_key, toggled_at_rest, LookCard, NoWidgets, PartKind, Shape,
+    Widgets,
+};
 
 /// The unified error of the application layer.
 #[derive(Debug, thiserror::Error)]
@@ -823,15 +826,31 @@ pub fn query_render_state_with(
         let style = template.theme().button_style(c.quits(), c.tone, &c.style);
         let style = if is_on { style.as_toggled() } else { style };
         let card = c.widget.as_ref().and_then(|used| widgets.card(&used.name));
-        let card = card.as_deref();
-        let widget = c
-            .widget
-            .as_ref()
-            .map(|used| widget_view(&c.id, used, card, &style, template, state));
-        let of_level = widget
-            .as_ref()
-            .zip(c.widget.as_ref())
-            .and_then(|(view, used)| level_style(card?, used, view.level, template.theme()));
+        // What its tap turns is on: the key is in its `.toggled` colours, as the theme has them.
+        let is_toggled = c.panel_toggle().is_some() && reading == Some(Reading::Toggle(true));
+        let widget = c.widget.as_ref().map(|used| {
+            let look = card.as_ref().and_then(|card| card.look(used.look.as_ref()));
+            let own = if is_toggled {
+                toggled_at_rest(template.theme(), &style)
+            } else {
+                style.clone()
+            };
+            let of_level = look
+                .zip(state.widgets().get(&c.id))
+                .and_then(|(look, answer)| {
+                    level_style(look, answer.1.level, template.theme(), &BTreeMap::new())
+                });
+            (
+                widget_view(&c.id, used, look, &own, template, state),
+                of_level,
+            )
+        });
+        let (widget, of_level) = widget.map_or((None, None), |(view, of)| (Some(view), of));
+        // Those of the level win over the ones it has while it is on too.
+        let of_level = of_level.map(|of_level| match is_toggled {
+            true => of_level.merged(&of_level.as_toggled()),
+            false => of_level,
+        });
         let image = c.visual.image.filter(|_| of_level.is_none());
         let style = match &of_level {
             Some(of_level) => style.merged(of_level),
@@ -941,38 +960,35 @@ pub fn query_render_state_with(
 }
 
 /// What the widget of the button `id` shows, `used` as its template says and with
-/// the `card` of who has it: what its brain last answered, and the parts of its
+/// the `look` it has there: what its brain last answered, and the parts of its
 /// drawing, over `own`, the colours the button changes of the theme.
 fn widget_view(
     id: &ComponentId,
     used: &WidgetUse,
-    card: Option<&WidgetCard>,
+    look: Option<&LookCard>,
     own: &ThemeOverrides,
     template: &Template,
     state: &RuntimeState,
 ) -> WidgetView {
-    let look = card.and_then(|card| card.look(used.look.as_ref()));
-    let parts = look.into_iter().flat_map(|look| &look.parts);
-    let parts = parts
-        .filter(|part| !part.on_key)
-        .filter_map(|part| {
-            let value = match &part.kind {
-                PartKind::Colour { from, tone } => {
-                    css_value(&colour_of(from, *tone, own, template.theme())?)
-                }
-                PartKind::Time { default_ms, .. } => format!("{default_ms}ms"),
-                // A picture is always of the key.
-                PartKind::Image => return None,
-            };
-            Some((part.id.clone(), value))
-        })
-        .collect();
     // What was answered is of this widget: another template has another state.
     let answer = state.widgets().get(id).map(|(_, answer)| answer);
+    let level = answer.map(|answer| answer.level);
+    let colours = look.map(|look| {
+        drawing_colours(look, level, template.theme(), own, &BTreeMap::new())
+            .into_iter()
+            .map(|(id, colour)| (id, css_value(&TokenValue::Color(colour))))
+    });
+    let times = look.into_iter().flat_map(|look| &look.parts);
+    let times = times.filter_map(|part| match &part.kind {
+        PartKind::Time { default_ms, .. } => Some((part.id.clone(), format!("{default_ms}ms"))),
+        _ => None,
+    });
+    let parts = colours.into_iter().flatten().chain(times).collect();
     WidgetView {
         look: look.map_or_else(String::new, |look| look_key(&used.name, &look.id)),
         shape: look.map_or(Shape::Square, |look| look.shape),
-        level: answer.map_or(Level::Ok, |answer| answer.level),
+        beats: look.is_some_and(|look| look.beats),
+        level: level.unwrap_or(Level::Ok),
         numbers: answer
             .map(|answer| answer.numbers.clone())
             .unwrap_or_default(),
@@ -988,65 +1004,6 @@ fn widget_view(
             }),
         hide_value: used.hide_value,
     }
-}
-
-/// The colours the key of a button that uses `card` as `used` says has with
-/// `level`, or `None` if it does not change: always in the alarm, and with the
-/// warning only in the looks that say so. They are the parts `key_…`, `text_…`
-/// and `border_…` of the level; what the key has while it is touched goes with the
-/// first, and its icon and its second text with its text.
-fn level_style(
-    card: &WidgetCard,
-    used: &WidgetUse,
-    level: Level,
-    theme: &Theme,
-) -> Option<ThemeOverrides> {
-    let look = card.look(used.look.as_ref())?;
-    let level = match level {
-        Level::Ok => return None,
-        Level::Warn if !look.warn_key => return None,
-        Level::Warn => "warn",
-        Level::Alarm => "alarm",
-    };
-    let nothing = ThemeOverrides::default();
-    let colour = |token: &str, part: &str, from: Option<&str>| {
-        let id = format!("{part}_{level}");
-        let part = look.parts.iter().find(|one| one.id.as_str() == id)?;
-        let PartKind::Colour { from: own, tone } = &part.kind else {
-            return None;
-        };
-        let token = TokenPath::new(token).ok()?;
-        let from = from.map_or(Some(own.clone()), |from| TokenPath::new(from).ok())?;
-        Some((token, colour_of(&from, *tone, &nothing, theme)?))
-    };
-    let [background, text, border, pressed, ..] = STYLE_TOKENS;
-    let colours: ThemeOverrides = [
-        colour(background, "key", None),
-        colour(pressed, "key", Some(pressed)),
-        colour(text, "text", None),
-        colour(border, "border", None),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    Some(colours.with_icon_following_text())
-}
-
-/// The colour of the token `from` for a part of a widget: that of `tone` in
-/// `theme`, whatever the button says; or, without one, that of the button, whose
-/// own colours are `own`. `None` if it is not a colour.
-fn colour_of(
-    from: &TokenPath,
-    tone: Option<Tone>,
-    own: &ThemeOverrides,
-    theme: &Theme,
-) -> Option<TokenValue> {
-    let toned = tone.map(|tone| theme.tone_style(tone));
-    let over = toned.as_ref().unwrap_or(own);
-    over.get(from.as_str())
-        .or_else(|| theme.get(from.as_str()))
-        .filter(|value| matches!(value, TokenValue::Color(_)))
-        .cloned()
 }
 
 #[cfg(all(test, feature = "testing"))]
@@ -3840,6 +3797,15 @@ mod tests {
         assert_eq!(key_of(&meter_seen("gauge", Some(69))), OWN);
     }
 
+    /// Its look says it, whatever the level: who draws it looks at both.
+    #[test]
+    fn the_edge_beats_only_if_its_look_says_so() {
+        for cpu in [None, Some(46), Some(91)] {
+            let beats = |look: &str| meter_seen(look, cpu).widget.unwrap().beats;
+            assert_eq!([beats("radar"), beats("gauge")], [true, false], "{cpu:?}");
+        }
+    }
+
     #[test]
     fn a_template_without_widgets_is_drawn_as_always() {
         let template = with_system();
@@ -3884,6 +3850,7 @@ mod tests {
             Some(WidgetView {
                 look: String::new(),
                 shape: Shape::Square,
+                beats: false,
                 level: Level::Ok,
                 numbers: BTreeMap::new(),
                 parts: BTreeMap::new(),

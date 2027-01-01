@@ -22,6 +22,8 @@ export const panel: Texts["panel"] = {
     title: (name) => `\`${name}\` 未能加载`,
     close: "关闭",
   },
+  noValue: "无数据",
+  levelSaid: (level) => (level === "warn" ? "警告" : "报警"),
   page: "页面",
   sidebar: "侧边栏",
   where: {

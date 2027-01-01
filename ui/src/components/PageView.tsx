@@ -38,7 +38,7 @@ import { usePanelStore } from "../store/panelStore";
 import { type Texts, useTexts } from "../texts";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
-import { useWidgetValue, WidgetCell } from "./WidgetCell";
+import { useWidgetSaid, WidgetCell } from "./WidgetCell";
 
 /** `n` grid tracks of `size` pixels each: the square keys. */
 function tracks(n: number, size: number): string {
@@ -194,7 +194,7 @@ function ButtonText(props: { component: ComponentDto; label: string }) {
 const MOTION_OF = { still: "still", balanced: "steps" } as const;
 
 /** What the widget of `component` shows, in place of an icon and a text: its drawing, its value and the name of the button. */
-function ButtonWidget(props: { component: ComponentDto; widget: WidgetDto; label: string; language?: string | null }) {
+function ButtonWidget(props: { component: ComponentDto; widget: WidgetDto; label: string; hasImage: boolean; language?: string | null }) {
   const { component, widget } = props;
   const looks = usePanelStore((s) => s.looks);
   const motion = usePanelStore((s) => s.view?.motion ?? "system");
@@ -206,6 +206,7 @@ function ButtonWidget(props: { component: ComponentDto; widget: WidgetDto; label
       look={Object.hasOwn(looks, widget.look) ? looks[widget.look] : ""}
       label={props.label}
       hideLabel={component.hideLabel === true}
+      hasImage={props.hasImage}
       motion={copy === null ? "full" : MOTION_OF[copy]}
       language={props.language}
     />
@@ -246,7 +247,8 @@ export function over(event: PointerEvent<HTMLElement>): boolean {
  * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
  * `disabled`: it still presses, and Rust decides what the press does.
  * A Quit is never blank: with its name hidden and no image or icon that can
- * be drawn, its name is seen.
+ * be drawn, its name is seen. Nor is a button with a widget, whose name says
+ * its value and its level too.
  *
  * It taps when the pointer that went down on it goes up inside it, a
  * finger by where it lifts, a mouse or a pen by lifting over the button, as
@@ -350,14 +352,16 @@ export interface PanelButtonProps {
  * says, and a screen reader reads it as an image named by its label, as it
  * reads `SidebarIndicator`, with its sublabel as its description. The pointer
  * goes through it to the page, so it shows no press feedback and a swipe that
- * starts on it still moves the page. With a widget, whose value is not in its
- * label, its name says the value too.
+ * starts on it still moves the page. With a widget it is a `meter`, which goes
+ * from 0 to 100 and says its value with its unit and its level; or, with no
+ * reading, an image whose name says so.
  */
 function PanelReadout(props: Omit<PanelButtonProps, "onPress" | "pressed" | "ignore">) {
   const images = useKeyImages();
   const { component } = props;
   const { widget } = component;
-  const value = useWidgetValue(widget?.value ?? null, props.language);
+  const said = useWidgetSaid(widget, props.language);
+  const fill = widget?.value == null ? undefined : widget.numbers.fill;
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
   const icon = imageOf(images, component.iconId);
   const className = [
@@ -371,9 +375,10 @@ function PanelReadout(props: Omit<PanelButtonProps, "onPress" | "pressed" | "ign
   return (
     <div
       className={className}
-      role="img"
       lang={props.language ?? undefined}
-      aria-label={widget === undefined ? props.label : `${props.label} ${value}`}
+      {...(said !== null && fill !== undefined
+        ? { role: "meter", "aria-label": props.label, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": fill, "aria-valuetext": said }
+        : { role: "img", "aria-label": said === null ? props.label : `${props.label}, ${said}` })}
       aria-description={component.sublabel}
       data-readout=""
       style={{ ...props.style, pointerEvents: "none" }}
@@ -383,7 +388,7 @@ function PanelReadout(props: Omit<PanelButtonProps, "onPress" | "pressed" | "ign
       {widget === undefined ? (
         <ButtonText component={component} label={props.label} />
       ) : (
-        <ButtonWidget component={component} widget={widget} label={props.label} language={props.language} />
+        <ButtonWidget component={component} widget={widget} label={props.label} hasImage={image !== null} language={props.language} />
       )}
     </div>
   );
@@ -468,6 +473,7 @@ function PressableButton(props: PanelButtonProps) {
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
   const { active, widget } = component;
+  const said = useWidgetSaid(widget, props.language);
   const isTapless = hasGestureAlone(component);
   const isEnabled = isTapless ? drawLongPress || component.doubleTap?.enabled === true : component.enabled;
   // A repeat is drawn as a loop: both beat with their `everyMs`.
@@ -497,6 +503,7 @@ function PressableButton(props: PanelButtonProps) {
       data-fired={drawLongPress && fired ? "" : undefined}
       data-active={activeKind}
       data-active-effect={activeEffect}
+      aria-label={said === null ? undefined : `${props.label}, ${said}`}
       aria-pressed={props.pressed}
       aria-disabled={isEnabled ? undefined : true}
       aria-description={component.sublabel}
@@ -525,7 +532,7 @@ function PressableButton(props: PanelButtonProps) {
       {widget === undefined ? (
         <ButtonText component={isBlank ? { ...component, hideLabel: false } : component} label={props.label} />
       ) : (
-        <ButtonWidget component={component} widget={widget} label={props.label} language={props.language} />
+        <ButtonWidget component={component} widget={widget} label={props.label} hasImage={image !== null} language={props.language} />
       )}
     </button>
   );

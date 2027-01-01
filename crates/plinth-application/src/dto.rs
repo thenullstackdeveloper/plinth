@@ -91,6 +91,8 @@ pub struct WidgetView {
     pub look: String,
     pub shape: Shape,
     pub level: Level,
+    /// Whether the edge of the key beats in the alarm.
+    pub beats: bool,
     /// What the brain tells its drawing. Empty until it has answered.
     pub numbers: BTreeMap<Word, i32>,
     /// The parts of the drawing, each as CSS writes it.

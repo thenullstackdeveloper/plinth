@@ -56,9 +56,9 @@ pub use usecases::{
     Outcome, MACRO_STEP_GAP,
 };
 pub use widgets::{
-    ask_widgets, look_key, read_for_widgets, resolve, Asked, LookCard, NoWidgets, Origin, PartCard,
-    PartKind, Resolved, Said, Setting, SettingKind, Shape, Stopped, WidgetCard, WidgetError,
-    WidgetRead, Widgets, ASK_EVERY,
+    ask_widgets, drawing_colours, look_failures, look_key, read_for_widgets, resolve, Asked,
+    LookCard, LookFailure, NoWidgets, Origin, PartCard, PartKind, Resolved, Said, Setting,
+    SettingKind, Shape, Stopped, WidgetCard, WidgetError, WidgetRead, Widgets, ASK_EVERY,
 };
 
 #[cfg(test)]

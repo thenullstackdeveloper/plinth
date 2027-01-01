@@ -213,8 +213,9 @@ fn the_installer_ships_the_widgets_and_not_what_makes_them() {
         plugin.is_dir(),
         "plugins/performance-meter is not there yet"
     );
-    let looks = files_under(&plugin.join("looks"));
-    assert!(looks.contains(&"radar.svg".to_string()), "{looks:?}");
+    let mut looks = files_under(&plugin.join("looks"));
+    looks.sort();
+    assert_eq!(looks, ["bar.svg", "gauge.svg", "radar.svg"]);
     let mut expected: Vec<String> = looks.iter().map(|file| format!("looks/{file}")).collect();
     expected.extend(["brain.wasm".into(), "plugin.json".into()]);
     expected.sort();
