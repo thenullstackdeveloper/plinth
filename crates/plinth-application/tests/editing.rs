@@ -2,11 +2,12 @@
 
 use plinth_application::editing::{
     changes, seem_the_same, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
-    EditFace, EditFolder, EditGesture, EditPage, EditTemplate, EditTheme, Look, OnPanel, Picture,
-    Place, Seen,
+    EditFace, EditFolder, EditGesture, EditPage, EditTemplate, EditTheme, EditWidget, Look,
+    OnPanel, Picture, Place, Seen,
 };
-use plinth_application::ThemeVar;
-use plinth_domain::{AfterPress, LanguageTag};
+use plinth_application::{ThemeVar, WidgetRead};
+use plinth_domain::testing::{choice, word};
+use plinth_domain::{AfterPress, LanguageTag, MemoryUnit, WidgetName};
 
 fn page(id: &str) -> Place {
     Place::Page {
@@ -40,6 +41,8 @@ fn button(id: &str, place: Place, cell: Cell, key: &str) -> EditButton {
         double_tap: None,
         faces: Vec::new(),
         shows: false,
+        reads: None,
+        widget: None,
         look: Look::default(),
         copy_of: None,
         keys_language: None,
@@ -1926,4 +1929,260 @@ fn two_states_with_an_image_that_look_the_same() {
         assert!(!is_same(off, &bare), "{how}");
         assert!(!is_same(&bare, off), "{how}");
     }
+}
+
+// --- Widgets ---
+
+fn meter(look: &str, measure: &str) -> EditWidget {
+    EditWidget {
+        name: WidgetName::new("performance-meter").unwrap(),
+        look: Some(word(look)),
+        params: [(word("measure"), choice(measure))].into(),
+        hide_value: false,
+    }
+}
+
+/// [`template`] with `map` as a text of the CPU with all a button can have, and `bag` as a widget.
+fn with_meters() -> EditTemplate {
+    let mut from = template();
+    let map = &mut from.buttons[0];
+    map.label = "CPU {value}%".into();
+    map.shows = true;
+    map.reads = Some((WidgetRead::Cpu, MemoryUnit::Percent));
+    map.double_tap = Some(keys("n"));
+    map.look = Look {
+        icon: named("lucide:cpu"),
+        image: Some(Picture::File("images/fire.png".into())),
+        tone: Some("warning".into()),
+        sublabel: Some("{value}%".into()),
+        ..Look::default()
+    };
+    map.faces = vec![EditFace {
+        value: "above 80".into(),
+        label: Some("HOT {value}%".into()),
+        label_language: None,
+        tap: Some(keys("h")),
+        look: Look {
+            image: Some(Picture::File("images/red.png".into())),
+            tone: Some("danger".into()),
+            ..Look::default()
+        },
+    }];
+    let bag = &mut from.buttons[1];
+    bag.label = "CPU".into();
+    bag.shows = true;
+    bag.widget = Some(meter("radar", "cpu"));
+    from
+}
+
+/// `button`, which shows a text, as the window makes a widget of it.
+fn converted(button: &EditButton) -> EditButton {
+    EditButton {
+        label: "CPU".into(),
+        reads: None,
+        widget: Some(meter("radar", "cpu")),
+        faces: Vec::new(),
+        look: Look {
+            icon: None,
+            sublabel: None,
+            ..button.look.clone()
+        },
+        ..button.clone()
+    }
+}
+
+/// The changes from [`with_meters`] to what `edit` makes of it, but for how large the page is by then,
+/// which is of other tests.
+fn of_meters(edit: impl FnOnce(&mut EditTemplate)) -> Vec<Change> {
+    changes_of(with_meters(), edit)
+}
+
+/// The changes from `from` to what `edit` makes of it, without those of the size of a page.
+fn changes_of(from: EditTemplate, edit: impl FnOnce(&mut EditTemplate)) -> Vec<Change> {
+    let mut to = from.clone();
+    edit(&mut to);
+    let mut all = changes(&from, &to);
+    all.retain(|change| !matches!(change, Change::Grid { .. }));
+    all
+}
+
+/// The button `id` is called `text`, as what is the same in every language.
+fn called(id: &str, text: &str) -> Change {
+    Change::Label {
+        id: id.into(),
+        face: None,
+        text: Some(text.into()),
+        language: None,
+    }
+}
+
+fn to_widget(id: &str) -> Change {
+    Change::ToWidget {
+        id: id.into(),
+        widget: meter("radar", "cpu"),
+    }
+}
+
+/// All that goes with it goes in that change, so nothing is asked of what is no longer there.
+#[test]
+fn a_text_that_becomes_a_widget_is_one_change() {
+    assert_eq!(
+        of_meters(|to| to.buttons[0] = converted(&to.buttons[0])),
+        [to_widget("map")]
+    );
+}
+
+/// What is done to it after that, and before it is saved, is a change more, after it or not.
+#[test]
+fn what_is_changed_of_what_was_a_text_is_a_change_more() {
+    let mut all = of_meters(|to| {
+        let mut map = converted(&to.buttons[0]);
+        map.tap = Some(keys("t"));
+        map.look.tone = None;
+        map.look.image = None;
+        map.cell = cell(3, 3);
+        to.buttons[0] = map;
+    });
+    let at = all.iter().position(|change| *change == to_widget("map"));
+    all.remove(at.expect("it is a widget"));
+    let id = || "map".to_string();
+    let wanted = [
+        action("map", EditGesture::Tap, Some(keys("t"))),
+        image("map", None, None),
+        Change::Tone {
+            id: id(),
+            face: None,
+            tone: None,
+        },
+        Change::Cell {
+            id: id(),
+            place: page("main"),
+            cell: cell(3, 3),
+        },
+    ];
+    for change in &wanted {
+        assert!(all.contains(change), "{change:?} is not in {all:?}");
+    }
+    assert_eq!(all.len(), wanted.len(), "{all:?}");
+}
+
+#[test]
+fn what_changes_of_a_widget_is_one_change() {
+    let hidden = EditWidget {
+        hide_value: true,
+        ..meter("radar", "cpu")
+    };
+    for (widget, name) in [
+        (meter("gauge", "cpu"), "CPU"),
+        (meter("radar", "memory"), "RAM"),
+        (meter("bar", "memory"), "Mine"),
+        (hidden, "CPU"),
+    ] {
+        let all = of_meters(|to| {
+            to.buttons[1].widget = Some(widget.clone());
+            to.buttons[1].label = name.into();
+        });
+        let id = "bag".to_string();
+        let mut wanted = vec![Change::Widget { id, widget }];
+        // The other names are those the change leaves by itself.
+        if name == "Mine" {
+            wanted.push(called("bag", name));
+        }
+        assert_eq!(all, wanted, "{name}");
+    }
+}
+
+/// The name that was there before is written again when the measure would take it away.
+#[test]
+fn the_name_kept_with_another_measure_is_said() {
+    let from = with_meters();
+    let mut to = from.clone();
+    to.buttons[1].widget = Some(meter("radar", "memory"));
+    let all = changes(&from, &to);
+    let named = Change::Label {
+        id: "bag".into(),
+        face: None,
+        text: Some("CPU".into()),
+        language: None,
+    };
+    let at = |one: &dyn Fn(&Change) -> bool| all.iter().position(one);
+    let widget = at(&|change| matches!(change, Change::Widget { .. }));
+    let name = at(&|change| *change == named);
+    assert!(widget.is_some() && name > widget, "{all:?}");
+}
+
+#[test]
+fn a_copy_of_a_text_becomes_a_widget_after_it_is_copied() {
+    let all = of_meters(|to| {
+        let copy = copied(to, 0, "button_1", page("main"), cell(2, 0));
+        to.buttons.push(converted(&copy));
+    });
+    assert_eq!(
+        all,
+        [
+            copy("map", "button_1", page("main"), cell(2, 0)),
+            to_widget("button_1"),
+        ]
+    );
+}
+
+#[test]
+fn a_new_widget_is_added_and_one_that_is_moved_is_not_changed() {
+    let new = EditButton {
+        label: "CPU".into(),
+        tap: None,
+        shows: true,
+        widget: Some(meter("radar", "cpu")),
+        ..button("button_1", page("main"), cell(2, 0), "m")
+    };
+    let all = of_meters(|to| {
+        to.buttons.push(new.clone());
+        to.buttons[1].cell = cell(4, 0);
+    });
+    let moved = Change::Cell {
+        id: "bag".into(),
+        place: page("main"),
+        cell: cell(4, 0),
+    };
+    assert_eq!(all, [moved, Change::Add(new)]);
+}
+
+/// A widget may have no name, or one only in languages that are not seen here: nothing is said of
+/// it, whatever changes, or it would be written with an empty one.
+#[test]
+fn a_widget_without_a_name_is_not_given_one() {
+    let mut from = with_meters();
+    from.buttons[1].label = String::new();
+    let in_gigabytes = {
+        let mut meter = meter("radar", "memory");
+        meter.params.insert(word("unit"), choice("gb"));
+        meter
+    };
+    for widget in [
+        meter("radar", "memory"),
+        in_gigabytes,
+        meter("gauge", "cpu"),
+    ] {
+        let all = changes_of(from.clone(), |to| {
+            to.buttons[1].widget = Some(widget.clone());
+        });
+        let id = "bag".to_string();
+        assert_eq!(all, [Change::Widget { id, widget }]);
+    }
+    // One that the user writes is said.
+    let all = changes_of(from, |to| {
+        to.buttons[1].widget = Some(meter("radar", "memory"));
+        to.buttons[1].label = "Load".into();
+    });
+    assert_eq!(all[1..], [called("bag", "Load")]);
+}
+
+/// With or without an empty name of its own, which here is not known, a text has one once it is a
+/// widget.
+#[test]
+fn a_text_without_a_name_that_is_a_widget_is_given_one() {
+    let mut from = with_meters();
+    from.buttons[0].label = String::new();
+    let all = changes_of(from, |to| to.buttons[0] = converted(&to.buttons[0]));
+    assert_eq!(all, [to_widget("map"), called("map", "CPU")]);
 }

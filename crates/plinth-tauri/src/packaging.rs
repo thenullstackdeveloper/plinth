@@ -243,9 +243,15 @@ fn every_text_of_a_widget_is_in_every_language() {
         // The name of the widget and what is measured are called the same everywhere, and a radar,
         // in the languages of Latin letters. They are written in the ten all the same.
         let alike = match english {
-            "Performance Meter" | "CPU" | "RAM" | "GB" => {
+            "Performance Meter" | "CPU" | "RAM" => {
                 UiLanguage::ALL.iter().all(|one| same(one.tag()))
             }
+            // As the panel writes it beside the number.
+            "GB" => UiLanguage::ALL.iter().all(|one| match one {
+                UiLanguage::French => value["fr"] == "Go",
+                UiLanguage::Russian => value["ru"] == "ГБ",
+                one => same(one.tag()),
+            }),
             "Radar" => {
                 UiLanguage::ALL
                     .iter()

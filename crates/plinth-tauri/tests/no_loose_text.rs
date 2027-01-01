@@ -256,10 +256,12 @@ fn loose_texts_of_the_crate() -> Vec<(String, String)> {
     let mut found = Vec::new();
     for path in sources(&src) {
         let file = path.strip_prefix(&src).expect("it is in src");
-        // These are all tests: `lib.rs` has them with `#[cfg(test)]`.
+        // These are all tests: `lib.rs` has them with `#[cfg(test)]`, and so has its
+        // parent what is in a folder `tests/`.
         let is_tests = ["packaging.rs", "device_desk.rs"]
             .map(Path::new)
-            .contains(&file);
+            .contains(&file)
+            || file.iter().any(|part| part == "tests");
         if file.starts_with("say") || is_tests {
             continue;
         }

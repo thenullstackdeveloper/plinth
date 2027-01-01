@@ -159,6 +159,27 @@ pub struct Loaded {
     pub widget_notes: Vec<(WidgetName, WidgetNote)>,
 }
 
+/// What a template changes of some widgets, and the images it does it with.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WidgetChanges {
+    pub looks: BTreeMap<WidgetName, WidgetLooks>,
+    /// Which of `images` each picture is, by its path from the folder of the template.
+    pub pictures: BTreeMap<ImagePath, ImageRef>,
+    pub images: Vec<ImageAsset>,
+}
+
+/// What the template of `assets` changes of `widgets`, whether any of its buttons has them
+/// or not: what is wrong is left out, as when it is loaded.
+pub fn widget_changes(assets: &TemplateAssets, widgets: &[WidgetName]) -> WidgetChanges {
+    let mut images = ImageLoader::new(assets);
+    let changed = ChangedWidgets::read(widgets.iter(), &mut images);
+    WidgetChanges {
+        looks: changed.looks,
+        pictures: changed.pictures,
+        images: images.finish(),
+    }
+}
+
 pub struct FsTemplateSource {
     validator: jsonschema::Validator,
     catalog: ActionCatalog,

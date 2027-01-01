@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::strict_yaml;
 use crate::template_change::{
     action_field, at, button_lists, entry_of, has_keys_apart, items, others_of, own_count,
-    read_action, text, Seg,
+    read_action, read_reads, read_widget, text, Seg,
 };
 use crate::template_dir::TemplatePackage;
 use crate::template_text::{comments_of, EditLanguages, TemplateText};
@@ -266,9 +266,9 @@ fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<E
         long_press: gesture("long_press"),
         double_tap: gesture("double_tap"),
         faces: faces_of(node, languages),
-        // One with a widget too: what it has of it is only kept, so nothing of it
-        // is taken for a button the editor could write again.
         shows: has("show") || has("widget"),
+        reads: read_reads(node),
+        widget: node.get("widget").and_then(read_widget),
         look: look_of(node),
         copy_of: None,
         keys_language: match beside {

@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked } from "storybook/test";
 
-import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
+import { DEFAULT_EDITOR, widgetCardsIn } from "../../../e2e/fakeBackend";
+import { CPU_46 } from "../../../e2e/radar";
+import { NO_LOOK } from "../../look";
 import { EditorPanel, spotKey } from "./EditorPanel";
 
 const { template, images, launchers } = DEFAULT_EDITOR;
@@ -117,5 +119,31 @@ export const ShiftChangesTheSizeAndNotThePlace: Story = {
       [map, { rowSpan: 2, colSpan: 1 }],
     ]);
     await expect(mocked(args.onNudge!).mock.calls, "without Shift it moves").toEqual([[map, 0, 1]]);
+  },
+};
+
+/**
+ * A button with a widget has its drawing, with its number and its name, as on the panel. The number is of no reading, so it is
+ * seen and is not in what the button is called.
+ */
+export const AWidget: Story = {
+  parameters: { a11y: { config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } } },
+  args: {
+    chosen: null,
+    widgets: widgetCardsIn("en"),
+    template: {
+      ...template,
+      buttons: template.buttons.map((button) =>
+        button.id === "map"
+          ? { ...button, label: "CPU", shows: true, look: NO_LOOK, widget: { name: "performance-meter", look: "radar", params: {}, hideValue: false } }
+          : button,
+      ),
+    },
+    looks: { panel: {}, tones: {}, buttons: [], widgets: { map: CPU_46 } },
+  },
+  play: async ({ canvas }) => {
+    const key = canvas.getByRole("button", { name: "CPU" });
+    await expect(key).toHaveTextContent("46%");
+    await expect([...key.querySelectorAll("*")].some((one) => one.shadowRoot?.querySelector("svg") != null)).toBe(true);
   },
 };

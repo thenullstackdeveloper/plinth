@@ -2,7 +2,7 @@
 //! keeps the draft; here the template is opened, the draft judged, by loading
 //! what would be written, and written once it is saved.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -10,16 +10,18 @@ use plinth_application::theme_css::{button_vars, css_variable, theme_vars};
 use plinth_application::{
     changes, seem_the_same, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock,
     ConfigStore, EditAction, EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture,
-    EditPage, EditStep, EditTemplate, EditTheme, GameKeybindProvider, InputSender, KeyLabels,
-    Launchers, Look, OnPanel, Picture, PictureProblem, Place, ReadProblem, Seen, StoreError,
-    TemplateError, ThemeVar,
+    EditPage, EditStep, EditTemplate, EditTheme, EditWidget, GameKeybindProvider, InputSender,
+    KeyLabels, Launchers, Look, OnPanel, PartCard, PartKind, Picture, PictureProblem, Place,
+    ReadProblem, Said, Seen, Setting, SettingKind, Shape, StoreError, TemplateError, ThemeVar,
+    WidgetRead, Widgets,
 };
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
     button_failures, key_capacity_with, needs_the_ground, sidebar_capacity_with, Action,
-    AfterPress, AppAction, ComponentId, DeckId, Ground, ImageKind, ImageOrigin, ImagePath,
-    ImageRef, ImageUse, InvalidCode, LanguageTag, Location, NamedIcon, NamedPart, PanelSize,
-    Template, TemplateTitle, Theme, ThemeOverrides, TokenPath, TokenValue, STYLE_TOKENS,
+    AfterPress, AppAction, ComponentId, DeckId, Ground, ImageAsset, ImageKind, ImageOrigin,
+    ImagePath, ImageRef, ImageUse, InvalidCode, LanguageTag, Location, MemoryUnit, NamedIcon,
+    NamedPart, PanelSize, ParamValue, Template, TemplateTitle, Theme, ThemeOverrides, TokenPath,
+    TokenValue, Values, WidgetName, Word, STYLE_TOKENS,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
@@ -27,18 +29,26 @@ use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{NotWritten, TemplateAssets, TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, retitled, Revision};
-use plinth_infra::template_fs::{own_values, style_of, themes, FsTemplateSource};
+use plinth_infra::template_fs::{
+    own_values, style_of, themes, widget_changes, FsTemplateSource, WidgetChanges,
+};
 use plinth_infra::template_head::head_of;
 use plinth_infra::template_text::EditLanguages;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+
+/// The widgets of the small panel.
+mod small;
+
+pub use small::WidgetKeyDto;
+use small::{in_small, InSmall};
 
 use crate::applications::catch_up_apart;
 use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
 use crate::data_uri;
 use crate::displays::in_turn;
 use crate::import::pick_picture_file;
-use crate::panel::{unlocking, Panel, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
+use crate::panel::{unlocking, Panel, WidgetDto, DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::panels::{is_same_choice, Changed, KeptDevices, Panels};
 use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{label_of, parse_template_key, Refusal, TemplateFolders, TemplateSource};
@@ -202,6 +212,32 @@ pub enum OnPanelDto {
     LeadsNowhere,
 }
 
+/// What of the computer a button shows as a text: `"cpu"` or `"memory"`, in `"percent"` or `"gb"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadsDto {
+    pub measure: String,
+    pub unit: String,
+}
+
+/// The widget of a button, as its template writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditWidgetDto {
+    pub name: String,
+    pub look: Option<String>,
+    pub params: BTreeMap<String, EditParamDto>,
+    pub hide_value: bool,
+}
+
+/// A value of a setting of a widget, by how it is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EditParamDto {
+    Flag(bool),
+    Number(i32),
+    Choice(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditButtonDto {
@@ -218,6 +254,12 @@ pub struct EditButtonDto {
     pub double_tap: Option<EditActionDto>,
     pub faces: Vec<EditFaceDto>,
     pub shows: bool,
+    /// What of the computer it shows as a text; nothing is sent without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<ReadsDto>,
+    /// The widget it has; nothing is sent without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<EditWidgetDto>,
     pub look: LookDto,
     pub copy_of: Option<String>,
     pub keys_language: Option<String>,
@@ -409,6 +451,85 @@ impl From<LookDto> for Look {
     }
 }
 
+impl From<(WidgetRead, MemoryUnit)> for ReadsDto {
+    fn from((measure, unit): (WidgetRead, MemoryUnit)) -> Self {
+        let measure = match measure {
+            WidgetRead::Cpu => "cpu",
+            WidgetRead::Memory => "memory",
+        };
+        let unit = match unit {
+            MemoryUnit::Percent => "percent",
+            MemoryUnit::Gb => "gb",
+        };
+        Self {
+            measure: measure.to_string(),
+            unit: unit.to_string(),
+        }
+    }
+}
+
+impl ReadsDto {
+    /// What it says, if it is something there is.
+    fn read(&self) -> Option<(WidgetRead, MemoryUnit)> {
+        let measure = match self.measure.as_str() {
+            "cpu" => WidgetRead::Cpu,
+            "memory" => WidgetRead::Memory,
+            _ => return None,
+        };
+        let unit = match self.unit.as_str() {
+            "percent" => MemoryUnit::Percent,
+            "gb" => MemoryUnit::Gb,
+            _ => return None,
+        };
+        Some((measure, unit))
+    }
+}
+
+impl From<EditWidget> for EditWidgetDto {
+    fn from(widget: EditWidget) -> Self {
+        let params = widget.params.into_iter().map(|(id, value)| {
+            let value = match value {
+                ParamValue::Number(number) => EditParamDto::Number(number),
+                ParamValue::Flag(flag) => EditParamDto::Flag(flag),
+                ParamValue::Choice(word) => EditParamDto::Choice(word.as_str().to_string()),
+            };
+            (id.as_str().to_string(), value)
+        });
+        Self {
+            name: widget.name.as_str().to_string(),
+            look: widget.look.map(|look| look.as_str().to_string()),
+            params: params.collect(),
+            hide_value: widget.hide_value,
+        }
+    }
+}
+
+impl EditWidgetDto {
+    /// The widget it says, whole or not at all: none of it is lost in silence.
+    fn read(self) -> Option<EditWidget> {
+        let param = |value| {
+            Some(match value {
+                EditParamDto::Number(number) => ParamValue::Number(number),
+                EditParamDto::Flag(flag) => ParamValue::Flag(flag),
+                EditParamDto::Choice(word) => ParamValue::Choice(Word::new(&word)?),
+            })
+        };
+        let look = match self.look {
+            Some(look) => Some(Word::new(&look)?),
+            None => None,
+        };
+        let params = self.params.into_iter();
+        Some(EditWidget {
+            name: WidgetName::new(&self.name)?,
+            look,
+            params: params
+                .map(|(id, value)| Some((Word::new(&id)?, param(value)?)))
+                .collect::<Option<_>>()?,
+            hide_value: self.hide_value,
+        })
+    }
+}
+
 /// Each of `all`, as the other side has it.
 fn each<A, B: From<A>>(all: Vec<A>) -> Vec<B> {
     all.into_iter().map(B::from).collect()
@@ -485,6 +606,8 @@ impl From<EditButton> for EditButtonDto {
                 })
                 .collect(),
             shows: button.shows,
+            reads: button.reads.map(Into::into),
+            widget: button.widget.map(Into::into),
             look: button.look.into(),
             copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
@@ -528,6 +651,8 @@ impl From<EditButtonDto> for EditButton {
                 })
                 .collect(),
             shows: button.shows,
+            reads: button.reads.as_ref().and_then(ReadsDto::read),
+            widget: button.widget.and_then(EditWidgetDto::read),
             look: button.look.into(),
             copy_of: button.copy_of,
             keys_language: tag(button.keys_language),
@@ -683,8 +808,137 @@ pub struct EditorDto {
     pub themes: Vec<ThemeSampleDto>,
     /// What a button can open, in the order of the list.
     pub launchers: Vec<LauncherDto>,
+    /// The widgets there are, in the language of Plinth.
+    pub widgets: Vec<WidgetCardDto>,
     /// Why it can only be looked at, if so.
     pub read_only: Option<ReasonDto>,
+}
+
+/// A widget, as the page offers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WidgetCardDto {
+    pub id: String,
+    pub name: String,
+    /// Whether the user has it on.
+    pub on: bool,
+    /// What is chosen of it among some options.
+    pub params: Vec<WidgetParamDto>,
+    pub looks: Vec<WidgetLookDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WidgetParamDto {
+    pub id: String,
+    pub label: String,
+    pub of: Vec<WidgetOptionDto>,
+    pub default: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WidgetOptionDto {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WidgetLookDto {
+    pub id: String,
+    pub label: String,
+    /// `"square"` or `"wide"`.
+    pub shape: &'static str,
+    /// Its drawing, as SVG.
+    pub drawing: String,
+    pub parts: Vec<WidgetPartDto>,
+}
+
+/// A part of a look a template can change; a time says from what to what, in milliseconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WidgetPartDto {
+    pub id: String,
+    pub label: String,
+    /// `"colour"`, `"image"` or `"time"`.
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<u32>,
+}
+
+/// The widgets there are, as the page offers them, in `language`. A setting that is not
+/// chosen among some options has no place in its card.
+fn widget_cards(
+    widgets: &dyn Widgets,
+    off: &BTreeSet<WidgetName>,
+    language: UiLanguage,
+) -> Vec<WidgetCardDto> {
+    let language = language.language();
+    let said = |of: &Said| -> String {
+        let text = of
+            .get(&language)
+            .or_else(|| of.get(&LanguageTag::english()));
+        text.cloned().unwrap_or_default()
+    };
+    let param = |setting: &Setting| {
+        let SettingKind::Choice { of, default } = &setting.kind else {
+            return None;
+        };
+        let option = |(id, label): &(Word, Said)| WidgetOptionDto {
+            id: id.as_str().to_string(),
+            label: said(label),
+        };
+        Some(WidgetParamDto {
+            id: setting.id.as_str().to_string(),
+            label: said(&setting.label),
+            of: of.iter().map(option).collect(),
+            default: default.as_str().to_string(),
+        })
+    };
+    let part = |part: &PartCard| {
+        let (kind, times) = match part.kind {
+            PartKind::Colour { .. } => ("colour", None),
+            PartKind::Image => ("image", None),
+            PartKind::Time {
+                min_ms,
+                max_ms,
+                default_ms,
+            } => ("time", Some((min_ms, max_ms, default_ms))),
+        };
+        WidgetPartDto {
+            id: part.id.as_str().to_string(),
+            label: said(&part.label),
+            kind,
+            min: times.map(|(min, ..)| min),
+            max: times.map(|(_, max, _)| max),
+            default: times.map(|(.., default)| default),
+        }
+    };
+    let cards = widgets.cards().into_iter();
+    cards
+        .map(|card| {
+            let name = &card.name;
+            let looks = card.looks.iter().filter_map(|look| {
+                Some(WidgetLookDto {
+                    id: look.id.as_str().to_string(),
+                    label: said(&look.label),
+                    shape: match look.shape {
+                        Shape::Square => "square",
+                        Shape::Wide => "wide",
+                    },
+                    drawing: widgets.look(name, &look.id)?.to_string(),
+                    parts: look.parts.iter().map(part).collect(),
+                })
+            });
+            WidgetCardDto {
+                id: name.as_str().to_string(),
+                name: said(&card.title),
+                on: !off.contains(name),
+                params: card.params.iter().filter_map(param).collect(),
+                looks: looks.collect(),
+            }
+        })
+        .collect()
 }
 
 /// Something a button can open; it is not `shown` when it is not on this
@@ -835,6 +1089,8 @@ struct Kept {
     number: u64,
     opened: Arc<Opened>,
     before: Vec<(u64, Before)>,
+    /// What it changes of the widgets, once it has been asked for.
+    changes: Option<Arc<WidgetChanges>>,
 }
 
 impl Kept {
@@ -888,6 +1144,8 @@ impl OpenedTemplates {
         let mut kept = all.remove(at);
         let number = kept.number;
         kept.opened = Arc::new(opened);
+        // What is beside its text may be another one now.
+        kept.changes = None;
         all.push(kept);
         number
     }
@@ -940,6 +1198,7 @@ impl OpenedTemplates {
             number: *last,
             opened: Arc::new(opened),
             before,
+            changes: None,
         });
         if all.len() > KEPT {
             all.remove(0);
@@ -991,6 +1250,35 @@ impl OpenedTemplates {
             own: own.clone(),
             ..(*opened).clone()
         }))
+    }
+
+    /// What the one of number `revision` changes of `widgets`, read once since it was opened,
+    /// and the language its texts are in; nothing if it is not kept.
+    fn changes_of(
+        &self,
+        revision: u64,
+        widgets: &dyn Widgets,
+    ) -> (Arc<WidgetChanges>, Option<LanguageTag>) {
+        let lock = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let opened = {
+            let state = lock();
+            let Some(kept) = state.1.iter().find(|kept| kept.number == revision) else {
+                return Default::default();
+            };
+            if let Some(changes) = &kept.changes {
+                return (Arc::clone(changes), kept.opened.languages.texts.clone());
+            }
+            Arc::clone(&kept.opened)
+        };
+        // With the others let go: it reads files.
+        let names: Vec<WidgetName> = widgets.cards().iter().map(|one| one.name.clone()).collect();
+        let changes = Arc::new(widget_changes(&opened.assets, &names));
+        let mut state = lock();
+        let same = |kept: &&mut Kept| Arc::ptr_eq(&kept.opened, &opened);
+        if let Some(kept) = state.1.iter_mut().find(same) {
+            kept.changes = Some(Arc::clone(&changes));
+        }
+        (changes, opened.languages.texts.clone())
     }
 
     /// The values the text of number `base` has over its theme, for a draft of the one of
@@ -1212,7 +1500,7 @@ pub fn check(
     };
     let loaded = load(&package).map_err(|error| cut_off(error, draft))?;
     let template = open(&package, &opened.languages)?.template;
-    if !changes(&template, draft).is_empty() || !as_dressed_as(&template, draft) {
+    if !changes(&template, draft).is_empty() || !as_dressed_as(&template, draft, &opened.template) {
         return Err(EditError::NotWhatWasAsked);
     }
     let is_on_panel = situation.on_panel == opened.key;
@@ -1236,8 +1524,8 @@ pub fn check(
 
 /// Whether each button of `template` looks as the one of `draft`, and each of its
 /// states is as there. What has no change of its own to be written with, or was
-/// written over another button, would be lost in silence.
-fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
+/// written over another button, would be lost in silence. `from` is what the draft is made of.
+fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate, from: &EditTemplate) -> bool {
     // A name that was taken away is in no language.
     let faces = |button: &EditButton| -> Vec<EditFace> {
         let mut faces = button.faces.clone();
@@ -1246,12 +1534,18 @@ fn as_dressed_as(template: &EditTemplate, draft: &EditTemplate) -> bool {
         }
         faces
     };
+    // A text whose only names are those of languages that are not seen here has one of its own once it
+    // is a widget: beside those it is the English one, and nobody knew it would be.
+    let is_named_now = |one: &EditButton| {
+        origin_of(from, one).is_some_and(|was| is_made_a_widget(was, one) && was.label.is_empty())
+    };
     draft.buttons.iter().all(|one| {
         let there = template.buttons.iter().find(|button| button.id == one.id);
         there.is_some_and(|there| {
             there.look == one.look
                 && there.shows == one.shows
-                && there.label_language == one.label_language
+                && there.widget == one.widget
+                && (there.label_language == one.label_language || is_named_now(one))
                 && faces(there) == faces(one)
         })
     })
@@ -1313,15 +1607,27 @@ fn cut_off(error: TemplateError, draft: &EditTemplate) -> EditError {
     EditError::Template(error)
 }
 
+/// The button of `from` that `button` is, or the one it is a copy of.
+fn origin_of<'a>(from: &'a EditTemplate, button: &EditButton) -> Option<&'a EditButton> {
+    let old = |id: &str| from.buttons.iter().find(|old| old.id == id);
+    old(&button.id).or_else(|| old(button.copy_of.as_deref()?))
+}
+
+/// Whether `button` has a widget, and `was`, which it is made of, did not.
+fn is_made_a_widget(was: &EditButton, button: &EditButton) -> bool {
+    was.widget.is_none() && button.widget.is_some()
+}
+
 /// What the format lets through and a button of the editor does not: a new one
 /// without a name or an action, and a name left empty. A copy is judged by what
 /// it is a copy of.
 fn named_and_with_an_action(from: &EditTemplate, draft: &EditTemplate) -> Result<(), EditError> {
-    let old = |id: &str| from.buttons.iter().find(|old| old.id == id);
     for button in &draft.buttons {
-        let was = old(&button.id).or_else(|| old(button.copy_of.as_deref()?));
+        let was = origin_of(from, button);
         let is_empty = button.label.trim().is_empty();
-        if is_empty && was.is_none_or(|was| was.label != button.label) {
+        // A text that is made a widget is called somehow from then on.
+        let is_converted = was.is_some_and(|was| is_made_a_widget(was, button));
+        if is_empty && (is_converted || was.is_none_or(|was| was.label != button.label)) {
             return Err(EditError::NoName(button.id.clone()));
         }
         let had_none = was.is_some_and(|was| was.tap.is_none());
@@ -1330,6 +1636,15 @@ fn named_and_with_an_action(from: &EditTemplate, draft: &EditTemplate) -> Result
         }
     }
     Ok(())
+}
+
+/// `asset` as the page draws it.
+fn image_of(asset: &ImageAsset) -> EditorImageDto {
+    EditorImageDto {
+        uri: data_uri::of(asset),
+        mask: !matches!(asset.origin, ImageOrigin::File(_)),
+        moves: asset.animated,
+    }
 }
 
 /// Marks each button of `template` the panel does not show, and gives the icon
@@ -1354,11 +1669,7 @@ fn dress(
         };
         images
             .entry(name.clone())
-            .or_insert_with(|| EditorImageDto {
-                uri: data_uri::of(asset),
-                mask: !matches!(asset.origin, ImageOrigin::File(_)),
-                moves: asset.animated,
-            });
+            .or_insert_with(|| image_of(asset));
     };
     give(&template.panel_background, loaded.panel_background());
     give(&template.background, loaded.every_page_background());
@@ -1412,7 +1723,21 @@ pub struct LooksDto {
     pub panel: BTreeMap<String, String>,
     pub tones: BTreeMap<String, BTreeMap<String, String>>,
     pub buttons: Vec<ButtonLookDto>,
+    /// What the widget of each button shows in small, by its id, always with the same readings:
+    /// [`SAMPLE`]. Nothing is sent without any.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub widgets: BTreeMap<String, WidgetDto>,
+    /// The key of those whose widget changes it; nothing is sent without any.
+    #[serde(rename = "widgetKeys", skip_serializing_if = "BTreeMap::is_empty")]
+    pub widget_keys: BTreeMap<String, WidgetKeyDto>,
+    /// The widgets that are off now, as [`WidgetCardDto::on`] said when it was opened: they may be
+    /// turned off, or stop, with a draft that is not opened again. Nothing is sent without any.
+    #[serde(rename = "widgetsOff", skip_serializing_if = "Vec::is_empty")]
+    pub widgets_off: Vec<String>,
 }
+
+/// What the widgets of the small panel show, in percent: the CPU and the memory.
+pub const SAMPLE: (u8, u8) = (46, 61);
 
 /// How a draft looks, and what fits the panel with its theme.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1506,8 +1831,9 @@ pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String>
             _ => Ground::Page,
         };
         // The lock and the mouse guard have how they are while they are on, though they write none.
+        // One with a widget has no states: what it shows is the widget.
         let states = match button.faces.len() {
-            0 if button.is_panel_toggle() => 1,
+            0 if button.is_panel_toggle() && button.widget.is_none() => 1,
             many => many,
         };
         let colours = |face: Option<usize>| -> Result<_, String> {
@@ -1574,6 +1900,9 @@ pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String>
         panel: by_name(panel),
         tones: tones.into(),
         buttons,
+        widgets: BTreeMap::new(),
+        widget_keys: BTreeMap::new(),
+        widgets_off: Vec::new(),
     })
 }
 
@@ -1668,9 +1997,65 @@ pub async fn look_edit(
 ) -> Result<DraftLooksDto, String> {
     // The number says which template it is.
     let _ = key;
-    let size = situation_now(&app).size;
-    let all = app.state::<OpenedTemplates>();
-    look_and_room(&all, revision, base, &draft.into(), size)
+    let panel = app.state::<Mutex<AppPanel>>();
+    look_for(&panel, &app.state(), (revision, base), &draft.into())
+}
+
+/// [`look_and_room`] on `panel`, with its widgets as the user has them: what they show in small
+/// with the limits of the user, and which are off. The panel is let go before anything is read.
+fn look_for<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    all: &OpenedTemplates,
+    (revision, base): (u64, u64),
+    draft: &EditTemplate,
+) -> Result<DraftLooksDto, String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let (size, chosen) = {
+        let panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
+        (panel.size(), panel.chosen_widgets())
+    };
+    let mut looks = look_and_room(all, revision, base, draft, size)?;
+    let small = small_widgets_with(
+        all,
+        revision,
+        base,
+        draft,
+        (chosen.all.as_ref(), &chosen.mine),
+    )?;
+    looks.looks.take_widgets(small);
+    let off = chosen.off.iter();
+    looks.looks.widgets_off = off.map(|name| name.as_str().to_string()).collect();
+    Ok(looks)
+}
+
+impl LooksDto {
+    /// Puts in it what the widgets show in `small`.
+    fn take_widgets(&mut self, small: Vec<InSmall>) {
+        for InSmall {
+            button,
+            widget,
+            key,
+        } in small
+        {
+            if let Some(key) = key {
+                if key.image.is_some() {
+                    let its = self.buttons.iter_mut().filter(|one| one.button == button);
+                    // Over a picture nothing is measured but the border, as in `tells`.
+                    its.for_each(|one| {
+                        one.failures
+                            .retain(|failure| failure.foreground == "color.button.border");
+                    });
+                }
+                self.widget_keys.insert(button.clone(), key);
+            }
+            self.widgets.insert(button, widget);
+        }
+    }
 }
 
 /// [`look_on`], with what fits a panel of `size`: the sizes of a theme change it, and so
@@ -1701,6 +2086,56 @@ fn look_on(
     draft: &EditTemplate,
 ) -> Result<LooksDto, String> {
     looks_of(&theme_of_draft(all, revision, base, draft)?, draft)
+}
+
+/// What the widget of each button of `draft` shows in small, as the panel would paint it with the
+/// readings of [`SAMPLE`]: with the theme of the draft, with what the template changes of it and
+/// with the limits of the user. One of a widget that is off is seen all the same, and no reading is asked of the system.
+fn small_widgets_with(
+    all: &OpenedTemplates,
+    revision: u64,
+    base: u64,
+    draft: &EditTemplate,
+    (widgets, mine): (&dyn Widgets, &BTreeMap<WidgetName, Values>),
+) -> Result<Vec<InSmall>, String> {
+    if draft.buttons.iter().all(|button| button.widget.is_none()) {
+        return Ok(Vec::new());
+    }
+    let theme = theme_of_draft(all, revision, base, draft)?;
+    let (changes, language) = all.changes_of(revision, widgets);
+    in_small(
+        draft,
+        theme,
+        (*changes).clone(),
+        language.as_ref(),
+        (widgets, mine),
+    )
+}
+
+/// [`small_widgets_with`] nothing of the user.
+#[cfg(test)]
+fn small_widgets(
+    all: &OpenedTemplates,
+    revision: u64,
+    base: u64,
+    draft: &EditTemplate,
+    widgets: &dyn Widgets,
+) -> Result<Vec<InSmall>, String> {
+    small_widgets_with(all, revision, base, draft, (widgets, &BTreeMap::new()))
+}
+
+/// [`small_widgets`], without their keys.
+#[cfg(test)]
+fn widgets_in_small(
+    all: &OpenedTemplates,
+    revision: u64,
+    base: u64,
+    draft: &EditTemplate,
+    widgets: &dyn Widgets,
+) -> Result<BTreeMap<String, WidgetDto>, String> {
+    let small = small_widgets(all, revision, base, draft, widgets)?;
+    let each = small.into_iter().map(|one| (one.button, one.widget));
+    Ok(each.collect())
 }
 
 /// The theme `draft` is on, with the values over it that it keeps of the text `base`.
@@ -1928,13 +2363,17 @@ where
     let key = on_panel.as_deref();
     let package = read(folders, key)?;
     let loaded = load(&package)?;
-    let (languages, launchers) = {
+    let (languages, launchers, widgets) = {
         let panel = lock();
-        (panel.languages_of(&loaded), panel.launchers())
+        (
+            panel.languages_of(&loaded),
+            panel.launchers(),
+            panel.chosen_widgets(),
+        )
     };
     let opened = open(&package, &languages)?;
     let mut template = opened.template;
-    let images = dress(&mut template, &loaded, launchers.as_ref());
+    let mut images = dress(&mut template, &loaded, launchers.as_ref());
     let room = RoomDto::of(loaded.theme(), size);
     let label = folders.title_of(key, language);
     let read_only = opened.read_only.as_ref().map(|error| {
@@ -1951,6 +2390,15 @@ where
         template,
         own: own_values(&package.yaml)?,
     });
+    // The pictures of the keys of its widgets, also of one no button has yet.
+    let (changes, _) = all.changes_of(revision, widgets.all.as_ref());
+    for asset in &changes.images {
+        if let ImageOrigin::File(path) = &asset.origin {
+            images
+                .entry(path.as_str().to_string())
+                .or_insert_with(|| image_of(asset));
+        }
+    }
     Ok(EditorDto {
         label,
         own: own_name(key).is_some(),
@@ -1971,6 +2419,7 @@ where
                 name: name.to_string(),
             })
             .collect(),
+        widgets: widget_cards(widgets.all.as_ref(), &widgets.off, language),
         read_only,
         revision,
         bases: all.bases(revision),
@@ -2825,7 +3274,11 @@ mod tests {
     use plinth_application::testing::{
         FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
     };
-    use plinth_application::{AppName, BackgroundOf, Front, FrontApp, Run, StoreProblem, STEADY};
+    use plinth_application::{
+        AppName, BackgroundOf, EditWidget, Front, FrontApp, Run, StoreProblem, WidgetRead, STEADY,
+    };
+    use plinth_domain::testing::{choice, word};
+    use plinth_domain::{MemoryUnit, ParamValue, WidgetName};
 
     use super::*;
     use super::{check as check_with, save_on as save_with};
@@ -2862,6 +3315,9 @@ mod tests {
     use crate::panels::{settle_device, Changed};
     use crate::templates::{check_template, pick_startup_template, titled};
     use crate::tray::{templates_menu_for, MenuLine};
+
+    /// The buttons with a widget.
+    mod widgets;
 
     const TEMPLATE: &str = include_str!("../tests/fixtures/templates/editor.yaml");
     const STATES: &str = include_str!("../tests/fixtures/templates/editor-states.yaml");
@@ -2981,6 +3437,8 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
+            reads: None,
+            widget: None,
             look: Look::default(),
             copy_of: None,
             keys_language: None,
@@ -3026,6 +3484,7 @@ mod tests {
         all.copy_of = Some("first".into());
         let mut light = plain("light", 1, Some(EditAction::Other("demo.open_bags".into())));
         light.shows = true;
+        light.reads = Some((WidgetRead::Memory, MemoryUnit::Gb));
         light.on_panel = OnPanel::NoLauncher("discord".into());
         light.faces = vec![
             EditFace {
@@ -3050,6 +3509,18 @@ mod tests {
         let mut away = plain("away", 0, Some(EditAction::App("app.home".into())));
         away.place = page(Some("raid"), "marks");
         away.on_panel = OnPanel::LeadsNowhere;
+        let mut meter = plain("meter", 5, None);
+        meter.shows = true;
+        meter.widget = Some(EditWidget {
+            name: WidgetName::new("performance-meter").unwrap(),
+            look: Some(word("gauge")),
+            params: BTreeMap::from([
+                (word("measure"), choice("memory")),
+                (word("round"), ParamValue::Flag(true)),
+                (word("steps"), ParamValue::Number(-3)),
+            ]),
+            hide_value: true,
+        });
         let mut lock = plain("lock", 0, None);
         lock.place = Place::Sidebar;
         EditTemplate {
@@ -3104,6 +3575,7 @@ mod tests {
                     }),
                 ),
                 away,
+                meter,
                 lock,
             ],
             theme: EditTheme {
@@ -4329,6 +4801,8 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
+            reads: None,
+            widget: None,
             look: Look::default(),
             copy_of: None,
             keys_language: None,

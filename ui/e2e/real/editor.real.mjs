@@ -1,11 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
 import { drawnWrong } from "../drawnWrong.ts";
-import { centerOf, EXE, shot, startPlinth } from "./plinth.mjs";
+import { dotsIn } from "../radar.ts";
+import { centerOf, DATA_ROOT, EXE, shot, startPlinth } from "./plinth.mjs";
 import { atRest, wrapped } from "./settingsSize.mjs";
 import {
   altTab,
@@ -1672,6 +1673,67 @@ test("a_copy_is_on_the_panel", async ({ editor }) => {
     await expect.poll(() => notepadText(notepad.hwnd), TAKEN).toBe("v");
   } finally {
     await kill(notepad.pid);
+  }
+});
+
+/** The load of the processor as a text, with a gap beside it. */
+const A_TEXT = `schema_version: "1.0"
+metadata: { game: "Desktop", version: "meters", author: "plinth" }
+grid: { rows: 1, cols: 2 }
+pages:
+  - id: main
+    components:
+      # By hand.
+      - { id: cpu, position: { row: 0, col: 0 }, keys: "m", label: "CPU {value}%", show: { source: system.cpu } }   # the load
+sidebar: { default_side: right, components: [] }
+`;
+
+test("a_text_is_a_radar_on_the_panel_after_saving", async ({ editor }) => {
+  const folder = mkdtempSync(join(DATA_ROOT, "meters-"));
+  const template = join(folder, "meters");
+  mkdirSync(template);
+  writeFileSync(join(template, "template.yaml"), A_TEXT);
+  try {
+    const plinth = await editor(template);
+    const { page, settingsPage: settings } = plinth;
+    const file = () => readFileSync(join(plinth.dir, "templates", "meters", "template.yaml"), "utf8");
+    const small = settings.locator(".editor-panel");
+    const said = settings.locator(".editor__status");
+    /** The keys of the panel with a radar that says a number, and as many dots as its tens: no reading is waited for by a time of its own. */
+    const radars = async () => {
+      const keys = await page.locator(".plinth-button").all();
+      const seen = await Promise.all(keys.map(async (key) => ({ text: await key.innerText(), dots: await key.evaluate(dotsIn) })));
+      return seen.filter(({ text, dots }) => dots !== null && /\d\s?%/.test(text)).length;
+    };
+    const READ = { timeout: 30_000 };
+
+    await small.locator('[data-button="cpu"]').click();
+    await settings.locator(".to-widget button").click();
+    await expect(settings.locator(".widget-panel")).toBeVisible();
+    await expect.poll(() => small.locator('[data-button="cpu"]').evaluate(dotsIn), "its drawing in small").not.toBeNull();
+    expect(file(), "nothing is written before it is saved").toBe(A_TEXT);
+    expect(await radars()).toBe(0);
+    await shot(settings, "editor-widget");
+    await save(settings).click();
+    await expect(said).toHaveText("Saved. The panel has it now.", TAKEN);
+    await expect.poll(radars, READ).toBe(1);
+    await shot(page, "editor-widget-panel");
+    // Only its line is another one, with what it did and what was beside it.
+    const [was, is] = [A_TEXT.split("\n"), file().split("\n")];
+    expect(is.filter((line) => !was.includes(line))).toEqual([expect.stringMatching(/id: cpu,.*keys: "m",.*CPU.*performance-meter.*# the load/)]);
+    expect(is).toHaveLength(was.length);
+
+    // One more, in the gap.
+    await settings.locator(".editor__add-widget").click();
+    await save(settings).click();
+    await expect.poll(radars, READ).toBe(2);
+
+    for (let n = 0; n < 2; n += 1) await settings.getByRole("button", { name: "Undo", exact: true }).click();
+    await save(settings).click();
+    await expect.poll(radars, READ).toBe(0);
+    expect(file(), "the file is as it was").toBe(A_TEXT);
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
 

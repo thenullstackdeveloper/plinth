@@ -1,0 +1,2209 @@
+{
+  "cards": {
+    "de": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Radar",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Signal"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Signal im Alarm"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Warnpunkt"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "Eine Umdrehung",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Hintergrund im Alarm"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Text im Alarm"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Rand im Alarm"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Glas"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Glas im Alarm"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Rundanzeige",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Füllung"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Füllung bei Warnung"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Füllung im Alarm"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Hintergrund bei Warnung"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Text bei Warnung"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Rand bei Warnung"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Hintergrund im Alarm"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Text im Alarm"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Rand im Alarm"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Glas"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Glas im Alarm"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Balken",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Füllung"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Füllung bei Warnung"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Füllung im Alarm"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Hintergrund bei Warnung"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Text bei Warnung"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Rand bei Warnung"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Hintergrund im Alarm"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Text im Alarm"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Rand im Alarm"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Glas"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Glas im Alarm"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Misst",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Prozessor"
+              },
+              {
+                "id": "memory",
+                "label": "Arbeitsspeicher"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Zahl in",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Prozent"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "en": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Radar",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Signal"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Signal in the alarm"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Warning dot"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "One turn",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Background in the alarm"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Text in the alarm"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Border in the alarm"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Glass"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Glass in the alarm"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Gauge",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Fill"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Fill in the warning"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Fill in the alarm"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Background in the warning"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Text in the warning"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Border in the warning"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Background in the alarm"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Text in the alarm"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Border in the alarm"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Glass"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Glass in the alarm"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Bar",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Fill"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Fill in the warning"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Fill in the alarm"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Background in the warning"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Text in the warning"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Border in the warning"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Background in the alarm"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Text in the alarm"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Border in the alarm"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Glass"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Glass in the alarm"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Measures",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Processor"
+              },
+              {
+                "id": "memory",
+                "label": "Memory"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Number in",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Percent"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "es": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Radar",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Señal"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Señal en alarma"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Punto de aviso"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "Una vuelta",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fondo en alarma"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texto en alarma"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Borde en alarma"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Cristal"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Cristal en alarma"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Medidor",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Relleno"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Relleno en aviso"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Relleno en alarma"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Fondo en aviso"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Texto en aviso"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Borde en aviso"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fondo en alarma"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texto en alarma"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Borde en alarma"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Cristal"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Cristal en alarma"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Barra",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Relleno"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Relleno en aviso"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Relleno en alarma"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Fondo en aviso"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Texto en aviso"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Borde en aviso"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fondo en alarma"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texto en alarma"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Borde en alarma"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Cristal"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Cristal en alarma"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Mide",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Procesador"
+              },
+              {
+                "id": "memory",
+                "label": "Memoria"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Número en",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Porcentaje"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "fr": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Radar",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Tracé"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Tracé en alarme"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Point d’avertissement"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "Un tour",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fond en alarme"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texte en alarme"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Bordure en alarme"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Vitre"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Vitre en alarme"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Jauge",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Remplissage"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Remplissage en avertissement"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Remplissage en alarme"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Fond en avertissement"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Texte en avertissement"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Bordure en avertissement"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fond en alarme"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texte en alarme"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Bordure en alarme"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Vitre"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Vitre en alarme"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Barre",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Remplissage"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Remplissage en avertissement"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Remplissage en alarme"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Fond en avertissement"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Texte en avertissement"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Bordure en avertissement"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fond en alarme"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texte en alarme"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Bordure en alarme"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Vitre"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Vitre en alarme"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Mesure",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Processeur"
+              },
+              {
+                "id": "memory",
+                "label": "Mémoire"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Nombre en",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Pourcentage"
+              },
+              {
+                "id": "gb",
+                "label": "Go"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "ja": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "レーダー",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "信号の色"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "アラーム中の信号の色"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "警告の点"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "1 回転",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "アラーム中の背景"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "アラーム中の文字"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "アラーム中の枠"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "ガラス"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "アラーム中のガラス"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "メーター",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "塗り"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "警告中の塗り"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "アラーム中の塗り"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "警告中の背景"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "警告中の文字"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "警告中の枠"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "アラーム中の背景"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "アラーム中の文字"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "アラーム中の枠"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "ガラス"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "アラーム中のガラス"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "バー",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "塗り"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "警告中の塗り"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "アラーム中の塗り"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "警告中の背景"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "警告中の文字"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "警告中の枠"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "アラーム中の背景"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "アラーム中の文字"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "アラーム中の枠"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "ガラス"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "アラーム中のガラス"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "測るもの",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "プロセッサー"
+              },
+              {
+                "id": "memory",
+                "label": "メモリ"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "数値の単位",
+            "of": [
+              {
+                "id": "percent",
+                "label": "パーセント"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "ko": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "레이더",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "신호"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "알람 중 신호"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "경고 점"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "한 바퀴",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "알람 중 배경"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "알람 중 글자"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "알람 중 테두리"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "유리"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "알람 중 유리"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "게이지",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "채움"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "경고 중 채움"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "알람 중 채움"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "경고 중 배경"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "경고 중 글자"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "경고 중 테두리"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "알람 중 배경"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "알람 중 글자"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "알람 중 테두리"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "유리"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "알람 중 유리"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "막대",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "채움"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "경고 중 채움"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "알람 중 채움"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "경고 중 배경"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "경고 중 글자"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "경고 중 테두리"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "알람 중 배경"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "알람 중 글자"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "알람 중 테두리"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "유리"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "알람 중 유리"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "측정 대상",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "프로세서"
+              },
+              {
+                "id": "memory",
+                "label": "메모리"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "숫자 단위",
+            "of": [
+              {
+                "id": "percent",
+                "label": "퍼센트"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "pl": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Radar",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Sygnał"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Sygnał w alarmie"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Punkt ostrzeżenia"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "Jeden obrót",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Tło w alarmie"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Tekst w alarmie"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Obramowanie w alarmie"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Szkło"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Szkło w alarmie"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Wskaźnik",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Wypełnienie"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Wypełnienie w ostrzeżeniu"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Wypełnienie w alarmie"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Tło w ostrzeżeniu"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Tekst w ostrzeżeniu"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Obramowanie w ostrzeżeniu"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Tło w alarmie"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Tekst w alarmie"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Obramowanie w alarmie"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Szkło"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Szkło w alarmie"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Pasek",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Wypełnienie"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Wypełnienie w ostrzeżeniu"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Wypełnienie w alarmie"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Tło w ostrzeżeniu"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Tekst w ostrzeżeniu"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Obramowanie w ostrzeżeniu"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Tło w alarmie"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Tekst w alarmie"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Obramowanie w alarmie"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Szkło"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Szkło w alarmie"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Mierzy",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Procesor"
+              },
+              {
+                "id": "memory",
+                "label": "Pamięć"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Liczba w",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Procenty"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "pt-BR": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Radar",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Sinal"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Sinal no alarme"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Ponto de aviso"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "Uma volta",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fundo no alarme"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texto no alarme"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Borda no alarme"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Vidro"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Vidro no alarme"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Medidor",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Preenchimento"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Preenchimento no aviso"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Preenchimento no alarme"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Fundo no aviso"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Texto no aviso"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Borda no aviso"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fundo no alarme"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texto no alarme"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Borda no alarme"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Vidro"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Vidro no alarme"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Barra",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Preenchimento"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Preenchimento no aviso"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Preenchimento no alarme"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Fundo no aviso"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Texto no aviso"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Borda no aviso"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Fundo no alarme"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Texto no alarme"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Borda no alarme"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Vidro"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Vidro no alarme"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Mede",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Processador"
+              },
+              {
+                "id": "memory",
+                "label": "Memória"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Número em",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Porcentagem"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "ru": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "Радар",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "Сигнал"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "Сигнал при тревоге"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "Точка предупреждения"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "Один оборот",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Фон при тревоге"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Текст при тревоге"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Рамка при тревоге"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Стекло"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Стекло при тревоге"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "Шкала",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Заполнение"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Заполнение при предупреждении"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Заполнение при тревоге"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Фон при предупреждении"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Текст при предупреждении"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Рамка при предупреждении"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Фон при тревоге"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Текст при тревоге"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Рамка при тревоге"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Стекло"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Стекло при тревоге"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "Полоса",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "Заполнение"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "Заполнение при предупреждении"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "Заполнение при тревоге"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "Фон при предупреждении"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "Текст при предупреждении"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "Рамка при предупреждении"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "Фон при тревоге"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "Текст при тревоге"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "Рамка при тревоге"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "Стекло"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "Стекло при тревоге"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "Что измеряет",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "Процессор"
+              },
+              {
+                "id": "memory",
+                "label": "Память"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "Число в",
+            "of": [
+              {
+                "id": "percent",
+                "label": "Проценты"
+              },
+              {
+                "id": "gb",
+                "label": "ГБ"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "zh-Hans": [
+      {
+        "id": "performance-meter",
+        "looks": [
+          {
+            "id": "radar",
+            "label": "雷达",
+            "parts": [
+              {
+                "id": "signal",
+                "kind": "colour",
+                "label": "信号"
+              },
+              {
+                "id": "signal_alarm",
+                "kind": "colour",
+                "label": "报警时的信号"
+              },
+              {
+                "id": "mark",
+                "kind": "colour",
+                "label": "警告点"
+              },
+              {
+                "default": 4000,
+                "id": "turn",
+                "kind": "time",
+                "label": "旋转一圈",
+                "max": 20000,
+                "min": 1000
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "报警时的背景"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "报警时的文字"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "报警时的边框"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "玻璃"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "报警时的玻璃"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "gauge",
+            "label": "仪表",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "填充"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "警告时的填充"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "报警时的填充"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "警告时的背景"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "警告时的文字"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "警告时的边框"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "报警时的背景"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "报警时的文字"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "报警时的边框"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "玻璃"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "报警时的玻璃"
+              }
+            ],
+            "shape": "square"
+          },
+          {
+            "id": "bar",
+            "label": "条形",
+            "parts": [
+              {
+                "id": "fill",
+                "kind": "colour",
+                "label": "填充"
+              },
+              {
+                "id": "fill_warn",
+                "kind": "colour",
+                "label": "警告时的填充"
+              },
+              {
+                "id": "fill_alarm",
+                "kind": "colour",
+                "label": "报警时的填充"
+              },
+              {
+                "id": "key_warn",
+                "kind": "colour",
+                "label": "警告时的背景"
+              },
+              {
+                "id": "text_warn",
+                "kind": "colour",
+                "label": "警告时的文字"
+              },
+              {
+                "id": "border_warn",
+                "kind": "colour",
+                "label": "警告时的边框"
+              },
+              {
+                "id": "key_alarm",
+                "kind": "colour",
+                "label": "报警时的背景"
+              },
+              {
+                "id": "text_alarm",
+                "kind": "colour",
+                "label": "报警时的文字"
+              },
+              {
+                "id": "border_alarm",
+                "kind": "colour",
+                "label": "报警时的边框"
+              },
+              {
+                "id": "glass",
+                "kind": "image",
+                "label": "玻璃"
+              },
+              {
+                "id": "glass_alarm",
+                "kind": "image",
+                "label": "报警时的玻璃"
+              }
+            ],
+            "shape": "wide"
+          }
+        ],
+        "name": "Performance Meter",
+        "on": true,
+        "params": [
+          {
+            "default": "cpu",
+            "id": "measure",
+            "label": "测量内容",
+            "of": [
+              {
+                "id": "cpu",
+                "label": "处理器"
+              },
+              {
+                "id": "memory",
+                "label": "内存"
+              }
+            ]
+          },
+          {
+            "default": "percent",
+            "id": "unit",
+            "label": "数字单位",
+            "of": [
+              {
+                "id": "percent",
+                "label": "百分比"
+              },
+              {
+                "id": "gb",
+                "label": "GB"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "drawings": {
+    "performance-meter/bar": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\" height=\"100%\">\n  <style>\n    /* `--half` is half of its height: it is in the middle of what it is given, and its lines go a little further. */\n    :host { --fill: var(--w-fill); --half: max(5px, 17%); }\n    :host([data-level=\"warn\"]) { --fill: var(--w-fill_warn); }\n    :host([data-level=\"alarm\"]) { --fill: var(--w-fill_alarm); }\n    .hole { x: 0; y: calc(50% - var(--half)); width: 100%; height: calc(2 * var(--half)); rx: 6px; fill: var(--fill); }\n    .empty { opacity: 0.22; }\n    /* It slides into the hole, so its round end keeps its shape. */\n    .full { transform-box: fill-box; transform: translateX(calc(var(--n-fill, 0) * 1% - 100%)); transition: transform 200ms; }\n    :host(:not([data-fill])) .full, :host([data-fill=\"0\"]) .full { visibility: hidden; }\n    :host([data-motion=\"still\"]) .full { transition: none; }\n    .shown { fill: #fff; }\n    /* The bar is open at the sides of each, and the key is seen there: what is full may be of their colour. */\n    .limit, .gap { --wide: max(2px, 1%); --side: 0px; x: calc(var(--at) - var(--side)); y: calc(50% - var(--half) - 4px);\n      width: calc(var(--wide) + 2 * var(--side)); height: calc(2 * var(--half) + 8px); fill: currentColor; shape-rendering: crispEdges; }\n    .gap { --side: var(--wide); fill: #000; }\n    /* In their place, and never out of the sides. */\n    .warn { --at: clamp(0px, var(--n-warn) * 1% - var(--wide) / 2, 100% - var(--wide)); }\n    .alarm { --at: clamp(0px, var(--n-alarm) * 1% - var(--wide) / 2, 100% - var(--wide)); }\n    :host(:not([data-warn])) .warn, :host(:not([data-alarm])) .alarm { visibility: hidden; }\n  </style>\n  <mask id=\"seen\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\">\n    <rect class=\"hole shown\"/>\n    <rect class=\"gap warn\"/>\n    <rect class=\"gap alarm\"/>\n  </mask>\n  <g mask=\"url(#seen)\">\n    <rect class=\"hole empty\"/>\n    <rect class=\"hole full\"/>\n  </g>\n  <rect class=\"limit warn\"/>\n  <rect class=\"limit alarm\"/>\n</svg>\n",
+    "performance-meter/gauge": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" width=\"100%\" height=\"100%\">\n  <style>\n    :host { --fill: var(--w-fill); }\n    :host([data-level=\"warn\"]) { --fill: var(--w-fill_warn); }\n    :host([data-level=\"alarm\"]) { --fill: var(--w-fill_alarm); }\n    /* An arc of 270 degrees, which begins at the bottom on the left. */\n    .arc { fill: none; stroke: var(--fill); stroke-width: 11; stroke-linecap: round; }\n    .empty { opacity: 0.22; }\n    .full { stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--n-fill, 0)); transition: stroke-dashoffset 200ms; }\n    /* A line of no length would still have its two round ends. */\n    :host(:not([data-fill])) .full, :host([data-fill=\"0\"]) .full { visibility: hidden; }\n    :host([data-motion=\"still\"]) .full { transition: none; }\n    .limit, .gap { fill: none; transform-origin: 50px 50px; }\n    .limit { stroke: currentColor; stroke-width: 2.4; }\n    /* The arc is open around each, and the key is seen there: what is full may be of their colour. */\n    .gap { stroke: #000; stroke-width: 7.4; }\n    .warn { transform: rotate(calc(-135deg + var(--n-warn) * 2.7deg)); }\n    .alarm { transform: rotate(calc(-135deg + var(--n-alarm) * 2.7deg)); }\n    :host(:not([data-warn])) .warn, :host(:not([data-alarm])) .alarm { visibility: hidden; }\n  </style>\n  <mask id=\"gaps\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"100\" height=\"100\">\n    <rect width=\"100\" height=\"100\" fill=\"#fff\"/>\n    <path class=\"gap warn\" d=\"M50 0v10\"/>\n    <path class=\"gap alarm\" d=\"M50 0v10\"/>\n  </mask>\n  <g mask=\"url(#gaps)\">\n    <path class=\"arc empty\" d=\"M21.7 78.3A40 40 0 1 1 78.3 78.3\"/>\n    <path class=\"arc full\" pathLength=\"100\" d=\"M21.7 78.3A40 40 0 1 1 78.3 78.3\"/>\n  </g>\n  <path class=\"limit warn\" d=\"M50 1v7\"/>\n  <path class=\"limit alarm\" d=\"M50 1v7\"/>\n</svg>\n",
+    "performance-meter/radar": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" width=\"100%\" height=\"100%\">\n  <style>\n    :host { --signal: var(--w-signal); }\n    :host([data-level=\"alarm\"]) { --signal: var(--w-signal_alarm); }\n    .lines { fill: none; stroke: var(--signal); }\n    .sweep { fill: var(--signal); transform-origin: 50px 50px; animation: turn var(--w-turn) linear infinite; }\n    /* Each fades from when the trail passes over it. They all do, seen or not: one that began later would be out of step. */\n    .tenth { --seen: clamp(0, var(--n-points, 0) - var(--i), 1); fill: var(--signal);\n      animation: fade var(--w-turn) linear calc(var(--w-turn) * (var(--at) - 1)) infinite; }\n    .dot { opacity: var(--seen); }\n    .glow { opacity: calc(var(--seen) * 0.22); }\n    :host([data-mark=\"1\"]) .tenth:nth-child(1),\n    :host([data-mark=\"2\"]) .tenth:nth-child(2),\n    :host([data-mark=\"3\"]) .tenth:nth-child(3),\n    :host([data-mark=\"4\"]) .tenth:nth-child(4),\n    :host([data-mark=\"5\"]) .tenth:nth-child(5),\n    :host([data-mark=\"6\"]) .tenth:nth-child(6),\n    :host([data-mark=\"7\"]) .tenth:nth-child(7),\n    :host([data-mark=\"8\"]) .tenth:nth-child(8),\n    :host([data-mark=\"9\"]) .tenth:nth-child(9),\n    :host([data-mark=\"10\"]) .tenth:nth-child(10) { fill: var(--w-mark); }\n    /* Ten steps each second, whatever a turn takes, and all at once: each begins to fade with a step of the trail. */\n    :host([data-motion=\"steps\"]) :is(.sweep, .tenth) { animation-timing-function: steps(var(--w-steps)); }\n    :host([data-motion=\"steps\"]) .tenth { animation-delay: calc(var(--w-turn) * (round(var(--at) * var(--w-steps)) / var(--w-steps) - 1)); }\n    :host([data-motion=\"still\"]) :is(.sweep, .tenth) { animation: none; }\n    @keyframes turn { to { transform: rotate(1turn); } }\n    @keyframes fade { from { opacity: 1; } to { opacity: 0.5; } }\n  </style>\n  <path class=\"lines\" d=\"M50 2v96M2 50h96\" opacity=\"0.3\"/>\n  <circle class=\"lines\" cx=\"50\" cy=\"50\" r=\"16\" opacity=\"0.35\"/>\n  <circle class=\"lines\" cx=\"50\" cy=\"50\" r=\"32\" opacity=\"0.35\"/>\n  <circle class=\"lines\" cx=\"50\" cy=\"50\" r=\"48\" stroke-width=\"1.6\" opacity=\"0.8\"/>\n  <!-- The trail: each wedge goes up to its front and over those before it, so no line shows between two. -->\n  <g class=\"sweep\">\n    <path d=\"M50 50 2.09 46.99A48 48 0 0 1 50 2Z\" opacity=\"0.03\"/>\n    <path d=\"M50 50 2.85 41.01A48 48 0 0 1 50 2Z\" opacity=\"0.06\"/>\n    <path d=\"M50 50 4.35 35.17A48 48 0 0 1 50 2Z\" opacity=\"0.07\"/>\n    <path d=\"M50 50 6.57 29.56A48 48 0 0 1 50 2Z\" opacity=\"0.08\"/>\n    <path d=\"M50 50 9.47 24.28A48 48 0 0 1 50 2Z\" opacity=\"0.08\"/>\n    <path d=\"M50 50 13.02 19.4A48 48 0 0 1 50 2Z\" opacity=\"0.09\"/>\n    <path d=\"M50 50 17.14 15.01A48 48 0 0 1 50 2Z\" opacity=\"0.1\"/>\n    <path d=\"M50 50 21.79 11.17A48 48 0 0 1 50 2Z\" opacity=\"0.11\"/>\n    <path d=\"M50 50 26.88 7.94A48 48 0 0 1 50 2Z\" opacity=\"0.12\"/>\n    <path d=\"M50 50 32.33 5.37A48 48 0 0 1 50 2Z\" opacity=\"0.14\"/>\n    <path d=\"M50 50 38.06 3.51A48 48 0 0 1 50 2Z\" opacity=\"0.16\"/>\n    <path d=\"M50 50 43.98 2.38A48 48 0 0 1 50 2Z\" opacity=\"0.19\"/>\n  </g>\n  <!-- One for each tenth, in order. -->\n  <g>\n    <g class=\"tenth\" style=\"--i: 0; --at: 0.111\"><circle class=\"glow\" cx=\"66.26\" cy=\"30.62\" r=\"7.5\"/><circle class=\"dot\" cx=\"66.26\" cy=\"30.62\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 1; --at: 0.431\"><circle class=\"glow\" cx=\"63.61\" cy=\"79.18\" r=\"7.5\"/><circle class=\"dot\" cx=\"63.61\" cy=\"79.18\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 2; --at: 0.708\"><circle class=\"glow\" cx=\"30.01\" cy=\"55.36\" r=\"7.5\"/><circle class=\"dot\" cx=\"30.01\" cy=\"55.36\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 3; --at: 0.889\"><circle class=\"glow\" cx=\"27.82\" cy=\"23.57\" r=\"7.5\"/><circle class=\"dot\" cx=\"27.82\" cy=\"23.57\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 4; --at: 0.278\"><circle class=\"glow\" cx=\"68.12\" cy=\"53.2\" r=\"7.5\"/><circle class=\"dot\" cx=\"68.12\" cy=\"53.2\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 5; --at: 0.569\"><circle class=\"glow\" cx=\"34.06\" cy=\"84.19\" r=\"7.5\"/><circle class=\"dot\" cx=\"34.06\" cy=\"84.19\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 6; --at: 0.194\"><circle class=\"glow\" cx=\"85.45\" cy=\"37.1\" r=\"7.5\"/><circle class=\"dot\" cx=\"85.45\" cy=\"37.1\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 7; --at: 0.792\"><circle class=\"glow\" cx=\"14.45\" cy=\"40.48\" r=\"7.5\"/><circle class=\"dot\" cx=\"14.45\" cy=\"40.48\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 8; --at: 0.5\"><circle class=\"glow\" cx=\"50\" cy=\"67.48\" r=\"7.5\"/><circle class=\"dot\" cx=\"50\" cy=\"67.48\" r=\"5\"/></g>\n    <g class=\"tenth\" style=\"--i: 9; --at: 0.958\"><circle class=\"glow\" cx=\"45\" cy=\"31.34\" r=\"7.5\"/><circle class=\"dot\" cx=\"45\" cy=\"31.34\" r=\"5\"/></g>\n  </g>\n</svg>\n"
+  }
+}

@@ -86,16 +86,19 @@ export function whyNot(
   const isTap = gesture === "tap";
   const others = GESTURES.filter((one) => one !== gesture).map((one) => button[one]);
   const hasOthers = others.some((other) => other !== null);
-  if (action === null) return isTap && (turns || !onlyShows(button) || hasOthers) ? "needsTap" : null;
-  if (!isTap && button.tap === null) return "tapFirst";
+  // One with a widget needs no tap, and takes any: its template says which gesture does something.
+  const hasWidget = button.widget != null;
+  if (action === null) return isTap && !hasWidget && (turns || !onlyShows(button) || hasOthers) ? "needsTap" : null;
+  if (!isTap && !hasWidget && button.tap === null) return "tapFirst";
   if (!isTap && isOnlyTap(button.tap)) return "onlyTap";
   if (!isTap && isOnlyTap(action)) return "inTheTap";
   if (isTap && isOnlyTap(action) && hasOthers) return "noGestures";
   const after = isTap ? withTap(button, action, before) : null;
   // One that was the lock or the mouse guard in the text has there only what both take.
   const isStillSeen = isPanelToggle(action) && (turns || isPanelToggle(before?.tap ?? null) || (after !== null && onlyLooks(after)));
-  if (after?.shows && action.kind === "app" && !isStillSeen) return "showsPanel";
-  if (after?.shows && runs(action)) return "showsRuns";
+  const showsText = after?.shows === true && !hasWidget;
+  if (showsText && action.kind === "app" && !isStillSeen) return "showsPanel";
+  if (showsText && runs(action)) return "showsRuns";
   if (action.kind === "repeat" ? !isTap || hasOthers : !isTap && button.tap?.kind === "repeat") return "repeatAlone";
   if (runs(action) && others.some(runs)) return "oneRuns";
   if (action.kind === "loop" && action.steps.some((step) => step.kind === "app")) return "loopGoes";

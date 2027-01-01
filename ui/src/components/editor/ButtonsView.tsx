@@ -9,7 +9,7 @@ import { copyPainted, paintedEditorImages } from "../../image";
 import { drawingOf } from "../../look";
 import { isReduced } from "../../motion";
 import { usePointerDrag } from "../../pointerDrag";
-import { changeButton, isLookPending, isNoRoom, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
+import { changeButton, isLookPending, isNoGapForWidget, isNoRoom, pageTabs, placeKey, useEditorStore } from "../../store/editorStore";
 import { subscription } from "../../subscription";
 import { useTexts } from "../../texts";
 import { ReasonText } from "../ReasonText";
@@ -45,7 +45,7 @@ export function ButtonsView() {
   const { editor: say } = useTexts();
   const labelled = useSay();
   const state = useEditorStore();
-  const { editor, template, open, choose, showPage, pane, showPane, change, add, remove, removeFolder, move, nudge, resize, resizeButton, duplicate, error } = state;
+  const { editor, template, open, choose, showPage, pane, showPane, change, add, addWidget, remove, removeFolder, move, nudge, resize, resizeButton, duplicate, error } = state;
 
   useEffect(() => {
     const again = () => void open();
@@ -281,6 +281,7 @@ export function ButtonsView() {
             onChoose={chooseButton}
             maxSidebar={editor.maxSidebar}
             dragged={drag.dragged}
+            widgets={editor.widgets}
             over={drag.at && { spot: spotKey(drag.at.spot), fits: drag.at.fits }}
             onNudge={readOnly ? undefined : (button, rows, cols) => void nudge(button.id, { rows, cols })}
             onSize={readOnly ? undefined : (button, size) => resizeButton(button.id, size)}
@@ -295,14 +296,27 @@ export function ButtonsView() {
                 disabled={readOnly}
                 onResize={(rows, cols) => resize(page.place, rows, cols)}
               />
-              <button
-                type="button"
-                className="settings-window__button"
-                disabled={readOnly || free === undefined}
-                onClick={() => free !== undefined && add(page.place, ...free)}
-              >
-                {say.addButton}
-              </button>
+              <span className="editor__under-adds">
+                <button
+                  type="button"
+                  className="settings-window__button"
+                  disabled={readOnly || free === undefined}
+                  onClick={() => free !== undefined && add(page.place, ...free)}
+                >
+                  {say.addButton}
+                </button>
+                {editor.widgets.length > 0 && (
+                  // Without a gap it says so, and it keeps the focus.
+                  <button type="button" className="settings-window__button editor__add-widget" disabled={readOnly} onClick={addWidget}>
+                    {say.addWidget}
+                  </button>
+                )}
+              </span>
+              {isNoGapForWidget(state.refused) && (
+                <p className="editor__problem" role="alert">
+                  {say.noGapForWidget}
+                </p>
+              )}
             </div>
           )}
           <ButtonList
@@ -313,6 +327,7 @@ export function ButtonsView() {
             page={state.page}
             chosen={state.chosen}
             faulty={state.problem?.button ?? null}
+            widgets={editor.widgets}
             onChoose={chooseButton}
           />
         </div>
@@ -338,8 +353,9 @@ export function ButtonsView() {
               copied={state.copied}
               copiedPlaces={state.copiedFrom?.keys.includes(editor.key) === false ? state.copiedFrom.places : null}
               onCopy={state.copy}
-              // That a folder was not added is said in the pages.
-              refused={isNoRoom(state.refused) ? null : state.refused}
+              // That a folder was not added is said in the pages, and that a widget was not, beside what adds it.
+              refused={isNoRoom(state.refused) || isNoGapForWidget(state.refused) ? null : state.refused}
+              widgets={editor.widgets}
               onPicture={state.keepPicture}
               looks={state.looks}
               looksFailed={state.looksFailed}

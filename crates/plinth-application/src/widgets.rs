@@ -126,6 +126,18 @@ pub enum Shape {
     Wide,
 }
 
+impl LookCard {
+    /// Whether `level` changes the key of a button with it: always the alarm, and the
+    /// warning only in the looks that say so.
+    pub fn changes_key(&self, level: Level) -> bool {
+        match level {
+            Level::Ok => false,
+            Level::Warn => self.warn_key,
+            Level::Alarm => true,
+        }
+    }
+}
+
 impl WidgetCard {
     /// The look a button asks for, or the first one if it asks for none, or for
     /// one the widget does not have.
@@ -397,7 +409,7 @@ pub(crate) fn level_style(
     theme: &Theme,
     parts: &BTreeMap<Word, Rgba8>,
 ) -> Option<ThemeOverrides> {
-    if !changes_key(look, level) {
+    if !look.changes_key(level) {
         return None;
     }
     let (end, _) = OF_LEVELS.iter().find(|(_, of)| *of == level)?;
@@ -685,7 +697,7 @@ impl<'a> Changed<'a> {
     /// colours, so there it is only the one the template has for that level,
     /// `glass_alarm`.
     pub(crate) fn picture(&self, level: Level, own: Option<ImageRef>) -> Option<ImageRef> {
-        if !changes_key(self.look, level) {
+        if !self.look.changes_key(level) {
             return self.glass("glass").or(own);
         }
         let (end, _) = OF_LEVELS.iter().find(|(_, of)| *of == level)?;
@@ -700,16 +712,6 @@ impl<'a> Changed<'a> {
             PartValue::Image(path) => self.template.widget_picture(self.name, path),
             _ => None,
         }
-    }
-}
-
-/// Whether `level` changes the key of a button with `look`: always the alarm, and the
-/// warning only in the looks that say so.
-fn changes_key(look: &LookCard, level: Level) -> bool {
-    match level {
-        Level::Ok => false,
-        Level::Warn => look.warn_key,
-        Level::Alarm => true,
     }
 }
 
@@ -857,7 +859,7 @@ fn is_written_in(look: &LookCard, level: Level, parts: &BTreeMap<Word, Rgba8>) -
         .filter(|part| parts.contains_key(&part.id))
         .any(|part| match part.on_key {
             true => {
-                changes_key(look, level)
+                look.changes_key(level)
                     && level_of(&part.id) == Some(level)
                     && !part.id.as_str().starts_with("border")
             }

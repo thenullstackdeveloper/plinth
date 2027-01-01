@@ -5,11 +5,12 @@
 
 use std::ops::Range;
 
+use plinth_application::widget_name::without_value;
 use plinth_application::{
     BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder,
-    EditGesture, EditPage, EditStep, EditTheme, Look, Picture, Place,
+    EditGesture, EditPage, EditStep, EditTheme, EditWidget, Look, Picture, Place, WidgetRead,
 };
-use plinth_domain::{AfterPress, LanguageTag};
+use plinth_domain::{AfterPress, LanguageTag, MemoryUnit, ParamValue, WidgetName, Word};
 use serde_json::{json, Map, Value};
 
 use crate::template_text::EditLanguages;
@@ -355,6 +356,12 @@ pub(crate) fn plan(
             })
         }
         Change::Remove { id } => button_of(doc, id).map(|(_, path)| vec![Edit::Remove(path)]),
+        Change::Widget { id, widget } => {
+            button_of(doc, id).and_then(|(_, path)| widget_edits(doc, &path, widget))
+        }
+        Change::ToWidget { id, widget } => {
+            button_of(doc, id).and_then(|(_, path)| to_widget_edits(doc, &path, widget))
+        }
         Change::Grid { place, rows, cols } => page_of(doc, place).map(|page| {
             let grid = json!({ "rows": rows, "cols": cols });
             set_value(doc, join(&page, &["grid"]), grid)
@@ -540,6 +547,185 @@ fn colour_edits(doc: &Value, holder: Path, token: &str, colour: Option<&str>) ->
             vec![Edit::Remove(style)]
         }
         _ => field_edits(doc, style, token, colour.map(|colour| json!(colour))),
+    }
+}
+
+/// The edits that leave `widget` as that of `button`, and its name as the one that goes
+/// with what it measures, in each language where it was. `None` if it has no widget.
+fn widget_edits(doc: &Value, button: &Path, widget: &EditWidget) -> Option<Vec<Edit>> {
+    let holder = join(button, &["widget"]);
+    let node = at(doc, &holder)?;
+    let was = read_widget(node)?;
+    let mut edits = Vec::new();
+    if let (Some(before), Some(now)) = (was.plinths_name(), widget.plinths_name()) {
+        edits.extend(names_of(doc, button).into_iter().filter_map(|name| {
+            (name.text == before && before != now).then(|| Edit::Set(name.path, json!(now)))
+        }));
+    }
+    // What it does not say, or says as it comes, stays so.
+    let mut put = |is_another: bool, field: &str, value: Option<Value>| {
+        if is_another {
+            edits.extend(field_edits(doc, holder.clone(), field, value));
+        }
+    };
+    let name = Some(json!(widget.name.as_str()));
+    put(was.name != widget.name, "name", name);
+    let look = widget.look.as_ref().map(|look| json!(look.as_str()));
+    put(was.look != widget.look, "look", look);
+    put(was.params != widget.params, "params", params_value(widget));
+    let hide_value = widget.hide_value.then_some(Value::Bool(true));
+    put(
+        was.hide_value != widget.hide_value,
+        "hide_value",
+        hide_value,
+    );
+    Some(edits)
+}
+
+/// The edits that make of `button`, which shows the CPU or the memory as a text, one with
+/// `widget`, where it said what it showed: what a widget does not take goes, and its name
+/// says no value, in each language. `None` if it shows no such thing.
+fn to_widget_edits(doc: &Value, button: &Path, widget: &EditWidget) -> Option<Vec<Edit>> {
+    let node = at(doc, button)?;
+    read_reads(node)?;
+    if node.get("widget").is_some() {
+        return None;
+    }
+    let mut edits = Vec::new();
+    for name in names_of(doc, button) {
+        let mut left = without_value(name.text, name.language.as_ref());
+        if left.is_empty() && !name.text.is_empty() {
+            left = widget.plinths_name()?.to_string();
+        }
+        if left != name.text {
+            edits.push(Edit::Set(name.path, json!(left)));
+        }
+    }
+    if node.get("label").is_none() {
+        let name = json!(widget.plinths_name()?);
+        edits.push(Edit::Set(join(button, &["label"]), name));
+    }
+    for gone in ["sublabel", "icon"] {
+        edits.extend(field_edits(doc, button.clone(), gone, None));
+    }
+    edits.extend(without_in_languages(doc, button, &["sublabel"]));
+    let show = join(button, &["show"]);
+    edits.push(Edit::Rename(show, "widget".into(), widget_value(widget)));
+    Some(edits)
+}
+
+/// A name of a button, where it is written and the language it is in: `None` if it is
+/// the same in all of them.
+struct Named<'a> {
+    path: Path,
+    text: &'a str,
+    language: Option<LanguageTag>,
+}
+
+/// Every name of `button`: its own, or those beside each other, and those of its
+/// `languages`.
+fn names_of<'a>(doc: &'a Value, button: &Path) -> Vec<Named<'a>> {
+    let own = join(button, &["label"]);
+    let apart = join(button, &["languages"]);
+    let entries = at(doc, &apart).and_then(Value::as_object);
+    let apart: Vec<Named<'a>> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|(tag, entry)| {
+            Some(Named {
+                path: join(&apart, &[tag.as_str(), "label"]),
+                text: entry.get("label")?.as_str()?,
+                language: LanguageTag::parse(tag).ok(),
+            })
+        })
+        .collect();
+    let mut all = match at(doc, &own) {
+        Some(Value::String(text)) => vec![Named {
+            path: own,
+            text,
+            // Beside those of other languages, its own is the English one.
+            language: (!apart.is_empty()).then(LanguageTag::english),
+        }],
+        Some(Value::Object(map)) => map
+            .iter()
+            .filter_map(|(tag, text)| {
+                Some(Named {
+                    path: join(&own, &[tag.as_str()]),
+                    text: text.as_str()?,
+                    language: LanguageTag::parse(tag).ok(),
+                })
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    all.extend(apart);
+    all
+}
+
+/// `widget` as a template writes it: what is as it comes is not said.
+fn widget_value(widget: &EditWidget) -> Value {
+    let mut value = json!({ "name": widget.name.as_str() });
+    if let Some(look) = &widget.look {
+        value["look"] = json!(look.as_str());
+    }
+    if let Some(params) = params_value(widget) {
+        value["params"] = params;
+    }
+    if widget.hide_value {
+        value["hide_value"] = json!(true);
+    }
+    value
+}
+
+/// The settings of `widget` as a template writes them; `None` if it says none.
+fn params_value(widget: &EditWidget) -> Option<Value> {
+    let params = widget.params.iter().map(|(id, value)| {
+        let value = match value {
+            ParamValue::Number(number) => json!(number),
+            ParamValue::Flag(flag) => json!(flag),
+            ParamValue::Choice(word) => json!(word.as_str()),
+        };
+        (id.as_str().to_string(), value)
+    });
+    (!widget.params.is_empty()).then(|| Value::Object(params.collect()))
+}
+
+/// The widget `node` writes, if it is one a template can have.
+pub(crate) fn read_widget(node: &Value) -> Option<EditWidget> {
+    let param = |value: &Value| match value {
+        Value::Bool(flag) => Some(ParamValue::Flag(*flag)),
+        Value::String(word) => Word::new(word).map(ParamValue::Choice),
+        number => i32::try_from(number.as_i64()?).ok().map(ParamValue::Number),
+    };
+    let params = node.get("params").and_then(Value::as_object);
+    Some(EditWidget {
+        name: WidgetName::new(node.get("name")?.as_str()?)?,
+        look: node.get("look").and_then(Value::as_str).and_then(Word::new),
+        params: params
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, value)| Some((Word::new(id)?, param(value)?)))
+            .collect(),
+        hide_value: node.get("hide_value") == Some(&Value::Bool(true)),
+    })
+}
+
+/// What of the computer `button` shows as a text, and in what, if a widget can show it too.
+pub(crate) fn read_reads(button: &Value) -> Option<(WidgetRead, MemoryUnit)> {
+    let show = button.get("show")?;
+    match show.get("source")?.as_str()? {
+        "system.cpu" => Some((WidgetRead::Cpu, MemoryUnit::Percent)),
+        "system.memory" => {
+            let unit = show.get("params").and_then(|params| params.get("unit"));
+            let is_gb = unit.and_then(Value::as_str) == Some("gb");
+            let unit = if is_gb {
+                MemoryUnit::Gb
+            } else {
+                MemoryUnit::Percent
+            };
+            Some((WidgetRead::Memory, unit))
+        }
+        _ => None,
     }
 }
 
@@ -948,13 +1134,14 @@ fn without_label(doc: &Value, holder: Path) -> Vec<Edit> {
 }
 
 /// Whether [`button_value`] writes all that `button` has: one the editor made
-/// has no second text or languages, and no states but how the lock or the
-/// mouse guard is while it is on.
+/// has no second text or languages, and shows nothing but its widget, or how the
+/// lock or the mouse guard is while it is on.
 fn is_new(button: &EditButton) -> bool {
     let its_states = match &button.faces[..] {
-        [] => !button.shows,
+        [] => button.shows == button.widget.is_some(),
         [on] => {
             button.shows
+                && button.widget.is_none()
                 && button.is_panel_toggle()
                 && on.value == "on"
                 && on.tap.is_none()
@@ -1020,6 +1207,9 @@ fn button_value(button: &EditButton) -> Option<Value> {
         if let Some((action, does)) = gesture.as_ref().map(write_action) {
             value[field] = json!({ action: does });
         }
+    }
+    if let Some(widget) = &button.widget {
+        value["widget"] = widget_value(widget);
     }
     if let [on] = &button.faces[..] {
         let mut own = json!({});

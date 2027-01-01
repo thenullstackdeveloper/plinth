@@ -3819,6 +3819,10 @@
             "kind": "page",
             "page": "one"
           },
+          "reads": {
+            "measure": "cpu",
+            "unit": "percent"
+          },
           "row": 0,
           "rowSpan": 1,
           "shows": true,

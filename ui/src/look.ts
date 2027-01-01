@@ -50,6 +50,9 @@ export const COLOURS = [
 /** The background of a button while it is touched. */
 export const PRESSED = "color.button.background.pressed";
 
+/** The disc behind the icon of a button. */
+export const DISC = "color.button.chip.background.rest";
+
 /** The custom property of the panel for a token. */
 export const propertyOf = (token: string): string => `--plinth-${token.replaceAll(".", "-")}`;
 

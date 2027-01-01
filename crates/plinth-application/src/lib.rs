@@ -14,6 +14,7 @@ pub mod ports;
 pub mod template_error;
 pub mod theme_css;
 pub mod usecases;
+pub mod widget_name;
 pub mod widgets;
 
 #[cfg(feature = "testing")]
@@ -33,7 +34,7 @@ pub use dto::{
 pub use editing::{
     changes, seem_the_same, tells, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
     EditError, EditFace, EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme,
-    Look, OnPanel, Picture, PictureProblem, Place, Seen,
+    EditWidget, Look, OnPanel, Picture, PictureProblem, Place, Seen,
 };
 pub use key_hub::{HubSender, KeyHub};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};

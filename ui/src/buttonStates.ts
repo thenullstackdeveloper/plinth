@@ -5,6 +5,8 @@ import { NO_LOOK } from "./look";
 
 /** The states of `button` to choose among, by their names; `null` is the button itself. None, if it writes none. */
 export function statesOf(button: EditButton, say: Say): { face: number | null; name: string }[] {
+  // What one with a widget shows is the widget, also when it is the lock.
+  if (button.widget != null) return [];
   // The lock and the mouse guard have both, though they write neither.
   const faces = isPanelToggle(button.tap) && button.faces.length === 0 ? [faceOf(button, 0)] : button.faces;
   if (faces.length === 0) return [];
@@ -106,6 +108,8 @@ export function faceOf(button: EditButton, face: number): EditFace {
  */
 export function withTap(button: EditButton, action: EditAction | null, before?: EditButton): EditButton {
   const next = { ...button, tap: action };
+  // One with a widget has no states, and shows it with any tap.
+  if (button.widget != null) return next;
   const [was, is] = [isPanelToggle(button.tap), isPanelToggle(action)];
   if (was === is) return next;
   if (before !== undefined && isPanelToggle(before.tap) === is) return { ...next, shows: before.shows, faces: before.faces };

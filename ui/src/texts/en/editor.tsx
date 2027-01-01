@@ -189,6 +189,27 @@ export const editor = {
   addHere: "Add a button here",
   addButton: "Add a button",
   removeButton: "Remove the button",
+  /** A widget: what adds one, what its tab has, and why it is not seen. */
+  addWidget: "Add a widget",
+  noGapForWidget: "There is no gap for a widget on this page.",
+  widgetTab: "Widget",
+  drawing: "Drawing",
+  number: "Number",
+  showNumber: "Show it",
+  widgetOff: "This widget is off in the settings: on the panel the button only has its name. It can be changed all the same.",
+  widgetNotHere: (name: string): string => `This Plinth does not have the widget \`${name}\`. What the template says of it stays as it is.`,
+  /** A text that can be a widget: what it loses, each thing as it goes after «It loses», and what it stops doing past a limit. */
+  toWidget: "Turn it into a widget",
+  canBeWidget: "It can be a widget, with a drawing of the value.",
+  losesAsWidget: (things: string[]): string => `It loses: ${things.join(", ")}.`,
+  lostAsWidget: {
+    secondText: "its second text",
+    icon: "its icon",
+    limits: "how it looks past a limit",
+  },
+  saysAtLimit: "Past a limit it no longer says another text.",
+  sendsAtLimit: "Past a limit it no longer sends other keys.",
+  saysAndSendsAtLimit: "Past a limit it no longer says another text or sends other keys.",
   /** How a button looks: in the colours of the template or in its own, and the list of icons, whose names are only in English. */
   lookTab: "Look",
   lookOfTemplate: "The template’s",

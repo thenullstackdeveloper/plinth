@@ -9,14 +9,17 @@ import {
   game,
   HOLD_TEMPLATE,
   LOCK_RULES_TEMPLATE,
+  TEN_LANGUAGES,
   TOGGLES_TEMPLATE,
   type FakeOptions,
+  widgetCardsIn,
 } from "../../e2e/fakeBackend";
-import type { Editor, EditProblem, EditTemplate, EditTheme, LooksDto, PluginDto, Room } from "../adapters/panelApi";
+import type { Editor, EditProblem, EditTemplate, EditTheme, LooksDto, PluginDto, Room, WidgetDto } from "../adapters/panelApi";
 import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
 import togglesFixture from "./fixtures/editor-toggles.json";
 import pageEdits from "./fixtures/page-edits.json";
+import widgetEdits from "./fixtures/editor-widgets.json";
 import plugins from "./fixtures/plugins.json";
 import unlocking from "./fixtures/unlocking.json";
 import contract from "./fixtures/view-contract.json";
@@ -320,6 +323,51 @@ describe("the e2e fake backend", () => {
       expect(await invoke("check_edit", { key, revision, base: revision, draft })).toEqual(problem);
     },
   );
+
+  /** What Rust answers to each draft with a widget the window makes: `what_the_page_asks_of_a_widget_is_answered` of `editor/tests/widgets.rs`. */
+  const widgets = widgetEdits as unknown as {
+    opened: EditTemplate;
+    asked: { name: string; draft: EditTemplate; widgets: Record<string, WidgetDto>; problem: EditProblem | null; after: EditTemplate | null }[];
+  };
+  /** As the `widget.yaml` of that template says, and how long is a turn of a radar. */
+  const widgetParts = { radar: { signal: "#7dffa0", signal_alarm: "#ff7a5c", turn: "2000ms" }, gauge: { fill: "#33ccff" } };
+
+  test.each(widgets.asked.map((one) => [one.name, one] as const))("the fake answers of the widgets as Rust does: %s", async (_, one) => {
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup({ editor: { template: widgets.opened, widgetParts } }), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    const { key, revision } = (await invoke("open_editor", {})) as Editor;
+    const sent = { key, revision, base: revision, draft: one.draft };
+    const said = JSON.parse(JSON.stringify(await invoke("look_edit", sent))) as LooksDto;
+    // How many gigabytes there are is made up by each. And a colour that nobody writes is moved by Rust until it is told from
+    // its key, which the fake does not measure: that it is there is all that is asked.
+    const bare = (all: Record<string, WidgetDto> = {}) =>
+      Object.fromEntries(
+        Object.entries(all).map(([id, { parts, value, look, ...rest }]) => {
+          const written: Record<string, string> = widgetParts[look.split("/")[1] as keyof typeof widgetParts] ?? {};
+          const colours = Object.entries(parts).map(([part, colour]) => [part, part in written ? colour : /^#[0-9a-f]{6}$/i.test(colour)]);
+          return [id, { ...rest, look, parts: Object.fromEntries(colours), value: value?.unit === "gb" ? { ...value, text: "" } : value }];
+        }),
+      );
+    expect(bare(said.widgets)).toEqual(bare(one.widgets));
+    expect(said.buttons.filter(({ button }) => button === "bar"), "one that locks has no look for being on").toHaveLength(1);
+    expect(await invoke("check_edit", sent)).toEqual(one.problem);
+    if (one.after === null) return;
+    await invoke("save_edit", { ...sent, asCopy: false, folder: null });
+    expect(await invoke("open_editor", {})).toMatchObject({ template: one.after });
+  });
+
+  test("the fake has the widgets of Plinth in the language it speaks, and off when the user has them so", async () => {
+    const cardsOf = async (options: FakeOptions) => {
+      const w: Record<string, unknown> = {};
+      fakeWindow(fakeSetup(options), w);
+      return ((await (w as unknown as FakeWindow).__TAURI_INTERNALS__.invoke("open_editor", {})) as Editor).widgets;
+    };
+    expect(await cardsOf({})).toEqual(widgetCardsIn("en"));
+    expect((await cardsOf({ language: { system: "es", offered: TEN_LANGUAGES } }))[0].params[0].label).toBe("Mide");
+    expect((await cardsOf({ editor: { widgetsOff: true } })).map(({ on }) => on)).toEqual([false]);
+    expect(await cardsOf({ editor: { widgets: [] } })).toEqual([]);
+  });
 
   test("the fixture is not empty and every template has its fake", () => {
     expect(sequences.length).toBeGreaterThanOrEqual(10);

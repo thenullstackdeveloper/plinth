@@ -4,7 +4,8 @@ import type { EditButton, EditorImage, Look, LooksDto } from "../../adapters/pan
 import type { Size } from "../../buttonPlaces";
 import { changedFace, faceOf, hasOwn, isOnOfTemplate, isPanelToggle, shownFace } from "../../buttonStates";
 import { useSay } from "../../keyNames";
-import { drawingOfPicked, isQuit, lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
+import { DISC, drawingOfPicked, isQuit, lookOf, newPicture, pictureKey, PRESSED, withColour } from "../../look";
+import { glassOf } from "../../widgets";
 import { ButtonSize } from "./ButtonSize";
 import { ColourList } from "./ColourList";
 import { IconPicker } from "./IconPicker";
@@ -145,6 +146,9 @@ function ColourRows({ button, face = null, before, looks = null, readOnly, onCha
   const id = useId();
   const look = ownLook(button, face);
   const shown = lookOf(looks, button.id, face);
+  const seen = shownFace(button, face).look;
+  /** The picture the template puts behind its widget, over which nothing is measured either. */
+  const glass = glassOf(looks, button);
   const put = (look: Look, join?: string) => onChange(changedFace(button, face, { look }, before), join);
   return (
     <>
@@ -164,16 +168,18 @@ function ColourRows({ button, face = null, before, looks = null, readOnly, onCha
         onAllBack={() => put({ ...look, style: {} })}
         isOfState={face !== null}
         onOpen={(token) => onTouched?.(token === PRESSED)}
-        without={isOn(button, face) ? [PRESSED] : undefined}
+        // Without an icon there is no disc behind it.
+        without={isOn(button, face) ? [PRESSED] : button.widget != null ? [DISC] : undefined}
       />
       {isOn(button, face) && <p className="editor__hint">{say.onNotPressed}</p>}
       <LookWarnings
-        look={shownFace(button, face).look}
+        look={glass == null ? seen : { ...seen, image: { kind: "file", path: glass } }}
         failures={shown?.failures ?? []}
         isOverBackground={isOverBackground}
         overPanelImage={shown?.overImage}
         sameWhenOn={shown?.sameWhenOn}
         quits={isQuit(button.tap)}
+        hasWidget={button.widget != null}
       />
     </>
   );
@@ -194,10 +200,12 @@ export function LookPanel(props: LookPanelProps) {
   // With how it is off written too, the rest is what both have.
   const isRestAsOff = isOn(button, face) && hasOwn(faceOf(button, face)) && !button.faces.some(({ value }) => value === "off");
   const ofState = isOnOfTemplate(button) ? say.onOfTemplate : isRestAsOff ? say.restAsOff : say.lookOfState;
+  const hasWidget = button.widget != null;
   const row = { look, ofButton: isState ? button.look : undefined, readOnly, onLook };
   return (
     <>
-      <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />
+      {/* A widget has its drawing in the place of the icon. */}
+      {!hasWidget && <IconRow {...row} vars={lookOf(looks, button.id, face)?.vars} images={images} onPicture={onPicture} />}
       <PictureField
         image={look.image}
         ofButton={row.ofButton?.image}

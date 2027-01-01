@@ -45,6 +45,7 @@ import type {
   TemplateList,
   TemplateQuestion,
   ThemeVars,
+  WidgetCardDto,
   WidgetCheck,
   WidgetDto,
 } from "../src/adapters/panelApi";
@@ -57,6 +58,7 @@ import cristalTheme from "../src/testing/fixtures/themes/cristal.json" with { ty
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import mosaicoTheme from "../src/testing/fixtures/themes/mosaico.json" with { type: "json" };
 import neonTheme from "../src/testing/fixtures/themes/neon.json" with { type: "json" };
+import widgetCards from "../src/testing/fixtures/widget-cards.json" with { type: "json" };
 
 /** A game button in the cell `row`, `col`. */
 export function game(id: string, label: string, row: number, col: number): ComponentDto {
@@ -834,6 +836,12 @@ export type FakeEditor = {
   unchosen?: Reason;
   /** How much fits once the template has no values of its own over its theme, if it is not as `limits` says. */
   roomWithoutOwn?: FakeEditor["limits"];
+  /** The widgets there are, in any language; those Plinth comes with, in its language, when absent. */
+  widgets?: WidgetCardDto[];
+  /** Whether the user has the widgets of Plinth off. */
+  widgetsOff?: boolean;
+  /** What the template changes of the drawings, by the look and its part; a `glass`, by its name in `images`. */
+  widgetParts?: Record<string, Record<string, string>>;
 };
 
 /** A theme as its fixture has it: every colour, those of each tone, and the red of a button that quits. */
@@ -859,6 +867,13 @@ export type FakeCopies = { still?: string; balanced?: string };
 
 /** What Rust answers for `crates/plinth-tauri/tests/fixtures/templates/editor.yaml`. */
 export const DEFAULT_EDITOR = editorFixture as Editor;
+
+/** The widgets Plinth comes with, as Rust says them in `tag`, each look with its drawing. */
+export function widgetCardsIn(tag: string): WidgetCardDto[] {
+  const { cards, drawings } = widgetCards as unknown as { cards: Record<string, WidgetCardDto[]>; drawings: Record<string, string> };
+  const all = cards[tag] ?? cards.en;
+  return all.map((card) => ({ ...card, looks: card.looks.map((look) => ({ ...look, drawing: drawings[`${card.id}/${look.id}`] })) }));
+}
 
 /** A button of `BLANK_EDITOR`, the one of the lock with what is its own. */
 const blankButton = (own: Partial<EditTemplate["buttons"][number]>): EditTemplate["buttons"][number] => {
@@ -1048,6 +1063,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   applications: FakeApplications;
   language: LanguageSettings;
   editor: Editor;
+  /** The widgets there are, by the language of Plinth, and what the template changes of their drawings. */
+  widgets: { cards: Record<string, WidgetCardDto[]>; parts: NonNullable<FakeEditor["widgetParts"]> };
   /** What the section of the buttons opens for a blank template. */
   blank: EditTemplate;
   /** What the colours of a draft come from: each theme with its tones, the values of the template, and what is said that reads badly. */
@@ -1106,6 +1123,12 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       launchers: options.editor?.launchers ?? DEFAULT_EDITOR.launchers,
       readOnly: options.editor?.readOnly === true ? SHORTCUTS : null,
     },
+    widgets: {
+      cards: Object.fromEntries(
+        TEN_LANGUAGES.map(({ tag }) => [tag, options.editor?.widgets ?? widgetCardsIn(tag)]),
+      ),
+      parts: options.editor?.widgetParts ?? {},
+    },
     blank: BLANK_EDITOR,
     looks: {
       themes: { default: defaultTheme, neon: neonTheme, mosaico: mosaicoTheme, continuo: continuoTheme, arte: arteTheme, cristal: cristalTheme },
@@ -1145,7 +1168,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     bin: options.bin ?? "works",
     icons: { names: FAKE_ICONS, batch: ICON_BATCH, known: DEFAULT_EDITOR.images, fail: options.failIcons ?? [] },
     hold: options.hold ?? [],
-    plugins: { ...options.plugins, asItComes: pluginsFixture.asItComes as Record<string, PluginDto>, says: pluginsFixture.stopped },
+    plugins: { ...options.plugins, off: options.plugins?.off ?? options.editor?.widgetsOff, asItComes: pluginsFixture.asItComes as Record<string, PluginDto>, says: pluginsFixture.stopped },
   };
 }
 
@@ -1896,6 +1919,12 @@ export function fakeWindow(
   };
 
   let language = setup.language;
+  /** The widgets there are, in the language Plinth speaks now, and whether each is on. */
+  const cardsNow = (): WidgetCardDto[] => {
+    const cards = setup.widgets.cards[language.chosen ?? language.system] ?? setup.widgets.cards.en;
+    const off = pluginsNow().filter(({ on }) => !on);
+    return cards.map((card) => ({ ...card, on: card.on && !off.some(({ id }) => id === card.id) }));
+  };
   /** Another language chosen, or the one of the system with null, announced as Rust does. */
   const chooseLanguage = (tag: string | null): LanguageSettings => {
     if (tag !== null && !language.offered.some((one) => one.tag === tag)) throw reason(`Plinth does not speak \`${tag}\``);
@@ -2415,7 +2444,7 @@ export function fakeWindow(
         case "open_editor":
           await whileHeld(cmd);
           if (editorChanged === "said") editorChanged = "no";
-          return saidOf(structuredClone(editorNow()));
+          return saidOf({ ...structuredClone(editorNow()), widgets: cardsNow() });
         case "still_pictures":
         case "slowed_pictures": {
           const { key, revision, pictures } = args as { key: string | null; revision: number; pictures: string[] };
@@ -2491,7 +2520,8 @@ export function fakeWindow(
             const toggles = button.tap?.kind === "app" && ["app.toggle_lock", "app.toggle_mouse_guard"].includes(button.tap.action);
             const values = button.faces.map(({ value }) => value);
             // The lock and the mouse have how they are while they are on before it is written: as the first state.
-            const isBare = toggles && button.faces.length === 0;
+            // Nor has one with a widget, which has no states.
+            const isBare = toggles && button.faces.length === 0 && button.widget == null;
             const isOn = (face: number | null): boolean =>
               toggles && (face === null ? values.includes("off") && !values.includes("on") : isBare || values[face] === "on");
             /** `vars` as they are painted on what is on, by the names of rest. */
@@ -2571,6 +2601,54 @@ export function fakeWindow(
               };
             });
           });
+          // What each widget shows in small: always the same readings, with the limits the panel has. Rust moves a colour
+          // that is not told from its key, and the fake measures nothing.
+          const limits = new Map(pluginsNow().flatMap(({ settings }) => settings.map(({ id, value }) => [id, Number(value)] as const)));
+          const shown = draft.buttons.flatMap(({ id, look, widget, tap }): [string, WidgetDto][] => {
+            if (widget == null) return [];
+            const hideValue = widget.hideValue;
+            const looks = cardsNow().find((card) => card.id === widget.name)?.looks ?? [];
+            const drawn = looks.find((one) => one.id === widget.look) ?? looks.at(0);
+            if (drawn === undefined) return [[id, { look: "", shape: "square", beats: false, level: "ok", numbers: {}, parts: {}, value: null, hideValue }]];
+            const isMemory = widget.params.measure === "memory";
+            const quits = tap?.kind === "app" && tap.action === "app.quit";
+            const own = varsOf(look.tone, followed(look.style), quits);
+            const [icon, border] = ["color.button.icon.rest", "color.button.border"].map(property);
+            const ofDrawing: Record<string, string> = {
+              signal: own[icon],
+              signal_alarm: theme.tones.danger[border],
+              mark: theme.tones.danger[border],
+              fill: own[icon],
+              fill_warn: theme.tones.warning[icon],
+              fill_alarm: theme.tones.danger[icon],
+            };
+            const parts = drawn.parts.flatMap((part): [string, string][] => {
+              const written = setup.widgets.parts[drawn.id]?.[part.id];
+              if (part.kind === "time") return [[part.id, written ?? `${part.default}ms`]];
+              return part.id in ofDrawing ? [[part.id, written ?? ofDrawing[part.id]]] : [];
+            });
+            const [fill, of] = isMemory ? [61, "memory"] : [46, "cpu"];
+            const [warn, alarm] = [limits.get(`${of}_warn`) ?? 0, limits.get(`${of}_alarm`) ?? 0];
+            const level = fill >= alarm ? ("alarm" as const) : fill >= warn ? ("warn" as const) : ("ok" as const);
+            const mark = level === "warn" ? Math.max(1, Math.floor(warn / 10)) : 0;
+            const numbers = { fill, points: Math.floor(fill / 10), mark, warn, alarm };
+            const inGigabytes = isMemory && widget.params.unit === "gb";
+            const value = { text: inGigabytes ? "19.5" : String(numbers.fill), unit: inGigabytes ? ("gb" as const) : ("percent" as const) };
+            const its = { look: `${widget.name}/${drawn.id}`, shape: drawn.shape, beats: drawn.id === "radar", level };
+            return [[id, { ...its, numbers, parts: Object.fromEntries(parts), value, hideValue }]];
+          });
+          // The alarm changes the key, and the warning only where the look is not a radar: it has the colours of that tone then,
+          // and no picture but the one of the alarm.
+          const keys = Object.fromEntries(
+            shown.flatMap(([id, { look, level }]) => {
+              const name = look.split("/")[1] ?? "";
+              const { glass, glass_alarm: red } = setup.widgets.parts[name] ?? {};
+              const tone = level === "alarm" ? "danger" : level === "warn" && name !== "radar" ? "warning" : null;
+              if (tone !== null) return [[id, { image: (level === "alarm" && red) || null, vars: theme.tones[tone] }]];
+              return glass === undefined ? [] : [[id, { image: glass, vars: {} }]];
+            }),
+          );
+          const off = cardsNow().flatMap(({ id, on }) => (on ? [] : [id]));
           // Those of the tones go apart.
           const colours = Object.entries(theme.vars).filter(
             ([name]) => name === "--plinth-font-label-size" || (name.startsWith("--plinth-color-") && !name.startsWith("--plinth-color-tone-")),
@@ -2579,6 +2657,9 @@ export function fakeWindow(
             panel: Object.fromEntries(colours),
             tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
             buttons,
+            ...(shown.length > 0 && { widgets: Object.fromEntries(shown) }),
+            ...(Object.keys(keys).length > 0 && { widgetKeys: keys }),
+            ...(off.length > 0 && { widgetsOff: off }),
             room: roomOf(draft),
           } satisfies LooksDto & { room: ReturnType<typeof roomOf> };
         }

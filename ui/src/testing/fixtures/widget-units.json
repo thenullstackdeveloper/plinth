@@ -1,0 +1,20 @@
+[
+  { "text": "RAM {value} Go", "language": "fr", "becomes": "RAM" },
+  { "text": "RAM : {value}\u00a0Go", "language": "fr-CA", "becomes": "RAM" },
+  { "text": "{value} Go", "language": "fr", "becomes": "RAM" },
+  { "text": "RAM {value} GB", "language": "fr", "becomes": "RAM" },
+  { "text": "{value} Gold", "language": "fr", "becomes": "Gold" },
+  { "text": "Память: {value} ГБ", "language": "ru", "becomes": "Память" },
+  { "text": "{value}ГБ", "language": "ru", "becomes": "RAM" },
+  { "text": "Пам’ять {value} ГБ", "language": "uk", "becomes": "Пам’ять" },
+  { "text": "Muisti {value} Gt", "language": "fi", "becomes": "Muisti" },
+  { "text": "{value} Go", "language": "en", "becomes": "Go" },
+  { "text": "RAM {value} ГБ", "language": "es", "becomes": "RAM ГБ" },
+  { "text": "RAM {value} Go", "language": null, "becomes": "RAM" },
+  { "text": "{value} ГБ", "language": null, "becomes": "RAM" },
+  { "text": "使用中 {value}％", "language": "ja", "becomes": "使用中" },
+  { "text": "RAM {value}% now", "language": "en", "becomes": "RAM now" },
+  { "text": "RAM\n{value} GB\nnow", "language": null, "becomes": "RAM\nnow" },
+  { "text": "RAM (slot 1) {value} GB", "language": "en", "becomes": "RAM (slot 1)" },
+  { "text": "RAM [{value} GB] 1", "language": "en", "becomes": "RAM 1" }
+]

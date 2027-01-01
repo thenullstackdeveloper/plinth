@@ -35,7 +35,7 @@
         },
         {
           "id": "gb",
-          "label": { "en": "GB", "es": "GB", "pt-BR": "GB", "fr": "GB", "de": "GB", "pl": "GB", "ru": "GB", "zh-Hans": "GB", "ja": "GB", "ko": "GB" }
+          "label": { "en": "GB", "es": "GB", "pt-BR": "GB", "fr": "Go", "de": "GB", "pl": "GB", "ru": "ГБ", "zh-Hans": "GB", "ja": "GB", "ko": "GB" }
         }
       ],
       "default": "percent"

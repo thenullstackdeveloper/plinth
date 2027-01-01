@@ -12,6 +12,8 @@ export interface ChoicesProps<T> {
   /** Whether what is around says already why some cannot be chosen. */
   areReasonsSaid?: boolean;
   disabled?: boolean;
+  /** The attribute each one has its value in, to find it whatever the language. */
+  attribute?: `data-${string}`;
   onChoose: (value: T) => void;
 }
 
@@ -28,7 +30,7 @@ export function Reasons({ of }: { of: (string | null | undefined)[] }) {
 }
 
 /** A row of buttons with one pressed. One that cannot be chosen is dimmed, and its reason is in a line under them. */
-export function Choices<T extends string | number | null>({ name, options, chosen, meaning, children, areReasonsSaid, disabled, onChoose }: ChoicesProps<T>) {
+export function Choices<T extends string | number | null>({ name, options, chosen, meaning, children, areReasonsSaid, disabled, attribute, onChoose }: ChoicesProps<T>) {
   const group = (
     <div className="editor-choices" role="group" aria-label={name}>
       {options.map(({ value, name, why }) => (
@@ -36,6 +38,7 @@ export function Choices<T extends string | number | null>({ name, options, chose
           key={value ?? ""}
           type="button"
           className="editor-choices__one"
+          {...(attribute && { [attribute]: value })}
           aria-pressed={value === chosen}
           aria-disabled={why ? true : undefined}
           disabled={disabled}

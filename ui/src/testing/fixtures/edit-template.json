@@ -210,6 +210,10 @@
         "kind": "page",
         "page": "main"
       },
+      "reads": {
+        "measure": "memory",
+        "unit": "gb"
+      },
       "row": 0,
       "rowSpan": 1,
       "shows": true,
@@ -373,6 +377,49 @@
       "tap": {
         "action": "app.home",
         "kind": "app"
+      }
+    },
+    {
+      "changesEveryLanguage": false,
+      "col": 5,
+      "colSpan": 1,
+      "copyOf": null,
+      "doubleTap": null,
+      "faces": [],
+      "id": "meter",
+      "keysLanguage": null,
+      "label": "meter",
+      "labelLanguage": null,
+      "longPress": null,
+      "look": {
+        "hideLabel": false,
+        "icon": null,
+        "image": null,
+        "style": {},
+        "sublabel": null,
+        "tone": null
+      },
+      "onPanel": {
+        "kind": "shown"
+      },
+      "place": {
+        "folder": null,
+        "kind": "page",
+        "page": "main"
+      },
+      "row": 0,
+      "rowSpan": 1,
+      "shows": true,
+      "tap": null,
+      "widget": {
+        "hideValue": true,
+        "look": "gauge",
+        "name": "performance-meter",
+        "params": {
+          "measure": "memory",
+          "round": true,
+          "steps": -3
+        }
       }
     },
     {

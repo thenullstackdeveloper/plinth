@@ -7,12 +7,14 @@
 use std::collections::BTreeMap;
 
 use plinth_domain::{
-    AfterPress, AppAction, ContrastFailure, ImageMeasure, ImageUse, LanguageTag, TemplateInvalid,
-    UnsupportedImage,
+    AfterPress, AppAction, ContrastFailure, ImageMeasure, ImageUse, LanguageTag, MemoryUnit,
+    ParamValue, TemplateInvalid, UnsupportedImage, WidgetName, Word,
 };
 
 use crate::dto::ThemeVar;
 use crate::template_error::TemplateError;
+use crate::widget_name::without_value;
+use crate::widgets::WidgetRead;
 
 /// Where a button is: a page of the root, a page of a folder, or the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -156,6 +158,16 @@ pub enum OnPanel {
     LeadsNowhere,
 }
 
+/// The widget of a button, as its template writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditWidget {
+    pub name: WidgetName,
+    /// `None` for the first one of the widget.
+    pub look: Option<Word>,
+    pub params: BTreeMap<Word, ParamValue>,
+    pub hide_value: bool,
+}
+
 /// A button, with its texts and its keys in the languages it was opened in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditButton {
@@ -173,6 +185,9 @@ pub struct EditButton {
     pub faces: Vec<EditFace>,
     /// Whether it shows something Plinth reads, has two states or has a widget.
     pub shows: bool,
+    /// What of the computer it shows as a text, which a widget can show too, and in what.
+    pub reads: Option<(WidgetRead, MemoryUnit)>,
+    pub widget: Option<EditWidget>,
     pub look: Look,
     /// The button of the text the draft is made of that this one is a copy of.
     pub copy_of: Option<String>,
@@ -381,6 +396,18 @@ pub enum Change {
     Remove {
         id: String,
     },
+    /// What the widget of a button measures, its look, or whether its number is seen. With what it
+    /// measures goes its name, in each language where it is the one Plinth gives it.
+    Widget {
+        id: String,
+        widget: EditWidget,
+    },
+    /// A button that shows the CPU or the memory as a text has a widget from now on: what a widget
+    /// does not take goes, and the value goes from its name, in every language.
+    ToWidget {
+        id: String,
+        widget: EditWidget,
+    },
     /// A folder more, at the end of the others, without pages: each of them is
     /// an `AddPage`.
     AddFolder(EditFolder),
@@ -558,6 +585,10 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
         for gesture in EditGesture::ALL {
             all.extend(action_changes(old, new, gesture));
         }
+        // What goes with the text it was goes in that change too.
+        let bare = without_text(old, new);
+        let old = bare.as_ref().unwrap_or(old);
+        all.extend(widget_change(old, new));
         // Its states are written before what each one has, and go all at once.
         let on = states_change(old, new);
         if let Some(on) = on {
@@ -566,7 +597,9 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 on,
             });
         }
-        if old.label != new.label {
+        // What is changed of its widget may change its name too: one that is not the one it leaves is
+        // said after it. One without a name is given none, which would be an empty one.
+        if name_left(old, new).as_ref() != Some(&new.label) {
             all.push(Change::Label {
                 id: new.id.clone(),
                 face: None,
@@ -666,6 +699,52 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
             }),
     );
     all
+}
+
+/// `old` with nothing of what a widget does not take, if `new` is that button with a
+/// widget it did not have.
+fn without_text(old: &EditButton, new: &EditButton) -> Option<EditButton> {
+    let is_converted = old.widget.is_none() && new.widget.is_some();
+    is_converted.then(|| EditButton {
+        look: Look {
+            icon: None,
+            sublabel: None,
+            ..old.look.clone()
+        },
+        ..old.clone()
+    })
+}
+
+/// What changes of the widget of a button. Nothing takes one away: what was a text is
+/// one again in the text it comes from.
+fn widget_change(old: &EditButton, new: &EditButton) -> Option<Change> {
+    let widget = new.widget.clone()?;
+    let id = new.id.clone();
+    match &old.widget {
+        None => Some(Change::ToWidget { id, widget }),
+        Some(was) => (*was != widget).then_some(Change::Widget { id, widget }),
+    }
+}
+
+/// What `old` is called once it has the widget of `new`, in the language it was opened in: as what
+/// [`widget_change`] gives leaves it in the file. `None` if it is not known: a text without a name
+/// may have an empty one in the file, or none.
+fn name_left(old: &EditButton, new: &EditButton) -> Option<String> {
+    let plinths = new.widget.as_ref().and_then(EditWidget::plinths_name);
+    match (&old.widget, &new.widget) {
+        (None, Some(_)) if old.label.is_empty() => None,
+        (None, Some(_)) => {
+            let left = without_value(&old.label, old.label_language.as_ref());
+            match left.is_empty() {
+                true => plinths.map(str::to_string),
+                false => Some(left),
+            }
+        }
+        (Some(was), Some(_)) if was.plinths_name() == Some(&old.label) => {
+            Some(plinths.unwrap_or(&old.label).to_string())
+        }
+        _ => Some(old.label.clone()),
+    }
 }
 
 /// What changes of what `gesture` does between `old` and `new`, in every language.
@@ -1032,6 +1111,8 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
+            reads: None,
+            widget: None,
             look: Look::default(),
             copy_of: None,
             keys_language: None,

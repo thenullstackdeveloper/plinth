@@ -25,6 +25,7 @@ import { duplicated, freeCells, moved, nudged, type NotDone, resized, type Size,
 import { isPanelToggle } from "../buttonStates";
 import { NO_LOOK, settled } from "../look";
 import { freshPlaceId, GESTURES, leaving, onlyOpenedBy, opensFolder, shut, type Target, unreachable, withItsLanguages } from "../pagePlaces";
+import { inOneOrder, newWidget } from "../widgets";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -305,11 +306,13 @@ function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
     ...template,
     theme: { ...template.theme, base: themeOf(template) },
     // What a button does in its other languages is put last, wherever it was among its fields.
-    buttons: template.buttons.map(({ apart = [], ...button }) => ({
+    buttons: template.buttons.map(({ apart = [], reads = null, widget = null, ...button }) => ({
       ...button,
       copyOf: null,
       faces: button.faces.map((face) => (face.label === null ? { ...face, labelLanguage: null } : face)),
       apart,
+      reads,
+      widget: widget && inOneOrder(widget),
     })),
   });
   return a === b || same(bare(a), bare(b));
@@ -384,8 +387,14 @@ export type KeyNow = (key: string) => string;
 /** Why a folder was not added: the page in sight has no gap for the button that would open it. */
 export type NoRoom = { why: "noRoomForFolder" };
 
+/** Why a widget was not added: the page in sight has no gap for it. */
+export type NoGapForWidget = { why: "noGapForWidget" };
+
 export const isNoRoom = (refused: EditorState["refused"]): refused is NoRoom =>
   refused !== null && "why" in refused && refused.why === "noRoomForFolder";
+
+export const isNoGapForWidget = (refused: EditorState["refused"]): refused is NoGapForWidget =>
+  refused !== null && "why" in refused && refused.why === "noGapForWidget";
 
 type EditorState = {
   /** What was opened: everything but the draft. */
@@ -415,7 +424,7 @@ type EditorState = {
   /** Another number with each template that is opened: one that is saved in a folder or in a copy goes on with its own. */
   opened: number;
   /** Why the last thing asked was not done, until the next one: as Rust says it, or by its name in the texts. */
-  refused: Told | NotDone | NoRoom | null;
+  refused: Told | NotDone | NoRoom | NoGapForWidget | null;
   /** Why the last picture chosen was put nowhere: what it was for is not in sight (`name` is that of its file), or as Rust says it. */
   notPut: { name: string } | Reason | null;
   /** The drawings of what was chosen and is not in `Editor.images` yet, by their `pictureKey`. */
@@ -465,6 +474,8 @@ type EditorState = {
    * into a folder, `refused` says which: with it, it could go.
    */
   remove(id: string): Promise<void>;
+  /** Puts a widget in the first gap of the page shown, measuring the CPU, and chooses it. Without a gap, `refused` says so. */
+  addWidget(): void;
   showPane(pane: "button" | "pages"): void;
   /**
    * Adds a page at the end of those of the root or of `folder`, as large as the one shown, and shows it. In a folder it
@@ -801,6 +812,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (get().dirty) {
         checkSoon();
         void readCopyName();
+        // And how its widgets look, and whether they are on: the user may have changed it in the plugins.
+        if (get().template?.buttons.some(({ widget }) => widget != null)) askLooks(get());
       }
       if (isLate()) return;
       try {
@@ -888,6 +901,18 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const { template, saved } = get();
       if (template === null) return;
       const button = newButton(freshId(template, saved, ...undoable()), place, row, col);
+      changeTo({ ...template, buttons: [...template.buttons, button] }, button.id);
+      set(CARD);
+    },
+
+    addWidget() {
+      const { editor, template, saved, page: shown } = get();
+      const [card] = editor?.widgets ?? [];
+      const page = template?.pages.find(({ place }) => placeKey(place) === shown);
+      if (template === null || page === undefined || card === undefined) return;
+      const [gap] = freeCells(template, page);
+      if (gap === undefined) return set({ refused: { why: "noGapForWidget" } });
+      const button = { ...newButton(freshId(template, saved, ...undoable()), page.place, ...gap), ...newWidget(card) };
       changeTo({ ...template, buttons: [...template.buttons, button] }, button.id);
       set(CARD);
     },
@@ -1311,25 +1336,22 @@ let asked = 0;
 let answered = 0;
 /** The last one that failed. */
 let failed = 0;
-// They are asked of each draft. One that comes after the answer to a newer one is not shown, and one that
-// fails leaves what there was, and it is said.
-useEditorStore.subscribe(({ template, editor, base }, before) => {
-  if (template === before.template) return;
+// One that comes after the answer to a newer one is not shown, and one that fails leaves what there was, and it is said.
+function askLooks({ template, editor, base }: Pick<EditorState, "template" | "editor" | "base">): void {
   const turn = ++asked;
-  // What was asked of another template is not waited for any more.
-  if (editor?.key !== before.editor?.key) answered = turn - 1;
   if (template === null || editor === null) return;
   panelApi
     .lookEdit(editor.key, editor.revision, base, template)
     .then(({ room, ...looks }) => {
       if (turn <= answered) return;
       answered = turn;
-      // What fits is of the theme of the draft, as its colours are.
+      const off = looks.widgetsOff ?? [];
+      // What fits is of the theme of the draft, as its colours are; and a widget may be off since it was opened.
       useEditorStore.setState(({ editor: now }) => ({
         looks,
         looksOf: template,
         looksFailed: failed > turn,
-        ...(room !== undefined && now !== null && { editor: { ...now, ...room } }),
+        ...(now !== null && { editor: { ...now, ...room, widgets: now.widgets.map((card) => ({ ...card, on: !off.includes(card.id) })) } }),
       }));
     })
     .catch(() => {
@@ -1337,6 +1359,14 @@ useEditorStore.subscribe(({ template, editor, base }, before) => {
       failed = Math.max(failed, turn);
       useEditorStore.setState({ looksFailed: true });
     });
+}
+
+// They are asked of each draft.
+useEditorStore.subscribe((now, before) => {
+  if (now.template === before.template) return;
+  // What was asked of another template is not waited for any more.
+  if (now.editor?.key !== before.editor?.key) answered = asked;
+  askLooks(now);
 });
 
 // Closing, quitting and another template ask first while there is something to save.
@@ -1347,7 +1377,7 @@ useEditorStore.subscribe(({ dirty }, before) => {
 /** Whether how `button` looks is of before the last change, and what it looks like now is still to come. */
 export function isLookPending({ looksOf, looksFailed, template }: Pick<EditorState, "looksOf" | "looksFailed" | "template">, button: EditButton): boolean {
   if (looksOf === null || looksFailed || looksOf === template) return false;
-  const colours = ({ tap, look, shows, faces }: EditButton) => [tap, look, shows, faces];
+  const colours = ({ tap, look, shows, faces, widget = null }: EditButton) => [tap, look, shows, faces, widget && inOneOrder(widget)];
   // Another theme is another look for all of them.
   if (template !== null && !same(looksOf.theme, template.theme)) return true;
   const before = looksOf.buttons.find(({ id }) => id === button.id);

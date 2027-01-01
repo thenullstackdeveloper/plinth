@@ -493,6 +493,7 @@ components/editor/ButtonSize.stories.tsx#EachOneChangesOneSide
 components/editor/EditorPanel.stories.tsx#WithACorner
 components/editor/EditorPanel.stories.tsx#InTheSidebarThereIsNoCorner
 components/editor/EditorPanel.stories.tsx#ShiftChangesTheSizeAndNotThePlace
+components/editor/EditorPanel.stories.tsx#AWidget
 components/editor/TonePicker.stories.tsx#TheTemplates
 components/editor/TonePicker.stories.tsx#OneChosen
 components/editor/TonePicker.stories.tsx#ReadOnly
@@ -539,6 +540,8 @@ components/editor/PagesPane.stories.tsx#NoRoomForAFolder
 components/editor/PagesPane.stories.tsx#AFolderIsAskedToo
 components/editor/ButtonCard.stories.tsx#ItWouldEmptyAPage
 components/editor/ButtonCard.stories.tsx#TheQuestionIsNotAskedAlone
+components/editor/ButtonCard.stories.tsx#ToAWidget
+components/editor/ButtonCard.stories.tsx#AWidget
 components/editor/PageTree.stories.tsx#AFolderWithoutAName
 components/editor/StateTabs.stories.tsx#TwoStates
 components/editor/StateTabs.stories.tsx#BothWritten
@@ -579,6 +582,16 @@ components/editor/LookPanel.stories.tsx#InTheSidebar
 components/editor/LookPanel.stories.tsx#TheLockWhileItIsOn
 components/editor/LookPanel.stories.tsx#TheLockOnGoesBack
 components/editor/LookPanel.stories.tsx#TheLockWhileItIsOff
+components/editor/WidgetPanel.stories.tsx#TheProcessor
+components/editor/WidgetPanel.stories.tsx#MemoryInGigabytes
+components/editor/WidgetPanel.stories.tsx#WithNothingSaid
+components/editor/WidgetPanel.stories.tsx#Off
+components/editor/WidgetPanel.stories.tsx#ReadOnly
+components/editor/WidgetPanel.stories.tsx#AnotherMeasureCallsOnChange
+components/editor/ToWidget.stories.tsx#AllThatGoes
+components/editor/ToWidget.stories.tsx#NothingToLose
+components/editor/ToWidget.stories.tsx#AnotherText
+components/editor/ToWidget.stories.tsx#OtherKeys
 docs/Colors.stories.tsx#Palette
 docs/Sizes.stories.tsx#Scale
 docs/Typography.stories.tsx#LabelAndMotion

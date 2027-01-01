@@ -1,11 +1,12 @@
 import { useState } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditTemplate, Launcher } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditTemplate, Launcher, WidgetCardDto } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { useSay } from "../../keyNames";
 import { drawingOf } from "../../look";
 import { inOrder, placeKey } from "../../store/editorStore";
+import { measured } from "../../widgets";
 import { WithNames } from "../WithNames";
 import { ButtonIcon } from "./ButtonIcon";
 import { calledAs } from "./EditorPanel";
@@ -23,23 +24,31 @@ export interface ButtonListProps {
   /** The button with something wrong, by its id. */
   faulty?: string | null;
   onChoose: (id: string) => void;
+  /** The widgets there are. */
+  widgets?: WidgetCardDto[];
 }
 
 /**
  * The buttons of the page shown and of the sidebar, each with what it does, and a search that looks for a
  * name or a key in every page.
  */
-export function ButtonList({ template, images, launchers, saved, page, chosen, faulty = null, onChoose }: ButtonListProps) {
+export function ButtonList({ template, images, launchers, saved, page, chosen, faulty = null, onChoose, widgets = [] }: ButtonListProps) {
   const say = useSay();
   const [looked, setLooked] = useState("");
   const wanted = looked.trim().toLowerCase();
 
-  /** What it does, a line for each gesture it has. */
-  const does = ({ tap, longPress, doubleTap }: EditButton): string[] => [
-    actionSummary(tap, template, say),
-    ...(longPress === null ? [] : [say.longPress(actionSummary(longPress, template, say))]),
-    ...(doubleTap === null ? [] : [say.doubleTap(actionSummary(doubleTap, template, say))]),
-  ];
+  /** What its widget measures, and what it does: a line for each gesture it has. */
+  const does = (button: EditButton): string[] => {
+    const { tap, longPress, doubleTap } = button;
+    const measures = measured(button, widgets);
+    return [
+      ...(measures === null ? [] : [measures]),
+      // One with a widget may do nothing with a tap.
+      ...(measures !== null && tap === null ? [] : [actionSummary(tap, template, say)]),
+      ...(longPress === null ? [] : [say.longPress(actionSummary(longPress, template, say))]),
+      ...(doubleTap === null ? [] : [say.doubleTap(actionSummary(doubleTap, template, say))]),
+    ];
+  };
   const isListed = (button: EditButton) => {
     const place = placeKey(button.place);
     if (wanted === "") return place === page || place === "sidebar";

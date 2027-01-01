@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import type { EditAction, EditButton, EditFace, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason } from "../../adapters/panelApi";
+import type { EditAction, EditButton, EditFace, EditorImage, EditProblem, EditTemplate, Launcher, LooksDto, Reason, WidgetCardDto } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import type { NotDone, Size } from "../../buttonPlaces";
 import { changedFace, faceOf, hasOwn, isOnOfTemplate, isPanelToggle, shownFace, stateCalled, statesOf, withTap } from "../../buttonStates";
@@ -8,6 +8,7 @@ import type { Gesture } from "../../editorRules";
 import { type Say, useSay } from "../../keyNames";
 import { leaving } from "../../pagePlaces";
 import { asSeen, placeKey, type Told } from "../../store/editorStore";
+import { canBeWidget, cardOf, toWidget } from "../../widgets";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
@@ -20,6 +21,8 @@ import { GoneDialog } from "./GoneDialog";
 import { LookPanel } from "./LookPanel";
 import { Sign } from "./Signs";
 import { StateTabs } from "./StateTabs";
+import { ToWidget } from "./ToWidget";
+import { WidgetPanel } from "./WidgetPanel";
 
 export interface ButtonCardProps {
   template: EditTemplate;
@@ -58,6 +61,8 @@ export interface ButtonCardProps {
   onSize?: (size: Size) => void;
   /** The drawing of a picture that was just chosen, by its `pictureKey`. */
   onPicture?: (key: string, image: EditorImage) => void;
+  /** The widgets there are. */
+  widgets?: WidgetCardDto[];
   /** How the buttons look, as Rust said last. */
   looks?: LooksDto | null;
   /** Whether it could not be said how they look now: `looks` is what there was before. */
@@ -110,6 +115,7 @@ export function ButtonCard({
   onDuplicate = () => {},
   onSize = () => {},
   onPicture = () => {},
+  widgets = [],
   looks = null,
   looksFailed = false,
   onTouched,
@@ -121,7 +127,10 @@ export function ButtonCard({
   const states = statesOf(button, say);
   // It is the same card in every state.
   const name = calledAs(button, say);
-  const [tab, setTab] = useState<CardTab>("tap");
+  const hasWidget = button.widget != null;
+  const [chosenTab, setTab] = useState<CardTab>(hasWidget ? "widget" : "tap");
+  // One that was made a widget may be undone, and done again.
+  const tab = chosenTab === "widget" && !hasWidget ? "tap" : chosenTab;
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const language = useLanguage();
@@ -134,13 +143,22 @@ export function ButtonCard({
   }, []);
   /** How many times something was pasted: what was being chosen gives way to it. */
   const [pasted, setPasted] = useState(0);
-  const hasValue = button.shows && shown.label.includes("{value}");
+  const hasValue = button.shows && !hasWidget && shown.label.includes("{value}");
   /** The language of the name that is changed, if it is another one. */
   const nameLanguage = own === null || own.label !== null ? shown.labelLanguage : null;
   /** The states that go on with the button. */
   const others = states.filter((one) => one.face !== null);
   const alsoChanges = isOnOfTemplate(button) ? say.alsoButColours : say.alsoChanges;
   const tabs = useRef<HTMLElement>(null);
+  const focusTab = () => tabs.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  /** Whether it was made a widget just now: what was pressed went with it, and its tab has the focus. */
+  const isConverted = useRef(false);
+  useEffect(() => {
+    if (hasWidget && isConverted.current) focusTab();
+    isConverted.current = false;
+  }, [hasWidget]);
+  /** The widget a text becomes. */
+  const [first] = widgets;
   /** The button as it was left without its look while it was on: once it is another one, it is no longer said. */
   const [left, setLeft] = useState<EditButton | null>(null);
   const tapped = (action: EditAction | null): EditButton => {
@@ -240,11 +258,22 @@ export function ButtonCard({
       {nameLanguage !== null && baseOf(nameLanguage) !== baseOf(language) && (
         <p className="editor__hint">{say.notInYours(languageName(language), languageName(nameLanguage))}</p>
       )}
-      {tab !== "look" && own === null && button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
+      {tab !== "look" && tab !== "widget" && own === null && button.changesEveryLanguage && <p className="editor__hint">{say.keysByLanguage}</p>}
       {absent !== null && (
         <p className="editor__hint">
           <WithNames text={absent} />
         </p>
+      )}
+      {first !== undefined && canBeWidget(button) && (
+        <ToWidget
+          button={button}
+          readOnly={readOnly}
+          onConvert={() => {
+            isConverted.current = true;
+            setTab("widget");
+            onChange(toWidget(button, first));
+          }}
+        />
       )}
       {states.length > 0 && (
         <div className="editor-card__states">
@@ -255,7 +284,9 @@ export function ButtonCard({
         </div>
       )}
       <GestureTabs template={template} button={button} face={face} gesture={tab} onGesture={setTab}>
-        {tab === "look" ? (
+        {tab === "widget" ? (
+          <WidgetPanel button={button} card={button.widget == null ? undefined : cardOf(widgets, button.widget)} readOnly={readOnly} onChange={onChange} />
+        ) : tab === "look" ? (
           <LookPanel
             // What is being chosen in a state is not for another one.
             key={face}
@@ -314,7 +345,7 @@ export function ButtonCard({
                   : () => {
                       setPasted(pasted + 1);
                       // What was pressed goes away, and the focus would be nowhere.
-                      tabs.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+                      focusTab();
                       put(tab, null);
                     }
               }

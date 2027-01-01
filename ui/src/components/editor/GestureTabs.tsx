@@ -6,8 +6,8 @@ import { shownFace } from "../../buttonStates";
 import { GESTURES, type Gesture, whyNot } from "../../editorRules";
 import { useSay } from "../../keyNames";
 
-/** A tab of the card: a gesture, or how the button looks. */
-export type CardTab = Gesture | "look";
+/** A tab of the card: the widget of the button, a gesture, or how the button looks. */
+export type CardTab = "widget" | Gesture | "look";
 
 export interface GestureTabsProps {
   template: EditTemplate;
@@ -26,21 +26,28 @@ const A_KEY = { kind: "keys" as const, keys: ["a"] };
 
 /**
  * The three gestures of a button, each with what it does in a line, and how it looks, as they are in the state
- * chosen. A gesture that cannot be changed there says why in place of what is in `children`.
+ * chosen; before them, its widget, if it has one. A gesture that cannot be changed there says why in place of what is in `children`.
  */
 export function GestureTabs({ template, button, face = null, gesture, onGesture, children }: GestureTabsProps) {
   const say = useSay();
-  const names = { tap: say.tapTab, longPress: say.longPressTab, doubleTap: say.doubleTapTab, look: say.lookTab };
-  const why = gesture === "look" ? null : whyNot(button, gesture, A_KEY, face);
+  const names = { widget: say.widgetTab, tap: say.tapTab, longPress: say.longPressTab, doubleTap: say.doubleTapTab, look: say.lookTab };
+  const isGesture = gesture !== "look" && gesture !== "widget";
+  const why = !isGesture ? null : whyNot(button, gesture, A_KEY, face);
   const shown = shownFace(button, face);
   /** What a gesture does that is the same in every state. */
-  const readOnly = face !== null && gesture !== "look" && gesture !== "tap" ? shown[gesture] : undefined;
+  const readOnly = face !== null && isGesture && gesture !== "tap" ? shown[gesture] : undefined;
   const { tone, style } = shown.look;
   const isPlain = Object.keys(style).length === 0;
   const look = tone !== null ? say.tones[tone] : isPlain ? say.lookOfTemplate : say.lookOfItsOwn;
+  const hasWidget = button.widget != null;
   return (
     <>
-      <div className="editor-gestures" role="tablist" aria-label={say.cardParts}>
+      <div className="editor-gestures" role="tablist" aria-label={say.cardParts} data-many={hasWidget || undefined}>
+        {hasWidget && (
+          <button type="button" role="tab" className="editor-gestures__one" aria-selected={gesture === "widget"} onClick={() => onGesture("widget")}>
+            <span>{names.widget}</span>
+          </button>
+        )}
         {GESTURES.map((one) => (
           <button
             key={one}

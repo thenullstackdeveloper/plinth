@@ -739,7 +739,7 @@ fn editor() -> Vec<(String, String)> {
 }
 
 /// Buttons of every shape that changes what their gestures take: what each one writes after its place.
-const SHAPES: [&str; 26] = [
+const SHAPES: [&str; 35] = [
     r#"keys: "m""#,
     r#"keys: "m", icon: "lucide:map""#,
     r#"keys: "m", long_press: { keys: "n" }"#,
@@ -767,6 +767,16 @@ const SHAPES: [&str; 26] = [
     r#"action: "app.toggle_mouse_guard", show: { source: self.toggle, states: [{ value: on, tone: info }, { value: off, label: "Off" }] }"#,
     r#"keys: "m", show: { source: self.toggle, states: [{ value: on, keys: "n" }, { value: off, label: "Off" }] }"#,
     r#"keys: "m", long_press: { keys: "n" }, show: { source: self.toggle, states: [{ value: on, label: "On" }] }"#,
+    // One with a widget, which needs no tap for the rest and takes any.
+    r#"widget: { name: performance-meter }"#,
+    r#"keys: "m", widget: { name: performance-meter }"#,
+    r#"keys: "m", long_press: { keys: "n" }, widget: { name: performance-meter }"#,
+    r#"long_press: { keys: "n" }, widget: { name: performance-meter }"#,
+    r#"double_tap: { hold: "n" }, widget: { name: performance-meter }"#,
+    r#"hold: "m", widget: { name: performance-meter }"#,
+    r#"repeat: { keys: "m", every_ms: 500 }, widget: { name: performance-meter }"#,
+    r#"action: "app.toggle_lock", widget: { name: performance-meter }"#,
+    r#"action: "app.quit", widget: { name: performance-meter }"#,
 ];
 
 /// `doc` with what `gesture` of the state `face` of the button `it` does written as `action` is in a
@@ -937,7 +947,7 @@ fn without_on(was: &EditButton, now: &mut EditButton) {
         }
         _ => false,
     };
-    if turns(was) && !turns(now) {
+    if turns(was) && !turns(now) && now.widget.is_none() {
         now.shows = false;
         now.faces.clear();
     }

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, mocked, waitFor, within } from "storybook/test";
 
-import { DEFAULT_EDITOR } from "../../../e2e/fakeBackend";
+import { DEFAULT_EDITOR, widgetCardsIn } from "../../../e2e/fakeBackend";
 import type { EditAction, EditButton } from "../../adapters/panelApi";
 import { NO_LOOK } from "../../look";
 import { ButtonCard } from "./ButtonCard";
@@ -186,5 +186,46 @@ export const AnotherKeyKeepsHowItIsPressed: Story = {
     await expect(mocked(args.onChange).mock.calls).toEqual([
       [doing({ ...RUN, steps: [{ kind: "keys", keys: ["g"], holdMs: null }] }), undefined],
     ]);
+  },
+};
+
+/** One that shows the memory as a text, with all that a widget does not take. */
+const A_TEXT: EditButton = {
+  ...doing({ kind: "keys", keys: ["ctrl+shift+esc"] }),
+  label: "RAM {value} GB",
+  shows: true,
+  reads: { measure: "memory", unit: "gb" },
+  faces: [{ value: "above 80", label: null, labelLanguage: null, tap: null, look: { ...NO_LOOK, tone: "danger" } }],
+  look: { ...NO_LOOK, icon: { kind: "named", name: "lucide:map" }, sublabel: "in use" },
+};
+
+/** It can be a widget, and says before what goes with that. */
+export const ToAWidget: Story = {
+  args: { button: A_TEXT, widgets: widgetCardsIn("en") },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it into a widget" }));
+    await expect(mocked(args.onChange).mock.calls).toHaveLength(1);
+    await expect(mocked(args.onChange).mock.calls[0][0]).toMatchObject({
+      label: "RAM",
+      faces: [],
+      look: { icon: null, sublabel: null },
+      widget: { name: "performance-meter", look: "radar", params: { measure: "memory", unit: "gb" } },
+    });
+  },
+};
+
+/** Its first tab is that of the widget. */
+export const AWidget: Story = {
+  args: {
+    button: { ...doing(null), label: "CPU", shows: true, look: NO_LOOK, widget: { name: "performance-meter", look: "gauge", params: { measure: "cpu" }, hideValue: false } },
+    widgets: widgetCardsIn("en"),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getAllByRole("tab")[0]).toHaveTextContent(/^Widget/);
+    await expect(canvas.getAllByRole("tab")[0]).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("button", { name: "Gauge" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(canvas.getByRole("tab", { name: /^Look/ }));
+    await expect(canvas.queryByRole("group", { name: "Icon" }), "a widget takes no icon").toBeNull();
+    await expect(canvas.getByRole("group", { name: "Image" })).toBeVisible();
   },
 };

@@ -1600,6 +1600,8 @@ mod tests {
             double_tap: None,
             faces: Vec::new(),
             shows: false,
+            reads: None,
+            widget: None,
             look,
             copy_of: None,
             keys_language: None,

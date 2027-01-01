@@ -1,7 +1,7 @@
-import { type CSSProperties, useRef } from "react";
+import { type CSSProperties, useMemo, useRef } from "react";
 
 import { actionSummary } from "../../actionSummary";
-import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto, Picture } from "../../adapters/panelApi";
+import type { EditButton, EditorImage, EditPlace, EditTemplate, Launcher, LooksDto, Picture, WidgetCardDto } from "../../adapters/panelApi";
 import { whyAbsent } from "../../buttonAction";
 import { shownFace } from "../../buttonStates";
 import { type Say, useSay } from "../../keyNames";
@@ -10,7 +10,11 @@ import { safeImageSrc } from "../../image";
 import { isQuit, lookOf, pictureKey } from "../../look";
 import { usePointerDrag } from "../../pointerDrag";
 import { placeKey } from "../../store/editorStore";
+import { drawingsOf, glassOf, measured } from "../../widgets";
+import { WidgetCell } from "../WidgetCell";
 import { ButtonIcon } from "./ButtonIcon";
+
+const NO_WIDGETS: WidgetCardDto[] = [];
 
 export interface EditorPanelProps {
   template: EditTemplate;
@@ -36,6 +40,8 @@ export interface EditorPanelProps {
   onChoose: (id: string) => void;
   /** The most buttons the sidebar can have. */
   maxSidebar?: number;
+  /** The widgets there are, with their drawings. */
+  widgets?: WidgetCardDto[];
   /** The cell a button is dragged over, by its `spotKey`, and whether it fits there. */
   over?: { spot: string; fits: boolean } | null;
   /** The button that is dragged, by its id. */
@@ -49,10 +55,10 @@ export interface EditorPanelProps {
 }
 
 /** What a button is called: its label; without one its id, or that it is new. */
-export function calledAs({ label, id, shows, tap }: EditButton, say: Say): string {
+export function calledAs({ label, id, shows, tap, widget }: EditButton, say: Say): string {
   if (label.trim() !== "") return label;
   if (say.quitWord !== undefined && isQuit(tap)) return say.quitWord;
-  return !shows && /^button_\d+$/.test(id) ? say.newButton : id;
+  return (!shows || widget != null) && /^button_\d+$/.test(id) ? say.newButton : id;
 }
 
 const ARROWS: Record<string, [rows: number, cols: number]> = {
@@ -105,9 +111,10 @@ export function spotOf(key: string): Spot {
  */
 export function EditorPanel(props: EditorPanelProps) {
   const { template, images, launchers, saved, page, real = WINDOW, chosen, onChoose, maxSidebar = 0, over = null, dragged = null, onNudge, onSize, onAdd } = props;
-  const { looks = null, isPending, pressed = null, face: chosenFace = null } = props;
+  const { looks = null, isPending, pressed = null, face: chosenFace = null, widgets = NO_WIDGETS } = props;
   const say = useSay();
   const shown = template.pages.find(({ place }) => placeKey(place) === page);
+  const drawings = useMemo(() => drawingsOf(widgets), [widgets]);
   const on = (key: string) => template.buttons.filter(({ place }) => placeKey(place) === key);
   const sidebar = on("sidebar");
   const lastSlot = Math.max(0, ...sidebar.map(({ row }) => row + 1));
@@ -170,13 +177,18 @@ export function EditorPanel(props: EditorPanelProps) {
   const drawn = (written: EditButton) => {
     const face = written.id === chosen ? chosenFace : null;
     const button = shownFace(written, face);
+    const measures = measured(button, widgets);
     const does = [
-      actionSummary(button.tap, template, say),
+      measures,
+      // One with a widget may do nothing with a tap.
+      (measures === null || button.tap !== null) && actionSummary(button.tap, template, say),
       button.longPress && say.longPress(actionSummary(button.longPress, template, say)),
       button.doubleTap && say.doubleTap(actionSummary(button.doubleTap, template, say)),
     ].filter(Boolean);
     const { icon, image, hideLabel } = button.look;
-    const picture = lookAt(image)?.src ?? null;
+    const glass = glassOf(looks, button);
+    const picture = lookAt(glass == null ? (glass === null ? null : image) : { kind: "file", path: glass })?.src ?? null;
+    const widget = button.widget == null ? undefined : looks?.widgets?.[button.id];
     const drawing = icon === null ? undefined : images[pictureKey(icon)];
     const isInSidebar = button.place.kind === "sidebar";
     // Beside its icon there is only room for the name in a page of few buttons.
@@ -194,6 +206,7 @@ export function EditorPanel(props: EditorPanelProps) {
         style={{
           gridArea: `${button.row + 1} / ${button.col + 1} / span ${button.rowSpan} / span ${button.colSpan}`,
           ...lookOf(looks, button.id, face)?.vars,
+          ...(widget !== undefined && looks?.widgetKeys?.[button.id]?.vars),
         }}
         aria-label={name}
         title={does.join("\n")}
@@ -222,7 +235,11 @@ export function EditorPanel(props: EditorPanelProps) {
             <ButtonIcon image={drawing} />
           </span>
         )}
-        {isNamed && <span className="editor-panel__name">{name}</span>}
+        {widget !== undefined && (
+          // It is called as the button: the number is always the same one, and only to be seen.
+          <WidgetCell widget={widget} look={drawings[widget.look] ?? ""} label={name} hideLabel={hideLabel} hasImage={picture !== null} motion="still" />
+        )}
+        {isNamed && widget === undefined && <span className="editor-panel__name">{name}</span>}
         {onSize !== undefined && button.id === chosen && button.place.kind === "page" && (
           <span
             data-corner

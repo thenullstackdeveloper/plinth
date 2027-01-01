@@ -434,6 +434,21 @@ or moves the panel.
   not saved. **Remove the button**, the other sign beside the name, takes one away, unless it is the last of its
   page or the only way into a folder or out of it, and then it says so. If it is the only way in, it offers to
   delete the folder with it.
+- **Add a widget**, beside it, puts a Performance Meter in the first gap of the page: a button that draws the load
+  of the processor or the memory in use. With no gap, it says so. It needs nothing to do: its gestures start with
+  **Nothing**, and each can have what any other button does.
+- A button with a widget has one tab more, **Widget**, and it is the first one: what it measures, its **Drawing**
+  (`Radar`, `Gauge` or `Bar`), and whether its **Number** is seen. The memory is said in percent or in gigabytes.
+  While the button is called as Plinth called it, `CPU` or `RAM`, its name changes with what it measures; one of
+  yours stays. Under **Look** there is no icon, and the image goes behind the drawing.
+- The small page shows each widget with its drawing and its colours, those of the template too, always at 46 % for the
+  processor and 61 % for the memory: nothing is read there. Your limits of [Plugins](#plugins) count there too. If you
+  turned Performance Meter off there, or it stopped, its tab says so, and you can change it all the same. The list says
+  what each one measures.
+- **Turn it into a widget** is in every button of a page that shows the processor or the memory as a text. It keeps its place,
+  its size, its name without the number, its colours, its image and what each gesture does, in every language. A widget has no second text,
+  no icon and no states for a limit: what the button has of those goes, and so does what it said or the keys it
+  sent past a limit. It says which before you press it, and one undo brings it all back. In the file, a comment beside what goes, goes too.
 - The **Name** changes in the language you see it in, and the others stay. If the button has none in yours, you
   see and change the English one, and it says so. Keys that change with the language of Windows change only in
   yours; another kind of action changes them in every language, and it says so first.

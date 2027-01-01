@@ -69,7 +69,8 @@ export function ActionPicker({ template, button, gesture, face = null, before, l
     plinth: app((freeOfPlinth ?? ofPlinth[0]).action),
   };
   const kinds: { value: Kind | null; name: string; why?: string | null }[] = [
-    ...(gesture === "tap" ? [] : [{ value: null, name: say.nothing }]),
+    // Only one with a widget is something without a tap.
+    ...(gesture === "tap" && button.widget == null ? [] : [{ value: null, name: say.nothing }]),
     { value: "keys", name: say.aKey },
     { value: "macro", name: say.aMacro },
     { value: "launch", name: say.openApp, why: starts.launch === null ? say.noLaunchers : reason(starts.launch) },

@@ -72,6 +72,7 @@ const EVERY_KIND: EditTemplate = {
       ...plain("light", 1),
       tap: { kind: "other", action: "demo.open_bags" },
       shows: true,
+      reads: { measure: "memory", unit: "gb" },
       onPanel: { kind: "noLauncher", name: "discord" },
       faces: [
         {
@@ -95,6 +96,11 @@ const EVERY_KIND: EditTemplate = {
       place: { kind: "page", folder: "raid", page: "marks" },
       tap: { kind: "app", action: "app.home" },
       onPanel: { kind: "leadsNowhere" },
+    },
+    {
+      ...plain("meter", 5),
+      shows: true,
+      widget: { name: "performance-meter", look: "gauge", params: { measure: "memory", round: true, steps: -3 }, hideValue: true },
     },
     { ...plain("lock", 0), place: { kind: "sidebar" } },
   ],

@@ -15,6 +15,8 @@ export interface LookWarningsProps {
   sameWhenOn?: boolean;
   /** Whether it is of a button that quits: with nothing else to be seen, the panel says its name. */
   quits?: boolean;
+  /** Whether it is of a button with a widget, whose drawing is always seen. */
+  hasWidget?: boolean;
 }
 
 /** What can read badly, by how its tokens begin. */
@@ -38,6 +40,7 @@ export function LookWarnings({
   overPanelImage = false,
   sameWhenOn = false,
   quits = false,
+  hasWidget = false,
 }: LookWarningsProps) {
   const { editor: say } = useTexts();
   const number = useNumbers();
@@ -49,7 +52,7 @@ export function LookWarnings({
   });
   const all = [
     ...(sameWhenOn ? [say.sameWhenOn] : []),
-    ...(isBlank(look) && !quits ? [say.blankKey] : []),
+    ...(isBlank(look) && !quits && !hasWidget ? [say.blankKey] : []),
     ...(bad.length === 0 ? [] : [say.readsBadly(bad), ...(isOverBackground ? [say.notOverBackground] : [])]),
     ...(look.image === null ? [] : [say.notOverImage]),
     ...(overPanelImage ? [say.overPanelImage] : []),

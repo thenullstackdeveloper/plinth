@@ -900,7 +900,31 @@ export type EditButton = {
   keysLanguage: string | null;
   changesEveryLanguage: boolean;
   apart?: EditApart[];
+  /** What of the computer it shows as a text, which a widget can show too, and in what. Absent when it is nothing of that. */
+  reads?: EditReads | null;
+  /** Its widget. Absent when it has none. */
+  widget?: EditWidget | null;
   onPanel: EditOnPanel;
+};
+
+export type EditReads = { measure: "cpu" | "memory"; unit: "percent" | "gb" };
+
+/** The widget of a button, as the template writes it: what it does not say is as the widget comes. */
+export type EditWidget = { name: string; look: string | null; params: Record<string, number | boolean | string>; hideValue: boolean };
+
+/** A widget there is, in the language of Plinth; it is not `on` when the user has it off. Each look with its drawing, an SVG. */
+export type WidgetCardDto = {
+  id: string;
+  name: string;
+  on: boolean;
+  params: { id: string; label: string; of: { id: string; label: string }[]; default: string }[];
+  looks: {
+    id: string;
+    label: string;
+    shape: "square" | "wide";
+    drawing: string;
+    parts: { id: string; label: string; kind: "colour" | "image" | "time"; min?: number; max?: number; default?: number }[];
+  }[];
 };
 
 /** A page, its size now and the least one its template asks for. `nameLanguage` says which one its name is in, when it has it in several. */
@@ -974,6 +998,8 @@ export type Editor = {
   launchers: Launcher[];
   /** The themes the template can go on. */
   themes: ThemeSample[];
+  /** The widgets a button can have. */
+  widgets: WidgetCardDto[];
   readOnly: Reason | null;
 };
 
@@ -1087,6 +1113,15 @@ export type LooksDto = {
   panel: Record<string, string>;
   tones: Record<string, Record<string, string>>;
   buttons: ButtonLookDto[];
+  /** What the widget of each button shows in small, by its id, always with the same readings. Absent without any. */
+  widgets?: Record<string, WidgetDto>;
+  /**
+   * The key of each button whose widget changes it: the picture behind it, by its name among the images, or null for none,
+   * not even that of the button; and its colours over those of the button. Absent without any.
+   */
+  widgetKeys?: Record<string, { image: string | null; vars: Record<string, string> }>;
+  /** The widgets that are off now, by their ids: they may be turned off, or stop, with a draft open. Absent without any. */
+  widgetsOff?: string[];
 };
 
 /** How much fits the panel, the window and the sidebar with the theme of a draft. */

@@ -568,10 +568,19 @@ pub struct ComponentDto {
     pub widget: Option<WidgetDto>,
 }
 
+/// The widgets there are, as the user has them on a panel.
+pub struct ChosenWidgets {
+    pub all: Arc<dyn Widgets>,
+    /// Those that are asked nothing: the user turned them off, or they stopped.
+    pub off: BTreeSet<WidgetName>,
+    /// The user's own settings of each.
+    pub mine: BTreeMap<WidgetName, Values>,
+}
+
 /// What a widget shows now: what its brain answered, already checked, and how its
 /// drawing is painted. The colours of its key are in the button's `style`, and its
 /// picture in `image_id`, as those of any other button.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetDto {
     /// Its drawing: a key of `widget_looks`. Empty for a widget nobody has.
@@ -595,7 +604,7 @@ pub struct WidgetDto {
 
 /// The value of a widget: its number, as the language of the template writes it,
 /// and its unit, `"percent"` or `"gb"`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WidgetValueDto {
     pub text: String,
     pub unit: &'static str,
@@ -1776,6 +1785,16 @@ where
     pub fn set_readings(&mut self, readings: Arc<dyn SystemReadings>) {
         self.readings = readings;
         self.last_read = LastRead::default();
+    }
+
+    /// The widgets there are and what the user has of them, to look at them once the
+    /// panel is let go.
+    pub fn chosen_widgets(&self) -> ChosenWidgets {
+        ChosenWidgets {
+            all: Arc::clone(&self.widgets),
+            off: self.off.clone(),
+            mine: self.mine.clone(),
+        }
     }
 
     /// Sets the widgets there are.

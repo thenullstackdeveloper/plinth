@@ -23,6 +23,13 @@ use plinth_infra::template_fs::{own_values, style_of, FsTemplateSource};
 use plinth_infra::template_text::{EditLanguages, TemplateText};
 use serde_json::{json, Map, Value};
 
+/// What goes from their names.
+#[path = "template_text/widget_units.rs"]
+mod widget_units;
+/// The widgets of the buttons, in the editor.
+#[path = "template_text/widgets.rs"]
+mod widgets;
+
 // --- The templates of the repository ---
 
 /// Fewer than these and the search is looking in the wrong place.
@@ -539,6 +546,8 @@ fn shown_by<'a>(root: &'a mut Value, id: &str, face: Option<usize>) -> &'a mut M
 
 fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
     match change {
+        Change::Widget { id, widget } => widgets::expect_changed(button(root, id), widget),
+        Change::ToWidget { id, widget } => widgets::expect_converted(button(root, id), widget),
         Change::States { id, on: true } => {
             let on = json!({ "source": "self.toggle", "states": [{ "value": "on" }] });
             button(root, id).insert("show".into(), on);
@@ -1162,6 +1171,8 @@ fn rank(change: &Change) -> usize {
         | Change::Label { .. }
         | Change::Icon { .. }
         | Change::Image { .. }
+        | Change::Widget { .. }
+        | Change::ToWidget { .. }
         | Change::States { .. } => 2,
         Change::HideLabel { .. } | Change::Tone { .. } | Change::Colour { .. } => 2,
         Change::Cell { .. } => 3,
@@ -1188,6 +1199,8 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::Colour { id, .. }
         | Change::Image { id, .. }
         | Change::States { id, .. }
+        | Change::Widget { id, .. }
+        | Change::ToWidget { id, .. }
         | Change::Remove { id } => Some(id),
         // What is copied stays as it is, with its comments.
         Change::Add(_) | Change::Copy { .. } | Change::Grid { .. } => None,
@@ -1253,7 +1266,10 @@ fn check_comments(yaml: &str, root: &Value, all: &[Change], text: &str) -> Resul
             | Change::HideLabel { hidden: false, .. }
             | Change::Tone { tone: None, .. }
             | Change::Colour { colour: None, .. }
+            | Change::ToWidget { .. }
             | Change::States { on: false, .. } => may_go.extend(lines),
+            // What was beside a setting that goes.
+            Change::Widget { widget, .. } if widget.params.is_empty() => may_go.extend(lines),
             _ => {}
         }
     }
@@ -1335,6 +1351,8 @@ fn new_button(id: &str, place: Place) -> EditButton {
         double_tap: None,
         faces: Vec::new(),
         shows: false,
+        reads: None,
+        widget: None,
         look: Look::default(),
         copy_of: None,
         keys_language: None,
@@ -6929,8 +6947,8 @@ fn a_widget_stays_as_it_is_written_when_its_button_changes() {
     assert!(page.iter().all(|button| button.widget.is_some()), "{text}");
 }
 
-/// Once it is not in the file, nothing of the editor says what it had: it is told,
-/// and not written without its widget.
+/// Once it is not in the file, the editor writes it again with its widget; and where it
+/// does not know all that it had, it is told and not written.
 #[test]
 fn a_button_with_a_widget_is_never_written_without_it() {
     let languages = EditLanguages::default();
@@ -6945,8 +6963,20 @@ fn a_button_with_a_widget_is_never_written_without_it() {
         },
         ..ram.unwrap().clone()
     };
-    let written = edited(&opened.revision, &[Change::Add(again)], &languages);
-    assert!(written.is_err(), "{written:?}");
+    let add = |button: &EditButton| {
+        let change = Change::Add(button.clone());
+        edited(&opened.revision, &[change], &languages)
+    };
+    let root = strict_yaml::from_str(&add(&again).unwrap()).unwrap();
+    let all = &root["pages"][0]["components"];
+    assert!(all[2]["widget"].is_object());
+    assert_eq!(all[2]["widget"], all[1]["widget"]);
+
+    let translated = EditButton {
+        label_language: Some(LanguageTag::english()),
+        ..again
+    };
+    assert_eq!(add(&translated), Err(EditError::OriginalGone));
 }
 
 /// C10: over a picture nothing of a drawing is measured, and the editor says so of
