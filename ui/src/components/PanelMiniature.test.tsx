@@ -30,6 +30,7 @@ function backend(view: RenderView | Error, images: TemplateImages = {}) {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return view instanceof Error ? Promise.reject(view.message) : Promise.resolve(view);
     if (command === "template_images") return Promise.resolve(images);
+    if (command === "widget_looks") return Promise.resolve({});
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
 }
@@ -188,6 +189,7 @@ test("it only asks: a finger on the window sends nothing", async () => {
   expect([...new Set(invokeMock.mock.calls.map(([command]) => command))].sort()).toEqual([
     "render_state",
     "template_images",
+    "widget_looks",
   ]);
 });
 

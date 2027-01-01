@@ -28,7 +28,10 @@
     "resources": {
       "../../LICENSE": "LICENSE",
       "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
-      "bundled-templates/": "templates/"
+      "bundled-templates/": "templates/",
+      "../../plugins/performance-meter/plugin.json": "plugins/performance-meter/plugin.json",
+      "../../plugins/performance-meter/brain.wasm": "plugins/performance-meter/brain.wasm",
+      "../../plugins/performance-meter/looks/": "plugins/performance-meter/looks/"
     },
     "icon": [
       "icons/32x32.png",

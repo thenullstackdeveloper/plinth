@@ -206,9 +206,19 @@ impl MemoryUse {
     /// The memory in use in tenths of a GB (1024³ bytes), rounded to the
     /// nearest with a half up.
     pub fn used_tenths_of_gb(&self) -> u32 {
-        let tenths = rounded_ratio(u128::from(self.used_bytes()) * 10, BYTES_PER_GB.into());
-        u32::try_from(tenths).unwrap_or(u32::MAX)
+        tenths_of_gb(self.used_bytes())
     }
+
+    /// The memory there is, in the same way.
+    pub fn total_tenths_of_gb(&self) -> u32 {
+        tenths_of_gb(self.total_bytes)
+    }
+}
+
+/// `bytes` in tenths of a GB, rounded to the nearest with a half up.
+fn tenths_of_gb(bytes: u64) -> u32 {
+    let tenths = rounded_ratio(u128::from(bytes) * 10, BYTES_PER_GB.into());
+    u32::try_from(tenths).unwrap_or(u32::MAX)
 }
 
 /// `numerator / denominator` rounded to the nearest with a half up; 0 for a
@@ -218,6 +228,11 @@ fn rounded_ratio(numerator: u128, denominator: u128) -> u128 {
         return 0;
     }
     (numerator * 2 + denominator) / (denominator * 2)
+}
+
+/// A number given in tenths, with one decimal after `decimal_mark`.
+pub(crate) fn write_tenths(tenths: u32, decimal_mark: char) -> String {
+    format!("{}{decimal_mark}{}", tenths / 10, tenths % 10)
 }
 
 /// The local time of the system, as its calendar and its clock show it.
@@ -262,7 +277,7 @@ impl Show {
                 Some(Reading::Percent(percent)),
             ) => percent.to_string(),
             (Source::SystemMemory(MemoryUnit::Gb), Some(Reading::Gigabytes { tenths })) => {
-                format!("{}{}{}", tenths / 10, self.decimal_mark, tenths % 10)
+                write_tenths(*tenths, self.decimal_mark)
             }
             _ => NO_VALUE.to_string(),
         }

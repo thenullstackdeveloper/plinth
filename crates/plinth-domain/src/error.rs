@@ -452,6 +452,18 @@ pub enum InvalidCode {
     #[error("neither fires anything nor shows a source")]
     NothingToDoOrShow,
 
+    /// A button with a `widget` and a field that does not go with it (`field`,
+    /// as the template writes it). The button is in `at`.
+    #[error("has a `widget`, which does not allow `{field}`")]
+    WidgetWithField { field: &'static str },
+
+    /// A value of the `params` of a widget (`param`) that is not a whole number,
+    /// yes or no, nor an option. The button is in `at`.
+    #[error(
+        "gives its widget a `{param}` that is not a whole number, `true`, `false` or an option"
+    )]
+    WidgetParamNotUnderstood { param: String },
+
     /// A button with no tap and a `long_press` or a `double_tap`. The
     /// button is in `at`.
     #[error("has a `long_press` or a `double_tap` and no tap")]
@@ -600,6 +612,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::ShowWithRunningAction
                 | InvalidCode::ShowOnPanelAction
                 | InvalidCode::NothingToDoOrShow
+                | InvalidCode::WidgetWithField { .. }
+                | InvalidCode::WidgetParamNotUnderstood { .. }
                 | InvalidCode::GestureWithoutTap
                 | InvalidCode::ToggleWithoutTap
                 | InvalidCode::RefreshNotForSource
@@ -828,6 +842,16 @@ mod tests {
             (
                 InvalidCode::NothingToDoOrShow,
                 "`x` neither fires anything nor shows a source",
+            ),
+            (
+                InvalidCode::WidgetWithField { field: "show" },
+                "`x` has a `widget`, which does not allow `show`",
+            ),
+            (
+                InvalidCode::WidgetParamNotUnderstood {
+                    param: "measure".into(),
+                },
+                "`x` gives its widget a `measure` that is not a whole number, `true`, `false` or an option",
             ),
             (
                 InvalidCode::GestureWithoutTap,

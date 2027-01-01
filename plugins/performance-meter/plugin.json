@@ -1,0 +1,163 @@
+{
+  "abi": 1,
+  "id": "performance-meter",
+  "version": "1.0.0",
+  "author": "Plinth",
+  "name": { "en": "Performance Meter", "es": "Performance Meter", "pt-BR": "Performance Meter", "fr": "Performance Meter", "de": "Performance Meter", "pl": "Performance Meter", "ru": "Performance Meter", "zh-Hans": "Performance Meter", "ja": "Performance Meter", "ko": "Performance Meter" },
+  "description": { "en": "Shows the load of the processor or the memory in use, with the drawing you choose.", "es": "Enseña la carga del procesador o la memoria en uso, con el dibujo que elijas.", "pt-BR": "Mostra a carga do processador ou a memória em uso, com o desenho que você escolher.", "fr": "Affiche la charge du processeur ou la mémoire utilisée, avec le dessin de votre choix.", "de": "Zeigt die Auslastung des Prozessors oder den belegten Arbeitsspeicher, mit der Darstellung deiner Wahl.", "pl": "Pokazuje obciążenie procesora lub zajętą pamięć, z wybranym rysunkiem.", "ru": "Показывает загрузку процессора или занятую память с рисунком на твой выбор.", "zh-Hans": "以你选择的图形显示处理器负载或已用内存。", "ja": "プロセッサーの負荷または使用中のメモリを、選んだ図で表示します。", "ko": "프로세서 사용률이나 사용 중인 메모리를 고른 그림으로 보여 줘요." },
+  "brain": "brain.wasm",
+  "reads": ["cpu", "memory"],
+  "params": [
+    {
+      "id": "measure",
+      "label": { "en": "Measures", "es": "Mide", "pt-BR": "Mede", "fr": "Mesure", "de": "Misst", "pl": "Mierzy", "ru": "Что измеряет", "zh-Hans": "测量内容", "ja": "測るもの", "ko": "측정 대상" },
+      "type": "choice",
+      "of": [
+        {
+          "id": "cpu",
+          "label": { "en": "Processor", "es": "Procesador", "pt-BR": "Processador", "fr": "Processeur", "de": "Prozessor", "pl": "Procesor", "ru": "Процессор", "zh-Hans": "处理器", "ja": "プロセッサー", "ko": "프로세서" }
+        },
+        {
+          "id": "memory",
+          "label": { "en": "Memory", "es": "Memoria", "pt-BR": "Memória", "fr": "Mémoire", "de": "Arbeitsspeicher", "pl": "Pamięć", "ru": "Память", "zh-Hans": "内存", "ja": "メモリ", "ko": "메모리" }
+        }
+      ],
+      "default": "cpu"
+    },
+    {
+      "id": "unit",
+      "label": { "en": "Number in", "es": "Número en", "pt-BR": "Número em", "fr": "Nombre en", "de": "Zahl in", "pl": "Liczba w", "ru": "Число в", "zh-Hans": "数字单位", "ja": "数値の単位", "ko": "숫자 단위" },
+      "type": "choice",
+      "of": [
+        {
+          "id": "percent",
+          "label": { "en": "Percent", "es": "Porcentaje", "pt-BR": "Porcentagem", "fr": "Pourcentage", "de": "Prozent", "pl": "Procenty", "ru": "Проценты", "zh-Hans": "百分比", "ja": "パーセント", "ko": "퍼센트" }
+        },
+        {
+          "id": "gb",
+          "label": { "en": "GB", "es": "GB", "pt-BR": "GB", "fr": "GB", "de": "GB", "pl": "GB", "ru": "GB", "zh-Hans": "GB", "ja": "GB", "ko": "GB" }
+        }
+      ],
+      "default": "percent"
+    }
+  ],
+  "settings": [
+    {
+      "id": "cpu_warn",
+      "label": { "en": "Processor: warning at", "es": "Procesador: aviso al llegar a", "pt-BR": "Processador: aviso ao chegar a", "fr": "Processeur : avertissement à", "de": "Prozessor: Warnung ab", "pl": "Procesor: ostrzeżenie od", "ru": "Процессор: предупреждение от", "zh-Hans": "处理器：达到此值时警告", "ja": "プロセッサー：警告を出す値", "ko": "프로세서: 경고 기준" },
+      "type": "number",
+      "min": 10,
+      "max": 99,
+      "default": 70,
+      "unit": "percent",
+      "below": "cpu_alarm"
+    },
+    {
+      "id": "cpu_alarm",
+      "label": { "en": "Processor: alarm at", "es": "Procesador: alarma al llegar a", "pt-BR": "Processador: alarme ao chegar a", "fr": "Processeur : alarme à", "de": "Prozessor: Alarm ab", "pl": "Procesor: alarm od", "ru": "Процессор: тревога от", "zh-Hans": "处理器：达到此值时报警", "ja": "プロセッサー：アラームを出す値", "ko": "프로세서: 알람 기준" },
+      "type": "number",
+      "min": 11,
+      "max": 100,
+      "default": 80,
+      "unit": "percent"
+    },
+    {
+      "id": "memory_warn",
+      "label": { "en": "Memory: warning at", "es": "Memoria: aviso al llegar a", "pt-BR": "Memória: aviso ao chegar a", "fr": "Mémoire : avertissement à", "de": "Arbeitsspeicher: Warnung ab", "pl": "Pamięć: ostrzeżenie od", "ru": "Память: предупреждение от", "zh-Hans": "内存：达到此值时警告", "ja": "メモリ：警告を出す値", "ko": "메모리: 경고 기준" },
+      "type": "number",
+      "min": 10,
+      "max": 99,
+      "default": 85,
+      "unit": "percent",
+      "below": "memory_alarm"
+    },
+    {
+      "id": "memory_alarm",
+      "label": { "en": "Memory: alarm at", "es": "Memoria: alarma al llegar a", "pt-BR": "Memória: alarme ao chegar a", "fr": "Mémoire : alarme à", "de": "Arbeitsspeicher: Alarm ab", "pl": "Pamięć: alarm od", "ru": "Память: тревога от", "zh-Hans": "内存：达到此值时报警", "ja": "メモリ：アラームを出す値", "ko": "메모리: 알람 기준" },
+      "type": "number",
+      "min": 11,
+      "max": 100,
+      "default": 95,
+      "unit": "percent"
+    }
+  ],
+  "looks": [
+    {
+      "id": "radar",
+      "label": { "en": "Radar", "es": "Radar", "pt-BR": "Radar", "fr": "Radar", "de": "Radar", "pl": "Radar", "ru": "Радар", "zh-Hans": "雷达", "ja": "レーダー", "ko": "레이더" },
+      "file": "looks/radar.svg",
+      "shape": "square",
+      "warn_key": false,
+      "parts": [
+        {
+          "id": "signal",
+          "label": { "en": "Signal", "es": "Señal", "pt-BR": "Sinal", "fr": "Tracé", "de": "Signal", "pl": "Sygnał", "ru": "Сигнал", "zh-Hans": "信号", "ja": "信号の色", "ko": "신호" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.icon.rest"
+        },
+        {
+          "id": "signal_alarm",
+          "label": { "en": "Signal in the alarm", "es": "Señal en alarma", "pt-BR": "Sinal no alarme", "fr": "Tracé en alarme", "de": "Signal im Alarm", "pl": "Sygnał w alarmie", "ru": "Сигнал при тревоге", "zh-Hans": "报警时的信号", "ja": "アラーム中の信号の色", "ko": "알람 중 신호" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "danger"
+        },
+        {
+          "id": "mark",
+          "label": { "en": "Warning dot", "es": "Punto de aviso", "pt-BR": "Ponto de aviso", "fr": "Point d’avertissement", "de": "Warnpunkt", "pl": "Punkt ostrzeżenia", "ru": "Точка предупреждения", "zh-Hans": "警告点", "ja": "警告の点", "ko": "경고 점" },
+          "on": "drawing",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "danger"
+        },
+        {
+          "id": "turn",
+          "label": { "en": "One turn", "es": "Una vuelta", "pt-BR": "Uma volta", "fr": "Un tour", "de": "Eine Umdrehung", "pl": "Jeden obrót", "ru": "Один оборот", "zh-Hans": "旋转一圈", "ja": "1 回転", "ko": "한 바퀴" },
+          "on": "drawing",
+          "type": "time",
+          "min": 1000,
+          "max": 20000,
+          "default": 4000
+        },
+        {
+          "id": "key_alarm",
+          "label": { "en": "Background in the alarm", "es": "Fondo en alarma", "pt-BR": "Fundo no alarme", "fr": "Fond en alarme", "de": "Hintergrund im Alarm", "pl": "Tło w alarmie", "ru": "Фон при тревоге", "zh-Hans": "报警时的背景", "ja": "アラーム中の背景", "ko": "알람 중 배경" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.background.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "text_alarm",
+          "label": { "en": "Text in the alarm", "es": "Texto en alarma", "pt-BR": "Texto no alarme", "fr": "Texte en alarme", "de": "Text im Alarm", "pl": "Tekst w alarmie", "ru": "Текст при тревоге", "zh-Hans": "报警时的文字", "ja": "アラーム中の文字", "ko": "알람 중 글자" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.text.rest",
+          "tone": "danger"
+        },
+        {
+          "id": "border_alarm",
+          "label": { "en": "Border in the alarm", "es": "Borde en alarma", "pt-BR": "Borda no alarme", "fr": "Bordure en alarme", "de": "Rand im Alarm", "pl": "Obramowanie w alarmie", "ru": "Рамка при тревоге", "zh-Hans": "报警时的边框", "ja": "アラーム中の枠", "ko": "알람 중 테두리" },
+          "on": "key",
+          "type": "colour",
+          "from": "color.button.border",
+          "tone": "danger"
+        },
+        {
+          "id": "glass",
+          "label": { "en": "Glass", "es": "Cristal", "pt-BR": "Vidro", "fr": "Vitre", "de": "Glas", "pl": "Szkło", "ru": "Стекло", "zh-Hans": "玻璃", "ja": "ガラス", "ko": "유리" },
+          "on": "key",
+          "type": "image"
+        },
+        {
+          "id": "glass_alarm",
+          "label": { "en": "Glass in the alarm", "es": "Cristal en alarma", "pt-BR": "Vidro no alarme", "fr": "Vitre en alarme", "de": "Glas im Alarm", "pl": "Szkło w alarmie", "ru": "Стекло при тревоге", "zh-Hans": "报警时的玻璃", "ja": "アラーム中のガラス", "ko": "알람 중 유리" },
+          "on": "key",
+          "type": "image"
+        }
+      ]
+    }
+  ]
+}

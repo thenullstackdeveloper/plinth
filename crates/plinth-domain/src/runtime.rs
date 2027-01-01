@@ -11,6 +11,7 @@ use crate::nav::{DeckIndex, NavState, NavTransition};
 use crate::show::Reading;
 use crate::template::ComponentId;
 use crate::view::PageId;
+use crate::widget::{WidgetAnswer, WidgetAsk};
 
 /// What a button keeps running after the gesture that started it, until
 /// the next gesture of the same button, the lock, a new template or the end
@@ -83,6 +84,9 @@ pub struct RuntimeState {
     active: BTreeMap<ComponentId, Activity>,
     /// The last reading of the source each button shows, by its id.
     readings: BTreeMap<ComponentId, Reading>,
+    /// What the brain of the widget of each button was last asked, and what it
+    /// answered, by its id.
+    widgets: BTreeMap<ComponentId, (WidgetAsk, WidgetAnswer)>,
 }
 
 impl RuntimeState {
@@ -95,6 +99,7 @@ impl RuntimeState {
             sidebar_side,
             active: BTreeMap::new(),
             readings: BTreeMap::new(),
+            widgets: BTreeMap::new(),
         }
     }
 
@@ -114,6 +119,7 @@ impl RuntimeState {
                 .filter(|(_, reading)| is_state(reading))
                 .map(|(id, reading)| (id.clone(), reading.clone()))
                 .collect(),
+            widgets: BTreeMap::new(),
         }
     }
 
@@ -137,6 +143,24 @@ impl RuntimeState {
     /// place of the one before.
     pub fn set_reading(&mut self, id: ComponentId, reading: Reading) {
         self.readings.insert(id, reading);
+    }
+
+    /// What the brain of each widget was last asked, and what it answered, by
+    /// the id of its button.
+    pub fn widgets(&self) -> &BTreeMap<ComponentId, (WidgetAsk, WidgetAnswer)> {
+        &self.widgets
+    }
+
+    /// Takes `answer` as what the brain of the widget of `id` says to `ask`, in
+    /// place of the one before.
+    pub fn set_widget(&mut self, id: ComponentId, ask: WidgetAsk, answer: WidgetAnswer) {
+        self.widgets.insert(id, (ask, answer));
+    }
+
+    /// Forgets what the brain of the widget of `id` said, so its button shows no
+    /// value. Returns whether there was something to forget.
+    pub fn forget_widget(&mut self, id: &ComponentId) -> bool {
+        self.widgets.remove(id).is_some()
     }
 
     /// Switches the state of the button `id` that shows `self.toggle`:
@@ -350,5 +374,39 @@ mod tests {
         let back = AppAction::Navigate(NavIntent::Back);
         rest.apply(&back, &decks, LockRule::Blocks).unwrap();
         assert_eq!(rest.nav().current().to_wire(), "root/p1");
+    }
+
+    #[test]
+    fn a_widget_keeps_its_last_answer_until_the_template_leaves() {
+        use crate::testing::{choice, values, word};
+        use crate::widget::{Level, Readings, WidgetName, WidgetValue};
+
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::declared("p0").unwrap());
+        assert_eq!(state.widgets(), &BTreeMap::new());
+        let said = |cpu: u8| {
+            let ask = WidgetAsk {
+                name: WidgetName::new("performance-meter").unwrap(),
+                params: values(&[("measure", choice("cpu"))]),
+                settings: values(&[]),
+                readings: Readings {
+                    cpu: Some(cpu),
+                    memory: None,
+                },
+            };
+            let answer = WidgetAnswer {
+                value: Some(WidgetValue::Percent(cpu)),
+                level: Level::Ok,
+                numbers: BTreeMap::from([(word("fill"), i32::from(cpu))]),
+            };
+            (ask, answer)
+        };
+        let id = ComponentId::new("cpu");
+        for cpu in [46, 74] {
+            let (ask, answer) = said(cpu);
+            state.set_widget(id.clone(), ask, answer);
+        }
+        assert_eq!(state.widgets(), &BTreeMap::from([(id, said(74))]));
+        // It is read of the system, so it is old when the template comes back.
+        assert_eq!(state.at_rest().widgets(), &BTreeMap::new());
     }
 }

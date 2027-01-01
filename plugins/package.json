@@ -1,0 +1,13 @@
+{
+  "name": "plinth-plugins",
+  "private": true,
+  "description": "What compiles the brains of the widgets Plinth comes with. Nothing of it is installed.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "assemblyscript": "0.28.21"
+  }
+}

@@ -5,7 +5,11 @@
 //! resolution detail. Adding a field that leaks that breaks the `tests` test and
 //! forces a conscious decision.
 
-use plinth_domain::{Effects, FolderId, GestureTimes, SidebarSide, ViewKey};
+use std::collections::BTreeMap;
+
+use plinth_domain::{Effects, FolderId, GestureTimes, Level, SidebarSide, ViewKey, Word};
+
+use crate::widgets::Shape;
 
 /// An action as the UI sees it: only its nature, no keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +77,42 @@ pub struct ComponentView {
     pub enabled: bool,
     /// What the button keeps running now, `None` when nothing.
     pub active: Option<ActiveView>,
+    /// The widget it shows, `None` when it has none.
+    pub widget: Option<WidgetView>,
+}
+
+/// The widget of a button, ready to render: what its brain answered, already
+/// checked, and how its drawing is painted. How its key is painted is in the
+/// `style` and the `image_id` of its [`ComponentView`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WidgetView {
+    /// The key of its drawing ([`look_key`](crate::widgets::look_key)); empty for
+    /// a widget nobody has, which has none.
+    pub look: String,
+    pub shape: Shape,
+    pub level: Level,
+    /// What the brain tells its drawing. Empty until it has answered.
+    pub numbers: BTreeMap<Word, i32>,
+    /// The parts of the drawing, each as CSS writes it.
+    pub parts: BTreeMap<Word, String>,
+    /// `None` for a value not read yet, or that cannot be read.
+    pub value: Option<WidgetValueView>,
+    /// The value is hidden from view.
+    pub hide_value: bool,
+}
+
+/// The value of a widget: its number, written as the language of the template
+/// does, and its unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WidgetValueView {
+    pub text: String,
+    pub unit: WidgetUnit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WidgetUnit {
+    Percent,
+    Gigabytes,
 }
 
 /// A gesture of a button other than the tap, as the UI sees it: only

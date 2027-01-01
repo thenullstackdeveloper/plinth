@@ -345,7 +345,10 @@ test("an answer that is refused leaves no error, and the question stays closed",
 type CallStep = { call: string; args: Record<string, unknown>; answer: RenderView };
 type Sequence = { name: string; steps: (CallStep | { event: string })[] };
 
-/** What the store holds: the view, its images and errors, and what it does. Nothing it would deduce. */
+/** What a load asks for besides the view. */
+const BROUGHT = ["template_images", "widget_looks"];
+
+/** What the store holds: the view, its images, the drawings of its widgets and its errors, and what it does. Nothing it would deduce. */
 const STATE_KEYS = [
   "answerQuestion",
   "cancelQuit",
@@ -356,6 +359,7 @@ const STATE_KEYS = [
   "images",
   "load",
   "loadStill",
+  "looks",
   "navigate",
   "press",
   "pressButton",
@@ -380,14 +384,14 @@ test.each((contract.sequences as unknown as Sequence[]).map((s) => [s.name, s] a
       // A template picked in the tray: the store only hears of it by asking again.
       if ("event" in step) continue;
       invokeMock.mockReset();
-      invokeMock.mockImplementation((cmd) => Promise.resolve(cmd === "template_images" ? {} : step.answer));
+      invokeMock.mockImplementation((cmd) => Promise.resolve(BROUGHT.includes(cmd) ? {} : step.answer));
       const { componentId, viewKey, intent } = step.args as { componentId: string; viewKey: string; intent: NavIntent };
       if (step.call === "render_state") await store.load();
       else if (step.call === "press") await store.press(componentId, viewKey);
       else if (step.call === "navigate") await store.navigate(intent);
       else throw new Error(`no store call for ${step.call}`);
 
-      const sent = invokeMock.mock.calls.filter(([cmd]) => cmd !== "template_images").at(-1);
+      const sent = invokeMock.mock.calls.filter(([cmd]) => !BROUGHT.includes(cmd)).at(-1);
       expect(sent, `step ${i}`).toEqual(Object.keys(step.args).length === 0 ? [step.call] : [step.call, step.args]);
       expect(usePanelStore.getState().view, `step ${i}`).toEqual(step.answer);
     }
@@ -625,6 +629,46 @@ const still = (view: RenderView): RenderView => ({ ...view, motion: "reduced", t
 const PNG = "data:image/png;base64,AA==";
 const GIF = "data:image/gif;base64,AA==";
 
+/** The drawings of two widgets, and what is not one. */
+const LOOKS = { "performance-meter/radar": "<svg id='radar'/>", "performance-meter/bar": "<svg id='bar'/>" };
+
+/** The backend with `view`, no images, and `looks` as the drawings, or a refusal of them. */
+function withLooks(view: RenderView, looks: unknown) {
+  invokeMock.mockImplementation((command) => {
+    if (command === "widget_looks") return looks instanceof Error ? Promise.reject(looks.message) : Promise.resolve(looks);
+    return Promise.resolve(command === "template_images" ? {} : view);
+  });
+}
+const timesAsked = (cmd: string) => invokeMock.mock.calls.filter(([command]) => command === cmd).length;
+
+test.each(["load", "loadStill"] as const)("%s brings the drawings of the widgets with the view, and a reading does not", async (ask) => {
+  const view = viewWith([[component("cpu", "CPU")]]);
+  withLooks(view, LOOKS);
+  await usePanelStore.getState()[ask]();
+  expect(usePanelStore.getState()).toMatchObject({ looks: LOOKS });
+  expect(timesAsked("widget_looks")).toBe(1);
+
+  await usePanelStore.getState().refresh();
+  await usePanelStore.getState().refreshStill();
+  expect(timesAsked("render_state")).toBe(3);
+  expect(timesAsked("widget_looks")).toBe(1);
+  expect(usePanelStore.getState()).toMatchObject({ looks: LOOKS });
+});
+
+test.each([
+  ["cannot be read", new Error("poisoned lock"), {}],
+  ["are not a table", "nothing", {}],
+  ["have one that is no text", { ...LOOKS, "performance-meter/gauge": 7 }, LOOKS],
+])("the panel loads all the same when the drawings %s", async (_, sent, kept) => {
+  const view = viewWith([[component("cpu", "CPU")]]);
+  withLooks(view, sent);
+  await usePanelStore.getState().load();
+  const { view: shown, error } = usePanelStore.getState();
+  expect([shown, error]).toEqual([view, null]);
+  expect(timesAsked("widget_looks")).toBe(1);
+  expect(usePanelStore.getState()).toMatchObject({ looks: kept });
+});
+
 test("loadStill keeps the view standing still, with the images that may be painted", async () => {
   const view = viewWith([[component("a")], [component("b")]], { at: 1, transition: "next", motion: "always" });
   const images = { t1i0: GIF, "t1i0-still": PNG, t1i1: "https://example.com/a.png", t1i2: "javascript:alert(1)" };
@@ -632,7 +676,7 @@ test("loadStill keeps the view standing still, with the images that may be paint
 
   await usePanelStore.getState().loadStill();
 
-  expect(invokeMock.mock.calls.map(([command]) => command).sort()).toEqual(["render_state", "template_images"]);
+  expect(invokeMock.mock.calls.map(([command]) => command).sort()).toEqual(["render_state", "template_images", "widget_looks"]);
   expect(usePanelStore.getState().view).toEqual(still(view));
   expect(usePanelStore.getState().images).toEqual({ t1i0: GIF, "t1i0-still": PNG });
   expect(usePanelStore.getState().error).toBeNull();
@@ -689,7 +733,11 @@ test("a failed refreshStill changes nothing", async () => {
 function heldViews(images: () => Record<string, string>) {
   const held: ((view: RenderView) => void)[] = [];
   invokeMock.mockImplementation((command) =>
-    command === "template_images" ? Promise.resolve(images()) : new Promise((resolve) => held.push(resolve)),
+    command === "widget_looks"
+      ? Promise.resolve({})
+      : command === "template_images"
+        ? Promise.resolve(images())
+        : new Promise((resolve) => held.push(resolve)),
   );
   return held;
 }
@@ -717,9 +765,11 @@ test("a loadStill that fails does not take away the one before it, which comes l
   const first = viewWith([[component("first")]]);
   const held: { resolve: (view: RenderView) => void; reject: (reason: string) => void }[] = [];
   invokeMock.mockImplementation((command) =>
-    command === "template_images"
-      ? Promise.resolve({ t1i0: PNG })
-      : new Promise((resolve, reject) => held.push({ resolve, reject })),
+    command === "widget_looks"
+      ? Promise.resolve({})
+      : command === "template_images"
+        ? Promise.resolve({ t1i0: PNG })
+        : new Promise((resolve, reject) => held.push({ resolve, reject })),
   );
   const one = usePanelStore.getState().loadStill();
   await asked(held, 1);

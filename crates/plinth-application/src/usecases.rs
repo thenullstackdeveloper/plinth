@@ -4,21 +4,25 @@
 
 use std::time::Duration;
 
+use plinth_domain::theme::Tone;
 use plinth_domain::{
     limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
-    DomainError, Gesture, ImageRef, KeyChord, LauncherName, MemoryUnit, NavIntent, NavTransition,
-    PanelToggle, Reading, Refusal, RuntimeState, Source, Template, ViewKey, Visible,
+    DomainError, Gesture, ImageRef, KeyChord, LauncherName, Level, MemoryUnit, NavIntent,
+    NavTransition, PanelToggle, Reading, Refusal, RuntimeState, Source, Template, Theme,
+    ThemeOverrides, TokenPath, TokenValue, ViewKey, Visible, WidgetUse, WidgetValue, STYLE_TOKENS,
 };
 
 use crate::dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
+    WidgetUnit, WidgetValueView, WidgetView,
 };
 use crate::plan::{compile, run_plan, Op};
 use crate::ports::{
     Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, LoopJob,
     ProviderError, ResolveError, SystemReadings, TemplateError, TemplateSource,
 };
-use crate::theme_css::{override_vars, theme_vars};
+use crate::theme_css::{css_value, override_vars, theme_vars};
+use crate::widgets::{look_key, NoWidgets, PartKind, Shape, WidgetCard, Widgets};
 
 /// The unified error of the application layer.
 #[derive(Debug, thiserror::Error)]
@@ -786,12 +790,29 @@ pub fn reading_now(
 /// of the lock and of the mouse guard go in the `.toggled` colours while they
 /// are on, if they write how they are then ([`ThemeOverrides::as_toggled`]).
 ///
+/// It knows no widget: a button with one has its name and a dash
+/// ([`query_render_state_with`]).
+///
 /// [`ThemeOverrides::as_toggled`]: plinth_domain::ThemeOverrides::as_toggled
 pub fn query_render_state(
     template: &Template,
     state: &RuntimeState,
     generation: u64,
     mouse_guard: bool,
+) -> RenderState {
+    query_render_state_with(template, state, generation, mouse_guard, &NoWidgets)
+}
+
+/// [`query_render_state`] with the widgets of the buttons, which `widgets`
+/// knows: with a level that changes the key, its colours are those of the level,
+/// over those of the button, and the button has no picture, which would hide
+/// them.
+pub fn query_render_state_with(
+    template: &Template,
+    state: &RuntimeState,
+    generation: u64,
+    mouse_guard: bool,
+    widgets: &dyn Widgets,
 ) -> RenderState {
     let to_view = |c: &Component| {
         let reading = reading_now(c, state, mouse_guard);
@@ -801,6 +822,21 @@ pub fn query_render_state(
         let c = &c.faced(reading.as_ref());
         let style = template.theme().button_style(c.quits(), c.tone, &c.style);
         let style = if is_on { style.as_toggled() } else { style };
+        let card = c.widget.as_ref().and_then(|used| widgets.card(&used.name));
+        let card = card.as_deref();
+        let widget = c
+            .widget
+            .as_ref()
+            .map(|used| widget_view(&c.id, used, card, &style, template, state));
+        let of_level = widget
+            .as_ref()
+            .zip(c.widget.as_ref())
+            .and_then(|(view, used)| level_style(card?, used, view.level, template.theme()));
+        let image = c.visual.image.filter(|_| of_level.is_none());
+        let style = match &of_level {
+            Some(of_level) => style.merged(of_level),
+            None => style,
+        };
         ComponentView {
             id: c.id.as_str().to_string(),
             row: c.position.row,
@@ -810,7 +846,7 @@ pub fn query_render_state(
             label: c.visual.label.clone(),
             sublabel: c.visual.sublabel.clone(),
             icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
-            image_id: c.visual.image.map(|image| image_id(generation, image)),
+            image_id: image.map(|image| image_id(generation, image)),
             hide_label: c.visual.hide_label,
             style: override_vars(&style),
             action_kind: match c.action {
@@ -837,6 +873,7 @@ pub fn query_render_state(
                 Activity::Looping => ActiveView::Looping,
                 Activity::Repeating => ActiveView::Repeating,
             }),
+            widget,
         }
     };
 
@@ -901,6 +938,115 @@ pub fn query_render_state(
             .panel_background()
             .map(|background| image_id(generation, background)),
     }
+}
+
+/// What the widget of the button `id` shows, `used` as its template says and with
+/// the `card` of who has it: what its brain last answered, and the parts of its
+/// drawing, over `own`, the colours the button changes of the theme.
+fn widget_view(
+    id: &ComponentId,
+    used: &WidgetUse,
+    card: Option<&WidgetCard>,
+    own: &ThemeOverrides,
+    template: &Template,
+    state: &RuntimeState,
+) -> WidgetView {
+    let look = card.and_then(|card| card.look(used.look.as_ref()));
+    let parts = look.into_iter().flat_map(|look| &look.parts);
+    let parts = parts
+        .filter(|part| !part.on_key)
+        .filter_map(|part| {
+            let value = match &part.kind {
+                PartKind::Colour { from, tone } => {
+                    css_value(&colour_of(from, *tone, own, template.theme())?)
+                }
+                PartKind::Time { default_ms, .. } => format!("{default_ms}ms"),
+                // A picture is always of the key.
+                PartKind::Image => return None,
+            };
+            Some((part.id.clone(), value))
+        })
+        .collect();
+    // What was answered is of this widget: another template has another state.
+    let answer = state.widgets().get(id).map(|(_, answer)| answer);
+    WidgetView {
+        look: look.map_or_else(String::new, |look| look_key(&used.name, &look.id)),
+        shape: look.map_or(Shape::Square, |look| look.shape),
+        level: answer.map_or(Level::Ok, |answer| answer.level),
+        numbers: answer
+            .map(|answer| answer.numbers.clone())
+            .unwrap_or_default(),
+        parts,
+        value: answer
+            .and_then(|answer| answer.value)
+            .map(|value| WidgetValueView {
+                text: value.text(template.decimal_mark()),
+                unit: match value {
+                    WidgetValue::Percent(_) => WidgetUnit::Percent,
+                    WidgetValue::GigabyteTenths(_) => WidgetUnit::Gigabytes,
+                },
+            }),
+        hide_value: used.hide_value,
+    }
+}
+
+/// The colours the key of a button that uses `card` as `used` says has with
+/// `level`, or `None` if it does not change: always in the alarm, and with the
+/// warning only in the looks that say so. They are the parts `key_…`, `text_…`
+/// and `border_…` of the level; what the key has while it is touched goes with the
+/// first, and its icon and its second text with its text.
+fn level_style(
+    card: &WidgetCard,
+    used: &WidgetUse,
+    level: Level,
+    theme: &Theme,
+) -> Option<ThemeOverrides> {
+    let look = card.look(used.look.as_ref())?;
+    let level = match level {
+        Level::Ok => return None,
+        Level::Warn if !look.warn_key => return None,
+        Level::Warn => "warn",
+        Level::Alarm => "alarm",
+    };
+    let nothing = ThemeOverrides::default();
+    let colour = |token: &str, part: &str, from: Option<&str>| {
+        let id = format!("{part}_{level}");
+        let part = look.parts.iter().find(|one| one.id.as_str() == id)?;
+        let PartKind::Colour { from: own, tone } = &part.kind else {
+            return None;
+        };
+        let token = TokenPath::new(token).ok()?;
+        let from = from.map_or(Some(own.clone()), |from| TokenPath::new(from).ok())?;
+        Some((token, colour_of(&from, *tone, &nothing, theme)?))
+    };
+    let [background, text, border, pressed, ..] = STYLE_TOKENS;
+    let colours: ThemeOverrides = [
+        colour(background, "key", None),
+        colour(pressed, "key", Some(pressed)),
+        colour(text, "text", None),
+        colour(border, "border", None),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    Some(colours.with_icon_following_text())
+}
+
+/// The colour of the token `from` for a part of a widget: that of `tone` in
+/// `theme`, whatever the button says; or, without one, that of the button, whose
+/// own colours are `own`. `None` if it is not a colour.
+fn colour_of(
+    from: &TokenPath,
+    tone: Option<Tone>,
+    own: &ThemeOverrides,
+    theme: &Theme,
+) -> Option<TokenValue> {
+    let toned = tone.map(|tone| theme.tone_style(tone));
+    let over = toned.as_ref().unwrap_or(own);
+    over.get(from.as_str())
+        .or_else(|| theme.get(from.as_str()))
+        .filter(|value| matches!(value, TokenValue::Color(_)))
+        .cloned()
 }
 
 #[cfg(all(test, feature = "testing"))]
@@ -3558,5 +3704,192 @@ mod tests {
         let on = seen(&template, &state, true, "full_screen");
         assert_eq!(on.label.as_deref(), Some("Exit full screen"));
         assert_eq!(colours_of(&on), map(&DANGER_OFF));
+    }
+
+    // --- Widgets ---
+
+    /// The colours of [`toned_catalog`], and those of the tone `warning`.
+    fn catalog_with_warning() -> plinth_domain::ThemeCatalog {
+        use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+        let mut specs = toned_catalog().specs().to_vec();
+        for (path, (r, g, b)) in [
+            ("color.tone.warning.background.rest", (0x49, 0x3a, 0x1d)),
+            ("color.tone.warning.background.pressed", (0x63, 0x4f, 0x27)),
+            ("color.tone.warning.text", (0xf7, 0xf0, 0xe3)),
+            ("color.tone.warning.border", (0xe2, 0xa6, 0x36)),
+        ] {
+            specs.push(TokenSpec {
+                path: TokenPath::new(path).unwrap(),
+                default: TokenValue::Color(Srgb8 { r, g, b }.into()),
+                themeable: false,
+                fixed: false,
+                rule: TokenRule::Any,
+                alias: None,
+            });
+        }
+        ThemeCatalog::new(specs).unwrap()
+    }
+
+    /// A button `cpu` with `widget`, the tone `success`, a background, a text and
+    /// a border of its own, and a picture; as it is seen with the CPU at `cpu`,
+    /// or before it is read.
+    fn meter_seen(look: &str, cpu: Option<u8>) -> ComponentView {
+        use crate::testing::FakeWidgets;
+        use plinth_domain::testing::{choice, performance_meter, values, word};
+        use plinth_domain::{ParamValue, Readings, WidgetAsk, WidgetUse};
+
+        let catalog = catalog_with_warning();
+        let own = |path: &str, grey: u8| {
+            let colour = plinth_domain::Srgb8 {
+                r: grey,
+                g: grey,
+                b: grey,
+            };
+            (
+                path.to_string(),
+                plinth_domain::TokenValue::Color(colour.into()),
+            )
+        };
+        let widget = WidgetUse {
+            look: Some(word(look)),
+            ..performance_meter(&[])
+        };
+        let mut button = ComponentBuilder::button("cpu")
+            .no_tap()
+            .label("CPU")
+            .image(ImageRef(0))
+            .widget(widget.clone())
+            .build();
+        button.tone = Some(plinth_domain::theme::Tone::Success);
+        button.style = catalog
+            .resolve_partial(vec![
+                own("color.button.background.rest", 0x11),
+                own("color.button.text.rest", 0xee),
+                own("color.button.border", 0x77),
+            ])
+            .unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![button])
+            .builder()
+            .theme(catalog.defaults())
+            .images(vec![asset("own.png")])
+            .build()
+            .unwrap();
+
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        if cpu.is_some() {
+            let number = ParamValue::Number;
+            let ask = WidgetAsk {
+                name: widget.name,
+                params: values(&[("measure", choice("cpu")), ("unit", choice("percent"))]),
+                settings: values(&[
+                    ("cpu_warn", number(70)),
+                    ("cpu_alarm", number(80)),
+                    ("memory_warn", number(85)),
+                    ("memory_alarm", number(95)),
+                ]),
+                readings: Readings { cpu, memory: None },
+            };
+            let answer = FakeWidgets::measured(&ask);
+            state.set_widget(ComponentId::new("cpu"), ask, answer);
+        }
+        let seen = query_render_state_with(&template, &state, 1, false, &FakeWidgets::new());
+        seen.view.page.components[0].clone()
+    }
+
+    /// The background, the text and the border it is drawn with.
+    fn key_of(view: &ComponentView) -> [String; 3] {
+        let colours = colours_of(view);
+        ["background-rest", "text-rest", "border"].map(|name| colours[name].clone())
+    }
+
+    const OWN: [&str; 3] = ["#111111", "#eeeeee", "#777777"];
+
+    /// C4: red, though the button has a tone and three colours of its own.
+    #[test]
+    fn the_alarm_wins_over_the_colours_of_the_button() {
+        assert_eq!(key_of(&meter_seen("radar", Some(79))), OWN);
+        for cpu in [80, 100] {
+            assert_eq!(
+                key_of(&meter_seen("radar", Some(cpu))),
+                ["#491d20", "#f7e3e5", "#e23645"],
+                "{cpu}"
+            );
+        }
+        // Before it is read, as it is written.
+        assert_eq!(key_of(&meter_seen("radar", None)), OWN);
+    }
+
+    /// It would hide the red.
+    #[test]
+    fn the_picture_of_the_button_goes_in_the_alarm() {
+        let own = Some(image_id(1, ImageRef(0)));
+        for cpu in [None, Some(46), Some(74)] {
+            assert_eq!(meter_seen("radar", cpu).image_id, own, "{cpu:?}");
+        }
+        assert_eq!(meter_seen("radar", Some(91)).image_id, None);
+    }
+
+    /// Only in the looks that say so; not in the radar.
+    #[test]
+    fn the_warning_changes_the_key_only_if_its_look_says_so() {
+        assert_eq!(key_of(&meter_seen("radar", Some(74))), OWN);
+        let gauge = meter_seen("gauge", Some(74));
+        assert_eq!(key_of(&gauge), ["#493a1d", "#f7f0e3", "#e2a636"]);
+        assert_eq!(gauge.image_id, None);
+        assert_eq!(key_of(&meter_seen("gauge", Some(69))), OWN);
+    }
+
+    #[test]
+    fn a_template_without_widgets_is_drawn_as_always() {
+        let template = with_system();
+        let state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        assert_eq!(
+            query_render_state_with(
+                &template,
+                &state,
+                3,
+                true,
+                &crate::testing::FakeWidgets::new()
+            ),
+            query_render_state(&template, &state, 3, true)
+        );
+    }
+
+    /// What a button with colours of its own keeps of them in the alarm would be
+    /// seen as it is touched.
+    #[test]
+    fn a_key_in_the_alarm_is_red_as_it_is_touched_too() {
+        let pressed = |view: &ComponentView| colours_of(view)["background-pressed"].clone();
+        // That of its tone, `success`.
+        assert_eq!(pressed(&meter_seen("radar", Some(79))), "#27633b");
+        assert_eq!(pressed(&meter_seen("radar", Some(80))), "#63272c");
+    }
+
+    /// Without a widget of that name there is no drawing and nothing of the key
+    /// changes, whatever it was told before.
+    #[test]
+    fn a_widget_nobody_has_has_no_drawing() {
+        use plinth_domain::testing::performance_meter;
+
+        let button = ComponentBuilder::button("cpu")
+            .no_tap()
+            .widget(performance_meter(&[]))
+            .build();
+        let template = TemplateFixture::new().page(vec![button]).build();
+        let state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let seen = query_render_state(&template, &state, 1, false);
+        assert_eq!(
+            seen.view.page.components[0].widget,
+            Some(WidgetView {
+                look: String::new(),
+                shape: Shape::Square,
+                level: Level::Ok,
+                numbers: BTreeMap::new(),
+                parts: BTreeMap::new(),
+                value: None,
+                hide_value: false,
+            })
+        );
     }
 }

@@ -1,5 +1,5 @@
 # check-installer.ps1 - installs Plinth without its windows over a folder with the templates an
-# earlier version left, checks which templates stay and the language it keeps for the uninstaller,
+# earlier version left, checks which templates stay, the widgets and the language it keeps for the uninstaller,
 # and uninstalls it. Then it installs it again for each way of uninstalling or updating it, and
 # checks what is left of the user's data: only `Delete the application data`, ticked in an
 # uninstallation that is no update, deletes it, and never what a link in it points to.
@@ -220,6 +220,13 @@ Install '/S'
 $found = (Get-ChildItem $templates | Sort-Object Name).Name -join ', '
 "Templates installed: $found"
 if ($found -ne 'desktop, features.yaml, v-rising') { throw 'not the three templates Plinth brings' }
+
+# Of each widget, its card, its brain and its looks, and nothing of what makes them.
+$plugins = Join-Path $installed 'plugins'
+$found = (Get-ChildItem $plugins -Recurse -File | ForEach-Object { $_.FullName.Substring($plugins.Length + 1) } | Sort-Object) -join ', '
+"Widgets installed: $found"
+$expected = 'brain.wasm', 'looks\radar.svg', 'plugin.json' | ForEach-Object { "performance-meter\$_" }
+if ($found -ne ($expected -join ', ')) { throw 'not the widgets Plinth brings' }
 
 # The language it was installed in, as Windows numbers them: 1033 is English.
 $language = (Get-ItemProperty $key -ErrorAction SilentlyContinue).'Installer Language'

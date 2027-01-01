@@ -53,10 +53,10 @@ use plinth_domain::{
     ComponentPosition, DisplayName, Effects, FaceEntry, Folder, FolderId, GestureTimes, GridSize,
     HoldEffect, IconNameError, ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath,
     ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
-    LongPressEffect, MemoryUnit, NamedIcon, NamedPart, Page, PageId, PageTransition, PressEffect,
-    SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
-    TemplateInvalid, TemplateMetadata, TemplateTitle, Theme, ThemeCatalog, ThemeOverrides,
-    TokenKind, TokenValue, VisualProps,
+    LongPressEffect, MemoryUnit, NamedIcon, NamedPart, Page, PageId, PageTransition, ParamValue,
+    PressEffect, SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template,
+    TemplateBuilder, TemplateInvalid, TemplateMetadata, TemplateTitle, Theme, ThemeCatalog,
+    ThemeOverrides, TokenKind, TokenValue, VisualProps, WidgetName, WidgetUse, Word,
 };
 use serde_json::Value;
 
@@ -520,6 +520,7 @@ impl FsTemplateSource {
         };
         let (long_press, long_presses) = gesture("long_press")?;
         let (double_tap, double_taps) = gesture("double_tap")?;
+        let widget = map_widget(node, &id)?;
         let image = opt_str(node, "image")
             .map(|raw| images.load(&raw, ImageUse::ButtonImage))
             .transpose()?;
@@ -563,6 +564,7 @@ impl FsTemplateSource {
             action,
             long_press,
             show,
+            widget,
             double_tap,
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
             block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
@@ -840,6 +842,49 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
         every_ms,
         faces: Vec::new(),
         decimal_mark: '.',
+    }))
+}
+
+/// The `widget` of the button `id`, if it has one. Whether there is a widget of
+/// that name, and whether it has that look and those settings, is not said here: a
+/// template loads the same without it. A value of its `params` that is none of
+/// those it can be is refused on the button.
+fn map_widget(node: &Value, id: &ComponentId) -> Result<Option<WidgetUse>, TemplateError> {
+    let Some(widget) = node.get("widget") else {
+        return Ok(None);
+    };
+    // The schema asks for them to be so.
+    let word = |raw: &str| {
+        Word::new(raw).ok_or_else(|| TemplateError::Unexpected(format!("`{raw}` is not a word")))
+    };
+    let name = str_field(widget, "name")?;
+    let params = widget.get("params").and_then(Value::as_object);
+    let params = params.into_iter().flatten().map(|(param, value)| {
+        let value = match value {
+            Value::Number(number) => number
+                .as_i64()
+                .and_then(|number| i32::try_from(number).ok())
+                .map(ParamValue::Number),
+            Value::Bool(flag) => Some(ParamValue::Flag(*flag)),
+            Value::String(option) => Word::new(option).map(ParamValue::Choice),
+            _ => None,
+        };
+        let param_name = word(param)?;
+        value.map(|value| (param_name, value)).ok_or_else(|| {
+            let param = param.clone();
+            button_err(id, InvalidCode::WidgetParamNotUnderstood { param })
+        })
+    });
+    Ok(Some(WidgetUse {
+        name: WidgetName::new(&name).ok_or_else(|| {
+            TemplateError::Unexpected(format!("`{name}` is not a name of a widget"))
+        })?,
+        look: opt_str(widget, "look").as_deref().map(word).transpose()?,
+        params: params.collect::<Result<_, _>>()?,
+        hide_value: widget
+            .get("hide_value")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }))
 }
 
@@ -1743,10 +1788,11 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plinth_domain::testing::{choice, performance_meter, values, word};
     use plinth_domain::theme::Tone;
     use plinth_domain::{
-        ActionId, AppAction, Component, GameAction, LockRule, ScanCode, TitleProblem, TokenValue,
-        ViewKey,
+        ActionId, AppAction, Component, GameAction, LockRule, ParamValue, ScanCode, TitleProblem,
+        TokenValue, ViewKey, WidgetName, WidgetUse,
     };
 
     fn catalog() -> ActionCatalog {
@@ -2309,6 +2355,126 @@ sidebar: {{ default_side: right, components: [] }}
             "show: { source: clock, every_ms: 60000 }",
         ] {
             assert!(src.load_str(&with_component(body)).is_ok(), "{body}");
+        }
+    }
+
+    // --- Widgets ---
+
+    /// The widget of a button of `body`.
+    fn widget_of(body: &str) -> Result<WidgetUse, String> {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_component(body))
+            .map_err(|error| error.to_string())?;
+        let button = &template.pages()[0].components()[0];
+        Ok(button.widget.clone().expect("the button has its widget"))
+    }
+
+    #[test]
+    fn loads_a_button_with_a_widget() {
+        // It needs no more than its name, and no widget has to be there.
+        assert_eq!(
+            widget_of("widget: { name: performance-meter }"),
+            Ok(performance_meter(&[]))
+        );
+        assert_eq!(
+            widget_of(
+                "keys: \"m\"\n        widget: { name: my-clock, look: big_dial, params: { measure: memory, size: -3, turns: false }, hide_value: true }"
+            ),
+            Ok(WidgetUse {
+                name: WidgetName::new("my-clock").unwrap(),
+                look: Some(word("big_dial")),
+                params: values(&[
+                    ("measure", choice("memory")),
+                    ("size", ParamValue::Number(-3)),
+                    ("turns", ParamValue::Flag(false)),
+                ]),
+                hide_value: true,
+            })
+        );
+    }
+
+    /// With the gestures a template gives any button, and its keys by language.
+    #[test]
+    fn a_button_with_a_widget_loads_its_gestures() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let body = "widget: { name: performance-meter }
+        label: { en: \"CPU\", es: \"Procesador\" }
+        long_press: { keys: \"m\" }
+        double_tap: { action: \"v_eject\" }";
+        let template = match src.load_str(&with_component(body)) {
+            Ok(template) => template,
+            Err(error) => panic!("{error}"),
+        };
+        let button = &template.pages()[0].components()[0];
+        assert!(button.widget.is_some());
+        assert_eq!(button.action, None);
+        assert!(matches!(button.long_press, Some(Action::Keys(_))));
+        assert!(matches!(button.double_tap, Some(Action::Game(_))));
+        assert_eq!(button.visual.label.as_deref(), Some("CPU"));
+        let spanish = &button.languages[&LanguageTag::parse("es").unwrap()];
+        assert_eq!(spanish.label.as_deref(), Some("Procesador"));
+    }
+
+    #[test]
+    fn a_param_is_a_number_a_yes_or_no_or_an_option() {
+        let with = |value: &str| {
+            widget_of(&format!(
+                "widget: {{ name: performance-meter, params: {{ measure: {value} }} }}"
+            ))
+            .map(|widget| widget.params[&word("measure")].clone())
+        };
+        let number = |n| Ok(ParamValue::Number(n));
+        assert_eq!(with("0"), number(0));
+        assert_eq!(with("2147483647"), number(i32::MAX));
+        assert_eq!(with("-2147483648"), number(i32::MIN));
+        assert_eq!(with("true"), Ok(ParamValue::Flag(true)));
+        assert_eq!(with("cpu"), Ok(choice("cpu")));
+        for value in [
+            "\"Hello world\"",
+            "\"\"",
+            "\"CPU\"",
+            "\"ctrl+shift+esc\"",
+            "\"../up\"",
+            "4.5",
+            "2147483648",
+            "[cpu]",
+            "{ a: 1 }",
+            "null",
+        ] {
+            assert_eq!(
+                with(value),
+                Err("`btn` gives its widget a `measure` that is not a whole number, `true`, `false` or an option".into()),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_schema_closes_widget() {
+        let long = format!("a{}", "b".repeat(32));
+        for body in [
+            "widget: {}".to_string(),
+            "widget: performance-meter".into(),
+            "widget: { look: radar }".into(),
+            "widget: { name: Performance }".into(),
+            "widget: { name: performance_meter }".into(),
+            "widget: { name: \"../up\" }".into(),
+            format!("widget: {{ name: {long} }}"),
+            "widget: { name: performance-meter, look: \"looks/radar.svg\" }".into(),
+            "widget: { name: performance-meter, look: Radar }".into(),
+            "widget: { name: performance-meter, params: [] }".into(),
+            "widget: { name: performance-meter, params: { \"cpu-warn\": 1 } }".into(),
+            "widget: { name: performance-meter, hide_value: 1 }".into(),
+            // Nothing a template could make run.
+            "widget: { name: performance-meter, brain: \"brain.wasm\" }".into(),
+            "widget: { name: performance-meter, keys: \"m\" }".into(),
+        ] {
+            let error = widget_of(&body).unwrap_err();
+            assert!(
+                error.contains("does not satisfy the schema at `/pages/0/components/0/widget"),
+                "{body}: {error}"
+            );
         }
     }
 
@@ -6607,10 +6773,12 @@ sidebar:
     /// The full reference templates, by folder below `plinth-tauri/tests`
     /// and name. A new full reference template (in `reference/`) adds its
     /// row here. The languages as they were written before a text was a map
-    /// have one of their own, since no template of Plinth uses them.
+    /// have one of their own, since no template of Plinth uses them, and so do
+    /// the widgets.
     const REFERENCE_FULL_TEMPLATES: &[(&str, &str)] = &[
         ("reference", "full/"),
         ("fixtures/templates", "old-languages.yaml"),
+        ("fixtures/templates", "widgets.yaml"),
     ];
 
     #[test]

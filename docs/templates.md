@@ -225,7 +225,7 @@ A button:
 |---|---|---|
 | `id` | yes | a name for the button, unique in the whole template |
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
-| `keys`, `action`, `steps`, `hold`, `loop` or `repeat` | at most one of the six | what it does; never two of them. A button with none only shows a source: see [`show`](#show) |
+| `keys`, `action`, `steps`, `hold`, `loop` or `repeat` | at most one of the six | what it does; never two of them. A button with none only shows a source, see [`show`](#show), or a [`widget`](#widget) |
 | `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
@@ -237,6 +237,7 @@ A button:
 | `style` | no | the button's own colours over the theme and its tone |
 | `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
 | `show` | no | a value Plinth reads, such as the time, written into its label and its sublabel: see [`show`](#show) |
+| `widget` | no | a drawing with its value, such as the load of the CPU as a radar: see [`widget`](#widget) |
 
 ### `position`
 
@@ -874,9 +875,10 @@ A button can show a value Plinth reads itself, written into its label where the 
   `repeat`, it only shows: it is drawn as any button, with its `icon` or `image`, but it is not
   pressed, the lock never dims it, and a screen reader reads it as an image named by its label,
   with its sublabel as its description.
-  A button with neither a tap nor `show` is refused:
+  A button with neither a tap, `show` nor a [`widget`](#widget) is refused:
   `` `map` neither fires anything nor shows a source ``. One without a tap has no `long_press`
-  or `double_tap` either: `` `clock` has a `long_press` or a `double_tap` and no tap ``, and no
+  or `double_tap` either, but for one with a `widget`:
+  `` `clock` has a `long_press` or a `double_tap` and no tap ``, and no
   language gives it one: `` `clock` has no tap and its language `es` gives one ``.
 - **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
   that is a panel action:
@@ -993,6 +995,50 @@ one that keeps the mouse off the panel (`app.toggle_mouse_guard`) can have anoth
   other `source`: `` `lock` cannot `show` a source: its tap is a panel action ``.
 - **Make on and off easy to tell apart**, with another image or another icon and not by the colour
   alone. A screen reader says which one it is by itself.
+
+### `widget`
+
+A button can show a widget: a drawing that moves with what it reads, its value and the button's name.
+A template asks for one of those Plinth comes with, by its `name`:
+
+```yaml
+- id: cpu
+  position: { row: 0, col: 0 }
+  label: "CPU"
+  keys: "ctrl+shift+esc"
+  widget: { name: performance-meter }
+
+- id: ram
+  position: { row: 0, col: 1 }
+  label: { en: "Memory", es: "Memoria" }
+  long_press: { keys: "ctrl+shift+esc" }
+  widget:
+    name: performance-meter
+    look: radar
+    params: { measure: memory }
+    hide_value: true
+```
+
+- **`performance-meter`** is the load of the CPU, or the memory in use, as a radar that goes round
+  once every four seconds and has a dot for each 10 % it reaches. At its warning the dot of that ten
+  turns red: 70 % for the CPU and 85 % for the memory. At its alarm, 80 % and 95 %, all of it turns red,
+  and so does the key. It is read every two seconds, while it is on screen.
+- **`look`** says which of its drawings. `performance-meter` has one, `radar`.
+- **`params`** are its settings in this button, each a whole number, `true` or `false`, or one of its
+  options. `performance-meter` takes `measure`: `cpu`, which it has when nothing is written, or
+  `memory`. Anything else is refused:
+  `` `cpu` gives its widget a `measure` that is not a whole number, `true`, `false` or an option ``.
+- **`hide_value`**, when `true`, leaves the drawing and the name, without the number.
+- **A `look` or a setting the widget does not have is as the widget comes**, and a widget Plinth does
+  not have leaves the button with its name and an en dash (`–`), as a value that cannot be read does.
+  The template loads all the same, and what the button does goes on working.
+- **The button does what it says**, as any other. A widget brings no action of its own, and nothing it
+  reads ever fires one. It can have a `long_press` or a `double_tap` without a tap, or nothing at all.
+- **Its colours are those of the theme**, with the button's `tone` and `style` over them, in the drawing
+  too. In the alarm the key takes the colours of the tone `danger`, whatever the button says. Its
+  `image` goes under the drawing, and goes away while the key is red, which it would hide.
+- **It takes no `show`, `sublabel` or `icon`**: `` `cpu` has a `widget`, which does not allow `show` ``. Nor
+  does it go in the sidebar: `` `cpu` is in the sidebar, which does not allow `widget` ``.
 
 ### `style`
 
@@ -1196,6 +1242,7 @@ closes it, in that question, is always red. `Quit` in the tray menu closes at on
 | `long_press` | yes | yes | no |
 | `double_tap` | yes | yes | no |
 | `show` | yes | yes | no |
+| `widget` | yes | no | on a page, yes |
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
 button takes no `long_press` or `double_tap` either. Neither does the mouse button

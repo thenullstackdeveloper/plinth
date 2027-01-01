@@ -106,6 +106,8 @@ named! {
         ShowWithRunningAction,
         ShowOnPanelAction,
         NothingToDoOrShow,
+        WidgetWithField,
+        WidgetParamNotUnderstood,
         GestureWithoutTap,
         ToggleWithoutTap,
         RefreshNotForSource,

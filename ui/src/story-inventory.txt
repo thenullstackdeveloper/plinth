@@ -309,6 +309,13 @@ components/TemplatePicker.stories.tsx#AFailureInTheTrayIsToldOnThePanel
 components/TemplatePicker.stories.tsx#AFailureFromBeforeItWasOpen
 components/TemplatePicker.stories.tsx#EveryFailureOfTheStart
 components/ThemeGallery.stories.tsx#Gallery
+components/WidgetCell.stories.tsx#Radar
+components/WidgetCell.stories.tsx#Warning
+components/WidgetCell.stories.tsx#Alarm
+components/WidgetCell.stories.tsx#NoReading
+components/WidgetCell.stories.tsx#TurnsAsItIsTold
+components/WidgetCell.stories.tsx#NameHidden
+components/WidgetCell.stories.tsx#ValueHidden
 components/WithNames.stories.tsx#Names
 components/WithNames.stories.tsx#AMarkWithoutItsPair
 components/WithNames.stories.tsx#AnEmptyName

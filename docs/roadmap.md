@@ -100,8 +100,8 @@ The line is the same for every game: Plinth behaves like a hardware macro device
 2. **Read and show, never act on readings.** The panel may show data the game exposes,
    including what an addon the user installed writes through the game's own addon API (logs,
    saved variables), and data of the system Plinth reads itself (the time, the CPU load, the
-   memory in use). A reading may choose what a key shows, including which action the next human
-   gesture fires; it never fires one.
+   memory in use). What a widget shows is a reading too. A reading may choose what a key shows,
+   including which action the next human gesture fires; it never fires one.
 3. **Never touch the game's memory or write its files.** Plinth only injects input. Settings the
    user changes themself — Star Citizen's `USER.cfg`, WoW's display mode — are setup steps, not
    something Plinth does. Reading the game's own keybind configuration read-only is allowed (that
@@ -109,9 +109,10 @@ The line is the same for every game: Plinth behaves like a hardware macro device
    read (a telemetry stream, a documented shared memory such as Assetto Corsa's, a local API) is a
    reading, not touching its memory.
 4. **Closed catalog for templates.** Templates may only describe panel actions, catalog game
-   actions, literal keys, named launchers, sequences of these and sources of data from Plinth's
-   closed catalog; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide
-   them. Schema validation stays fully offline — the HTTP `$ref`
+   actions, literal keys, named launchers, sequences of these, widgets by name, with settings of a
+   closed set of types, and sources of data from Plinth's closed catalog; a template never carries a
+   path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide
+   them. Widgets are shipped by Plinth. Schema validation stays fully offline — the HTTP `$ref`
    resolvers are disabled so a community template can never trigger a network request.
 
 ---

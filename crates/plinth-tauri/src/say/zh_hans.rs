@@ -968,6 +968,13 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::NothingToDoOrShow => {
             format!("{}既不执行操作，也不显示内容", who(at))
         }
+        InvalidCode::WidgetWithField { field } => {
+            format!("{}有 `widget`，不能同时使用 `{field}`", who(at))
+        }
+        InvalidCode::WidgetParamNotUnderstood { param } => format!(
+            "{}为小组件设置的 `{param}` 不是整数、`true`、`false` 或选项",
+            who(at)
+        ),
         InvalidCode::GestureWithoutTap => {
             format!("{}有 `long_press` 或 `double_tap`，但没有点按操作", who(at))
         }

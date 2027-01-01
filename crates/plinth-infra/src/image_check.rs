@@ -363,7 +363,7 @@ fn describe_gif(rest: &[u8]) -> Result<Header, ImageError> {
     Ok((ImageKind::Gif, width, height, images > 1))
 }
 
-const SVG_NAMESPACE: &[u8] = b"http://www.w3.org/2000/svg";
+pub(crate) const SVG_NAMESPACE: &[u8] = b"http://www.w3.org/2000/svg";
 
 /// The SVG elements that animate it.
 pub(crate) const SVG_ANIMATIONS: [&[u8]; 4] =

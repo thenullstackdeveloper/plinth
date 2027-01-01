@@ -26,11 +26,12 @@ use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
 use plinth_application::ports::KeySize;
-use plinth_application::GameKeybindProvider;
+use plinth_application::{GameKeybindProvider, Widgets};
 use plinth_domain::{NamedIcon, PanelSize, ScanCode};
 use plinth_infra::icon_library;
 use plinth_infra::key_names::scan_code;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::plugins::WasmWidgets;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
 use zip::write::SimpleFileOptions;
@@ -969,6 +970,43 @@ fn the_guide_gives_the_lock_a_state_of_its_own() {
             of("app.toggle_lock") && of("self.toggle") && of("value: on")
         });
         assert!(shows, "{name} has no example of the lock with its state");
+    }
+}
+
+/// The example of `widget` loads as it is written, and what it asks for is something the widget has.
+#[test]
+fn the_example_of_a_widget_loads() {
+    for (name, guide) in [(TEMPLATES, read(TEMPLATES)), ("the guide", skill_md())] {
+        let from = guide.find("### `widget`").expect(name);
+        let section = &guide[from..];
+        let end = section[4..].find("\n#").map_or(section.len(), |at| at + 4);
+        let examples = yaml_blocks(&section[..end]);
+        assert_eq!(examples.len(), 1, "{name}");
+        let yaml = format!(
+            "schema_version: \"1\"\nmetadata: {{ game: \"Windows\", version: \"1\", author: \"me\" }}\npages:\n  - id: main\n    components:\n{}sidebar: {{ default_side: right, components: [{{ id: lock, position: {{ row: 0, col: 0 }}, action: app.toggle_lock }}] }}\n",
+            examples[0]
+                .lines()
+                .map(|line| format!("      {line}\n"))
+                .collect::<String>()
+        );
+        let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog()).unwrap();
+        let template = source
+            .load_package(&TemplatePackage::single_file(yaml.clone()))
+            .unwrap_or_else(|e| panic!("{name}: {e}\n{yaml}"));
+        let widgets = WasmWidgets::builtin(&repo(""));
+        let mut seen = 0;
+        for button in template.pages()[0].components() {
+            let used = button.widget.as_ref().expect("each one has its widget");
+            let card = widgets.card(&used.name).expect("Plinth brings it");
+            if let Some(look) = &used.look {
+                assert!(card.looks.iter().any(|one| one.id == *look), "{look:?}");
+            }
+            for param in used.params.keys() {
+                assert!(card.params.iter().any(|one| one.id == *param), "{param:?}");
+            }
+            seen += 1;
+        }
+        assert_eq!(seen, 2, "{name}");
     }
 }
 

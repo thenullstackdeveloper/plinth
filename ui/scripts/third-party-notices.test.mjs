@@ -164,6 +164,21 @@ describe("third-party notices", () => {
     expect(renderNotices({ crates, js: [] })).not.toContain("## Icons and other assets");
   });
 
+  it("gives the notice of a project after its licence, and is of the version that compiles the brains", () => {
+    const folder = join(repo, "plugins", "licences", "assemblyscript");
+    const asset = assetNotice("AssemblyScript standard library", folder);
+    const [licence, notice] = ["LICENSE", "NOTICE"].map((file) => readFileSync(join(folder, file), "utf8"));
+    expect(licence).toContain("Apache License");
+    expect(notice).toContain("The following authors have all licensed their contributions to AssemblyScript");
+    expect(asset.text).toBe(`${licence}\n${notice}`);
+
+    const { devDependencies } = JSON.parse(readFileSync(join(repo, "plugins", "package.json"), "utf8"));
+    expect(asset.version).toBe(devDependencies.assemblyscript);
+    const notices = readFileSync(join(repo, "THIRD-PARTY-NOTICES.md"), "utf8");
+    expect(notices).toContain(`| AssemblyScript standard library | ${asset.version} | Apache-2.0 | https://github.com/AssemblyScript/assemblyscript |`);
+    expect(notices).toContain(notice.trim().split("\n")[0]);
+  });
+
   it("walks the whole pnpm dependency tree without duplicates", () => {
     const packages = jsPackagesFrom(fixture("pnpm-list.json"));
 

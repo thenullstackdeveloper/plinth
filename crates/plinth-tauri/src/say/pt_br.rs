@@ -1070,6 +1070,8 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             who(at)
         ),
         InvalidCode::NothingToDoOrShow => format!("{} não faz nem mostra nada", who(at)),
+        InvalidCode::WidgetWithField { field } => format!("{} tem um `widget`, que não aceita `{field}`", who(at)),
+        InvalidCode::WidgetParamNotUnderstood { param } => format!("{} passa ao seu widget um `{param}` que não é um número inteiro, `true`, `false` nem uma opção", who(at)),
         InvalidCode::GestureWithoutTap => format!(
             "{} tem um `long_press` ou um `double_tap`, mas falta o toque",
             who(at)

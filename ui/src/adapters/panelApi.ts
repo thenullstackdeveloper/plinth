@@ -63,6 +63,28 @@ export type ComponentDto = {
    * pointer goes down, and `releasePress` as it lifts, leaves it or is cancelled. Absent when not.
    */
   repeats?: true;
+  /** The widget the button shows, with what it says now. Absent when it has none. */
+  widget?: WidgetDto;
+};
+
+/**
+ * What a widget shows now, as Rust sends it: what its brain answered, already checked, and the colours of its drawing.
+ * The colours of the key itself are in the button's `style`, and its image in `imageId`, as those of any other.
+ */
+export type WidgetDto = {
+  /** Its drawing: a key of what `widget_looks` answers, `"performance-meter/radar"`. */
+  look: string;
+  /** Where the drawing goes: `square` beside the text, or over it on a key that is not wide, and `wide` under it. */
+  shape: "square" | "wide";
+  level: "ok" | "warn" | "alarm";
+  /** What the brain tells its drawing, by name: whole numbers. */
+  numbers: Record<string, number>;
+  /** What can be changed of the drawing, by name, as CSS writes it: a colour `"#7dffa0"`, or a time `"4000ms"`. */
+  parts: Record<string, string>;
+  /** The value, its number already written in the language of the template; `null` when it cannot be read. */
+  value: { text: string; unit: "percent" | "gb" } | null;
+  /** The value is not shown, only the drawing and the name. */
+  hideValue: boolean;
 };
 
 /**
@@ -221,6 +243,11 @@ export function renderState(shown?: number): Promise<RenderView> {
 /** The images of the template on screen, once per template: the view only carries their ids. */
 export function fetchTemplateImages(): Promise<TemplateImages> {
   return invoke<TemplateImages>("template_images");
+}
+
+/** The drawings of the widgets, each an SVG by its name, `performance-meter/radar`. Like the images, once per template. */
+export function fetchWidgetLooks(): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>("widget_looks");
 }
 
 /**

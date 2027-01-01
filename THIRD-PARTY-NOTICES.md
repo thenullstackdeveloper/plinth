@@ -114,6 +114,7 @@ its source code is; the licence texts follow.
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 | https://crates.io/crates/keyboard-types/0.8.3 |
 | lazy_static | 1.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/lazy_static/1.5.0 |
 | libc | 0.2.186 | MIT OR Apache-2.0 | https://crates.io/crates/libc/0.2.186 |
+| libm | 0.2.16 | MIT | https://crates.io/crates/libm/0.2.16 |
 | litemap | 0.8.2 | Unicode-3.0 | https://crates.io/crates/litemap/0.8.2 |
 | lock_api | 0.4.14 | MIT OR Apache-2.0 | https://crates.io/crates/lock_api/0.4.14 |
 | log | 0.4.35 | MIT OR Apache-2.0 | https://crates.io/crates/log/0.4.35 |
@@ -197,6 +198,7 @@ its source code is; the licence texts follow.
 | siphasher | 1.0.4 | MIT OR Apache-2.0 | https://crates.io/crates/siphasher/1.0.4 |
 | smallvec | 1.15.1 | MIT OR Apache-2.0 | https://crates.io/crates/smallvec/1.15.1 |
 | softbuffer | 0.4.8 | MIT OR Apache-2.0 | https://crates.io/crates/softbuffer/0.4.8 |
+| spin | 0.9.9 | MIT | https://crates.io/crates/spin/0.9.9 |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/stable_deref_trait/1.2.1 |
 | static_vcruntime | 3.0.0 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/static_vcruntime/3.0.0 |
 | string_cache | 0.9.0 | MIT OR Apache-2.0 | https://crates.io/crates/string_cache/0.9.0 |
@@ -246,6 +248,11 @@ its source code is; the licence texts follow.
 | vswhom | 0.1.0 | MIT | https://crates.io/crates/vswhom/0.1.0 |
 | vswhom-sys | 0.1.3 | MIT | https://crates.io/crates/vswhom-sys/0.1.3 |
 | walkdir | 2.5.0 | Unlicense OR MIT | https://crates.io/crates/walkdir/2.5.0 |
+| wasmi | 2.0.6 | MIT OR Apache-2.0 | https://crates.io/crates/wasmi/2.0.6 |
+| wasmi_collections | 2.0.6 | MIT OR Apache-2.0 | https://crates.io/crates/wasmi_collections/2.0.6 |
+| wasmi_core | 2.0.6 | MIT OR Apache-2.0 | https://crates.io/crates/wasmi_core/2.0.6 |
+| wasmi_ir | 2.0.6 | MIT OR Apache-2.0 | https://crates.io/crates/wasmi_ir/2.0.6 |
+| wasmparser | 0.228.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://crates.io/crates/wasmparser/0.228.0 |
 | web-time | 1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/web-time/1.1.0 |
 | web_atoms | 0.2.6 | MIT OR Apache-2.0 | https://crates.io/crates/web_atoms/0.2.6 |
 | webview2-com | 0.39.1 | MIT | https://crates.io/crates/webview2-com/0.39.1 |
@@ -306,13 +313,315 @@ its source code is; the licence texts follow.
 
 ## Icons and other assets
 
-Files copied from other projects, each with its licence text.
+Files copied from other projects, or with parts of them, each with its licence text.
 
 | Asset | Version | Licence | Source |
 |---|---|---|---|
+| AssemblyScript standard library | 0.28.21 | Apache-2.0 | https://github.com/AssemblyScript/assemblyscript |
 | DTCG test suite and schemas | 882ebd6716abef9a46d8ef5fb12e82009d6cee2e | W3C 3-clause BSD License | https://github.com/design-tokens/community-group |
 | Lucide | 1.84.0 | ISC AND MIT | https://github.com/lucide-icons/lucide |
 | game-icons.net | 82d948812bfe3f269ef8f731dcdb07b08160edc4 | CC-BY-3.0 | https://github.com/game-icons/icons |
+
+### AssemblyScript standard library 0.28.21
+
+````text
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "{}"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright {yyyy} {name of copyright owner}
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+The following authors have all licensed their contributions to AssemblyScript
+under the licensing terms detailed in LICENSE:
+
+* Daniel Wirtz <dcode@dcode.io>
+* Max Graey <maxgraey@gmail.com>
+* Igor Sbitnev <PinkaminaDianePie@gmail.com>
+* Norton Wang <me@nortonwang.com>
+* Alan Pierce <alangpierce@gmail.com>
+* Palmer <pengliao@live.cn>
+* Linus Unnebäck <linus@folkdatorn.se>
+* Joshua Tenner <tenner.joshua@gmail.com>
+* Nidin Vinayakan <01@01alchemist.com>
+* Aaron Turner <aaron@aaronthedev.com>
+* Willem Wyndham <willem@cs.umd.edu>
+* Bowen Wang <bowen@nearprotocol.com>
+* Emil Laine <laine.emil@gmail.com>
+* Stephen Paul Weber <stephen.weber@shopify.com>
+* Jay Phelps <hello@jayphelps.com>
+* jhwgh1968 <jhwgh1968@protonmail.com>
+* Jeffrey Charles <jeffreycharles@gmail.com>
+* Vladimir Tikhonov <reg@tikhonov.by>
+* Duncan Uszkay <duncan.uszkay@shopify.com>
+* Surma <surma@surma.dev>
+* Julien Letellier <letellier.julien@gmail.com>
+* Guido Zuidhof <me@guido.io>
+* ncave <777696+ncave@users.noreply.github.com>
+* Andrew Davis <pulpdrew@gmail.com>
+* Maël Nison <nison.mael@gmail.com>
+* Valeria Viana Gusmao <valeria.viana.gusmao@gmail.com>
+* Gabor Greif <ggreif@gmail.com>
+* Martin Fredriksson <martin.fredriksson@vikinganalytics.se>
+* forcepusher <bionitsoup@gmail.com>
+* Piotr Oleś <piotrek.oles@gmail.com>
+* Saúl Cabrera <saulecabrera@gmail.com>
+* Chance Snow <git@chancesnow.me>
+* Peter Salomonsen <petersalomonsen@runbox.com>
+* ookangzheng <git-ed@runbox.no>
+* yjhmelody <yjh465402634@gmail.com>
+* bnbarak <bn.barak@gmail.com>
+* Colin Eberhardt <colin.eberhardt@gmail.com>
+* Ryan Pivovar <ryanpivovar@gmail.com>
+* Roman F. <70765447+romdotdog@users.noreply.github.com>
+* Joe Pea <trusktr@gmail.com>
+* Felipe Gasper <FGasper@users.noreply.github.com>
+* Congcong Cai <congcongcai0907@163.com>
+* mooooooi <emwings@outlook.com>
+* Yasushi Ando <andyjpn@gmail.com>
+* Syed Jafri <syed@metalpay.co>
+* Peter Hayman <peteyhayman@gmail.com>
+* ApsarasX <apsarax@outlook.com>
+* Adrien Zinger <zinger.ad@gmail.com>
+* Ruixiang Chen <xiang19890319@gmail.com>
+* Daniel Salvadori <danaugrs@gmail.com>
+* Jairus Tanaka <me@jairus.dev>
+* CountBleck <Mr.YouKnowWhoIAm@protonmail.com>
+* Abdul Rauf <abdulraufmujahid@gmail.com>
+* Bach Le <bach@bullno1.com>
+* Xinquan Xu <xinquan0203@163.com>
+* Matt Johnson-Pint <mattjohnsonpint@gmail.com>
+* Fabián Heredia Montiel <fabianhjr@users.noreply.github.com>
+* Jonas Minnberg <sasq64@gmail.com>
+* Kam Chehresa <kaz.che@gmail.com>
+* Mopsgamer <79159094+Mopsgamer@users.noreply.github.com>
+* EDM115 <github@edm115.dev>
+* Weixie Cui <cuiweixie@gmail.com>
+
+Portions of this software are derived from third-party works licensed under
+the following terms:
+
+* TypeScript: https://github.com/Microsoft/TypeScript
+
+  Copyright (c) Microsoft Corporation
+  Apache License, Version 2.0 (https://opensource.org/licenses/Apache-2.0)
+
+* Binaryen: https://github.com/WebAssembly/binaryen
+
+  Copyright (c) WebAssembly Community Group participants
+  Apache License, Version 2.0 (https://opensource.org/licenses/Apache-2.0)
+
+* musl libc: http://www.musl-libc.org
+
+  Copyright (c) Rich Felker, et al.
+  The MIT License (https://opensource.org/licenses/MIT)
+
+* V8: https://developers.google.com/v8/
+
+  Copyright (c) the V8 project authors
+  The 3-Clause BSD License (https://opensource.org/licenses/BSD-3-Clause)
+
+* Arm Optimized Routines: https://github.com/ARM-software/optimized-routines
+
+  Copyright (c) Arm Limited
+  The MIT License (https://opensource.org/licenses/MIT)
+
+````
 
 ### DTCG test suite and schemas 882ebd6716abef9a46d8ef5fb12e82009d6cee2e
 
@@ -1009,7 +1318,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Licence text 6
 
-Used by: allocator-api2 0.2.21, anyhow 1.0.104, arraydeque 0.5.1, cargo_toml 1.0.1, constant_time_eq 0.6.2, dirs 6.0.0, dirs 7.0.0, dirs-sys 0.5.0, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, erased-serde 0.4.11, fdeflate 0.3.7, ident_case 1.0.1, image 0.25.10, image-webp 0.2.5, itoa 1.0.18, libc 0.2.186, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-cmp 0.1.0, num-conv 0.2.2, pin-project-lite 0.2.18, proc-macro2 1.0.106, quote 1.0.45, raw-window-handle 0.6.2, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.3, rustversion 1.0.22, ryu 1.0.23, saphyr-parser 0.5.0, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, shlex 2.0.1, syn 2.0.117, syn 3.0.10, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, thiserror 2.0.20, thiserror-impl 2.0.20, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.24
+Used by: allocator-api2 0.2.21, anyhow 1.0.104, arraydeque 0.5.1, cargo_toml 1.0.1, constant_time_eq 0.6.2, dirs 6.0.0, dirs 7.0.0, dirs-sys 0.5.0, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, erased-serde 0.4.11, fdeflate 0.3.7, ident_case 1.0.1, image 0.25.10, image-webp 0.2.5, itoa 1.0.18, libc 0.2.186, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-cmp 0.1.0, num-conv 0.2.2, pin-project-lite 0.2.18, proc-macro2 1.0.106, quote 1.0.45, raw-window-handle 0.6.2, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.3, rustversion 1.0.22, ryu 1.0.23, saphyr-parser 0.5.0, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, shlex 2.0.1, syn 2.0.117, syn 3.0.10, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, thiserror 2.0.20, thiserror-impl 2.0.20, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.24, wasmi 2.0.6, wasmi_collections 2.0.6, wasmi_core 2.0.6, wasmi_ir 2.0.6, wasmparser 0.228.0
 
 ````text
 Apache License
@@ -1560,7 +1869,7 @@ THE SOFTWARE.
 
 ### Licence text 11
 
-Used by: brotli-decompressor 6.3.2, dpi 0.1.2, uuid-simd 0.8.0, vsimd 0.8.0, webview2-com 0.39.1, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1
+Used by: brotli-decompressor 6.3.2, dpi 0.1.2, libm 0.2.16, uuid-simd 0.8.0, vsimd 0.8.0, webview2-com 0.39.1, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1
 
 ````text
 MIT License
@@ -7110,6 +7419,34 @@ Apache License
 
 ### Licence text 63
 
+Used by: spin 0.9.9
+
+````text
+The MIT License (MIT)
+
+Copyright (c) 2014 Mathijs van de Nes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+### Licence text 64
+
 Used by: strsim 0.11.1
 
 ````text
@@ -7139,7 +7476,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 64
+### Licence text 65
 
 Used by: synstructure 0.13.2
 
@@ -7154,7 +7491,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ````
 
-### Licence text 65
+### Licence text 66
 
 Used by: tauri-winres 0.3.7
 
@@ -7190,7 +7527,7 @@ DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Licence text 66
+### Licence text 67
 
 Used by: tokio 1.54.1
 
@@ -7219,7 +7556,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 67
+### Licence text 68
 
 Used by: tracing 0.1.44, tracing-core 0.1.36
 
@@ -7252,7 +7589,7 @@ DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Licence text 68
+### Licence text 69
 
 Used by: tracing-core 0.1.36, zip 9.9.0
 
@@ -7281,7 +7618,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 69
+### Licence text 70
 
 Used by: typenum 1.20.1
 
@@ -7489,7 +7826,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-### Licence text 70
+### Licence text 71
 
 Used by: unicode-ident 1.0.24
 
@@ -7536,7 +7873,7 @@ authorization of the copyright holder.
 
 ````
 
-### Licence text 71
+### Licence text 72
 
 Used by: urlpattern 0.6.0
 
@@ -7565,7 +7902,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 72
+### Licence text 73
 
 Used by: vswhom 0.1.0, vswhom-sys 0.1.3
 
@@ -7595,7 +7932,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 73
+### Licence text 74
 
 Used by: web-time 1.1.0
 
@@ -7804,7 +8141,7 @@ Used by: web-time 1.1.0
 
 ````
 
-### Licence text 74
+### Licence text 75
 
 Used by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7
 
@@ -8013,7 +8350,7 @@ Used by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows
 
 ````
 
-### Licence text 75
+### Licence text 76
 
 Used by: winnow 1.0.5
 
@@ -8039,7 +8376,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Licence text 76
+### Licence text 77
 
 Used by: winreg 0.56.0
 
@@ -8066,7 +8403,7 @@ THE SOFTWARE.
 
 ````
 
-### Licence text 77
+### Licence text 78
 
 Used by: zerocopy 0.8.50
 
@@ -8276,7 +8613,7 @@ Used by: zerocopy 0.8.50
 
 ````
 
-### Licence text 78
+### Licence text 79
 
 Used by: @tauri-apps/api 2.12.5
 
@@ -8461,7 +8798,7 @@ Used by: @tauri-apps/api 2.12.5
 
 ````
 
-### Licence text 79
+### Licence text 80
 
 Used by: @tauri-apps/api 2.12.5
 
@@ -8490,7 +8827,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 80
+### Licence text 81
 
 Used by: @types/react 19.3.0
 
@@ -8519,7 +8856,7 @@ Used by: @types/react 19.3.0
 
 ````
 
-### Licence text 81
+### Licence text 82
 
 Used by: csstype 3.2.4
 
@@ -8546,7 +8883,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 82
+### Licence text 83
 
 Used by: framer-motion 14.14.0
 
@@ -8575,7 +8912,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 83
+### Licence text 84
 
 Used by: motion 14.14.0, motion-dom 14.14.0, motion-utils 14.7.0
 
@@ -8604,7 +8941,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 84
+### Licence text 85
 
 Used by: react 19.3.1, react-dom 19.3.1, scheduler 0.28.0, use-sync-external-store 1.7.0
 
@@ -8633,7 +8970,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 85
+### Licence text 86
 
 Used by: tslib 2.9.1
 
@@ -8652,7 +8989,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ````
 
-### Licence text 86
+### Licence text 87
 
 Used by: zustand 5.1.0
 

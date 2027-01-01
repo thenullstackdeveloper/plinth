@@ -14,6 +14,7 @@ pub mod ports;
 pub mod template_error;
 pub mod theme_css;
 pub mod usecases;
+pub mod widgets;
 
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -27,7 +28,7 @@ pub use app_templates::{
 pub use devices::{Device, DeviceId, DevicePrefs, Devices, PanelId, UprightBar};
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
-    ThemeVar,
+    ThemeVar, WidgetUnit, WidgetValueView, WidgetView,
 };
 pub use editing::{
     changes, seem_the_same, tells, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
@@ -50,9 +51,14 @@ pub use template_error::{
     ThemeProblem, VersionProblem,
 };
 pub use usecases::{
-    load_template, navigate, press, query_render_state, read_sources, reading_now,
-    refresh_keybinds, release_all, switch_sidebar_side, toggle_lock, AppError, Outcome,
-    MACRO_STEP_GAP,
+    load_template, navigate, press, query_render_state, query_render_state_with, read_sources,
+    reading_now, refresh_keybinds, release_all, switch_sidebar_side, toggle_lock, AppError,
+    Outcome, MACRO_STEP_GAP,
+};
+pub use widgets::{
+    ask_widgets, look_key, read_for_widgets, resolve, Asked, LookCard, NoWidgets, Origin, PartCard,
+    PartKind, Resolved, Said, Setting, SettingKind, Shape, Stopped, WidgetCard, WidgetError,
+    WidgetRead, Widgets, ASK_EVERY,
 };
 
 #[cfg(test)]

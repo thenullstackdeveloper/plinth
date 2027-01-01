@@ -21,6 +21,7 @@ pub mod template;
 pub mod testing;
 pub mod theme;
 pub mod view;
+pub mod widget;
 
 pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
@@ -61,6 +62,10 @@ pub use theme::{
 pub use view::{
     DeckId, DisplayName, FolderId, IdProblem, InvalidViewId, NameError, NameProblem, PageId,
     ViewKey, MAX_DISPLAY_NAME_CHARS,
+};
+pub use widget::{
+    Level, ParamValue, Readings, Values, WidgetAnswer, WidgetAsk, WidgetName, WidgetUse,
+    WidgetValue, Word,
 };
 
 #[cfg(test)]

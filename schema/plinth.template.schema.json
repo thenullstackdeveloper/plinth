@@ -569,6 +569,33 @@
             }
           }
         },
+        "widget": {
+          "type": "object",
+          "description": "A widget the button shows, one of those Plinth comes with, by its name: its drawing, with a value and the button's label beside it or under it. What the button does is what it says, as in any other: a tap, a long_press or a double_tap, each of them, or none; here a long_press and a double_tap need no tap. It takes no show, sublabel or icon; its image goes under the drawing, and not where the widget changes the colour of the key. Not in the sidebar. What the widget shows is read by Plinth and never fires anything. A widget Plinth does not have leaves the button with its label and an en dash, as a value that cannot be read.",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$",
+              "description": "The widget: 'performance-meter', the load of the CPU or the memory in use."
+            },
+            "look": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "description": "Which of its drawings: in performance-meter, radar. The first it has when absent, or when it does not have that one."
+            },
+            "params": {
+              "type": "object",
+              "description": "Its settings in this button, each a whole number, true or false, or one of its options: in performance-meter, measure, cpu or memory. One that is absent, or that the widget does not take, is as the widget comes.",
+              "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" }
+            },
+            "hide_value": {
+              "type": "boolean",
+              "description": "true hides the value and leaves the drawing and the label. false when absent."
+            }
+          }
+        },
         "languages": {
           "type": "object",
           "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR', 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). Each entry can give a label, a sublabel and at most one of keys, action or steps for the tap; what it does not give is the button's own. To translate a text, write its languages beside it instead, as in label: { en: 'Jump', es: 'Saltar' }; not both on one button. Plinth shows the texts of the whole template in one language. When a text of the template has its languages beside it, that is the first the template has of the language chosen in Plinth settings and those of Windows, in their order, and else English. When none has, only the first of them counts, exact ('es-ES') or its base ('es'), and else every button is its own. Its keys, action or steps are a tap, also on a button whose own tap is a hold, a loop or a repeat, and follow the first language of Windows alone. What the long_press, the double_tap, a hold, a loop or a repeat send in each language is written beside their keys. A button without a tap takes none from a language.",

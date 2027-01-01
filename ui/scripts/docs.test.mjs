@@ -1010,10 +1010,10 @@ describe("docs", () => {
       "A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs.",
       "A human gesture on the panel fires one finite, bounded plan; nothing fires without one.",
       "No key without a human gesture. Every keystroke starts with a human gesture on the panel (tap, long press, double tap, a finger held down). A gesture may fire a sequence, hold keys or repeat them; what is held or repeated stops when the user stops it (lifting the finger, another gesture, or closing Plinth) and when the template changes, on its own too, as the user goes from one application to another (2026-12-28). Nothing is ever fired by game state, or by which application is in front.",
-      "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables), and data of the system Plinth reads itself (the time, the CPU load, the memory in use). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
+      "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables), and data of the system Plinth reads itself (the time, the CPU load, the memory in use). What a widget shows is a reading too. A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
       "Never touch the game's memory or write its files.",
       "An interface the game publishes for other programs to read (a telemetry stream, a documented shared memory such as Assetto Corsa's, a local API) is a reading, not touching its memory.",
-      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys, named launchers, sequences of these and sources of data from Plinth's closed catalog; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide them. Schema validation stays fully offline",
+      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys, named launchers, sequences of these, widgets by name, with settings of a closed set of types, and sources of data from Plinth's closed catalog; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide them. Widgets are shipped by Plinth. Schema validation stays fully offline",
       "Data the game or the system exposes may be read and shown, never acted on.",
     ]) {
       expect(roadmap, text).toContain(text);
@@ -1190,9 +1190,12 @@ describe("docs", () => {
       expect(rust.get("runs-on")).toMatch(/^windows-/);
       const steps = rust.get("steps");
       expect(steps).toMatch(/cargo clippy\b/);
-      // All the crates, plinth-tauri too.
+      // All the crates, plinth-tauri too: one it leaves out has a job of its own.
       expect(steps).toMatch(/cargo test\b.*--workspace\b/);
-      expect(steps).not.toContain("--exclude");
+      const apart = [...steps.matchAll(/--exclude[ =](\S+)/g)].map(([, name]) => name);
+      for (const name of apart) {
+        expect(runs("windows.yml", "windows", [new RegExp(`cargo test -p ${name} --features \\S+$`, "m")]), name).toBe(true);
+      }
       expect(steps).toContain("scripts/fitness.sh");
 
       // A warning of Clippy that does not fail is one nobody reads.

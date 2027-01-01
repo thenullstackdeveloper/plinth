@@ -25,6 +25,11 @@ pub const READINGS_CHANGED_EVENT: &str = "panel-readings";
 /// How often the reading thread looks at which button is due.
 pub const READ_EVERY: Duration = Duration::from_millis(100);
 
+/// How long a look asks the widgets of a panel. The panel does not answer
+/// meanwhile: past it, who is left waits for the next look. It is measured before
+/// each question, so a look takes this and one question more at the most.
+pub const ASK_FOR: Duration = Duration::from_millis(30);
+
 /// When each button on screen is read next. A button that comes on screen
 /// is due at once; then every its own time, from when it was read.
 #[derive(Debug, Default)]
@@ -53,6 +58,13 @@ impl Schedule {
             due.push(id.clone());
         }
         due
+    }
+
+    /// The buttons of `ids` are due again at once: there was no time for them.
+    pub fn again(&mut self, ids: &[ComponentId]) {
+        for id in ids {
+            self.next.remove(id);
+        }
     }
 
     /// Forgets every button: each is due at once.
@@ -114,7 +126,8 @@ impl SystemReadings for RoundReadings {
 }
 
 /// One look of the reading thread: takes the panel, reads what is due at
-/// `now` ([`Panel::read_due`]) and, once the panel is let go, calls `emit`
+/// `now` ([`Panel::read_due_while`]), asking its widgets for [`ASK_FOR`], and,
+/// once the panel is let go, calls `emit`
 /// if what a button shows changed. It takes a panel a panicked thread left
 /// behind all the same.
 pub fn read_once<I, P, C, S>(panel: &Mutex<Panel<I, P, C, S>>, now: Instant, emit: impl Fn())
@@ -124,10 +137,10 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    let changed = panel
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .read_due(now);
+    let mut panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
+    let start = Instant::now();
+    let changed = panel.read_due_while(now, &mut || start.elapsed() < ASK_FOR);
+    drop(panel);
     if changed {
         emit();
     }
@@ -219,6 +232,36 @@ mod tests {
         // `date` leaves the screen, then comes back.
         schedule.due(start + ms(10), &[(id("clock"), ms(1000))]);
         assert_eq!(schedule.due(start + ms(20), &both), vec![id("date")]);
+    }
+
+    /// Only those there was no time for, and only once more.
+    #[test]
+    fn a_button_left_for_later_is_due_in_the_next_look() {
+        let mut schedule = Schedule::new();
+        let start = Instant::now();
+        let visible = ["a", "b", "c"].map(|one| (id(one), ms(2000)));
+        assert_eq!(schedule.due(start, &visible).len(), 3);
+
+        schedule.again(&[id("c"), id("b")]);
+
+        // In the order they are in, and not in the one they were left.
+        assert_eq!(
+            schedule.due(start + READ_EVERY, &visible),
+            vec![id("b"), id("c")]
+        );
+        assert!(schedule.due(start + ms(1999), &visible).is_empty());
+        // Each goes on from when it was read.
+        assert_eq!(schedule.due(start + ms(2000), &visible), vec![id("a")]);
+        assert_eq!(
+            schedule.due(start + READ_EVERY + ms(2000), &visible),
+            vec![id("b"), id("c")]
+        );
+
+        // One that is gone from the screen is not looked for.
+        schedule.again(&[id("gone")]);
+        assert!(schedule.due(start + ms(2200), &visible).is_empty());
+        schedule.again(&[]);
+        assert!(schedule.due(start + ms(2300), &visible).is_empty());
     }
 
     #[test]

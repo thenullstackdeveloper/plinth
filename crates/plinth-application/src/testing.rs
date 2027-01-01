@@ -9,9 +9,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use plinth_domain::testing::{choice, word};
+use plinth_domain::theme::Tone;
 use plinth_domain::{
-    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, MemoryUse,
-    ScanCode, SidebarSide, Template,
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LanguageTag, LauncherName, Level,
+    LocalTime, MemoryUse, ParamValue, ScanCode, SidebarSide, Template, TokenPath, WidgetAnswer,
+    WidgetAsk, WidgetName, WidgetValue, Word,
 };
 
 use crate::app_templates::{Association, Front, OpenApp, Run};
@@ -23,6 +26,10 @@ use crate::ports::{
     MovingPictures, OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError,
     ScreenNotice, ScreenWatcher, StoreError, StoreProblem, SystemReadings, TemplateError,
     TemplateSource, WatchError, WindowPlacement,
+};
+use crate::widgets::{
+    LookCard, PartCard, PartKind, Said, Setting, SettingKind, Shape, Stopped, WidgetCard,
+    WidgetError, WidgetRead, Widgets,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -882,5 +889,241 @@ impl ScreenWatcher for FailingScreenWatcher {
     ) -> Result<(), WatchError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(WatchError("the screens cannot be watched".into()))
+    }
+}
+
+fn said(english: &str) -> Said {
+    Said::from([(LanguageTag::english(), english.to_string())])
+}
+
+/// A number in percent from 1 to 100, `default` when nobody says another.
+fn percent(id: &str, default: i32, below: Option<&str>) -> Setting {
+    Setting {
+        id: word(id),
+        label: said(id),
+        kind: SettingKind::Number {
+            min: 1,
+            max: 100,
+            default,
+            percent: true,
+        },
+        below: below.map(word),
+    }
+}
+
+fn one_of(id: &str, options: [&str; 2]) -> Setting {
+    Setting {
+        id: word(id),
+        label: said(id),
+        kind: SettingKind::Choice {
+            of: options.map(|one| (word(one), said(one))).to_vec(),
+            default: word(options[0]),
+        },
+        below: None,
+    }
+}
+
+fn colour(id: &str, on_key: bool, from: &str, tone: Option<Tone>) -> PartCard {
+    PartCard {
+        id: word(id),
+        label: said(id),
+        on_key,
+        kind: PartKind::Colour {
+            from: TokenPath::new(from).expect("a part takes its colour from a token"),
+            tone,
+        },
+    }
+}
+
+/// The card of `performance-meter` in English, with two looks: `radar`, whose
+/// key does not change with the warning, and `gauge`, whose key does.
+pub fn performance_meter_card() -> WidgetCard {
+    const BACKGROUND: &str = "color.button.background.rest";
+    const TEXT: &str = "color.button.text.rest";
+    const BORDER: &str = "color.button.border";
+    const ICON: &str = "color.button.icon.rest";
+    let image = |id: &str| PartCard {
+        id: word(id),
+        label: said(id),
+        on_key: true,
+        kind: PartKind::Image,
+    };
+    let of_the_alarm = [
+        colour("key_alarm", true, BACKGROUND, Some(Tone::Danger)),
+        colour("text_alarm", true, TEXT, Some(Tone::Danger)),
+        colour("border_alarm", true, BORDER, Some(Tone::Danger)),
+        image("glass"),
+        image("glass_alarm"),
+    ];
+    let radar = [
+        colour("signal", false, ICON, None),
+        colour("signal_alarm", false, BORDER, Some(Tone::Danger)),
+        colour("mark", false, BORDER, Some(Tone::Danger)),
+        PartCard {
+            id: word("turn"),
+            label: said("turn"),
+            on_key: false,
+            kind: PartKind::Time {
+                min_ms: 1000,
+                max_ms: 20000,
+                default_ms: 4000,
+            },
+        },
+    ];
+    let gauge = [
+        colour("fill", false, ICON, None),
+        colour("key_warn", true, BACKGROUND, Some(Tone::Warning)),
+        colour("text_warn", true, TEXT, Some(Tone::Warning)),
+        colour("border_warn", true, BORDER, Some(Tone::Warning)),
+    ];
+    WidgetCard {
+        name: WidgetName::new("performance-meter").expect("it is a name of a widget"),
+        version: [1, 0, 0],
+        author: "Plinth".into(),
+        title: said("Performance Meter"),
+        description: said("The load of the CPU or the memory in use."),
+        reads: vec![WidgetRead::Cpu, WidgetRead::Memory],
+        params: vec![
+            one_of("measure", ["cpu", "memory"]),
+            one_of("unit", ["percent", "gb"]),
+        ],
+        settings: vec![
+            percent("cpu_warn", 70, Some("cpu_alarm")),
+            percent("cpu_alarm", 80, None),
+            percent("memory_warn", 85, Some("memory_alarm")),
+            percent("memory_alarm", 95, None),
+        ],
+        looks: vec![
+            LookCard {
+                id: word("radar"),
+                label: said("Radar"),
+                shape: Shape::Square,
+                warn_key: false,
+                parts: [&radar[..], &of_the_alarm].concat(),
+            },
+            LookCard {
+                id: word("gauge"),
+                label: said("Gauge"),
+                shape: Shape::Square,
+                warn_key: true,
+                parts: [&gauge[..], &of_the_alarm].concat(),
+            },
+        ],
+    }
+}
+
+type Brain = dyn Fn(&WidgetAsk) -> Result<WidgetAnswer, WidgetError> + Send + Sync;
+
+/// One widget, `performance-meter`, with a brain the test can change. Keeps what
+/// it is asked and how each question is said to have ended.
+pub struct FakeWidgets {
+    card: Arc<WidgetCard>,
+    brain: Mutex<Arc<Brain>>,
+    asks: Mutex<Vec<WidgetAsk>>,
+    settled: Mutex<Vec<Result<(), WidgetError>>>,
+}
+
+impl Default for FakeWidgets {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FakeWidgets {
+    /// With the card of [`performance_meter_card`] and a brain that says what
+    /// is measured in percent, as the real one does.
+    pub fn new() -> Self {
+        Self::with_card(performance_meter_card())
+    }
+
+    pub fn with_card(card: WidgetCard) -> Self {
+        Self {
+            card: Arc::new(card),
+            brain: Mutex::new(Arc::new(|ask| Ok(Self::measured(ask)))),
+            asks: Mutex::default(),
+            settled: Mutex::default(),
+        }
+    }
+
+    /// What the real brain answers to `ask`, in percent.
+    pub fn measured(ask: &WidgetAsk) -> WidgetAnswer {
+        let memory = ask.params.get(&word("measure")) == Some(&choice("memory"));
+        let (read, of) = if memory {
+            (ask.readings.memory.map(|memory| memory.percent()), "memory")
+        } else {
+            (ask.readings.cpu, "cpu")
+        };
+        let limit = |which: &str| match ask.settings.get(&word(&format!("{of}_{which}"))) {
+            Some(ParamValue::Number(limit)) => *limit,
+            other => panic!("the brain was not told `{of}_{which}`: {other:?}"),
+        };
+        let (warn, alarm) = (limit("warn"), limit("alarm"));
+        let fill = read.map_or(0, i32::from);
+        let level = match read {
+            Some(_) if fill >= alarm => Level::Alarm,
+            Some(_) if fill >= warn => Level::Warn,
+            _ => Level::Ok,
+        };
+        let mark = if level == Level::Warn {
+            (warn / 10).max(1)
+        } else {
+            0
+        };
+        WidgetAnswer {
+            value: read.map(WidgetValue::Percent),
+            level,
+            numbers: [("fill", fill), ("points", fill / 10), ("mark", mark)]
+                .into_iter()
+                .map(|(name, number)| (word(name), number))
+                .collect(),
+        }
+    }
+
+    /// From now on the brain answers what `brain` says.
+    pub fn set_brain(
+        &self,
+        brain: impl Fn(&WidgetAsk) -> Result<WidgetAnswer, WidgetError> + Send + Sync + 'static,
+    ) {
+        *self.brain.lock().unwrap() = Arc::new(brain);
+    }
+
+    /// What the brain was asked, in order.
+    pub fn asks(&self) -> Vec<WidgetAsk> {
+        self.asks.lock().unwrap().clone()
+    }
+
+    /// How each question was said to have ended, in order.
+    pub fn settled(&self) -> Vec<Result<(), WidgetError>> {
+        self.settled.lock().unwrap().clone()
+    }
+}
+
+impl Widgets for FakeWidgets {
+    fn card(&self, name: &WidgetName) -> Option<Arc<WidgetCard>> {
+        (*name == self.card.name).then(|| Arc::clone(&self.card))
+    }
+
+    fn ask(&self, ask: &WidgetAsk) -> Result<WidgetAnswer, WidgetError> {
+        if ask.name != self.card.name {
+            return Err(WidgetError::Unknown);
+        }
+        self.asks.lock().unwrap().push(ask.clone());
+        let brain = Arc::clone(&self.brain.lock().unwrap());
+        brain(ask)
+    }
+
+    fn look(&self, name: &WidgetName, look: &Word) -> Option<Arc<str>> {
+        let card = self.card(name)?;
+        card.looks.iter().find(|one| one.id == *look)?;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"/>"#;
+        Some(Arc::from(svg))
+    }
+
+    fn settle(&self, _name: &WidgetName, result: Result<(), &WidgetError>) -> Option<Stopped> {
+        self.settled
+            .lock()
+            .unwrap()
+            .push(result.map_err(Clone::clone));
+        None
     }
 }

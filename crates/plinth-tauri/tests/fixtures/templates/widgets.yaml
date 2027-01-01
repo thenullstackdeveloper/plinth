@@ -1,0 +1,14 @@
+schema_version: "1.0"
+metadata: { game: "Windows", version: "widgets", author: "plinth" }
+pages:
+  - id: main
+    components:
+      # Everything a button can say of its widget.
+      - id: cpu
+        position: { row: 0, col: 0 }
+        label: "CPU"
+        widget: { name: performance-meter, look: radar, params: { measure: memory }, hide_value: true }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }

@@ -1084,6 +1084,8 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             who(at)
         ),
         InvalidCode::NothingToDoOrShow => format!("{}には動作も表示もありません", who(at)),
+        InvalidCode::WidgetWithField { field } => format!("{}には `widget` があるので、`{field}` は使えません", who(at)),
+        InvalidCode::WidgetParamNotUnderstood { param } => format!("{}がウィジェットに指定した `{param}` は、整数、`true`、`false`、選択肢のどれでもありません", who(at)),
         InvalidCode::GestureWithoutTap => format!(
             "{}に `long_press` か `double_tap` がありますが、タップがありません",
             who(at)

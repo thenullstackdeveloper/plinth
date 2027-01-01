@@ -1,8 +1,9 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 
 import tauriConf from "../../crates/plinth-tauri/tauri.conf.json" with { type: "json" };
-import { game, installFakeBackend } from "./fakeBackend";
+import { emitWidgets, game, installFakeBackend, keys, withWidget } from "./fakeBackend";
 import { blankPoint, swipe } from "./gestures";
+import { CPU_46, CPU_91, dotsIn, RADAR } from "./radar";
 
 /** The production policy, from the same file Tauri reads; `vite preview` serves it as a header. */
 const CSP = tauriConf.app.security.csp;
@@ -57,6 +58,21 @@ test("the panel runs under the csp without violations", async ({ page }) => {
 
   await page.getByRole("button", { name: "Lock" }).click();
   await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  expect(await violations(page)).toEqual([]);
+});
+
+test("a drawing with styles of its own, and values that change, runs under the csp without violations", async ({ page }) => {
+  await recordViolations(page);
+  // It is coloured by a `<style>` and moved by what is written on its host: both are styles the policy has to let in.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.dot { fill: var(--w-signal); }
+    :host([data-level="alarm"]) .dot { fill: var(--w-signal_alarm); }</style><rect class="dot" width="100" height="100"/></svg>`;
+  await installFakeBackend(page, { pages: [[withWidget(keys("cpu", "CPU", 0, 0), CPU_46)]], looks: { [RADAR]: svg } });
+  await page.goto("/");
+  const colour = () => page.getByRole("button", { name: "CPU" }).evaluate(dotsIn).then((all) => all?.[0].colour);
+  await expect.poll(colour).toEqual([125, 255, 160]);
+  await emitWidgets(page, { cpu: { widget: CPU_91 } });
+  await expect.poll(colour).toEqual([255, 122, 92]);
 
   expect(await violations(page)).toEqual([]);
 });

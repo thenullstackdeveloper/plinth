@@ -6859,3 +6859,92 @@ fn a_field_that_ends_its_line_goes_without_leaving_a_space() {
         }
     }
 }
+
+// --- A button with a widget ---
+
+const WITH_A_WIDGET: &str = r#"schema_version: "1"
+metadata: { game: "Windows", version: "1", author: "me" }
+pages:
+  - id: main
+    components:
+      # The load of the computer.
+      - id: cpu
+        position: { row: 0, col: 0 }
+        label: "CPU"
+        keys: "ctrl+shift+esc"
+        widget:            # the radar
+          name: performance-meter
+          params: { measure: cpu }   # and not the memory
+          hide_value: true
+      - { id: ram, position: { row: 0, col: 1 }, label: "RAM", widget: { name: performance-meter, look: radar, params: { measure: memory } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+/// The editor does not show it yet: whatever else is changed, it stays as it is
+/// written, and a copy of the button has it too.
+#[test]
+fn a_widget_stays_as_it_is_written_when_its_button_changes() {
+    let languages = EditLanguages::default();
+    let package = TemplatePackage::single_file(WITH_A_WIDGET);
+    let opened = open(&package, &languages).unwrap();
+    assert_eq!(opened.read_only, None);
+    let before = opened.template;
+    let mut draft = before.clone();
+    {
+        let of = |id: &str| draft.buttons.iter().position(|one| one.id == id).unwrap();
+        let (cpu, ram) = (of("cpu"), of("ram"));
+        // It shows something, so it may have no tap.
+        assert!(draft.buttons[cpu].shows && draft.buttons[ram].shows);
+        draft.buttons[cpu].label = "Load".into();
+        draft.buttons[cpu].tap = None;
+        draft.buttons[cpu].cell.col = 3;
+        draft.buttons[cpu].look.tone = Some("success".into());
+        draft.buttons[ram].tap = Some(keys("m"));
+        draft.buttons[ram].long_press = Some(keys("a"));
+        let mut copy = draft.buttons[cpu].clone();
+        copy.id = "cpu_2".into();
+        copy.copy_of = Some("cpu".into());
+        copy.cell.col = 4;
+        draft.buttons.push(copy);
+    }
+
+    let text = edited(&opened.revision, &changes(&before, &draft), &languages).unwrap();
+
+    let was = strict_yaml::from_str(WITH_A_WIDGET).unwrap();
+    let is = strict_yaml::from_str(&text).unwrap();
+    let widget = |root: &Value, at: usize| root["pages"][0]["components"][at]["widget"].clone();
+    assert_eq!(widget(&is, 0), widget(&was, 0));
+    assert_eq!(widget(&is, 1), widget(&was, 1));
+    assert_eq!(widget(&is, 2), widget(&was, 0));
+    for comment in ["# the radar", "# and not the memory"] {
+        assert!(text.contains(comment), "{text}");
+    }
+    let source = FsTemplateSource::new(ActionCatalog::from_actions([])).unwrap();
+    let loaded = source.load_package(&TemplatePackage::single_file(text.clone()));
+    let loaded = loaded.unwrap_or_else(|e| panic!("{e}\n{text}"));
+    let page = loaded.pages()[0].components();
+    assert!(page.iter().all(|button| button.widget.is_some()), "{text}");
+}
+
+/// Once it is not in the file, nothing of the editor says what it had: it is told,
+/// and not written without its widget.
+#[test]
+fn a_button_with_a_widget_is_never_written_without_it() {
+    let languages = EditLanguages::default();
+    let package = TemplatePackage::single_file(WITH_A_WIDGET);
+    let opened = open(&package, &languages).unwrap();
+    let ram = opened.template.buttons.iter().find(|one| one.id == "ram");
+    let again = EditButton {
+        id: "again".into(),
+        cell: Cell {
+            col: 5,
+            ..ram.unwrap().cell
+        },
+        ..ram.unwrap().clone()
+    };
+    let written = edited(&opened.revision, &[Change::Add(again)], &languages);
+    assert!(written.is_err(), "{written:?}");
+}

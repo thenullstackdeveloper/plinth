@@ -22,6 +22,8 @@ type PanelState = {
   view: RenderView | null;
   /** Image id → `data:` URI of the template on screen, only the URIs `safeImageSrc` lets through. */
   images: TemplateImages;
+  /** The drawings of the widgets, each an SVG by its name. */
+  looks: Record<string, string>;
   /**
    * Why the last press, change of page or load failed, shown on the error strip until it is
    * tapped or the next one works. What Rust refuses (the lock, the last page, a view that has
@@ -124,6 +126,17 @@ function onlySafe(sent: unknown): TemplateImages {
   return images;
 }
 
+/** The drawings of the widgets. Without them the panel still loads: its widgets show only their texts. */
+async function fetchLooks(): Promise<Record<string, string>> {
+  try {
+    const sent: unknown = await panelApi.fetchWidgetLooks();
+    if (typeof sent !== "object" || sent === null) return {};
+    return Object.fromEntries(Object.entries(sent).filter((each): each is [string, string] => typeof each[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
 /** `view` with nothing that moves: neither its pictures nor the change that brought it. */
 function still(view: RenderView): RenderView {
   return { ...view, motion: "reduced", transition: "none" };
@@ -159,14 +172,14 @@ const turns = {
   running: 0,
   isMixed: false,
   /**
-   * The images, whose ids start again with each template: they come with the view of a load and are shown with it
+   * The images, whose ids start again with each template, and the drawings of the widgets: they come with the view of a load and are shown with it
    * or not at all. `isLacking` while those of the last load were left out: the view then comes with them again.
    */
   images: { asked: 0, shown: 0, isLacking: false },
 };
 
-/** The images a load asked for, and its turn. */
-type Loaded = { images: TemplateImages; turn: number };
+/** The images and the drawings a load asked for, and its turn. */
+type Loaded = { images: TemplateImages; looks: Record<string, string>; turn: number };
 
 /** What was asked of Rust and has no answer yet, that brings a view: the presses, their releases and the changes of page. */
 const asked = new Set<Promise<void>>();
@@ -210,7 +223,7 @@ export const usePanelStore = create<PanelState>()((set, get) => {
     }
     if (!isNewer(turns.images, loaded.turn)) return {};
     turns.images.isLacking = false;
-    return { images: loaded.images };
+    return { images: loaded.images, looks: loaded.looks };
   };
   /**
    * The view of a command: `ask` gives it, or null for none. It is shown unless a newer one is, with the images
@@ -229,10 +242,11 @@ export const usePanelStore = create<PanelState>()((set, get) => {
       set({ view, ...more, ...images });
     });
   };
-  /** The images, with their turn. */
+  /** The images and the drawings, with their turn. */
   const loadImages = async (): Promise<Loaded> => {
     const turn = ++turns.images.asked;
-    return { images: await fetchSafeImages(), turn };
+    const [images, looks] = await Promise.all([fetchSafeImages(), fetchLooks()]);
+    return { images, looks, turn };
   };
   /** The view once more, whatever its page, and its images if they are lacking: with nothing else on its way it is what there is. */
   const settle = async (): Promise<void> => {
@@ -255,6 +269,7 @@ export const usePanelStore = create<PanelState>()((set, get) => {
   return {
     view: null,
     images: {},
+    looks: {},
     error: null,
     templateErrors: [],
     quitPrompt: null,
@@ -295,10 +310,11 @@ export const usePanelStore = create<PanelState>()((set, get) => {
     loadStill: async () => {
       const load = ++stillImages.asked;
       try {
-        const images = onlySafe(await panelApi.fetchTemplateImages());
+        const [sent, looks] = await Promise.all([panelApi.fetchTemplateImages(), fetchLooks()]);
+        const images = onlySafe(sent);
         const turn = ++stillView.asked;
         const view = still(await panelApi.renderState());
-        if (isNewer(stillImages, load)) set(isNewer(stillView, turn) ? { view, images } : { images });
+        if (isNewer(stillImages, load)) set(isNewer(stillView, turn) ? { view, images, looks } : { images, looks });
       } catch {
         // What was shown stays.
       }

@@ -37,6 +37,10 @@ evdev = "0.13"
 tauri = "=2.12.7"
 tauri-build = "=2.7.6"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+# Runs the brains of the widgets, which nobody has to trust: an interpreter, so
+# no code is made in the memory of Plinth. Pinned, since it is the cage. Without
+# `wat` it takes no text, and without `memory64` no more memory than it has to.
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
 rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }
 
 # Debug builds keep file and line numbers for panics and backtraces, but not
@@ -66,3 +70,22 @@ opt-level = 3
 
 [profile.dev.package.zune-jpeg]
 opt-level = 3
+
+# And the interpreter of the widgets, which takes two hundred times as long without
+# it. Without `debug-assertions` it goes from one instruction to the next as in a
+# release, so the tests of the cage are of the one that is shipped.
+[profile.dev.package.wasmi]
+opt-level = 3
+debug-assertions = false
+
+[profile.dev.package.wasmi_collections]
+opt-level = 3
+debug-assertions = false
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+debug-assertions = false
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+debug-assertions = false

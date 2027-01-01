@@ -18,6 +18,7 @@ use crate::template::{
 };
 use crate::theme::ThemeOverrides;
 use crate::view::{FolderId, PageId};
+use crate::widget::{ParamValue, Values, WidgetName, WidgetUse, Word};
 
 /// The action `app.launch:<name>`, which opens the launcher `name`; panics
 /// if `name` is not a launcher name.
@@ -27,11 +28,39 @@ pub fn launch(name: &str) -> Action {
     ))
 }
 
+/// The word `raw` of a widget; panics if it is not one.
+pub fn word(raw: &str) -> Word {
+    Word::new(raw).unwrap_or_else(|| panic!("`{raw}` is not a word of a widget"))
+}
+
+/// The option `raw` as the value of a setting.
+pub fn choice(raw: &str) -> ParamValue {
+    ParamValue::Choice(word(raw))
+}
+
+/// The values `all`, by the names of their settings.
+pub fn values(all: &[(&str, ParamValue)]) -> Values {
+    all.iter()
+        .map(|(id, value)| (word(id), value.clone()))
+        .collect()
+}
+
+/// The widget `performance-meter` with `params`, with the look it has when none
+/// is written.
+pub fn performance_meter(params: &[(&str, ParamValue)]) -> WidgetUse {
+    WidgetUse {
+        name: WidgetName::new("performance-meter").expect("it is a name of a widget"),
+        look: None,
+        params: values(params),
+        hide_value: false,
+    }
+}
+
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no
 /// `disabled_when_locked`, `block_other_presses` nor `stop_on_key`,
-/// `app.next_page` as its tap action, no long press, nothing to show and no
-/// languages.
+/// `app.next_page` as its tap action, no long press, nothing to show, no widget
+/// and no languages.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -54,6 +83,7 @@ impl ComponentBuilder {
                 action: Some(Action::App(AppAction::Navigate(NavIntent::NextPage))),
                 long_press: None,
                 show: None,
+                widget: None,
                 double_tap: None,
                 disabled_when_locked: None,
                 block_other_presses: None,
@@ -92,6 +122,12 @@ impl ComponentBuilder {
     /// The source it shows.
     pub fn show(mut self, show: Show) -> Self {
         self.component.show = Some(show);
+        self
+    }
+
+    /// The widget it shows.
+    pub fn widget(mut self, widget: WidgetUse) -> Self {
+        self.component.widget = Some(widget);
         self
     }
 

@@ -266,7 +266,9 @@ fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<E
         long_press: gesture("long_press"),
         double_tap: gesture("double_tap"),
         faces: faces_of(node, languages),
-        shows: has("show"),
+        // One with a widget too: what it has of it is only kept, so nothing of it
+        // is taken for a button the editor could write again.
+        shows: has("show") || has("widget"),
         look: look_of(node),
         copy_of: None,
         keys_language: match beside {

@@ -20,10 +20,11 @@ import type {
   PageDto,
   TemplateImages,
   ViewKey,
+  WidgetDto,
 } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { createGesture } from "../gesture";
-import { paintedImages, safeImageSrc } from "../image";
+import { copyPainted, paintedImages, safeImageSrc } from "../image";
 import {
   animationKey,
   isReduced,
@@ -37,6 +38,7 @@ import { usePanelStore } from "../store/panelStore";
 import { type Texts, useTexts } from "../texts";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
+import { useWidgetValue, WidgetCell } from "./WidgetCell";
 
 /** `n` grid tracks of `size` pixels each: the square keys. */
 function tracks(n: number, size: number): string {
@@ -188,6 +190,28 @@ function ButtonText(props: { component: ComponentDto; label: string }) {
   );
 }
 
+/** How a drawing moves for each copy of the pictures that is painted: what slows or stops them does the same to it. */
+const MOTION_OF = { still: "still", balanced: "steps" } as const;
+
+/** What the widget of `component` shows, in place of an icon and a text: its drawing, its value and the name of the button. */
+function ButtonWidget(props: { component: ComponentDto; widget: WidgetDto; label: string; language?: string | null }) {
+  const { component, widget } = props;
+  const looks = usePanelStore((s) => s.looks);
+  const motion = usePanelStore((s) => s.view?.motion ?? "system");
+  const moving = usePanelStore((s) => s.view?.movingPictures ?? "quality");
+  const copy = copyPainted(isReduced(motion, useReducedMotion() ?? false), moving);
+  return (
+    <WidgetCell
+      widget={widget}
+      look={Object.hasOwn(looks, widget.look) ? looks[widget.look] : ""}
+      label={props.label}
+      hideLabel={component.hideLabel === true}
+      motion={copy === null ? "full" : MOTION_OF[copy]}
+      language={props.language}
+    />
+  );
+}
+
 /** How long the flash of a long press that fired lasts, in milliseconds. */
 const FLASH_MS = 150;
 
@@ -257,10 +281,12 @@ export function over(event: PointerEvent<HTMLElement>): boolean {
  * twice a second.
  *
  * A button with no tap (`actionKind: "none"`) only shows: it is drawn the
- * same, but is not a `button` (see `PanelReadout`).
+ * same, but is not a `button` (see `PanelReadout`). One with a widget may
+ * still have a long press or a double tap: then it is a button whose tap does
+ * nothing, dimmed only when none of the two would do what it says.
  */
 export function PanelButton(props: PanelButtonProps) {
-  return props.component.actionKind === "none" ? (
+  return props.component.actionKind === "none" && !hasGestureAlone(props.component) ? (
     <PanelReadout
       component={props.component}
       label={props.label}
@@ -271,6 +297,11 @@ export function PanelButton(props: PanelButtonProps) {
   ) : (
     <PressableButton {...props} />
   );
+}
+
+/** Whether `component` has a long press or a double tap and no tap, which only a button with a widget may. */
+function hasGestureAlone({ actionKind, widget, longPress, doubleTap }: ComponentDto): boolean {
+  return actionKind === "none" && widget !== undefined && (longPress !== undefined || doubleTap !== undefined);
 }
 
 /**
@@ -319,15 +350,19 @@ export interface PanelButtonProps {
  * says, and a screen reader reads it as an image named by its label, as it
  * reads `SidebarIndicator`, with its sublabel as its description. The pointer
  * goes through it to the page, so it shows no press feedback and a swipe that
- * starts on it still moves the page.
+ * starts on it still moves the page. With a widget, whose value is not in its
+ * label, its name says the value too.
  */
 function PanelReadout(props: Omit<PanelButtonProps, "onPress" | "pressed" | "ignore">) {
   const images = useKeyImages();
   const { component } = props;
+  const { widget } = component;
+  const value = useWidgetValue(widget?.value ?? null, props.language);
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
   const icon = imageOf(images, component.iconId);
   const className = [
     "plinth-button",
+    widget !== undefined && "plinth-button--widget",
     image !== null && "plinth-button--image",
     icon !== null && "plinth-button--icon",
   ]
@@ -338,14 +373,18 @@ function PanelReadout(props: Omit<PanelButtonProps, "onPress" | "pressed" | "ign
       className={className}
       role="img"
       lang={props.language ?? undefined}
-      aria-label={props.label}
+      aria-label={widget === undefined ? props.label : `${props.label} ${value}`}
       aria-description={component.sublabel}
       data-readout=""
       style={{ ...props.style, pointerEvents: "none" }}
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
       {icon !== null && <ButtonIcon component={component} uri={icon} />}
-      <ButtonText component={component} label={props.label} />
+      {widget === undefined ? (
+        <ButtonText component={component} label={props.label} />
+      ) : (
+        <ButtonWidget component={component} widget={widget} label={props.label} language={props.language} />
+      )}
     </div>
   );
 }
@@ -391,7 +430,9 @@ function PressableButton(props: PanelButtonProps) {
         ignore: () => live.current.props.ignore?.() ?? false,
       },
       {
-        onTap: () => live.current.props.onPress(touch.current),
+        onTap: () => {
+          if (!hasGestureAlone(live.current.props.component)) live.current.props.onPress(touch.current);
+        },
         onLongPress: () => {
           // The flash goes on the button now, before the press goes out, not
           // a render later: so it shows when the key does. The state keeps
@@ -426,7 +467,9 @@ function PressableButton(props: PanelButtonProps) {
   const isBlank = isQuit && component.hideLabel === true && image === null && icon === null;
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
-  const { active } = component;
+  const { active, widget } = component;
+  const isTapless = hasGestureAlone(component);
+  const isEnabled = isTapless ? drawLongPress || component.doubleTap?.enabled === true : component.enabled;
   // A repeat is drawn as a loop: both beat with their `everyMs`.
   const activeKind = active?.kind === "repeat" ? "loop" : active?.kind;
   const activeEffect = active === undefined ? undefined : activeKind === "loop" ? loopEffect : holdEffect;
@@ -436,6 +479,7 @@ function PressableButton(props: PanelButtonProps) {
       : props.style;
   const className = [
     "plinth-button",
+    widget !== undefined && "plinth-button--widget",
     image !== null && "plinth-button--image",
     icon !== null && "plinth-button--icon",
     drawLongPress && "plinth-button--long-press",
@@ -454,7 +498,7 @@ function PressableButton(props: PanelButtonProps) {
       data-active={activeKind}
       data-active-effect={activeEffect}
       aria-pressed={props.pressed}
-      aria-disabled={component.enabled ? undefined : true}
+      aria-disabled={isEnabled ? undefined : true}
       aria-description={component.sublabel}
       style={style}
       onPointerDown={(e) => {
@@ -472,13 +516,17 @@ function PressableButton(props: PanelButtonProps) {
         if (e.pointerType !== "touch") gesture.cancel(e.pointerId);
       }}
       onClick={(e) => {
-        if (e.detail === 0) props.onPress(false);
+        if (e.detail === 0 && !isTapless) props.onPress(false);
       }}
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} onError={onBroken(image)} />}
       {drawLongPress && <span className="plinth-button__long-press" aria-hidden="true" />}
       {icon !== null && <ButtonIcon component={component} uri={icon} onError={onBroken(icon)} />}
-      <ButtonText component={isBlank ? { ...component, hideLabel: false } : component} label={props.label} />
+      {widget === undefined ? (
+        <ButtonText component={isBlank ? { ...component, hideLabel: false } : component} label={props.label} />
+      ) : (
+        <ButtonWidget component={component} widget={widget} label={props.label} language={props.language} />
+      )}
     </button>
   );
 }

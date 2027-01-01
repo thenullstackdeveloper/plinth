@@ -171,7 +171,7 @@ pub struct EditButton {
     pub double_tap: Option<EditAction>,
     /// What it shows and sends in each of its states.
     pub faces: Vec<EditFace>,
-    /// Whether it shows something Plinth reads, or has two states.
+    /// Whether it shows something Plinth reads, has two states or has a widget.
     pub shows: bool,
     pub look: Look,
     /// The button of the text the draft is made of that this one is a copy of.

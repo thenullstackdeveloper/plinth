@@ -833,6 +833,135 @@ main:has(> .panel) {
   color: var(--plinth-color-button-secondary-text-toggled);
 }
 
+/* A button with a widget (WidgetCell.tsx): all of its face is the widget's, over the image if it has one and over the
+   layer of a long press. That face is a size container, on a `fixed` page too, so what is in it is sized from it. */
+.plinth-button--widget {
+  position: relative;
+  overflow: hidden;
+}
+
+.plinth-widget {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+/* The drawing and, beside it, the value over the name. On a face that is not half as wide again as it is tall the
+   drawing goes over them, and they share one line. Without a drawing there are only the two, in the middle. */
+.plinth-widget__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  box-sizing: border-box;
+  padding: 5cqmin;
+}
+
+.plinth-widget__face[data-shape] {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2cqmin;
+}
+
+/* The cage of the drawing: whatever its styles say of its host, `contain` keeps it in this box, and no touch is its. */
+.plinth-widget__drawing {
+  position: relative;
+  height: 86cqmin;
+  aspect-ratio: 1;
+  contain: strict;
+  pointer-events: none;
+}
+
+.plinth-widget__drawing > * {
+  position: absolute;
+  inset: 0;
+}
+
+.plinth-widget .plinth-button__text {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.1;
+}
+
+/* The value of a widget, the largest of the button, with the shadow of its name. */
+.plinth-button__value {
+  display: block;
+  font-size: clamp(var(--plinth-font-label-size), 30cqmin, 64px);
+  font-weight: bolder;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px var(--plinth-color-label-shadow);
+}
+
+/* Beside a drawing it is as large as lets `100 %` fit in what the drawing leaves. */
+.plinth-widget__face[data-shape] .plinth-button__value {
+  font-size: clamp(var(--plinth-font-label-size), min(30cqmin, (100cqw - 98cqmin) / 3.1), 64px);
+}
+
+@container (aspect-ratio < 3/2) {
+  .plinth-widget__face {
+    padding: 4cqmin;
+  }
+
+  .plinth-widget__face[data-shape] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 1cqmin;
+  }
+
+  .plinth-widget__face[data-shape] > .plinth-widget__drawing {
+    height: 58cqmin;
+  }
+
+  .plinth-widget__face[data-shape] > .plinth-button__text {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.25em;
+    font-size: clamp(11px, 14cqmin, 34px);
+  }
+
+  .plinth-widget__face[data-shape] > .plinth-button__text > :is(.plinth-button__value, .plinth-button__label) {
+    display: block;
+    font-size: inherit;
+    white-space: nowrap;
+  }
+
+  /* The name is the one that is cut. */
+  .plinth-widget__face[data-shape] > .plinth-button__text > .plinth-button__value {
+    flex: none;
+  }
+
+  .plinth-widget__face[data-shape] > .plinth-button__text > .plinth-button__label {
+    min-width: 0;
+  }
+}
+
+/* In the alarm the edge of the button beats, slowly: a layer of `color.button.border` under the drawing and the texts,
+   of which only the opacity changes, so nothing is painted again. With the pictures still, so is it. */
+.plinth-widget[data-level="alarm"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--plinth-size-button-radius) - var(--plinth-size-button-border-width));
+  box-shadow: inset 0 0 20px 4px var(--plinth-color-button-border);
+  opacity: 0.45;
+  animation: plinth-widget-alarm 2s ease-in-out infinite;
+}
+
+.plinth-widget[data-level="alarm"][data-motion="still"]::before {
+  animation: none;
+}
+
+@keyframes plinth-widget-alarm {
+  0%,
+  100% {
+    opacity: 0.1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
 /* A name in a text, which came between grave accents: a file, a template, a
    place in one. It makes no line taller, whatever its font. */
 .plinth-name {

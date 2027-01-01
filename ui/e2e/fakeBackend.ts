@@ -44,6 +44,7 @@ import type {
   TemplateList,
   TemplateQuestion,
   ThemeVars,
+  WidgetDto,
 } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
 import editorFixture from "../src/testing/fixtures/editor.json" with { type: "json" };
@@ -102,6 +103,11 @@ export function hold(id: string, label: string, row: number, col: number): Compo
  */
 export function readout(id: string, label: string, row: number, col: number): ComponentDto {
   return { id, row, col, label, actionKind: "none", appAction: null, enabled: false };
+}
+
+/** `component` with a widget that says `shown`. Its taps and its other gestures stay as they are. */
+export function withWidget(component: ComponentDto, shown: WidgetDto): ComponentDto {
+  return { ...component, widget: shown };
 }
 
 /**
@@ -203,6 +209,8 @@ export type FakeOptions = {
   failPress?: { componentId: string; error: string };
   /** What `template_images` answers: image id → `data:` URI, each `-balanced` only while that is chosen. None when absent. */
   images?: TemplateImages;
+  /** What `widget_looks` answers: the SVG of each drawing, by its name, `performance-meter/radar`. None when absent. */
+  looks?: Record<string, string>;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
   /**
@@ -654,6 +662,8 @@ type TemplateData = {
   sidebar: ComponentDto[];
   theme: ThemeVars;
   images: TemplateImages;
+  /** The SVG of each drawing of a widget, by its name. */
+  looks: Record<string, string>;
   effects: Effects;
   gestures: Gestures;
   /** The folders, their pages with their grids as the root's, and their names and their pages' names, if any. */
@@ -697,6 +707,7 @@ function templateData(options: FakeOptions): TemplateData {
     sidebar: options.sidebar ?? SIDEBAR,
     theme: options.theme ?? defaultTheme.vars,
     images: options.images ?? {},
+    looks: options.looks ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
     folders: (options.folders ?? []).map(({ grids, ...folder }) => ({
@@ -880,6 +891,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * A new template is a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
+ * `widget_looks` answers with `options.looks`, and `emitWidgets` gives a button what its widget says
+ * now, with the colours and the image of its key, and fires `panel-readings`: the fake works nothing out.
  * `template_images` answers with `options.images`, and every view carries
  * `options.panelBackgroundId`, when given, as the image behind the panel. `list_displays` answers
  * with `options.displays`, and the settings start on `options.saved`; `placed`, where the panel is,
@@ -1111,6 +1124,8 @@ export function fakeWindow(
     repeating: new Map<string, number>(),
     /** The label each button shows for its last reading, by its id, as Rust's `RuntimeState::readings`. */
     values: new Map<string, string>(),
+    /** What each widget says since its last reading, and how its key is then, by the id of its button. */
+    widgets: new Map<string, FakeWidgetReading>(),
   };
   const calls: { cmd: string; args: unknown }[] = [];
   /** The launchers Rust would open once a press answers, in order. */
@@ -1429,6 +1444,7 @@ export function fakeWindow(
       // What is on is of the panel, however it was turned: Rust counts no taps for it.
       ...(isOn(c) && data.on[c.id]),
       ...(state.values.has(c.id) && { label: state.values.get(c.id) ?? null }),
+      ...state.widgets.get(c.id),
       enabled: available(c),
       ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
       ...(state.looping.has(c.id) && { active: { kind: "loop" as const, everyMs: state.looping.get(c.id) ?? 0 } }),
@@ -1643,6 +1659,7 @@ export function fakeWindow(
     state.repeating.clear();
     // Nothing of the new template has been read.
     state.values.clear();
+    state.widgets.clear();
   };
 
   /** What people call the template `key`: its label or, once it is not in its folder, the name it had there, as Rust's `title_of`. */
@@ -1863,6 +1880,8 @@ export function fakeWindow(
           return Object.fromEntries(
             Object.entries(data.images).filter(([id]) => state.movingPictures === "balanced" || !id.endsWith("-balanced")),
           );
+        case "widget_looks":
+          return data.looks;
         case "navigate": {
           const intent = args.intent as NavIntent;
           switch (intent.kind) {
@@ -2684,6 +2703,11 @@ export function fakeWindow(
     for (const [id, label] of Object.entries(labels)) state.values.set(id, label);
     emit("panel-readings", null);
   };
+  /** New answers of the widgets of `readings`, by the id of their button, announced as Rust's reading thread does. */
+  w.__plinthWidgets = (readings: Record<string, FakeWidgetReading>) => {
+    for (const [id, reading] of Object.entries(readings)) state.widgets.set(id, reading);
+    emit("panel-readings", null);
+  };
   /** A press on the panel that changed `patch` of the settings, announced as Rust does. */
   w.__plinthSettingsChanged = (patch: Partial<Pick<DisplaySettings, "keepMouseOff" | "sidebarSide">>) => {
     if (patch.keepMouseOff !== undefined) state.mouseGuard = patch.keepMouseOff;
@@ -2888,6 +2912,20 @@ export async function emitReadings(page: Page, labels: Record<string, string>): 
     (values) =>
       (window as unknown as { __plinthReadings: (v: Record<string, string>) => void }).__plinthReadings(values),
     labels,
+  );
+}
+
+/** What a widget says after a reading, and what its key has then: with no `style` or `imageId`, those it had. */
+export type FakeWidgetReading = { widget: WidgetDto } & Pick<ComponentDto, "style" | "imageId">;
+
+/**
+ * Gives the widget of each button of `readings` what it says now, and its key the colours and the image that go
+ * with it, and fires `panel-readings`, as Rust's reading thread does. An `imageId` of `undefined` takes the image away.
+ */
+export async function emitWidgets(page: Page, readings: Record<string, FakeWidgetReading>): Promise<void> {
+  await page.evaluate(
+    (all) => (window as unknown as { __plinthWidgets: (r: Record<string, FakeWidgetReading>) => void }).__plinthWidgets(all),
+    readings,
   );
 }
 

@@ -6,7 +6,7 @@
 // The pure functions are exported for the tests; only the program at the bottom
 // reads files or runs pnpm.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,7 +61,7 @@ export function jsPackageNotice({ name, version, path }) {
 /**
  * Files copied into the repository from another project, such as icons, read from their folder:
  * `SOURCE.md`, or the file `sourceFile` names, gives `version:`, `url:` and `license:` on lines of
- * their own, and `LICENSE` is the text to reproduce.
+ * their own, and `LICENSE` is the text to reproduce, with that of `NOTICE` after it where there is one.
  */
 export function assetNotice(name, dir, sourceFile = "SOURCE.md") {
   const source = readFileSync(join(dir, sourceFile), "utf8");
@@ -75,7 +75,11 @@ export function assetNotice(name, dir, sourceFile = "SOURCE.md") {
     version: field("version"),
     url: field("url"),
     license: field("license"),
-    text: readFileSync(join(dir, "LICENSE"), "utf8"),
+    text: ["LICENSE", "NOTICE"]
+      .map((file) => join(dir, file))
+      .filter((file) => file.endsWith("LICENSE") || existsSync(file))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n"),
   };
 }
 
@@ -123,7 +127,7 @@ export function renderNotices({ crates, js, assets = [] }) {
     lines.push(
       "## Icons and other assets",
       "",
-      "Files copied from other projects, each with its licence text.",
+      "Files copied from other projects, or with parts of them, each with its licence text.",
       "",
       ...table("Asset", sortedAssets, (a) => a.url),
     );
@@ -155,6 +159,7 @@ function main([aboutPath]) {
   const assets = [
     assetNotice("Lucide", join(icons, "lucide")),
     assetNotice("game-icons.net", join(icons, "game-icons")),
+    assetNotice("AssemblyScript standard library", join(ui, "..", "plugins", "licences", "assemblyscript")),
     assetNotice("DTCG test suite and schemas", join(ui, "..", "crates", "plinth-infra", "tests", "dtcg"), "README.md"),
   ];
   process.stdout.write(renderNotices({ crates: cratesFrom(about), js, assets }));

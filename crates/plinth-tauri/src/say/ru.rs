@@ -1096,6 +1096,8 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::NothingToDoOrShow => {
             format!("{} ничего не делает и не показывает", who(at))
         }
+        InvalidCode::WidgetWithField { field } => format!("у {} есть `widget`, а с ним нельзя использовать `{field}`", whose(at)),
+        InvalidCode::WidgetParamNotUnderstood { param } => format!("{} передаёт виджету `{param}`, а это не целое число, не `true`, не `false` и не вариант из списка", who(at)),
         InvalidCode::GestureWithoutTap => format!(
             "у {} есть `long_press` или `double_tap`, но нет действия по касанию",
             whose(at)

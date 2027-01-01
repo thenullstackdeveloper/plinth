@@ -3,7 +3,7 @@
 //! to and from this type, so everything here is testable with the fakes of
 //! `plinth-application`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -14,15 +14,17 @@ use plinth_application::usecases::{
     can_unlock, check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
 use plinth_application::{
-    navigate, press, query_render_state, read_sources, reading_now, release_all, ActionKind,
-    ActiveView, AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper,
-    GameKeybindProvider, GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper,
-    NoLaunchers, NoReadings, Outcome, PageView, Prefs, StoreError, SystemReadings, UprightBar,
+    ask_widgets, look_key, navigate, press, query_render_state_with, read_for_widgets,
+    read_sources, reading_now, release_all, ActionKind, ActiveView, AppError, Background, Clock,
+    ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
+    Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, NoWidgets, Outcome, PageView,
+    Prefs, Shape, StoreError, SystemReadings, UprightBar, WidgetUnit, WidgetValueView, WidgetView,
+    Widgets, ASK_EVERY,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, BarShape, Component, ComponentId, Effects, Gesture, GestureTimes,
-    HoldEffect, ImageAsset, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName,
+    HoldEffect, ImageAsset, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, Level,
     LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
     Room, RuntimeState, SidebarSide, Template, ViewKey,
 };
@@ -560,6 +562,77 @@ pub struct ComponentDto {
     /// and calls `release_press` as it lifts. Left out when it does not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeats: bool,
+    /// The widget the button shows. Left out when it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widget: Option<WidgetDto>,
+}
+
+/// What a widget shows now: what its brain answered, already checked, and how its
+/// drawing is painted. The colours of its key are in the button's `style`, and its
+/// picture in `image_id`, as those of any other button.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetDto {
+    /// Its drawing: a key of `widget_looks`. Empty for a widget nobody has.
+    pub look: String,
+    /// Where the drawing goes: `"square"`, beside the text or over it, or
+    /// `"wide"`, under it.
+    pub shape: &'static str,
+    /// `"ok"`, `"warn"` or `"alarm"`.
+    pub level: &'static str,
+    /// What the brain tells its drawing, by name.
+    pub numbers: BTreeMap<String, i32>,
+    /// The parts of the drawing, by name, each as CSS writes it.
+    pub parts: BTreeMap<String, String>,
+    /// `null` for a value not read yet, or that cannot be read.
+    pub value: Option<WidgetValueDto>,
+    /// The value is hidden from view.
+    pub hide_value: bool,
+}
+
+/// The value of a widget: its number, as the language of the template writes it,
+/// and its unit, `"percent"` or `"gb"`.
+#[derive(Debug, Serialize)]
+pub struct WidgetValueDto {
+    pub text: String,
+    pub unit: &'static str,
+}
+
+impl From<WidgetView> for WidgetDto {
+    fn from(view: WidgetView) -> Self {
+        WidgetDto {
+            look: view.look,
+            shape: match view.shape {
+                Shape::Square => "square",
+                Shape::Wide => "wide",
+            },
+            level: match view.level {
+                Level::Ok => "ok",
+                Level::Warn => "warn",
+                Level::Alarm => "alarm",
+            },
+            numbers: view
+                .numbers
+                .into_iter()
+                .map(|(name, number)| (name.as_str().to_string(), number))
+                .collect(),
+            parts: view
+                .parts
+                .into_iter()
+                .map(|(name, value)| (name.as_str().to_string(), value))
+                .collect(),
+            value: view
+                .value
+                .map(|WidgetValueView { text, unit }| WidgetValueDto {
+                    text,
+                    unit: match unit {
+                        WidgetUnit::Percent => "percent",
+                        WidgetUnit::Gigabytes => "gb",
+                    },
+                }),
+            hide_value: view.hide_value,
+        }
+    }
 }
 
 /// What a button keeps running, by its `kind`, and for a loop or a repeat
@@ -749,7 +822,10 @@ where
     /// Reads what the buttons show; `NoReadings`, which reads nothing,
     /// until the composition root sets the platform's.
     readings: Arc<dyn SystemReadings>,
-    /// When each button on screen that shows a source is read next.
+    /// The widgets the buttons show; `NoWidgets`, which has none, until the
+    /// composition root sets those of Plinth.
+    widgets: Arc<dyn Widgets>,
+    /// When each button on screen that shows a source or a widget is read next.
     schedule: Schedule,
 }
 
@@ -860,6 +936,7 @@ where
             key_state: Arc::new(NullKeyState),
             held_waker: Arc::new(|| {}),
             readings: Arc::new(NoReadings),
+            widgets: Arc::new(NoWidgets),
             schedule: Schedule::new(),
         };
         panel.set_guards();
@@ -1562,6 +1639,11 @@ where
                     state.set_reading(id.clone(), reading.clone());
                 }
             }
+            for (id, (ask, answer)) in self.state.widgets() {
+                if self.template.find_component(id).is_some() {
+                    state.set_widget(id.clone(), ask.clone(), answer.clone());
+                }
+            }
             self.state = state;
         }
         self.unlock_if_stuck();
@@ -1646,13 +1728,44 @@ where
         self.readings = readings;
     }
 
+    /// Sets the widgets there are.
+    pub fn set_widgets(&mut self, widgets: Arc<dyn Widgets>) {
+        self.widgets = widgets;
+    }
+
+    /// The drawing of each look of the widgets the template on screen uses, as
+    /// SVG, by its key: `performance-meter/radar`. What `widget_looks` answers.
+    pub fn widget_looks(&self) -> BTreeMap<String, String> {
+        let buttons = self.full_template.containers();
+        let used = buttons.flat_map(|container| container.components());
+        let names: BTreeSet<_> = used
+            .filter_map(|button| Some(&button.widget.as_ref()?.name))
+            .collect();
+        let mut looks = BTreeMap::new();
+        for card in names.into_iter().filter_map(|name| self.widgets.card(name)) {
+            for look in &card.looks {
+                if let Some(drawing) = self.widgets.look(&card.name, &look.id) {
+                    looks.insert(look_key(&card.name, &look.id), drawing.to_string());
+                }
+            }
+        }
+        looks
+    }
+
+    /// [`Panel::read_due_while`] with all the time there is.
+    pub fn read_due(&mut self, now: Instant) -> bool {
+        self.read_due_while(now, &mut || true)
+    }
+
     /// Reads the sources of the buttons of the view on screen, its page and
     /// the sidebar, that are due at `now` ([`Schedule::due`]), as
-    /// `read_sources` does. A button of `self.toggle` is never due: it has
+    /// `read_sources` does, and asks their widgets, as `ask_widgets` does, while
+    /// `go_on` says so: those there is no time for are due again in the next look.
+    /// A button of `self.toggle` is never due: it has
     /// no refresh ([`plinth_domain::Show::every`]), it changes on a tap.
     /// Returns whether what a button shows changed, which changes the view.
     /// It never sends anything.
-    pub fn read_due(&mut self, now: Instant) -> bool {
+    pub fn read_due_while(&mut self, now: Instant, go_on: &mut dyn FnMut() -> bool) -> bool {
         let visible: Vec<(ComponentId, Duration)> = self
             .template
             .visible(&self.state.nav().current())
@@ -1661,7 +1774,13 @@ where
                     .containers()
                     .iter()
                     .flat_map(|container| container.components().iter())
-                    .filter_map(|c| Some((c.id.clone(), c.show.as_ref()?.every()?)))
+                    .filter_map(|c| {
+                        let every = match &c.show {
+                            Some(show) => show.every()?,
+                            None => c.widget.as_ref().map(|_| ASK_EVERY)?,
+                        };
+                        Some((c.id.clone(), every))
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -1669,12 +1788,27 @@ where
         if due.is_empty() {
             return false;
         }
-        read_sources(
+        let changed = read_sources(
             &due,
             &self.template,
             &mut self.state,
             self.readings.as_ref(),
-        )
+        );
+        let widgets = self.widgets.as_ref();
+        let readings = read_for_widgets(&due, &self.template, widgets, self.readings.as_ref());
+        // What the user chose of a widget is not kept yet.
+        let mine = BTreeMap::new();
+        let asked = ask_widgets(
+            &due,
+            &self.template,
+            &mut self.state,
+            &readings,
+            widgets,
+            &mine,
+            go_on,
+        );
+        self.schedule.again(&asked.left);
+        changed || asked.changed
     }
 
     /// Sets what reads whether the key of a `hold` is still down.
@@ -1867,11 +2001,12 @@ where
 
     /// The view on screen, reached by `transition`.
     fn render_with(&self, transition: NavTransition) -> RenderView {
-        let state = query_render_state(
+        let state = query_render_state_with(
             &self.template,
             &self.state,
             self.generation,
             self.keep_mouse_off,
+            self.widgets.as_ref(),
         );
         let dto = |view: ComponentView| self.component_dto(view);
         let page_dto = |page: PageView| PageViewDto {
@@ -2031,6 +2166,7 @@ where
             enabled: view.enabled,
             active: view.active.map(|active| ActiveDto::of(active, component)),
             repeats,
+            widget: view.widget.map(WidgetDto::from),
         }
     }
 }
@@ -8716,5 +8852,515 @@ sidebar:
         assert!(pressed.is_err(), "its key is not sent");
         assert_eq!(panel.render().sidebar_side, "top");
         assert_eq!(panel.sidebar_side(), SidebarSide::Right);
+    }
+
+    // --- Widgets ---
+
+    use plinth_application::testing::{FakeReadings, FakeWidgets};
+    use plinth_application::WidgetError;
+    use plinth_domain::testing::{choice, word};
+    use plinth_domain::{MemoryUse, WidgetAnswer, WidgetValue};
+
+    /// A page with `buttons`, one line each, and another with one more meter.
+    fn with_buttons(buttons: &[&str]) -> String {
+        let buttons = buttons
+            .iter()
+            .map(|button| format!("      - {{ {button} }}\n"));
+        format!(
+            r#"schema_version: "1.0"
+metadata: {{ game: "Windows", version: "1.0", author: "plinth" }}
+pages:
+  - id: main
+    components:
+{}  - id: other
+    components:
+      - {{ id: far, position: {{ row: 0, col: 0 }}, widget: {{ name: performance-meter }} }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"#,
+            buttons.collect::<String>()
+        )
+    }
+
+    const CPU: &str = r#"id: cpu, position: { row: 0, col: 0 }, label: "CPU", keys: "ctrl+shift+esc", widget: { name: performance-meter, look: radar, params: { measure: cpu } }"#;
+    const RAM: &str = r#"id: ram, position: { row: 0, col: 1 }, label: "RAM", widget: { name: performance-meter, params: { measure: memory } }"#;
+
+    /// A panel of `buttons`, with what it reads and its widgets, which the test
+    /// changes.
+    fn metered(
+        buttons: &[&str],
+    ) -> (
+        TestPanel<InMemoryConfigStore>,
+        Arc<FakeReadings>,
+        Arc<FakeWidgets>,
+    ) {
+        let mut panel = panel_with(&with_buttons(buttons));
+        let readings = Arc::new(FakeReadings::at(five_past_one()));
+        readings.set_cpu_load(Ok(Some(46)));
+        readings.set_memory(Some(memory_at(61)));
+        let widgets = Arc::new(FakeWidgets::new());
+        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+        panel.set_widgets(Arc::clone(&widgets) as Arc<dyn Widgets>);
+        (panel, readings, widgets)
+    }
+
+    fn memory_at(percent: u64) -> MemoryUse {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        MemoryUse {
+            total_bytes: 100 * GIB,
+            available_bytes: (100 - percent) * GIB,
+        }
+    }
+
+    const EVERY: Duration = Duration::from_millis(2000);
+
+    /// C1: with its name beside it, and a dash, not a zero, until it is read.
+    #[test]
+    fn a_widget_is_seen_with_its_number_and_its_name() {
+        let (mut panel, _, _) = metered(&[CPU, RAM]);
+        let before = button_of(&panel, "cpu");
+        assert_eq!(before["label"], "CPU");
+        assert_eq!(before["widget"]["value"], serde_json::Value::Null);
+        assert_eq!(before["widget"]["level"], "ok");
+        assert_eq!(before["widget"]["look"], "performance-meter/radar");
+
+        assert!(panel.read_due(Instant::now()));
+
+        let cpu = button_of(&panel, "cpu");
+        assert_eq!(cpu["label"], "CPU");
+        let widget = &cpu["widget"];
+        assert_eq!(widget["look"], "performance-meter/radar");
+        assert_eq!(widget["shape"], "square");
+        assert_eq!(widget["level"], "ok");
+        assert_eq!(widget["hideValue"], false);
+        assert_eq!(
+            widget["numbers"],
+            serde_json::json!({ "fill": 46, "points": 4, "mark": 0 })
+        );
+        let value = |text: &str| serde_json::json!({ "text": text, "unit": "percent" });
+        assert_eq!(widget["value"], value("46"));
+        let sent: Vec<&String> = widget.as_object().unwrap().keys().collect();
+        assert_eq!(
+            sent,
+            [
+                "hideValue",
+                "level",
+                "look",
+                "numbers",
+                "parts",
+                "shape",
+                "value"
+            ]
+        );
+        // Without a `look`, the first there is.
+        let ram = button_of(&panel, "ram");
+        assert_eq!(ram["label"], "RAM");
+        assert_eq!(ram["widget"]["look"], "performance-meter/radar");
+        assert_eq!(ram["widget"]["value"], value("61"));
+        assert_eq!(panel.input().recorded(), vec![]);
+    }
+
+    /// C1: every two seconds, and not each time the panel looks at what is due.
+    #[test]
+    fn a_widget_is_read_every_two_seconds() {
+        let (mut panel, readings, widgets) = metered(&[CPU]);
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+        assert_eq!((readings.cpu_load_calls(), widgets.asks().len()), (1, 1));
+
+        readings.set_cpu_load(Ok(Some(47)));
+        for at in [100, 1000, 1999] {
+            assert!(!panel.read_due(start + Duration::from_millis(at)), "{at}");
+        }
+        assert_eq!((readings.cpu_load_calls(), widgets.asks().len()), (1, 1));
+        assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "46");
+
+        assert!(panel.read_due(start + EVERY));
+        assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "47");
+        // Read again, and with nothing new there is nothing to tell.
+        assert!(!panel.read_due(start + EVERY * 2));
+        assert_eq!((readings.cpu_load_calls(), widgets.asks().len()), (3, 2));
+    }
+
+    #[test]
+    fn only_the_widgets_on_screen_are_asked() {
+        let (mut panel, _, widgets) =
+            metered(&[r#"id: map, position: { row: 0, col: 0 }, keys: "m""#]);
+        let start = Instant::now();
+        assert!(!panel.read_due(start));
+        assert_eq!(widgets.asks(), vec![]);
+        go_to(&mut panel, 1);
+        assert!(panel.read_due(start + Duration::from_millis(100)));
+        assert_eq!(widgets.asks().len(), 1);
+    }
+
+    /// C3 and C4. In the alarm the key is red, whatever the button has.
+    #[test]
+    fn a_widget_goes_through_its_levels() {
+        let red = r##"id: cpu, position: { row: 0, col: 0 }, label: "CPU", tone: success, style: { color.button.background.rest: "#111111" }, widget: { name: performance-meter }"##;
+        let (mut panel, readings, _) = metered(&[red]);
+        let start = Instant::now();
+        let mut at = |step: u32, load: u8| {
+            readings.set_cpu_load(Ok(Some(load)));
+            assert!(panel.read_due(start + EVERY * step), "{load}");
+            button_of(&panel, "cpu")
+        };
+        let colours = |button: &serde_json::Value| {
+            ["background-rest", "text-rest", "border"]
+                .map(|part| button["style"][format!("--plinth-color-button-{part}")].clone())
+        };
+
+        let calm = at(0, 46);
+        assert_eq!(calm["widget"]["level"], "ok");
+        let warned = at(1, 74);
+        assert_eq!(warned["widget"]["level"], "warn");
+        assert_eq!(
+            warned["widget"]["numbers"],
+            serde_json::json!({ "fill": 74, "points": 7, "mark": 7 })
+        );
+        // The warning of the radar is only its dot.
+        assert_eq!(colours(&warned), colours(&calm));
+        assert_eq!(
+            calm["style"]["--plinth-color-button-background-rest"],
+            "#111111"
+        );
+        let alarm = at(2, 91);
+        assert_eq!(alarm["widget"]["level"], "alarm");
+        // Those of the tone `danger` in the default theme.
+        assert_eq!(colours(&alarm), ["#491d20", "#f7e3e5", "#e23645"]);
+        // And back.
+        assert_eq!(at(3, 46), calm);
+    }
+
+    /// Those of the drawing, from the theme with what the button changes of it.
+    #[test]
+    fn a_widget_takes_the_colours_of_its_button() {
+        let plain =
+            r#"id: plain, position: { row: 0, col: 0 }, widget: { name: performance-meter }"#;
+        let toned = r#"id: toned, position: { row: 0, col: 1 }, tone: success, widget: { name: performance-meter }"#;
+        let styled = r##"id: styled, position: { row: 0, col: 2 }, style: { color.button.icon.rest: "#abcdef" }, widget: { name: performance-meter }"##;
+        let like_toned = r#"id: tone, position: { row: 0, col: 3 }, tone: success, keys: "m""#;
+        let like_red = r#"id: red, position: { row: 0, col: 4 }, tone: danger, keys: "m""#;
+        let (panel, _, _) = metered(&[plain, toned, styled, like_toned, like_red]);
+        let icon = "--plinth-color-button-icon-rest";
+        let parts = |id: &str| button_of(&panel, id)["widget"]["parts"].clone();
+        let of_a_button = |id: &str, colour: &str| button_of(&panel, id)["style"][colour].clone();
+        let theme = panel.render().theme;
+
+        assert_eq!(parts("plain")["signal"], theme[icon].as_str());
+        assert_eq!(parts("toned")["signal"], of_a_button("tone", icon));
+        assert_eq!(parts("styled")["signal"], "#abcdef");
+        for id in ["plain", "toned", "styled"] {
+            let parts = parts(id);
+            // A part with a tone of its own is not of the button.
+            let border = of_a_button("red", "--plinth-color-button-border");
+            assert_eq!(parts["signal_alarm"], border, "{id}");
+            assert_eq!(parts["mark"], border, "{id}");
+            assert_eq!(parts["turn"], "4000ms", "{id}");
+            // Those of the key are in its `style`.
+            for part in ["key_alarm", "text_alarm", "border_alarm", "glass"] {
+                assert_eq!(parts.get(part), None, "{id}");
+            }
+        }
+    }
+
+    /// The picture is under the drawing, and goes in the alarm.
+    #[test]
+    fn a_hidden_value_and_another_look_reach_the_drawing() {
+        let gauge = r#"id: cpu, position: { row: 0, col: 0 }, label: "CPU", hide_label: true, widget: { name: performance-meter, look: gauge, hide_value: true }"#;
+        let gone = r#"id: gone, position: { row: 0, col: 1 }, widget: { name: performance-meter, look: dial, params: { measure: disk, glow: 3 } }"#;
+        let (mut panel, _, _) = metered(&[gauge, gone]);
+        assert!(panel.read_due(Instant::now()));
+        let cpu = button_of(&panel, "cpu");
+        assert_eq!(cpu["hideLabel"], true);
+        assert_eq!(cpu["widget"]["look"], "performance-meter/gauge");
+        assert_eq!(cpu["widget"]["hideValue"], true);
+        assert_eq!(cpu["widget"]["value"]["text"], "46");
+        // What the widget does not have is the one it comes with.
+        let gone = button_of(&panel, "gone");
+        assert_eq!(gone["widget"]["look"], "performance-meter/radar");
+        assert_eq!(gone["widget"]["value"]["text"], "46");
+    }
+
+    /// Plinth writes the number, and not the brain.
+    #[test]
+    fn the_number_of_a_widget_is_written_in_the_language_of_the_template() {
+        let (mut panel, _, widgets) = metered(&[RAM]);
+        widgets.set_brain(|ask| {
+            Ok(WidgetAnswer {
+                value: Some(WidgetValue::GigabyteTenths(195)),
+                ..FakeWidgets::measured(ask)
+            })
+        });
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
+        assert!(panel.read_due(Instant::now()));
+        let value = |panel: &TestPanel<InMemoryConfigStore>| {
+            button_of(panel, "ram")["widget"]["value"].clone()
+        };
+        // The template does not say its language: it is that of Plinth.
+        let gb = |text: &str| serde_json::json!({ "text": text, "unit": "gb" });
+        assert_eq!(value(&panel), gb("19.5"));
+        panel.set_own_language(LanguageTag::parse("es").unwrap());
+        assert_eq!(value(&panel), gb("19,5"));
+    }
+
+    /// C13: on `id`, each gesture, with the lock off and on: what it sent and the
+    /// view it left, of one panel and of the other.
+    #[test]
+    fn the_gestures_of_a_widget_are_those_of_any_button() {
+        const WIDGET: &str = ", widget: { name: performance-meter }";
+        let gestures = [
+            r#"keys: "ctrl+shift+esc""#,
+            r#"keys: "m", long_press: { keys: "a" }, double_tap: { keys: "b" }"#,
+            r#"action: "app.next_page", long_press: { action: "app.next_page" }"#,
+            r#"keys: "m", double_tap: { action: "app.next_page" }, disabled_when_locked: false"#,
+            r#"keys: "m", long_press: { keys: "a" }, disabled_when_locked: true"#,
+            r#"steps: [{ keys: "a" }, { wait_ms: 50 }, { keys: "b" }]"#,
+        ];
+        for gesture in gestures {
+            let button = format!("id: cpu, position: {{ row: 0, col: 0 }}, {gesture}");
+            let with_widget = format!("{button}{WIDGET}");
+            for locked in [false, true] {
+                for made in [Gesture::Tap, Gesture::LongPress, Gesture::DoubleTap] {
+                    let done = |button: &str| {
+                        let (mut panel, _, widgets) = metered(&[button]);
+                        panel.read_due(Instant::now());
+                        if locked {
+                            press_here(&mut panel, "lock").unwrap();
+                        }
+                        let asked = widgets.asks().len();
+                        let enabled = button_of(&panel, "cpu")["enabled"].clone();
+                        let seen = panel.render().view.key;
+                        let answer = panel.answer_press("cpu", &seen, false, made);
+                        let went = answer.unwrap().view.view.key;
+                        // No brain is asked what a gesture does.
+                        assert_eq!(widgets.asks().len(), asked);
+                        (enabled, panel.input().recorded(), went)
+                    };
+                    assert_eq!(
+                        done(&with_widget),
+                        done(&button),
+                        "{gesture}, {made:?}, locked: {locked}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// C13: without a tap, its other gestures do what they say, and the lock
+    /// stops those it stops in any button.
+    #[test]
+    fn a_widget_with_only_a_long_press_does_it() {
+        let only = r#"id: cpu, position: { row: 0, col: 0 }, long_press: { keys: "m" }, double_tap: { action: "app.next_page" }, widget: { name: performance-meter }"#;
+        let (mut panel, _, _) = metered(&[only]);
+        let m = vec![KeyEvent::down(ScanCode(50)), KeyEvent::up(ScanCode(50))];
+        let made = |panel: &mut TestPanel<InMemoryConfigStore>, gesture| {
+            let seen = panel.render().view.key;
+            let answer = panel.answer_press("cpu", &seen, false, gesture).unwrap();
+            answer.view.view.key
+        };
+        assert_eq!(made(&mut panel, Gesture::Tap), "root/main");
+        assert_eq!(panel.input().recorded(), vec![]);
+        made(&mut panel, Gesture::LongPress);
+        assert_eq!(panel.input().recorded(), m);
+
+        press_here(&mut panel, "lock").unwrap();
+        let cpu = button_of(&panel, "cpu");
+        assert_eq!(cpu["longPress"]["enabled"], true);
+        assert_eq!(cpu["doubleTap"]["enabled"], false);
+        made(&mut panel, Gesture::LongPress);
+        assert_eq!(panel.input().recorded(), [m.clone(), m].concat());
+        assert_eq!(made(&mut panel, Gesture::DoubleTap), "root/main");
+        press_here(&mut panel, "lock").unwrap();
+        assert_eq!(made(&mut panel, Gesture::DoubleTap), "root/other");
+    }
+
+    /// C14: one fails, and the rest of the page goes on, in the same round and in
+    /// the next. It keeps its name and its tap.
+    #[test]
+    fn a_widget_that_fails_leaves_the_rest_as_they_were() {
+        let clock =
+            r#"id: clock, position: { row: 0, col: 2 }, label: "{value}", show: { source: clock }"#;
+        let key = r#"id: map, position: { row: 0, col: 3 }, keys: "m", label: "Map""#;
+        let (mut panel, readings, widgets) = metered(&[CPU, RAM, clock, key]);
+        widgets.set_brain(|ask| {
+            if ask.params[&word("measure")] == choice("cpu") {
+                Err(WidgetError::OutOfTime)
+            } else {
+                Ok(FakeWidgets::measured(ask))
+            }
+        });
+        let start = Instant::now();
+        for (step, memory) in [(0, 61), (1, 72)] {
+            readings.set_memory(Some(memory_at(memory)));
+            assert!(panel.read_due(start + EVERY * step));
+            let cpu = button_of(&panel, "cpu");
+            assert_eq!(cpu["label"], "CPU");
+            assert_eq!(cpu["widget"]["value"], serde_json::Value::Null);
+            assert_eq!(cpu["widget"]["level"], "ok");
+            let ram = button_of(&panel, "ram");
+            assert_eq!(ram["widget"]["value"]["text"], memory.to_string());
+            assert_eq!(button_of(&panel, "clock")["label"], "13:05");
+        }
+        press_here(&mut panel, "map").unwrap();
+        assert_eq!(panel.input().recorded().len(), 2);
+        press_here(&mut panel, "cpu").unwrap();
+        let sent = panel.input().recorded();
+        assert!(sent.contains(&KeyEvent::down(ScanCode(1))), "{sent:?}");
+    }
+
+    #[test]
+    fn a_widget_nobody_has_keeps_its_button() {
+        let gone = r#"id: gone, position: { row: 0, col: 1 }, label: "Gone", keys: "m", widget: { name: not-here, look: dial }"#;
+        let (mut panel, _, _) = metered(&[CPU, gone]);
+        assert!(panel.read_due(Instant::now()));
+        let gone = button_of(&panel, "gone");
+        assert_eq!(gone["label"], "Gone");
+        assert_eq!(gone["enabled"], true);
+        assert_eq!(gone["widget"]["value"], serde_json::Value::Null);
+        assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "46");
+        press_here(&mut panel, "gone").unwrap();
+        assert_eq!(panel.input().recorded().len(), 2);
+    }
+
+    #[test]
+    fn a_new_template_asks_its_widgets_at_once() {
+        let (mut panel, _, widgets) = metered(&[CPU]);
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+        panel
+            .switch_template("other.yaml", &single(&with_buttons(&[CPU])))
+            .unwrap();
+        let value = |panel: &TestPanel<InMemoryConfigStore>| {
+            button_of(panel, "cpu")["widget"]["value"].clone()
+        };
+        assert_eq!(value(&panel), serde_json::Value::Null);
+        assert!(panel.read_due(start + Duration::from_millis(1)));
+        assert_eq!(value(&panel)["text"], "46");
+        assert_eq!(widgets.asks().len(), 2);
+    }
+
+    /// The UI asks for them once, by the key each button has.
+    #[test]
+    fn the_looks_are_apart_from_the_view() {
+        let (panel, _, widgets) = metered(&[CPU, RAM]);
+        let looks = panel.widget_looks();
+        let cpu = button_of(&panel, "cpu");
+        let key = cpu["widget"]["look"].as_str().unwrap();
+        let name = plinth_domain::WidgetName::new("performance-meter").unwrap();
+        let drawing = widgets.look(&name, &word("radar")).unwrap();
+        assert_eq!(looks.get(key).map(String::as_str), Some(&*drawing));
+        assert!(!cpu.to_string().contains("<svg"), "{cpu}");
+    }
+
+    /// A button without one is sent as it was.
+    #[test]
+    fn a_button_without_a_widget_says_nothing_of_it() {
+        let (panel, _, _) = metered(&[r#"id: map, position: { row: 0, col: 0 }, keys: "m""#]);
+        assert_eq!(button_of(&panel, "map").get("widget"), None);
+    }
+
+    /// C14: the brain of one breaks with the panel taken, and the panel answers.
+    #[test]
+    fn a_widget_that_panics_leaves_the_panel_as_it_was() {
+        let (panel, _, widgets) = metered(&[CPU, RAM]);
+        widgets.set_brain(|ask| {
+            assert!(ask.params[&word("measure")] != choice("cpu"), "it broke");
+            Ok(FakeWidgets::measured(ask))
+        });
+        let panel = Mutex::new(panel);
+        let told = std::cell::Cell::new(0);
+
+        crate::readings::read_once(&panel, Instant::now(), || told.set(told.get() + 1));
+
+        assert!(!panel.is_poisoned());
+        assert_eq!(told.get(), 1);
+        let mut panel = panel.into_inner().unwrap();
+        let value = |id: &str| button_of(&panel, id)["widget"]["value"].clone();
+        assert_eq!(value("cpu"), serde_json::Value::Null);
+        assert_eq!(value("ram")["text"], "61");
+        press_here(&mut panel, "cpu").unwrap();
+        assert!(!panel.input().recorded().is_empty());
+    }
+
+    /// Every two seconds, and not each time the panel looks at what is due.
+    #[test]
+    fn a_widget_that_failed_is_asked_again_in_its_turn() {
+        let (mut panel, _, widgets) = metered(&[CPU]);
+        widgets.set_brain(|_| Err(WidgetError::OutOfTime));
+        let start = Instant::now();
+        for at in [0, 100, 200, 1999] {
+            panel.read_due(start + Duration::from_millis(at));
+        }
+        assert_eq!(widgets.asks().len(), 1);
+        widgets.set_brain(|ask| Ok(FakeWidgets::measured(ask)));
+        assert!(panel.read_due(start + EVERY));
+        assert_eq!(widgets.asks().len(), 2);
+        assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "46");
+    }
+
+    /// C14: a page of slow ones is asked in more than one look, and each of them has
+    /// its value.
+    #[test]
+    fn who_there_was_no_time_for_goes_in_the_next_look() {
+        let (mut panel, _, widgets) = metered(&[CPU, RAM]);
+        let start = Instant::now();
+        let one_each = |panel: &mut TestPanel<InMemoryConfigStore>, at: u64| {
+            let before = widgets.asks().len();
+            panel.read_due_while(start + Duration::from_millis(at), &mut || {
+                widgets.asks().len() == before
+            });
+            ["cpu", "ram"].map(|id| {
+                let value = button_of(panel, id)["widget"]["value"].clone();
+                value["text"].as_str().map(str::to_string)
+            })
+        };
+        let some = |text: &str| Some(text.to_string());
+        assert_eq!(one_each(&mut panel, 0), [some("46"), None]);
+        assert_eq!(one_each(&mut panel, 100), [some("46"), some("61")]);
+        assert_eq!(one_each(&mut panel, 200), [some("46"), some("61")]);
+        assert_eq!(widgets.asks().len(), 2);
+    }
+
+    /// What is on screen changes, and not what was read.
+    #[test]
+    fn another_language_keeps_what_a_widget_said() {
+        let (mut panel, _, widgets) = metered(&[CPU]);
+        assert!(panel.read_due(Instant::now()));
+        assert!(panel.set_own_language(LanguageTag::parse("es").unwrap()));
+        assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "46");
+        assert_eq!(widgets.asks().len(), 1);
+    }
+
+    /// A template without widgets asks for no drawing.
+    #[test]
+    fn only_the_looks_of_the_template_are_sent() {
+        let plain = panel_with(ONE_BUTTON_TEMPLATE);
+        assert_eq!(plain.widget_looks(), BTreeMap::new());
+        let (panel, _, _) = metered(&[CPU]);
+        let looks: Vec<String> = panel.widget_looks().into_keys().collect();
+        assert_eq!(
+            looks,
+            ["performance-meter/gauge", "performance-meter/radar"]
+        );
+    }
+
+    /// The panel is let go after the first that takes longer than a look may, however
+    /// many there are.
+    #[test]
+    fn a_look_does_not_keep_the_panel_for_a_page_of_slow_ones() {
+        let (panel, _, widgets) = metered(&[CPU, RAM]);
+        widgets.set_brain(|ask| {
+            std::thread::sleep(crate::readings::ASK_FOR + Duration::from_millis(5));
+            Ok(FakeWidgets::measured(ask))
+        });
+        let panel = Mutex::new(panel);
+        let start = Instant::now();
+        for (at, asked) in [(0, 1), (100, 2), (200, 2)] {
+            crate::readings::read_once(&panel, start + Duration::from_millis(at), || {});
+            assert_eq!(widgets.asks().len(), asked, "{at}");
+        }
     }
 }

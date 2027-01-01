@@ -28,7 +28,9 @@ beforeEach(() => {
   asked = [];
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation((cmd: string) =>
-    cmd === "template_images" ? Promise.resolve({}) : new Promise((answer) => asked.push({ cmd, answer: answer as Asked["answer"] })),
+    ["template_images", "widget_looks"].includes(cmd)
+      ? Promise.resolve({})
+      : new Promise((answer) => asked.push({ cmd, answer: answer as Asked["answer"] })),
   );
   usePanelStore.setState({ ...usePanelStore.getInitialState(), view: saying("before") }, true);
 });
@@ -85,7 +87,11 @@ const imageOnScreen = () => store().images.t1i0;
 function withImages() {
   const rust = { image: BEFORE };
   vi.mocked(invoke).mockImplementation((cmd: string) =>
-    cmd === "template_images" ? Promise.resolve({ t1i0: rust.image }) : new Promise((answer) => asked.push({ cmd, answer: answer as Asked["answer"] })),
+    cmd === "widget_looks"
+      ? Promise.resolve({})
+      : cmd === "template_images"
+        ? Promise.resolve({ t1i0: rust.image })
+        : new Promise((answer) => asked.push({ cmd, answer: answer as Asked["answer"] })),
   );
   return rust;
 }

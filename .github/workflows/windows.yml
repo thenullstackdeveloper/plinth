@@ -59,26 +59,55 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --features plinth-application/testing -- -D warnings
 
-      - name: Tests
-        run: cargo test --workspace --features plinth-application/testing
+      - name: Architectural fitness test
+        shell: bash
+        run: ./scripts/fitness.sh
+
+      - name: Tests of every crate but plinth-infra
+        run: cargo test --workspace --exclude plinth-infra --features plinth-application/testing
+
+  rust-infra:
+    # The tests of this crate take as long as those of all the others: apart, so that neither job
+    # comes near its limit of time.
+    # A branch of this repository is tested by its push; only a fork needs the pull request.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-rust-infra-${{ hashFiles('Cargo.lock') }}
+
+      - name: Tests of plinth-infra
+        run: cargo test -p plinth-infra --features plinth-application/testing
+
+      # It says how long a question takes at the most, and fails only over 20 ms.
+      - name: How long a question to a widget takes
+        run: cargo test -p plinth-infra --features plinth-application/testing --lib how_long -- --ignored --nocapture
 
       # They change the settings of the bin of the user, which Windows may keep for as long as a
       # program runs: each one on its own, and only here, whose Windows is thrown away.
       - name: Tests of the Recycle Bin that is off, full or on the network
         timeout-minutes: 5
         run: |
-          $listed = cargo test --workspace --features plinth-application/testing --lib -- --ignored --list recycle_bin
+          $listed = cargo test -p plinth-infra --features plinth-application/testing --lib -- --ignored --list recycle_bin
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $tests = @($listed | Select-String '^(\S+): test$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
           if ($tests.Count -lt 5) { throw "only $($tests.Count) tests of the bin were found" }
           foreach ($test in $tests) {
-            cargo test --workspace --features plinth-application/testing --lib -- --ignored --exact --nocapture $test
+            cargo test -p plinth-infra --features plinth-application/testing --lib -- --ignored --exact --nocapture $test
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-
-      - name: Architectural fitness test
-        shell: bash
-        run: ./scripts/fitness.sh
 
   real-panel:
     # Opens the real Plinth, a test build with data of its own, and drives it: a mouse and a

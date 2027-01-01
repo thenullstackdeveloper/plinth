@@ -11,8 +11,9 @@
 set -euo pipefail
 
 DIRS=(crates/plinth-domain/src crates/plinth-application/src)
-# Infrastructure, serialization and OS crates that must not appear in the core.
-FORBIDDEN='evdev|tauri|quick_xml|jsonschema|serde|serde_json|serde_yaml_ng|saphyr_parser|dirs|windows|raw_window_handle'
+# Infrastructure, serialization and OS crates that must not appear in the core,
+# and the interpreter of the widgets.
+FORBIDDEN='evdev|tauri|quick_xml|jsonschema|serde|serde_json|serde_yaml_ng|saphyr_parser|dirs|windows|raw_window_handle|wasmi'
 
 status=0
 

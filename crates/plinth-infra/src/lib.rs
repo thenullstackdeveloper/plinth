@@ -36,6 +36,7 @@ pub mod launch_windows;
 pub mod launchers;
 pub mod mouse_guard;
 pub mod open_apps;
+pub mod plugins;
 pub mod readings;
 pub mod record;
 pub mod recycle_bin;

@@ -589,6 +589,11 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         r##"`lock` está en la barra lateral, que no admite `sublabel`"##,
     ),
     (
+        "sidebar-widget.yaml",
+        r##"`cpu` is in the sidebar, which does not allow `widget`"##,
+        r##"`cpu` está en la barra lateral, que no admite `widget`"##,
+    ),
+    (
         "steps-ends-with-wait.yaml",
         r##"`idle` ends its steps with a wait, which does nothing"##,
         r##"los pasos de `idle` terminan con una espera, que no hace nada"##,
@@ -772,6 +777,26 @@ const GOLDEN: &[(&str, &str, &str)] = &[
         "version-unquoted.yaml",
         r##"`schema_version` must be quoted, like "1.0""##,
         r##"`schema_version` tiene que ir entre comillas, como "1.0""##,
+    ),
+    (
+        "widget-param-text.yaml",
+        r##"`cpu` gives its widget a `measure` that is not a whole number, `true`, `false` or an option"##,
+        r##"`cpu` da a su widget un `measure` que no es un número entero, `true`, `false` ni una opción"##,
+    ),
+    (
+        "widget-with-icon.yaml",
+        r##"`cpu` has a `widget`, which does not allow `icon`"##,
+        r##"`cpu` tiene un `widget`, que no admite `icon`"##,
+    ),
+    (
+        "widget-with-show.yaml",
+        r##"`cpu` has a `widget`, which does not allow `show`"##,
+        r##"`cpu` tiene un `widget`, que no admite `show`"##,
+    ),
+    (
+        "widget-with-sublabel.yaml",
+        r##"`cpu` has a `widget`, which does not allow `sublabel`"##,
+        r##"`cpu` tiene un `widget`, que no admite `sublabel`"##,
     ),
     (
         "yaml-duplicate-key.yaml",
@@ -1063,4 +1088,33 @@ fn a_tap_in_a_state_of_the_lock_is_said_in_every_language() {
         );
     }
     assert_eq!(said.len(), 10);
+}
+
+/// Each of the ten languages says in its own words what a button with a widget cannot have, and which
+/// of its `params` is not understood.
+#[test]
+fn the_rules_of_a_widget_are_said_in_every_language() {
+    let nowhere = nowhere();
+    for (name, field) in [
+        ("widget-with-show.yaml", "`show`"),
+        ("widget-param-text.yaml", "`measure`"),
+    ] {
+        let package = corpus().read(name).unwrap();
+        let mut said = std::collections::BTreeSet::new();
+        for language in UiLanguage::ALL {
+            let why = check_template(&package, PANEL_SIZE).unwrap_err();
+            let message = TemplateRefusal::of(&nowhere, Some(name), why)
+                .reason(language)
+                .message;
+            for named in ["`cpu`", field] {
+                assert!(message.contains(named), "{language:?}: {message}");
+            }
+            // A sentence, and not a word put there meanwhile.
+            assert!(message.chars().count() > 18, "{language:?}: {message}");
+            assert!(
+                said.insert(message.clone()),
+                "{language:?} repeats {message}"
+            );
+        }
+    }
 }

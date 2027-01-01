@@ -1033,6 +1033,8 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::NothingToDoOrShow => {
             format!("{}에 실행할 동작도 표시할 내용도 없어요", who(at))
         }
+        InvalidCode::WidgetWithField { field } => format!("{}에는 `widget` 필드가 있어서 `{field}` 필드를 쓸 수 없어요", who(at)),
+        InvalidCode::WidgetParamNotUnderstood { param } => format!("{}의 위젯에 지정한 `{param}` 값이 정수, `true`, `false`, 선택 항목 중 어느 것도 아니에요", who(at)),
         InvalidCode::GestureWithoutTap => format!(
             "{}에 `long_press` 또는 `double_tap` 필드가 있지만 탭 동작이 없어요",
             who(at)

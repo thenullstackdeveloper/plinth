@@ -55,7 +55,8 @@ cargo test -p plinth-infra uinput -- --ignored                 # real uinput tes
 Two workflows run on every push, to any branch:
 
 - [`CI`](../.github/workflows/ci.yml): formatting, Clippy and the Rust tests of the portable crates on Linux,
-  and the interface tests, Vitest and Playwright, on Windows.
+  where it compiles again the brain of each widget and compares it with the versioned one; and the interface
+  tests, Vitest and Playwright, on Windows.
 - [`Windows`](../.github/workflows/windows.yml): Clippy, all the Rust tests and the architecture boundaries,
   on Windows. It also opens the real panel and presses its keys with a mouse and a finger, with a Notepad in
   front of it, and it runs the installer and the uninstaller, and checks when they delete the user's data.

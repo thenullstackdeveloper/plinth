@@ -501,6 +501,10 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   recompute what is on screen with `refresh_shown`, which keeps the lock, the side, the view and
   what the buttons keep running; the lock goes off if nobody could take it off any more
   (`usecases::can_unlock`), as when a template is saved.
+- `plugins` — `WasmWidgets`, the `Widgets` impl: each widget is a folder of `plugins/`, next to the
+  templates Plinth brings, read once as it starts. `manifest` reads its card whole and refuses a field it
+  does not know, `look_svg` checks each drawing, and `wasm` is the cage of its brain. See
+  [Widgets](#widgets).
 - `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
   `.streamDeckProfile` within limits (64 MiB, 4096 entries, 16 MiB an entry, 1 MiB a manifest,
   no path outside its folder, `__MACOSX/` and `.DS_Store` skipped); `translate` makes the YAML
@@ -818,6 +822,57 @@ What a person reads on screen is in the language of Plinth.
   languages of Windows, in their order, as they were when Plinth opened. `Mutex<Language>` is a copy,
   locked last, after the panel.
 
+## Widgets
+
+A widget is a **brain** and its **looks**. The brain is a WebAssembly module that answers what to show;
+a look is an SVG with its styles that draws it. Plinth trusts neither, though today it ships them all.
+
+| What | Where |
+|---|---|
+| What a template asks for: `WidgetUse`, its name, its look and its `params` | `plinth-domain`, `widget.rs` |
+| What a brain is asked and answers, as types: `WidgetAsk`, `WidgetAnswer` | `plinth-domain`, `widget.rs` |
+| The port `Widgets`, the card (`WidgetCard`), which value of a setting wins (`resolve`) and when a brain is asked (`ask_widgets`) | `plinth-application`, `widgets.rs` |
+| The colours of its key and of its drawing | `plinth-application`, `query_render_state_with` |
+| The files, the JSON, the interpreter and the check of the drawings | `plinth-infra`, `plugins/` |
+| The card, the source of the brain (`brain.ts`), the compiled one (`brain.wasm`) and the looks | `plugins/<name>/` |
+| The drawing on the panel, in a shadow root of its own | `ui/src/components/WidgetCell.tsx` |
+
+**The cage** (`wasm.rs`). A module that asks for anything from outside is refused before any of it runs: a
+brain can open no file, no connection and no program, since it is given no function. Each question is asked
+in an instance of its own, which ends with the answer, so a brain remembers nothing. A question may take
+`QUESTION_FUEL` units of work, its start with it, 4 MB of memory and 4096 elements of a table. Past any of
+them it is cut, and so is one that breaks, even if what panics is the interpreter.
+
+**What they say to each other**, version 1 (`abi`). The module exports `memory`, `alloc(length) -> place` and
+`handle(place, length) -> place and length`, the place in the upper 32 bits. Both are JSON:
+
+```json
+{"abi":1,"do":"show","params":{"measure":"cpu","unit":"percent"},"settings":{"cpu_warn":70,"cpu_alarm":80},
+ "readings":{"cpu":{"percent":46},"memory":{"percent":61,"tenths":195,"total_tenths":319}}}
+{"value":{"kind":"percent","number":46},"level":"ok","numbers":{"fill":46,"points":4,"mark":0}}
+```
+
+Only what its card says it `reads` is told, and what could not be read is not there. `value` is `percent`,
+0 to 100, or `gigabytes`, in tenths, or nothing, which is the dash. `level` is `ok`, `warn` or `alarm`.
+`numbers` are 16 at the most, whole, from −100000 to 100000, and each has the name of a word. An answer
+of more than 8 KB, or with any other field, is no answer. So **an answer has no way to ask for a key**:
+nothing of a widget reaches `InputSender`, and `press` does not know there is one. Plinth writes the number,
+its decimals, its unit and the dash.
+
+**When** (`ask_widgets`). With the readings, every two seconds and only on screen; each reading is asked
+once a round for every panel. A brain is not asked again what it has answered: only when a reading it
+takes, its settings or its `params` change. A look at a panel asks for 30 ms (`ASK_FOR`) and one question more
+at the most; who is left goes in the next look. One that fails leaves its button with its name and a dash,
+is asked again two seconds later, and the others go on.
+
+**The looks** (`look_svg.rs`). One is refused if it has a `script`, a `foreignObject`, an `iframe` or an
+element that is not of SVG, an attribute that runs something, or anything that points out of the drawing.
+They travel apart from the view, as the images do: `widget_looks` gives them by their key,
+`performance-meter/radar`.
+
+**To change a brain**, edit `plugins/<name>/brain.ts`, run `npm ci` in `plugins/` once and then
+`node build.mjs`. The module is versioned with its source: CI compiles it again and compares the bytes.
+
 ## Three action categories
 
 - **Game actions** → a semantic action resolved to keys by the game's keybind provider; they emit
@@ -848,7 +903,8 @@ A template never carries a path or a command. It may name a launcher (`app.launc
 which the catalog turns into `AppAction::Launch` only for a valid `LauncherName`; what a name
 opens is defined by the user in `launchers.json` or shipped by Plinth, and the user can hide it.
 A name no launcher shows is not on the panel, so an imported template cannot open anything the
-user did not set up.
+user did not set up. It may name a widget too, which is one of Plinth's, with settings that are only numbers,
+yes or no, or one of a list ([Widgets](#widgets)).
 
 ## Design tokens and template themes
 
@@ -934,3 +990,4 @@ Commands: see [Development](development.md) and [Input on Linux](input-linux.md)
 - Security boundary: `crates/plinth-domain/src/catalog.rs` and `action.rs`.
 - SC adapter: `crates/plinth-infra/src/keybinds_sc.rs`.
 - Template contract: `schema/plinth.template.schema.json` + `template_fs.rs`.
+- The cage of the widgets: `crates/plinth-infra/src/plugins/wasm.rs`.

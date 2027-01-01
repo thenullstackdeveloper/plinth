@@ -36,6 +36,16 @@ jobs:
       - name: Tests (excludes #[ignore], which require /dev/uinput)
         run: cargo test --workspace --exclude plinth-tauri --features plinth-application/testing
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install what compiles the brains of the widgets
+        run: npm --prefix plugins ci
+
+      - name: The brain of each widget is the one its source makes
+        run: cargo test -p plinth-infra --features plinth-application/testing --test plugins -- --ignored
+
       - name: Architectural fitness test
         run: ./scripts/fitness.sh
 

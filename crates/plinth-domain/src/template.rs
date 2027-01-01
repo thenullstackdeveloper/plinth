@@ -19,6 +19,7 @@ use crate::runtime::LockRule;
 use crate::show::{Condition, Face, Reading, Show, Source};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeName, ThemeOverrides, Tone, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
+use crate::widget::WidgetUse;
 
 /// Identifier of a component, unique within the template.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -151,14 +152,16 @@ pub struct Component {
     /// The colour function the button asks for, under its `style`; `None`
     /// for a button that asks for none.
     pub tone: Option<Tone>,
-    /// What a tap fires, `None` for a button that only shows a source:
-    /// it is not a button to press.
+    /// What a tap fires, `None` for a button that only shows a source,
+    /// which is not a button to press, or a widget.
     pub action: Option<Action>,
     /// What a long press fires, `None` for a button without one.
     pub long_press: Option<Action>,
     /// The source whose value the button shows in its label, where it
     /// says `{value}`; `None` for a button that shows none.
     pub show: Option<Show>,
+    /// The widget the button shows; `None` for a button without one.
+    pub widget: Option<WidgetUse>,
     /// What a double tap fires, `None` for a button without one.
     pub double_tap: Option<Action>,
     /// What the template wrote for `disabled_when_locked`: whether the
@@ -206,19 +209,19 @@ impl Component {
     /// `disabled_when_locked` says, for every gesture, or the default of the
     /// gesture's own action when it says nothing. The lock toggle always
     /// `Allows`, whatever it says, so the panel can always be unlocked, and
-    /// so does a button with no tap, which fires nothing. A gesture the
-    /// button does not have follows its tap.
+    /// so does a gesture of a button with neither it nor a tap, which fires
+    /// nothing. A gesture the button does not have follows its tap.
     pub fn lock_rule_for(&self, gesture: Gesture) -> LockRule {
-        let Some(tap) = &self.action else {
+        let Some(action) = self.action_for(gesture).or(self.action.as_ref()) else {
             return LockRule::Allows;
         };
-        if matches!(tap, Action::App(AppAction::ToggleLock)) {
+        if matches!(self.action, Some(Action::App(AppAction::ToggleLock))) {
             return LockRule::Allows;
         }
         match self.disabled_when_locked {
             Some(true) => LockRule::Blocks,
             Some(false) => LockRule::Allows,
-            None => LockRule::default_for(self.action_for(gesture).unwrap_or(tap)),
+            None => LockRule::default_for(action),
         }
     }
 
@@ -868,11 +871,13 @@ impl TemplateBuilder {
     ///    folder has a way back on screen, by the actions of every gesture;
     /// 7. every `ImageRef` (button image and icon, the backgrounds of every
     ///    page, the default one and the panel's) points to one of `images`;
-    /// 8. what a button that shows a source, or has no tap, allows, each
-    ///    over every button before the next: no `show` on a tap that is a
+    /// 8. what a button that shows a source or a widget, or has no tap,
+    ///    allows, each over every button before the next: no `show`,
+    ///    `sublabel` nor `icon` with a `widget`, then no `show` on a tap that is a
     ///    `hold`, a `loop` or a `repeat`, then none on a tap that is a panel
-    ///    action, then no button with neither a tap nor a `show`, then no
-    ///    `long_press` or `double_tap` without a tap, then no `self.toggle`
+    ///    action, then no button with neither a tap, a `show` nor a `widget`,
+    ///    then no `long_press` or `double_tap` without a tap or a `widget`,
+    ///    then no `self.toggle`
     ///    without a tap, then no `every_ms` for `self.toggle`, then no
     ///    `states` for the clock, then no face with a condition its source does not
     ///    take, then no face with a tap on a button without one, then no
@@ -911,6 +916,7 @@ impl TemplateBuilder {
             gestures: self.gestures,
             swipe_disabled_when_locked: self.swipe_disabled_when_locked,
             english_base: self.english_base,
+            decimal_mark: '.',
         })
     }
 
@@ -1093,6 +1099,7 @@ impl TemplateBuilder {
                 Container::Sidebar(bar) => {
                     for component in &bar.components {
                         for (field, used) in [
+                            ("widget", component.widget.is_some()),
                             ("sublabel", component.visual.sublabel.is_some()),
                             ("row_span", component.position.row_span != 1),
                             ("col_span", component.position.col_span != 1),
@@ -1180,11 +1187,12 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// What a button that shows a source, or has no tap, allows: each
+    /// What a button that shows a source or a widget, or has no tap, allows: each
     /// check of step 8 of [`TemplateBuilder::build`] over every button, in
     /// order, before the next.
     fn check_shows(&self) -> Result<(), TemplateInvalid> {
-        let checks: [fn(&Component) -> Option<InvalidCode>; 12] = [
+        let checks: [fn(&Component) -> Option<InvalidCode>; 13] = [
+            widget_with_field,
             show_with_running_action,
             show_on_panel_action,
             nothing_to_do_or_show,
@@ -1268,6 +1276,8 @@ pub struct Template {
     /// of its texts, or the keys of a gesture, has its languages beside it. Else nobody says which
     /// language it is in, as in the templates written before that.
     english_base: bool,
+    /// What goes before the decimals of the number of a widget.
+    decimal_mark: char,
 }
 
 impl Template {
@@ -1620,6 +1630,8 @@ impl Template {
     /// writes it.
     pub fn writing_numbers_in(&self, language: &LanguageTag) -> Template {
         let mark = decimal_mark(language);
+        let has_widgets = containers(&self.pages, &self.folders, &self.sidebar)
+            .any(|c| c.components().iter().any(|one| one.widget.is_some()));
         let (pages, folders, sidebar) =
             each_button(&self.pages, &self.folders, &self.sidebar, |component| {
                 let mut component = component.clone();
@@ -1632,8 +1644,16 @@ impl Template {
             pages,
             folders,
             sidebar,
+            // Without a widget nobody writes with it: the template is the same.
+            decimal_mark: if has_widgets { mark } else { self.decimal_mark },
             ..self.clone()
         }
+    }
+
+    /// What goes before the decimals of the number of a widget: `.` until
+    /// [`Template::writing_numbers_in`] says another.
+    pub fn decimal_mark(&self) -> char {
+        self.decimal_mark
     }
 }
 
@@ -2261,16 +2281,37 @@ fn show_on_panel_action(component: &Component) -> Option<InvalidCode> {
     (panel && !shows_itself).then_some(InvalidCode::ShowOnPanelAction)
 }
 
-/// A button has a tap, a source to show, or both.
+/// A button with a widget has nothing else to show: no source, no second text,
+/// in any language, and no icon, whose place is that of the drawing.
+fn widget_with_field(component: &Component) -> Option<InvalidCode> {
+    component.widget.as_ref()?;
+    let has_sublabel = component.visual.sublabel.is_some()
+        || component
+            .languages
+            .values()
+            .any(|entry| entry.sublabel.is_some());
+    [
+        ("show", component.show.is_some()),
+        ("sublabel", has_sublabel),
+        ("icon", component.visual.icon.is_some()),
+    ]
+    .into_iter()
+    .find(|(_, used)| *used)
+    .map(|(field, _)| InvalidCode::WidgetWithField { field })
+}
+
+/// A button has a tap, something to show, a source or a widget, or both.
 fn nothing_to_do_or_show(component: &Component) -> Option<InvalidCode> {
-    (component.action.is_none() && component.show.is_none())
+    (component.action.is_none() && component.show.is_none() && component.widget.is_none())
         .then_some(InvalidCode::NothingToDoOrShow)
 }
 
-/// A button without a tap has no other gesture either.
+/// A button without a tap has no other gesture either, but for one with a
+/// widget: its template says which gesture does something.
 fn gesture_without_tap(component: &Component) -> Option<InvalidCode> {
     let gesture = component.long_press.is_some() || component.double_tap.is_some();
-    (component.action.is_none() && gesture).then_some(InvalidCode::GestureWithoutTap)
+    (component.action.is_none() && component.widget.is_none() && gesture)
+        .then_some(InvalidCode::GestureWithoutTap)
 }
 
 /// A button that shows `self.toggle` has a tap to switch it.
@@ -2486,7 +2527,7 @@ mod tests {
     use crate::key::{KeyChord, KeyMacro, ScanCode};
     use crate::language::FaceEntry;
     use crate::show::Condition;
-    use crate::testing::{ComponentBuilder, TemplateFixture};
+    use crate::testing::{performance_meter, ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
     use crate::view::FolderId;
 
@@ -2934,6 +2975,152 @@ mod tests {
         assert_eq!(
             built.unwrap_err(),
             on_button("b", InvalidCode::ShowWithRunningAction)
+        );
+    }
+
+    // --- Widgets ---
+
+    fn meter() -> ComponentBuilder {
+        ComponentBuilder::button("cpu").widget(performance_meter(&[]))
+    }
+
+    fn a_picture() -> ImageAsset {
+        ImageAsset {
+            origin: crate::image::ImageOrigin::File(
+                crate::image::ImagePath::parse("a.png").unwrap(),
+            ),
+            kind: crate::image::ImageKind::Png,
+            width: 1,
+            height: 1,
+            animated: false,
+            bytes: vec![1u8].into(),
+        }
+    }
+
+    #[test]
+    fn a_widget_needs_no_tap() {
+        let template = only(meter().no_tap()).unwrap();
+        let button = &template.pages()[0].components()[0];
+        assert_eq!(button.action, None);
+        assert_eq!(button.widget, Some(performance_meter(&[])));
+        // And it may have any.
+        for tap in [
+            keys_m(),
+            hold_of(&[17]),
+            repeat_of(100),
+            Action::App(AppAction::ToggleLock),
+        ] {
+            assert!(only(meter().tap(tap.clone())).is_ok(), "{tap:?}");
+        }
+    }
+
+    #[test]
+    fn a_widget_takes_a_long_press_without_a_tap() {
+        let template = only(meter().no_tap().long_press(keys_m())).unwrap();
+        let button = &template.pages()[0].components()[0];
+        assert_eq!(button.action_for(Gesture::LongPress), Some(&keys_m()));
+        assert_eq!(button.action_for(Gesture::Tap), None);
+        assert!(only(meter().no_tap().double_tap(keys_m())).is_ok());
+        // Without the widget it still needs one.
+        let plain = ComponentBuilder::button("cpu").show(clock_show()).no_tap();
+        assert_eq!(
+            only(plain.long_press(keys_m())).unwrap_err(),
+            on_button("cpu", InvalidCode::GestureWithoutTap)
+        );
+    }
+
+    /// A gesture with no tap beside it is as any other for the lock.
+    #[test]
+    fn the_lock_stops_a_gesture_of_a_widget_without_a_tap() {
+        let next_page = || Action::App(AppAction::Navigate(NavIntent::NextPage));
+        let build = |button: ComponentBuilder| button.build();
+        for (gesture, moves, sends) in [
+            (
+                Gesture::LongPress,
+                meter().no_tap().long_press(next_page()),
+                meter().no_tap().long_press(keys_m()),
+            ),
+            (
+                Gesture::DoubleTap,
+                meter().no_tap().double_tap(next_page()),
+                meter().no_tap().double_tap(keys_m()),
+            ),
+        ] {
+            let rule = |button: ComponentBuilder| build(button).lock_rule_for(gesture);
+            assert_eq!(rule(moves.clone()), LockRule::Blocks, "{gesture:?}");
+            assert_eq!(rule(sends.clone()), LockRule::Allows, "{gesture:?}");
+            // What the template says counts more.
+            let said =
+                |button: ComponentBuilder, disabled| rule(button.disabled_when_locked(disabled));
+            assert_eq!(said(moves, false), LockRule::Allows, "{gesture:?}");
+            assert_eq!(said(sends, true), LockRule::Blocks, "{gesture:?}");
+        }
+    }
+
+    #[test]
+    fn a_widget_takes_no_show() {
+        let refused = |button: ComponentBuilder| only(button).unwrap_err();
+        let with = |field| on_button("cpu", InvalidCode::WidgetWithField { field });
+        assert_eq!(refused(meter().no_tap().show(clock_show())), with("show"));
+        assert_eq!(refused(meter().show(clock_show())), with("show"));
+        let built = TemplateFixture::new()
+            .page(vec![meter().icon(ImageRef(0)).build()])
+            .builder()
+            .images(vec![a_picture()])
+            .build();
+        assert_eq!(built.unwrap_err(), with("icon"));
+        let mut two_lines = meter().build();
+        two_lines.visual.sublabel = Some("GPU".into());
+        let built = TemplateFixture::new().page(vec![two_lines]).try_build();
+        assert_eq!(built.unwrap_err(), with("sublabel"));
+        // Nor in another language.
+        let mut in_spanish = meter().language("es", None, Some("Procesador")).build();
+        let spanish = LanguageTag::parse("es").unwrap();
+        let entry = in_spanish.languages.get_mut(&spanish).unwrap();
+        entry.sublabel = Some("GPU".into());
+        let built = TemplateFixture::new().page(vec![in_spanish]).try_build();
+        assert_eq!(built.unwrap_err(), with("sublabel"));
+    }
+
+    /// A picture goes under the drawing, and its name has its languages.
+    #[test]
+    fn a_widget_takes_the_looks_of_a_button() {
+        let mut button = meter()
+            .no_tap()
+            .image(ImageRef(0))
+            .label("CPU")
+            .language("es", None, Some("Procesador"))
+            .build();
+        button.visual.hide_label = true;
+        button.tone = Some(Tone::Success);
+        let built = TemplateFixture::new()
+            .page(vec![button.clone()])
+            .builder()
+            .images(vec![a_picture()])
+            .build();
+        assert_eq!(built.unwrap().pages()[0].components(), [button]);
+    }
+
+    #[test]
+    fn a_widget_is_not_for_the_sidebar() {
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("map").build()])
+            .sidebar(vec![meter().build()])
+            .try_build();
+        assert_eq!(
+            built.unwrap_err(),
+            on_button("cpu", InvalidCode::NotAllowedInSidebar { field: "widget" })
+        );
+    }
+
+    /// Its cells would be a hole.
+    #[test]
+    fn shown_keeps_a_widget_without_a_tap() {
+        let template = only(meter().no_tap()).unwrap();
+        let shown = template.shown(|_| false);
+        assert_eq!(
+            shown.pages()[0].components(),
+            template.pages()[0].components()
         );
     }
 

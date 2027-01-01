@@ -102,8 +102,14 @@ fn the_build_compiles_the_ui_first() {
 
 #[test]
 fn the_installer_ships_the_licence_and_the_notices() {
+    let mut resources = tauri_conf()["bundle"]["resources"].clone();
+    // Those of the widgets are in `the_installer_ships_the_widgets_and_not_what_makes_them`.
+    resources
+        .as_object_mut()
+        .expect("a map")
+        .retain(|_, to| !to.as_str().unwrap_or_default().starts_with("plugins/"));
     assert_eq!(
-        tauri_conf()["bundle"]["resources"],
+        resources,
         json!({
             "../../LICENSE": "LICENSE",
             "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
@@ -151,6 +157,147 @@ fn the_installer_ships_the_builtin_templates() {
         ["desktop/", "features.yaml", "v-rising/"],
         "everything in bundled-templates is installed"
     );
+}
+
+/// The files under `folder`, at any depth, by their path from there.
+fn files_under(folder: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(folder)
+        .unwrap_or_else(|error| panic!("{} can be read: {error}", folder.display()));
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.expect("its entries can be read").path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            let inside = files_under(&path).into_iter();
+            files.extend(inside.map(|file| format!("{name}/{file}")));
+        } else {
+            files.push(name);
+        }
+    }
+    files
+}
+
+/// Where each file of `plugins/` is installed, as Tauri reads `resources`: a file to its place, and
+/// a folder, or the files of one with `*`, into another.
+fn installed_plugins() -> Vec<String> {
+    let conf = tauri_conf();
+    let resources = conf["bundle"]["resources"].as_object().expect("a map");
+    let mut installed = Vec::new();
+    for (from, to) in resources {
+        let to = to.as_str().expect("where it goes");
+        if !to.starts_with("plugins/") {
+            continue;
+        }
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(from);
+        if let Some((folder, ending)) = from.split_once('*') {
+            let files = files_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join(folder));
+            let files = files.into_iter().filter(|file| file.ends_with(ending));
+            installed.extend(files.map(|file| format!("{to}{file}")));
+        } else if path.is_dir() {
+            installed.extend(files_under(&path).iter().map(|file| format!("{to}{file}")));
+        } else {
+            assert!(path.is_file(), "{from} is not there");
+            installed.push(to.to_string());
+        }
+    }
+    installed.sort();
+    installed
+}
+
+/// The card, the brain and every look of each, and neither the source of the brain nor what
+/// compiles it.
+#[test]
+fn the_installer_ships_the_widgets_and_not_what_makes_them() {
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/performance-meter");
+    assert!(
+        plugin.is_dir(),
+        "plugins/performance-meter is not there yet"
+    );
+    let looks = files_under(&plugin.join("looks"));
+    assert!(looks.contains(&"radar.svg".to_string()), "{looks:?}");
+    let mut expected: Vec<String> = looks.iter().map(|file| format!("looks/{file}")).collect();
+    expected.extend(["brain.wasm".into(), "plugin.json".into()]);
+    expected.sort();
+    let expected: Vec<String> = expected
+        .iter()
+        .map(|file| format!("plugins/performance-meter/{file}"))
+        .collect();
+    assert_eq!(installed_plugins(), expected);
+}
+
+/// Every text of the card of each widget Plinth brings, as those of its templates.
+#[test]
+fn every_text_of_a_widget_is_in_every_language() {
+    let card = repo_file("plugins/performance-meter/plugin.json")
+        .expect("plugins/performance-meter/plugin.json is not there yet");
+    let card: Value = serde_json::from_str(&card).expect("it is JSON");
+    let (mut texts, mut faults) = (0, Vec::new());
+    each_key(&card, "", &mut |at, key, value| {
+        if !["label", "name", "description"].contains(&key) {
+            return;
+        }
+        texts += 1;
+        let english = value["en"].as_str().unwrap_or_default();
+        let same = |tag: &str| value[tag] == value["en"];
+        // The name of the widget and what is measured are called the same everywhere, and a radar,
+        // in the languages of Latin letters. They are written in the ten all the same.
+        let alike = match english {
+            "Performance Meter" | "CPU" | "RAM" | "GB" => {
+                UiLanguage::ALL.iter().all(|one| same(one.tag()))
+            }
+            "Radar" => {
+                UiLanguage::ALL
+                    .iter()
+                    .all(|one| value[one.tag()].is_string())
+                    && !OTHER_LETTERS.iter().any(|tag| same(tag))
+            }
+            _ => false,
+        };
+        if alike {
+            return;
+        }
+        if let Some(fault) = lacks(value) {
+            faults.push(format!("{}: {fault}", join(at, key)));
+        }
+    });
+    // The name, the description, two params with two options each, four settings, a look and its parts.
+    assert!(texts >= 20, "only {texts} texts");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The rule `number` of the roadmap, on one line.
+fn rule_of_the_roadmap(number: usize) -> String {
+    let roadmap = repo_file("docs/roadmap.md").expect("docs/roadmap.md exists");
+    let rules = roadmap
+        .split_once("## Non-negotiable rules")
+        .expect("it has the rules")
+        .1;
+    let rules = rules.split("\n---").next().unwrap();
+    let start = rules.find(&format!("\n{number}. ")).expect("the rule");
+    let rule = &rules[start..];
+    let end = rule.find(&format!("\n{}. ", number + 1));
+    let rule = &rule[..end.unwrap_or(rule.len())];
+    rule.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What a widget shows is a reading, so it fires nothing; and a template asks for one by its name.
+#[test]
+fn the_rules_of_the_roadmap_count_the_widgets() {
+    let readings = rule_of_the_roadmap(2);
+    assert!(readings.contains("it never fires one"), "{readings}");
+    assert!(readings.contains("widget"), "{readings}");
+
+    let templates = rule_of_the_roadmap(4);
+    for text in [
+        "widgets by name, with settings of a closed set of types",
+        "a template never carries a path or a command",
+    ] {
+        assert!(templates.contains(text), "{text}: {templates}");
+    }
+    // Nobody can install one yet.
+    for text in ["install", "permission"] {
+        assert!(!templates.contains(text), "{text}: {templates}");
+    }
 }
 
 /// The sidebar buttons of `template`, each as its id, its label, the icon it

@@ -4,7 +4,7 @@
 //! logic lives here.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::ports::{
     ApplicationsStore, DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion,
@@ -254,6 +254,15 @@ pub fn template_images(
 ) -> Result<BTreeMap<String, String>, String> {
     let panel = panel.lock().map_err(|e| e.to_string())?;
     Ok(panel.template_images())
+}
+
+/// The drawing of each look of the widgets, as SVG, by its key:
+/// `performance-meter/radar`. The UI asks for it at start and on every
+/// `panel-changed`, and not with each reading.
+#[tauri::command]
+pub fn widget_looks(panel: State<'_, Mutex<AppPanel>>) -> BTreeMap<String, String> {
+    let panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
+    panel.widget_looks()
 }
 
 /// What the UI sends from a button: a press by a gesture, or the end of
@@ -4728,5 +4737,28 @@ sidebar:
                 known("tray.rs", "if !asks_first(app, AfterClose::Quit) {"),
             ])
         );
+    }
+
+    /// What the interface asks for by a name nobody answers fails only once it is
+    /// open.
+    #[test]
+    fn what_the_panel_asks_for_is_there() {
+        let api = include_str!("../../../ui/src/adapters/panelApi.ts");
+        let run = include_str!("lib.rs");
+        let handler = run.split("generate_handler![").nth(1).unwrap();
+        let handler = handler.split(']').next().unwrap();
+        let there: Vec<&str> = handler
+            .split(',')
+            .filter_map(|command| Some(command.trim().rsplit_once("::")?.1))
+            .collect();
+        let asked: Vec<&str> = api
+            .split("invoke")
+            .skip(1)
+            .filter_map(|call| call.split_once("(\"")?.1.split('"').next())
+            .collect();
+        assert!(asked.contains(&"widget_looks"), "{asked:?}");
+        for command in asked {
+            assert!(there.contains(&command), "`{command}` is not a command");
+        }
     }
 }

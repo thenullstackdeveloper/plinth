@@ -23,6 +23,7 @@ An issue is enough: [the code takes no contributions for now](roadmap.md). This 
 | The tray, the titles, the dialogs and the reasons of an error | `crates/plinth-tauri/src/say/<language>.rs` |
 | The buttons of the templates Plinth brings | `crates/plinth-tauri/bundled-templates/` |
 | What an import adds to a template | `crates/plinth-infra/src/streamdeck/words.rs` |
+| What a widget says of itself and of its settings | `plugins/<widget>/plugin.json` |
 
 The words the tray and the settings share are in both, in the same letters. After a change they are written
 again, and the tests check that every value is said and that every text is seen whole:
@@ -85,6 +86,7 @@ the languages where a key is only the one of a keyboard.
 | double tap | doble toque | toque duplo | double appui | doppeltes Tippen |
 | macro | macro | macro | macro | Makro |
 | step | paso | passo | étape | Schritt |
+| widget | widget | widget | widget | Widget |
 
 | English | Polish | Russian | Chinese |
 |---|---|---|---|
@@ -112,6 +114,7 @@ the languages where a key is only the one of a keyboard.
 | double tap | podwójne stuknięcie | двойное касание | 双击 |
 | macro | makro | макрос | 宏 |
 | step | krok | шаг | 步骤 |
+| widget | widget | виджет | 小组件 |
 
 | English | Japanese | Korean |
 |---|---|---|
@@ -139,11 +142,13 @@ the languages where a key is only the one of a keyboard.
 | double tap | ダブルタップ | 두 번 탭 |
 | macro | マクロ | 매크로 |
 | step | ステップ | 단계 |
+| widget | ウィジェット | 위젯 |
 
 ## What stays as it is
 
 - What is between backticks: the names of fields, tokens, files and actions.
 - `Plinth`, `Windows`, `Stream Deck` and the names of the formats.
+- **Performance Meter**, a widget: it is a name too.
 - **Night Shift**, the template Plinth opens the first time: it is a name, as that of a game.
 - What Windows or a program says of an error, which goes after ours in its own words.
 - The word `Language` beside its translation in the settings, for whoever lands in a language they cannot read.

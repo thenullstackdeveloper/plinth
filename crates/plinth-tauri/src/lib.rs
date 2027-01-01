@@ -19,6 +19,7 @@ use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::devices_fs::FsDeviceStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::plugins::WasmWidgets;
 use plinth_infra::template_dir::TemplateDir;
 use plinth_infra::window_guard::{Display, Note, Pause};
 use tauri::{Manager, Runtime};
@@ -433,6 +434,9 @@ pub fn run() {
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(outputs.key_state());
             panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+            // Prepared once, here. One that cannot be used is only told in the
+            // log, and its buttons show a dash.
+            panel.set_widgets(Arc::new(WasmWidgets::builtin(&app.path().resource_dir()?)));
             // Every template is shown in the language it takes for these.
             panel.set_languages(language.texts(), language.system.first().cloned());
             let ui = language.ui();
@@ -577,6 +581,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::render_state,
             commands::template_images,
+            commands::widget_looks,
             commands::press,
             commands::release_press,
             commands::touch_ended,
