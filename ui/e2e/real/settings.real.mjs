@@ -125,7 +125,7 @@ test("the settings open whole where they fit, and as large as the display where 
   // On the panel, with the menu that goes to the applications.
   const menu = settings.getByRole("navigation", { name: "Sections", exact: true });
   // The templates have their section between the panel and the buttons now.
-  await expect(menu.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications"]);
+  await expect(menu.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications", "Plugins"]);
   await expect(menu.getByRole("button", { name: "Panel", exact: true })).toHaveAttribute("aria-current", "page");
   expect(await scrolling(settings)).toEqual([]);
   await shot(settings, "settings");
@@ -730,7 +730,7 @@ test("the settings grow until nothing in them scrolls, and never out of the disp
     // It never gets smaller: with the sections, the lists and the dialogs, and back.
     const menu = settings.locator(".settings-window__menu button");
     let last = taller.inner;
-    for (const section of [2, 1, 3, 0]) {
+    for (const section of [2, 1, 3, 4, 0]) {
       await menu.nth(section).click();
       const { inner: now, out } = await atRest(plinth);
       expect(now.width).toBeGreaterThanOrEqual(last.width);
@@ -788,7 +788,7 @@ test("the settings open as tall as their template needs, and keep the size the u
     await expect.poll(() => scrolling(settings), DONE).toEqual([".settings-window__options"]);
     expect(await windowSize(hwnd)).toMatchObject({ width, height: 700 });
     // Nor with another section, whatever it needs.
-    for (const section of [2, 1, 3, 0]) {
+    for (const section of [2, 1, 3, 4, 0]) {
       await settings.locator(".settings-window__menu button").nth(section).click();
       await atRest(plinth);
       expect(await windowSize(hwnd)).toMatchObject({ width, height: 700 });
@@ -1379,6 +1379,84 @@ test("a panel that loses its lock as the launchers are read again is unlocked, a
     await expect(picker).toBeEnabled(DONE);
     const { view, locked } = await ask("render_state");
     expect([view.key, locked]).toEqual(["root/main", false]);
+  } finally {
+    await plinth.stop();
+  }
+});
+
+/** The radar of the memory, which is never near 0 nor 100 %, with nothing that moves beside it. */
+const METER = `schema_version: "1.0"
+metadata: { name: "Meter", game: "Desktop", version: "1", author: "plinth" }
+grid: { rows: 1, cols: 1 }
+pages:
+  - id: main
+    components:
+      - { id: memory, position: { row: 0, col: 0 }, keys: "m", label: "RAM", widget: { name: performance-meter, params: { measure: memory } } }
+sidebar: { default_side: right, components: [] }
+`;
+
+test("a limit of Performance Meter, and turning it off, are seen on the panel at once and are there after a restart", async () => {
+  // A number that this Plinth does not know, to see that it stays.
+  const kept = { plugins: { "performance-meter": { settings: { gpu_warn: 50 } }, "my-clock": { off: true } } };
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/meter.yaml": METER, "plugins.json": JSON.stringify(kept) },
+    prefs: { last_template: "meter.yaml" },
+    settings: true,
+    record: true,
+  });
+  /** The parts of the settings of the memory, as `plugins.e2e.ts` says they are. */
+  const partsOf = (settings) => {
+    const row = (name) => settings.getByRole("group", { name, exact: true });
+    return { warn: row("Memory: warning at"), alarm: row("Memory: alarm at"), isOn: settings.locator(".settings-window__section").getByRole("checkbox") };
+  };
+  const goTo = (settings) => settings.locator(".settings-window__menu button").last().click();
+  const write = async (row, number) => {
+    await row.getByRole("spinbutton").fill(String(number));
+    await row.getByRole("spinbutton").press("Enter");
+    await expect(row.getByRole("spinbutton")).toHaveValue(String(number));
+  };
+  /** What the key shows, by its name, its number and its colour. */
+  const keyOf = (page) => page.locator(".plinth-button", { has: page.locator(".plinth-button__label", { hasText: "RAM" }) });
+  const colour = (page) => keyOf(page).evaluate((key) => getComputedStyle(key).backgroundColor);
+  const NUMBER = /\d\s?%/;
+  try {
+    let { page, settingsPage: settings, dir } = plinth;
+    await expect(keyOf(page)).toContainText(NUMBER, { ...DONE, useInnerText: true });
+    await goTo(settings);
+    let { warn, alarm, isOn } = partsOf(settings);
+    await expect(isOn).toBeChecked(DONE);
+    const calm = await colour(page);
+
+    await write(warn, 10);
+    await write(alarm, 11);
+    // No computer has less than that in use.
+    await expect.poll(() => colour(page), DONE).not.toBe(calm);
+    await shot(page, "meter-alarm");
+    await shot(settings, "settings-plugins");
+    expect((await atRest(plinth)).out).toBeLessThanOrEqual(1);
+
+    await isOn.click();
+    await expect(keyOf(page)).not.toContainText(NUMBER, { ...DONE, useInnerText: true });
+    await expect(keyOf(page)).toContainText("RAM", { useInnerText: true });
+    await expect.poll(() => colour(page), DONE).toBe(calm);
+    await shot(page, "meter-off");
+
+    const again = await plinth.restart();
+    ({ page, settingsPage: settings } = again);
+    await goTo(settings);
+    ({ warn, alarm, isOn } = partsOf(settings));
+    await expect(isOn).not.toBeChecked(DONE);
+    await expect(warn.getByRole("spinbutton")).toHaveValue("10");
+    await expect(alarm.getByRole("spinbutton")).toHaveValue("11");
+    await expect(keyOf(page)).not.toContainText(NUMBER, { useInnerText: true });
+    await isOn.click();
+    await expect(keyOf(page)).toContainText(NUMBER, { ...DONE, useInnerText: true });
+    await expect.poll(() => colour(page), DONE).not.toBe(calm);
+
+    const now = JSON.parse(readFileSync(join(dir, "plugins.json"), "utf8"));
+    expect(now.plugins["my-clock"]).toEqual({ off: true });
+    expect(now.plugins["performance-meter"]).toEqual({ settings: { gpu_warn: 50, memory_warn: 10, memory_alarm: 11 } });
   } finally {
     await plinth.stop();
   }

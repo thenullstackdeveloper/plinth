@@ -6,6 +6,7 @@ import type {
   ComponentDto,
   GestureKind,
   NavIntent,
+  PluginStopped,
   RenderView,
   TemplateError,
   TemplateImages,
@@ -26,7 +27,8 @@ type PanelState = {
   looks: Record<string, string>;
   /**
    * Why the last press, change of page or load failed, shown on the error strip until it is
-   * tapped or the next one works. What Rust refuses (the lock, the last page, a view that has
+   * tapped or the next one works; or the plugin that stopped, which is told once and stays until
+   * it is tapped. What Rust refuses (the lock, the last page, a view that has
    * gone) is no error: it answers with the view.
    */
   error: ActionError | null;
@@ -98,6 +100,8 @@ type PanelState = {
   showTemplateError(e: TemplateError): void;
   /** Takes the card away, and shows the next one waiting. */
   dismissTemplateError(): void;
+  /** Tells on the error strip that a plugin stopped, and why. */
+  showPluginStopped(stopped: PluginStopped): void;
   /** Takes the error strip away. */
   dismissError(): void;
 };
@@ -227,9 +231,9 @@ export const usePanelStore = create<PanelState>()((set, get) => {
   };
   /**
    * The view of a command: `ask` gives it, or null for none. It is shown unless a newer one is, with the images
-   * that were `loaded` for it (`imagesOf`), and `more` is put either way.
+   * that were `loaded` for it (`imagesOf`), and what `moreOf` says then is put either way.
    */
-  const command = async (ask: () => Promise<RenderView | null>, more: Partial<PanelState> = {}, loaded: Loaded | null = null): Promise<void> => {
+  const command = async (ask: () => Promise<RenderView | null>, moreOf: () => Partial<PanelState> = () => ({}), loaded: Loaded | null = null): Promise<void> => {
     const turn = ++turns.commands.asked;
     await inTurn(true, async () => {
       const view = await ask();
@@ -237,6 +241,7 @@ export const usePanelStore = create<PanelState>()((set, get) => {
       // Of another template, whichever was loaded last is the newer.
       const since = view.generation - (get().view?.generation ?? view.generation);
       const images = imagesOf(loaded, since);
+      const more = moreOf();
       if (since < 0 || (!isNewer(turns.commands, turn) && since === 0)) return set({ ...more, ...images });
       turns.answers += 1;
       set({ view, ...more, ...images });
@@ -266,6 +271,9 @@ export const usePanelStore = create<PanelState>()((set, get) => {
     });
   };
 
+  /** What works takes away the error of what did not, but not that a plugin stopped: nobody says it again. */
+  const noError = (): Partial<PanelState> => (get().error?.failed.what === "plugin" ? {} : { error: null });
+
   return {
     view: null,
     images: {},
@@ -279,7 +287,7 @@ export const usePanelStore = create<PanelState>()((set, get) => {
     load: async () => {
       const loaded = await loadImages();
       try {
-        await command(() => panelApi.renderState(), { error: null }, loaded);
+        await command(() => panelApi.renderState(), noError, loaded);
       } catch (reason) {
         set({ error: { failed: { what: "load" }, reason: String(reason) } });
       }
@@ -337,7 +345,7 @@ export const usePanelStore = create<PanelState>()((set, get) => {
       const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
       const sent = (async () => {
         try {
-          await command(() => panelApi.press(componentId, viewKey, touch, gesture, confirmed), { error: null });
+          await command(() => panelApi.press(componentId, viewKey, touch, gesture, confirmed), noError);
         } catch (reason) {
           set({ error: { failed, reason: String(reason) } });
         }
@@ -403,7 +411,7 @@ export const usePanelStore = create<PanelState>()((set, get) => {
       untilAnswered(
         (async () => {
           try {
-            await command(() => panelApi.navigate(intent), { error: null });
+            await command(() => panelApi.navigate(intent), noError);
           } catch (reason) {
             set({ error: { failed: { what: "page" }, reason: String(reason) } });
           }
@@ -417,6 +425,8 @@ export const usePanelStore = create<PanelState>()((set, get) => {
       set((s) => ({ templateErrors: [e, ...s.templateErrors.slice(1).filter((waiting) => waiting.name !== e.name)] })),
 
     dismissTemplateError: () => set((s) => ({ templateErrors: s.templateErrors.slice(1) })),
+
+    showPluginStopped: ({ name, reason }) => set({ error: { failed: { what: "plugin", name }, reason } }),
 
     dismissError: () => set({ error: null }),
   };

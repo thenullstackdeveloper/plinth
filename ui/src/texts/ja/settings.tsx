@@ -6,6 +6,7 @@ export const settings: Texts["settings"] = {
   library: "テンプレート",
   buttons: "ボタン",
   applications: "アプリ",
+  plugins: "プラグイン",
   template: {
     title: "テンプレート",
     asking: (name) => `パネルで回答: \`${name}\` に変更しますか?`,
@@ -79,6 +80,7 @@ export const settings: Texts["settings"] = {
   check: {
     title: "テンプレートの確認",
     none: "コントラストの問題なし",
+    more: (n) => `ほか ${n} 件`,
     languages: (names) => `言語: ${names.join("、")}`,
     missing: (name, n) => `${name}: 未翻訳 ${n} 件`,
     button: (id, text, background, ratio, needed) =>

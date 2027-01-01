@@ -143,7 +143,7 @@ test("the_menu_has_the_library_between_the_panel_and_the_buttons", async ({ page
     },
   });
   await page.goto("/#settings");
-  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications"]);
+  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications", "Plugins"]);
   await section(page, "Templates").click();
   await expect(section(page, "Templates")).toHaveAttribute("aria-current", "page");
   await expect(section(page, "Panel")).not.toHaveAttribute("aria-current", "page");
@@ -1148,7 +1148,7 @@ for (const { tag } of LANGUAGES) {
     await page.goto(`/?lang=${tag}#settings`);
     // Nothing is looked for by its text: it is in another language.
     const entries = page.locator(".settings-window__menu button");
-    await expect(entries).toHaveCount(4);
+    await expect(entries).toHaveCount(5);
     await entries.nth(1).click();
     await expect(page.locator(".template-row")).toHaveCount(6);
     await expect(page.locator("html")).toHaveAttribute("lang", tag);
@@ -1259,7 +1259,7 @@ for (const { tag } of LANGUAGES) {
       await installFakeBackend(one, { language: { system: tag, offered: LANGUAGES }, applications, ...options });
       await one.goto(`/?lang=${tag}#settings`);
       const entries = one.locator(".settings-window__menu button");
-      await expect(entries).toHaveCount(4);
+      await expect(entries).toHaveCount(5);
       await leaveSection(one);
       if (changed) {
         await entries.nth(2).click();

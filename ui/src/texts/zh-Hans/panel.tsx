@@ -17,6 +17,7 @@ export const panel: Texts["panel"] = {
     press: (button) => `“${button}”没有生效`,
     page: "页面没有切换",
     load: "面板未能加载",
+    plugin: (name) => `Plinth 已关闭 ${name}`,
   },
   templateError: {
     title: (name) => `\`${name}\` 未能加载`,

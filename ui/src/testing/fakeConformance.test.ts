@@ -12,11 +12,12 @@ import {
   TOGGLES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
-import type { Editor, EditProblem, EditTemplate, EditTheme, LooksDto, Room } from "../adapters/panelApi";
+import type { Editor, EditProblem, EditTemplate, EditTheme, LooksDto, PluginDto, Room } from "../adapters/panelApi";
 import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
 import togglesFixture from "./fixtures/editor-toggles.json";
 import pageEdits from "./fixtures/page-edits.json";
+import plugins from "./fixtures/plugins.json";
 import unlocking from "./fixtures/unlocking.json";
 import contract from "./fixtures/view-contract.json";
 import defaultTheme from "./fixtures/themes/default.json";
@@ -143,6 +144,40 @@ describe("the e2e fake backend", () => {
     const { template, images } = (await invoke("open_editor", {})) as { template: EditTemplate; images: Record<string, unknown> };
     expect(template).toEqual(one.after);
     for (const path of Object.values(one.pictures)) expect(Object.keys(images)).toContain(path);
+  });
+
+  // `what_the_page_gets_is_what_its_tests_have` of crates/plinth-tauri/src/plugins.rs writes them.
+  const choices = plugins.choices as unknown as {
+    name: string;
+    mine: Record<string, number>;
+    template: Record<string, number>;
+    settings: PluginDto["settings"];
+  }[];
+  const ofNight = (template: Record<string, number>, more: FakeOptions["plugins"] = {}): FakeOptions => ({
+    templates: { active: { key: "night/", label: "Night" }, user: [{ key: "night/", label: "Night" }] },
+    plugins: { templates: { "night/": template }, ...more },
+  });
+  const fakeOf = (options: FakeOptions) => {
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup(options), w);
+    return (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+  };
+
+  test.each(choices.map((one) => [one.name, one] as const))("the fake has the numbers of a plugin as Rust does: %s", async (_, { mine, template, settings }) => {
+    const [known] = (await fakeOf(ofNight(template, { mine })).invoke("list_plugins", {})) as PluginDto[];
+    expect(known.settings).toEqual(settings);
+    // The same when each is given by the page, those it can have.
+    const { invoke } = fakeOf(ofNight(template));
+    for (const [setting, value] of Object.entries(mine)) {
+      await invoke("set_plugin_setting", { id: known.id, setting, value, keep: true }).catch(() => {});
+    }
+    expect(await invoke("list_plugins", {})).toEqual([known]);
+  });
+
+  test("the fake has a plugin as it comes as Rust does, in each language", async () => {
+    for (const [tag, one] of Object.entries(plugins.asItComes)) {
+      expect(await fakeOf({ language: { system: tag } }).invoke("list_plugins", {}), tag).toEqual([one]);
+    }
   });
 
   test("the fake knows no theme that Plinth does not have", async () => {

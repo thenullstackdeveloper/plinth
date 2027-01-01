@@ -3,7 +3,7 @@
 use plinth_application::{
     EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
     ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem,
+    VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -118,6 +118,7 @@ impl Catalogue for Korean {
                 )
             }
             Failure::Picture(problem) => picture(problem),
+            Failure::PluginStopped(why) => plugin_stopped(why).into(),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -337,6 +338,18 @@ fn template(name: &str, why: &Refusal) -> String {
 
 fn did_not_load(name: &str, why: &str) -> String {
     format!("`{name}` 템플릿을 불러오지 못했어요: {why}")
+}
+
+/// Why a plugin was turned off by itself.
+fn plugin_stopped(why: &WidgetError) -> &'static str {
+    match why {
+        WidgetError::OutOfTime => "세 번 연속으로 응답이 너무 오래 걸렸어요.",
+        WidgetError::OutOfMemory => "세 번 연속으로 메모리를 너무 많이 썼어요.",
+        WidgetError::BadAnswer(_)
+        | WidgetError::Crashed(_)
+        | WidgetError::Off
+        | WidgetError::Unknown => "세 번 연속으로 실패했어요.",
+    }
 }
 
 /// Why a picture the user chose is not put on a button or behind it.

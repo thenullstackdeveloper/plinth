@@ -1164,3 +1164,29 @@ looks:
         "the page paints another thing: run PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test template_widgets"
     );
 }
+
+/// A file of somebody else may have thousands of things wrong: the first fifty are told, and how
+/// many are left. Those of the colours are all there, since a widget has only a few.
+#[test]
+fn of_a_long_list_of_what_is_wrong_the_first_are_told() {
+    let checked = |test: &str, wrong: usize| {
+        let wrong: String = (0..wrong).map(|n| format!("  no_{n}: 1\n")).collect();
+        let dim = "looks: { radar: { signal: \"#232633\" } }\n";
+        let says = format!("{dim}settings:\n  cpu_warn: 60\n{wrong}");
+        let folder = Folder::with(test, &[meter(0, ", look: radar")], &says);
+        let meters = Meters::on(&folder.read("t/"));
+        let checks = serde_json::to_value(template_checks_of(&meters.panel)).unwrap();
+        let (told, colours): (Vec<_>, Vec<_>) = checks["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .partition(|one| one["kind"] == "unknownSetting");
+        assert!(!colours.is_empty(), "{test}: {checks}");
+        let first = told.first().map(|one| one["setting"].clone());
+        (told.len(), first, checks.get("moreWidgets").cloned())
+    };
+    let first = Some(json!("no_0"));
+    assert_eq!(checked("long-50", 50), (50, first.clone(), None));
+    assert_eq!(checked("long-51", 51), (50, first.clone(), Some(json!(1))));
+    assert_eq!(checked("long-87", 87), (50, first, Some(json!(37))));
+}

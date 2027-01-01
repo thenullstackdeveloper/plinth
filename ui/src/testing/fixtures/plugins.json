@@ -1,0 +1,1104 @@
+{
+  "asItComes": {
+    "de": {
+      "builtIn": true,
+      "description": "Zeigt die Auslastung des Prozessors oder den belegten Arbeitsspeicher, mit der Darstellung deiner Wahl.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Prozessor: Warnung ab",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Prozessor: Alarm ab",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Arbeitsspeicher: Warnung ab",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Arbeitsspeicher: Alarm ab",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "en": {
+      "builtIn": true,
+      "description": "Shows the load of the processor or the memory in use, with the drawing you choose.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "es": {
+      "builtIn": true,
+      "description": "Enseña la carga del procesador o la memoria en uso, con el dibujo que elijas.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Procesador: aviso al llegar a",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Procesador: alarma al llegar a",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memoria: aviso al llegar a",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memoria: alarma al llegar a",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "fr": {
+      "builtIn": true,
+      "description": "Affiche la charge du processeur ou la mémoire utilisée, avec le dessin de votre choix.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processeur : avertissement à",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processeur : alarme à",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Mémoire : avertissement à",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Mémoire : alarme à",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "ja": {
+      "builtIn": true,
+      "description": "プロセッサーの負荷または使用中のメモリを、選んだ図で表示します。",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "プロセッサー：警告を出す値",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "プロセッサー：アラームを出す値",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "メモリ：警告を出す値",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "メモリ：アラームを出す値",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "ko": {
+      "builtIn": true,
+      "description": "프로세서 사용률이나 사용 중인 메모리를 고른 그림으로 보여 줘요.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "프로세서: 경고 기준",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "프로세서: 알람 기준",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "메모리: 경고 기준",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "메모리: 알람 기준",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "pl": {
+      "builtIn": true,
+      "description": "Pokazuje obciążenie procesora lub zajętą pamięć, z wybranym rysunkiem.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Procesor: ostrzeżenie od",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Procesor: alarm od",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Pamięć: ostrzeżenie od",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Pamięć: alarm od",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "pt-BR": {
+      "builtIn": true,
+      "description": "Mostra a carga do processador ou a memória em uso, com o desenho que você escolher.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processador: aviso ao chegar a",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processador: alarme ao chegar a",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memória: aviso ao chegar a",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memória: alarme ao chegar a",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "ru": {
+      "builtIn": true,
+      "description": "Показывает загрузку процессора или занятую память с рисунком на твой выбор.",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Процессор: предупреждение от",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Процессор: тревога от",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Память: предупреждение от",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Память: тревога от",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    },
+    "zh-Hans": {
+      "builtIn": true,
+      "description": "以你选择的图形显示处理器负载或已用内存。",
+      "id": "performance-meter",
+      "name": "Performance Meter",
+      "on": true,
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "处理器：达到此值时警告",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "处理器：达到此值时报警",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "内存：达到此值时警告",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "内存：达到此值时报警",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "stopped": null,
+      "usedBy": [],
+      "version": "1.0.0"
+    }
+  },
+  "choices": [
+    {
+      "mine": {
+        "cpu_warn": 50
+      },
+      "name": "mine over the template",
+      "settings": [
+        {
+          "back": 60,
+          "below": "cpu_alarm",
+          "from": "user",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 50
+        },
+        {
+          "back": 75,
+          "from": "template",
+          "fromTitle": "Night",
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 75
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "template": {
+        "cpu_alarm": 75,
+        "cpu_warn": 60
+      }
+    },
+    {
+      "mine": {
+        "cpu_warn": 90
+      },
+      "name": "mine over that of the template",
+      "settings": [
+        {
+          "back": 60,
+          "below": "cpu_alarm",
+          "from": "user",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 90
+        },
+        {
+          "back": 75,
+          "from": "template",
+          "fromTitle": "Night",
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": true,
+          "value": 91
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "template": {
+        "cpu_alarm": 75,
+        "cpu_warn": 60
+      }
+    },
+    {
+      "mine": {
+        "cpu_alarm": 40
+      },
+      "name": "mine under that of the template",
+      "settings": [
+        {
+          "back": 60,
+          "below": "cpu_alarm",
+          "from": "template",
+          "fromTitle": "Night",
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": true,
+          "value": 39
+        },
+        {
+          "back": 75,
+          "from": "user",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 40
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "template": {
+        "cpu_alarm": 75,
+        "cpu_warn": 60
+      }
+    },
+    {
+      "mine": {
+        "memory_warn": 97
+      },
+      "name": "mine over the one it comes with",
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "user",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 97
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": true,
+          "value": 98
+        }
+      ],
+      "template": {}
+    },
+    {
+      "mine": {},
+      "name": "those of the template cross",
+      "settings": [
+        {
+          "back": 90,
+          "below": "cpu_alarm",
+          "from": "template",
+          "fromTitle": "Night",
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": true,
+          "value": 79
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "template": {
+        "cpu_warn": 90
+      }
+    },
+    {
+      "mine": {
+        "cpu_alarm": 80,
+        "cpu_warn": 90
+      },
+      "name": "both of mine cross",
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "user",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": true,
+          "value": 79
+        },
+        {
+          "back": 80,
+          "from": "user",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "template": {}
+    },
+    {
+      "mine": {
+        "cpu_alarm": 101,
+        "cpu_warn": 5
+      },
+      "name": "out of range",
+      "settings": [
+        {
+          "back": 70,
+          "below": "cpu_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_warn",
+          "kind": "number",
+          "label": "Processor: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 70
+        },
+        {
+          "back": 80,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "cpu_alarm",
+          "kind": "number",
+          "label": "Processor: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 80
+        },
+        {
+          "back": 85,
+          "below": "memory_alarm",
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_warn",
+          "kind": "number",
+          "label": "Memory: warning at",
+          "max": 99,
+          "min": 10,
+          "moved": false,
+          "value": 85
+        },
+        {
+          "back": 95,
+          "from": "builtIn",
+          "fromTitle": null,
+          "id": "memory_alarm",
+          "kind": "number",
+          "label": "Memory: alarm at",
+          "max": 100,
+          "min": 11,
+          "moved": false,
+          "value": 95
+        }
+      ],
+      "template": {
+        "memory_warn": 9
+      }
+    }
+  ],
+  "stopped": {
+    "de": {
+      "failed": "Es ist dreimal hintereinander fehlgeschlagen.",
+      "outOfMemory": "Es hat dreimal hintereinander zu viel Arbeitsspeicher verlangt.",
+      "outOfTime": "Es hat dreimal hintereinander zu lange für eine Antwort gebraucht."
+    },
+    "en": {
+      "failed": "It failed three times in a row.",
+      "outOfMemory": "It asked for too much memory three times in a row.",
+      "outOfTime": "It took too long to answer three times in a row."
+    },
+    "es": {
+      "failed": "Ha fallado tres veces seguidas.",
+      "outOfMemory": "Ha pedido demasiada memoria tres veces seguidas.",
+      "outOfTime": "Ha tardado demasiado en responder tres veces seguidas."
+    },
+    "fr": {
+      "failed": "Il a échoué trois fois de suite.",
+      "outOfMemory": "Il a demandé trop de mémoire trois fois de suite.",
+      "outOfTime": "Il a mis trop de temps à répondre trois fois de suite."
+    },
+    "ja": {
+      "failed": "3 回続けて失敗しました。",
+      "outOfMemory": "3 回続けてメモリを使いすぎました。",
+      "outOfTime": "3 回続けて応答に時間がかかりすぎました。"
+    },
+    "ko": {
+      "failed": "세 번 연속으로 실패했어요.",
+      "outOfMemory": "세 번 연속으로 메모리를 너무 많이 썼어요.",
+      "outOfTime": "세 번 연속으로 응답이 너무 오래 걸렸어요."
+    },
+    "pl": {
+      "failed": "Trzy razy z rzędu wystąpił błąd.",
+      "outOfMemory": "Trzy razy z rzędu potrzebna była zbyt duża ilość pamięci.",
+      "outOfTime": "Trzy razy z rzędu odpowiedź trwała zbyt długo."
+    },
+    "pt-BR": {
+      "failed": "Falhou três vezes seguidas.",
+      "outOfMemory": "Pediu memória demais três vezes seguidas.",
+      "outOfTime": "Demorou demais para responder três vezes seguidas."
+    },
+    "ru": {
+      "failed": "Три раза подряд завершился ошибкой.",
+      "outOfMemory": "Три раза подряд запросил слишком много памяти.",
+      "outOfTime": "Три раза подряд отвечал слишком долго."
+    },
+    "zh-Hans": {
+      "failed": "连续三次运行失败。",
+      "outOfMemory": "连续三次占用过多内存。",
+      "outOfTime": "连续三次响应时间过长。"
+    }
+  }
+}

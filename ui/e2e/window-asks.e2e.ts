@@ -12,7 +12,7 @@ const FULL: FakeOptions = { displays: THREE_DISPLAYS, contrast: contrastProblems
 async function open(page: Page, tag = "en", options: FakeOptions = FULL): Promise<void> {
   await installFakeBackend(page, { ...options, language: { offered: TEN_LANGUAGES, system: tag } });
   await page.goto(`/?lang=${tag}#settings`);
-  await expect(page.locator(".settings-window__menu button")).toHaveCount(4);
+  await expect(page.locator(".settings-window__menu button")).toHaveCount(5);
 }
 
 const goTo = (page: Page, nth: number) => page.locator(".settings-window__menu button").nth(nth).click();

@@ -4,7 +4,7 @@
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use plinth_domain::theme::Tone;
@@ -86,7 +86,7 @@ impl SettingKind {
     }
 
     /// Whether `value` is one it can have: of its type, and within it.
-    fn takes(&self, value: &ParamValue) -> bool {
+    pub fn takes(&self, value: &ParamValue) -> bool {
         match (self, value) {
             (Self::Number { min, max, .. }, ParamValue::Number(n)) => (min..=max).contains(&n),
             (Self::Flag { .. }, ParamValue::Flag(_)) => true,
@@ -98,7 +98,7 @@ impl SettingKind {
     }
 
     /// The value it comes with.
-    fn default(&self) -> ParamValue {
+    pub fn default(&self) -> ParamValue {
         match self {
             Self::Number { default, .. } => ParamValue::Number(*default),
             Self::Flag { default } => ParamValue::Flag(*default),
@@ -462,6 +462,9 @@ pub(crate) fn toggled_at_rest(theme: &Theme, own: &ThemeOverrides) -> ThemeOverr
 
 /// The widgets there are.
 pub trait Widgets: Send + Sync {
+    /// What each of them says it is, by their names.
+    fn cards(&self) -> Vec<Arc<WidgetCard>>;
+
     /// What the widget says it is.
     fn card(&self, name: &WidgetName) -> Option<Arc<WidgetCard>>;
 
@@ -862,11 +865,63 @@ fn is_written_in(look: &LookCard, level: Level, parts: &BTreeMap<Word, Rgba8>) -
         })
 }
 
+/// `widgets`, noting which of them stop as they are asked: [`ask_widgets`] says only what
+/// changed in the buttons.
+pub struct NotingStops<'a> {
+    widgets: &'a dyn Widgets,
+    stopped: Mutex<Vec<(WidgetName, Stopped)>>,
+}
+
+impl<'a> NotingStops<'a> {
+    pub fn new(widgets: &'a dyn Widgets) -> Self {
+        Self {
+            widgets,
+            stopped: Mutex::default(),
+        }
+    }
+
+    /// Those that stopped since it was made, each once, with why.
+    pub fn stopped(self) -> Vec<(WidgetName, Stopped)> {
+        self.stopped
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Widgets for NotingStops<'_> {
+    fn cards(&self) -> Vec<Arc<WidgetCard>> {
+        self.widgets.cards()
+    }
+
+    fn card(&self, name: &WidgetName) -> Option<Arc<WidgetCard>> {
+        self.widgets.card(name)
+    }
+
+    fn ask(&self, ask: &WidgetAsk) -> Result<WidgetAnswer, WidgetError> {
+        self.widgets.ask(ask)
+    }
+
+    fn look(&self, name: &WidgetName, look: &Word) -> Option<Arc<str>> {
+        self.widgets.look(name, look)
+    }
+
+    fn settle(&self, name: &WidgetName, result: Result<(), &WidgetError>) -> Option<Stopped> {
+        let stopped = self.widgets.settle(name, result)?;
+        let mut all = self.stopped.lock().unwrap_or_else(PoisonError::into_inner);
+        all.push((name.clone(), stopped.clone()));
+        Some(stopped)
+    }
+}
+
 /// No widget at all: every name is unknown.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoWidgets;
 
 impl Widgets for NoWidgets {
+    fn cards(&self) -> Vec<Arc<WidgetCard>> {
+        Vec::new()
+    }
+
     fn card(&self, _name: &WidgetName) -> Option<Arc<WidgetCard>> {
         None
     }
@@ -1025,7 +1080,7 @@ pub fn ask_widgets(
         }
         let answer = catch_unwind(AssertUnwindSafe(|| widgets.ask(&ask)))
             .unwrap_or_else(|panic| Err(WidgetError::Crashed(said_in(panic.as_ref()))));
-        // Who it stops for, and what is done then, is of who counts them.
+        // Who it stops for, and what is done then, is of who counts them: see `NotingStops`.
         let _ = widgets.settle(&used.name, answer.as_ref().map(|_| ()));
         match answer {
             Ok(answer) => {
@@ -1183,6 +1238,53 @@ mod tests {
             cpu_limits(&[("cpu_warn", number(79))], &[]),
             ([number(79), number(80)], vec![])
         );
+    }
+
+    /// Every pair of limits the meter can have, each said by the user or by the template:
+    /// the warning is always under the alarm, both are numbers the card takes, and the only
+    /// one of the user stays as it was said.
+    #[test]
+    fn whoever_says_them_two_limits_never_cross() {
+        let mut card = performance_meter_card();
+        for (setting, (from, to)) in card.settings.iter_mut().zip([(10, 99), (11, 100)]) {
+            let SettingKind::Number { min, max, .. } = &mut setting.kind else {
+                panic!("{setting:?}");
+            };
+            (*min, *max) = (from, to);
+        }
+        let (low, high) = (word("cpu_warn"), word("cpu_alarm"));
+        for warn in 10..=99 {
+            for alarm in 11..=100 {
+                let [warning, alarming] = [("cpu_warn", warn), ("cpu_alarm", alarm)]
+                    .map(|(id, n)| values(&[(id, number(n))]));
+                let both = values(&[("cpu_warn", number(warn)), ("cpu_alarm", number(alarm))]);
+                let nothing = Values::new();
+                for (mine, template) in [
+                    (&warning, &alarming),
+                    (&alarming, &warning),
+                    (&warning, &both),
+                    (&alarming, &both),
+                    (&both, &nothing),
+                    (&nothing, &both),
+                ] {
+                    let what = format!("mine {mine:?}, of the template {template:?}");
+                    let resolved = resolve(&card, mine, template);
+                    let of = |id: &Word| match resolved.values[id] {
+                        ParamValue::Number(n) => n,
+                        ref other => panic!("{what}: {other:?}"),
+                    };
+                    let (under, over) = (of(&low), of(&high));
+                    assert!(10 <= under && under < over && over <= 100, "{what}");
+                    assert_eq!(resolved.moved.is_empty(), warn < alarm, "{what}");
+                    if mine.len() == 1 {
+                        for (id, value) in mine {
+                            assert_eq!(resolved.values[id], *value, "{what}");
+                            assert!(!resolved.moved.contains(id), "{what}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

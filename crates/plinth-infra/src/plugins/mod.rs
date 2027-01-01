@@ -4,6 +4,7 @@
 
 pub mod look_svg;
 pub mod manifest;
+pub mod settings;
 #[cfg(test)]
 mod testing;
 pub mod wasm;
@@ -172,6 +173,11 @@ pub(crate) fn plain_text(text: &str) -> String {
 }
 
 impl Widgets for WasmWidgets {
+    fn cards(&self) -> Vec<Arc<WidgetCard>> {
+        let all = self.all.values();
+        all.map(|plugin| Arc::clone(&plugin.card)).collect()
+    }
+
     fn card(&self, name: &WidgetName) -> Option<Arc<WidgetCard>> {
         Some(Arc::clone(&self.all.get(name)?.card))
     }
@@ -239,6 +245,17 @@ mod tests {
         assert_eq!(answer.level, Level::Warn);
     }
 
+    /// Plinth settings list them.
+    #[test]
+    fn those_there_are_can_be_listed() {
+        let folder = Folder::new("listed");
+        assert_eq!(WasmWidgets::builtin(folder.path()).cards(), vec![]);
+        folder.plugin(CARD, &Wasm::says(r#"{"level":"ok"}"#), LOOK);
+        let widgets = WasmWidgets::builtin(folder.path());
+        let card = widgets.card(&meter()).expect("the widget is there");
+        assert_eq!(widgets.cards(), vec![card]);
+    }
+
     #[test]
     fn a_widget_that_is_not_there_is_unknown() {
         let folder = Folder::new("none");
@@ -291,6 +308,58 @@ mod tests {
         // It says why the last one failed.
         let why = WidgetError::OutOfTime;
         assert_eq!(fails(&why), Some(Stopped { why }));
+    }
+
+    /// Turning it on again tells it so with a good one: from there it has three more.
+    #[test]
+    fn a_widget_that_stopped_can_stop_again() {
+        let folder = Folder::new("again");
+        folder.plugin(CARD, &Wasm::says(r#"{"level":"ok"}"#), LOOK);
+        let widgets = WasmWidgets::builtin(folder.path());
+        let fails = || widgets.settle(&meter(), Err(&WidgetError::OutOfTime));
+        for turn in 0..3 {
+            // It may have failed once more before it was off.
+            let stops: Vec<bool> = (0..4).map(|_| fails().is_some()).collect();
+            assert_eq!(stops, [false, false, true, false], "{turn}");
+            assert_eq!(widgets.settle(&meter(), Ok(())), None);
+        }
+    }
+
+    /// Set for the program that fails in [`why_a_widget_stops_is_whole_in_the_log`].
+    const FAILS: &str = "PLINTH_PLUGINS_TEST_FAILS";
+
+    /// The panel says it in words of anybody, so what the interpreter says is only here. The log
+    /// is what Plinth writes on its standard error: this runs again as a program of its own, to
+    /// read it from outside.
+    #[test]
+    fn why_a_widget_stops_is_whole_in_the_log() {
+        let why = "wasm trap: unreachable at 0x1f";
+        if std::env::var_os(FAILS).is_some() {
+            let folder = Folder::new("log-inside");
+            folder.plugin(CARD, &Wasm::says(r#"{"level":"ok"}"#), LOOK);
+            let widgets = WasmWidgets::builtin(folder.path());
+            for _ in 0..5 {
+                widgets.settle(&meter(), Err(&WidgetError::Crashed(why.into())));
+            }
+            return;
+        }
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name = format!("{module}::why_a_widget_stops_is_whole_in_the_log");
+        let ran = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name.as_str(), "--exact", "--nocapture"])
+            .env(FAILS, "1")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{log}");
+        let lines: Vec<&str> = log.lines().filter(|line| line.contains(why)).collect();
+        let [line] = lines[..] else {
+            panic!("it is told once: {log}");
+        };
+        assert!(
+            line.starts_with("plinth: the widget `performance-meter` "),
+            "{line}"
+        );
     }
 
     /// What the card says it is called is what a template asks for.

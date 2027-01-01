@@ -31,6 +31,8 @@ const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["components/library/LibraryView.tsx", "noBin", "what came of deleting, as Rust names it"],
   ["components/library/NewTemplateDialog.tsx", "Tab", "a key, as the browser names it"],
   ["components/library/TemplateRow.tsx", "Escape", "a key, as the browser names it"],
+  ["components/plugins/SettingRow.tsx", "Enter", "a key, as the browser names it"],
+  ["components/plugins/SettingRow.tsx", "Escape", "a key, as the browser names it"],
   ["store/editorStore.ts", "noRoomForFolder", "why a folder is not added, by the name of its text"],
   ["pointerDrag.ts", "Escape", "a key, as the browser names it"],
   ["components/QuitDialog.tsx", "Escape", "a key, as the browser names it"],

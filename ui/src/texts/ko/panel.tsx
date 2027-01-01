@@ -17,6 +17,7 @@ export const panel: Texts["panel"] = {
     press: (button) => `“${button}” 버튼 작동 실패`,
     page: "페이지 전환 실패",
     load: "패널 불러오기 실패",
+    plugin: (name) => `Plinth에서 끔: ${name}`,
   },
   templateError: {
     title: (name) => `\`${name}\` 불러오기 실패`,

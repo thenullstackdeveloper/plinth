@@ -54,6 +54,12 @@ const NOT_FOR_PEOPLE: &[(&str, &str, &str)] = &[
         "could not determine the config directory",
         "only the log says it",
     ),
+    ("plugins.rs", "builtIn", "a name the page knows"),
+    (
+        "plugins.rs",
+        "there is no such plugin or setting, or it cannot have that value",
+        NOT_REACHED,
+    ),
     (
         "test_mode.rs",
         "{DIR_VARIABLE} is not set",

@@ -30,11 +30,11 @@ const FULL: FakeOptions = {
 async function open(page: Page, tag = "de", options: FakeOptions = {}): Promise<void> {
   await installFakeBackend(page, { ...FULL, language: { offered: TEN_LANGUAGES, system: tag }, ...options });
   await page.goto(`/?lang=${tag}#settings`);
-  await expect(page.locator(".settings-window__menu button")).toHaveCount(4);
+  await expect(page.locator(".settings-window__menu button")).toHaveCount(5);
 }
 
 /** The sections of the menu, in its order. */
-const SECTIONS = ["panel", "library", "buttons", "applications"] as const;
+const SECTIONS = ["panel", "library", "buttons", "applications", "plugins"] as const;
 const goTo = (page: Page, section: (typeof SECTIONS)[number]) => page.locator(".settings-window__menu button").nth(SECTIONS.indexOf(section)).click();
 
 /** What is asked for while `act` is done and until all it brings is there. */
@@ -68,6 +68,7 @@ for (const [section, commands] of [
   ["library", ["list_templates", "display_settings"]],
   ["buttons", ["open_editor", "look_edit", "check_edit", "copy_name"]],
   ["applications", ["list_applications", "list_templates"]],
+  ["plugins", ["list_plugins"]],
 ] as [(typeof SECTIONS)[number], HeldCommand[]][]) {
   test(`going to ${section} changes the size once at most, however late each answer comes`, async ({ page }) => {
     await giveWindow(page, { opened: SMALL });
@@ -134,6 +135,8 @@ test("each thing that is done changes the size once at most, and it never gets s
   await once("the templates", () => goTo(page, "library"));
   await once("a new one", () => press(".library__new"));
   await once("without it", () => page.keyboard.press("Escape"));
+  await once("the plugins", () => goTo(page, "plugins"));
+  await once("one of its numbers", () => page.locator(".settings-window__section fieldset button").first().click());
   // More to say of the template on the panel, which is only listed there.
   await emitPanelChanged(page, { contrast: contrastProblems(12) });
   await once("the panel", () => goTo(page, "panel"));

@@ -17,6 +17,7 @@ export const panel: Texts["panel"] = {
     press: (button) => `« ${button} » a échoué`,
     page: "La page n’a pas changé",
     load: "Panneau non chargé",
+    plugin: (name) => `Plinth a désactivé ${name}`,
   },
   templateError: {
     title: (name) => `\`${name}\` non chargé`,

@@ -19,6 +19,7 @@ export const panel = {
     press: (button: string): string => `"${button}" did not work`,
     page: "The page did not change",
     load: "The panel did not load",
+    plugin: (name: string): string => `Plinth turned off ${name}`,
   },
   /** A template that does not load, on its card. */
   templateError: {

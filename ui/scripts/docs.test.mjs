@@ -381,6 +381,7 @@ const SETTINGS = [
   "Templates",
   "Buttons",
   "Applications",
+  "Plugins",
 ];
 
 // The names Plinth shows in English: those of its windows, the ones the tray and the dialogs say, from

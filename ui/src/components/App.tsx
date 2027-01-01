@@ -8,6 +8,7 @@ import {
   listApplications,
   onLanguageChanged,
   onPanelChanged,
+  onPluginStopped,
   onReadingsChanged,
   onSettingsCloseAsked,
   onTemplateError,
@@ -15,6 +16,7 @@ import {
   type Reason,
   reasonOf,
   startupErrors,
+  takePluginStops,
   templateQuestion,
   type ThemeVars,
 } from "../adapters/panelApi";
@@ -33,6 +35,7 @@ import { ImportView } from "./ImportView";
 import { LibraryView } from "./library/LibraryView";
 import { CreatedNote } from "./library/NewTemplateDialog";
 import { Panel } from "./Panel";
+import { PluginsView } from "./plugins/PluginsView";
 import { type SettingsSection, SettingsMenu } from "./SettingsMenu";
 import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
@@ -176,6 +179,7 @@ export function SettingsApp() {
           {section === "library" && <LibraryView onError={tell} onEdit={() => pick("buttons")} onCreated={goToNew} />}
           {section === "buttons" && <ButtonsView />}
           {section === "applications" && <ApplicationsView onError={tell} />}
+          {section === "plugins" && <PluginsView onError={tell} />}
         </div>
       </div>
       <UnsavedQuestion />
@@ -225,6 +229,7 @@ function PanelApp() {
   const refresh = usePanelStore((s) => s.refresh);
   const retell = usePanelStore((s) => s.retell);
   const dismissError = usePanelStore((s) => s.dismissError);
+  const showPluginStopped = usePanelStore((s) => s.showPluginStopped);
   const hasView = usePanelStore((s) => s.view !== null);
   const theme = usePanelStore((s) => s.view?.theme);
   const templateError = usePanelStore((s) => s.templateErrors[0]);
@@ -237,16 +242,38 @@ function PanelApp() {
     void load();
   }, [load]);
 
+  // Say which widget Plinth has turned off, and why. Rust keeps it until the panel asks, and gives it once.
+  const hearStops = useCallback(() => {
+    takePluginStops()
+      .then((stops) => stops.forEach(showPluginStopped))
+      .catch(() => {});
+  }, [showPluginStopped]);
+
   // Redraw when Rust changes the panel on its own (a template picked in the
   // tray). In another language it is the same panel, and a notice on it stays.
+  // It may be back on this computer, and what stopped meanwhile waited for it.
   useEffect(
-    () => subscription(onPanelChanged((onlyLanguage) => void (onlyLanguage ? retell() : load()))),
-    [load, retell],
+    () =>
+      subscription(
+        onPanelChanged((onlyLanguage) => {
+          void (onlyLanguage ? retell() : load());
+          hearStops();
+        }),
+      ),
+    [load, retell, hearStops],
   );
 
   // Redraw when a value a button shows changes (a clock that turns a
   // minute), without asking for the images again.
   useEffect(() => subscription(onReadingsChanged(() => void refresh())), [refresh]);
+
+  // One that stops now, and one that did before this was listening: not before it is, or what stops
+  // in between would be told to nobody.
+  useEffect(() => {
+    const listening = onPluginStopped(hearStops);
+    void listening.then(hearStops);
+    return subscription(listening);
+  }, [hearStops]);
 
   // Show why a template picked in the tray did not load. The panel keeps its
   // template, so nothing is asked again.

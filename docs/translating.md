@@ -87,6 +87,7 @@ the languages where a key is only the one of a keyboard.
 | macro | macro | macro | macro | Makro |
 | step | paso | passo | étape | Schritt |
 | widget | widget | widget | widget | Widget |
+| plugin | plugin | plugin | plugin | Plugin |
 
 | English | Polish | Russian | Chinese |
 |---|---|---|---|
@@ -115,6 +116,7 @@ the languages where a key is only the one of a keyboard.
 | macro | makro | макрос | 宏 |
 | step | krok | шаг | 步骤 |
 | widget | widget | виджет | 小组件 |
+| plugin | wtyczka | плагин | 插件 |
 
 | English | Japanese | Korean |
 |---|---|---|
@@ -143,6 +145,7 @@ the languages where a key is only the one of a keyboard.
 | macro | マクロ | 매크로 |
 | step | ステップ | 단계 |
 | widget | ウィジェット | 위젯 |
+| plugin | プラグイン | 플러그인 |
 
 ## What stays as it is
 

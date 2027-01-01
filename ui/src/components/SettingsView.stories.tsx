@@ -1021,7 +1021,7 @@ export const InSpanish: Story = {
     await expect(await canvas.findByRole("combobox", { name: "Plantilla" })).toBeVisible();
     const menu = within(await canvas.findByRole("navigation", { name: "Secciones" }));
     // The templates have their section between the panel and the buttons now.
-    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Plantillas", "Botones", "Aplicaciones"]);
+    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Plantillas", "Botones", "Aplicaciones", "Plugins"]);
 
     // Each setting with its choices, in the order of the window.
     const groups = canvas.getAllByRole("group").filter((group) => group !== map && group.closest("select") === null);

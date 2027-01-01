@@ -17,6 +17,7 @@ export const panel: Texts["panel"] = {
     press: (button) => `「${button}」が動作しません`,
     page: "ページを切り替えられません",
     load: "パネルを読み込めません",
+    plugin: (name) => `${name} を Plinth がオフにしました`,
   },
   templateError: {
     title: (name) => `読み込みエラー: \`${name}\``,

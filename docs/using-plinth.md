@@ -108,7 +108,7 @@ game for a moment. The panel itself never takes the focus.
 
 An ordinary window for the mouse, made for your main display: the template at the top and, on the left,
 a menu with **Panel**, where the panel goes and how it looks, **[Templates](#templates)**, all there are,
-**[Buttons](#buttons-1)**, what each one does, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies
+**[Buttons](#buttons-1)**, what each one does, **[Applications](#applications)** and **[Plugins](#plugins)**. Open it with **Settings…** in the tray. Every change applies
 at once and is kept for next time, except those of the buttons, which wait for **Save**. If one is refused, the reason is read
 at the foot of the window.
 
@@ -292,7 +292,8 @@ missing`: those are shown in English. How to write them is in [Languages](templa
 
 With them is what is wrong in what the template changes of a widget, such as `performance-meter: radar has no
 “sinal”`, and which widget it asks for that Plinth does not have. The template works all the same, and that part is as
-the widget comes: see [What a template changes of a widget](templates.md#what-a-template-changes-of-a-widget).
+the widget comes: see [What a template changes of a widget](templates.md#what-a-template-changes-of-a-widget). Of a long
+list the first 50 are there, and how many more, such as `and 37 more`.
 
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
 
@@ -556,6 +557,36 @@ or have just given to an application, starts on its first page.
 
 The list is kept on this computer, in `applications.json`, next to your settings; a template never
 says which program it is for.
+
+### Plugins
+
+What a button can show besides its name. There is one, Performance Meter, which comes with Plinth: the load of
+the processor or the memory in use, as a radar, a gauge or a bar. A template puts it on a button: see
+[`widget`](templates.md#widget).
+
+Its numbers say when it warns and when it sounds the alarm, for the processor and for the memory. Change them with
+**−** and **+**, which go on while you hold them down, or write one and press `Enter`. The panel changes at once, and
+each number says whose it is:
+
+- **Default**, as it comes.
+- The name of the template, such as `From Night Shift`, when the one on the panel brings its own. Another template may say another thing.
+- **Yours**, once you change it. It always wins, with any template, until you press `Back to 70`, which says the number
+  that comes back.
+
+The warning is always under the alarm. If your number crosses one that is not yours, yours stays and the other moves
+next to it; its line says what it was.
+
+Turn it off and its buttons stay where they are, with their name and a dash, and what they do still works. Your
+numbers are there when you turn it on again.
+
+If it fails three times in a row, Plinth turns it off. The panel says so once, and here you can read why. Turn it on to
+try again.
+
+Under the numbers are the templates that use it, yours and those of Plinth, and on how many keys.
+
+What you change is kept on this computer, in `plugins.json`, next to your settings: installing another version keeps
+it. If Plinth cannot understand that file it puts it aside, as `plugins.broken.json`, and starts with everything as it
+comes.
 
 ## Using a touch screen
 

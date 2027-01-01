@@ -1035,12 +1035,12 @@ test("a template that says no language has no line for them", async () => {
 });
 
 /** What the review of the template says in `language` with `widgets` wrong, its contrast problems and its languages. */
-async function widgetsChecked(language: UiLanguage, widgets: WidgetCheck[], contrast: typeof SHORT = []) {
+async function widgetsChecked(language: UiLanguage, widgets: WidgetCheck[], contrast: typeof SHORT = [], moreWidgets?: number) {
   backend(3, 8);
   const answer = invokeMock.getMockImplementation()!;
   const languages: LanguageCheck[] = [{ tag: "es", missing: 0 }];
   invokeMock.mockImplementation((command, args) =>
-    command === "template_checks" ? Promise.resolve({ contrast, languages, widgets }) : answer(command, args),
+    command === "template_checks" ? Promise.resolve({ contrast, languages, widgets, moreWidgets }) : answer(command, args),
   );
   const { unmount } = render(
     <TextsProvider language={language}>
@@ -1196,4 +1196,18 @@ test("another language changes what the settings say, and not where the focus is
   // The very same controls: none was made again for its new name.
   expect(controls().map((control, index) => control === before[index])).toEqual(before.map(() => true));
   expect(controls().map(state)).toEqual(chosen);
+});
+
+test.each<[UiLanguage, string, string]>([
+  ["en", "and 1 more", "and 37 more"],
+  ["es", "y 1 más", "y 37 más"],
+  ["fr", "et 1 autre", "et 37 autres"],
+  ["de", "und 1 weiterer", "und 37 weitere"],
+])("after the first of a long list of what is wrong it says how many are left: %s", async (language, one, many) => {
+  const wrong: WidgetCheck[] = Array.from({ length: 50 }, (_, n) => ({ widget: METER, kind: "unknownSetting", setting: `no_${n}` }));
+  const linesWith = async (moreWidgets?: number) => (await widgetsChecked(language, wrong, [], moreWidgets)).lines;
+  const all = await linesWith();
+  expect(all).toHaveLength(50);
+  expect(await linesWith(1)).toEqual([...all, one]);
+  expect(await linesWith(37)).toEqual([...all, many]);
 });

@@ -1,6 +1,6 @@
 //! English.
 
-use plinth_application::{EditError, PictureProblem, TemplateError};
+use plinth_application::{EditError, PictureProblem, TemplateError, WidgetError};
 use plinth_domain::{FitArea, ImageMeasure, ImageUse, InvalidCode, TemplateInvalid, TitleProblem};
 use plinth_infra::launchers::LAUNCHERS_FILE;
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
@@ -88,6 +88,7 @@ impl Catalogue for English {
                 )
             }
             Failure::Picture(problem) => picture(problem),
+            Failure::PluginStopped(why) => plugin_stopped(why).into(),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -141,6 +142,18 @@ fn template(name: &str, why: &Refusal) -> String {
         Refusal::Locked => "The panel is locked: unlock it to change its template".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
         Refusal::DidNotLoad(error) => format!("`{name}` did not load: {}", error),
+    }
+}
+
+/// Why a plugin was turned off by itself.
+fn plugin_stopped(why: &WidgetError) -> &'static str {
+    match why {
+        WidgetError::OutOfTime => "It took too long to answer three times in a row.",
+        WidgetError::OutOfMemory => "It asked for too much memory three times in a row.",
+        WidgetError::BadAnswer(_)
+        | WidgetError::Crashed(_)
+        | WidgetError::Off
+        | WidgetError::Unknown => "It failed three times in a row.",
     }
 }
 

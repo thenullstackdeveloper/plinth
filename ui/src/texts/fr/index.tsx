@@ -5,6 +5,7 @@ import { editor } from "./editor";
 import { importing } from "./importing";
 import { library } from "./library";
 import { panel } from "./panel";
+import { plugins } from "./plugins";
 import { settings } from "./settings";
 
-export const fr: Texts = { applications, common, editor, importing, library, panel, settings };
+export const fr: Texts = { applications, common, editor, importing, library, panel, plugins, settings };

@@ -7,6 +7,7 @@ export const settings: Texts["settings"] = {
   library: "Шаблоны",
   buttons: "Кнопки",
   applications: "Приложения",
+  plugins: "Плагины",
   template: {
     title: "Шаблон",
     asking: (name) => `Ответь на панели: сменить на \`${name}\`?`,
@@ -85,6 +86,7 @@ export const settings: Texts["settings"] = {
   check: {
     title: "Проверка шаблона",
     none: "С контрастом всё в порядке",
+    more: (n) => `и ещё ${n}`,
     languages: (names) => `Языки: ${names.join(", ")}`,
     missing: (name, n) =>
       `${name}: ${plural("ru", n, { one: `${n} текста нет`, few: `${n} текстов нет`, many: `${n} текстов нет`, other: `${n} текста нет` })}`,

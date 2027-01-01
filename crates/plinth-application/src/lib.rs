@@ -41,10 +41,10 @@ pub use ports::{
     ApplicationsStore, Background, Bin, BinError, Binned, Clock, ConfigStore, CursorKeeper,
     DeviceStore, DisplayNames, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError,
     InputSender, InstanceError, InstanceLock, KeyEvent, KeyLabels, KeyValue, LaunchError,
-    Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, OpenApps,
-    PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
-    SingleInstance, StoreError, StoreProblem, SystemReadings, TemplateError, TemplateSource,
-    WatchError, WindowPlacement,
+    Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, OnePlugin, OpenApps,
+    PlacementError, PluginPrefs, PluginStore, Prefs, ProviderError, ReadError, ResolveError,
+    ScreenNotice, ScreenWatcher, SingleInstance, StoreError, StoreProblem, SystemReadings,
+    TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use template_error::{
     IconProblem, ImageProblem, KeyProblem, LineColumn, ReadProblem, ShapeProblem, ShapeType,
@@ -57,8 +57,8 @@ pub use usecases::{
 };
 pub use widgets::{
     ask_widgets, check_colours, check_widgets, drawing_colours, look_failures, look_key,
-    read_for_widgets, resolve, Asked, ColourNote, LookCard, LookFailure, NoWidgets, Origin,
-    PartCard, PartKind, Resolved, Said, Setting, SettingKind, Shape, Stopped, WidgetCard,
+    read_for_widgets, resolve, Asked, ColourNote, LookCard, LookFailure, NoWidgets, NotingStops,
+    Origin, PartCard, PartKind, Resolved, Said, Setting, SettingKind, Shape, Stopped, WidgetCard,
     WidgetError, WidgetNote, WidgetRead, Widgets, ASK_EVERY,
 };
 

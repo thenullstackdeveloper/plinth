@@ -7,14 +7,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::{
-    Clock, ConfigStore, GameKeybindProvider, InputSender, ReadError, SystemReadings,
+    Clock, ConfigStore, GameKeybindProvider, InputSender, ReadError, SystemReadings, ASK_EVERY,
 };
 use plinth_domain::{ComponentId, LocalTime, MemoryUse};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::commands::AppPanel;
 use crate::panel::Panel;
 use crate::panels::{tell_screen, Changed, Panels};
+use crate::plugins::{tell_stopped, KeptPlugins, Screen};
+use crate::say::language_now;
 
 /// Event telling the UI the value or the face of a button on screen changed,
 /// or how much the pictures move, so it asks for the view again, without its
@@ -60,7 +62,8 @@ impl Schedule {
         due
     }
 
-    /// The buttons of `ids` are due again at once: there was no time for them.
+    /// The buttons of `ids` are due again at once: there was no time for them, or
+    /// the user changed a setting of their widgets.
     pub fn again(&mut self, ids: &[ComponentId]) {
         for id in ids {
             self.next.remove(id);
@@ -125,6 +128,58 @@ impl SystemReadings for RoundReadings {
     }
 }
 
+/// What the widgets of a panel were told last of the system, and when it was read.
+#[derive(Default)]
+pub struct LastRead {
+    cpu_load: Option<(Instant, Result<Option<u8>, ReadError>)>,
+    memory: Option<(Instant, Result<MemoryUse, ReadError>)>,
+}
+
+/// What the widgets of a panel read the system through at `now`: what was read less than
+/// [`ASK_EVERY`] ago is not read again. Who was left for the next look, and who is asked
+/// again because the user changed a setting, are told the same as the others: a CPU load
+/// measured a moment after another says little.
+pub struct ForWidgets<'a> {
+    readings: &'a dyn SystemReadings,
+    last: Mutex<&'a mut LastRead>,
+    now: Instant,
+}
+
+impl<'a> ForWidgets<'a> {
+    pub fn new(readings: &'a dyn SystemReadings, last: &'a mut LastRead, now: Instant) -> Self {
+        Self {
+            readings,
+            last: Mutex::new(last),
+            now,
+        }
+    }
+
+    fn recent<T: Clone>(&self, last: &mut Option<(Instant, T)>, read: impl FnOnce() -> T) -> T {
+        if let Some((_, known)) = last.as_ref().filter(|(at, _)| self.now < *at + ASK_EVERY) {
+            return known.clone();
+        }
+        let now = read();
+        *last = Some((self.now, now.clone()));
+        now
+    }
+}
+
+impl SystemReadings for ForWidgets<'_> {
+    fn local_time(&self) -> Result<LocalTime, ReadError> {
+        self.readings.local_time()
+    }
+
+    fn cpu_load(&self) -> Result<Option<u8>, ReadError> {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        self.recent(&mut last.cpu_load, || self.readings.cpu_load())
+    }
+
+    fn memory(&self) -> Result<MemoryUse, ReadError> {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        self.recent(&mut last.memory, || self.readings.memory())
+    }
+}
+
 /// One look of the reading thread: takes the panel, reads what is due at
 /// `now` ([`Panel::read_due_while`]), asking its widgets for [`ASK_FOR`], and,
 /// once the panel is let go, calls `emit`
@@ -166,7 +221,8 @@ pub fn read_all(
 
 /// Starts the thread that reads what the buttons of every panel show, through
 /// `readings`, which the panels have too: every [`READ_EVERY`] it reads the
-/// ones due and tells each panel when what it shows changed. It always looks,
+/// ones due and tells each panel when what it shows changed, and turns off the
+/// widgets that fail ([`tell_stopped`]). It always looks,
 /// with or without a button to read: a look with none due takes the panel
 /// for a moment and reads nothing. It never sends a key.
 pub fn start_reading(app: &tauri::AppHandle, readings: Arc<RoundReadings>) -> std::io::Result<()> {
@@ -176,9 +232,17 @@ pub fn start_reading(app: &tauri::AppHandle, readings: Arc<RoundReadings>) -> st
         .spawn(move || {
             let panel = handle.state::<Mutex<AppPanel>>();
             let panels = handle.state::<Panels>();
+            let plugins = handle.state::<KeptPlugins>();
             let tell = |what| tell_screen(&handle, what);
+            let emit = |event: &str| {
+                if let Err(e) = handle.emit(event, ()) {
+                    eprintln!("plinth: could not tell that a plugin stopped ({event}): {e}");
+                }
+            };
             loop {
-                read_all(&readings, (&panel, &tell), &panels, Instant::now());
+                let screen: Screen<'_> = (&panel, &tell);
+                read_all(&readings, screen, &panels, Instant::now());
+                tell_stopped(&plugins, screen, &panels, language_now(&handle), &emit);
                 std::thread::sleep(READ_EVERY);
             }
         })?;

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { ComponentDto, NavIntent, RenderView, TemplateError, TemplateQuestion } from "../adapters/panelApi";
 import contract from "../testing/fixtures/view-contract.json";
@@ -370,6 +370,7 @@ const STATE_KEYS = [
   "refreshStill",
   "releasePress",
   "retell",
+  "showPluginStopped",
   "showQuestion",
   "showTemplateError",
   "templateErrors",
@@ -927,4 +928,40 @@ test("a tap on a Quit that is not enabled asks for the view, and still neither q
   expect(quitNow()?.enabled, "the next tap asks").toBe(true);
   expect(usePanelStore.getState().quitPrompt).toBeNull();
   expect(presses()).toEqual([]);
+});
+
+describe("a plugin that stopped", () => {
+  const METER = { name: "Performance Meter", reason: "It failed three times in a row." };
+  const told = { failed: { what: "plugin", name: METER.name }, reason: METER.reason };
+
+  // Rust says it once: what works after it says nothing of it.
+  test("is told until it is tapped, whatever works meanwhile", async () => {
+    const view = viewWith([[component("a")]]);
+    usePanelStore.setState({ view, error: null });
+    invokeMock.mockImplementation((command: string) =>
+      Promise.resolve(command === "template_images" || command === "widget_looks" ? {} : view),
+    );
+    const store = usePanelStore.getState();
+    store.showPluginStopped(METER);
+    await store.press("a", view.view.key);
+    await store.navigate({ kind: "next" } as unknown as Parameters<typeof store.navigate>[0]);
+    await store.refresh();
+    await store.load();
+    expect(usePanelStore.getState().error).toEqual(told);
+    store.dismissError();
+    expect(usePanelStore.getState().error).toBeNull();
+  });
+
+  test("takes the place of what failed before, and one that comes as a press is on its way stays", async () => {
+    const view = viewWith([[component("a")]]);
+    usePanelStore.setState({ view, error: { failed: { what: "page" }, reason: "x" } });
+    let answer!: (view: RenderView) => void;
+    invokeMock.mockReturnValue(new Promise<RenderView>((resolve) => (answer = resolve)));
+    const store = usePanelStore.getState();
+    const pressing = store.press("a", view.view.key);
+    store.showPluginStopped(METER);
+    answer(view);
+    await pressing;
+    expect(usePanelStore.getState().error).toEqual(told);
+  });
 });

@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { Application, Reason, RenderView, TemplateError, TemplateList, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -472,13 +472,82 @@ test("the next notice after a change of language is in the new one", async () =>
   await waitFor(() => expect(lines()).toEqual(["«Volume up» no funcionó", "second"]));
 });
 
-// Five subscriptions: `panel-changed`, `panel-readings`, `template-error`, `template-question` and `language-changed`.
+describe("a plugin that stopped", () => {
+  const METER = { name: "Performance Meter", reason: "It failed three times in a row." };
+  const LINES = ["Plinth turned off Performance Meter", METER.reason];
+  const lines = () => [...(screen.queryByRole("alert")?.children ?? [])].map((line) => line.textContent);
+
+  /** Rust with the stops of `untold`, which it gives once, as it does: a test adds to them what stops later. */
+  function stops(untold: (typeof METER)[]) {
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "render_state") return Promise.resolve(viewWith([[volumeUp]]));
+      if (command === "take_plugin_stops") return Promise.resolve(untold.splice(0));
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    return untold;
+  }
+  const shown = async () => {
+    await screen.findByRole("button", { name: "Volume up" });
+    await act(async () => {});
+  };
+
+  test("before the page was there is told as it loads, and not once more as it loads again", async () => {
+    stops([METER]);
+    const { unmount } = render(<App />);
+    await shown();
+    expect(lines()).toEqual(LINES);
+    await userEvent.click(screen.getByRole("alert"));
+    await act(async () => emit("plugin-stopped", null));
+    expect(lines()).toEqual([]);
+    unmount();
+    render(<App />);
+    await shown();
+    expect(lines()).toEqual([]);
+  });
+
+  test("with the page listening is told as it stops", async () => {
+    const untold = stops([]);
+    render(<App />);
+    await shown();
+    expect(lines()).toEqual([]);
+    untold.push(METER);
+    await act(async () => emit("plugin-stopped", null));
+    expect(lines()).toEqual(LINES);
+  });
+
+  // The event went out to nobody, so what is asked before the page listens would be too soon.
+  test("as the page starts to listen is told", async () => {
+    const untold = stops([]);
+    let listens: () => void = () => {};
+    listenMock.mockImplementation((event) => {
+      if (event !== "plugin-stopped") return Promise.resolve(unlisten);
+      return new Promise((resolve) => (listens = () => resolve(unlisten)));
+    });
+    render(<App />);
+    await shown();
+    untold.push(METER);
+    await act(async () => listens());
+    expect(lines()).toEqual(LINES);
+  });
+
+  // With the panel off this computer Rust keeps it, and it is back with `panel-changed`.
+  test("while the panel was not on this computer is told as it is back", async () => {
+    const untold = stops([]);
+    render(<App />);
+    await shown();
+    untold.push(METER);
+    await act(async () => emit("panel-changed", null));
+    await waitFor(() => expect(lines()).toEqual(LINES));
+  });
+});
+
+// Six subscriptions: `panel-changed`, `panel-readings`, `template-error`, `template-question`, `plugin-stopped` and `language-changed`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[volumeUp]]));
   const { unmount } = render(<App />);
   await screen.findByRole("button", { name: "Volume up" });
   unmount();
-  expect(unlisten).toHaveBeenCalledTimes(5);
+  expect(unlisten).toHaveBeenCalledTimes(6);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
@@ -490,9 +559,9 @@ test("stops listening when unmounted before listen resolves", async () => {
   const { unmount } = render(<App />);
   unmount();
   expect(unlisten).not.toHaveBeenCalled();
-  expect(resolvers).toHaveLength(5);
+  expect(resolvers).toHaveLength(6);
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
-  expect(unlisten).toHaveBeenCalledTimes(5);
+  expect(unlisten).toHaveBeenCalledTimes(6);
 });
 
 /** What `list_templates` answers: Plinth's two, `Night Shift` on the panel, and one of the user. */
@@ -561,7 +630,7 @@ test("renders the settings view on #settings, with the panel only as a picture",
   expect(container.querySelectorAll(".panel")).toHaveLength(1);
   // None of its keys is a button of the window: only the entries of the menu.
   // The templates have their section between the panel and the buttons now.
-  expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Templates", "Buttons"]);
+  expect(screen.queryAllByRole("button").map((button) => button.textContent)).toEqual(["Panel", "Templates", "Buttons", "Plugins"]);
   expect(screen.queryByRole("alert")).toBeNull();
   // It listens only to the language, to what asks before losing changes, and to what makes it read the settings, or the picture, again, and to whether it may be larger: its window may
   // listen, and nothing else (`capabilities/settings.json`).

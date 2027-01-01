@@ -7,6 +7,7 @@ export const settings: Texts["settings"] = {
   library: "Plantillas",
   buttons: "Botones",
   applications: "Aplicaciones",
+  plugins: "Plugins",
   template: {
     title: "Plantilla",
     asking: (name) => `Responde en el panel: ¿cambiar a \`${name}\`?`,
@@ -84,6 +85,7 @@ export const settings: Texts["settings"] = {
   check: {
     title: "Revisión de la plantilla",
     none: "Sin problemas de contraste",
+    more: (n) => `y ${n} más`,
     languages: (names) => `Idiomas: ${names.join(", ")}`,
     missing: (name, n) =>
       `${name}: ${plural("es", n, { one: `falta ${n} texto`, other: `faltan ${n} textos` })}`,

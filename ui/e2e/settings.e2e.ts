@@ -101,7 +101,7 @@ const shownTemplate = (page: Page): Promise<string | undefined> =>
 const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Sections", exact: true });
 
 /** The entry `name` of the menu. */
-const section = (page: Page, name: "Panel" | "Templates" | "Buttons" | "Applications"): Locator =>
+const section = (page: Page, name: "Panel" | "Templates" | "Buttons" | "Applications" | "Plugins"): Locator =>
   menu(page).getByRole("button", { name, exact: true });
 
 /**
@@ -210,7 +210,7 @@ test("the settings view draws the displays and saves a choice", async ({ page })
   // the entries of the menu.
   await expect(miniature(page)).toBeVisible();
   // The templates have their section between the panel and the buttons now.
-  await expect(page.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications"]);
+  await expect(page.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications", "Plugins"]);
 
   await choice(page, SECOND).click();
   await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: false });
@@ -272,7 +272,7 @@ test("on a display of 1024 pixels of width the menu gives way, and every setting
   const menu = page.getByRole("navigation", { name: "Sections", exact: true });
   const { width } = (await menu.boundingBox())!;
   expect(width).toBeLessThan(160);
-  for (const name of ["Panel", "Templates", "Buttons", "Applications"]) {
+  for (const name of ["Panel", "Templates", "Buttons", "Applications", "Plugins"]) {
     const entry = menu.getByRole("button", { name, exact: true });
     expect(await entry.evaluate((button) => button.scrollWidth - button.clientWidth), name).toBe(0);
   }
@@ -484,7 +484,7 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
   await page.keyboard.press("Tab");
   await expect(picker(page)).toBeFocused();
   // Then the menu, which says whose settings they are.
-  for (const name of ["Panel", "Templates", "Buttons", "Applications"] as const) {
+  for (const name of ["Panel", "Templates", "Buttons", "Applications", "Plugins"] as const) {
     await page.keyboard.press("Tab");
     await expect(section(page, name)).toBeFocused();
   }
@@ -835,8 +835,8 @@ async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}):
   await page.goto(`/?lang=${tag}#settings`);
   await expect(language(page)).toBeVisible();
   await expect(page.locator(".settings-window__template select")).toBeVisible();
-  // The templates have their section between the panel and the buttons now: four entries.
-  await expect(menuEntries(page)).toHaveCount(4);
+  // With the plugins after the applications: five entries.
+  await expect(menuEntries(page)).toHaveCount(5);
   await expect(page.locator(".display-map")).toBeVisible();
   await expect(contrastCheck(page)).toBeVisible();
   await expect(miniature(page)).toBeVisible();
@@ -2367,7 +2367,7 @@ async function expectEveryControlReached(page: Page, count: number): Promise<voi
 test("the window opens on the panel, and the menu goes to the applications and back", async ({ page }) => {
   await openSettings(page);
   // The templates have their section between the panel and the buttons now.
-  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications"]);
+  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Applications", "Plugins"]);
   const where = page.getByRole("group", { name: "Where the panel goes" });
   const expectSection = async (current: "Panel" | "Applications", other: "Panel" | "Applications") => {
     await expect(section(page, current)).toHaveAttribute("aria-current", "page");
@@ -2399,7 +2399,7 @@ test("the menu has no applications until Plinth says it follows them", async ({ 
   await expect(miniature(page)).toBeVisible();
   await expect.poll(() => heldAnswers(page, "list_applications")).toBeGreaterThan(0);
   // The templates have their section between the panel and the buttons now.
-  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Templates", "Buttons"]);
+  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Plugins"]);
 
   const count = await heldAnswers(page, "list_applications");
   for (let index = 0; index < count; index += 1) await letAnswerGo(page, "list_applications", index);
@@ -2415,7 +2415,7 @@ test("where the applications are not followed the menu has the other sections", 
   await comeBack(page);
   await page.waitForTimeout(200);
   // The templates have their section between the panel and the buttons now.
-  await expect(page.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons"]);
+  await expect(page.getByRole("button")).toHaveText(["Panel", "Templates", "Buttons", "Plugins"]);
 });
 
 test("with no application a line says what they are for", async ({ page }) => {
@@ -2804,8 +2804,10 @@ test("an application is added, changed and removed with the keyboard", async ({ 
   }
   await page.keyboard.press("Enter");
   await expect(applications(page)).toBeVisible();
-  // The menu keeps the focus: what follows it is the section.
+  // The menu keeps the focus: what follows it is its last entry, and then the section.
   await expect(section(page, "Applications")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(section(page, "Plugins")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(addButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
@@ -3029,7 +3031,7 @@ test("twelve applications scroll, and neither the menu nor the templates move", 
 test("in a small window everything of the applications is reached", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 400 });
   await openApplicationsView(page, { applications: { saved: THREE, open: [{ ...PAINT, program: "paint2.exe" }] } });
-  for (const name of ["Panel", "Templates", "Buttons", "Applications"] as const) await expect(section(page, name)).toBeInViewport({ ratio: 1 });
+  for (const name of ["Panel", "Templates", "Buttons", "Applications", "Plugins"] as const) await expect(section(page, name)).toBeInViewport({ ratio: 1 });
   // The three templates and their buttons, and the one that adds.
   await expectEveryControlReached(page, 7);
   await addButton(page).click();
@@ -3604,6 +3606,24 @@ const saidIn = (page: Page): Promise<string[]> =>
     return said.map((text) => text.trim()).filter((text) => /\p{L}{2}/u.test(text));
   });
 
+/** All there is to read of Performance Meter: whose each number is, one that was moved, and why it stopped. */
+const PLUGIN_STATES: { name: string; options: FakeOptions }[] = [
+  {
+    name: "with numbers of all",
+    options: {
+      templates: { active: RAID_NAMED, ...MINE },
+      plugins: {
+        templates: { [RAID_NAMED.key]: { cpu_warn: 60, cpu_alarm: 75 } },
+        mine: { cpu_alarm: 40, memory_warn: 88 },
+        usedBy: [{ title: "raid", buttons: 1 }, { title: "work", buttons: 2 }],
+      },
+    },
+  },
+  { name: "on no template", options: {} },
+  { name: "stopped", options: { plugins: { stopped: "outOfTime" } } },
+  { name: "off", options: { plugins: { off: true } } },
+];
+
 /** What there is to read in the window that needs more than one state of it, with the names and texts Rust gives. */
 const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) => Promise<void> }[] = [
   { name: "the panel, and no template of the user", options: { displays: THREE_DISPLAYS } },
@@ -3652,6 +3672,14 @@ const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) =>
   { name: "with reduced motion", options: { motion: "reduced" } },
   { name: "with the moving pictures balanced", options: { movingPictures: "balanced" } },
   { name: "with the moving pictures still", options: { movingPictures: "performance" } },
+  ...PLUGIN_STATES.map(({ name, options }) => ({
+    name: `the plugins, ${name}`,
+    options,
+    reach: async (page: Page) => {
+      await menuEntries(page).last().click();
+      await expect(page.locator(".settings-window__section").getByRole("checkbox")).toBeVisible();
+    },
+  })),
   ...APPLICATION_STATES.map(({ name, options, reach }) => ({
     name: `the applications, ${name}`,
     options,
@@ -3664,7 +3692,7 @@ const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) =>
 
 /** What is the same in every language: names of displays, languages, programs and templates, the tokens of a theme, and Rust's own texts. */
 const NAMES =
-  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|Night Shift$|Desktop$|Features$|raid$|work$|old$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
+  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|Night Shift$|Desktop$|Features$|raid$|work$|old$|Performance Meter$|Plugins$|is no longer in its folder$|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
 
 /** The texts of `tag` that its catalogue says are as in English. */
 function sameIn(tag: UiLanguage): unknown[] {

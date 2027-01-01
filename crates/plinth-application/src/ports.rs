@@ -8,12 +8,13 @@ use std::time::Duration;
 
 use plinth_domain::{
     ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, MemoryUse,
-    ScanCode, Template,
+    ScanCode, Template, Values, WidgetName,
 };
 
 use crate::app_templates::{Association, Front, OpenApp, Run};
 use crate::devices::{Devices, UprightBar};
 use crate::plan::Plan;
+use crate::widgets::Stopped;
 
 /// Value of a key event at the input level: pressed or released.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -402,6 +403,34 @@ pub trait DeviceStore: Send + Sync {
     fn save(&self, all: &Devices) -> Result<(), StoreError>;
     /// Takes what cannot be read out of the way, and keeps it.
     fn set_aside(&self) -> Result<(), StoreError>;
+}
+
+/// Where what the user chose of the plugins is kept.
+pub trait PluginStore: Send + Sync {
+    /// What there is now; nothing when nothing was ever chosen. One that cannot be
+    /// understood is put aside, and there is nothing either: Plinth starts all the same.
+    fn load(&self) -> Result<PluginPrefs, StoreError>;
+    /// Keeps `prefs` in place of what there was, and only what is not as it comes.
+    fn save(&self, prefs: &PluginPrefs) -> Result<(), StoreError>;
+}
+
+/// What the user chose of the plugins, those this Plinth does not have included.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PluginPrefs {
+    pub plugins: BTreeMap<WidgetName, OnePlugin>,
+}
+
+/// What the user chose of one of them. By default it is on, with its settings as they come.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OnePlugin {
+    /// The user turned it off.
+    pub off: bool,
+    /// It stopped by itself, and it is off until the user turns it on.
+    pub stopped: Option<Stopped>,
+    /// It stopped, and nobody has been told yet.
+    pub untold: bool,
+    /// The user's own values, also those its card would not take.
+    pub settings: Values,
 }
 
 /// Which applications are open, for the user to pick one.

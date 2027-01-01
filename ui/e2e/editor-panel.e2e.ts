@@ -55,7 +55,7 @@ async function open(page: Page, template: EditTemplate, tag = "de"): Promise<voi
   // From nothing: the same address with a hash would not be loaded again.
   await page.goto("about:blank");
   await page.goto(`/?lang=${tag}#settings`);
-  await expect(page.locator(".settings-window__menu button")).toHaveCount(4);
+  await expect(page.locator(".settings-window__menu button")).toHaveCount(5);
   await settled(page);
   await page.locator(".settings-window__menu button").nth(2).click();
   await expect(small(page)).toBeVisible();

@@ -91,11 +91,11 @@ async function startCapture(page: Page, label: string): Promise<Locator> {
 
 for (const { name, options, entries } of [
   // The templates have their section between the panel and the buttons now.
-  { name: "between the templates and the applications", options: {}, entries: ["Panel", "Templates", "Buttons", "Applications"] },
+  { name: "between the templates and the applications", options: {}, entries: ["Panel", "Templates", "Buttons", "Applications", "Plugins"] },
   {
     name: "after the templates where the applications are not followed",
     options: { applications: { supported: false } },
-    entries: ["Panel", "Templates", "Buttons"],
+    entries: ["Panel", "Templates", "Buttons", "Plugins"],
   },
 ] satisfies { name: string; options: FakeOptions; entries: string[] }[]) {
   test(`the menu has the buttons ${name}`, async ({ page }) => {

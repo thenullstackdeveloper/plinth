@@ -7,6 +7,7 @@ export const settings = {
   library: "Templates",
   buttons: "Buttons",
   applications: "Applications",
+  plugins: "Plugins",
   /** The template on the panel, at the head of the window, and what is said under it. */
   template: {
     title: "Template",
@@ -89,6 +90,8 @@ export const settings = {
   check: {
     title: "Template check",
     none: "No contrast problems",
+    /** After the first of a long list: how many are left. */
+    more: (n: number): string => `and ${n} more`,
     languages: (names: string[]): string => `Languages: ${names.join(", ")}`,
     missing: (name: string, n: number): string =>
       `${name}: ${plural("en", n, { one: `${n} text missing`, other: `${n} texts missing` })}`,

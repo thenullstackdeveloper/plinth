@@ -6,6 +6,7 @@ export const settings: Texts["settings"] = {
   library: "模板",
   buttons: "按钮",
   applications: "应用",
+  plugins: "插件",
   template: {
     title: "模板",
     asking: (name) => `请在面板上回答：要切换到 \`${name}\` 吗？`,
@@ -79,6 +80,7 @@ export const settings: Texts["settings"] = {
   check: {
     title: "模板检查",
     none: "没有对比度问题",
+    more: (n) => `还有 ${n} 项`,
     languages: (names) => `语言：${names.join("、")}`,
     missing: (name, n) => `${name}：缺少 ${n} 条文本`,
     button: (id, text, background, ratio, needed) =>

@@ -10,7 +10,7 @@ use std::time::Duration;
 use plinth_application::ports::DisplayPrefs;
 use plinth_application::{
     AppFollow, ApplicationsStore, Clock, ConfigStore, CursorKeeper, GameKeybindProvider, HubSender,
-    InputSender, KeyHub, PanelId, SystemReadings,
+    InputSender, KeyHub, PanelId, SystemReadings, Widgets,
 };
 use plinth_domain::{ComponentId, LanguageTag};
 use plinth_infra::applications_fs::FsApplicationsStore;
@@ -19,6 +19,7 @@ use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::devices_fs::FsDeviceStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::plugins::settings::FsPluginStore;
 use plinth_infra::plugins::WasmWidgets;
 use plinth_infra::template_dir::TemplateDir;
 use plinth_infra::window_guard::{Display, Note, Pause};
@@ -40,6 +41,7 @@ pub mod library;
 mod packaging;
 pub mod panel;
 pub mod panels;
+pub mod plugins;
 pub mod press_gate;
 pub mod readings;
 pub mod say;
@@ -54,6 +56,7 @@ use background::ThreadBackground;
 use commands::{AppPanel, Outputs, Sender};
 use panel::{Panel, StartupError};
 use panels::{tell_screen, Changed, KeptDevices, Panels};
+use plugins::KeptPlugins;
 use press_gate::PressGate;
 use readings::RoundReadings;
 use say::{Language, UiLanguage};
@@ -436,7 +439,13 @@ pub fn run() {
             panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
             // Prepared once, here. One that cannot be used is only told in the
             // log, and its buttons show a dash.
-            panel.set_widgets(Arc::new(WasmWidgets::builtin(&app.path().resource_dir()?)));
+            let widgets: Arc<dyn Widgets> =
+                Arc::new(WasmWidgets::builtin(&app.path().resource_dir()?));
+            panel.set_widgets(Arc::clone(&widgets));
+            // Read before the first round, so that one that is off is never asked.
+            let plugins = KeptPlugins::new(Arc::new(FsPluginStore::in_dir(&data)), widgets);
+            panel.set_plugin_prefs(&plugins.prefs());
+            app.manage(plugins);
             // Every template is shown in the language it takes for these.
             panel.set_languages(language.texts(), language.system.first().cloned());
             let ui = language.ui();
@@ -604,6 +613,10 @@ pub fn run() {
             commands::list_templates,
             commands::set_template,
             commands::template_checks,
+            plugins::list_plugins,
+            plugins::take_plugin_stops,
+            plugins::set_plugin_on,
+            plugins::set_plugin_setting,
             library::duplicate_template,
             library::create_template,
             library::delete_template,

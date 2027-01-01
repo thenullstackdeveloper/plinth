@@ -133,7 +133,8 @@ function WidgetLine({ wrong }: { wrong: WidgetCheck }) {
 
 /**
  * The pairs of a template's colours that fall short of their contrast under
- * `heading`, one line each, and after them what is wrong with its `widgets`; `none` when no
+ * `heading`, one line each, and after them what is wrong with its `widgets`, and how many things
+ * more there are (`moreWidgets`); `none` when no
  * colour falls short, or nothing at all without it; and `children` after them. A warning: the
  * template is used as it is.
  */
@@ -141,10 +142,12 @@ export function ContrastProblems(props: {
   heading: string;
   failures: ContrastFailure[];
   widgets?: WidgetCheck[];
+  moreWidgets?: number;
   none?: string;
   children?: ReactNode;
 }) {
-  const widgets = props.widgets ?? [];
+  const { check } = useTexts().settings;
+  const { widgets = [], moreWidgets = 0 } = props;
   const isTold = props.failures.length === 0 && widgets.every(({ kind }) => kind !== "contrast");
   if (isTold && widgets.length === 0 && props.none === undefined) return null;
   return (
@@ -163,6 +166,7 @@ export function ContrastProblems(props: {
               <WidgetLine wrong={wrong} />
             </li>
           ))}
+          {moreWidgets > 0 && <li className="import-view__note">{check.more(moreWidgets)}</li>}
         </ul>
       )}
       {props.children}
@@ -612,7 +616,7 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
           </>
         )}
         {checks !== null && (
-          <ContrastProblems heading={texts.check.title} failures={checks.contrast} widgets={checks.widgets} none={texts.check.none}>
+          <ContrastProblems heading={texts.check.title} failures={checks.contrast} widgets={checks.widgets} moreWidgets={checks.moreWidgets} none={texts.check.none}>
             <LanguagesOf languages={checks.languages} />
           </ContrastProblems>
         )}

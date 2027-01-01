@@ -3,7 +3,7 @@
 use plinth_application::{
     EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
     ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem,
+    VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -118,6 +118,7 @@ impl Catalogue for BrazilianPortuguese {
                 )
             }
             Failure::Picture(problem) => picture(problem),
+            Failure::PluginStopped(why) => plugin_stopped(why).into(),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -359,6 +360,18 @@ fn template(name: &str, why: &Refusal) -> String {
         Refusal::Locked => "O painel está bloqueado: desbloqueie para mudar de modelo".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
         Refusal::DidNotLoad(error) => format!("`{name}` não carregou: {}", template_error(error)),
+    }
+}
+
+/// Why a plugin was turned off by itself.
+fn plugin_stopped(why: &WidgetError) -> &'static str {
+    match why {
+        WidgetError::OutOfTime => "Demorou demais para responder três vezes seguidas.",
+        WidgetError::OutOfMemory => "Pediu memória demais três vezes seguidas.",
+        WidgetError::BadAnswer(_)
+        | WidgetError::Crashed(_)
+        | WidgetError::Off
+        | WidgetError::Unknown => "Falhou três vezes seguidas.",
     }
 }
 

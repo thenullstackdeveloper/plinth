@@ -1429,6 +1429,18 @@ pub struct TemplateCheckDto {
     pub contrast: Vec<ContrastFailureDto>,
     pub languages: Vec<LanguageCheckDto>,
     pub widgets: Vec<WidgetCheckDto>,
+    /// How many more things are wrong with what it says of its widgets: of a long list
+    /// only the first ones are there.
+    #[serde(skip_serializing_if = "is_none_left")]
+    pub more_widgets: usize,
+}
+
+/// How many things wrong with what a template says of its widgets are told: a file of
+/// somebody else may have thousands, and nobody reads them.
+const MOST_WIDGET_NOTES: usize = 50;
+
+fn is_none_left(more: &usize) -> bool {
+    *more == 0
 }
 
 /// What there is to say of the template on screen, as loaded.
@@ -1443,8 +1455,11 @@ where
         widget: widget.as_str().to_string(),
         what,
     };
-    let notes = panel.widget_notes().into_iter();
+    let notes = panel.widget_notes();
+    let more_widgets = notes.len().saturating_sub(MOST_WIDGET_NOTES);
+    let notes = notes.into_iter().take(MOST_WIDGET_NOTES);
     let notes = notes.map(|(widget, note)| of(widget, note.into()));
+    // These are few: a widget has only so many parts.
     let colours = panel.widget_colours().into_iter();
     let colours = colours.map(|(widget, note)| of(widget, note.into()));
     TemplateCheckDto {
@@ -1462,6 +1477,7 @@ where
             })
             .collect(),
         widgets: notes.chain(colours).collect(),
+        more_widgets,
     }
 }
 

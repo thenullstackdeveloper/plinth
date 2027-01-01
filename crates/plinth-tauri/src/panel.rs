@@ -18,15 +18,16 @@ use plinth_application::{
     read_for_widgets, read_sources, reading_now, release_all, ActionKind, ActiveView, AppError,
     Background, Clock, ColourNote, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
     GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
-    NoWidgets, Outcome, PageView, Prefs, Shape, StoreError, SystemReadings, UprightBar, WidgetNote,
-    WidgetUnit, WidgetValueView, WidgetView, Widgets, ASK_EVERY,
+    NoWidgets, NotingStops, Outcome, PageView, PluginPrefs, Prefs, Shape, Stopped, StoreError,
+    SystemReadings, UprightBar, WidgetNote, WidgetUnit, WidgetValueView, WidgetView, Widgets,
+    ASK_EVERY,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, BarShape, Component, ComponentId, Effects, Gesture, GestureTimes,
     HoldEffect, ImageAsset, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, Level,
     LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
-    Room, RuntimeState, SidebarSide, Template, ViewKey, WidgetName,
+    Room, RuntimeState, SidebarSide, Template, Values, ViewKey, WidgetName,
 };
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
@@ -38,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
 use crate::device_fit::Fit;
-use crate::readings::Schedule;
+use crate::readings::{ForWidgets, LastRead, Schedule};
 use crate::say::{Failure, ReasonDto, UiLanguage};
 use crate::templates::{Refusal as NotShown, TemplateRefusal};
 use crate::window::{monitor_of, MonitorInfo};
@@ -835,6 +836,14 @@ where
     /// The widgets the buttons show; `NoWidgets`, which has none, until the
     /// composition root sets those of Plinth.
     widgets: Arc<dyn Widgets>,
+    /// The widgets that are asked nothing: the user turned them off, or they stopped.
+    off: BTreeSet<WidgetName>,
+    /// The user's own settings of the widgets.
+    mine: BTreeMap<WidgetName, Values>,
+    /// What the widgets were told last of the system.
+    last_read: LastRead,
+    /// The widgets that stopped as this panel asked them, until somebody takes them.
+    stopped: Vec<(WidgetName, Stopped)>,
     /// When each button on screen that shows a source or a widget is read next.
     schedule: Schedule,
 }
@@ -951,6 +960,10 @@ where
             held_waker: Arc::new(|| {}),
             readings: Arc::new(NoReadings),
             widgets: Arc::new(NoWidgets),
+            off: BTreeSet::new(),
+            mine: BTreeMap::new(),
+            last_read: LastRead::default(),
+            stopped: Vec::new(),
             schedule: Schedule::new(),
         };
         panel.set_guards();
@@ -1762,11 +1775,50 @@ where
     /// Sets what reads what the buttons show.
     pub fn set_readings(&mut self, readings: Arc<dyn SystemReadings>) {
         self.readings = readings;
+        self.last_read = LastRead::default();
     }
 
     /// Sets the widgets there are.
     pub fn set_widgets(&mut self, widgets: Arc<dyn Widgets>) {
         self.widgets = widgets;
+    }
+
+    /// Takes what the user chose of the plugins: from now on the brains of those that are off,
+    /// or stopped, are asked nothing and their buttons show a dash, and the others are asked
+    /// again at once, with what was read last. Returns whether what a button shows may change.
+    pub fn set_plugin_prefs(&mut self, prefs: &PluginPrefs) -> bool {
+        let (mut off, mut mine) = (BTreeSet::new(), BTreeMap::new());
+        for (name, one) in &prefs.plugins {
+            if one.off || one.stopped.is_some() {
+                off.insert(name.clone());
+            }
+            if !one.settings.is_empty() {
+                mine.insert(name.clone(), one.settings.clone());
+            }
+        }
+        let is_another = |name: &WidgetName| {
+            self.off.contains(name) != off.contains(name) || self.mine.get(name) != mine.get(name)
+        };
+        let buttons = self.template.components();
+        let with_widget = buttons.filter_map(|one| Some((&one.id, &one.widget.as_ref()?.name)));
+        let changed: Vec<(ComponentId, bool)> = with_widget
+            .filter(|(_, name)| is_another(name))
+            .map(|(id, name)| (id.clone(), off.contains(name)))
+            .collect();
+        (self.off, self.mine) = (off, mine);
+        for (id, is_off) in &changed {
+            if *is_off {
+                self.state.forget_widget(id);
+            }
+        }
+        let ids: Vec<ComponentId> = changed.into_iter().map(|(id, _)| id).collect();
+        self.schedule.again(&ids);
+        !ids.is_empty()
+    }
+
+    /// The widgets that stopped as this panel asked them, each with why, once.
+    pub fn take_stopped(&mut self) -> Vec<(WidgetName, Stopped)> {
+        std::mem::take(&mut self.stopped)
     }
 
     /// The drawing of each look of the widgets the template on screen uses, as
@@ -1797,6 +1849,8 @@ where
     /// the sidebar, that are due at `now` ([`Schedule::due`]), as
     /// `read_sources` does, and asks their widgets, as `ask_widgets` does, while
     /// `go_on` says so: those there is no time for are due again in the next look.
+    /// They are told what was read for them in the last [`ASK_EVERY`]
+    /// ([`ForWidgets`]), and one that is off is asked nothing.
     /// A button of `self.toggle` is never due: it has
     /// no refresh ([`plinth_domain::Show::every`]), it changes on a tap.
     /// Returns whether what a button shows changed, which changes the view.
@@ -1813,7 +1867,10 @@ where
                     .filter_map(|c| {
                         let every = match &c.show {
                             Some(show) => show.every()?,
-                            None => c.widget.as_ref().map(|_| ASK_EVERY)?,
+                            None => {
+                                let used = c.widget.as_ref()?;
+                                (!self.off.contains(&used.name)).then_some(ASK_EVERY)?
+                            }
                         };
                         Some((c.id.clone(), every))
                     })
@@ -1830,19 +1887,19 @@ where
             &mut self.state,
             self.readings.as_ref(),
         );
-        let widgets = self.widgets.as_ref();
-        let readings = read_for_widgets(&due, &self.template, widgets, self.readings.as_ref());
-        // What the user chose of a widget is not kept yet.
-        let mine = BTreeMap::new();
+        let widgets = NotingStops::new(self.widgets.as_ref());
+        let system = ForWidgets::new(self.readings.as_ref(), &mut self.last_read, now);
+        let readings = read_for_widgets(&due, &self.template, &widgets, &system);
         let asked = ask_widgets(
             &due,
             &self.template,
             &mut self.state,
             &readings,
-            widgets,
-            &mine,
+            &widgets,
+            &self.mine,
             go_on,
         );
+        self.stopped.extend(widgets.stopped());
         self.schedule.again(&asked.left);
         changed || asked.changed
     }
@@ -9658,5 +9715,196 @@ sidebar:
                 assert!(label.contains(&said), "{label}");
             }
         }
+    }
+
+    // --- What the user chose of a widget ---
+
+    use plinth_application::{OnePlugin, Stopped};
+    use plinth_domain::testing::values;
+    use plinth_domain::{ParamValue, WidgetName};
+
+    /// What the user chose of the meter, and nothing of any other.
+    fn of_the_meter(one: OnePlugin) -> PluginPrefs {
+        let name = WidgetName::new("performance-meter").unwrap();
+        PluginPrefs {
+            plugins: [(name, one)].into(),
+        }
+    }
+
+    fn off() -> PluginPrefs {
+        of_the_meter(OnePlugin {
+            off: true,
+            ..OnePlugin::default()
+        })
+    }
+
+    fn limits(all: &[(&str, i32)]) -> PluginPrefs {
+        let all: Vec<_> = all
+            .iter()
+            .map(|(id, n)| (*id, ParamValue::Number(*n)))
+            .collect();
+        of_the_meter(OnePlugin {
+            settings: values(&all),
+            ..OnePlugin::default()
+        })
+    }
+
+    /// C27: in their place, with their name and a dash, and what they do. Nobody asks its brain.
+    /// It is the same for one that stopped by itself.
+    #[test]
+    fn off_its_keys_stay_with_their_tap() {
+        let stopped = of_the_meter(OnePlugin {
+            stopped: Some(Stopped {
+                why: WidgetError::OutOfTime,
+            }),
+            ..OnePlugin::default()
+        });
+        for prefs in [off(), stopped] {
+            let (mut panel, readings, widgets) = metered(&[CPU, RAM]);
+            let calm = button_of(&panel, "cpu");
+            let places = |panel: &TestPanel<InMemoryConfigStore>| -> Vec<String> {
+                let view = panel.render().view.page;
+                view.components.into_iter().map(|one| one.id).collect()
+            };
+            let before = places(&panel);
+            let start = Instant::now();
+            readings.set_cpu_load(Ok(Some(91)));
+            assert!(panel.read_due(start));
+            assert_eq!(button_of(&panel, "cpu")["widget"]["level"], "alarm");
+            let asked = widgets.asks().len();
+
+            assert!(panel.set_plugin_prefs(&prefs), "{prefs:?}");
+
+            for step in 0..4 {
+                // At once, and for as long as it is so.
+                panel.read_due(start + EVERY * step + Duration::from_millis(1));
+                for (id, name) in [("cpu", "CPU"), ("ram", "RAM")] {
+                    let button = button_of(&panel, id);
+                    assert_eq!(button["label"], name);
+                    assert_eq!(button["widget"]["value"], serde_json::Value::Null, "{id}");
+                    assert_eq!(button["widget"]["level"], "ok", "{id}");
+                }
+                // Nothing of the alarm stays on its key.
+                assert_eq!(button_of(&panel, "cpu")["style"], calm["style"]);
+                assert_eq!(places(&panel), before);
+            }
+            assert_eq!(widgets.asks().len(), asked, "its brain was asked");
+
+            assert_eq!(button_of(&panel, "cpu")["enabled"], true);
+            press_here(&mut panel, "cpu").unwrap();
+            let sent = panel.input().recorded();
+            assert!(sent.contains(&KeyEvent::down(ScanCode(1))), "{sent:?}");
+        }
+    }
+
+    /// C27: before the two seconds, and with its drawing, which the page asks for only with a
+    /// new template.
+    #[test]
+    fn on_again_its_keys_are_back_at_once() {
+        let (mut panel, _, widgets) = metered(&[CPU, RAM]);
+        panel.set_plugin_prefs(&off());
+        let start = Instant::now();
+        panel.read_due(start);
+        assert_eq!(
+            widgets.asks(),
+            vec![],
+            "off from the start it is never asked"
+        );
+        let looks = panel.widget_looks();
+
+        assert!(panel.set_plugin_prefs(&PluginPrefs::default()));
+        assert!(panel.read_due(start + Duration::from_millis(1)));
+
+        for (id, value) in [("cpu", "46"), ("ram", "61")] {
+            let widget = button_of(&panel, id)["widget"].clone();
+            assert_eq!(widget["value"]["text"], value, "{id}");
+            let look = widget["look"].as_str().unwrap();
+            assert!(
+                looks.contains_key(look),
+                "{look} is not in {:?}",
+                looks.keys()
+            );
+        }
+    }
+
+    /// C24: with what was read last, and not two seconds after. To read the processor again so
+    /// soon would be another number, and not a better one.
+    #[test]
+    fn a_limit_that_changes_is_seen_at_once() {
+        let (mut panel, readings, widgets) = metered(&[CPU]);
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+        readings.set_cpu_load(Ok(Some(7)));
+        let steps: [(&[(&str, i32)], &str); 4] = [
+            (&[("cpu_warn", 40)], "warn"),
+            (&[("cpu_warn", 30), ("cpu_alarm", 40)], "alarm"),
+            // At it, and not over it.
+            (&[("cpu_warn", 46)], "warn"),
+            (&[], "ok"),
+        ];
+        for (step, (mine, level)) in (1..).zip(steps) {
+            assert!(panel.set_plugin_prefs(&limits(mine)), "{mine:?}");
+            panel.read_due(start + Duration::from_millis(step * 100));
+            let widget = button_of(&panel, "cpu")["widget"].clone();
+            assert_eq!(widget["level"], level, "{mine:?}");
+            assert_eq!(widget["value"]["text"], "46", "{mine:?}");
+        }
+        assert_eq!(widgets.asks().len(), 5);
+        assert_eq!(readings.cpu_load_calls(), 1);
+        // And then it goes on as always.
+        assert!(panel.read_due(start + EVERY + Duration::from_millis(500)));
+        assert_eq!(button_of(&panel, "cpu")["widget"]["value"]["text"], "7");
+    }
+
+    /// The same once more, or of a widget that is on no button, tells nobody and asks nothing.
+    #[test]
+    fn what_is_already_so_changes_nothing() {
+        let (mut panel, _, widgets) = metered(&[CPU]);
+        let start = Instant::now();
+        panel.set_plugin_prefs(&limits(&[("cpu_warn", 40)]));
+        assert!(panel.read_due(start));
+        let asked = widgets.asks().len();
+        assert!(!panel.set_plugin_prefs(&limits(&[("cpu_warn", 40)])));
+        assert!(!panel.read_due(start + Duration::from_millis(100)));
+        assert_eq!(widgets.asks().len(), asked);
+        assert_eq!(button_of(&panel, "cpu")["widget"]["level"], "warn");
+
+        let mut plain = panel_with(ONE_BUTTON_TEMPLATE);
+        assert!(!plain.set_plugin_prefs(&off()));
+    }
+
+    /// The load of the processor is what it did since the time before, so one measured a moment
+    /// after another says little. A page of slow ones takes several looks, and all of them show
+    /// the one reading there is every two seconds.
+    #[test]
+    fn who_was_left_for_later_shows_what_the_first_ones_did() {
+        let bar = |id: &str, col: u8| {
+            format!("id: {id}, position: {{ row: 0, col: {col} }}, widget: {{ name: performance-meter, look: gauge }}")
+        };
+        let (second, third) = (bar("second", 1), bar("third", 2));
+        let (mut panel, readings, widgets) = metered(&[CPU, &second, &third]);
+        let system = Arc::clone(&readings) as Arc<dyn SystemReadings>;
+        // As the thread that reads gives them to every panel.
+        let round = Arc::new(crate::readings::RoundReadings::new(system));
+        panel.set_readings(Arc::clone(&round) as Arc<dyn SystemReadings>);
+        let start = Instant::now();
+        for look in 0..60_u32 {
+            // Of each look only the first of those due is asked.
+            let (turn, place) = (look / 20, look % 20);
+            let (now, moment_after) = (50 + turn, 90);
+            let load = if place == 0 { now } else { moment_after };
+            readings.set_cpu_load(Ok(Some(u8::try_from(load).unwrap())));
+            round.new_round();
+            let before = widgets.asks().len();
+            let at = start + crate::readings::READ_EVERY * look;
+            panel.read_due_while(at, &mut || widgets.asks().len() == before);
+            if place == 5 {
+                for id in ["cpu", "second", "third"] {
+                    let value = button_of(&panel, id)["widget"]["value"]["text"].clone();
+                    assert_eq!(value, now.to_string().as_str(), "{id}, in the turn {turn}");
+                }
+            }
+        }
+        assert_eq!(readings.cpu_load_calls(), 3);
     }
 }

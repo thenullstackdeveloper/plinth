@@ -7,6 +7,7 @@ export const settings: Texts["settings"] = {
   library: "Szablony",
   buttons: "Przyciski",
   applications: "Aplikacje",
+  plugins: "Wtyczki",
   template: {
     title: "Szablon",
     asking: (name) => `Odpowiedz na panelu: włączyć szablon \`${name}\`?`,
@@ -84,6 +85,7 @@ export const settings: Texts["settings"] = {
   check: {
     title: "Sprawdzanie szablonu",
     none: "Brak problemów z kontrastem",
+    more: (n) => `i jeszcze ${n}`,
     languages: (names) => `Języki: ${names.join(", ")}`,
     // In the genitive, after what is missing: all but one are written alike.
     missing: (name, n) => `${name}: ${plural("pl", n, { one: `brakuje ${n} tekstu`, other: `brakuje ${n} tekstów` })}`,

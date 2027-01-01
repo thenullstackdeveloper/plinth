@@ -737,13 +737,84 @@ export type WidgetCheck = { widget: string } & (
 
 /**
  * What there is to say of a template: the pairs of its colours that fall short of their contrast, the languages it is in,
- * and what is wrong with what it says of its widgets.
+ * and what is wrong with what it says of its widgets: of a long list, the first ones, and how many more there are.
  */
-export type TemplateCheck = { contrast: ContrastFailure[]; languages: LanguageCheck[]; widgets: WidgetCheck[] };
+export type TemplateCheck = { contrast: ContrastFailure[]; languages: LanguageCheck[]; widgets: WidgetCheck[]; moreWidgets?: number };
 
 /** What there is to say of the active template: a warning, as the template stays on screen. */
 export function templateChecks(): Promise<TemplateCheck> {
   return read<TemplateCheck>("template_checks");
+}
+
+/** A value of a setting of a plugin. */
+export type PluginValue = number | boolean | string;
+
+/** A setting of a plugin, with what it has on the panel of this computer. */
+export type PluginSetting = {
+  id: string;
+  label: string;
+  kind: "number" | "flag" | "choice";
+  /** The one it has, already moved if it had to be. */
+  value: PluginValue;
+  /** Who says it: as it comes, the template on the panel, whose title is `fromTitle`, or the user. */
+  from: "builtIn" | "template" | "user";
+  fromTitle: string | null;
+  /** What there would be without the user's, as it is said and never moved: of one that `moved`, what it was. */
+  back: PluginValue;
+  min?: number;
+  max?: number;
+  /** The setting it is always under: neither goes past the other. */
+  below?: string;
+  of?: { id: string; label: string }[];
+  /** Plinth moved it, because the user's crosses it. */
+  moved: boolean;
+};
+
+/** A plugin as its page shows it. `stopped` says why it stopped by itself, and it is off then. */
+export type PluginDto = {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  builtIn: boolean;
+  on: boolean;
+  stopped: string | null;
+  settings: PluginSetting[];
+  usedBy: { title: string; buttons: number }[];
+};
+
+/** What the panel is told of a plugin that stopped by itself, for its error strip. */
+export type PluginStopped = { name: string; reason: string };
+
+/** The event of `onPluginStopped`. Same name in `crates/plinth-tauri/src/plugins.rs`. */
+export const PLUGIN_STOPPED_EVENT = "plugin-stopped";
+
+/** Calls `handler` as a plugin stops by itself: `takePluginStops` says which. Resolves to the function that stops listening. */
+export function onPluginStopped(handler: () => void): Promise<() => void> {
+  return listen(PLUGIN_STOPPED_EVENT, () => handler());
+}
+
+/** The plugins that stopped by themselves and nobody was told of, once: who asks has to say it. */
+export function takePluginStops(): Promise<PluginStopped[]> {
+  return invoke<PluginStopped[]>("take_plugin_stops");
+}
+
+/** The plugins there are, with what their settings have on the panel of this computer. */
+export function listPlugins(): Promise<PluginDto[]> {
+  return read<PluginDto[]>("list_plugins");
+}
+
+/** Turns a plugin on, which also tries again one that stopped, or off; resolves to all of them, or rejects with why and nothing changes. */
+export function setPluginOn(id: string, on: boolean): Promise<PluginDto[]> {
+  return read<PluginDto[]>("set_plugin_on", { id, on });
+}
+
+/**
+ * Gives a setting of a plugin the user's `value`, or takes the user's away with `null`; resolves to all of them, or rejects with
+ * why and nothing changes. Without `keep`, which is while a button is held down, only the panels have it, until the next change.
+ */
+export function setPluginSetting(id: string, setting: string, value: PluginValue | null, keep: boolean): Promise<PluginDto[]> {
+  return read<PluginDto[]>("set_plugin_setting", { id, setting, value, keep });
 }
 
 /** Where a button is: a page of the root (`folder` null) or of a folder, or the sidebar. */

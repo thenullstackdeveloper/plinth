@@ -2,7 +2,7 @@
 //! the system says of it goes after, as it says it.
 
 use plinth_application::ports::{InputError, LaunchError, StoreError};
-use plinth_application::{EditError, PictureProblem};
+use plinth_application::{EditError, PictureProblem, WidgetError};
 use plinth_infra::launchers::LaunchersFileError;
 
 use super::UiLanguage;
@@ -57,6 +57,9 @@ pub enum Failure<'a> {
     NothingToImport { file: &'a str },
     /// A picture was not put on a button.
     Picture(&'a PictureProblem),
+    /// A plugin failed three times in a row, this being the last, so it is off.
+    /// Its name is told already, and what its program said is for the log.
+    PluginStopped(&'a WidgetError),
     /// Only of use to who looks for a fault: it is said as it is.
     Technical(&'a str),
 }
@@ -860,6 +863,31 @@ mod tests {
                 "There is nothing to import from `MESH.streamDeckProfile`.",
                 "No hay nada que importar de `MESH.streamDeckProfile`.",
             ),
+        ]);
+    }
+
+    /// Without a word of what its program said, which nobody else would understand.
+    #[test]
+    fn why_a_plugin_stopped_is_said_in_each_language() {
+        let trap = || "wasm trap: unreachable".to_string();
+        let failed = (
+            "It failed three times in a row.",
+            "Ha fallado tres veces seguidas.",
+        );
+        let (bad, crashed) = (WidgetError::BadAnswer(trap()), WidgetError::Crashed(trap()));
+        check(&[
+            (
+                Failure::PluginStopped(&WidgetError::OutOfTime),
+                "It took too long to answer three times in a row.",
+                "Ha tardado demasiado en responder tres veces seguidas.",
+            ),
+            (
+                Failure::PluginStopped(&WidgetError::OutOfMemory),
+                "It asked for too much memory three times in a row.",
+                "Ha pedido demasiada memoria tres veces seguidas.",
+            ),
+            (Failure::PluginStopped(&bad), failed.0, failed.1),
+            (Failure::PluginStopped(&crashed), failed.0, failed.1),
         ]);
     }
 

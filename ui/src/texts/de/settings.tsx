@@ -7,6 +7,7 @@ export const settings: Texts["settings"] = {
   library: "Vorlagen",
   buttons: "Buttons",
   applications: "Apps",
+  plugins: "Plugins",
   template: {
     title: "Vorlage",
     asking: (name) => `Antworte auf dem Panel: zu \`${name}\` wechseln?`,
@@ -84,6 +85,7 @@ export const settings: Texts["settings"] = {
   check: {
     title: "Vorlagenprüfung",
     none: "Keine Kontrastprobleme",
+    more: (n) => plural("de", n, { one: `und ${n} weiterer`, other: `und ${n} weitere` }),
     languages: (names) => `Sprachen: ${names.join(", ")}`,
     missing: (name, n) => `${name}: ${plural("de", n, { one: `${n} Text fehlt`, other: `${n} Texte fehlen` })}`,
     button: (id, text, background, ratio, needed) =>

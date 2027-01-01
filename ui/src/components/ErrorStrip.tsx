@@ -23,11 +23,13 @@ function titleOf(failed: Failed, texts: Texts["panel"]["failed"]): string {
       return texts.page;
     case "load":
       return texts.load;
+    case "plugin":
+      return texts.plugin(failed.name);
   }
 }
 
 /**
- * Why the last press, change of page or load failed, on a strip that floats
+ * Why the last press, change of page or load failed, or a plugin stopped, on a strip that floats
  * over the bottom of the page: it moves and resizes no key, covers less than
  * a row of them and leaves the sidebar free. Each line is cut with an
  * ellipsis. A tap anywhere on it dismisses it, as the finger or the mouse

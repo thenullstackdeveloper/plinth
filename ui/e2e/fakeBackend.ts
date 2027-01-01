@@ -34,6 +34,7 @@ import type {
   PageDto,
   Picked,
   Picture,
+  PluginDto,
   BarSide,
   SidebarSide,
   TemplateChoice,
@@ -48,6 +49,7 @@ import type {
   WidgetDto,
 } from "../src/adapters/panelApi";
 import { NO_LOOK } from "../src/look";
+import pluginsFixture from "../src/testing/fixtures/plugins.json" with { type: "json" };
 import editorFixture from "../src/testing/fixtures/editor.json" with { type: "json" };
 import arteTheme from "../src/testing/fixtures/themes/arte.json" with { type: "json" };
 import continuoTheme from "../src/testing/fixtures/themes/continuo.json" with { type: "json" };
@@ -322,6 +324,8 @@ export type FakeOptions = {
   keyLabels?: Record<string, string>;
   /** Where what is deleted goes; `works` when absent. */
   bin?: FakeBin;
+  /** What `list_plugins` answers: Performance Meter as it comes, and on no template, when absent. */
+  plugins?: FakePlugins;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
@@ -369,7 +373,28 @@ export type HeldCommand =
   | "find_icons"
   | "look_edit"
   | "pick_picture"
-  | "save_edit";
+  | "save_edit"
+  | "list_plugins"
+  | "set_plugin_on"
+  | "set_plugin_setting";
+
+/** Why a plugin stopped, as `plugins.json` of the fixtures names what Rust says of it. */
+export type FakeStop = "outOfTime" | "outOfMemory" | "failed";
+
+/** What was chosen of Performance Meter before the page loads, and what the templates have of it. Each part absent is nothing. */
+export type FakePlugins = {
+  /** The user's own numbers, by their settings. */
+  mine?: Record<string, number>;
+  off?: boolean;
+  stopped?: FakeStop;
+  /** It stopped and nobody was told: the panel is, once, as it asks. */
+  untold?: boolean;
+  /** The numbers each template has, by its key. */
+  templates?: Record<string, Record<string, number>>;
+  usedBy?: PluginDto["usedBy"];
+  /** Why nothing can be kept, in Rust's words. */
+  fail?: string;
+};
 
 /**
  * What the Recycle Bin does with a template: takes it, there is `none` for its disk, Windows asks first and the user
@@ -995,6 +1020,11 @@ export type FakeCall = { cmd: string; args: unknown };
  * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
  * `settings-changed`, and answers with the settings; one that is not offered is refused.
  * `emitLanguageChanged` chooses one as another window does.
+ * `list_plugins` answers with Performance Meter in the language of now, with what `options.plugins` says was chosen of it
+ * and what the template on the panel has. `set_plugin_on` and `set_plugin_setting` change it, fire `panel-readings` and
+ * answer with the list; with `keep` false what is shown changes and is not kept, until the next change. With
+ * `options.plugins.fail` nothing is kept: it is refused, and what is shown is what was kept. `emitPluginStopped` stops it
+ * as Rust does at its third failure, and `take_plugin_stops` answers it once, as what `options.plugins.untold` says. A unit test compares its numbers with those of Rust.
  * `changeApplications` changes any of it and says nothing, `emitInUse` brings another program to the
  * front, `emitLocked` turns the lock and `emitAnswered` answers the question as the panel's own window does.
  */
@@ -1037,6 +1067,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   keyLabels: Record<string, string>;
   bin: FakeBin;
   hold: HeldCommand[];
+  plugins: FakePlugins & { asItComes: Record<string, PluginDto>; says: Record<string, Record<FakeStop, string>> };
 };
 
 /** The setup of a fake backend for `options`. */
@@ -1114,6 +1145,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     bin: options.bin ?? "works",
     icons: { names: FAKE_ICONS, batch: ICON_BATCH, known: DEFAULT_EDITOR.images, fail: options.failIcons ?? [] },
     hold: options.hold ?? [],
+    plugins: { ...options.plugins, asItComes: pluginsFixture.asItComes as Record<string, PluginDto>, says: pluginsFixture.stopped },
   };
 }
 
@@ -1876,6 +1908,48 @@ export function fakeWindow(
 
   if (setup.asked !== undefined) ask(setup.asked);
 
+  /** What is kept of Performance Meter, and what the panel has, which is another while a button is held down. */
+  let keptPlugin = { mine: setup.plugins.mine ?? {}, off: setup.plugins.off ?? false, stopped: setup.plugins.stopped ?? null, untold: setup.plugins.untold ?? false };
+  let shownPlugin = keptPlugin;
+  /** The numbers as Rust's `resolve` leaves them, in the language of now. */
+  const pluginsNow = (): PluginDto[] => {
+    const tag = language.chosen ?? language.system;
+    const card = setup.plugins.asItComes[tag];
+    const key = templates.active?.key;
+    const ofTemplate = (key !== undefined && setup.plugins.templates?.[key]) || {};
+    const { mine, off, stopped } = shownPlugin;
+    const settings = card.settings.map((one) => {
+      const said = (by: Record<string, number>) => {
+        const n = by[one.id];
+        return n !== undefined && n >= (one.min ?? n) && n <= (one.max ?? n) ? n : undefined;
+      };
+      const back = said(ofTemplate) ?? one.back;
+      const own = said(mine);
+      const from = own !== undefined ? ("user" as const) : said(ofTemplate) !== undefined ? ("template" as const) : ("builtIn" as const);
+      const fromTitle = from === "template" && key !== undefined ? labelOf(key) : null;
+      return { ...one, value: own ?? back, back, from, fromTitle, moved: false };
+    });
+    for (const low of settings) {
+      const high = settings.find(({ id }) => id === low.below);
+      if (high === undefined || low.value < high.value) continue;
+      const isHigh = low.from === "user" && high.from !== "user";
+      const moves = isHigh ? high : low;
+      moves.value = isHigh ? Number(low.value) + 1 : Number(high.value) - 1;
+      moves.moved = true;
+    }
+    const why = stopped === null ? null : setup.plugins.says[tag][stopped];
+    return [{ ...card, on: !off && stopped === null, stopped: why, settings, usedBy: setup.plugins.usedBy ?? [] }];
+  };
+  /** Changes what was chosen of it, and keeps it unless it is only held. */
+  const changePlugin = (next: typeof keptPlugin, keep = true): PluginDto[] => {
+    const fails = keep && setup.plugins.fail !== undefined;
+    if (keep && !fails) keptPlugin = next;
+    shownPlugin = fails ? keptPlugin : next;
+    emit("panel-readings", null);
+    if (fails) throw reason(setup.plugins.fail ?? "");
+    return pluginsNow();
+  };
+
   /** The answers kept, each to be let go, by the command they are of: only of those a test holds. */
   const held = new Map<string, (() => void)[]>(setup.hold.map((cmd) => [cmd, []]));
   /** Waits, when the answers of `cmd` are held, until this one is let go. */
@@ -2310,6 +2384,32 @@ export function fakeWindow(
         case "remove_application":
           await whileHeld(cmd);
           return saveApplications((saved) => saved.filter(({ program }) => program !== args.program));
+        case "list_plugins": {
+          const list = pluginsNow();
+          await whileHeld(cmd);
+          return list;
+        }
+        case "take_plugin_stops": {
+          const stops = keptPlugin.untold ? pluginsNow().map(({ name, stopped }) => ({ name, reason: stopped })) : [];
+          keptPlugin = { ...keptPlugin, untold: false };
+          return stops;
+        }
+        case "set_plugin_on": {
+          const list = changePlugin({ ...keptPlugin, off: !(args as { on: boolean }).on, stopped: null, untold: false });
+          await whileHeld(cmd);
+          return list;
+        }
+        case "set_plugin_setting": {
+          const { id, setting, value, keep } = args as { id: string; setting: string; value: number | null; keep: boolean };
+          const its = pluginsNow().find((one) => one.id === id)?.settings.find((one) => one.id === setting);
+          const isTaken = value === null || (Number.isInteger(value) && value >= (its?.min ?? value) && value <= (its?.max ?? value));
+          if (its === undefined || !isTaken) throw reason(`\`${setting}\` cannot be ${value}`);
+          const { [setting]: _, ...rest } = keptPlugin.mine;
+          // Held, the answer is of when it was asked for.
+          const list = changePlugin({ ...keptPlugin, mine: value === null ? rest : { ...rest, [setting]: value } }, keep);
+          await whileHeld(cmd);
+          return list;
+        }
         case "copy_name":
           return args.key === "builtin:editor.yaml" ? "editor 2" : null;
         case "open_editor":
@@ -2734,6 +2834,14 @@ export function fakeWindow(
     for (const [id, reading] of Object.entries(readings)) state.widgets.set(id, reading);
     emit("panel-readings", null);
   };
+  /** Performance Meter stops by itself, and both windows are told. */
+  w.__plinthPluginStopped = (why: FakeStop) => {
+    keptPlugin = { ...keptPlugin, stopped: why, untold: true };
+    shownPlugin = keptPlugin;
+    emit("panel-readings", null);
+    emit("plugin-stopped", null);
+    emit("settings-changed", null);
+  };
   /** A press on the panel that changed `patch` of the settings, announced as Rust does. */
   w.__plinthSettingsChanged = (patch: Partial<Pick<DisplaySettings, "keepMouseOff" | "sidebarSide">>) => {
     if (patch.keepMouseOff !== undefined) state.mouseGuard = patch.keepMouseOff;
@@ -2952,6 +3060,17 @@ export async function emitWidgets(page: Page, readings: Record<string, FakeWidge
   await page.evaluate(
     (all) => (window as unknown as { __plinthWidgets: (r: Record<string, FakeWidgetReading>) => void }).__plinthWidgets(all),
     readings,
+  );
+}
+
+/**
+ * Stops Performance Meter as its third failure in a row does: it is off, both windows are told, and the panel says it
+ * with what it asks for at `plugin-stopped`.
+ */
+export async function emitPluginStopped(page: Page, why: FakeStop): Promise<void> {
+  await page.evaluate(
+    (stop) => (window as unknown as { __plinthPluginStopped: (why: FakeStop) => void }).__plinthPluginStopped(stop),
+    why,
   );
 }
 

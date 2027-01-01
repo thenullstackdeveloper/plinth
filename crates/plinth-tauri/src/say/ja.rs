@@ -3,7 +3,7 @@
 use plinth_application::{
     EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
     ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem,
+    VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -123,6 +123,7 @@ impl Catalogue for Japanese {
                 )
             }
             Failure::Picture(problem) => picture(problem),
+            Failure::PluginStopped(why) => plugin_stopped(why).into(),
             Failure::Edit { name, error } => edit(name, error),
             Failure::Library { name, error } => library(name, error),
             Failure::Import(error) => self.import(error),
@@ -353,6 +354,18 @@ fn template(name: &str, why: &Refusal) -> String {
         Refusal::DidNotLoad(error) => {
             format!("`{name}` を読み込めませんでした: {}", template_error(error))
         }
+    }
+}
+
+/// Why a plugin was turned off by itself.
+fn plugin_stopped(why: &WidgetError) -> &'static str {
+    match why {
+        WidgetError::OutOfTime => "3 回続けて応答に時間がかかりすぎました。",
+        WidgetError::OutOfMemory => "3 回続けてメモリを使いすぎました。",
+        WidgetError::BadAnswer(_)
+        | WidgetError::Crashed(_)
+        | WidgetError::Off
+        | WidgetError::Unknown => "3 回続けて失敗しました。",
     }
 }
 

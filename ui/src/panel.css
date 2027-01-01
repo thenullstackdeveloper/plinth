@@ -1590,6 +1590,187 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* The plugins, one under another: of each, what it is, its settings and who uses it. */
+.plugins {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  padding: 16px var(--settings-side);
+  overflow: auto;
+}
+
+.plugin + .plugin {
+  margin-top: 24px;
+}
+
+.plugin__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.plugin__name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.plugin__version,
+.plugin__note {
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+}
+
+.plugin__on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: var(--settings-label);
+  cursor: pointer;
+}
+
+.plugin__what,
+.plugin__stopped,
+.plugin__used {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.plugin__what,
+.plugin__used {
+  color: var(--plinth-color-button-secondary-text-rest);
+}
+
+.plugin__what {
+  margin-top: 6px;
+}
+
+.plugin__stopped:not(:empty) {
+  margin-top: 8px;
+  color: var(--plinth-color-surface-accent);
+}
+
+.plugin__part {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--settings-line);
+}
+
+.plugin__note {
+  margin: 10px 0 0;
+}
+
+/* The names, the numbers and who says them, each in its column: that of the names is as wide as the longest. The box of a
+   setting is not drawn, as the one of a `fieldset` takes no column of what is around it. */
+.plugin__settings {
+  display: grid;
+  grid-template-columns: auto minmax(max-content, 1fr) fit-content(320px);
+  align-items: center;
+  gap: 10px 24px;
+}
+
+.plugin-setting {
+  display: contents;
+}
+
+.plugin-setting__number {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugin-setting > .settings-window__switch {
+  grid-row: auto;
+  grid-column: 2;
+}
+
+.plugin-setting__choice {
+  grid-column: 2;
+  width: auto;
+  height: var(--settings-option-height);
+}
+
+.plugin-setting__number > .settings-window__button {
+  width: var(--settings-option-height);
+  height: var(--settings-option-height);
+  padding: 0;
+  font-size: 16px;
+  touch-action: none;
+  user-select: none;
+}
+
+.plugin-setting__number > .settings-window__button[aria-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The sign goes after the number as the language writes it, with a space or without one. */
+.plugin-setting__value {
+  display: flex;
+  align-items: center;
+  font-size: var(--settings-label);
+  white-space: pre;
+}
+
+.plugin-setting__field {
+  box-sizing: border-box;
+  width: 32px;
+  height: var(--settings-option-height);
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.plugin-setting__field:hover,
+.plugin-setting__field:focus {
+  border-color: var(--plinth-color-border-default);
+  background-color: var(--plinth-color-button-background-rest);
+}
+
+.plugin-setting__field:focus-visible,
+.plugin-setting__back:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: 2px;
+}
+
+.plugin-setting__from {
+  grid-column: 3;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-setting__from[data-mine],
+.plugin-setting__moved {
+  color: var(--plinth-color-surface-accent);
+}
+
+.plugin-setting__moved {
+  display: block;
+}
+
+.plugin-setting__back {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The templates, in two groups: only they scroll, so what is done with all of
    them stays in view. Where not even they fit, the whole section does. */
 .library {

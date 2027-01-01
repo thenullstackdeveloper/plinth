@@ -191,6 +191,8 @@ foreach ($name in $gone) {
 $mine = Join-Path $own 'mine'
 New-Item -ItemType Directory -Force (Join-Path $mine 'images'), $outside | Out-Null
 Set-Content (Join-Path $data 'prefs.json') '{}'
+# What was chosen of the plugins: installing over it keeps it as it is, and it goes with the rest.
+Set-Content (Join-Path $data 'plugins.json') '{ "plugins": { "performance-meter": { "off": true, "settings": { "cpu_warn": 60 } } } }'
 Set-Content (Join-Path $mine 'template.yaml') 'of the user'
 Set-Content (Join-Path $mine 'images\read-only.png') 'of the user'
 Set-ItemProperty (Join-Path $mine 'images\read-only.png') IsReadOnly $true
@@ -289,6 +291,7 @@ New-Item -ItemType Directory $own | Out-Null
 $open = Join-Path $own 'open.yaml'
 Set-Content $open 'of the user'
 Set-Content (Join-Path $data 'prefs.json') '{}'
+Set-Content (Join-Path $data 'plugins.json') '{}'
 Install '/S'
 $held = [IO.File]::Open($open, 'Open', 'Read', 'Read')
 try { Uninstall '' -Windows -Tick -Says $keptInPolish -Polish } finally { $held.Close() }

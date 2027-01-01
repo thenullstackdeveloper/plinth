@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -23,9 +23,9 @@ use crate::ports::{
     ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DeviceStore, DisplayNames,
     DisplayPrefs, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
     KeyEvent, KeySize, KeyStateReader, KeyValue, LaunchError, Launchers, Layout, LoopJob, Motion,
-    MovingPictures, OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError,
-    ScreenNotice, ScreenWatcher, StoreError, StoreProblem, SystemReadings, TemplateError,
-    TemplateSource, WatchError, WindowPlacement,
+    MovingPictures, OpenApps, PlacementError, PluginPrefs, PluginStore, Prefs, ProviderError,
+    ReadError, ResolveError, ScreenNotice, ScreenWatcher, StoreError, StoreProblem, SystemReadings,
+    TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 use crate::widgets::{
     LookCard, PartCard, PartKind, Said, Setting, SettingKind, Shape, Stopped, WidgetCard,
@@ -797,6 +797,56 @@ impl DeviceStore for InMemoryDevices {
     }
 }
 
+/// An in-memory `PluginStore` that counts its saves, and fails to keep anything while
+/// the test says so: nothing in it changes then.
+#[derive(Default)]
+pub struct InMemoryPlugins {
+    all: Mutex<PluginPrefs>,
+    saves: AtomicUsize,
+    unwritable: AtomicBool,
+}
+
+impl InMemoryPlugins {
+    pub fn new(all: PluginPrefs) -> Self {
+        Self {
+            all: Mutex::new(all),
+            ..Self::default()
+        }
+    }
+
+    /// How many times `save` kept something.
+    pub fn saves(&self) -> usize {
+        self.saves.load(Ordering::SeqCst)
+    }
+
+    /// From now on it cannot be written, or it can again.
+    pub fn set_unwritable(&self, on: bool) {
+        self.unwritable.store(on, Ordering::SeqCst);
+    }
+
+    pub fn kept(&self) -> PluginPrefs {
+        self.all.lock().unwrap().clone()
+    }
+}
+
+impl PluginStore for InMemoryPlugins {
+    fn load(&self) -> Result<PluginPrefs, StoreError> {
+        Ok(self.kept())
+    }
+
+    fn save(&self, prefs: &PluginPrefs) -> Result<(), StoreError> {
+        if self.unwritable.load(Ordering::SeqCst) {
+            return Err(StoreError {
+                file: "plugins.json",
+                problem: StoreProblem::NotWritten("the disk is full".into()),
+            });
+        }
+        *self.all.lock().unwrap() = prefs.clone();
+        self.saves.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
 /// A no-op `WindowPlacement` (like the real Linux adapter).
 #[derive(Default)]
 pub struct NoopWindowPlacement;
@@ -1026,6 +1076,8 @@ pub struct FakeWidgets {
     brain: Mutex<Arc<Brain>>,
     asks: Mutex<Vec<WidgetAsk>>,
     settled: Mutex<Vec<Result<(), WidgetError>>>,
+    /// How many questions in a row have failed.
+    failures: AtomicUsize,
 }
 
 impl Default for FakeWidgets {
@@ -1047,6 +1099,7 @@ impl FakeWidgets {
             brain: Mutex::new(Arc::new(|ask| Ok(Self::measured(ask)))),
             asks: Mutex::default(),
             settled: Mutex::default(),
+            failures: AtomicUsize::new(0),
         }
     }
 
@@ -1104,6 +1157,10 @@ impl FakeWidgets {
 }
 
 impl Widgets for FakeWidgets {
+    fn cards(&self) -> Vec<Arc<WidgetCard>> {
+        vec![Arc::clone(&self.card)]
+    }
+
     fn card(&self, name: &WidgetName) -> Option<Arc<WidgetCard>> {
         (*name == self.card.name).then(|| Arc::clone(&self.card))
     }
@@ -1129,6 +1186,15 @@ impl Widgets for FakeWidgets {
             .lock()
             .unwrap()
             .push(result.map_err(Clone::clone));
-        None
+        // As those of Plinth count them.
+        let Err(why) = result else {
+            self.failures.store(0, Ordering::SeqCst);
+            return None;
+        };
+        if matches!(why, WidgetError::Off | WidgetError::Unknown) {
+            return None;
+        }
+        let failures = self.failures.fetch_add(1, Ordering::SeqCst) + 1;
+        (failures == 3).then(|| Stopped { why: why.clone() })
     }
 }

@@ -446,7 +446,7 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `SWP_NOACTIVATE`, `SWP_NOZORDER`); what Windows answers is not looked at, only where the window is at
   the next look. It sends no key, installs no hook and opens no other process but to ask its name.
 - `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`,
-  `devices.json` and `templates/`, with where an import is prepared, where the webview keeps its data and the name
+  `devices.json`, `plugins.json` and `templates/`, with where an import is prepared, where the webview keeps its data and the name
   of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
   test, which has all of them of its own. The composition root gets one and manages it; every other
   adapter is told which (`FsConfigStore::in_dir`, `TemplateDir::user_in`, `launchers_path`), and
@@ -503,8 +503,8 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   (`usecases::can_unlock`), as when a template is saved.
 - `plugins` — `WasmWidgets`, the `Widgets` impl: each widget is a folder of `plugins/`, next to the
   templates Plinth brings, read once as it starts. `manifest` reads its card whole and refuses a field it
-  does not know, `look_svg` checks each drawing, and `wasm` is the cage of its brain. See
-  [Widgets](#widgets).
+  does not know, `look_svg` checks each drawing, and `wasm` is the cage of its brain. `settings` is `FsPluginStore`, the
+  `PluginStore` of `plugins.json`. See [Widgets](#widgets).
 - `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
   `.streamDeckProfile` within limits (64 MiB, 4096 entries, 16 MiB an entry, 1 MiB a manifest,
   no path outside its folder, `__MACOSX/` and `.DS_Store` skipped); `translate` makes the YAML
@@ -838,6 +838,9 @@ a look is an SVG with its styles that draws it. Plinth trusts neither, though to
 | What is wrong with it (`check_widgets`, `check_colours`) | `plinth-application`, `widgets.rs` |
 | The files, the JSON, the interpreter and the check of the drawings | `plinth-infra`, `plugins/` |
 | The card, the source of the brain (`brain.ts`), the compiled one (`brain.wasm`) and the looks | `plugins/<name>/` |
+| What the user chose of it (`PluginPrefs`) and the port that keeps it, `PluginStore` | `plinth-application`, `ports.rs` |
+| The file it is kept in, `plugins.json` | `plinth-infra`, `plugins/settings.rs` |
+| Its page in Plinth settings, and who changes it and tells the panels (`KeptPlugins`) | `plinth-tauri`, `plugins.rs`, and `ui/src/components/plugins/` |
 | The drawing on the panel, in a shadow root of its own | `ui/src/components/WidgetCell.tsx` |
 
 **The cage** (`wasm.rs`). A module that asks for anything from outside is refused before any of it runs: a
@@ -865,7 +868,8 @@ its decimals, its unit and the dash.
 **When** (`ask_widgets`). With the readings, every two seconds and only on screen; each reading is asked
 once a round for every panel. A brain is not asked again what it has answered: only when a reading it
 takes, its settings or its `params` change. A look at a panel asks for 30 ms (`ASK_FOR`) and one question more
-at the most; who is left goes in the next look. One that fails leaves its button with its name and a dash,
+at the most; who is left goes in the next look, and is told what the others were (`ForWidgets`): the CPU is
+not measured again a moment after. One that fails leaves its button with its name and a dash,
 is asked again two seconds later, and the others go on.
 
 **The looks** (`look_svg.rs`). One is refused if it has a `script`, a `foreignObject`, an `iframe` or an
@@ -890,6 +894,30 @@ Its pictures are images of the template, after its own, so they have their still
 card does not take is not used when it is painted or asked, and the template loads whatever there is:
 `Loaded::widget_notes` has what was not read, `check_widgets` and `check_colours` say the rest, and **Template
 check** shows it all.
+
+**What the user chooses of it** is in `plugins.json`, next to `prefs.json`: which are off, which stopped and why, and
+only the settings that were changed, so a new value of a plugin reaches whoever did not touch it.
+
+```json
+{ "plugins": { "performance-meter": { "off": true, "settings": { "cpu_warn": 60 } } } }
+```
+
+What this Plinth does not know in it, as a plugin it does not have, goes back to the file as it was. One that is not valid
+is put aside as `plugins.broken.json`; one that cannot be read is never written over. Of each setting the first that says
+it wins, the user, the template or the card (`resolve`), and of two that cross the one that moves is not the user's.
+
+**Changing it** (`KeptPlugins`). One change at a time: the file is written first, with no panel taken, and then each panel
+is given what there is (`Panel::set_plugin_prefs`) and told with `panel-readings`, one after another. It asks its widgets
+again in the next look, with what was read last. If the file cannot be written nothing changes. While a button of the page is
+held down only the panels change, and the file is written once, as it is let go. The commands wait in line, in the order
+they came, on threads that answer nobody else: the main one never waits for them. To read which templates use a plugin all
+of them are read, as the page opens and not with each change.
+
+**One that fails** three times in a row, in all the panels together (`Widgets::settle`), is turned off after that round
+(`stop_failed`) and kept so, with `untold`: nobody has heard of it. `plugin-stopped` only says that there is something to
+ask for. The page of the panel asks (`take_plugin_stops`) with it, once it is listening, and as the panel is back on this
+computer, and who asks first is told (`take_untold`). So one that stops before the page is there is said too, and if Plinth
+is closed before, the next time. The log has what the interpreter said.
 
 **To change a brain**, edit `plugins/<name>/brain.ts`, run `npm ci` in `plugins/` once and then
 `node build.mjs`. The module is versioned with its source: CI compiles it again and compares the bytes.
