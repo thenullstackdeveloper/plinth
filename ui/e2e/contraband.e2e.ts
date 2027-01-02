@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // @ts-expect-error The drawing is a script, with no types.
-import { CLEAR, LOOPS, PICTURES } from "../scripts/contraband/drawing.mjs";
+import { CLEAR, folderOf, LOOPS, PICTURES, STARTS } from "../scripts/contraband/drawing.mjs";
 import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
 import { apart, drawnControls, seenSign, type SeenSign, shotOf } from "./controls";
@@ -19,7 +19,8 @@ import {
   viewKey,
 } from "./fakeBackend";
 import { box } from "./gestures";
-import { BAR, meterAt, unfitIn } from "./meters";
+import { areWindowsLetters, coloursOf, contrastsOf, hasItsPicture, inLevel, isIn, type Level, type Levels, meanOf, METER_IDS, meter, putIn, rgb, useWindowsLetters } from "./homeMeters";
+import { BAR, unfitIn } from "./meters";
 import { changedIn, drawnFrames, framesApart, loopsOf } from "./moving";
 
 /** What a button says, once as it starts and once more for each state with its own: its label and its second line. */
@@ -60,7 +61,7 @@ const saying = (buttons: ComponentDto[], texts: Record<string, Faces>): Componen
 
 /** The file `name` of its pictures, as the template has it. */
 function pictureOf(name: string): string {
-  const file = new URL(`../../crates/plinth-tauri/bundled-templates/contraband/images/${name}.webp`, import.meta.url);
+  const file = new URL(`../../crates/plinth-tauri/bundled-templates/contraband/${folderOf(name)}/${name}.webp`, import.meta.url);
   expect(existsSync(file), `${name}.webp is there`).toBe(true);
   return `data:image/webp;base64,${readFileSync(file).toString("base64")}`;
 }
@@ -195,20 +196,116 @@ for (const layout of ["fill", "fixed"] as const) {
   }
 }
 
+// --- The two meters of `home`, the processor and the memory ---
+
+/** The two keys of `contraband/` in each level. It is read here, and not imported, for only its tests to fail without it. */
+function levelsOf(): Levels {
+  const file = new URL("../src/testing/fixtures/bundled/contraband-levels.json", import.meta.url);
+  expect(existsSync(file), "contraband-levels.json is there").toBe(true);
+  return JSON.parse(readFileSync(file, "utf8")) as Levels;
+}
+
+/** `contraband/` in the language `tag` with its two meters in `level`, and their drawing. */
+const metered = (meters: Levels, level: Level, tag = "en"): FakeOptions =>
+  inLevel(contraband(tag), meters, level, { [BAR]: readFileSync(new URL("../../plugins/performance-meter/looks/bar.svg", import.meta.url), "utf8") });
+
+/** In each level: what each says, what fills the bar, the key and its texts, and its screen, with the channels it has most and least of. */
+const SCREENS = {
+  ok: { says: { cpu: 46, memory: 46 }, fill: "#7fe3e0", key: ["#0a2027", "#eef6f2"], glass: "cyan", most: 2, least: 0 },
+  warn: { says: { cpu: 74, memory: 88 }, fill: "#f3c94b", key: ["#2c2206", "#ffeebb"], glass: "amber", most: 0, least: 2 },
+  alarm: { says: { cpu: 88, memory: 97 }, fill: "#ffb0bd", key: ["#541422", "#fff1ee"], glass: "red", most: 0, least: 1 },
+} as const;
+const GLASSES = Object.values(SCREENS).map(({ glass }) => glass);
+
+/** How full the bar of a meter is, in percent, and with which colour. */
+const filledIn = (key: Element) => {
+  const host = [...key.querySelectorAll<HTMLElement>("*")].find((each) => each.shadowRoot !== null)!;
+  const { fill } = getComputedStyle(host.shadowRoot!.querySelector(".full")!);
+  return { fill: [...fill.matchAll(/[\d.]+/g)].map(Number), percent: Number(host.dataset.fill) };
+};
+
 for (const size of [WINDOW, TOUCH]) {
-  test(`the two bars of Contraband are whole at ${size.width} × ${size.height}`, async ({ page }) => {
-    const bar: string = readFileSync(new URL("../../plugins/performance-meter/looks/bar.svg", import.meta.url), "utf8");
-    const template = contraband();
-    template.looks = { [BAR]: bar };
-    // The longest number there is.
-    template.pages = [template.pages![0].map((key) => (["cpu", "memory"].includes(key.id) ? { ...key, widget: meterAt(BAR, 100) } : key))];
-    await open(page, template, size);
-    for (const label of ["CPU", "RAM"]) {
-      const meter = keysOf(page).filter({ has: page.getByText(label, { exact: true }) });
-      await expect.poll(() => meter.evaluate(unfitIn), label).toEqual([]);
+  test(`the bars of Contraband are on the screen of their level, and are read on it, at ${size.width} × ${size.height}`, async ({ page }) => {
+    const meters = levelsOf();
+    await open(page, metered(meters, "ok"), size);
+    const contrasts: string[] = [];
+    for (const level of ["ok", "warn", "alarm", "ok"] as const) {
+      await putIn(page, meters, level);
+      const { says, fill, key, glass, most, least } = SCREENS[level];
+      for (const id of METER_IDS) {
+        const what = `${id}, ${level}`;
+        await expect(meter(page, id).locator(".plinth-button__value"), what).toHaveText(`${says[id]}%`);
+        await expect.poll(() => meter(page, id).evaluate(filledIn), what).toEqual({ fill: rgb(fill), percent: says[id] });
+        // The third is its edge, which it does not have.
+        await expect.poll(async () => (await coloursOf(meter(page, id))).slice(0, 2), what).toEqual(key.map(rgb));
+        await hasItsPicture(page, meters, level, id);
+        const shown = await meter(page, id).locator("img.plinth-button__image").getAttribute("src");
+        expect(shown === pictureOf(glass), `${what}: its screen is ${glass}.webp`).toBe(true);
+        const mean = await meanOf(meter(page, id));
+        expect(mean[most] - mean[least], `${what}: ${mean.map((one) => one.toFixed()).join(", ")} of red, green and blue`).toBeGreaterThan(10);
+        for (const [text, contrast] of Object.entries(await contrastsOf(meter(page, id)))) {
+          contrasts.push(`${what}: ${text} ${contrast.toFixed(2)}`);
+          expect(contrast, `${what}: «${text}» on ${glass}.webp`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
+    test.info().annotations.push({ type: "contrast", description: contrasts.join(", ") });
   });
 
+  for (const isWindows of [false, true]) {
+    test(`the two bars of Contraband are whole in every language at ${size.width} × ${size.height}${isWindows ? ", with the letters of Windows" : ""}`, async ({ page }) => {
+      test.slow();
+      const meters = levelsOf();
+      // And with the longest number there is.
+      const longest = structuredClone(meters);
+      for (const { widget } of longest.levels.alarm) widget!.value!.text = "100";
+      await open(page, metered(meters, "ok"), size);
+      if (isWindows) await useWindowsLetters(page);
+      const wrong: string[] = [];
+      for (const { tag } of TEN_LANGUAGES) {
+        for (const [of, level] of [[meters, "ok"], [meters, "warn"], [meters, "alarm"], [longest, "alarm"]] as const) {
+          await emitPanelChanged(page, metered(of, level, tag));
+          await expect(page.locator(".page-slide")).toHaveCount(1);
+          await isIn(page, level);
+          if (isWindows) await areWindowsLetters(page, true);
+          for (const [at, id] of METER_IDS.entries()) {
+            const { text } = of.levels[level][at].widget!.value!;
+            await expect(meter(page, id).locator(".plinth-button__value")).toContainText(text);
+            wrong.push(...(await meter(page, id).evaluate(unfitIn)).map((what) => `${tag}, ${level}, ${text}: ${id}: ${what}`));
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+}
+
+test("each screen of the meters of Contraband is the one its drawing gives, with nothing seen through it", async ({ page }) => {
+  await open(page, contraband(), WINDOW);
+  const drawn: string[] = [];
+  for (const name of GLASSES) {
+    expect(PICTURES[name], `${name} is drawn`).toBeDefined();
+    // It is still: once is enough.
+    drawn.push(...(await drawnFrames(page, PICTURES[name], 1, 1)));
+  }
+  for (const [at, name] of GLASSES.entries()) {
+    const picture = pictureOf(name);
+    const each = await Promise.all(drawn.map((other) => apart(page, picture, other)));
+    expect(each[at], name).toBeLessThan(4);
+    expect(Math.min(...each.filter((_, other) => other !== at)), `${name} is another one`).toBeGreaterThan(2 * each[at]);
+    const clear = await page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height).data.filter((value, channel) => channel % 4 === 3 && value < 255).length;
+    }, picture);
+    expect(clear, `pixels of ${name} something is seen through`).toBe(0);
+  }
+});
+
+for (const size of [WINDOW, TOUCH]) {
   test(`without Steam its cell shows the roof and the other games do not move, at ${size.width} × ${size.height}`, async ({ page }) => {
     await open(page, contraband(), size);
     await show(page, contraband(), "games/main");
@@ -252,8 +349,8 @@ test("the roof is seen at the corners of the pieces", async ({ page }) => {
   expect(await corners(pictureOf("city"))).toEqual([255, 255, 255, 255]);
 });
 
-/** The pieces that move, with how many frames each has. The city is opaque, and is looked at with the files of the templates. */
-const MOVING_PIECES = { planet: 120, case: 90, "case-tall": 90, stereo: 60, "stereo-tall": 60 };
+/** The pictures that move, with how many frames each has. Of the city one of every six is looked at: all its drawings are too much for a page. */
+const MOVING = { city: 120, planet: 120, case: 90, "case-tall": 90, stereo: 60, "stereo-tall": 60 };
 
 /** A colour no drawing has: what is clear in a frame and not in its drawing, or the other way, is seen. */
 const NO_DRAWING_HAS = "#ff00ff";
@@ -263,14 +360,16 @@ const NO_DRAWING_HAS = "#ff00ff";
  */
 const BEHIND: Record<string, string> = { planet: "#1d4550" };
 
-for (const [name, count] of Object.entries(MOVING_PIECES)) {
+for (const [name, count] of Object.entries(MOVING)) {
   // One frame is painted over the others: what it does not repaint is still there.
   test(`each frame of the ${name} of Contraband is its drawing at that time, and nothing of the others is left`, async ({ page }) => {
     test.slow();
     await open(page, contraband(), WINDOW);
-    const drawn = await drawnFrames(page, PICTURES[name], LOOPS?.[name], count);
-    const { frames, worst } = await framesApart(page, pictureOf(name), drawn, BEHIND[name] ?? NO_DRAWING_HAS);
+    const drawn = await drawnFrames(page, PICTURES[name], LOOPS?.[name], name === "city" ? count / 6 : count);
+    const { frames, start, worst } = await framesApart(page, pictureOf(name), drawn, BEHIND[name] ?? NO_DRAWING_HAS);
     expect(frames).toBe(count);
+    // What is seen with Reduce motion.
+    expect(start / count, "the part of its loop it starts at").toBe((STARTS[name] ?? 0) / LOOPS[name]);
     test.info().annotations.push({ type: "apart", description: `${name} ${JSON.stringify(worst[0])}` });
     expect(worst.filter(({ apart }) => apart > MOST_APART)).toEqual([]);
   });

@@ -1659,16 +1659,60 @@ mod tests {
     /// widget comes.
     #[test]
     fn the_home_has_two_radars() {
-        use plinth_domain::testing::{choice, values, word};
-        use plinth_domain::{PartValue, Rgba8, WidgetName, WidgetUse};
-
         let template = load_desktop();
+        assert_eq!(
+            changed_in_two_meters(&template, "radar"),
+            (
+                colours(&[
+                    ("signal", 0x7dffa0),
+                    ("signal_alarm", 0xff7a5c),
+                    ("mark", 0xff5a3c),
+                    ("key_alarm", 0x5e1409),
+                    ("text_alarm", 0xfff1dc),
+                    ("border_alarm", 0xff9a7a),
+                ]),
+                pictures(&["glass", "glass_alarm"], &DESKTOP_GLASSES),
+            )
+        );
+    }
+
+    /// The colours a template gives the parts of a drawing, by their names.
+    type Colours = BTreeMap<String, plinth_domain::Rgba8>;
+    /// The pictures it gives them, by their path from its folder.
+    type Pictures = BTreeMap<String, String>;
+
+    /// Each of `all`, a colour without transparency, written as `0xrrggbb`.
+    fn colours(all: &[(&str, u32)]) -> Colours {
+        all.iter()
+            .map(|(part, hex)| {
+                let [_, r, g, b] = hex.to_be_bytes();
+                (part.to_string(), plinth_domain::Rgba8 { r, g, b, a: 255 })
+            })
+            .collect()
+    }
+
+    /// Each of `parts` with the one of `files` in its place.
+    fn pictures(parts: &[&str], files: &[&str]) -> Pictures {
+        assert_eq!(parts.len(), files.len());
+        let all = parts.iter().zip(files);
+        all.map(|(part, file)| (part.to_string(), file.to_string()))
+            .collect()
+    }
+
+    /// The processor and the memory of `template` are the meter with the drawing `look`, each with
+    /// its measure and its name, which is the same in every language, and no picture of their own.
+    /// That drawing is all the template changes of the widget, and no limit: what comes back is the
+    /// colours and the pictures it gives it.
+    fn changed_in_two_meters(template: &Template, look: &str) -> (Colours, Pictures) {
+        use plinth_domain::testing::{choice, values, word};
+        use plinth_domain::{PartValue, WidgetName, WidgetUse};
+
         let meter = WidgetName::new("performance-meter").unwrap();
         for (id, label, measure) in [("cpu", "CPU", "cpu"), ("memory", "RAM", "memory")] {
             let button = template.find_component(&ComponentId::new(id)).unwrap();
             let Some(WidgetUse {
                 name,
-                look,
+                look: its,
                 params,
                 hide_value,
             }) = &button.widget
@@ -1677,13 +1721,16 @@ mod tests {
             };
             assert_eq!((name, *hide_value), (&meter, false), "{id}");
             // What it is when nothing is written may be written or not.
-            let look = look.clone().unwrap_or(word("radar"));
-            assert_eq!(look, word("radar"), "{id}");
+            let its = its.clone().unwrap_or(word("radar"));
+            assert_eq!(its, word(look), "{id}");
             let mut all = values(&[("measure", choice("cpu"))]);
             all.extend(params.clone());
             assert_eq!(all, values(&[("measure", choice(measure))]), "{id}");
             assert_eq!(button.visual.label.as_deref(), Some(label), "{id}");
-            assert_eq!(button.visual.image, None, "{id}: its glass is of the radar");
+            assert_eq!(
+                button.visual.image, None,
+                "{id}: its glass is of the {look}"
+            );
             assert!(button.languages.is_empty(), "{id}: it says the same in all");
         }
 
@@ -1691,31 +1738,23 @@ mod tests {
         assert_eq!(changed.keys().collect::<Vec<_>>(), [&meter]);
         let changed = &changed[&meter];
         assert!(changed.settings.is_empty(), "{:?}", changed.settings);
-        assert_eq!(changed.looks.keys().collect::<Vec<_>>(), [&word("radar")]);
-        let parts = &changed.looks[&word("radar")];
-        let colour = |r, g, b| PartValue::Colour(Rgba8 { r, g, b, a: 255 });
-        for (part, expected) in [
-            ("signal", colour(0x7d, 0xff, 0xa0)),
-            ("signal_alarm", colour(0xff, 0x7a, 0x5c)),
-            ("mark", colour(0xff, 0x5a, 0x3c)),
-            ("key_alarm", colour(0x5e, 0x14, 0x09)),
-            ("text_alarm", colour(0xff, 0xf1, 0xdc)),
-            ("border_alarm", colour(0xff, 0x9a, 0x7a)),
-        ] {
-            assert_eq!(parts.get(&word(part)), Some(&expected), "{part}");
+        assert_eq!(changed.looks.keys().collect::<Vec<_>>(), [&word(look)]);
+        let (mut colours, mut pictures) = (Colours::new(), Pictures::new());
+        for (part, value) in &changed.looks[&word(look)] {
+            let part = part.as_str().to_string();
+            match value {
+                PartValue::Colour(colour) => {
+                    colours.insert(part, *colour);
+                }
+                PartValue::Image(path) => {
+                    let image = template.widget_picture(&meter, path).expect(&part);
+                    let file = template.images()[image.0].origin.to_string();
+                    pictures.insert(part, file);
+                }
+                other => panic!("{part} is {other:?}"),
+            }
         }
-        let pictures: Vec<String> = ["glass", "glass_alarm"]
-            .into_iter()
-            .map(|part| {
-                let Some(PartValue::Image(path)) = parts.get(&word(part)) else {
-                    panic!("no {part}: {parts:?}");
-                };
-                let image = template.widget_picture(&meter, path).expect(part);
-                template.images()[image.0].origin.to_string()
-            })
-            .collect();
-        assert_eq!(pictures, DESKTOP_GLASSES);
-        assert_eq!(parts.len(), 8, "{parts:?}");
+        (colours, pictures)
     }
 
     /// The pictures of the two radars, calm and in the alarm, in the folder of their widget.
@@ -4192,19 +4231,44 @@ sidebar:
         );
     }
 
-    /// The processor and the memory of Contraband are the bar of the meter as it comes: the template
-    /// changes nothing of the widget.
+    /// The glasses of the two bars of Contraband, calm, in the warning and in the alarm, in the
+    /// folder of their widget.
+    const CONTRABAND_GLASSES: [&str; 3] = [
+        "widgets/performance-meter/cyan.webp",
+        "widgets/performance-meter/amber.webp",
+        "widgets/performance-meter/red.webp",
+    ];
+
+    /// The processor and the memory of Contraband are bars on the screen of an old tube, cyan, amber
+    /// in the warning and red in the alarm, with the limits the widget comes with. The processor opens
+    /// the Task Manager, and the memory does nothing.
     #[test]
     fn the_meters_of_contraband_are_bars() {
         let template = load_bundled(CONTRABAND);
-        for id in ["cpu", "memory"] {
+        assert_eq!(
+            changed_in_two_meters(&template, "bar"),
+            (
+                colours(&[
+                    ("fill", 0x7fe3e0),
+                    ("fill_warn", 0xf3c94b),
+                    ("fill_alarm", 0xffb0bd),
+                    ("key_warn", 0x2c2206),
+                    ("text_warn", 0xffeebb),
+                    ("key_alarm", 0x541422),
+                    ("text_alarm", 0xfff1ee),
+                ]),
+                pictures(&["glass", "glass_warn", "glass_alarm"], &CONTRABAND_GLASSES),
+            )
+        );
+
+        let does = |id: &str| {
             let button = template.find_component(&ComponentId::new(id)).unwrap();
-            let widget = button.widget.as_ref().expect(id);
-            assert_eq!(widget.name.as_str(), "performance-meter", "{id}");
-            let bar = plinth_domain::testing::word("bar");
-            assert_eq!(widget.look, Some(bar), "{id}");
-        }
-        assert!(template.widgets().is_empty(), "{:?}", template.widgets());
+            button.action.clone()
+        };
+        let task_manager = does("task_manager");
+        assert!(task_manager.is_some(), "the folder Windows opens it too");
+        assert_eq!(does("cpu"), task_manager);
+        assert_eq!(does("memory"), None);
     }
 
     /// In each folder of Contraband the piece has the first two columns, whole, and the others have
@@ -4295,8 +4359,8 @@ sidebar:
         }
     }
 
-    /// The pictures of Contraband, each with its width and its height: all there are in its folder,
-    /// every one on some button or behind the panel. Six of them move.
+    /// The pictures of Contraband, each with its width and its height: all there are in its folder and
+    /// in that of its widget, every one on some button or behind the panel. Six of them move.
     #[test]
     fn the_pictures_of_contraband_are_all_used_and_six_move() {
         const PICTURES: [(&str, u32, u32); 19] = [
@@ -4328,8 +4392,11 @@ sidebar:
             "stereo",
             "stereo-tall",
         ];
-        let expected =
-            PICTURES.map(|(name, width, height)| (format!("images/{name}.webp"), width, height));
+        let mut expected: Vec<(String, u32, u32)> = PICTURES
+            .map(|(name, width, height)| (format!("images/{name}.webp"), width, height))
+            .into();
+        expected.extend(CONTRABAND_GLASSES.map(|file| (file.to_string(), 353, 112)));
+        expected.sort();
 
         let template = load_bundled(CONTRABAND);
         let mut used = Vec::new();
@@ -4354,13 +4421,20 @@ sidebar:
         expected_moving.sort();
         assert_eq!(moving, expected_moving, "the ones that move");
 
-        let images = shipped_dir_path("contraband").join("images");
-        let mut shipped: Vec<String> = std::fs::read_dir(images)
-            .unwrap()
-            .map(|entry| format!("images/{}", entry.unwrap().file_name().to_string_lossy()))
-            .collect();
+        let mut shipped = Vec::new();
+        for folder in ["images", "widgets/performance-meter"] {
+            let path = shipped_dir_path("contraband").join(folder);
+            let entries = std::fs::read_dir(&path);
+            for entry in entries.unwrap_or_else(|e| panic!("{}: {e}", path.display())) {
+                let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+                // What the template says of its widget is no picture.
+                if name != "widget.yaml" {
+                    shipped.push(format!("{folder}/{name}"));
+                }
+            }
+        }
         shipped.sort();
-        let expected = expected.map(|(file, ..)| file);
+        let expected: Vec<String> = expected.into_iter().map(|(file, ..)| file).collect();
         assert_eq!(shipped, expected, "a file no key shows");
     }
 

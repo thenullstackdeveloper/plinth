@@ -1,5 +1,5 @@
-//! Night Shift with its two meters, and the page of meters of `features.yaml`: the templates
-//! Plinth brings, as they are installed, with the card, the drawings and the brain of its
+//! Night Shift and Contraband with their two meters, and the page of meters of `features.yaml`: the
+//! templates Plinth brings, as they are installed, with the card, the drawings and the brain of its
 //! widget. Only what is read of the system is made up.
 //!
 //! `tests/fixtures/night-shift-text/` is Night Shift as it was, with its two readings as texts.
@@ -24,8 +24,14 @@ use serde_json::{json, Value};
 
 const EVERY: Duration = Duration::from_millis(2000);
 
-/// What the page is given of the two keys, for `ui/e2e/desktop.e2e.ts` and the stories.
+/// The templates with the two meters in their home.
+const NIGHT_SHIFT: &str = "desktop/";
+const CONTRABAND: &str = "contraband/";
+
+/// What the page is given of the two keys of each, for its e2e, `ui/e2e/desktop.e2e.ts` or
+/// `ui/e2e/contraband.e2e.ts`, and the stories.
 const LEVELS: &str = "../../ui/src/testing/fixtures/bundled/desktop-levels.json";
+const CONTRABAND_LEVELS: &str = "../../ui/src/testing/fixtures/bundled/contraband-levels.json";
 
 fn here(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
@@ -170,23 +176,14 @@ impl Desk {
     }
 }
 
-/// A picture of `tests/fixtures/night-shift-text/`, as the page is sent it.
-fn glass(name: &str) -> String {
-    let path = format!("tests/fixtures/night-shift-text/images/{name}.webp");
-    let bytes = std::fs::read(here(&path)).unwrap();
+/// The picture at `path` of this crate, as the page is sent it.
+fn glass(path: &str) -> String {
+    let bytes = std::fs::read(here(path)).unwrap_or_else(|why| panic!("{path}: {why}"));
     format!(
         "data:image/webp;base64,{}",
         plinth_tauri_lib::data_uri::base64(&bytes)
     )
 }
-
-const PARTS: [&str; 5] = [
-    "background-rest",
-    "background-pressed",
-    "text-rest",
-    "icon-rest",
-    "border",
-];
 
 /// The colour `part` of the key of `button`, which it says itself.
 fn colour(button: &Value, part: &str) -> String {
@@ -208,11 +205,22 @@ const AGREED: [(&str, [u8; 2], [&str; 2]); 7] = [
     ("alarm", [91, 96], ["alarm", "alarm"]),
 ];
 
-/// In its three levels: the number, the colours of the drawing, those of the key and the glass
-/// under it. Calm and in the warning the key is the one there was, and only the alarm is red.
-#[test]
-fn its_radars_are_green_and_all_of_them_is_red_in_the_alarm() {
-    let mut desk = Desk::on(&brought("desktop/"));
+/// What a key is in one of its levels: some of its colours, each by its part, and the picture under
+/// its drawing, by its path in this crate.
+struct Key {
+    colours: &'static [(&'static str, &'static str)],
+    picture: &'static str,
+}
+
+/// The two keys of `template` in every level of [`AGREED`]: what they say, the drawing `look` with
+/// the colours `parts`, and the key with the colours and the picture `key` has for that level.
+fn are_in_their_levels(
+    template: &str,
+    look: &str,
+    parts: &[(&str, &str)],
+    key: impl Fn(&str) -> Key,
+) {
+    let mut desk = Desk::on(&brought(template));
     for (name, loads, levels) in AGREED {
         desk.read(loads[0], loads[1]);
         for (at, (id, label)) in [("cpu", "CPU"), ("memory", "RAM")].into_iter().enumerate() {
@@ -220,32 +228,82 @@ fn its_radars_are_green_and_all_of_them_is_red_in_the_alarm() {
             let button = desk.button(id);
             let widget = &button["widget"];
             assert_eq!(button["label"], label, "{what}");
-            assert_eq!(widget["look"], "performance-meter/radar", "{what}");
+            let drawing = format!("performance-meter/{look}");
+            assert_eq!(widget["look"], drawing, "{what}");
             assert_eq!(widget["level"], levels[at], "{what}");
             assert_eq!(
                 widget["value"],
                 json!({ "text": loads[at].to_string(), "unit": "percent" }),
                 "{what}"
             );
-            let parts = &widget["parts"];
-            assert_eq!(parts["signal"], "#7dffa0", "{what}");
-            assert_eq!(parts["signal_alarm"], "#ff7a5c", "{what}");
-            assert_eq!(parts["mark"], "#ff5a3c", "{what}");
-            // As it comes: one turn every four seconds.
-            assert_eq!(parts["turn"], "4000ms", "{what}");
+            for (part, expected) in parts {
+                assert_eq!(widget["parts"][part], *expected, "{what}: {part}");
+            }
 
-            let is_alarm = levels[at] == "alarm";
-            let [background, _, writing, _, border] = PARTS.map(|part| colour(&button, part));
-            let (key, picture) = if is_alarm {
-                (["#5e1409", "#fff1dc", "#ff9a7a"], "red")
-            } else {
-                (["#0a2415", "#d8ffe2", "#cdb88c"], "green")
-            };
-            assert_eq!([background, writing, border], key, "{what}");
+            let Key { colours, picture } = key(levels[at]);
+            for (part, expected) in colours {
+                assert_eq!(colour(&button, part), *expected, "{what}: {part}");
+            }
             let is_it = desk.picture(&button) == Some(glass(picture));
-            assert!(is_it, "{what}: its glass is not the {picture} one");
+            assert!(is_it, "{what}: its glass is not {picture}");
         }
     }
+}
+
+/// In its three levels: the number, the colours of the drawing, those of the key and the glass
+/// under it. Calm and in the warning the key is the one there was, and only the alarm is red.
+#[test]
+fn its_radars_are_green_and_all_of_them_is_red_in_the_alarm() {
+    let parts = [
+        ("signal", "#7dffa0"),
+        ("signal_alarm", "#ff7a5c"),
+        ("mark", "#ff5a3c"),
+        // As it comes: one turn every four seconds.
+        ("turn", "4000ms"),
+    ];
+    are_in_their_levels(NIGHT_SHIFT, "radar", &parts, |level| match level {
+        "alarm" => Key {
+            colours: &[
+                ("background-rest", "#5e1409"),
+                ("text-rest", "#fff1dc"),
+                ("border", "#ff9a7a"),
+            ],
+            picture: "tests/fixtures/night-shift-text/images/red.webp",
+        },
+        _ => Key {
+            colours: &[
+                ("background-rest", "#0a2415"),
+                ("text-rest", "#d8ffe2"),
+                ("border", "#cdb88c"),
+            ],
+            picture: "tests/fixtures/night-shift-text/images/green.webp",
+        },
+    });
+}
+
+/// Those of Contraband are bars on the screen of an old tube, cyan, and it is still there in the
+/// warning, amber, and in the alarm, red. Its keys have no edge, so its colour is not looked at.
+#[test]
+fn the_bars_of_contraband_are_on_a_screen_in_every_level() {
+    let parts = [
+        ("fill", "#7fe3e0"),
+        ("fill_warn", "#f3c94b"),
+        ("fill_alarm", "#ffb0bd"),
+    ];
+    are_in_their_levels(CONTRABAND, "bar", &parts, |level| match level {
+        "alarm" => Key {
+            colours: &[("background-rest", "#541422"), ("text-rest", "#fff1ee")],
+            picture: "bundled-templates/contraband/widgets/performance-meter/red.webp",
+        },
+        "warn" => Key {
+            colours: &[("background-rest", "#2c2206"), ("text-rest", "#ffeebb")],
+            picture: "bundled-templates/contraband/widgets/performance-meter/amber.webp",
+        },
+        _ => Key {
+            colours: &[("background-rest", "#0a2027"), ("text-rest", "#eef6f2")],
+            picture: "bundled-templates/contraband/widgets/performance-meter/cyan.webp",
+        },
+    });
 }
 
 /// Where they were, and with the colours they had at rest and under the finger: nothing of the
@@ -290,10 +348,9 @@ fn its_radars_are_the_keys_there_were() {
     assert!(others(&now) == others(&was), "another key changed");
 }
 
-/// The processor opens the Task Manager in every level, and with the panel locked as any key
-/// does; the memory does nothing. Both, as they did.
-#[test]
-fn a_tap_on_its_radars_does_what_it_did() {
+/// The processor of `package` opens the Task Manager in every level, and with the panel locked as any
+/// key does; the memory does nothing. Both are widgets, or the texts they were.
+fn a_tap_opens_the_task_manager(name: &str, package: &TemplatePackage, are_widgets: bool) {
     let task_manager = vec![
         KeyEvent::down(ScanCode(29)),
         KeyEvent::down(ScanCode(42)),
@@ -302,58 +359,78 @@ fn a_tap_on_its_radars_does_what_it_did() {
         KeyEvent::up(ScanCode(42)),
         KeyEvent::up(ScanCode(29)),
     ];
-    let was = WithTexts::new("taps");
-    for (name, package) in [
-        ("as it was", was.package.clone()),
-        ("now", brought("desktop/")),
-    ] {
-        let mut desk = Desk::on(&package);
-        for is_locked in [false, true] {
-            if is_locked {
-                desk.sends("lock");
-                assert_eq!(desk.view()["locked"], true);
-            }
-            for (level, loads, _) in AGREED {
-                desk.read(loads[0], loads[1]);
-                let what = format!("{name}, {level}, locked: {is_locked}");
-                assert_eq!(desk.button("cpu")["enabled"], true, "{what}");
-                assert_eq!(desk.sends("cpu"), task_manager, "{what}");
-                assert_eq!(desk.button("memory")["actionKind"], "none", "{what}");
-                assert_eq!(desk.sends("memory"), [], "{what}");
-            }
+    let mut desk = Desk::on(package);
+    for is_locked in [false, true] {
+        if is_locked {
+            desk.sends("lock");
+            assert_eq!(desk.view()["locked"], true);
         }
-        let shows = desk.button("cpu").get("widget").is_some();
-        assert_eq!(shows, name == "now", "{name}: it is the other one");
+        for (level, loads, _) in AGREED {
+            desk.read(loads[0], loads[1]);
+            let what = format!("{name}, {level}, locked: {is_locked}");
+            assert_eq!(desk.button("cpu")["enabled"], true, "{what}");
+            assert_eq!(desk.sends("cpu"), task_manager, "{what}");
+            assert_eq!(desk.button("memory")["actionKind"], "none", "{what}");
+            assert_eq!(desk.sends("memory"), [], "{what}");
+        }
     }
+    let shows = desk.button("cpu").get("widget").is_some();
+    assert_eq!(shows, are_widgets, "{name}: it is the other one");
+}
+
+/// Those of Night Shift, as they did.
+#[test]
+fn a_tap_on_its_radars_does_what_it_did() {
+    let was = WithTexts::new("taps");
+    a_tap_opens_the_task_manager("as it was", &was.package, false);
+    a_tap_opens_the_task_manager("now", &brought(NIGHT_SHIFT), true);
+}
+
+#[test]
+fn a_tap_on_the_processor_of_contraband_opens_the_task_manager() {
+    a_tap_opens_the_task_manager("Contraband", &brought(CONTRABAND), true);
 }
 
 /// With nothing read there is a dash, and the key still does what it does.
 #[test]
-fn without_a_reading_its_radars_have_a_dash_and_their_tap() {
-    let mut desk = Desk::on(&brought("desktop/"));
-    desk.readings.set_cpu_load(Ok(None));
-    desk.readings.set_memory(None);
-    desk.panel.read_due(desk.start);
-    for id in ["cpu", "memory"] {
-        let widget = desk.button(id)["widget"].clone();
-        assert!(widget.is_object(), "{id} is no widget");
-        assert_eq!(widget["value"], Value::Null, "{id}");
-        assert_eq!(widget["level"], "ok", "{id}");
-        assert_eq!(widget["numbers"]["points"], 0, "{id}");
+fn without_a_reading_the_meters_have_a_dash_and_their_tap() {
+    for template in [NIGHT_SHIFT, CONTRABAND] {
+        let mut desk = Desk::on(&brought(template));
+        desk.readings.set_cpu_load(Ok(None));
+        desk.readings.set_memory(None);
+        desk.panel.read_due(desk.start);
+        for id in ["cpu", "memory"] {
+            let what = format!("{template}, {id}");
+            let widget = desk.button(id)["widget"].clone();
+            assert!(widget.is_object(), "{what} is no widget");
+            assert_eq!(widget["value"], Value::Null, "{what}");
+            assert_eq!(widget["level"], "ok", "{what}");
+            assert_eq!(widget["numbers"]["points"], 0, "{what}");
+        }
+        assert_eq!(desk.sends("cpu").len(), 6, "{template}");
     }
-    assert_eq!(desk.sends("cpu").len(), 6);
 }
 
-/// The review of the template finds nothing wrong in it. Over a picture the contrast cannot be
-/// measured, and that is all it says.
-#[test]
-fn nothing_is_wrong_with_what_it_changes_of_its_radars() {
-    let desk = Desk::on(&brought("desktop/"));
+/// The review of a template finds nothing wrong in what it changes of the drawing `look`. Over a
+/// picture the contrast cannot be measured, and that is all it says.
+fn nothing_is_wrong_with(template: &str, look: &str) {
+    let desk = Desk::on(&brought(template));
     let checks = serde_json::to_value(template_checks_of(&desk.panel)).unwrap();
     assert_eq!(
         checks["widgets"],
-        json!([{ "widget": "performance-meter", "kind": "overImage", "look": "radar" }])
+        json!([{ "widget": "performance-meter", "kind": "overImage", "look": look }]),
+        "{template}"
     );
+}
+
+#[test]
+fn nothing_is_wrong_with_what_it_changes_of_its_radars() {
+    nothing_is_wrong_with(NIGHT_SHIFT, "radar");
+}
+
+#[test]
+fn nothing_is_wrong_with_what_contraband_changes_of_its_bars() {
+    nothing_is_wrong_with(CONTRABAND, "bar");
 }
 
 // --- C40: what does not change ---
@@ -561,12 +638,11 @@ fn the_features_have_a_page_with_the_three_drawings() {
 
 // --- What the page is given to paint ---
 
-/// What is in [`LEVELS`]: the two keys in each level and with nothing read, as the page is sent
-/// them, and their pictures. Like those of `tests/generated.rs`, it is written only with
-/// `PLINTH_UPDATE_FIXTURES=1`.
-#[test]
-fn the_page_paints_its_radars_as_they_are() {
-    let mut desk = Desk::on(&brought("desktop/"));
+/// What is in `file`: the two keys of `template` in each level, the calm, the warning and the alarm
+/// of `loads`, and with nothing read, as the page is sent them, and their pictures. Like those of
+/// `tests/generated.rs`, it is written only with `PLINTH_UPDATE_FIXTURES=1`.
+fn is_what_the_page_paints(template: &str, file: &str, loads: [[u8; 2]; 3]) {
+    let mut desk = Desk::on(&brought(template));
     let mut images = BTreeMap::new();
     let mut levels = serde_json::Map::new();
     let mut add = |name: &str, desk: &Desk| {
@@ -578,13 +654,14 @@ fn the_page_paints_its_radars_as_they_are() {
         levels.insert(name.to_string(), json!(keys));
     };
     add("unread", &desk);
-    for (name, loads) in [("ok", [46, 82]), ("warn", [74, 88]), ("alarm", [91, 96])] {
-        desk.read(loads[0], loads[1]);
+    for (name, [cpu, memory]) in ["ok", "warn", "alarm"].into_iter().zip(loads) {
+        desk.read(cpu, memory);
+        assert_eq!(desk.button("cpu")["widget"]["level"], name, "{template}");
         add(name, &desk);
     }
     let now = json!({ "levels": levels, "images": images });
     let now = format!("{}\n", serde_json::to_string_pretty(&now).unwrap());
-    let file = here(LEVELS);
+    let file = here(file);
     if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
         std::fs::write(&file, &now).unwrap();
     }
@@ -593,4 +670,15 @@ fn the_page_paints_its_radars_as_they_are() {
         there.replace("\r\n", "\n") == now,
         "the page paints another thing: run PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test night_shift"
     );
+}
+
+#[test]
+fn the_page_paints_its_radars_as_they_are() {
+    is_what_the_page_paints(NIGHT_SHIFT, LEVELS, [[46, 82], [74, 88], [91, 96]]);
+}
+
+#[test]
+fn the_page_paints_the_bars_of_contraband_as_they_are() {
+    let loads = [[46, 46], [74, 88], [88, 97]];
+    is_what_the_page_paints(CONTRABAND, CONTRABAND_LEVELS, loads);
 }

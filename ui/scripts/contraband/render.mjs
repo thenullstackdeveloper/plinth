@@ -9,24 +9,17 @@
 // `../template-pictures/encode.mjs`. Neither the build nor the tests run it. Then the fixtures are written
 // again:
 //
-//   PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated --test key_timeline --test look_before
+//   PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated --test night_shift --test key_timeline
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { dress } from "../template-pictures/dress.mjs";
 import { renderAll } from "../template-pictures/encode.mjs";
-import { CLEAR, folderOf, LOOPS, PICTURES } from "./drawing.mjs";
+import { CLEAR, folderOf, LOOPS, PICTURES, STARTS } from "./drawing.mjs";
 import { SHEET } from "./sheet.mjs";
 
 const TEMPLATES = new URL("../../../crates/plinth-tauri/bundled-templates/", import.meta.url);
-
-/**
- * The second of its loop a picture starts at, 0 if it is not here. The first frame is all that is seen
- * with Reduce motion: at 2 the freighter is whole, clear of the sign, which is lit, and the planet has land
- * in front.
- */
-const STARTS = { city: 2, planet: 2 };
 
 /** The colour of the city behind the planet, and how well it is saved: it is large and all of it turns. */
 const BEHIND = { planet: "#1d4550" };
