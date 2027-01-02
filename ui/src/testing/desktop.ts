@@ -1,24 +1,13 @@
 import type { ComponentDto, RenderView } from "../adapters/panelApi";
 import desktop from "./fixtures/bundled/desktop.json";
 import meters from "./fixtures/bundled/desktop-levels.json";
+import { looksOfPlinth } from "./looks";
 
 /** What the clock of the page `home` says in the stories, which have no computer to read. */
 const CLOCK = "21:36";
 
 /** The processor and the memory of `home`, calm, as Rust sends them, by their ids. */
 const METERS = Object.fromEntries((meters.levels.ok as unknown as ComponentDto[]).map((key) => [key.id, key]));
-
-/** The drawings Plinth brings, the same files the program reads. */
-const drawings = import.meta.glob<string>("../../../plugins/*/looks/*.svg", { query: "?raw", import: "default" });
-
-/** What `widget_looks` answers: each drawing by its name, `performance-meter/radar`. */
-async function looksOfPlinth(): Promise<Record<string, string>> {
-  const all = Object.entries(drawings).map(async ([path, load]) => {
-    const [, plugin, look] = /plugins\/([^/]+)\/looks\/(.+)\.svg$/.exec(path)!;
-    return [`${plugin}/${look}`, await load()] as const;
-  });
-  return Object.fromEntries(await Promise.all(all));
-}
 
 /**
  * The moving pictures of the built-in `desktop/`, from the template's own folder, by the paths of

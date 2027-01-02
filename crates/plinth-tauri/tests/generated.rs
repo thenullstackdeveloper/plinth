@@ -1699,6 +1699,57 @@ fn the_moving_pictures_of_niebla_are_not_copied() {
     assert!(text.len() < 1_500_000, "{path} weighs {} bytes", text.len());
 }
 
+/// The fixture of a built-in template, in `path`, has the moving pictures `names` of its folder in
+/// `files` and not in `images`, where each has only its still PNG, and weighs less than `under`.
+/// `shown` says which of them are on the page it opens on, by the button each is on; `None` is
+/// behind the panel.
+fn moving_pictures_are_not_copied(
+    path: &str,
+    names: &[&str],
+    shown: &[(Option<&str>, &str)],
+    under: usize,
+) {
+    let text = std::fs::read_to_string(at(path))
+        .unwrap_or_else(|e| panic!("{path} cannot be read: {e}; {UPDATE_HINT}"));
+    let fixture: Value = serde_json::from_str(&text).unwrap();
+    let files: BTreeMap<String, String> = serde_json::from_value(fixture["files"].clone()).unwrap();
+    let file_of = |name: &str| format!("images/{name}.webp");
+
+    let mut named: Vec<&String> = files.values().collect();
+    named.sort();
+    let mut expected: Vec<String> = names.iter().map(|name| file_of(name)).collect();
+    expected.sort();
+    assert_eq!(named, expected.iter().collect::<Vec<_>>(), "{path}");
+
+    let view = &fixture["view"];
+    let keys = view["view"]["page"]["components"].as_array().unwrap();
+    for (button, name) in shown {
+        let id = match button {
+            None => &view["panelBackgroundId"],
+            Some(button) => {
+                let key = keys.iter().find(|key| key["id"] == **button);
+                &key.unwrap_or_else(|| panic!("no key `{button}`"))["imageId"]
+            }
+        };
+        let id = id.as_str().unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!(files.get(id), Some(&file_of(name)), "{path}: {id}");
+    }
+
+    let images = fixture["images"].as_object().expect("no `images`");
+    for (id, file) in &files {
+        assert!(!images.contains_key(id), "{file} is copied");
+        let still = images
+            .get(&format!("{id}-still"))
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("no still image of {file}"));
+        assert!(
+            still.starts_with("data:image/png;base64,"),
+            "the still image of {file} is not a PNG"
+        );
+    }
+    assert!(text.len() < under, "{path} weighs {} bytes", text.len());
+}
+
 /// The five moving pictures of the built-in `desktop/`, over two megabytes, are in the repository
 /// once, as those of `niebla`: the one behind the panel and those of four of its folders.
 #[test]
@@ -1707,47 +1758,47 @@ fn the_moving_pictures_of_the_desktop_are_not_copied() {
         // `generated_files_are_up_to_date` may be writing it.
         return;
     }
-    let text = std::fs::read_to_string(at(DESKTOP_FIXTURE))
-        .unwrap_or_else(|e| panic!("{DESKTOP_FIXTURE} cannot be read: {e}; {UPDATE_HINT}"));
-    let fixture: Value = serde_json::from_str(&text).unwrap();
-    let view = &fixture["view"];
-    let keys = view["view"]["page"]["components"].as_array().unwrap();
-    let image_of = |id: &str| {
-        let key = keys.iter().find(|key| key["id"] == id);
-        key.unwrap_or_else(|| panic!("no key `{id}`"))["imageId"].clone()
-    };
-    let expected: BTreeMap<String, String> = [
-        (view["panelBackgroundId"].clone(), "cabin"),
-        (image_of("open_browser"), "scope"),
-        (image_of("open_games"), "games"),
-        (image_of("open_windows"), "windows"),
-        (image_of("open_media"), "media"),
-    ]
-    .into_iter()
-    .map(|(id, name)| {
-        let id = id.as_str().unwrap_or_else(|| panic!("no {name}"));
-        (id.to_string(), format!("images/{name}.webp"))
-    })
-    .collect();
-    assert_eq!(fixture["files"], json!(expected), "{DESKTOP_FIXTURE}");
+    moving_pictures_are_not_copied(
+        DESKTOP_FIXTURE,
+        &["cabin", "scope", "games", "windows", "media"],
+        &[
+            (None, "cabin"),
+            (Some("open_browser"), "scope"),
+            (Some("open_games"), "games"),
+            (Some("open_windows"), "windows"),
+            (Some("open_media"), "media"),
+        ],
+        // The PNGs of five drawings and the pictures that never move: far less than one that does.
+        2_500_000,
+    );
+}
 
-    let images = fixture["images"].as_object().expect("no `images`");
-    for (id, path) in &expected {
-        assert!(!images.contains_key(id), "{path} is copied");
-        let still = images
-            .get(&format!("{id}-still"))
-            .and_then(Value::as_str)
-            .unwrap_or_else(|| panic!("no still image of {path}"));
-        assert!(
-            still.starts_with("data:image/png;base64,"),
-            "the still image of {path} is not a PNG"
-        );
+/// The same of the six of the built-in `contraband/`, over four megabytes: the one behind the panel,
+/// those of three of its folders, and the two that are only inside one.
+#[test]
+fn the_moving_pictures_of_contraband_are_not_copied() {
+    if updating() {
+        // `generated_files_are_up_to_date` may be writing it.
+        return;
     }
-    // The PNGs of five drawings and the pictures that never move: far less than one that does.
-    assert!(
-        text.len() < 2_500_000,
-        "{DESKTOP_FIXTURE} weighs {} bytes",
-        text.len()
+    moving_pictures_are_not_copied(
+        CONTRABAND_FIXTURE,
+        &[
+            "city",
+            "planet",
+            "case",
+            "case-tall",
+            "stereo",
+            "stereo-tall",
+        ],
+        &[
+            (None, "city"),
+            (Some("open_browser"), "planet"),
+            (Some("open_apps"), "case"),
+            (Some("open_media"), "stereo"),
+        ],
+        // The city alone is over four, as text.
+        3_000_000,
     );
 }
 

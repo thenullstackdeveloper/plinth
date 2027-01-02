@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // @ts-expect-error The drawing is a script, with no types.
-import { CLEAR, PICTURES } from "../scripts/contraband/drawing.mjs";
+import { CLEAR, LOOPS, PICTURES } from "../scripts/contraband/drawing.mjs";
 import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
 import { apart, drawnControls, seenSign, type SeenSign, shotOf } from "./controls";
@@ -20,6 +20,7 @@ import {
 } from "./fakeBackend";
 import { box } from "./gestures";
 import { BAR, meterAt, unfitIn } from "./meters";
+import { changedIn, drawnFrames, framesApart, loopsOf } from "./moving";
 
 /** What a button says, once as it starts and once more for each state with its own: its label and its second line. */
 type Faces = string[][];
@@ -72,6 +73,9 @@ const DRAWN = { width: 264, height: 254 };
 const controlPictures = () => Object.fromEntries(CONTROLS.map((name) => [name, pictureOf(name)])) as Record<Control, string>;
 
 const TURNS = ["lock", "mouse"];
+
+/** The most a square of a frame is from its drawing, as the mean of a channel: what the encoding changes, and a little more. */
+const MOST_APART = 16;
 
 /**
  * `contraband/` whole in the language `tag`, without the buttons `gone`, which are those of programs that are not
@@ -246,6 +250,50 @@ test("the roof is seen at the corners of the pieces", async ({ page }) => {
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((name) => [name, [0, 0, 0, 0]])));
   // And nowhere in the picture that is behind everything.
   expect(await corners(pictureOf("city"))).toEqual([255, 255, 255, 255]);
+});
+
+/** The pieces that move, with how many frames each has. The city is opaque, and is looked at with the files of the templates. */
+const MOVING_PIECES = { planet: 120, case: 90, "case-tall": 90, stereo: 60, "stereo-tall": 60 };
+
+/** A colour no drawing has: what is clear in a frame and not in its drawing, or the other way, is seen. */
+const NO_DRAWING_HAS = "#ff00ff";
+/**
+ * What the planet is compared over, the colour of the city: to weigh little, all its frames are as clear as each other,
+ * less than the drawing where it turns, with that colour mixed into theirs.
+ */
+const BEHIND: Record<string, string> = { planet: "#1d4550" };
+
+for (const [name, count] of Object.entries(MOVING_PIECES)) {
+  // One frame is painted over the others: what it does not repaint is still there.
+  test(`each frame of the ${name} of Contraband is its drawing at that time, and nothing of the others is left`, async ({ page }) => {
+    test.slow();
+    await open(page, contraband(), WINDOW);
+    const drawn = await drawnFrames(page, PICTURES[name], LOOPS?.[name], count);
+    const { frames, worst } = await framesApart(page, pictureOf(name), drawn, BEHIND[name] ?? NO_DRAWING_HAS);
+    expect(frames).toBe(count);
+    test.info().annotations.push({ type: "apart", description: `${name} ${JSON.stringify(worst[0])}` });
+    expect(worst.filter(({ apart }) => apart > MOST_APART)).toEqual([]);
+  });
+}
+
+test("everything that moves in a picture of Contraband ends where its loop does", async ({ page }) => {
+  const wrong: string[] = [];
+  for (const [name, seconds] of Object.entries<number>(LOOPS ?? {})) {
+    const loops = await loopsOf(page, PICTURES[name]);
+    if (loops.length === 0) wrong.push(`${name}: nothing moves`);
+    wrong.push(...loops.filter((each) => !Number.isInteger(Number(((seconds * 1000) / each).toFixed(6)))).map((each) => `${name}: ${each} ms in ${seconds} s`));
+  }
+  expect(Object.keys(LOOPS ?? {}).length, "no picture has a loop").toBeGreaterThan(0);
+  expect(wrong).toEqual([]);
+});
+
+test("only the globe of the planet turns: its ring and its line are still", async ({ page }) => {
+  await open(page, contraband(), WINDOW);
+  const { width, height, outside } = await changedIn(page, await drawnFrames(page, PICTURES.planet, LOOPS?.planet, 24));
+  expect(width, "nothing turns").toBeGreaterThan(0);
+  // A ring is wider than what it goes round, and a line across it has its ends out of the disc.
+  expect(width / height, `${width} × ${height} changes`).toBeLessThan(1.15);
+  expect(outside, "pixels that change out of a disc").toBe(0);
 });
 
 test("each picture of the controls of Contraband is the one its drawing gives", async ({ page }) => {
