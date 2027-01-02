@@ -21,7 +21,7 @@ const AMBER = { in1: "#140f03", in2: "#2a2008", glow: "#f0c64e", edge: "#d9b23c"
  * of the home. It is seen whole in the window, where the key is half as wide as it is tall, and on a wide
  * display it stands at the foot of it, as on the home.
  */
-const tall = (piece) => svg(344, 660, `<svg y="200" width="344" height="339">${piece.replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`);
+const tall = (piece) => svg(344, 660, `<svg y="185" width="344" height="339">${piece.replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`);
 
 /** Each picture by the name of its file. */
 export const PICTURES = {

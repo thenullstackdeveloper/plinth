@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { renderMoving, renderStill } from "./encode.mjs";
+import { painter, renderMoving, renderStill } from "./encode.mjs";
 
 /** The tools of libwebp, which only who draws the pictures again needs: without them there is nothing to look at here. */
 const hasTools = ["cwebp", "webpmux", "img2webp"].every((tool) => spawnSync(tool, ["-version"]).error === undefined);
@@ -32,13 +32,14 @@ function chunksOf(bytes) {
   return chunks;
 }
 
-/** Each frame of the WebP `bytes`: the box it repaints, `[x, y, width, height]`, and how long it lasts, in milliseconds. */
+/** Each frame of the WebP `bytes`: the box it repaints, `[x, y, width, height]`, how long it lasts, in milliseconds, and whether what was there is gone under it. */
 const framesOf = (bytes) =>
   chunksOf(bytes)
     .filter(([name]) => name === "ANMF")
     .map(([, frame]) => ({
       box: [2 * frame.readUIntLE(0, 3), 2 * frame.readUIntLE(3, 3), frame.readUIntLE(6, 3) + 1, frame.readUIntLE(9, 3) + 1],
       ms: frame.readUIntLE(12, 3),
+      covers: (frame[15] & 0b10) !== 0,
     }));
 
 const WHOLE = [0, 0, WIDTH, HEIGHT];
@@ -77,6 +78,8 @@ describe.skipIf(!hasTools)("a drawing saved as a WebP", { timeout: 60_000 }, () 
     const svg = picture(0.4, [[0, 0, 8, 8, 10], [40, 32, 8, 8, 25], [16, 8, 16, 8, 42], [56, 0, 8, 8, 60], [0, 40, 8, 8, 75]]);
     const frames = framesOf(await saved((file) => renderMoving(page, svg, file, { loop: 0.4, quality: 60 })));
     expect(frames.map(({ box }) => box)).toEqual([WHOLE, [0, 0, 8, 8], [40, 32, 8, 8], [16, 8, 32, 32], [56, 0, 8, 8], [0, 40, 8, 8]]);
+    // All of it: without the third, what is left there is older.
+    expect(frames.map(({ covers }) => covers)).toEqual([true, false, false, true, false, false]);
   });
 
   it("has a frame a second when it only changes then", async () => {
@@ -92,5 +95,43 @@ describe.skipIf(!hasTools)("a drawing saved as a WebP", { timeout: 60_000 }, () 
     expect(Object.keys(chunks)).not.toContain("ANMF");
     // The size of a picture of the lossy kind is after its signature, of 6 bytes.
     expect([chunks["VP8 "].readUInt16LE(6), chunks["VP8 "].readUInt16LE(8)]).toEqual([WIDTH, HEIGHT]);
+  });
+
+  it("lets see what is behind it only when it is asked to", async () => {
+    const half = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}"><rect width="32" height="${HEIGHT}" fill="#102030"/></svg>`;
+    const names = async (options) => chunksOf(await saved((file) => renderStill(page, half, file, options))).map(([name]) => name);
+    expect(await names({ isClear: true })).toContain("ALPH");
+    expect(await names({})).not.toContain("ALPH");
+  });
+});
+
+// Without a tool nor a browser: what it gives is pixels.
+describe("what each frame paints", () => {
+  /** A dark picture of 32 by 16 with the blocks `lit`, by their column and their row, of white. */
+  const frame = (lit) => {
+    const pixels = Buffer.alloc(32 * 16 * 4, Buffer.from([16, 32, 48, 255]));
+    for (const [column, row] of lit) {
+      for (let y = row * 8; y < row * 8 + 8; y++) pixels.fill(255, (y * 32 + column * 8) * 4, (y * 32 + column * 8 + 8) * 4);
+    }
+    return pixels;
+  };
+  /** The colour and the opacity of a pixel of what a frame painted, in its box. */
+  const at = ({ pixels, width }, x, y) => [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
+
+  it("is the whole picture, then only what changes, and after a third all that it touched", () => {
+    const paint = painter(32, 16);
+    const [whole, second, third, fourth] = [[], [[0, 0]], [[0, 0], [3, 1]], [[0, 0], [1, 0], [3, 1]]].map((lit) => paint(frame(lit)));
+    const boxOf = ({ x, y, width, height, opaque }) => [x, y, width, height, opaque];
+    expect([whole, second, third, fourth].map(boxOf)).toEqual([
+      [0, 0, 32, 16, true],
+      [0, 0, 8, 8, false],
+      [24, 8, 8, 8, false],
+      [8, 0, 24, 16, true],
+    ]);
+    // In that box nothing is left to what was there: neither what did not change nor what the third did.
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) expect(at(fourth, x, y)[3]).toBe(255);
+    expect(at(fourth, 0, 0)).toEqual([255, 255, 255, 255]);
+    expect(at(fourth, 16, 8)).toEqual([255, 255, 255, 255]);
+    expect(at(fourth, 8, 0)).toEqual([16, 32, 48, 255]);
   });
 });
