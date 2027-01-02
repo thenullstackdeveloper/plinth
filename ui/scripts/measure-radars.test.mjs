@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { compare, eachTime, forgetOld, median, minutes, parseOptions, summary, turns, useless, withRadars, withTexts } from "./measure-radars.mjs";
+import { apart, compare, eachTime, forgetOld, median, minutes, parseOptions, summary, turns, useless, withRadars, withTexts } from "./measure-radars.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tauri = join(here, "..", "..", "crates", "plinth-tauri");
@@ -39,6 +39,25 @@ describe("what the radars cost", () => {
     expect(summary(all([12, 12, 12], [3, 4, 5]), all([12.4, 12.6, 12.5], [3, 3, 3]))[2]).toBe(
       "The radars cost −0.5 points of a core (noise 0.2), and +1.0 of the graphics card (noise 2.0)",
     );
+  });
+
+  // What is asked of it is whether they cost a point more at the most.
+  it("is not decided by turns that say one thing and the other", () => {
+    const said = (radars, texts) => summary(...[radars, texts].map((all) => all.map((cpu) => ({ cpu, gpu: null })))).slice(2);
+    const undecided = "In some turns they cost over 1 point and in others they do not: it has to be measured for longer.";
+    expect(said([13, 15, 13], [12.5, 12.5, 12.5])).toEqual(["The radars cost +0.5 points of a core (noise 2.0)", undecided]);
+    expect(said([13.6, 13.9, 13], [12.5, 12.5, 12.5])[1], "whatever the noise is").toBe(undecided);
+    expect(said([39.2, 44.8, 34.8], [34.7, 29.5, 30.2]), "over it in all of them").toHaveLength(1);
+    expect(said([12.9, 13.4, 12.8], [12.4, 12.6, 12.5]), "in none of them").toHaveLength(1);
+    expect(said([13.5, 13.2], [12.5, 12.5]), "one point is not over it").toHaveLength(1);
+    expect(said([20], [12]), "there is one alone").toHaveLength(1);
+  });
+
+  it("is of times that were measured in the same way", () => {
+    const one = { size: { width: 1920, height: 480 }, counted: "cycles" };
+    expect(apart([one, { ...one }])).toBeUndefined();
+    expect(apart([one, { ...one, size: { width: 1920, height: 1080 } }])).toBe("The panel was not always of the same size: 1920 × 480, 1920 × 1080.");
+    expect(apart([one, { ...one, counted: "time" }])).toBe("The processor was not always counted in the same way: cycles, time.");
   });
 });
 

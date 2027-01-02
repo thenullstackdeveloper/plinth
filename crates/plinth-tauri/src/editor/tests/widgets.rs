@@ -727,7 +727,7 @@ fn with_glass(bench: &Bench, colours: &str) {
     let folder = bench.root.join("user/metered/widgets/performance-meter");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("widget.yaml"), colours).unwrap();
-    for image in ["glass.svg", "red.svg"] {
+    for image in ["glass.svg", "amber.svg", "red.svg"] {
         std::fs::write(folder.join(image), SWORD).unwrap();
     }
 }
@@ -801,15 +801,29 @@ fn over_the_glass_only_the_border_is_measured() {
 }
 
 /// The limits are those of the template: where the sample is over one, the key is as the panel has it
-/// then, with its colours and without the picture that would hide them.
+/// then, with its colours and without the picture that would hide them: only the one it has for that
+/// level, if it has it.
 #[test]
 fn a_key_past_a_limit_of_the_template_is_seen_so_in_small() {
-    for (limits, level, image) in [
-        ("cpu_warn: 40", "warn", None),
-        ("cpu_warn: 30, cpu_alarm: 40", "alarm", Some("red.svg")),
+    const WARN: (&str, &str, Option<&str>) = ("cpu_warn: 40", "warn", None);
+    const ALARM: (&str, &str, Option<&str>) =
+        ("cpu_warn: 30, cpu_alarm: 40", "alarm", Some("red.svg"));
+    for ((limits, level, image), of_bar, behind) in [
+        (WARN, "", None),
+        (ALARM, "", None),
+        // C43: each picture of the bar is that of its level.
+        (WARN, "glass: glass.svg, glass_alarm: red.svg", None),
+        (WARN, "glass_warn: amber.svg", Some("amber.svg")),
+        (ALARM, "glass: glass.svg, glass_warn: amber.svg", None),
+        (
+            ALARM,
+            "glass_warn: amber.svg, glass_alarm: red.svg",
+            Some("red.svg"),
+        ),
     ] {
         let bench = metered("limits", METERED, None);
-        with_glass(&bench, &format!("{GLASS}settings: {{ {limits} }}\n"));
+        let bar = format!("  bar: {{ {of_bar} }}\n");
+        with_glass(&bench, &format!("{GLASS}{bar}settings: {{ {limits} }}\n"));
         // The panel reads it again.
         bench
             .panel
@@ -828,7 +842,8 @@ fn a_key_past_a_limit_of_the_template_is_seen_so_in_small() {
         }
         // The bar changes its key in both, and its own picture is not seen.
         let bar = &looks.widget_keys["bar"];
-        assert_eq!(bar.image, None, "{limits}");
+        let behind = behind.map(|file| format!("widgets/performance-meter/{file}"));
+        assert_eq!(bar.image, behind, "{limits}, {of_bar}");
         let panel = bench.panel.lock().unwrap().render().view.page.components;
         let on_panel = panel.into_iter().find(|one| one.id == "bar").unwrap();
         let background = "--plinth-color-button-background-rest";

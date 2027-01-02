@@ -244,6 +244,12 @@
           "type": "image"
         },
         {
+          "id": "glass_warn",
+          "label": { "en": "Glass in the warning", "es": "Cristal en aviso", "pt-BR": "Vidro no aviso", "fr": "Vitre en avertissement", "de": "Glas bei Warnung", "pl": "Szkło w ostrzeżeniu", "ru": "Стекло при предупреждении", "zh-Hans": "警告时的玻璃", "ja": "警告中のガラス", "ko": "경고 중 유리" },
+          "on": "key",
+          "type": "image"
+        },
+        {
           "id": "glass_alarm",
           "label": { "en": "Glass in the alarm", "es": "Cristal en alarma", "pt-BR": "Vidro no alarme", "fr": "Vitre en alarme", "de": "Glas im Alarm", "pl": "Szkło w alarmie", "ru": "Стекло при тревоге", "zh-Hans": "报警时的玻璃", "ja": "アラーム中のガラス", "ko": "알람 중 유리" },
           "on": "key",
@@ -331,6 +337,12 @@
         {
           "id": "glass",
           "label": { "en": "Glass", "es": "Cristal", "pt-BR": "Vidro", "fr": "Vitre", "de": "Glas", "pl": "Szkło", "ru": "Стекло", "zh-Hans": "玻璃", "ja": "ガラス", "ko": "유리" },
+          "on": "key",
+          "type": "image"
+        },
+        {
+          "id": "glass_warn",
+          "label": { "en": "Glass in the warning", "es": "Cristal en aviso", "pt-BR": "Vidro no aviso", "fr": "Vitre en avertissement", "de": "Glas bei Warnung", "pl": "Szkło w ostrzeżeniu", "ru": "Стекло при предупреждении", "zh-Hans": "警告时的玻璃", "ja": "警告中のガラス", "ko": "경고 중 유리" },
           "on": "key",
           "type": "image"
         },

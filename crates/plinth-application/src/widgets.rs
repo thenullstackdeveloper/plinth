@@ -695,7 +695,7 @@ impl<'a> Changed<'a> {
     /// The picture of the key in `level`, `own` being that of the button: the `glass`
     /// of the template, or `own`. Where the level changes the key they would hide its
     /// colours, so there it is only the one the template has for that level,
-    /// `glass_alarm`.
+    /// `glass_warn` or `glass_alarm`.
     pub(crate) fn picture(&self, level: Level, own: Option<ImageRef>) -> Option<ImageRef> {
         if !self.look.changes_key(level) {
             return self.glass("glass").or(own);
@@ -2322,7 +2322,10 @@ mod tests {
                         ("turn", seconds(200)),
                     ],
                 ),
-                ("gauge", &[("glass_alarm", glass())]),
+                (
+                    "gauge",
+                    &[("glass_warn", glass()), ("glass_alarm", glass())],
+                ),
             ],
         );
         assert_eq!(said_of(&all), []);
@@ -2397,6 +2400,8 @@ mod tests {
             // Another look has it.
             ("fill", white.clone(), unknown("fill")),
             ("key_warn", white.clone(), unknown("key_warn")),
+            // Its warning does not change the key.
+            ("glass_warn", glass(), unknown("glass_warn")),
             ("signal", glass(), wrong("radar.signal")),
             ("signal", seconds(20), wrong("radar.signal")),
             ("key_alarm", glass(), wrong("radar.key_alarm")),

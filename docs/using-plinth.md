@@ -447,7 +447,8 @@ or moves the panel.
   page, and on the panel once you save.
   - A colour is shown as it is painted. One you do not choose goes lighter or darker by itself if it is not told from its
     key; one you choose is used as it is, and it says there if it has too little contrast. Over an image Plinth cannot measure it.
-  - `Glass` is an image under the drawing, and `Glass in the alarm`, the one of the alarm. They are like any other image
+  - `Glass` is an image under the drawing. `Glass in the warning`, in the gauge and the bar, and `Glass in the alarm`
+    are the ones of those levels; without one, the key has only its colour there. They are like any other image
     of a button, and go in the folder of the template when you save.
   - The arrow beside a part takes it back to the default, and **Back to the default**, at the end, all of those of the
     drawing. Each one is undone at once.

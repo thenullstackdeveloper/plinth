@@ -117,7 +117,8 @@ Where Windows does not say them, `counted` is `time` in `result.json`: that goes
 seconds a cheap template can read 0.
 
 What the two radars of Night Shift cost beside the texts they replaced has its own command, which builds Plinth and
-then covers the panel for some four minutes. It says so before it starts, and ends with three lines:
+then covers the panel for some four minutes. It says so before it starts, and ends with three lines, and
+one more if they cost over a point in some turns and not in others:
 
 ```powershell
 node ui/scripts/measure-radars.mjs

@@ -7486,7 +7486,7 @@ sidebar:
     #[test]
     fn its_pictures_count_with_those_of_the_template() {
         const MIB: usize = 1024 * 1024;
-        let glasses = "looks: { radar: { glass: a.png }, bar: { glass: b.png } }\n";
+        let glasses = "looks: { radar: { glass: a.png }, bar: { glass_warn: b.png } }\n";
         for (test, own, each, glass, of_widgets) in [
             ("files-62", 62, 200, 200, 2),
             ("files-63", 63, 200, 200, 1),
@@ -7534,7 +7534,7 @@ sidebar:
         }
         bench.write(
             METER_FILE,
-            b"version: 1\nlooks: { radar: { glass: a.png, glass_alarm: a.png }, bar: { glass: a.png } }\n",
+            b"version: 1\nlooks: { radar: { glass: a.png, glass_alarm: a.png }, bar: { glass: a.png, glass_warn: a.png } }\n",
         );
         let template = bench.loaded();
         assert_eq!(template.images().len(), 64);

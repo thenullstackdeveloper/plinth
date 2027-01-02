@@ -126,6 +126,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Glas bei Warnung",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Glas im Alarm",
@@ -193,6 +199,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Glas",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Glas bei Warnung",
                 "onKey": true
               },
               {
@@ -367,6 +379,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Glass in the warning",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Glass in the alarm",
@@ -434,6 +452,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Glass",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Glass in the warning",
                 "onKey": true
               },
               {
@@ -608,6 +632,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Cristal en aviso",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Cristal en alarma",
@@ -675,6 +705,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Cristal",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Cristal en aviso",
                 "onKey": true
               },
               {
@@ -849,6 +885,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Vitre en avertissement",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Vitre en alarme",
@@ -916,6 +958,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Vitre",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Vitre en avertissement",
                 "onKey": true
               },
               {
@@ -1090,6 +1138,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "警告中のガラス",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "アラーム中のガラス",
@@ -1157,6 +1211,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "ガラス",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "警告中のガラス",
                 "onKey": true
               },
               {
@@ -1331,6 +1391,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "경고 중 유리",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "알람 중 유리",
@@ -1398,6 +1464,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "유리",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "경고 중 유리",
                 "onKey": true
               },
               {
@@ -1572,6 +1644,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Szkło w ostrzeżeniu",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Szkło w alarmie",
@@ -1639,6 +1717,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Szkło",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Szkło w ostrzeżeniu",
                 "onKey": true
               },
               {
@@ -1813,6 +1897,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Vidro no aviso",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Vidro no alarme",
@@ -1880,6 +1970,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Vidro",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Vidro no aviso",
                 "onKey": true
               },
               {
@@ -2054,6 +2150,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Стекло при предупреждении",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "Стекло при тревоге",
@@ -2121,6 +2223,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "Стекло",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "Стекло при предупреждении",
                 "onKey": true
               },
               {
@@ -2295,6 +2403,12 @@
                 "onKey": true
               },
               {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "警告时的玻璃",
+                "onKey": true
+              },
+              {
                 "id": "glass_alarm",
                 "kind": "image",
                 "label": "报警时的玻璃",
@@ -2362,6 +2476,12 @@
                 "id": "glass",
                 "kind": "image",
                 "label": "玻璃",
+                "onKey": true
+              },
+              {
+                "id": "glass_warn",
+                "kind": "image",
+                "label": "警告时的玻璃",
                 "onKey": true
               },
               {

@@ -8,7 +8,8 @@
 // minutes with the panel covered, which it says before it starts. Each time is one of `measure.mjs`, whose Plinth is
 // another than the user's and keeps its data apart: theirs stays open and nothing of it changes, though its panel is under
 // the other meanwhile. It ends with three lines, which it writes in `target/real-panel/radars.txt` too: what each one costs,
-// and how much more the radars do. Nothing else of it stays, however it ends (`sweeper`).
+// and how much more the radars do, which is the median of what each one of them cost over the texts after it. If that
+// is over a point in some turns and not in others, a fourth one tells it. Nothing else of it stays, however it ends (`sweeper`).
 //
 // `--exe` measures a test build that is there already, `--seconds` is how long each one is measured in all, `--times`, in
 // how many times, and `--display`, where. `--alarm` has the radar of the memory in its alarm all the time, whose edge
@@ -64,7 +65,23 @@ export function compare(radars, texts) {
 /** A figure with its sign, for what is a difference. */
 const signed = (number) => `${number < 0 ? "−" : "+"}${Math.abs(number).toFixed(1)}`;
 
-/** The three lines: `radars` and `texts` are the results of `measure.mjs`, in the order they came. */
+/** What they may cost at the most, in points of a core: what this is asked. */
+const AT_MOST = 1;
+
+/** Why the times in `all`, results of `measure.mjs`, cannot be told from each other, or `undefined`. */
+export function apart(all) {
+  const ways = (what) => [...new Set(all.map(what))];
+  const sizes = ways(({ size }) => `${size.width} × ${size.height}`);
+  if (sizes.length > 1) return `The panel was not always of the same size: ${sizes.join(", ")}.`;
+  const counted = ways((one) => one.counted);
+  if (counted.length > 1) return `The processor was not always counted in the same way: ${counted.join(", ")}.`;
+  return undefined;
+}
+
+/**
+ * The three lines: `radars` and `texts` are the results of `measure.mjs`, in the order they came. And one more if in
+ * some turns it is over `AT_MOST` and in others it is not.
+ */
 export function summary(radars, texts) {
   const line = (name, all) => {
     const cpu = all.map((one) => one.cpu);
@@ -74,12 +91,14 @@ export function summary(radars, texts) {
   };
   const of = (what) => compare(radars.map(what), texts.map(what));
   const [cpu, hasCard] = [of(({ cpu }) => cpu), [...radars, ...texts].every(({ gpu }) => gpu !== null)];
+  const isOver = new Set(radars.map((one, turn) => tenths(one.cpu - texts[turn].cpu) > AT_MOST));
   const noise = ({ noise }) => (noise === null ? "with one of each, no noise to tell" : `noise ${noise.toFixed(1)}`);
   const card = hasCard ? of(({ gpu }) => gpu) : null;
   return [
     line("Radars", radars),
     line("Texts", texts),
     `The radars cost ${signed(cpu.more)} points of a core (${noise(cpu)})${card === null ? "" : `, and ${signed(card.more)} of the graphics card (${noise(card)})`}`,
+    ...(isOver.size > 1 ? [`In some turns they cost over ${AT_MOST} point and in others they do not: it has to be measured for longer.`] : []),
   ];
 }
 
@@ -248,11 +267,12 @@ async function main(argv) {
       results[which].push(result);
       console.log(`${which}: ${result.cpu} % of a core, ${passed()} s from the start`);
     }
-    const sizes = new Set([...results.radars, ...results.texts].map(({ size }) => `${size.width} × ${size.height}`));
-    if (sizes.size !== 1) throw new Error(`The panel was not always of the same size: ${[...sizes].join(", ")}.`);
+    const why = apart([...results.radars, ...results.texts]);
+    if (why !== undefined) throw new Error(why);
+    const { width, height } = results.radars[0].size;
     const lines = summary(results.radars, results.texts);
     writeFileSync(join(root, options.alarm ? "alarm-of-radars.txt" : "radars.txt"), `${lines.join("\n")}\n`);
-    console.log(`\nAt ${[...sizes][0]}, in ${passed()} s:\n${lines.join("\n")}`);
+    console.log(`\nAt ${width} × ${height}, in ${passed()} s:\n${lines.join("\n")}`);
   } finally {
     await clean.done();
     if (existsSync(folder)) console.error(`This could not be deleted: ${folder}`);

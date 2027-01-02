@@ -2691,13 +2691,13 @@ export function fakeWindow(
             return [[id, { ...its, numbers, parts: Object.fromEntries(parts), value, hideValue }]];
           });
           // The alarm changes the key, and the warning only where the look is not a radar: it has the colours of that tone then,
-          // and no picture but the one of the alarm.
+          // and no picture but the one of that level.
           const keys = Object.fromEntries(
             shown.flatMap(([id, { look, level }]) => {
               const name = look.split("/")[1] ?? "";
-              const { glass, glass_alarm: red } = writtenIn(look.split("/")[0], name);
+              const { glass, ...of } = writtenIn(look.split("/")[0], name);
               const tone = level === "alarm" ? "danger" : level === "warn" && name !== "radar" ? "warning" : null;
-              if (tone !== null) return [[id, { image: (level === "alarm" && red) || null, vars: theme.tones[tone] }]];
+              if (tone !== null) return [[id, { image: of[`glass_${level}`] ?? null, vars: theme.tones[tone] }]];
               return glass === undefined ? [] : [[id, { image: glass, vars: {} }]];
             }),
           );

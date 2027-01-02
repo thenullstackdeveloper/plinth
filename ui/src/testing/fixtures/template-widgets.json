@@ -1,4 +1,278 @@
 {
+  "behind": {
+    "face: ": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": "#206040",
+        "gauge": "#206040",
+        "radar": "#206040"
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": "#206040"
+      }
+    },
+    "face: glass": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": "#2040c0"
+      }
+    },
+    "face: glass+glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": "#2040c0"
+      }
+    },
+    "face: glass+glass_warn": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": "#2040c0"
+      }
+    },
+    "face: glass+glass_warn+glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": "#2040c0"
+      }
+    },
+    "face: glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": "#206040",
+        "gauge": "#206040",
+        "radar": "#206040"
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": "#206040"
+      }
+    },
+    "face: glass_warn": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": "#206040",
+        "gauge": "#206040",
+        "radar": "#206040"
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": "#206040"
+      }
+    },
+    "face: glass_warn+glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": "#206040",
+        "gauge": "#206040",
+        "radar": "#206040"
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": "#206040"
+      }
+    },
+    "none: ": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      }
+    },
+    "none: glass": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": "#2040c0"
+      }
+    },
+    "none: glass+glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": "#2040c0"
+      }
+    },
+    "none: glass+glass_warn": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": "#2040c0"
+      }
+    },
+    "none: glass+glass_warn+glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": "#2040c0",
+        "gauge": "#2040c0",
+        "radar": "#2040c0"
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": "#2040c0"
+      }
+    },
+    "none: glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "warn": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      }
+    },
+    "none: glass_warn": {
+      "alarm": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "ok": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": null
+      }
+    },
+    "none: glass_warn+glass_alarm": {
+      "alarm": {
+        "bar": "#604080",
+        "gauge": "#604080",
+        "radar": "#604080"
+      },
+      "ok": {
+        "bar": null,
+        "gauge": null,
+        "radar": null
+      },
+      "warn": {
+        "bar": "#806020",
+        "gauge": "#806020",
+        "radar": null
+      }
+    }
+  },
   "colours": {
     "images": {},
     "levels": {

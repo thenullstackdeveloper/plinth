@@ -1,7 +1,7 @@
 //! Performance Meter as Plinth installs it: its card, its looks and its brain,
 //! the compiled one, in `plugins/performance-meter/`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -311,8 +311,33 @@ fn the_gauge_and_the_bar_change_with_each_level() {
                 );
             }
         }
-        for part in ["glass", "glass_alarm"] {
+        for part in ["glass", "glass_warn", "glass_alarm"] {
             assert_eq!(of(part), (true, PartKind::Image), "{id}");
+        }
+    }
+}
+
+/// C43: a picture for each level that changes the key, in the order of the levels, and each called
+/// another thing in every language. The warning of the radar does not change its key.
+#[test]
+fn there_is_a_picture_for_each_level_that_changes_the_key() {
+    let card = card(&plinths_own());
+    for (id, wanted) in [
+        ("radar", &["glass", "glass_alarm"][..]),
+        ("gauge", &["glass", "glass_warn", "glass_alarm"]),
+        ("bar", &["glass", "glass_warn", "glass_alarm"]),
+    ] {
+        let all = look_in(&card, id).parts.iter();
+        let images: Vec<_> = all.filter(|part| part.kind == PartKind::Image).collect();
+        let ids: Vec<&str> = images.iter().map(|part| part.id.as_str()).collect();
+        assert_eq!(ids, wanted, "{id}");
+        assert_eq!(images[0].label.len(), 10, "{id}");
+        for language in images[0].label.keys() {
+            let said: BTreeSet<&str> = images
+                .iter()
+                .map(|part| part.label[language].as_str())
+                .collect();
+            assert_eq!(said.len(), wanted.len(), "{id}, {language:?}: {said:?}");
         }
     }
 }

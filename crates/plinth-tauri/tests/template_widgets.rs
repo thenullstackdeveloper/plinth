@@ -31,6 +31,7 @@ fn svg(colour: &str) -> Vec<u8> {
 
 const FACE: &str = "#206040";
 const GLASS: &str = "#2040c0";
+const GLASS_WARN: &str = "#806020";
 const GLASS_ALARM: &str = "#604080";
 
 /// A folder of templates, of the test alone, which goes away with it.
@@ -79,7 +80,7 @@ pages:
             format!("version: 1\n{says}").as_bytes(),
         );
         self.write(&format!("{name}/face.svg"), &svg(FACE));
-        for (glass, colour) in [("glass.svg", GLASS), ("alarm.svg", GLASS_ALARM)] {
+        for (_, glass, colour) in PICTURES {
             let glass = format!("{name}/widgets/performance-meter/{glass}");
             self.write(&glass, &svg(colour));
         }
@@ -177,7 +178,7 @@ impl Meters {
         let uri = images.get(id).unwrap_or_else(|| panic!("no image `{id}`"));
         let base64 = uri.strip_prefix("data:image/svg+xml;base64,").unwrap();
         let of = |colour: &&str| plinth_tauri_lib::data_uri::base64(&svg(colour)) == base64;
-        let colour = [FACE, GLASS, GLASS_ALARM].into_iter().find(of);
+        let colour = [FACE, GLASS, GLASS_WARN, GLASS_ALARM].into_iter().find(of);
         Some(colour.expect("it is one of these").to_string())
     }
 
@@ -383,53 +384,78 @@ fn the_speed_of_the_template_is_taken() {
     }
 }
 
-/// C17: the picture of the key in each level, in every look. That of the template goes in the
+/// The pictures a template may have for a look: that of the calm, that of the warning and that of the
+/// alarm.
+const PICTURES: [(&str, &str, &str); 3] = [
+    ("glass", "glass.svg", GLASS),
+    ("glass_warn", "amber.svg", GLASS_WARN),
+    ("glass_alarm", "alarm.svg", GLASS_ALARM),
+];
+
+/// Every way of having some of `PICTURES` and not the others, with a name for it.
+fn some_pictures() -> impl Iterator<Item = (String, [bool; 3])> {
+    (0..8).map(|n| {
+        let has = [n & 1 != 0, n & 2 != 0, n & 4 != 0];
+        let named = PICTURES.iter().zip(has).filter(|(_, has)| *has);
+        let names: Vec<&str> = named.map(|((part, ..), _)| *part).collect();
+        (names.join("+"), has)
+    })
+}
+
+/// The three meters with the pictures `has` of `PICTURES` in every look, and with one of their own if
+/// `with_face`.
+fn pictured(test: &str, has: [bool; 3], with_face: bool, settings: &str) -> Folder {
+    let parts = PICTURES.iter().zip(has).filter(|(_, has)| *has);
+    let parts: Vec<String> = parts
+        .map(|((part, file, _), _)| format!("{part}: {file}"))
+        .collect();
+    let parts = parts.join(", ");
+    let looks = LOOKS
+        .map(|look| format!("{look}: {{ {parts} }}"))
+        .join(", ");
+    let image = if with_face {
+        ", image: \"face.svg\""
+    } else {
+        ""
+    };
+    let buttons: Vec<String> = one_of_each()
+        .into_iter()
+        .map(|button| format!("{button}{image}"))
+        .collect();
+    let says = format!("{settings}looks: {{ {looks} }}\n");
+    Folder::with(test, &buttons, &says)
+}
+
+/// C17 and C43: the picture of the key in each level, in every look. That of the template goes in the
 /// place of that of the button, and both give way to the colours of a level that changes the
-/// key, which they would hide: there, only the picture of that level, `glass_alarm`.
+/// key, which they would hide: there, only the picture of that level, `glass_warn` or `glass_alarm`.
 #[test]
 fn the_picture_of_the_key_is_that_of_its_level() {
-    let image = |has: bool| if has { ", image: \"face.svg\"" } else { "" };
     for with_face in [false, true] {
-        for (test, glass, alarm) in [
-            ("both", true, true),
-            ("glass", true, false),
-            ("alarm", false, true),
-            ("none", false, false),
-        ] {
-            let parts: Vec<&str> = [
-                (glass, "glass: glass.svg"),
-                (alarm, "glass_alarm: alarm.svg"),
-            ]
-            .into_iter()
-            .filter_map(|(has, part)| has.then_some(part))
-            .collect();
-            let parts = parts.join(", ");
-            let says = format!(
-                "looks: {{ radar: {{ {parts} }}, gauge: {{ {parts} }}, bar: {{ {parts} }} }}\n"
-            );
-            let buttons: Vec<String> = one_of_each()
-                .into_iter()
-                .map(|button| format!("{button}{}", image(with_face)))
-                .collect();
-            let folder = Folder::with("pictures", &buttons, &says);
+        for (names, has) in some_pictures() {
+            let folder = pictured("pictures", has, with_face, "");
             let mut meters = Meters::on(&folder.read("t/"));
+            let [glass, warn, alarm] = has;
             let calm = match (glass, with_face) {
                 (true, _) => Some(GLASS),
                 (false, true) => Some(FACE),
                 (false, false) => None,
             };
+            let in_warning = warn.then_some(GLASS_WARN);
             let in_alarm = alarm.then_some(GLASS_ALARM);
             for (load, expected) in [
                 (46, [calm, calm, calm]),
                 // The warning of the radar does not change its key.
-                (74, [calm, None, None]),
+                (74, [calm, in_warning, in_warning]),
                 (91, [in_alarm, in_alarm, in_alarm]),
+                // And back, one by one.
+                (74, [calm, in_warning, in_warning]),
                 (46, [calm, calm, calm]),
             ] {
                 let buttons = meters.at(load);
                 let seen: Vec<Option<String>> =
                     buttons.iter().map(|one| meters.picture(one)).collect();
-                let what = format!("{test}, with its own: {with_face}, at {load}");
+                let what = format!("`{names}`, with its own: {with_face}, at {load}");
                 assert_eq!(seen, expected.map(|one| one.map(str::to_string)), "{what}");
                 // C4 and C6: its colours are those of the level, with a picture or not.
                 for (place, button) in buttons.iter().enumerate() {
@@ -443,6 +469,13 @@ fn the_picture_of_the_key_is_that_of_its_level() {
                     assert_eq!((key.0.as_str(), key.1.as_str()), expected, "{what}");
                 }
             }
+            // The radar has none for its warning, and that is what is said of it.
+            let unknown = json!({ "look": "radar", "part": "glass_warn" });
+            let said: Vec<Value> = warn
+                .then(|| note("unknownPart", unknown))
+                .into_iter()
+                .collect();
+            assert_eq!(meters.said(), said, "`{names}`");
         }
     }
 }
@@ -452,28 +485,38 @@ fn the_picture_of_the_key_is_that_of_its_level() {
 #[test]
 fn a_glass_that_moves_has_its_copies() {
     let tape = include_bytes!("../bundled-templates/desktop/images/media.webp");
-    let folder = Folder::with(
-        "moving",
-        &[meter(0, "")],
-        "looks: { radar: { glass: tape.webp } }\n",
-    );
-    folder.write("t/widgets/performance-meter/tape.webp", tape);
-    for (moving_pictures, copies) in [
-        (MovingPictures::Quality, vec!["-still"]),
-        (MovingPictures::Balanced, vec!["-balanced", "-still"]),
+    for (look, part, load) in [
+        ("radar", "glass", 46),
+        ("gauge", "glass_warn", 74),
+        ("bar", "glass_warn", 74),
+        ("bar", "glass_alarm", 91),
     ] {
-        let mut prefs = InMemoryConfigStore::default().load().unwrap();
-        prefs.moving_pictures = moving_pictures;
-        let meters = Meters::with_prefs(&folder.read("t/"), InMemoryConfigStore::new(prefs));
-        let button = &meters.buttons()[0];
-        let id = button["imageId"].as_str().expect("it has its glass");
-        let images: Vec<String> = meters.panel.template_images().into_keys().collect();
-        let all: Vec<String> = [""]
-            .iter()
-            .chain(&copies)
-            .map(|copy| format!("{id}{copy}"))
-            .collect();
-        assert_eq!(images, all, "{moving_pictures:?}");
+        let folder = Folder::with(
+            "moving",
+            &[meter(0, &format!(", look: {look}"))],
+            &format!("looks: {{ {look}: {{ {part}: tape.webp }} }}\n"),
+        );
+        folder.write("t/widgets/performance-meter/tape.webp", tape);
+        for (moving_pictures, copies) in [
+            (MovingPictures::Quality, vec!["-still"]),
+            (MovingPictures::Balanced, vec!["-balanced", "-still"]),
+        ] {
+            let what = format!("{look}.{part}, {moving_pictures:?}");
+            let mut prefs = InMemoryConfigStore::default().load().unwrap();
+            prefs.moving_pictures = moving_pictures;
+            let mut meters =
+                Meters::with_prefs(&folder.read("t/"), InMemoryConfigStore::new(prefs));
+            let button = &meters.at(load)[0];
+            let id = button["imageId"].as_str();
+            let id = id.unwrap_or_else(|| panic!("{what}: it has its glass"));
+            let images: Vec<String> = meters.panel.template_images().into_keys().collect();
+            let all: Vec<String> = [""]
+                .iter()
+                .chain(&copies)
+                .map(|copy| format!("{id}{copy}"))
+                .collect();
+            assert_eq!(images, all, "{what}");
+        }
     }
 }
 
@@ -623,6 +666,25 @@ fn what_is_wrong_is_said_and_what_is_well_is_used() {
             "sinal: '#ffffff'",
             "",
             note("unknownPart", in_look("sinal")),
+        ),
+        // C43: its warning does not change the key.
+        (
+            "",
+            "glass_warn: amber.svg",
+            "",
+            note("unknownPart", in_look("glass_warn")),
+        ),
+        (
+            "",
+            "",
+            "gauge: { glass_warn: '#ffffff' }",
+            note("wrongKind", at("gauge.glass_warn")),
+        ),
+        (
+            "",
+            "",
+            "bar: { glass_warn: gone.svg }",
+            note("imageNotRead", at("bar.glass_warn")),
         ),
         (
             "",
@@ -815,7 +877,7 @@ fn what_there_is_no_room_for_is_said() {
     let folder = Folder::with(
         "no-room",
         &buttons,
-        "looks: { radar: { glass: glass.svg } }\n",
+        "looks: { radar: { glass: glass.svg }, gauge: { glass_warn: amber.svg } }\n",
     );
     for i in 1..=64 {
         folder.write(&format!("t/p{i}.svg"), &svg(&format!("#0000{i:02}")));
@@ -844,8 +906,11 @@ fn what_there_is_no_room_for_is_said() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     panel.set_widgets(Arc::new(WasmWidgets::builtin(&repo)));
     let checks = serde_json::to_value(template_checks_of(&panel)).unwrap();
-    let said = note("imageNotRead", json!({ "at": "radar.glass" }));
-    assert_eq!(checks["widgets"], json!([said]));
+    let mut said = checks["widgets"].as_array().unwrap().clone();
+    said.sort_by_key(Value::to_string);
+    let wanted =
+        ["gauge.glass_warn", "radar.glass"].map(|at| note("imageNotRead", json!({ "at": at })));
+    assert_eq!(said, wanted);
 
     let names: Vec<String> = (0..17).map(|i| format!("widget-{i:02}")).collect();
     let buttons: Vec<String> = names
@@ -1026,6 +1091,43 @@ fn colours_over_a_picture_are_said_not_to_be_measured() {
     let said = of(&[meter(0, ", look: gauge")], alarm);
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said.contains(&over("gauge")), "{said:?}");
+    // C43: and only in the warning. Of the same colour as its key in each level, the other two are said,
+    // and that of the warning, which is over its picture, is not.
+    for look in ["gauge", "bar"] {
+        let buttons = [meter(0, &format!(", look: {look}"))];
+        let dim = |glass: &str| {
+            format!("looks: {{ {look}: {{ fill: '#262a3b', fill_warn: '#403000', key_warn: '#403000', text_warn: '#403000', fill_alarm: '#300000', key_alarm: '#300000'{glass} }} }}\n")
+        };
+        let short = |said: &[Value]| -> Vec<(String, String)> {
+            let short = said.iter().filter(|one| one["kind"] == "contrast");
+            let text = |one: &Value, field: &str| one[field].as_str().unwrap().to_string();
+            short
+                .map(|one| (text(one, "part"), text(one, "level")))
+                .collect()
+        };
+        let pairs = |all: &[(&str, &str)]| -> Vec<(String, String)> {
+            let all = all.iter();
+            all.map(|(part, level)| (part.to_string(), level.to_string()))
+                .collect()
+        };
+        let said = of(&buttons, &dim(""));
+        assert!(!said.contains(&over(look)), "{look}: {said:?}");
+        let mut all = short(&said);
+        all.sort();
+        let calm_and_alarm = [("fill", "ok"), ("fill_alarm", "alarm")];
+        let in_warning = [("fill_warn", "warn"), ("text_warn", "warn")];
+        assert_eq!(all, pairs(&[calm_and_alarm, in_warning].concat()), "{look}");
+
+        let said = of(&buttons, &dim(", glass_warn: amber.svg"));
+        assert!(said.contains(&over(look)), "{look}: {said:?}");
+        let mut all = short(&said);
+        all.sort();
+        assert_eq!(all, pairs(&calm_and_alarm), "{look}");
+        assert_eq!(said.len(), 3, "{look}: {said:?}");
+        // Without a colour of the warning there is nothing of it to measure.
+        let calm = format!("looks: {{ {look}: {{ fill: '#ffffff', glass_warn: amber.svg }} }}\n");
+        assert_eq!(of(&buttons, &calm), Vec::<Value>::new(), "{look}");
+    }
     // Where the key changes there is no glass but that of the level: it is measured.
     let calm = "looks: { gauge: { fill: '#ffffff', fill_alarm: '#300000', key_alarm: '#300000', glass: glass.svg } }\n";
     let said = of(&[meter(0, ", look: gauge")], calm);
@@ -1123,7 +1225,7 @@ fn a_widget_nobody_has_stays_with_its_tap() {
 
 /// What is in `ui/src/testing/fixtures/template-widgets.json`, which `ui/e2e/widgets-template.e2e.ts`
 /// paints: the key of each look in each level, with the colours of a template and with its
-/// pictures too. Like those of `tests/generated.rs`, it is written only with
+/// pictures too; and, for each way of having some of its pictures, which one is behind each key. Like those of `tests/generated.rs`, it is written only with
 /// `PLINTH_UPDATE_FIXTURES=1`.
 #[test]
 fn the_page_paints_what_a_template_changes() {
@@ -1148,7 +1250,25 @@ looks:
         })
     };
     let limits = "settings: { cpu_warn: 30, cpu_alarm: 40 }\n";
+    let mut behind = serde_json::Map::new();
+    for with_face in [false, true] {
+        for (names, has) in some_pictures() {
+            let folder = pictured("behind", has, with_face, limits);
+            let mut meters = Meters::on(&folder.read("t/"));
+            let levels = [("ok", 29), ("warn", 35), ("alarm", 91)].map(|(level, load)| {
+                let buttons = meters.at(load);
+                let all = LOOKS.iter().zip(&buttons);
+                let all =
+                    all.map(|(look, button)| (look.to_string(), json!(meters.picture(button))));
+                (level.to_string(), Value::Object(all.collect()))
+            });
+            let name = if with_face { "face" } else { "none" };
+            let levels = Value::Object(levels.into_iter().collect());
+            behind.insert(format!("{name}: {names}"), levels);
+        }
+    }
     let now = json!({
+        "behind": behind,
         "colours": of("paint-colours", colours),
         "pictures": of("paint-pictures", &format!("{limits}looks:\n{pictures}")),
     });

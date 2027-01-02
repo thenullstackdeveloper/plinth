@@ -24,7 +24,7 @@ use serde_json::{json, Value};
 
 const EVERY: Duration = Duration::from_millis(2000);
 
-/// What the page is given of the two keys, for `ui/e2e/night-shift.e2e.ts` and the stories.
+/// What the page is given of the two keys, for `ui/e2e/desktop.e2e.ts` and the stories.
 const LEVELS: &str = "../../ui/src/testing/fixtures/bundled/desktop-levels.json";
 
 fn here(path: &str) -> PathBuf {

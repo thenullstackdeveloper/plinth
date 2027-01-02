@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 afterEach(cleanup);
 
 const [card] = widgetCardsIn("en");
-const [radar, , bar] = card.looks;
+const [radar, gauge, bar] = card.looks;
 
 function draw(props: Partial<WidgetPartsProps> = {}) {
   const all = { card, look: radar, parts: {}, keys: 1, images: {}, readOnly: false, onPart: vi.fn(), onAllBack: vi.fn(), onPicture: vi.fn() };
@@ -23,10 +23,12 @@ test("those of the drawing and those of the key are apart, in the order of the l
   draw();
   expect(partsIn("On the drawing")).toEqual(["signal", "mark", "signal_alarm", "turn"]);
   expect(partsIn("On the key")).toEqual(["key_alarm", "text_alarm", "border_alarm", "glass", "glass_alarm"]);
-  cleanup();
-  draw({ look: bar });
-  expect(partsIn("On the drawing")).toEqual(["fill", "fill_warn", "fill_alarm"]);
-  expect(partsIn("On the key")).toHaveLength(8);
+  for (const look of [gauge, bar]) {
+    cleanup();
+    draw({ look });
+    expect(partsIn("On the drawing")).toEqual(["fill", "fill_warn", "fill_alarm"]);
+    expect(partsIn("On the key")).toEqual(["key_warn", "text_warn", "border_warn", "key_alarm", "text_alarm", "border_alarm", "glass", "glass_warn", "glass_alarm"]);
+  }
 });
 
 test.each([

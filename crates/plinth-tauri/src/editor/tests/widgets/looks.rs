@@ -1375,6 +1375,8 @@ fn a_new_glass_goes_in_the_folder_of_its_widget() {
         let changed = of(&first, |draft| {
             put(draft, "radar", "glass", glass());
             put(draft, "radar", "glass_alarm", glass());
+            put(draft, "gauge", "glass_warn", glass());
+            put(draft, "bar", "glass_warn", glass());
         });
         let saved = page.save(&changed, &chosen(7, fire()), None).unwrap();
         let file = "widgets/performance-meter/fire.svg";
@@ -1455,10 +1457,48 @@ fn a_picture_of_a_button_and_of_a_widget_is_seen_in_both() {
     }
 }
 
+/// C43: that of the warning is saved, goes back alone to what the widget comes with, and is there again
+/// once that is undone. The radar has none.
+#[test]
+fn the_glass_of_the_warning_is_saved_and_goes_back() {
+    for look in ["gauge", "bar"] {
+        let bench = metered("looks-warning", METERED, Some(BY_HAND));
+        let mut page = Page::new(&bench);
+        let changed = of(&page.moment(), |draft| {
+            put(draft, look, "glass_warn", glass());
+            put(draft, look, "fill_warn", colour("#ffcc00"));
+        });
+        page.save(&changed, &chosen(7, fire()), None).unwrap();
+        let text = widget_of(&bench).unwrap();
+        assert!(text.contains("glass_warn: \"fire.svg\""), "{text}");
+        let with = page.moment();
+        let changed = of(&with, |draft| back(draft, look, "glass_warn"));
+        page.save(&changed, &BTreeMap::new(), None).unwrap();
+        let without = widget_of(&bench).unwrap();
+        assert!(!without.contains("glass_warn"), "{without}");
+        assert!(without.contains("fill_warn"), "the other stays: {without}");
+        page.save(&with, &BTreeMap::new(), None).unwrap();
+        assert_eq!(widget_of(&bench).unwrap(), text);
+
+        let wrong = of(&page.moment(), |draft| {
+            put(draft, "radar", "glass_warn", glass())
+        });
+        let refused = page.save(&wrong, &chosen(7, fire()), None);
+        assert!(refused.is_err(), "the radar has none: {refused:?}");
+        assert_eq!(widget_of(&bench).unwrap(), text);
+    }
+}
+
 /// It counts with those the template has already, in files and in bytes: one that would be left out when
 /// it is loaded is told, and not saved as if it were seen.
 #[test]
 fn a_glass_there_is_no_room_for_is_told() {
+    for (look, part) in [("radar", "glass"), ("gauge", "glass_warn")] {
+        no_room_for(look, part);
+    }
+}
+
+fn no_room_for(look: &str, part: &str) {
     const MIB: usize = 1024 * 1024;
     let radar = |yaml: String| {
         with(
@@ -1479,13 +1519,11 @@ fn a_glass_there_is_no_room_for_is_told() {
         one.bytes = weighing("new", new).into();
         let pictures = chosen(7, one);
         let mut page = Page::new(&bench);
-        let changed = of(&page.moment(), |draft| {
-            put(draft, "radar", "glass", glass())
-        });
+        let changed = of(&page.moment(), |draft| put(draft, look, part, glass()));
         let before = bench.everything();
         let saved = page.save(&changed, &pictures, None);
         if fits {
-            assert!(saved.is_ok(), "{test}: {saved:?}");
+            assert!(saved.is_ok(), "{test}, {part}: {saved:?}");
             let changes = bench.panel.lock().unwrap().loaded_template().images().len();
             assert_eq!(changes, there + 1, "{test}: the panel has it");
             continue;
@@ -1502,7 +1540,7 @@ fn a_glass_there_is_no_room_for_is_told() {
         // In the place of the picture of a button there is room.
         let other = of(&changed, |draft| button(draft, "b5").look.image = None);
         let saved = page.save(&other, &pictures, None);
-        assert!(saved.is_ok(), "{test}: {saved:?}");
+        assert!(saved.is_ok(), "{test}, {part}: {saved:?}");
     }
 }
 
@@ -1553,12 +1591,24 @@ fn a_new_glass_is_seen_before_it_is_saved() {
     let changed = of(&desk.moment(), |draft| {
         put(draft, "radar", "glass", glass());
         put(draft, "bar", "glass", EditPart::Image(Picture::New(8)));
+        put(draft, "bar", "glass_warn", EditPart::Image(Picture::New(9)));
     });
     bench.pictures_of(&desk, &changed.1, |looks| {
         assert_eq!(looks.widget_keys["radar"].image.as_deref(), Some("new:7"));
         assert_eq!(looks.widget_keys["bar"].image.as_deref(), Some("new:8"));
         assert!(!looks.widget_keys.contains_key("gauge"));
     });
+    // C43: in the warning, its own.
+    let warning = plinth_application::OnePlugin {
+        settings: BTreeMap::from([(word("cpu_warn"), ParamValue::Number(40))]),
+        ..Default::default()
+    };
+    choose(&bench, warning);
+    bench.pictures_of(&desk, &changed.1, |looks| {
+        assert_eq!(looks.widget_keys["radar"].image.as_deref(), Some("new:7"));
+        assert_eq!(looks.widget_keys["bar"].image.as_deref(), Some("new:9"));
+    });
+    choose(&bench, plinth_application::OnePlugin::default());
     bench.pictures_of(&desk, &desk.moment().1, |looks| {
         assert_eq!(looks.widget_keys, BTreeMap::new());
     });

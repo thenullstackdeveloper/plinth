@@ -1003,9 +1003,9 @@ pub fn performance_meter_card() -> WidgetCard {
         colour("key_alarm", true, BACKGROUND, Some(Tone::Danger)),
         colour("text_alarm", true, TEXT, Some(Tone::Danger)),
         colour("border_alarm", true, BORDER, Some(Tone::Danger)),
-        image("glass"),
-        image("glass_alarm"),
     ];
+    let of_the_radar = [image("glass"), image("glass_alarm")];
+    let of_the_gauge = ["glass", "glass_warn", "glass_alarm"].map(image);
     let radar = [
         colour("signal", false, ICON, None),
         colour("signal_alarm", false, BORDER, Some(Tone::Danger)),
@@ -1053,7 +1053,7 @@ pub fn performance_meter_card() -> WidgetCard {
                 shape: Shape::Square,
                 warn_key: false,
                 beats: true,
-                parts: [&radar[..], &of_the_alarm].concat(),
+                parts: [&radar[..], &of_the_alarm, &of_the_radar].concat(),
             },
             LookCard {
                 id: word("gauge"),
@@ -1061,7 +1061,7 @@ pub fn performance_meter_card() -> WidgetCard {
                 shape: Shape::Square,
                 warn_key: true,
                 beats: false,
-                parts: [&gauge[..], &of_the_alarm].concat(),
+                parts: [&gauge[..], &of_the_alarm, &of_the_gauge].concat(),
             },
         ],
     }

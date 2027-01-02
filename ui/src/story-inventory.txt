@@ -592,6 +592,7 @@ components/editor/WidgetPanel.stories.tsx#AnotherMeasureCallsOnChange
 components/editor/WidgetParts.stories.tsx#AsItComes
 components/editor/WidgetParts.stories.tsx#Changed
 components/editor/WidgetParts.stories.tsx#OfAGauge
+components/editor/WidgetParts.stories.tsx#EachPicture
 components/editor/WidgetParts.stories.tsx#NotSeen
 components/editor/WidgetParts.stories.tsx#ByHand
 components/editor/WidgetParts.stories.tsx#ReadOnly

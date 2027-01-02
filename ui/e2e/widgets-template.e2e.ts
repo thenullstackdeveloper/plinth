@@ -18,8 +18,11 @@ type Level = "ok" | "warn" | "alarm";
 const LEVELS = ["ok", "warn", "alarm"] as const;
 type Keys = Record<Level, ComponentDto[]>;
 
+/** The two that have whole keys; `behind` says only which picture is behind each. */
+type Painted = "colours" | "pictures";
+
 /** The keys of `of` in each level, and the images they have. */
-const keysOf = (of: keyof typeof fixture) => ({
+const keysOf = (of: Painted) => ({
   levels: fixture[of].levels as unknown as Keys,
   images: fixture[of].images as Record<string, string>,
 });
@@ -34,7 +37,7 @@ const looks = () =>
 const key = (page: Page, place: number) => page.getByRole("button", { name: `B${place}` }).or(page.getByRole("meter", { name: `B${place}` }));
 
 /** Opens the panel with the three meters of `of`, calm. */
-async function open(page: Page, of: keyof typeof fixture) {
+async function open(page: Page, of: Painted) {
   const { levels, images } = keysOf(of);
   await installFakeBackend(page, { pages: [levels.ok], images, looks: looks() });
   await page.goto("/");
@@ -54,7 +57,7 @@ async function saying(page: Page, level: Level) {
 }
 
 /** Gives the three what they have in `level`, and waits for it. */
-async function go(page: Page, of: keyof typeof fixture, level: Level) {
+async function go(page: Page, of: Painted, level: Level) {
   const readings = keysOf(of).levels[level].map(({ id, widget, style, imageId }) => [id, { widget: widget!, style: style ?? {}, imageId }] as const);
   await emitWidgets(page, Object.fromEntries(readings));
   await saying(page, level);
@@ -165,5 +168,71 @@ test("each key has the picture of the template for its level, and none over the 
       const isAmber = level === "warn" && look !== "radar";
       await expect.poll(share, `${look}, ${level}`).toEqual([level !== "alarm" && !isAmber, level === "alarm", isAmber]);
     }
+  }
+});
+
+/** The colour of each picture of `template_widgets.rs`, and that of the key of a warning and of an alarm in the default theme. */
+const BEHIND = ["#206040", "#2040c0", "#806020", "#604080"] as const;
+const TONES = { warn: "#49331d", alarm: "#491d20" } as const;
+const drawn = (colour: string) =>
+  `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><rect width="8" height="8" fill="${colour}"/></svg>`)}`;
+
+/** Waits until most of the key of `place` is of `colour`, and of none of `others`. */
+async function expectPainted(page: Page, place: number, colour: string | null, others: readonly string[], why: string) {
+  const box = (await key(page, place).boundingBox())!;
+  const all = [...others, ...(colour === null ? [] : [colour])];
+  const most = async () => {
+    const counts = await pixelsOf(key(page, place), all);
+    return all.filter((_, at) => counts[at] / (box.width * box.height) > 0.3);
+  };
+  await expect.poll(most, why).toEqual(colour === null ? [] : [colour]);
+}
+
+// With and without a picture of the button, and each way of having some of the three of the template.
+for (const own of ["none", "face"]) {
+  test(`the gauge and the bar have the picture of the template for their level, and no other: the button has ${own}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const behind = Object.entries(fixture.behind).filter(([name]) => name.startsWith(own));
+    expect(behind).toHaveLength(8);
+    const { levels } = keysOf("pictures");
+    await installFakeBackend(page, { pages: [levels.ok], images: Object.fromEntries(BEHIND.map((colour) => [colour, drawn(colour)])), looks: looks() });
+    await page.goto("/");
+    for (const [name, seen] of behind) {
+      for (const level of ["ok", "warn", "alarm", "warn"] as const) {
+        const pictures = seen[level] as Record<(typeof LOOKS)[number], string | null>;
+        // The key of each level as Rust sends it, with the picture of this way.
+        const readings = levels[level].map(({ id, widget, style }, place) => [id, { widget: widget!, style: style ?? {}, imageId: pictures[LOOKS[place]] ?? undefined }] as const);
+        await emitWidgets(page, Object.fromEntries(readings));
+        await saying(page, level);
+        for (const [place, look] of LOOKS.entries()) {
+          if (look === "radar") continue;
+          const colour = pictures[look] ?? (level === "ok" ? null : TONES[level]);
+          const others = [...BEHIND, TONES.warn, TONES.alarm].filter((one) => one !== colour);
+          await expectPainted(page, place, colour, others, `${name}, ${look}, ${level}`);
+        }
+      }
+    }
+  });
+}
+
+test("a picture of the warning that moves stands still or goes slower, as any other", async ({ context }) => {
+  const { levels } = keysOf("pictures");
+  const [moving, still, balanced] = ["#806020", "#208080", "#a02060"];
+  const images = { amber: drawn(moving), "amber-still": drawn(still), "amber-balanced": drawn(balanced) };
+  for (const [what, options, colour] of [
+    ["as it moves", { motion: "always", movingPictures: "quality" }, moving],
+    ["slower", { motion: "always", movingPictures: "balanced" }, balanced],
+    ["still", { motion: "always", movingPictures: "performance" }, still],
+    ["with reduced motion", { motion: "reduced", movingPictures: "quality" }, still],
+  ] as const) {
+    const page = await context.newPage();
+    await installFakeBackend(page, { ...options, pages: [levels.ok], images, looks: looks() });
+    await page.goto("/");
+    await saying(page, "ok");
+    const readings = levels.warn.map(({ id, widget, style }, place) => [id, { widget: widget!, style: style ?? {}, imageId: place === 0 ? undefined : "amber" }] as const);
+    await emitWidgets(page, Object.fromEntries(readings));
+    await saying(page, "warn");
+    for (const place of [1, 2]) await expectPainted(page, place, colour, [moving, still, balanced, TONES.warn].filter((one) => one !== colour), `${what}, ${LOOKS[place]}`);
+    await page.close();
   }
 });

@@ -1063,6 +1063,7 @@ my-mage\
     performance-meter\
       widget.yaml
       glass.webp
+      glass-amber.webp
       glass-red.webp
 ```
 
@@ -1079,6 +1080,7 @@ looks:
     turn: "2.5s"
   gauge:
     glass: "glass.webp"
+    glass_warn: "glass-amber.webp"
     glass_alarm: "glass-red.webp"
 ```
 
@@ -1096,6 +1098,7 @@ drawings by the name the `look` of a button has, and each one its parts. Those o
 | `key_warn`, `text_warn`, `border_warn` | `gauge`, `bar` | the key, its texts and its edge, in the warning |
 | `key_alarm`, `text_alarm`, `border_alarm` | `radar`, `gauge`, `bar` | the same, in the alarm |
 | `glass` | `radar`, `gauge`, `bar` | a picture under the drawing |
+| `glass_warn` | `gauge`, `bar` | the one of the warning |
 | `glass_alarm` | `radar`, `gauge`, `bar` | the one of the alarm |
 
 - **`settings`** are its limits, in percent: `cpu_warn` and `memory_warn`, from 10 to 99, and `cpu_alarm` and
@@ -1109,7 +1112,8 @@ drawings by the name the `look` of a button has, and each one its parts. Those o
   the 64 files and the 16 MiB, after all the others.
 - **`glass` goes in the place of the `image` of the button.** Where the level changes the key, which is the
   alarm in all of them and the warning in `gauge` and `bar`, neither is there, since it would hide the colour: only
-  `glass_alarm`, in the alarm.
+  the one of that level, `glass_warn` or `glass_alarm`. Without it, the key has its colour alone. The warning of `radar`
+  does not change its key, so it has no `glass_warn`.
 
 **Plinth settings** change all of it but `settings`, in the **Widget** tab of a button: see
 [Buttons](using-plinth.md#buttons-1). They write only what changes, and the rest of the file stays as it is, with its

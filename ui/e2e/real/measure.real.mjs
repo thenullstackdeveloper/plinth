@@ -490,7 +490,9 @@ for (const { name, args, times } of [
     const ended = new Promise((done) => child.once("close", done));
     try {
       expect(await ended, wrong).toBe(0);
-      const lines = said.trim().split(/\r?\n/).slice(-3);
+      const all = said.trim().split(/\r?\n/);
+      // There may be one line more, which says that the turns do not agree.
+      const lines = all.slice(all.findIndex((line) => line.startsWith("Radars:")));
       console.log(`${lines.join("\n")}\nIt took ${Math.round((Date.now() - from) / 1000)} s.`);
       const number = String.raw`\d+\.\d`;
       const each = Array(times).fill(number).join(", ");

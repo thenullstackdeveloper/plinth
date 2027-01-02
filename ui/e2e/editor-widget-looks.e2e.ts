@@ -11,6 +11,7 @@ import {
   colourCode,
   colourDialog,
   colourOf,
+  drawing,
   expectDrawing,
   look,
   meter,
@@ -151,7 +152,8 @@ test("each look has its own parts, and a change of one is not of another", async
   expect((await names()).sort()).toEqual(["border_alarm", "glass", "glass_alarm", "key_alarm", "mark", "signal", "signal_alarm", "text_alarm", "turn"]);
   await paint(page, "key_alarm", "#102030");
   await small(page, "gauge").click();
-  expect(await names()).toHaveLength(11);
+  expect((await names()).filter((name) => name?.startsWith("glass")), "one for each level that changes the key").toEqual(["glass", "glass_warn", "glass_alarm"]);
+  expect(await names()).toHaveLength(12);
   await expect(partOf(page, "turn")).toHaveCount(0);
   await expect(backOf(page, "key_alarm"), "it is of the radar").toHaveCount(0);
   await paint(page, "fill", "#ffcc00");
@@ -261,6 +263,78 @@ test("a picture is chosen for the key of a look, is seen at once and is taken aw
   await expect.poll(() => behind(page, "radar")).toBeNull();
   await undo(page).click();
   await expect.poll(() => behind(page, "radar")).toBe(LARGE.uri);
+});
+
+/** Limits of the user that put what is seen in small, 46 % of the processor and 61 % of the memory, in each level. */
+const IN_LEVEL = {
+  ok: {},
+  warn: { cpu_warn: 40, memory_warn: 60 },
+  alarm: { cpu_warn: 30, cpu_alarm: 40, memory_warn: 50, memory_alarm: 60 },
+} as const;
+
+for (const id of ["gauge", "bar"] as const) {
+  test(`the picture of the warning of the ${id} is chosen, seen, saved, undone and taken back`, async ({ page }) => {
+    await openMetered(page, { ...inFolder(metered({}, { picks: [FIRE, LARGE] })), plugins: { mine: IN_LEVEL.warn } });
+    await small(page, id).click();
+    await expect.poll(async () => (await drawing(page, id))?.level).toBe("warn");
+    expect(await behind(page, id), "without one, the colour of the warning alone").toBeNull();
+    const amber = () => small(page, id).evaluate((key) => getComputedStyle(key).backgroundColor);
+    const before = await amber();
+
+    await expect(partOf(page, "glass_warn")).toHaveAccessibleName("Glass in the warning");
+    // Between the one of always and that of the alarm, as it is read.
+    const places = await Promise.all(["glass", "glass_warn", "glass_alarm"].map(async (part) => (await partOf(page, part).boundingBox())!));
+    for (const [at, next] of places.slice(1).entries()) {
+      const one = places[at];
+      expect(next.y >= one.y + one.height || (next.x >= one.x + one.width && next.y < one.y + one.height), `${at}: ${JSON.stringify(places)}`).toBe(true);
+    }
+
+    await chooseOf(page, "glass_warn").click();
+    await expect(partOf(page, "glass_warn")).toContainText("fire.svg");
+    await expect.poll(() => behind(page, id)).toBe(FIRE.uri);
+    expect(await amber(), "over its colour").toBe(before);
+    for (const other of ["radar", "gauge", "bar"].filter((other) => other !== id)) expect(await behind(page, other), other).toBeNull();
+    for (const part of ["glass", "glass_alarm"]) await expect(backOf(page, part), part).toHaveCount(0);
+
+    expect(looksIn(await savedDraft(page))?.[id].glass_warn).toEqual({ kind: "image", image: { kind: "new", id: 1 } });
+    await expect(save(page), "nothing is left to save").toBeDisabled();
+    await expect.poll(() => behind(page, id), "it is the file now").toBe(FIRE.uri);
+    await undo(page).click();
+    await expect.poll(() => behind(page, id)).toBeNull();
+    await expect(backOf(page, "glass_warn")).toHaveCount(0);
+    await redo(page).click();
+    await expect.poll(() => behind(page, id)).toBe(FIRE.uri);
+
+    await chooseOf(page, "glass_warn").click();
+    await expect.poll(() => behind(page, id)).toBe(LARGE.uri);
+    await backOf(page, "glass_warn").click();
+    await expect.poll(() => behind(page, id)).toBeNull();
+    await expect(chooseOf(page, "glass_warn"), "the focus stays in its part").toBeFocused();
+    await undo(page).click();
+    await expect.poll(() => behind(page, id)).toBe(LARGE.uri);
+    await allBack(page).click();
+    await expect.poll(() => behind(page, id)).toBeNull();
+    expect(looksIn(await savedDraft(page))?.[id]).toBeUndefined();
+  });
+}
+
+test("each picture of a look is seen only in its level, and that of the warning hides neither of the others", async ({ context }) => {
+  const files = { glass: svgOf("#2040c0"), glass_warn: svgOf("#806020"), glass_alarm: svgOf("#604080") };
+  const path = (part: string) => `widgets/performance-meter/${part}.svg`;
+  const images = Object.fromEntries(Object.entries(files).map(([part, uri]) => [path(part), { uri, mask: false }]));
+  const all = Object.fromEntries(Object.keys(files).map((part) => [part, path(part)]));
+  const one = { glass_warn: path("glass_warn") };
+  for (const [level, part] of [["ok", "glass"], ["warn", "glass_warn"], ["alarm", "glass_alarm"]] as const) {
+    const page = await context.newPage();
+    const editor = { images: { ...metered().editor?.images, ...images }, widgetParts: { gauge: all, bar: one } };
+    await openMetered(page, { ...inFolder(metered({}, editor)), plugins: { mine: IN_LEVEL[level] } });
+    for (const id of ["gauge", "bar"]) await expect.poll(async () => (await drawing(page, id))?.level, id).toBe(level);
+    await expect.poll(() => behind(page, "gauge"), level).toBe(files[part]);
+    expect(await behind(page, "bar"), `${level}, with only that of the warning`).toBe(level === "warn" ? files.glass_warn : null);
+    await small(page, "bar").click();
+    await expect(partOf(page, "glass_warn")).toContainText("glass_warn.svg");
+    await page.close();
+  }
 });
 
 test("how long a turn is goes from its least to its most, with the one the template has whatever it is", async ({ page }) => {
@@ -454,9 +528,11 @@ const ALL_OF = (id: "radar" | "gauge" | "bar"): FakeEditor => {
   const colours = Object.fromEntries(names.map((name) => [name, "#202020"]));
   const long = "the-gates-of-the-burning-fortress-at-the-end-of-the-world-x.svg";
   const glass = `widgets/performance-meter/${long}`;
+  // Not that of always: over it no colour would be said.
+  const pictures = Object.fromEntries(levels.map((level) => [`glass_${level}`, glass]));
   return {
     images: { ...metered().editor?.images, [glass]: { uri: FIRE.uri, mask: false } },
-    widgetParts: { [id]: { ...colours, ...(id === "radar" && { turn: "12500ms" }), glass_alarm: glass } },
+    widgetParts: { [id]: { ...colours, ...(id === "radar" && { turn: "12500ms" }), ...pictures } },
     badParts: names.filter((name) => !name.startsWith("border")).map((part) => ({ look: id, part, colour: "#202020", ratio: 1.01, required: part.startsWith("text") ? 4.5 : 3 })),
   };
 };
@@ -507,6 +583,16 @@ const WHOLE: { name: string; options: (tag: string) => FakeOptions; reach: (page
       await small(page, "radar").click();
       await chooseOf(page, "glass_alarm").click();
       await expect(parts(page)).toContainText(/3000/);
+    },
+  },
+  {
+    name: "a picture of the warning that was made smaller",
+    options: () => only(inFolder(metered({}, { picks: [LARGE] })), "gauge", "bar"),
+    reach: async (page) => {
+      await small(page, "bar").click();
+      await expect(partOf(page, "glass_warn")).toBeVisible();
+      await chooseOf(page, "glass_warn").click();
+      await expect(partOf(page, "glass_warn")).toContainText(/3000/);
     },
   },
   {

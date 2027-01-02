@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use plinth_application::testing::{FakeClock, FakeInputSender, FakeReadings, InMemoryConfigStore};
 use plinth_application::{PartKind, SettingKind, SystemReadings, WidgetCard, Widgets};
-use plinth_domain::{LocalTime, WidgetName};
+use plinth_domain::{LanguageTag, LocalTime, WidgetName};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::plugins::WasmWidgets;
 use plinth_infra::template_dir::TemplateDir;
@@ -54,7 +54,9 @@ fn the_example_of_the_guide_is_used_as_it_is() {
     std::fs::create_dir_all(&own).unwrap();
     std::fs::write(own.join("widget.yaml"), example()).unwrap();
     let picture = include_bytes!("../bundled-templates/desktop/images/media.webp");
-    for name in ["glass.webp", "glass-red.webp"] {
+    let text = example();
+    let pictures = text.split('"').filter(|said| said.ends_with(".webp"));
+    for name in pictures {
         std::fs::write(own.join(name), picture).unwrap();
     }
     let yaml = r#"schema_version: "1.0"
@@ -111,8 +113,8 @@ fn named(cell: &str) -> Vec<String> {
     names.map(str::to_string).collect()
 }
 
-#[test]
-fn the_guide_has_each_part_of_each_drawing() {
+/// The parts of each drawing, as the table of the guide has them.
+fn told() -> BTreeMap<String, BTreeSet<String>> {
     let mut told: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let section = section();
     for row in section.lines().filter(|line| line.starts_with("| `")) {
@@ -121,6 +123,36 @@ fn the_guide_has_each_part_of_each_drawing() {
             told.entry(look).or_default().extend(named(cells[1]));
         }
     }
+    told
+}
+
+/// C43: the picture of the warning is in the table, in the drawings that have it; where the guide says
+/// which picture a level has; and by its name in the page of the buttons.
+#[test]
+fn the_guide_has_the_picture_of_the_warning() {
+    let told = told();
+    for (look, has) in [("radar", false), ("gauge", true), ("bar", true)] {
+        assert_eq!(told[look].contains("glass_warn"), has, "{look}");
+    }
+    let section = section();
+    let (_, rule) = section.split_once("\n- **`glass` goes").expect("the rule");
+    let rule = rule.split("\n\n").next().unwrap();
+    for part in ["glass_warn", "glass_alarm"] {
+        assert!(rule.contains(&format!("`{part}`")), "{part}: {rule}");
+    }
+
+    let page = std::fs::read_to_string(repo().join("docs/using-plinth.md")).unwrap();
+    let card = card();
+    let parts = card.looks.iter().flat_map(|look| &look.parts);
+    for part in parts.filter(|part| part.kind == PartKind::Image) {
+        let name = &part.label[&LanguageTag::english()];
+        assert!(page.contains(&format!("`{name}`")), "{name}");
+    }
+}
+
+#[test]
+fn the_guide_has_each_part_of_each_drawing() {
+    let told = told();
     let card = card();
     let looks = card.looks.iter().map(|look| {
         let parts = look.parts.iter().map(|part| part.id.as_str().to_string());

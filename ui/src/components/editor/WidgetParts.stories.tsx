@@ -6,7 +6,7 @@ import type { PartValue } from "../../adapters/panelApi";
 import { WidgetParts } from "./WidgetParts";
 
 const [card] = widgetCardsIn("en");
-const [radar, gauge] = card.looks;
+const [radar, gauge, bar] = card.looks;
 const colour = (colour: string): PartValue => ({ kind: "colour", colour });
 /** How each colour of a radar is painted while the template writes none. */
 const COLOURS = { signal: "#e6e8f0", signal_alarm: "#e23645", mark: "#e6505d", key_alarm: "#491d20", text_alarm: "#f7e3e5", border_alarm: "#e23645" };
@@ -68,8 +68,26 @@ export const OfAGauge: Story = {
   args: { look: gauge, colours: { colours: { fill: "#33ccff" }, failures: [] }, parts: { fill: colour("#33ccff") }, keys: 1 },
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText("Changes 1 key of this template")).toBeVisible();
-    await expect(canvasElement.querySelectorAll("[data-part]")).toHaveLength(11);
+    await expect(canvasElement.querySelectorAll("[data-part]")).toHaveLength(12);
     await expect(canvas.queryByRole("combobox")).toBeNull();
+  },
+};
+
+/** A picture for each of its levels, in their order, each with its own file and its way back. */
+export const EachPicture: Story = {
+  args: {
+    look: bar,
+    parts: Object.fromEntries(["glass", "glass_warn", "glass_alarm"].map((part) => [part, { kind: "image", image: { kind: "file", path: `widgets/performance-meter/${part}.svg` } }])),
+    images: Object.fromEntries(["glass", "glass_warn", "glass_alarm"].map((part) => [`widgets/performance-meter/${part}.svg`, DRAWN])),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const pictures = [...canvasElement.querySelectorAll<HTMLElement>('[data-kind="image"] [data-part]')];
+    await expect(pictures.map((one) => one.dataset.part)).toEqual(["glass", "glass_warn", "glass_alarm"]);
+    for (const one of pictures) {
+      await expect(one).toHaveTextContent(`${one.dataset.part}.svg`);
+      await expect(one.querySelectorAll(".widget-parts__back")).toHaveLength(1);
+    }
+    await expect(canvas.getByRole("group", { name: "Glass in the warning" })).toBe(pictures[1]);
   },
 };
 
