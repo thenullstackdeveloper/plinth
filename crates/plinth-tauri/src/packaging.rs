@@ -154,7 +154,7 @@ fn the_installer_ships_the_builtin_templates() {
     shipped.sort();
     assert_eq!(
         shipped,
-        ["desktop/", "features.yaml", "v-rising/"],
+        ["contraband/", "desktop/", "features.yaml", "v-rising/"],
         "everything in bundled-templates is installed"
     );
 }
@@ -330,7 +330,7 @@ fn sidebar_of(template: &Template) -> Vec<(&str, &str, Option<String>, bool)> {
 
 /// Every button of the sidebars says what it is, though it is not read: `back`,
 /// `lock`, `mouse` and `home` show only their icon in the templates that are
-/// installed, and `quit` its text, but for `desktop/`, whose four have a
+/// installed, and `quit` its text, but for `contraband/` and `desktop/`, whose four have a
 /// picture and no icon. The fallback exists to need neither, so it shows all in text.
 #[test]
 fn the_built_in_sidebars_say_what_each_button_is() {
@@ -342,16 +342,15 @@ fn the_built_in_sidebars_say_what_each_button_is() {
     let lock = icon("lock", "Lock", "lucide:lock");
     let mouse = icon("mouse", "Mouse", "lucide:mouse-pointer-ban");
     let quit = text("quit", "Quit");
+    let controls = vec![
+        picture("back", "Back"),
+        picture("lock", "Lock"),
+        picture("mouse", "Mouse"),
+        picture("quit", "Quit"),
+    ];
     let expected = [
-        (
-            "desktop/",
-            vec![
-                picture("back", "Back"),
-                picture("lock", "Lock"),
-                picture("mouse", "Mouse"),
-                picture("quit", "Quit"),
-            ],
-        ),
+        ("contraband/", controls.clone()),
+        ("desktop/", controls),
         (
             "features.yaml",
             vec![back, lock.clone(), mouse.clone(), quit.clone()],

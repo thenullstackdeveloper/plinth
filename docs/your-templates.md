@@ -66,6 +66,24 @@ Before, it was two rows of five keys with an icon and no pictures, and it fitted
 one is [`desktop-simple.yaml`](https://github.com/thenullstackdeveloper/plinth/blob/main/crates/plinth-tauri/tests/reference/desktop-simple.yaml):
 to use it, download it to [your folder of templates](#your-own-templates).
 
+### Contraband
+
+The keys of [Night Shift](#night-shift), with another drawing: a workshop on a roof, in the rain, over a
+city of rooms piled up. Each folder is a piece on the bench, and its key has no frame: a hologram of the
+planet for `Browser`, a case of modules for `Apps`, half a pad for `Games`, a rescued terminal for `Windows`
+and a street stereo for `Media`.
+
+- Every key does what it does in **Night Shift**, and is in the same folder. Only its place changes. Hold
+  `Browser` to open your browser.
+- In a folder, its piece is a key too: `Address bar`, `Explorer`, `Steam`, `Show desktop` and
+  `Play/Pause`. Without Steam, `Games` is left without its piece.
+- The CPU load and the memory in use are two bars, with the warning and the alarm of **Night Shift**.
+- In the sidebar, the bolt runs into its keeper when the panel is locked, and the plug comes out of its
+  socket while the mouse is held off the panel.
+
+It has ten columns, so it asks for more room: it fits the 900×300 window, with the smallest keys if they are
+fixed, and any screen of 826×286 or more, after Windows' scale.
+
 ### Features
 
 For trying what a button can do, one page for each thing. Put Notepad in front: every key it sends goes
