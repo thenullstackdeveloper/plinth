@@ -11,7 +11,8 @@
 //! its memory are radars now, and no texts ([`METERS`]). Of them the picture and the name are left out,
 //! and their colours, calm, are the ones they had. `tests/night_shift.rs` looks at what they show.
 //!
-//! A page that is new, as that of the meters of `features.yaml`, had no look before ([`NEW`]).
+//! A page that is new, as that of the meters of `features.yaml`, had no look before ([`NEW`]),
+//! nor had a template that is ([`NEW_TEMPLATES`]).
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes. A change of colours is not a reason to rewrite it: it is what it is here to stop.
@@ -57,6 +58,9 @@ const METERS: [&str; 2] = ["cpu", "memory"];
 
 /// The pages there were not when this was recorded: their template and their key.
 const NEW: [(&str, &str); 1] = [("bundled/features.yaml", "root/meters")];
+
+/// The templates there were not.
+const NEW_TEMPLATES: [&str; 1] = ["bundled/contraband/"];
 
 /// The rule of panel.css that painted Quit whatever its theme said, as it was before Quit could
 /// have a look of its own. While panel.css has it, it is what is seen; without it, Quit is painted
@@ -274,6 +278,9 @@ fn record() -> BTreeMap<String, Value> {
         let names = TemplateDir::new(manifest_dir().join(folder)).list();
         for name in names.expect("the templates are readable") {
             let of = format!("{prefix}/{name}");
+            if NEW_TEMPLATES.contains(&&*of) {
+                continue;
+            }
             let views = views_of(&of, folder, &name, css_paints_quit);
             templates.insert(of, views);
         }

@@ -121,6 +121,9 @@ const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
 /// What the built-in `desktop/` draws, relative to this crate.
 const DESKTOP_FIXTURE: &str = "../../ui/src/testing/fixtures/bundled/desktop.json";
 
+/// What the built-in `contraband/` draws, relative to this crate.
+const CONTRABAND_FIXTURE: &str = "../../ui/src/testing/fixtures/bundled/contraband.json";
+
 /// The pages of every built-in template with their texts in each language, relative to this crate.
 const BUNDLED_IN_LANGUAGES: &str = "../../ui/src/testing/fixtures/bundled/in-languages.json";
 
@@ -358,15 +361,23 @@ fn one_button() -> TemplatePackage {
     TemplatePackage::single_file(std::fs::read_to_string(path).unwrap())
 }
 
-/// The built-in `desktop/` with its fixture, in the window and with every launcher shown, but for its
+/// The built-in `name` with its fixture, in the window and with every launcher shown, but for its
 /// moving pictures.
-fn desktop_fixture() -> Vec<(String, String)> {
-    let package = reference_package(&TemplateDir::new(at("bundled-templates")), "desktop/");
-    let mut panel = reference_panel("desktop/", &package);
+fn built_in_fixture(name: &str, file: &str) -> Vec<(String, String)> {
+    let package = reference_package(&TemplateDir::new(at("bundled-templates")), name);
+    let mut panel = reference_panel(name, &package);
     panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
-    let fixture = without_moving_pictures("desktop/", &package, &panel);
+    let fixture = without_moving_pictures(name, &package, &panel);
     let text = serde_json::to_string_pretty(&fixture).unwrap();
-    vec![(DESKTOP_FIXTURE.to_string(), format!("{text}\n"))]
+    vec![(file.to_string(), format!("{text}\n"))]
+}
+
+fn desktop_fixture() -> Vec<(String, String)> {
+    built_in_fixture("desktop/", DESKTOP_FIXTURE)
+}
+
+fn contraband_fixture() -> Vec<(String, String)> {
+    built_in_fixture("contraband/", CONTRABAND_FIXTURE)
 }
 
 /// Every page of `package` as the panel draws it in `language`: the root's, then each folder's.
@@ -1615,7 +1626,7 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 16] = [
+    let groups: [GeneratedFiles; 17] = [
         catalog_files,
         svg_stills,
         host_texts,
@@ -1629,6 +1640,7 @@ fn generated_files_are_up_to_date() {
         reference_fixtures,
         niebla_fixture,
         desktop_fixture,
+        contraband_fixture,
         device_fits,
         bundled_in_languages,
         reference_in_languages,

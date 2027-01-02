@@ -221,7 +221,7 @@ Install '/S'
 
 $found = (Get-ChildItem $templates | Sort-Object Name).Name -join ', '
 "Templates installed: $found"
-if ($found -ne 'desktop, features.yaml, v-rising') { throw 'not the three templates Plinth brings' }
+if ($found -ne 'contraband, desktop, features.yaml, v-rising') { throw 'not the four templates Plinth brings' }
 
 # What Night Shift changes of its two meters goes with it, and not the template with texts of the tests.
 $meters = Join-Path $templates 'desktop\widgets\performance-meter'

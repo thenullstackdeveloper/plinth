@@ -976,12 +976,12 @@ describe("docs", () => {
     const page = plain(prose(read(YOURS)));
     // The built-in templates, the default one first.
     const names = templateParts().map(({ name }) => name);
-    expect([...names].sort()).toEqual(["Features", "Night Shift", "V Rising"]);
+    expect([...names].sort()).toEqual(["Contraband", "Features", "Night Shift", "V Rising"]);
     expect(names[0], "Night Shift is not the first").toBe("Night Shift");
     expect(page).toContain("Plinth opens with the template you chose last, or with the built-in Night Shift");
     // What is seen is the title: its folder is for who writes templates.
     for (const seen of [YOURS, USING]) {
-      expect(read(seen), seen).not.toMatch(/`(desktop|v-rising)\/`|`features(\.yaml)?`/);
+      expect(read(seen), seen).not.toMatch(/`(contraband|desktop|v-rising)\/`|`features(\.yaml)?`/);
     }
     expect(page).toContain("Lucide");
 

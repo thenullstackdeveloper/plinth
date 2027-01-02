@@ -11,6 +11,7 @@ import referenceInLanguages from "../src/testing/fixtures/reference/in-languages
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
+import { apart, drawnControls, seenSign, type SeenSign, shotOf } from "./controls";
 import { cutTextsIn, splitWordsIn } from "./cutTexts";
 import lookBefore from "./look-before.json" with { type: "json" };
 import {
@@ -1791,7 +1792,7 @@ test("no_template_changes_its_colours", async ({ page }) => {
       note("locked", await paintedColours(page));
     }
   }
-  expect(Object.keys(seen)).toHaveLength(11);
+  expect(Object.keys(seen)).toHaveLength(12);
   if (process.env.PLINTH_UPDATE_FIXTURES === "1") {
     // @ts-expect-error As above.
     const { writeFileSync } = await import("node:fs");
@@ -1967,38 +1968,6 @@ function controlPictures(): Pictures {
   return Object.fromEntries(read) as Pictures;
 }
 
-/** What `page` shows, as the `data:` URI of a PNG. */
-const shotOf = async (page: Page, clip?: { x: number; y: number; width: number; height: number }): Promise<string> =>
-  `data:image/png;base64,${(await page.screenshot({ clip })).toString("base64")}`;
-
-/** Each picture as its drawing is, and its sign alone, in white on black, where it is in it. */
-async function drawnControls(page: Page): Promise<{ whole: Pictures; signs: Pictures }> {
-  const other = await page.context().newPage();
-  await other.setViewportSize(DRAWN);
-  const [whole, signs]: Partial<Pictures>[] = [{}, {}];
-  for (const name of CONTROLS) {
-    expect(PICTURES[name], `${name} is drawn`).toBeDefined();
-    await other.setContent(`<body style="margin:0">${PICTURES[name]}</body>`);
-    whole[name] = await shotOf(other);
-    // The last one: those before it are its shadow and its light.
-    await other.evaluate(() => {
-      const svg = document.querySelector("svg")!;
-      const sign = [...svg.querySelectorAll<SVGGElement>(".sign")].at(-1)!;
-      const { a, b, c, d, e, f } = sign.getCTM()!;
-      const alone = sign.cloneNode(true) as SVGGElement;
-      alone.setAttribute("transform", `matrix(${a} ${b} ${c} ${d} ${e} ${f})`);
-      for (const part of [alone, ...alone.querySelectorAll("*")]) {
-        for (const paint of ["stroke", "fill"]) if (![null, "none"].includes(part.getAttribute(paint))) part.setAttribute(paint, "#fff");
-      }
-      svg.replaceChildren(alone);
-      document.body.style.background = "#000";
-    });
-    signs[name] = await shotOf(other);
-  }
-  await other.close();
-  return { whole: whole as Pictures, signs: signs as Pictures };
-}
-
 /** `desktop/` in the language `tag` with `pictures` in its sidebar, those of the lock and of the mouse button as they are on or off. */
 function nightShift(pictures: Pictures, tag = "en"): FakeOptions {
   const options = withItsSidebar(BUNDLED["desktop/"], tag);
@@ -2050,69 +2019,6 @@ async function showControls(page: Page, pictures: Pictures, isOn: boolean): Prom
 const CONTROL_ACTIONS = { back: "back", lock: "toggle_lock", mouse: "toggle_mouse_guard", quit: "quit" };
 const control = (page: Page, id: keyof typeof CONTROL_ACTIONS): Locator => page.locator(`.sidebar > .plinth-button[data-app-action="${CONTROL_ACTIONS[id]}"]`);
 
-/** The sign of a control as the browser paints it on its key. */
-type SeenSign = {
-  /** How much of the sign is seen, of 1. */
-  share: number;
-  /** The pixels from the sign to the nearest edge of its key. */
-  margin: number;
-  /** The contrast of the sign with what is 4 px or less from it, but for the darkest and the lightest twentieth. */
-  contrast: number;
-};
-
-/**
- * What is seen of a sign on its key: `painted` is the key, `sign` the same with only the sign in its picture, and
- * `drawn` the sign as it is drawn, whole. It is measured on what the browser paints: a canvas makes a picture smaller
- * in another way, and gives up to a fourth less.
- */
-const seenSign = (page: Page, painted: string, sign: string, drawn: string): Promise<SeenSign> =>
-  page.evaluate(
-    async (uris) => {
-      const [key, mask, whole] = await Promise.all(
-        uris.map(async (uri) => {
-          const image = new Image();
-          image.src = uri;
-          await image.decode();
-          const { width, height } = image;
-          const context = new OffscreenCanvas(width, height).getContext("2d")!;
-          context.drawImage(image, 0, 0);
-          return { width, height, data: context.getImageData(0, 0, width, height).data };
-        }),
-      );
-      const { width, height } = key;
-      // Without what is almost black: around the picture there is the border of the key, and its shadow.
-      const weigh = ({ data }: { data: Uint8ClampedArray }) => data.reduce((sum, value, at) => (at % 4 === 0 && value > 32 ? sum + value : sum), 0);
-      // The picture covers what is inside the border of the key, of 1 px.
-      const scale = Math.max((width - 2) / whole.width, (height - 2) / whole.height);
-      const linear = (value: number) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
-      const light = (at: number) => 0.2126 * linear(key.data[at]) + 0.7152 * linear(key.data[at + 1]) + 0.0722 * linear(key.data[at + 2]);
-      const [inside, around]: number[][] = [[], []];
-      let margin = Infinity;
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const at = 4 * (y * width + x);
-          if (mask.data[at] > 128) margin = Math.min(margin, x, y, width - 1 - x, height - 1 - y);
-          if (mask.data[at] > 250) inside.push(light(at));
-          if (mask.data[at] >= 3) continue;
-          let isNear = false;
-          for (let row = Math.max(0, y - 4); row <= Math.min(height - 1, y + 4); row++) {
-            for (let col = Math.max(0, x - 4); col <= Math.min(width - 1, x + 4); col++) isNear ||= mask.data[4 * (row * width + col)] > 128;
-          }
-          if (isNear) around.push(light(at));
-        }
-      }
-      if (inside.length === 0 || around.length === 0) throw new Error("no sign is seen");
-      const mean = inside.reduce((sum, one) => sum + one, 0) / inside.length;
-      around.sort((one, other) => one - other);
-      const against = [0.05, 0.95].map((share) => {
-        const other = around[Math.floor(around.length * share)];
-        return (Math.max(mean, other) + 0.05) / (Math.min(mean, other) + 0.05);
-      });
-      return { share: weigh(mask) / (weigh(whole) * scale ** 2), margin, contrast: Math.min(...against) };
-    },
-    [painted, sign, drawn],
-  );
-
 /** The windows the controls are looked at in, with the size of their keys: they share the height of the sidebar whatever the keys of the page do. */
 const CONTROL_WINDOWS = [
   { width: 1920, height: 480, layout: "fill", key: "84 × 101" },
@@ -2126,7 +2032,7 @@ const CONTROL_WINDOWS = [
 /** Each control on a panel of `size`, by its picture, and Quit once more with the lock on, which dims it. */
 async function seenControls(page: Page, { layout, ...size }: (typeof CONTROL_WINDOWS)[number]): Promise<Record<Control | "bar-quit, dimmed", SeenSign>> {
   const pictures = controlPictures();
-  const { signs } = await drawnControls(page);
+  const { signs } = await drawnControls(page, PICTURES, CONTROLS, DRAWN);
   await openSized(page, "en", size, layout);
   const shots: Record<string, Record<"painted" | "sign", string>> = {};
   for (const [what, shown] of [["painted", pictures], ["sign", signs]] as const) {
@@ -2170,28 +2076,9 @@ for (const size of CONTROL_WINDOWS) {
 
 test("each picture of the controls is the one its drawing gives", async ({ page }) => {
   const pictures = controlPictures();
-  const { whole } = await drawnControls(page);
-  /** How much a channel of `one` differs from the same of `other`, in the mean. */
-  const apart = (one: string, other: string): Promise<number> =>
-    page.evaluate(
-      async (uris) => {
-        const [a, b] = await Promise.all(
-          uris.map(async (uri) => {
-            const image = new Image();
-            image.src = uri;
-            await image.decode();
-            const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
-            context.drawImage(image, 0, 0);
-            return context.getImageData(0, 0, image.width, image.height).data;
-          }),
-        );
-        if (a.length !== b.length) return Infinity;
-        return a.reduce((sum, value, at) => sum + Math.abs(value - b[at]), 0) / a.length;
-      },
-      [one, other],
-    );
+  const { whole } = await drawnControls(page, PICTURES, CONTROLS, DRAWN);
   for (const name of CONTROLS) {
-    const each = await Promise.all(CONTROLS.map((other) => apart(pictures[name], whole[other])));
+    const each = await Promise.all(CONTROLS.map((other) => apart(page, pictures[name], whole[other])));
     const own = each[CONTROLS.indexOf(name)];
     expect(own, name).toBeLessThan(MOST_APART);
     expect(Math.min(...each.filter((one) => one !== own)), `${name} is another one`).toBeGreaterThan(2 * own);

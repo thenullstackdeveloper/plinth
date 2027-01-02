@@ -59,3 +59,9 @@ test("each picture is where its folder says", () => {
   const template = fileURLToPath(new URL("../../../crates/plinth-tauri/bundled-templates/desktop/", import.meta.url));
   expect(Object.keys(PICTURES).filter((name) => !existsSync(`${template}${folderOf(name)}/${name}.webp`))).toEqual([]);
 });
+
+test("they are saved with the tools every drawing has", () => {
+  const render = readFileSync(fileURLToPath(new URL("./render.mjs", import.meta.url)), "utf8");
+  // Without the whole file in what it says when it fails.
+  expect(render.includes('from "../template-pictures/encode.mjs"'), "render.mjs does not use encode.mjs").toBe(true);
+});

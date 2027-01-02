@@ -49,7 +49,8 @@ const KEY_SIZE: KeySize = KeySize::Medium;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
-const TEMPLATES: [(&str, &str, &str); 17] = [
+const TEMPLATES: [(&str, &str, &str); 18] = [
+    ("bundled", "bundled-templates", "contraband/"),
     ("bundled", "bundled-templates", "desktop/"),
     ("bundled", "bundled-templates", "features.yaml"),
     ("bundled", "bundled-templates", "v-rising/"),
