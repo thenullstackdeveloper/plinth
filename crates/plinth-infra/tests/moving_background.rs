@@ -2,7 +2,8 @@
 //! jump and weigh little: `bokeh.webp`, the background of the reference
 //! template `theme-cristal-motion`, which is also never brighter than the still
 //! picture it comes from, so the text over it reads the same; the five of the
-//! built-in `desktop/`, Night Shift; and the six of `contraband/`. What a file
+//! built-in `desktop/`, Night Shift; the six of `contraband/`; and the four of
+//! the reference template `contraband-dev`. What a file
 //! declares (size, frames, durations, repeats) is read from its RIFF chunks; its
 //! pixels are decoded once for every test, frame by frame, as each is in the
 //! file: what a frame has where it is transparent is lost once it is on the
@@ -471,16 +472,16 @@ fn it_loops_without_a_jump() {
     );
 }
 
-/// The folder of the built-in template `folder`.
-fn built_in(folder: &str) -> PathBuf {
+/// The folder of a template, `folder` from the crate that has them.
+fn folder_of(folder: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../plinth-tauri/bundled-templates")
+        .join("../plinth-tauri")
         .join(folder)
 }
 
-/// A built-in template with pictures that move.
+/// A template with pictures that move.
 struct Animated {
-    /// Its folder.
+    /// Its folder, from the crate `plinth-tauri`.
     folder: &'static str,
     pictures: &'static [Moving],
     /// What the pixels of each of `pictures` say, in their order, decoded once
@@ -519,7 +520,7 @@ const PANEL_LIMIT: usize = 4 * 1024 * 1024;
 /// seconds, and the tape in four. The sight of Games and the cursor of Windows
 /// change once a second.
 static NIGHT_SHIFT: Animated = Animated {
-    folder: "desktop",
+    folder: "bundled-templates/desktop",
     pictures: &[
         Moving {
             name: "cabin",
@@ -564,7 +565,7 @@ static NIGHT_SHIFT: Animated = Animated {
 /// seconds, the case in six and the stereo in four. The tall ones are those of
 /// the folders. All but the city are pieces with the roof seen around them.
 static CONTRABAND: Animated = Animated {
-    folder: "contraband",
+    folder: "bundled-templates/contraband",
     pictures: &[
         Moving {
             name: "city",
@@ -612,10 +613,49 @@ static CONTRABAND: Animated = Animated {
     looked: OnceLock::new(),
 };
 
+/// The reference template `contraband-dev`. The roof and the helmet of the agents
+/// go once round in eight seconds and the cartridge of the tabs in four. The
+/// cursor of the screen of the panes changes once a second. All but the roof are
+/// pieces with it seen around them.
+static CONTRABAND_DEV: Animated = Animated {
+    folder: "tests/reference/contraband-dev",
+    pictures: &[
+        Moving {
+            name: "roof",
+            size: (1920, 480),
+            frames: (120, 67),
+            under: PANEL_LIMIT,
+            clear: false,
+        },
+        Moving {
+            name: "agents",
+            size: (353, 231),
+            frames: (120, 67),
+            under: BUTTON_LIMIT,
+            clear: true,
+        },
+        Moving {
+            name: "tabs",
+            size: (353, 231),
+            frames: (60, 67),
+            under: BUTTON_LIMIT,
+            clear: true,
+        },
+        Moving {
+            name: "panes",
+            size: (353, 231),
+            frames: (2, 1005),
+            under: BUTTON_LIMIT,
+            clear: true,
+        },
+    ],
+    looked: OnceLock::new(),
+};
+
 impl Animated {
     /// The file of its picture `name`, which has to be animated.
     fn picture(&self, name: &str) -> Result<Vec<u8>, String> {
-        let path = built_in(self.folder).join(format!("images/{name}.webp"));
+        let path = folder_of(self.folder).join(format!("images/{name}.webp"));
         let file =
             std::fs::read(&path).map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
         if webp_chunks(&file)
@@ -716,6 +756,12 @@ fn contraband_is_a_light_loop() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn contraband_dev_is_a_light_loop() {
+    let wrong = not_light_loops(&CONTRABAND_DEV);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The pictures of `template` that do not move, or that jump from their last
 /// frame to the first. Of those that have two frames it only says that they
 /// move, since the step back to the first is the one there is.
@@ -761,6 +807,12 @@ fn the_night_shift_loops_without_a_jump() {
 #[test]
 fn contraband_loops_without_a_jump() {
     let wrong = jumps_in(&CONTRABAND);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn contraband_dev_loops_without_a_jump() {
+    let wrong = jumps_in(&CONTRABAND_DEV);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -831,6 +883,12 @@ fn contraband_repaints_every_third_frame() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn contraband_dev_repaints_every_third_frame() {
+    let wrong = not_repainted(&CONTRABAND_DEV);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The pictures of `template` with frames that black darkens. Not the clear
 /// ones, whose frames all have the same around what they draw.
 fn darkened_in(template: &Animated) -> Vec<String> {
@@ -865,12 +923,17 @@ fn nothing_transparent_darkens_the_city_of_contraband() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The roof is seen at the corners of the pieces while they move, and nothing
-/// at those of the city, which is behind everything.
 #[test]
-fn the_corners_of_contraband_are_the_same_in_every_frame() {
+fn nothing_transparent_darkens_the_roof_of_contraband_dev() {
+    let wrong = darkened_in(&CONTRABAND_DEV);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// What is behind `template` is seen at the corners of its clear pictures in
+/// every frame, and nothing at those of the one that is behind everything.
+fn corners_that_change_in(template: &Animated) -> Vec<String> {
     let mut wrong = Vec::new();
-    for (moving, looked) in CONTRABAND.looked() {
+    for (moving, looked) in template.looked() {
         let expected = if moving.clear { [0; 4] } else { [255; 4] };
         match looked {
             Ok(looked) => {
@@ -887,6 +950,19 @@ fn the_corners_of_contraband_are_the_same_in_every_frame() {
             Err(why) => wrong.push(why.clone()),
         }
     }
+    wrong
+}
+
+/// The roof is seen at the corners of the pieces while they move.
+#[test]
+fn the_corners_of_contraband_are_the_same_in_every_frame() {
+    let wrong = corners_that_change_in(&CONTRABAND);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn the_corners_of_contraband_dev_are_the_same_in_every_frame() {
+    let wrong = corners_that_change_in(&CONTRABAND_DEV);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -914,7 +990,8 @@ fn covering(file: &[u8]) -> Vec<Painted> {
 }
 
 /// The frames of `file` that are not in `slow`, counted from 0. `slow` has to
-/// have the rest as they are but for their times.
+/// have the rest as they are but for their times. Of two in a row that are the
+/// same it is the first one that is not there: the other paints it again.
 fn left_out(file: &[u8], slow: &[u8]) -> Result<Vec<usize>, String> {
     /// A frame without its time.
     fn frames(file: &[u8]) -> Vec<(&[u8], &[u8])> {
@@ -924,13 +1001,16 @@ fn left_out(file: &[u8], slow: &[u8]) -> Result<Vec<usize>, String> {
             .map(|(_, data)| (&data[..12], &data[15..]))
             .collect()
     }
-    let mut kept = frames(slow).into_iter().peekable();
-    let left_out = frames(file)
+    // From the last one, for that.
+    let mut kept = frames(slow).into_iter().rev().peekable();
+    let mut left_out: Vec<usize> = frames(file)
         .iter()
         .enumerate()
+        .rev()
         .filter(|(_, frame)| kept.next_if_eq(frame).is_none())
         .map(|(index, _)| index)
         .collect();
+    left_out.reverse();
     match kept.count() {
         0 => Ok(left_out),
         more => Err(format!("{more} frames are not those of the original")),
@@ -1010,22 +1090,44 @@ fn the_night_shift_can_be_slowed() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// What is wrong in each of `pictures` of `template`, its name, its frames once
+/// it is slowed and how long it lasts, as [`slowed_wrong`] tells it.
+fn slowed_wrong_in(template: &Animated, pictures: &[(&str, usize, u32)]) -> Vec<String> {
+    let pictures = pictures.iter();
+    pictures
+        .flat_map(|&(name, frames, long)| match template.picture(name) {
+            Ok(file) => slowed_wrong(name, &file, frames, long),
+            Err(why) => vec![why],
+        })
+        .collect()
+}
+
 #[test]
 fn contraband_can_be_slowed() {
-    let wrong: Vec<String> = [
-        ("city", 80, 8_040),
-        ("planet", 80, 8_040),
-        ("case", 60, 6_030),
-        ("case-tall", 60, 6_030),
-        ("stereo", 40, 4_020),
-        ("stereo-tall", 40, 4_020),
-    ]
-    .into_iter()
-    .flat_map(|(name, frames, long)| match CONTRABAND.picture(name) {
-        Ok(file) => slowed_wrong(name, &file, frames, long),
-        Err(why) => vec![why],
-    })
-    .collect();
+    let wrong = slowed_wrong_in(
+        &CONTRABAND,
+        &[
+            ("city", 80, 8_040),
+            ("planet", 80, 8_040),
+            ("case", 60, 6_030),
+            ("case-tall", 60, 6_030),
+            ("stereo", 40, 4_020),
+            ("stereo-tall", 40, 4_020),
+        ],
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn contraband_dev_can_be_slowed() {
+    let wrong = slowed_wrong_in(
+        &CONTRABAND_DEV,
+        &[
+            ("roof", 80, 8_040),
+            ("agents", 80, 8_040),
+            ("tabs", 40, 4_020),
+        ],
+    );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -1036,6 +1138,13 @@ fn the_slow_ones_of_the_night_shift_are_left() {
         let file = NIGHT_SHIFT.picture(name).unwrap();
         assert!(slowed(&file, ImageKind::Webp).is_none(), "{name}");
     }
+}
+
+/// And so is the cursor of the panes.
+#[test]
+fn the_slow_one_of_contraband_dev_is_left() {
+    let file = CONTRABAND_DEV.picture("panes").unwrap();
+    assert!(slowed(&file, ImageKind::Webp).is_none());
 }
 
 /// The pictures of the sidebar: a push button, a key and a lever, each of the two as it is off and
@@ -1052,7 +1161,7 @@ fn the_controls_of_the_bar_are_light_and_still() {
     ];
     let mut wrong = Vec::new();
     for name in names {
-        let path = built_in(NIGHT_SHIFT.folder).join(format!("images/{name}.webp"));
+        let path = folder_of(NIGHT_SHIFT.folder).join(format!("images/{name}.webp"));
         let Ok(file) = std::fs::read(&path) else {
             wrong.push(format!("{name} is not there"));
             continue;
@@ -1224,6 +1333,22 @@ fn a_third_frame_that_is_not_repainted_is_found() {
     assert_eq!(with(4, short), [0usize; 0]);
     // After the last comes the first.
     assert_eq!(with(0, short), [5]);
+}
+
+#[test]
+fn of_two_frames_that_are_the_same_the_first_is_the_one_left_out() {
+    let left_out_of = |greys: &[u8]| {
+        let file = animation(greys, 67, 0);
+        let slow = slowed(&file, ImageKind::Webp).expect("it is slowed");
+        left_out(&file, &slow)
+    };
+    let without = left_out_of(&[10, 20, 30, 40, 50, 60]);
+    assert_eq!(without.as_ref().map(Vec::len), Ok(2), "{without:?}");
+    let third = without.as_ref().unwrap()[0];
+    // The one left out, and the same again in the one after it.
+    let mut greys = [10, 20, 30, 40, 50, 60];
+    greys[third + 1] = greys[third];
+    assert_eq!(left_out_of(&greys), without);
 }
 
 #[test]

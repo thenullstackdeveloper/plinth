@@ -1931,8 +1931,24 @@ mod tests {
             .collect()
     }
 
-    /// The pictures of `desktop/` and of `contraband/` hold no word, no logo and nothing from
-    /// elsewhere.
+    /// The scripts that draw the pictures of a template, in `folder` of `ui/scripts`: all but the one
+    /// that writes them, the one of the sheet where they are seen together, and the tests.
+    fn drawings_in(folder: &str) -> Vec<String> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../ui/scripts/{folder}"));
+        let entries = std::fs::read_dir(&path)
+            .unwrap_or_else(|e| panic!("{} cannot be read: {e}", path.display()));
+        let mut names: Vec<String> = entries
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter_map(|file| Some(file.strip_suffix(".mjs")?.to_string()))
+            .filter(|name| !["render", "sheet"].contains(&name.as_str()))
+            .filter(|name| !name.ends_with(".test"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The pictures of `desktop/`, of `contraband/` and of `contraband-dev/` hold no word, no logo and
+    /// nothing from elsewhere.
     #[test]
     fn the_drawing_holds_no_text() {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>"#;
@@ -1949,14 +1965,19 @@ mod tests {
             );
         }
 
-        // That of Contraband is in several files.
-        for (folder, files) in [
+        // That of each Contraband is in several files, and both take from the same ones.
+        for (folder, some) in [
             ("night-shift", &["drawing"][..]),
             (
                 "contraband",
                 &["drawing", "kit", "city", "pieces", "controls"],
             ),
+            ("contraband-dev", &["drawing"]),
         ] {
+            let files = drawings_in(folder);
+            for file in some {
+                assert!(files.iter().any(|one| one == file), "{folder}/{file}.mjs");
+            }
             let mut drawn = String::new();
             for file in files {
                 let drawing = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -3574,10 +3595,10 @@ sidebar:
     /// The id of what [`Said`] keeps of a folder itself.
     const THE_FOLDER: &str = "(the folder)";
 
-    /// What the buttons of `template` say and do: their texts in every language, what a tap does,
-    /// their icon, where their reading comes from and when it changes them, and the `after_press`
-    /// of their folder. Not their cell, their image, their colours, `hide_label`, `sublabel` nor
-    /// their long press, which each drawing has as it likes.
+    /// What the buttons of `template` say and do: their texts in every language, the second line too,
+    /// what a tap does, their icon, where their reading comes from and when it changes them, whether
+    /// their widget says its number, and the `after_press` of their folder. Not their cell, their
+    /// image, their colours, `hide_label` nor their long press, which each drawing has as it likes.
     fn said_by(template: &Template) -> Said {
         let mut said = Said::new();
         for folder in template.folders() {
@@ -3621,6 +3642,7 @@ sidebar:
         let does = |action: &Action| format!("{action:?}");
         let mut has: Vec<(String, Option<String>)> = vec![
             ("label".into(), button.visual.label.clone()),
+            ("sublabel".into(), button.visual.sublabel.clone()),
             ("icon".into(), button.visual.icon.map(icon)),
             ("tap".into(), button.action.as_ref().map(does)),
             ("double tap".into(), button.double_tap.as_ref().map(does)),
@@ -3639,6 +3661,7 @@ sidebar:
         ];
         for (language, entry) in &button.languages {
             has.push((format!("label in {language}"), entry.label.clone()));
+            has.push((format!("sublabel in {language}"), entry.sublabel.clone()));
             has.push((
                 format!("tap in {language}"),
                 entry.action.as_ref().map(does),
@@ -3651,6 +3674,10 @@ sidebar:
         // Which drawing it has, its `look`, is of each template.
         if let Some(widget) = &button.widget {
             has.push(("widget".into(), Some(widget.name.as_str().to_string())));
+            has.push((
+                "widget, without its number".into(),
+                widget.hide_value.then(|| "true".to_string()),
+            ));
             for (param, value) in &widget.params {
                 has.push((
                     format!("widget: {}", param.as_str()),
@@ -3668,10 +3695,15 @@ sidebar:
                     Some(format!("{:?}", face.condition)),
                 ));
                 has.push((format!("{state}: label"), face.label.clone()));
+                has.push((format!("{state}: sublabel"), face.sublabel.clone()));
                 has.push((format!("{state}: icon"), face.icon.map(icon)));
                 has.push((format!("{state}: tap"), face.tap.as_ref().map(does)));
                 for (language, entry) in &face.languages {
                     has.push((format!("{state}: label in {language}"), entry.label.clone()));
+                    has.push((
+                        format!("{state}: sublabel in {language}"),
+                        entry.sublabel.clone(),
+                    ));
                 }
             }
         }
@@ -3768,12 +3800,21 @@ sidebar:
     ];
 
     /// What the buttons of `desktop/` say and do but for what only it has: the tap of `cpu`, which
-    /// sends what `task_manager` does, and the two radars, which the others say as texts.
+    /// sends what `task_manager` does, the second line of `open_browser`, which tells what it does
+    /// held, and the two radars, which the others say as texts.
     fn said_by_desktop_but_for_the_meters() -> Said {
         let mut said = said_by(&load_desktop());
         let task_manager = &said[&("windows".to_string(), "task_manager".to_string())];
         let sent = task_manager["tap"].clone();
         except(&mut said, ("root", "cpu"), "tap", Some(&sent), None);
+        let browser = ("root", "open_browser");
+        for (language, line) in HOLD_TO_OPEN {
+            let what = match language {
+                "en" => "sublabel".to_string(),
+                language => format!("sublabel in {language}"),
+            };
+            except(&mut said, browser, &what, Some(line), None);
+        }
         for (id, label, source, limit) in [
             ("cpu", "CPU", "SystemCpu", "Above(80)"),
             ("memory", "RAM", "SystemMemory(Percent)", "Above(85)"),
@@ -3859,6 +3900,11 @@ sidebar:
                 "`full_screen` of `browser`: state 1: label in ko: ",
             ),
             (
+                clock,
+                r#"label: "{value}", sublabel: "now", show: { source: clock }"#,
+                r#"`clock` of `root`: sublabel: None and Some("now")"#,
+            ),
+            (
                 "ko: \"게임\" }\n    after_press: stay",
                 "ko: \"게임\" }\n    after_press: close",
                 "`(the folder)` of `games`: after_press: ",
@@ -3888,10 +3934,6 @@ sidebar:
                 r##"label: "{value}", style: { color.button.text.rest: "#ffffff" }, show: { source: clock }"##,
             ),
             (
-                clock,
-                r#"label: "{value}", sublabel: "now", show: { source: clock }"#,
-            ),
-            (
                 r#"keys: "f5","#,
                 r#"keys: "f5", long_press: { keys: "ctrl+f5" },"#,
             ),
@@ -3902,8 +3944,8 @@ sidebar:
         }
     }
 
-    /// The widget of a button is what it shows: which one and what it is asked for. How it looks is
-    /// of each drawing.
+    /// The widget of a button is what it shows: which one, what it is asked for and whether its number
+    /// is said. How it looks is of each drawing.
     #[test]
     fn same_buttons_looks_at_the_widgets() {
         let whole = load_desktop();
@@ -3930,6 +3972,8 @@ sidebar:
             cpu.replace("performance-meter", "other-meter"),
             cpu.replace("measure: cpu", "measure: memory"),
             cpu.replace(", params: { measure: cpu }", ""),
+            // The same one without its number.
+            cpu.replace("look: radar,", "look: radar, hide_value: true,"),
         ] {
             let other = changed(&to);
             for (one, two) in [(&whole, &other), (&other, &whole)] {
@@ -4166,11 +4210,9 @@ sidebar:
         assert_eq!(contraband.gestures(), desktop.gestures());
     }
 
-    /// The smallest panel `contraband/` fits, sidebar included, is 826 × 286, and not a pixel less.
+    /// The smallest panel `template` fits, sidebar included, is 826 × 286, and not a pixel less.
     /// A screen of 1920 × 480 gives that at 150 %, and not at 250 %.
-    #[test]
-    fn contraband_asks_for_826_by_286() {
-        let template = load_bundled(CONTRABAND);
+    fn asks_for_826_by_286(template: &Template) {
         let fit = |width, height| template.check_fit(PanelSize { width, height });
         assert_eq!(fit(826, 286), Ok(()));
         let lacks = |area, needed, available| {
@@ -4187,6 +4229,11 @@ sidebar:
         assert_eq!(fit(1280, 320), Ok(()));
         assert!(fit(768, 192).is_err());
         assert_eq!(template.check_fit(PANEL_SIZE), Ok(()));
+    }
+
+    #[test]
+    fn contraband_asks_for_826_by_286() {
+        asks_for_826_by_286(&load_bundled(CONTRABAND));
     }
 
     /// The counter of Contraband, over the roof: the planet, the other four pieces, and above them
@@ -4438,12 +4485,10 @@ sidebar:
         assert_eq!(shipped, expected, "a file no key shows");
     }
 
-    /// The sidebar of Contraband is four controls of the same workshop: an arrow of neon, a bolt, a
+    /// The sidebar of `template` is four controls of the same workshop: an arrow of neon, a bolt, a
     /// plug and an emergency button. They are in the order of those of Night Shift, each does the
     /// same, and a screen reader says the same name.
-    #[test]
-    fn the_bar_of_contraband_is_drawn() {
-        let template = load_bundled(CONTRABAND);
+    fn has_the_bar_of_the_workshop(template: &Template) {
         let file = |image: Option<plinth_domain::ImageRef>| {
             image.map(|image| template.images()[image.0].origin.to_string())
         };
@@ -4499,14 +4544,20 @@ sidebar:
         }
     }
 
-    /// The bolt slides and the plug comes out as soon as there is something to tell, and `back` is
-    /// dimmed with nowhere to go back to.
     #[test]
-    fn the_controls_of_contraband_change_with_their_switch() {
-        let package = shipped_dir().read(CONTRABAND).unwrap();
-        let template = load_bundled(CONTRABAND);
+    fn the_bar_of_contraband_is_drawn() {
+        has_the_bar_of_the_workshop(&load_bundled(CONTRABAND));
+    }
+
+    /// The bolt of `template`, which `package` has, slides and its plug comes out as soon as there is
+    /// something to tell, and `back` is dimmed with nowhere to go back to, which there is in `folder`.
+    fn its_controls_change_with_their_switch(
+        package: &TemplatePackage,
+        template: &Template,
+        folder: &str,
+    ) {
         let mut panel = Panel::new(
-            &package,
+            package,
             StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
@@ -4554,11 +4605,436 @@ sidebar:
         assert_eq!(bar(&panel), is("lock-on", "mouse-on", &["back", "quit"]));
         tap(&mut panel, "lock");
 
-        let folder = "windows".to_string();
+        let folder = folder.to_string();
         panel
             .navigate(&crate::panel::NavIntentDto::OpenFolder { folder })
             .unwrap();
         assert_eq!(bar(&panel), is("lock-off", "mouse-on", &[]));
+    }
+
+    #[test]
+    fn the_controls_of_contraband_change_with_their_switch() {
+        let package = shipped_dir().read(CONTRABAND).unwrap();
+        its_controls_change_with_their_switch(&package, &load_bundled(CONTRABAND), "windows");
+    }
+
+    // --- Contraband for developers ---
+
+    /// The folder of Contraband for developers, which is not installed.
+    const CONTRABAND_DEV: &str = "contraband-dev/";
+
+    /// Where it is.
+    fn contraband_dev_path() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference/contraband-dev")
+    }
+
+    fn contraband_dev_package() -> TemplatePackage {
+        let dir = TemplateDir::new(contraband_dev_path().parent().unwrap().to_path_buf());
+        dir.read(CONTRABAND_DEV)
+            .unwrap_or_else(|e| panic!("{CONTRABAND_DEV} cannot be read: {e}"))
+    }
+
+    fn load_contraband_dev() -> Template {
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        source
+            .load_package(&contraband_dev_package())
+            .unwrap_or_else(|e| panic!("{CONTRABAND_DEV} must load: {e}"))
+    }
+
+    /// Its four folders: the id of each, the button that opens it and its name in Spanish.
+    const DEV_FOLDERS: [(&str, &str, &str); 4] = [
+        ("agents", "open_agents", "Agentes"),
+        ("spaces", "open_spaces", "Espacios"),
+        ("tabs", "open_tabs", "Pestañas"),
+        ("panes", "open_panes", "Paneles"),
+    ];
+
+    /// Its home: the agents at the sides of their hologram, the folders over the bench, and in its
+    /// drawers what is used every day. The pieces are seen whole, each on the button of its folder.
+    #[test]
+    fn contraband_dev_has_a_home() {
+        let template = load_contraband_dev();
+        let pages: Vec<&str> = template.pages().iter().map(|p| p.id().as_str()).collect();
+        assert_eq!(pages, ["home"]);
+        let home = &template.pages()[0];
+        assert_eq!((home.grid_size().rows, home.grid_size().cols), (4, 10));
+        assert_eq!(
+            cells(home.components()),
+            [
+                ("clock", (0, 0, 1, 2)),
+                ("cpu", (0, 2, 1, 2)),
+                ("memory", (0, 4, 1, 2)),
+                ("launch_onepassword", (0, 6, 1, 1)),
+                ("launch_slack", (0, 7, 1, 1)),
+                ("volume_down", (0, 8, 1, 1)),
+                ("volume_up", (0, 9, 1, 1)),
+                ("previous_agent", (1, 0, 2, 1)),
+                ("open_agents", (1, 1, 2, 2)),
+                ("next_agent", (1, 3, 2, 1)),
+                ("open_spaces", (1, 4, 2, 2)),
+                ("open_tabs", (1, 6, 2, 2)),
+                ("open_panes", (1, 8, 2, 2)),
+                ("terminal", (3, 0, 1, 2)),
+                ("claude", (3, 2, 1, 2)),
+                ("new_worktree", (3, 4, 1, 1)),
+                ("open_worktree", (3, 5, 1, 1)),
+                ("previous_tab", (3, 6, 1, 1)),
+                ("next_tab", (3, 7, 1, 1)),
+                ("changes", (3, 8, 1, 2)),
+            ]
+            .into()
+        );
+
+        let images = images_of(&template, home.components());
+        for (folder, opens, _) in DEV_FOLDERS {
+            let picture = format!("images/{folder}.webp");
+            assert_eq!(images.get(opens), Some(&picture), "{opens}");
+            let button = template.find_component(&ComponentId::new(opens)).unwrap();
+            assert_eq!(button.visual.icon, None, "{opens}: over the picture");
+            let to = NavIntent::OpenFolder(FolderId::new(folder).unwrap());
+            let to = Some(Action::App(AppAction::Navigate(to)));
+            assert_eq!(button.action, to, "{opens}");
+        }
+        let behind = template.panel_background().expect("the roof is behind");
+        assert_eq!(
+            template.images()[behind.0].origin.to_string(),
+            "images/roof.webp"
+        );
+    }
+
+    /// Each folder has three rows of ten, as those of Contraband. The first has nothing: the roof is
+    /// seen there. No button has the id of another, here or in the home.
+    #[test]
+    fn the_folders_of_contraband_dev_leave_the_roof_to_be_seen() {
+        let numbered =
+            |what: &str| -> Vec<String> { (1..=9).map(|at| format!("{what}_{at}")).collect() };
+        // Of each: those of the second row, with their column, and those of the last, two columns each.
+        type Row = Vec<(String, u16)>;
+        let in_order = |ids: Vec<String>| -> Row { ids.into_iter().zip(0..).collect() };
+        let sides =
+            |what: &str| ["left", "down", "up", "right"].map(|side| format!("{what}_{side}"));
+        let expected: [(&str, Row, &[&str]); 4] = [
+            (
+                "agents",
+                Vec::new(),
+                &["agents_previous", "agents_next", "go_to"],
+            ),
+            (
+                "spaces",
+                in_order(numbered("space")),
+                &["new_space", "previous_space", "next_space", "rename_space"],
+            ),
+            (
+                "tabs",
+                in_order(numbered("tab")),
+                &[
+                    "tabs_terminal",
+                    "tabs_previous",
+                    "tabs_next",
+                    "rename_tab",
+                    "close_tab",
+                ],
+            ),
+            (
+                "panes",
+                sides("go")
+                    .into_iter()
+                    .zip(0..)
+                    .chain(sides("swap").into_iter().zip(5..))
+                    .collect(),
+                &[
+                    "split_right",
+                    "split_down",
+                    "zoom_pane",
+                    "files",
+                    "close_pane",
+                ],
+            ),
+        ];
+        let template = load_contraband_dev();
+        let folders: Vec<&str> = template.folders().iter().map(|f| f.id().as_str()).collect();
+        assert_eq!(folders, expected.each_ref().map(|(folder, ..)| *folder));
+        for (folder, second, last) in &expected {
+            assert_eq!(folder_grid(&template, folder), (3, 10), "{folder}");
+            let mut cells_of: BTreeMap<&str, Cell> = second
+                .iter()
+                .map(|(id, col)| (id.as_str(), (1, *col, 1, 1)))
+                .collect();
+            cells_of.extend(
+                last.iter()
+                    .zip(0..)
+                    .map(|(id, at)| (*id, (2, 2 * at, 1, 2))),
+            );
+            assert_eq!(cells(buttons_in(&template, folder)), cells_of, "{folder}");
+        }
+
+        let mut ids: Vec<&str> = template.components().map(|c| c.id.as_str()).collect();
+        let all = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), all, "two buttons have the same id");
+    }
+
+    /// A folder is open until Back is tapped, whatever is tapped in it: one goes through several tabs
+    /// or panes at a time.
+    #[test]
+    fn a_folder_of_contraband_dev_stays_until_back() {
+        let template = load_contraband_dev();
+        for folder in template.folders() {
+            assert_eq!(folder.after_press(), AfterPress::Stay, "{}", folder.id());
+        }
+        let mut panel = Panel::new(
+            &contraband_dev_package(),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .unwrap();
+        type Dev = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
+        let tap = |panel: &mut Dev, id: &str| -> String {
+            let key = panel.render().view.key;
+            panel
+                .answer_press(id, &key, false, plinth_domain::Gesture::Tap)
+                .unwrap_or_else(|e| panic!("{id}: {e}"));
+            panel.render().view.key
+        };
+        for (folder, opens, _) in DEV_FOLDERS {
+            let open = format!("{folder}/main");
+            assert_eq!(tap(&mut panel, opens), open);
+            let buttons = buttons_in(&template, folder);
+            assert!(!buttons.is_empty(), "{folder}");
+            for button in buttons {
+                let id = button.id.as_str();
+                assert_eq!(tap(&mut panel, id), open, "after {id}");
+            }
+            assert_eq!(tap(&mut panel, "back"), "root/home", "{folder}");
+        }
+    }
+
+    /// What its buttons are called where the words are the ones that were agreed on.
+    #[test]
+    fn contraband_dev_says_what_was_agreed() {
+        let template = load_contraband_dev().in_language(Some(&spanish()), None);
+        let label = |id: &str| {
+            let button = template.find_component(&ComponentId::new(id));
+            let button = button.unwrap_or_else(|| panic!("no `{id}`"));
+            button.visual.label.clone().unwrap_or_default()
+        };
+        for (id, said) in [
+            ("claude", "Claude"),
+            ("new_worktree", "Nuevo worktree"),
+            ("open_worktree", "Abrir worktree"),
+            ("changes", "Cambios"),
+            ("files", "Ficheros"),
+            ("go_to", "Ir a…"),
+        ] {
+            assert_eq!(label(id), said, "{id}");
+        }
+        for (folder, opens, name) in DEV_FOLDERS {
+            assert_eq!(label(opens), name, "{opens}");
+            let mut folders = template.folders().iter();
+            let its = folders.find(|one| one.id().as_str() == folder).unwrap();
+            assert_eq!(its.name().map(|name| name.as_str()), Some(name), "{folder}");
+        }
+    }
+
+    /// The two programs have only their icon, as their name does not fit in one column, and a screen
+    /// reader says it. They are opened by their launcher.
+    #[test]
+    fn the_programs_of_contraband_dev_have_only_their_icon() {
+        let template = load_contraband_dev();
+        for (id, launcher, name) in [
+            ("launch_onepassword", "onepassword", "1Password"),
+            ("launch_slack", "slack", "Slack"),
+        ] {
+            let button = template.find_component(&ComponentId::new(id)).unwrap();
+            let opens = plinth_domain::LauncherName::new(launcher).unwrap();
+            let opens = Some(Action::App(AppAction::Launch(opens)));
+            assert_eq!(button.action, opens, "{id}");
+            assert!(button.visual.icon.is_some(), "{id} has no icon");
+            assert!(button.visual.hide_label, "{id}: its name is written");
+            assert_eq!(button.visual.label.as_deref(), Some(name), "{id}");
+        }
+    }
+
+    /// The keys of a number have it drawn, each its own, and under it what they are called.
+    #[test]
+    fn the_numbers_of_contraband_dev_are_drawn() {
+        let template = load_contraband_dev();
+        for what in ["space", "tab"] {
+            for digit in 1..=9 {
+                let id = format!("{what}_{digit}");
+                let button = template.find_component(&ComponentId::new(&id)).unwrap();
+                let drawn = button.visual.icon;
+                let drawn = drawn.map(|image| template.images()[image.0].origin.to_string());
+                let digit_s = format!("images/digit-{digit}.webp");
+                assert_eq!(drawn, Some(digit_s), "{id}");
+                assert!(!button.visual.hide_label, "{id}: its name is not read");
+                let label = button.visual.label.as_deref().unwrap_or_default();
+                assert!(label.contains(&digit.to_string()), "{id} is `{label}`");
+            }
+        }
+    }
+
+    /// Its processor and its memory are those of Contraband: the same bars, with the same limits, on
+    /// the same screens, and the same tap. What is looked at of those is true of these.
+    #[test]
+    fn the_meters_of_contraband_dev_are_those_of_contraband() {
+        let (dev, contraband) = (load_contraband_dev(), load_bundled(CONTRABAND));
+        for id in ["cpu", "memory"] {
+            let of = |template: &Template| {
+                let button = template.find_component(&ComponentId::new(id)).unwrap();
+                let said = said_by_button(template, button);
+                let size = (button.position.row_span, button.position.col_span);
+                (said, button.widget.clone(), button.style.clone(), size)
+            };
+            assert_eq!(of(&dev), of(&contraband), "{id}");
+            let (_, widget, ..) = of(&dev);
+            let look = widget.expect("a widget").look;
+            assert_eq!(look, Some(plinth_domain::testing::word("bar")), "{id}");
+        }
+        assert!(!dev.widgets().is_empty(), "no screen in any level");
+        assert_eq!(dev.widgets(), contraband.widgets());
+
+        let files = |template: PathBuf| -> BTreeMap<String, Vec<u8>> {
+            let folder = template.join("widgets/performance-meter");
+            let entries = std::fs::read_dir(&folder)
+                .unwrap_or_else(|e| panic!("{} cannot be read: {e}", folder.display()));
+            let paths = entries.map(|entry| entry.unwrap().path());
+            paths
+                .map(|path| {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    (name, std::fs::read(path).unwrap())
+                })
+                .collect()
+        };
+        let (its, those) = (
+            files(contraband_dev_path()),
+            files(shipped_dir_path("contraband")),
+        );
+        let names = ["amber.webp", "cyan.webp", "red.webp", "widget.yaml"];
+        assert_eq!(its.keys().collect::<Vec<_>>(), names);
+        for (name, bytes) in &its {
+            assert!(Some(bytes) == those.get(name), "{name} is another one");
+        }
+    }
+
+    /// Its pictures: every file of its folder is on some button or behind the panel, and the rest of
+    /// what it shows comes from Lucide. Four of them move, and that of the spaces is still.
+    #[test]
+    fn the_pictures_of_contraband_dev_are_all_used_and_four_move() {
+        const MOVING: [&str; 4] = ["agents", "panes", "roof", "tabs"];
+        let template = load_contraband_dev();
+        let (mut used, mut moving) = (BTreeMap::new(), Vec::new());
+        for image in template.images() {
+            match &image.origin {
+                ImageOrigin::File(path) => {
+                    let path = path.as_str().to_string();
+                    if image.animated {
+                        moving.push(path.clone());
+                    }
+                    used.insert(path, (image.width, image.height));
+                }
+                ImageOrigin::Library(icon) => {
+                    assert_eq!(icon.set, IconSet::Lucide, "{}", image.origin);
+                }
+            }
+        }
+        moving.sort();
+        assert_eq!(moving, MOVING.map(|name| format!("images/{name}.webp")));
+
+        let size = |name: &str| used.get(&format!("images/{name}.webp")).copied();
+        assert_eq!(size("roof"), Some((1920, 480)));
+        for (folder, ..) in DEV_FOLDERS {
+            assert_eq!(size(folder), Some((353, 231)), "{folder}");
+        }
+        for digit in 1..=9 {
+            assert!(size(&format!("digit-{digit}")).is_some(), "no {digit}");
+        }
+
+        let mut there = Vec::new();
+        for folder in ["images", "widgets/performance-meter"] {
+            for entry in std::fs::read_dir(contraband_dev_path().join(folder)).unwrap() {
+                let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+                // What the template says of its widget is no picture.
+                if name != "widget.yaml" {
+                    there.push(format!("{folder}/{name}"));
+                }
+            }
+        }
+        there.sort();
+        assert_eq!(
+            used.into_keys().collect::<Vec<_>>(),
+            there,
+            "the files some key shows, and the ones there are"
+        );
+    }
+
+    #[test]
+    fn contraband_dev_asks_for_826_by_286() {
+        asks_for_826_by_286(&load_contraband_dev());
+    }
+
+    #[test]
+    fn the_bar_of_contraband_dev_is_drawn() {
+        has_the_bar_of_the_workshop(&load_contraband_dev());
+    }
+
+    #[test]
+    fn the_controls_of_contraband_dev_change_with_their_switch() {
+        let package = contraband_dev_package();
+        its_controls_change_with_their_switch(&package, &load_contraband_dev(), "panes");
+    }
+
+    /// It is not one of those Plinth brings. Whoever copies its folder among their templates finds it
+    /// in "My templates", in every language, by its name and with the application it is for.
+    #[test]
+    fn contraband_dev_is_one_of_mine() {
+        use crate::commands::{template_list_of, OnPanel};
+
+        let (root, folders) = folders("contraband-dev", &[]);
+        let list = |language| {
+            let folders = TemplateFolders {
+                builtin: shipped_dir(),
+                user: TemplateDir::new(root.join("user")),
+            };
+            template_list_of(&folders, &[], OnPanel::default(), PANEL_SIZE, language)
+        };
+        assert_eq!(list(UiLanguage::English).user, [], "nothing is copied yet");
+
+        copy_dir(
+            &contraband_dev_path(),
+            &root.join("user").join("contraband-dev"),
+        );
+        for language in UiLanguage::ALL {
+            let list = list(language);
+            let brought = list.builtin.iter().map(|one| one.label.as_str());
+            assert!(
+                brought.clone().any(|name| name == "Contraband"),
+                "{language:?}"
+            );
+            assert!(
+                !brought.clone().any(|name| name == "Contraband Dev"),
+                "{language:?}: Plinth brings it"
+            );
+            let [mine] = &list.user[..] else {
+                panic!("{language:?}: {:?}", list.user);
+            };
+            assert_eq!(mine.key, CONTRABAND_DEV);
+            assert_eq!(mine.label, "Contraband Dev", "{language:?}");
+            assert_eq!(mine.game, "herdr-app", "{language:?}");
+            assert!(mine.problem.is_none(), "{language:?}: {:?}", mine.problem);
+        }
+
+        // And it is the one that opens, once it is the one chosen.
+        let picked = pick_startup_template(&folders, Some(CONTRABAND_DEV), |package| {
+            check_template(package, PANEL_SIZE)
+        });
+        assert_eq!(picked.name.as_deref(), Some(CONTRABAND_DEV));
+        assert_eq!(picked.refused, None);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// The fallback was `desktop/` without its icons, cell by cell. It keeps its own two rows of

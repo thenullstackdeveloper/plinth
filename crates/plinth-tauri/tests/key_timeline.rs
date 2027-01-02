@@ -49,13 +49,14 @@ const KEY_SIZE: KeySize = KeySize::Medium;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
-const TEMPLATES: [(&str, &str, &str); 18] = [
+const TEMPLATES: [(&str, &str, &str); 19] = [
     ("bundled", "bundled-templates", "contraband/"),
     ("bundled", "bundled-templates", "desktop/"),
     ("bundled", "bundled-templates", "features.yaml"),
     ("bundled", "bundled-templates", "v-rising/"),
     ("fixtures", "tests/fixtures/templates", "folders.yaml"),
     ("fixtures", "tests/fixtures/templates", "keys.yaml"),
+    ("reference", "tests/reference", "contraband-dev/"),
     ("reference", "tests/reference", "desktop-simple.yaml"),
     ("reference", "tests/reference", "full/"),
     ("reference", "tests/reference", "minimal.yaml"),
@@ -567,6 +568,208 @@ fn the_desktop_sends_what_it_sent_before() {
             (json!("open_browser"), json!("long_press")),
         ]
     );
+}
+
+// --- Contraband for developers ---
+
+/// The prefix and the name of Contraband for developers in the recording.
+const CONTRABAND_DEV: &str = "reference/contraband-dev/";
+
+/// What each of its buttons sends to herdr-app, by its page and its id, as its keys are written.
+/// They are the ones herdr-app answers to on the Windows it is made for.
+const TO_HERDR: [(&str, &str, &str); 52] = [
+    ("root/home", "previous_agent", "alt+up"),
+    ("root/home", "next_agent", "alt+down"),
+    ("root/home", "terminal", "ctrl+shift+t"),
+    ("root/home", "claude", "alt+shift+c"),
+    ("root/home", "new_worktree", "alt+shift+n"),
+    ("root/home", "open_worktree", "alt+shift+o"),
+    ("root/home", "previous_tab", "ctrl+shift+tab"),
+    ("root/home", "next_tab", "ctrl+tab"),
+    ("root/home", "changes", "alt+shift+g"),
+    ("agents/main", "agents_previous", "alt+up"),
+    ("agents/main", "agents_next", "alt+down"),
+    ("agents/main", "go_to", "alt+p"),
+    ("spaces/main", "space_1", "ctrl+1"),
+    ("spaces/main", "space_2", "ctrl+2"),
+    ("spaces/main", "space_3", "ctrl+3"),
+    ("spaces/main", "space_4", "ctrl+4"),
+    ("spaces/main", "space_5", "ctrl+5"),
+    ("spaces/main", "space_6", "ctrl+6"),
+    ("spaces/main", "space_7", "ctrl+7"),
+    ("spaces/main", "space_8", "ctrl+8"),
+    ("spaces/main", "space_9", "ctrl+9"),
+    ("spaces/main", "new_space", "ctrl+shift+n"),
+    ("spaces/main", "previous_space", "ctrl+shift+pageup"),
+    ("spaces/main", "next_space", "ctrl+shift+pagedown"),
+    ("spaces/main", "rename_space", "shift+f2"),
+    ("tabs/main", "tab_1", "alt+1"),
+    ("tabs/main", "tab_2", "alt+2"),
+    ("tabs/main", "tab_3", "alt+3"),
+    ("tabs/main", "tab_4", "alt+4"),
+    ("tabs/main", "tab_5", "alt+5"),
+    ("tabs/main", "tab_6", "alt+6"),
+    ("tabs/main", "tab_7", "alt+7"),
+    ("tabs/main", "tab_8", "alt+8"),
+    ("tabs/main", "tab_9", "alt+9"),
+    ("tabs/main", "tabs_terminal", "ctrl+shift+t"),
+    ("tabs/main", "tabs_previous", "ctrl+shift+tab"),
+    ("tabs/main", "tabs_next", "ctrl+tab"),
+    ("tabs/main", "rename_tab", "f2"),
+    ("tabs/main", "close_tab", "alt+shift+w"),
+    ("panes/main", "go_left", "alt+h"),
+    ("panes/main", "go_down", "alt+j"),
+    ("panes/main", "go_up", "alt+k"),
+    ("panes/main", "go_right", "alt+l"),
+    ("panes/main", "swap_left", "alt+shift+h"),
+    ("panes/main", "swap_down", "alt+shift+j"),
+    ("panes/main", "swap_up", "alt+shift+k"),
+    ("panes/main", "swap_right", "alt+shift+l"),
+    ("panes/main", "split_right", "ctrl+shift+o"),
+    ("panes/main", "split_down", "ctrl+shift+e"),
+    ("panes/main", "zoom_pane", "alt+z"),
+    ("panes/main", "files", "alt+shift+f"),
+    ("panes/main", "close_pane", "alt+w"),
+];
+
+/// The timeline of the keys `chord`, `alt+shift+w`: what is held goes down first and together, and
+/// up last and the other way round, with 40 ms between one thing and the next. A key alone goes down
+/// and up at once. The codes are written here, and not asked of what reads the template.
+fn chord_timeline(chord: &str) -> Value {
+    let code = |key: &str| match key {
+        "ctrl" => 29,
+        "shift" => 42,
+        "alt" => 56,
+        "tab" => 15,
+        "f2" => 60,
+        "up" => 103,
+        "down" => 108,
+        "pageup" => 104,
+        "pagedown" => 109,
+        "c" => 46,
+        "e" => 18,
+        "f" => 33,
+        "g" => 34,
+        "h" => 35,
+        "j" => 36,
+        "k" => 37,
+        "l" => 38,
+        "n" => 49,
+        "o" => 24,
+        "p" => 25,
+        "t" => 20,
+        "w" => 17,
+        "z" => 44,
+        digit => match digit.parse::<u16>() {
+            Ok(digit @ 1..=9) => digit + 1,
+            _ => panic!("no code for `{digit}`"),
+        },
+    };
+    let codes: Vec<u16> = chord.split('+').map(code).collect();
+    let (key, held) = codes.split_last().unwrap();
+    if held.is_empty() {
+        return json!([{ "emit": [[key, "down"], [key, "up"]] }]);
+    }
+    let down: Vec<Value> = held.iter().map(|code| json!([code, "down"])).collect();
+    let up: Vec<Value> = held.iter().rev().map(|code| json!([code, "up"])).collect();
+    let wait = json!({ "sleep_ms": 40 });
+    json!([
+        { "emit": down }, wait,
+        { "emit": [[key, "down"]] }, wait,
+        { "emit": [[key, "up"]] }, wait,
+        { "emit": up },
+    ])
+}
+
+/// What is recorded of `template`, without its name.
+fn recorded_of(template: &str) -> Vec<Value> {
+    let all = recorded()["templates"].as_array().unwrap().iter();
+    let mut entries: Vec<Value> = all
+        .filter(|entry| entry["template"] == template)
+        .cloned()
+        .collect();
+    assert!(!entries.is_empty(), "{template} is not recorded");
+    for entry in &mut entries {
+        entry.as_object_mut().unwrap().remove("template");
+    }
+    entries
+}
+
+/// Every button of Contraband for developers that sends something, and all it sends: the keys of
+/// herdr-app, by a tap and in every language of the keyboard, and those of the processor and of the
+/// volume, which are the ones of Contraband. Nothing else sends a key, by any gesture.
+#[test]
+fn contraband_dev_sends_what_herdr_expects() {
+    let sent = |entries: Vec<Value>| -> Vec<Value> {
+        let sends = |entry: &Value| entry["timeline"] != json!([]);
+        entries.into_iter().filter(sends).collect()
+    };
+    let by_place = |entries: Vec<Value>| -> BTreeMap<String, Value> {
+        let mut all = BTreeMap::new();
+        for entry in entries {
+            let place = ["page", "component", "gesture", "press", "language"]
+                .iter()
+                .filter_map(|what| entry.get(what).map(|is| is.to_string()))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let twice = all.insert(place.clone(), entry);
+            assert_eq!(twice, None, "{place} is there twice");
+        }
+        all
+    };
+    let mut expected: Vec<Value> = TO_HERDR
+        .iter()
+        .map(|(page, id, chord)| {
+            json!({ "page": page, "component": id, "timeline": chord_timeline(chord) })
+        })
+        .collect();
+    let as_in_contraband = ["cpu", "volume_down", "volume_up"];
+    let those = sent(recorded_of("bundled/contraband/"))
+        .into_iter()
+        .filter(|entry| as_in_contraband.iter().any(|id| entry["component"] == *id));
+    expected.extend(those);
+    assert_eq!(
+        expected.len(),
+        TO_HERDR.len() + 3,
+        "the three of Contraband"
+    );
+
+    let now = by_place(sent(recorded_of(CONTRABAND_DEV)));
+    let expected = by_place(expected);
+    let places: std::collections::BTreeSet<_> = now.keys().chain(expected.keys()).collect();
+    let wrong: Vec<String> = places
+        .into_iter()
+        .filter(|place| now.get(*place) != expected.get(*place))
+        .map(|place| {
+            let of = |all: &BTreeMap<String, Value>| {
+                all.get(place)
+                    .map_or("nothing".to_string(), |entry| entry["timeline"].to_string())
+            };
+            format!("{place}: sends {}, and not {}", of(&now), of(&expected))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Closing a tab or a pane is a key of its folder, and of no other place: not of the home, where a
+/// finger that misses would lose work, nor of what another key does held or tapped twice.
+#[test]
+fn what_closes_is_only_in_its_folder() {
+    for (what, chord, page, id) in [
+        ("a tab", "alt+shift+w", "tabs/main", "close_tab"),
+        ("a pane", "alt+w", "panes/main", "close_pane"),
+    ] {
+        let closes = chord_timeline(chord);
+        let places: Vec<(Value, Value, Value)> = recorded_of(CONTRABAND_DEV)
+            .into_iter()
+            .filter(|entry| entry["timeline"] == closes)
+            .map(|entry| {
+                let of = |what: &str| entry[what].clone();
+                (of("page"), of("component"), of("gesture"))
+            })
+            .collect();
+        assert_eq!(places, [(json!(page), json!(id), Value::Null)], "{what}");
+    }
 }
 
 /// A template added to one of these folders is recorded too.

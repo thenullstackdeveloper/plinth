@@ -853,6 +853,7 @@ const SAME_EVERYWHERE: &[&str] = &[
     // Programs.
     "1Password",
     "Battle.net",
+    "Claude",
     "Discord",
     "Gemini",
     "Razer",
@@ -885,6 +886,10 @@ const SAME_EVERYWHERE: &[&str] = &[
 /// [`untranslated`] allows, each with why.
 const ALIKE: &[(&str, &str)] = &[
     ("Combo", "the languages of Latin letters took the word"),
+    (
+        "Terminal",
+        "it is the same word in the languages of Latin letters",
+    ),
     (
         "V Blood",
         "a name of the game, kept in the languages of Latin letters",

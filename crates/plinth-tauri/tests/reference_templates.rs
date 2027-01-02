@@ -27,10 +27,11 @@ fn corpus() -> TemplateDir {
 }
 
 /// Whether the entry `name` of the corpus is drawn with a theme and pictures of its own: the
-/// reference template of a theme, `theme-<name>`, or `niebla`, one for a game.
+/// reference template of a theme, `theme-<name>`, `niebla`, one for a game, or `contraband-dev`, one
+/// for an application.
 fn is_designed(name: &str) -> bool {
     let name = name.trim_end_matches('/');
-    name.starts_with("theme-") || name == "niebla"
+    name.starts_with("theme-") || ["niebla", "contraband-dev"].contains(&name)
 }
 
 fn source() -> FsTemplateSource {
@@ -56,6 +57,7 @@ fn every_reference_template_loads_and_fits() {
         "theme-cristal/",
         "theme-cristal-motion/",
         "niebla/",
+        "contraband-dev/",
     ] {
         assert!(
             names.iter().any(|name| name == expected),
@@ -120,8 +122,8 @@ fn the_first_template_of_the_docs_loads() {
         .unwrap_or_else(|e| panic!("the first template of the docs does not fit the panel: {e}"));
 }
 
-/// The reference template of each theme, a folder `theme-<name>/`, and `niebla/` meet every
-/// contrast pair: the theme's own colours, and whatever the template writes over them.
+/// The reference template of each theme, a folder `theme-<name>/`, `niebla/` and `contraband-dev/`
+/// meet every contrast pair: the theme's own colours, and whatever the template writes over them.
 #[test]
 fn theme_reference_templates_have_no_contrast_failures() {
     let dir = corpus();
@@ -136,10 +138,12 @@ fn theme_reference_templates_have_no_contrast_failures() {
         themed.iter().any(|name| name.starts_with("theme-")),
         "the corpus has no theme reference template"
     );
-    assert!(
-        themed.iter().any(|name| name == "niebla/"),
-        "the corpus has no `niebla/`"
-    );
+    for designed in ["niebla/", "contraband-dev/"] {
+        assert!(
+            themed.iter().any(|name| name == designed),
+            "the corpus has no `{designed}`"
+        );
+    }
     for name in &themed {
         let package = dir
             .read(name)
@@ -458,7 +462,7 @@ fn svgs_under(folder: &Path) -> Vec<PathBuf> {
     svgs
 }
 
-/// The pictures of the theme reference templates and of `niebla` are plain drawings: no text, no
+/// The pictures of the theme reference templates, of `niebla` and of `contraband-dev` are plain drawings: no text, no
 /// script, no embedded image and no external reference. The validation of a template's images only
 /// checks an SVG's namespace and size, so this is where what one holds is checked.
 #[test]

@@ -7,6 +7,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CLEAR, folderOf, LOOPS, PICTURES, STARTS } from "../scripts/contraband/drawing.mjs";
 import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
+import referenceInLanguages from "../src/testing/fixtures/reference/in-languages.json" with { type: "json" };
 import { apart, drawnControls, seenSign, type SeenSign, shotOf } from "./controls";
 import {
   asToggled,
@@ -20,7 +21,7 @@ import {
 } from "./fakeBackend";
 import { box } from "./gestures";
 import { areWindowsLetters, coloursOf, contrastsOf, hasItsPicture, inLevel, isIn, type Level, type Levels, meanOf, METER_IDS, meter, putIn, rgb, useWindowsLetters } from "./homeMeters";
-import { BAR, unfitIn } from "./meters";
+import { BAR, meterAt, unfitIn } from "./meters";
 import { changedIn, drawnFrames, framesApart, loopsOf } from "./moving";
 
 /** What a button says, once as it starts and once more for each state with its own: its label and its second line. */
@@ -33,18 +34,73 @@ type InLanguages = {
   texts: Record<string, { sidebar: Record<string, Faces>; pages: Record<string, { folder: string | null; buttons: Record<string, Faces> }> }>;
 };
 
+/** What its script says of its pictures: the SVG of each, the seconds of the loop of those that move, the second each starts at and the ones with nothing behind. */
+type Drawing = { PICTURES: Record<string, string>; LOOPS?: Record<string, number>; STARTS?: Record<string, number>; CLEAR: string[] };
+
+/** One of the two templates of the workshop, with what is looked at in it. */
+type Workshop = {
+  name: string;
+  /** Its key in the JSON of `tests/generated.rs`, and that JSON. */
+  key: string;
+  inLanguages: unknown;
+  /** Its folder, from this one. */
+  files: string;
+  /** Its drawing. That of one is read by its tests, for only them to fail without it. */
+  drawing: () => Promise<Drawing>;
+  /** The pages of its folders, by their view key. */
+  folders: string[];
+  /** The picture behind the panel, which is opaque and moves. */
+  behind: string;
+  /** The pieces that move, with how many frames each has. */
+  moving: Record<string, number>;
+  /** Some of the pictures with nothing behind what they paint. */
+  clear: string[];
+};
+
 const HOME = "root/home";
-/** The pages of its folders, by their view key. */
-const FOLDERS = ["apps/main", "browser/main", "games/main", "media/main", "windows/main"];
+
+const CONTRABAND: Workshop = {
+  name: "Contraband",
+  key: "contraband/",
+  inLanguages: bundledInLanguages,
+  files: "../../crates/plinth-tauri/bundled-templates/contraband",
+  drawing: async () => ({ PICTURES, LOOPS, STARTS, CLEAR }),
+  folders: ["apps/main", "browser/main", "games/main", "media/main", "windows/main"],
+  behind: "city",
+  moving: { planet: 120, case: 90, "case-tall": 90, stereo: 60, "stereo-tall": 60 },
+  clear: ["planet", "case", "pad", "terminal", "stereo"],
+};
+
+const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** That for developers, which is not installed. */
+const CONTRABAND_DEV: Workshop = {
+  name: "Contraband Dev",
+  key: "contraband-dev/",
+  inLanguages: referenceInLanguages,
+  files: "../../crates/plinth-tauri/tests/reference/contraband-dev",
+  drawing: async () => {
+    const script = "../scripts/contraband-dev/drawing.mjs";
+    const own = (await import(script)) as Drawing;
+    // What it has of Contraband may be drawn there.
+    return { ...own, PICTURES: { ...PICTURES, ...own.PICTURES } };
+  },
+  folders: ["agents/main", "spaces/main", "tabs/main", "panes/main"],
+  behind: "roof",
+  moving: { agents: 120, tabs: 60, panes: 2 },
+  clear: ["agents", "spaces", "tabs", "panes", ...DIGITS.map((digit) => `digit-${digit}`)],
+};
+
+const WORKSHOPS = [CONTRABAND, CONTRABAND_DEV];
 
 /** The window, and the whole of a low touch screen. */
 const WINDOW = { width: 900, height: 300 };
 const TOUCH = { width: 1920, height: 480 };
 
-/** The built-in `contraband/`, as `tests/generated.rs` writes it. */
-function written(): InLanguages {
-  const template = (bundledInLanguages as unknown as Record<string, InLanguages | undefined>)["contraband/"];
-  expect(template, "`in-languages.json` has no `contraband/`").toBeDefined();
+/** The template `of`, as `tests/generated.rs` writes it. */
+function written(of = CONTRABAND): InLanguages {
+  const template = (of.inLanguages as Record<string, InLanguages | undefined>)[of.key];
+  expect(template, `\`in-languages.json\` has no \`${of.key}\``).toBeDefined();
   return template!;
 }
 
@@ -59,9 +115,9 @@ const saying = (buttons: ComponentDto[], texts: Record<string, Faces>): Componen
     return { ...button, label: label ?? null, ...(sublabel !== undefined && { sublabel }) };
   });
 
-/** The file `name` of its pictures, as the template has it. */
-function pictureOf(name: string): string {
-  const file = new URL(`../../crates/plinth-tauri/bundled-templates/contraband/${folderOf(name)}/${name}.webp`, import.meta.url);
+/** The file `name` of the pictures of `of`, as the template has it. */
+function pictureOf(name: string, of = CONTRABAND): string {
+  const file = new URL(`${of.files}/${folderOf(name)}/${name}.webp`, import.meta.url);
   expect(existsSync(file), `${name}.webp is there`).toBe(true);
   return `data:image/webp;base64,${readFileSync(file).toString("base64")}`;
 }
@@ -71,7 +127,7 @@ const CONTROLS = ["bar-back", "bar-lock-off", "bar-lock-on", "bar-mouse-off", "b
 type Control = (typeof CONTROLS)[number];
 /** How large each is, in pixels. */
 const DRAWN = { width: 264, height: 254 };
-const controlPictures = () => Object.fromEntries(CONTROLS.map((name) => [name, pictureOf(name)])) as Record<Control, string>;
+const controlPictures = (of: Workshop) => Object.fromEntries(CONTROLS.map((name) => [name, pictureOf(name, of)])) as Record<Control, string>;
 
 const TURNS = ["lock", "mouse"];
 
@@ -79,11 +135,15 @@ const TURNS = ["lock", "mouse"];
 const MOST_APART = 16;
 
 /**
- * `contraband/` whole in the language `tag`, without the buttons `gone`, which are those of programs that are not
- * installed, over a picture of one colour that nothing else has. Its sidebar has the pictures `controls`.
+ * `contraband/`, or the template `of`, whole in the language `tag`, without the buttons `gone`, which are those of
+ * programs that are not installed, over a picture of one colour that nothing else has. Its sidebar has the pictures
+ * `controls`.
  */
-function contraband(tag = "en", { gone = [], controls = {} }: { gone?: string[]; controls?: Partial<Record<Control, string>> } = {}): FakeOptions {
-  const template = written();
+function contraband(
+  tag = "en",
+  { gone = [], controls = {}, of = CONTRABAND }: { gone?: string[]; controls?: Partial<Record<Control, string>>; of?: Workshop } = {},
+): FakeOptions {
+  const template = written(of);
   const texts = template.texts[tag];
   const pageOf = (key: string) => saying(template.pages[key].components, texts.pages[key].buttons).filter(({ id }) => !gone.includes(id));
   // Rust draws the template with the mouse kept off: its colours are those of a button that is on.
@@ -109,8 +169,8 @@ function contraband(tag = "en", { gone = [], controls = {} }: { gone?: string[];
     panelBackgroundId: "behind",
     templateLanguage: tag,
     ...(template.theme !== undefined && { theme: template.theme }),
-    opens: Object.fromEntries(FOLDERS.map((key) => key.split("/")[0]).map((id) => [`open_${id}`, id])),
-    folders: FOLDERS.map((key) => {
+    opens: Object.fromEntries(of.folders.map((key) => key.split("/")[0]).map((id) => [`open_${id}`, id])),
+    folders: of.folders.map((key) => {
       const [id, page] = key.split("/");
       const { rows, cols } = template.pages[key];
       return { id, name: texts.pages[key].folder ?? undefined, afterPress: "stay", pages: [pageOf(key)], pageIds: [page], grids: [{ rows, cols }] };
@@ -169,16 +229,16 @@ const over = (a: Box, b: Box) => [
 ];
 
 // That its texts are whole is looked at in `panel.e2e.ts`, as those of the others.
-for (const layout of ["fill", "fixed"] as const) {
+for (const { of, layout } of WORKSHOPS.flatMap((of) => (["fill", "fixed"] as const).map((layout) => ({ of, layout })))) {
   for (const size of [WINDOW, TOUCH]) {
-    test(`no key of Contraband is over another, in any language, with ${layout} keys at ${size.width} × ${size.height}`, async ({ page }) => {
+    test(`no key of ${of.name} is over another, in any language, with ${layout} keys at ${size.width} × ${size.height}`, async ({ page }) => {
       test.slow();
-      await open(page, contraband(), size, layout);
+      await open(page, contraband("en", { of }), size, layout);
       await expect(page.locator(".page-surface")).toHaveAttribute("data-mode", layout);
       const wrong: string[] = [];
       for (const { tag } of TEN_LANGUAGES) {
-        const template = contraband(tag);
-        for (const key of [HOME, ...FOLDERS]) {
+        const template = contraband(tag, { of });
+        for (const key of [HOME, ...of.folders]) {
           await show(page, template, key);
           const area = await box(page.getByRole("region", { name: "Page" }));
           const keys = await boxes(page);
@@ -305,6 +365,22 @@ test("each screen of the meters of Contraband is the one its drawing gives, with
   }
 });
 
+// Its bars and their screens are those of Contraband, byte by byte: what is its own is where they are.
+for (const size of [WINDOW, TOUCH]) {
+  test(`the two bars of ${CONTRABAND_DEV.name} are whole at ${size.width} × ${size.height}`, async ({ page }) => {
+    const bar: string = readFileSync(new URL("../../plugins/performance-meter/looks/bar.svg", import.meta.url), "utf8");
+    const template = contraband("en", { of: CONTRABAND_DEV });
+    template.looks = { [BAR]: bar };
+    // The longest number there is.
+    template.pages = [template.pages![0].map((key) => (["cpu", "memory"].includes(key.id) ? { ...key, widget: meterAt(BAR, 100) } : key))];
+    await open(page, template, size);
+    for (const label of ["CPU", "RAM"]) {
+      const meter = keysOf(page).filter({ has: page.getByText(label, { exact: true }) });
+      await expect.poll(() => meter.evaluate(unfitIn), label).toEqual([]);
+    }
+  });
+}
+
 for (const size of [WINDOW, TOUCH]) {
   test(`without Steam its cell shows the roof and the other games do not move, at ${size.width} × ${size.height}`, async ({ page }) => {
     await open(page, contraband(), size);
@@ -327,9 +403,52 @@ for (const size of [WINDOW, TOUCH]) {
   });
 }
 
-// --- Its pictures ---
+// --- What only the one for developers has ---
 
-test("the roof is seen at the corners of the pieces", async ({ page }) => {
+for (const size of [WINDOW, TOUCH]) {
+  test(`each number of Contraband Dev is whole over the name of its key, in every language, at ${size.width} × ${size.height}`, async ({ page }) => {
+    test.slow();
+    await open(page, contraband("en", { of: CONTRABAND_DEV }), size);
+    const wrong: string[] = [];
+    for (const { tag } of TEN_LANGUAGES) {
+      for (const key of ["spaces/main", "tabs/main"]) {
+        await show(page, contraband(tag, { of: CONTRABAND_DEV }), key);
+        const numbered = await keysOf(page).evaluateAll((keys) =>
+          keys.flatMap((key) => {
+            const label = key.querySelector(".plinth-button__label");
+            const icon = key.querySelector(".plinth-button__icon")?.getBoundingClientRect();
+            if (!/\d/.test(label?.textContent ?? "")) return [];
+            const range = document.createRange();
+            range.selectNodeContents(label!);
+            const [letters, own] = [range.getBoundingClientRect(), key.getBoundingClientRect()];
+            const isOver = icon !== undefined && icon.height > 0 && icon.top >= own.top && icon.left >= own.left && icon.right <= own.right && icon.bottom <= letters.top + 2;
+            return [{ name: label!.textContent, isOver }];
+          }),
+        );
+        if (numbered.length !== 9) wrong.push(`${tag} ${key}: ${numbered.length} keys have a number`);
+        wrong.push(...numbered.filter(({ isOver }) => !isOver).map(({ name }) => `${tag} ${key}: «${name}» has no number over it`));
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test(`the two programs of Contraband Dev are seen by their icon and said by their name, at ${size.width} × ${size.height}`, async ({ page }) => {
+    await open(page, contraband("en", { of: CONTRABAND_DEV }), size);
+    for (const name of ["1Password", "Slack"]) {
+      const key = page.locator(".page-slide").getByRole("button", { name, exact: true });
+      await expect(key).toHaveCount(1);
+      const [icon, at] = [await box(key.locator(".plinth-button__icon")), await box(key)];
+      expect(Math.min(...over(icon, at)), `the icon of ${name}`).toBeGreaterThanOrEqual(Math.min(icon.width, icon.height) - 0.5);
+      const { width, height } = await box(key.getByText(name, { exact: true }));
+      expect(Math.max(width, height), `${name} is written`).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
+// --- Their pictures ---
+
+for (const of of WORKSHOPS) test(`the roof is seen at the corners of the pieces of ${of.name}`, async ({ page }) => {
+  const { CLEAR } = await of.drawing();
   /** How opaque each corner of a picture is, from 0 to 255. */
   const corners = (uri: string) =>
     page.evaluate(async (src) => {
@@ -342,15 +461,12 @@ test("the roof is seen at the corners of the pieces", async ({ page }) => {
       return [0, width - 1].flatMap((x) => [0, height - 1].map((y) => context.getImageData(x, y, 1, 1).data[3]));
     }, uri);
   const seen: Record<string, number[]> = {};
-  for (const name of CLEAR) seen[name] = await corners(pictureOf(name));
-  expect(Object.keys(seen).length).toBeGreaterThan(0);
+  for (const name of CLEAR) seen[name] = await corners(pictureOf(name, of));
+  expect(Object.keys(seen)).toEqual(expect.arrayContaining(of.clear));
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((name) => [name, [0, 0, 0, 0]])));
   // And nowhere in the picture that is behind everything.
-  expect(await corners(pictureOf("city"))).toEqual([255, 255, 255, 255]);
+  expect(await corners(pictureOf(of.behind, of))).toEqual([255, 255, 255, 255]);
 });
-
-/** The pictures that move, with how many frames each has. Of the city one of every six is looked at: all its drawings are too much for a page. */
-const MOVING = { city: 120, planet: 120, case: 90, "case-tall": 90, stereo: 60, "stereo-tall": 60 };
 
 /** A colour no drawing has: what is clear in a frame and not in its drawing, or the other way, is seen. */
 const NO_DRAWING_HAS = "#ff00ff";
@@ -360,29 +476,33 @@ const NO_DRAWING_HAS = "#ff00ff";
  */
 const BEHIND: Record<string, string> = { planet: "#1d4550" };
 
-for (const [name, count] of Object.entries(MOVING)) {
+for (const { of, name, count } of WORKSHOPS.flatMap((of) => Object.entries({ [of.behind]: 120, ...of.moving }).map(([name, count]) => ({ of, name, count })))) {
   // One frame is painted over the others: what it does not repaint is still there.
-  test(`each frame of the ${name} of Contraband is its drawing at that time, and nothing of the others is left`, async ({ page }) => {
+  test(`each frame of the ${name} of ${of.name} is its drawing at that time, and nothing of the others is left`, async ({ page }) => {
     test.slow();
-    await open(page, contraband(), WINDOW);
-    const drawn = await drawnFrames(page, PICTURES[name], LOOPS?.[name], name === "city" ? count / 6 : count);
-    const { frames, start, worst } = await framesApart(page, pictureOf(name), drawn, BEHIND[name] ?? NO_DRAWING_HAS);
+    const { PICTURES, LOOPS, STARTS = {} } = await of.drawing();
+    await open(page, contraband("en", { of }), WINDOW);
+    // Of what is behind the panel one of every six is looked at: all its drawings are too much for a page.
+    const drawn = await drawnFrames(page, PICTURES[name], LOOPS?.[name], name === of.behind ? count / 6 : count);
+    const { frames, start, worst } = await framesApart(page, pictureOf(name, of), drawn, BEHIND[name] ?? NO_DRAWING_HAS);
     expect(frames).toBe(count);
-    // What is seen with Reduce motion.
-    expect(start / count, "the part of its loop it starts at").toBe((STARTS[name] ?? 0) / LOOPS[name]);
+    // What is seen with Reduce motion. What slows down to turn back is nearly the same for a few frames.
+    const early = start / count - (STARTS[name] ?? 0) / LOOPS![name];
+    expect(Math.abs(early - Math.round(early)), `of its loop, which it starts at ${start} of ${count}`).toBeLessThanOrEqual(0.05);
     test.info().annotations.push({ type: "apart", description: `${name} ${JSON.stringify(worst[0])}` });
     expect(worst.filter(({ apart }) => apart > MOST_APART)).toEqual([]);
   });
 }
 
-test("everything that moves in a picture of Contraband ends where its loop does", async ({ page }) => {
+for (const of of WORKSHOPS) test(`everything that moves in a picture of ${of.name} ends where its loop does`, async ({ page }) => {
+  const { PICTURES, LOOPS } = await of.drawing();
   const wrong: string[] = [];
   for (const [name, seconds] of Object.entries<number>(LOOPS ?? {})) {
     const loops = await loopsOf(page, PICTURES[name]);
     if (loops.length === 0) wrong.push(`${name}: nothing moves`);
     wrong.push(...loops.filter((each) => !Number.isInteger(Number(((seconds * 1000) / each).toFixed(6)))).map((each) => `${name}: ${each} ms in ${seconds} s`));
   }
-  expect(Object.keys(LOOPS ?? {}).length, "no picture has a loop").toBeGreaterThan(0);
+  expect(Object.keys(LOOPS ?? {}).sort(), "the pictures with a loop").toEqual([of.behind, ...Object.keys(of.moving)].sort());
   expect(wrong).toEqual([]);
 });
 
@@ -395,8 +515,9 @@ test("only the globe of the planet turns: its ring and its line are still", asyn
   expect(outside, "pixels that change out of a disc").toBe(0);
 });
 
-test("each picture of the controls of Contraband is the one its drawing gives", async ({ page }) => {
-  const pictures = controlPictures();
+for (const of of WORKSHOPS) test(`each picture of the controls of ${of.name} is the one its drawing gives`, async ({ page }) => {
+  const { PICTURES } = await of.drawing();
+  const pictures = controlPictures(of);
   const { whole } = await drawnControls(page, PICTURES, CONTROLS, DRAWN);
   for (const name of CONTROLS) {
     const each = await Promise.all(CONTROLS.map((other) => apart(page, pictures[name], whole[other])));
@@ -410,11 +531,11 @@ test("each picture of the controls of Contraband is the one its drawing gives", 
 const CONTROL_ACTIONS = { back: "back", lock: "toggle_lock", mouse: "toggle_mouse_guard", quit: "quit" };
 const control = (page: Page, id: keyof typeof CONTROL_ACTIONS): Locator => page.locator(`.sidebar > .plinth-button[data-app-action="${CONTROL_ACTIONS[id]}"]`);
 
-/** Puts the sidebar with `pictures` on a panel that is open, with the lock and the mouse button on or off. It is in a folder, for Back to have where to go back to. */
-async function showControls(page: Page, pictures: Record<Control, string>, isOn: boolean): Promise<void> {
-  const template = contraband("en", { controls: pictures });
+/** Puts the sidebar of `of` with `pictures` on a panel that is open, with the lock and the mouse button on or off. It is in a folder, for Back to have where to go back to. */
+async function showControls(page: Page, of: Workshop, pictures: Record<Control, string>, isOn: boolean): Promise<void> {
+  const template = contraband("en", { of, controls: pictures });
   // Behind is black: it is seen at the round corners of a key, and it is no part of a sign.
-  await show(page, { ...template, images: { ...template.images, behind: flat("#000000") } }, "apps/main");
+  await show(page, { ...template, images: { ...template.images, behind: flat("#000000") } }, of.folders[0]);
   // Nothing is under the pointer, which would change the colour of a key.
   await page.mouse.move(0, 0);
   await expect(control(page, "back")).not.toHaveAttribute("aria-disabled");
@@ -430,47 +551,56 @@ async function showControls(page: Page, pictures: Record<Control, string>, isOn:
   await page.evaluate(() => Promise.allSettled(document.getAnimations().map((one) => one.finished)));
 }
 
-/** The sign of each control on a panel of `size`, by its picture. */
-async function seenControls(page: Page, size: typeof WINDOW): Promise<Record<Control, SeenSign>> {
+/** Quit with the lock on, which dims it: it cannot be pressed. */
+const LOCKED_QUIT = "bar-quit, dimmed";
+
+/** The sign of each control of `of` on a panel of `size`, by its picture, and that of Quit once more with the lock on. */
+async function seenControls(page: Page, of: Workshop, size: typeof WINDOW): Promise<Record<Control | typeof LOCKED_QUIT, SeenSign>> {
+  const { PICTURES } = await of.drawing();
   const { signs } = await drawnControls(page, PICTURES, CONTROLS, DRAWN);
-  await open(page, contraband(), size);
+  await open(page, contraband("en", { of }), size);
   const shots: Record<string, string>[] = [];
-  for (const shown of [controlPictures(), signs]) {
+  for (const shown of [controlPictures(of), signs]) {
     // The sign alone: nothing of the key it is on, whose border is light.
     if (shown === signs) await page.addStyleTag({ content: ".sidebar > .plinth-button { border-color: #000 !important; background: #000 !important; box-shadow: none !important; }" });
     const taken: Record<string, string> = {};
     for (const isOn of [false, true]) {
-      await showControls(page, shown, isOn);
-      const names = isOn ? { lock: "bar-lock-on", mouse: "bar-mouse-on" } : { back: "bar-back", lock: "bar-lock-off", mouse: "bar-mouse-off", quit: "bar-quit" };
+      await showControls(page, of, shown, isOn);
+      if (isOn) await expect(control(page, "quit")).toHaveAttribute("aria-disabled", "true");
+      const names = isOn ? { lock: "bar-lock-on", mouse: "bar-mouse-on", quit: LOCKED_QUIT } : { back: "bar-back", lock: "bar-lock-off", mouse: "bar-mouse-off", quit: "bar-quit" };
       for (const [id, name] of Object.entries(names)) taken[name] = await shotOf(page, await box(control(page, id as keyof typeof CONTROL_ACTIONS)));
     }
     shots.push(taken);
   }
   const [painted, sign] = shots;
-  const seen: Partial<Record<Control, SeenSign>> = {};
+  const seen: Record<string, SeenSign> = {};
   for (const name of CONTROLS) seen[name] = await seenSign(page, painted[name], sign[name], signs[name]);
-  return seen as Record<Control, SeenSign>;
+  // Its sign is where it was: dimmed it is not white.
+  seen[LOCKED_QUIT] = await seenSign(page, painted[LOCKED_QUIT], sign["bar-quit"], signs["bar-quit"]);
+  return seen as Record<Control | typeof LOCKED_QUIT, SeenSign>;
 }
 
-for (const size of [WINDOW, TOUCH]) {
-  test(`the sign of each control of Contraband is whole and stands out at ${size.width} × ${size.height}`, async ({ page }) => {
-    const seen = Object.entries(await seenControls(page, size));
-    test.info().annotations.push({ type: "contrast", description: seen.map(([name, { contrast }]) => `${name} ${contrast.toFixed(2)}`).join(", ") });
+for (const { of, size } of WORKSHOPS.flatMap((of) => [WINDOW, TOUCH].map((size) => ({ of, size })))) {
+  test(`the sign of each control of ${of.name} is whole and stands out at ${size.width} × ${size.height}`, async ({ page }) => {
+    const { [LOCKED_QUIT]: locked, ...controls } = await seenControls(page, of, size);
+    const seen = Object.entries(controls);
+    test.info().annotations.push({ type: "contrast", description: [...seen, [LOCKED_QUIT, locked] as const].map(([name, { contrast }]) => `${name} ${contrast.toFixed(2)}`).join(", ") });
     const wrong = seen.flatMap(([name, { share, margin, contrast }]) => [
       ...(Math.abs(share - 1) > 0.05 ? [`${name}: ${(100 * share).toFixed(1)} % of its sign is seen`] : []),
       ...(margin < 4 ? [`${name}: its sign is ${margin} px from the edge`] : []),
       ...(contrast < 3 ? [`${name}: its sign has a contrast of ${contrast.toFixed(2)}`] : []),
     ]);
     expect(wrong).toEqual([]);
+    expect(locked.contrast, "Quit with the lock on is as Quit without it").toBeLessThan(controls["bar-quit"].contrast);
   });
 }
 
-test("the controls of Contraband are said by their name in every language", async ({ page }) => {
-  await open(page, contraband(), WINDOW);
+for (const of of WORKSHOPS) test(`the controls of ${of.name} are said by their name in every language`, async ({ page }) => {
+  await open(page, contraband("en", { of }), WINDOW);
   for (const { tag } of TEN_LANGUAGES) {
-    const { sidebar } = written().texts[tag];
+    const { sidebar } = written(of).texts[tag];
     const names = ["back", "lock", "mouse", "quit"].map((id) => sidebar[id][0][0]);
-    await emitPanelChanged(page, contraband(tag));
+    await emitPanelChanged(page, contraband(tag, { of }));
     const keys = page.locator(".sidebar").getByRole("button");
     await expect(keys).toHaveText(names);
     for (const [at, name] of names.entries()) {
