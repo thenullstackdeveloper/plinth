@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-import { CLEAR, folderOf, PICTURES } from "./drawing.mjs";
+import { CLEAR, folderOf, LOOPS, PICTURES } from "./drawing.mjs";
 
 /** The pictures of Contraband, each with its width and its height. */
 const SIZES = {
@@ -20,7 +20,7 @@ const SIZES = {
   pad: [344, 339],
   "pad-tall": [344, 660],
   panel: [353, 152],
-  planet: [344, 456],
+  planet: [310, 410],
   plate: [173, 112],
   stereo: [344, 339],
   "stereo-tall": [344, 660],
@@ -28,6 +28,8 @@ const SIZES = {
   "terminal-tall": [344, 660],
 };
 const PIECES = ["case", "case-tall", "pad", "pad-tall", "planet", "stereo", "stereo-tall", "terminal", "terminal-tall"];
+/** The seconds of the loop of each picture that moves. The tall ones are those of the folders. */
+const SECONDS = { city: 8, planet: 8, case: 6, "case-tall": 6, stereo: 4, "stereo-tall": 4 };
 const CONTROLS = Object.keys(SIZES).filter((name) => name.startsWith("bar-"));
 
 const TEMPLATE = fileURLToPath(new URL("../../../crates/plinth-tauri/bundled-templates/contraband/", import.meta.url));
@@ -62,4 +64,10 @@ test("each control has its sign, and its picture on is not the one off", () => {
 
 test("the pieces are the ones with the roof seen around them", () => {
   expect([...CLEAR].sort()).toEqual(PIECES);
+});
+
+test("six pictures move, each with its loop, and nothing moves in the others", () => {
+  expect(LOOPS).toEqual(SECONDS);
+  const moving = Object.keys(PICTURES).filter((name) => /@keyframes|<animate|<set\b/.test(PICTURES[name]));
+  expect(moving.sort()).toEqual(Object.keys(SECONDS).sort());
 });

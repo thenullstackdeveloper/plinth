@@ -4296,9 +4296,9 @@ sidebar:
     }
 
     /// The pictures of Contraband, each with its width and its height: all there are in its folder,
-    /// every one on some button or behind the panel, and none that moves.
+    /// every one on some button or behind the panel. Six of them move.
     #[test]
-    fn the_pictures_of_contraband_are_all_used_and_still() {
+    fn the_pictures_of_contraband_are_all_used_and_six_move() {
         const PICTURES: [(&str, u32, u32); 19] = [
             ("bar-back", 264, 254),
             ("bar-lock-off", 264, 254),
@@ -4313,22 +4313,33 @@ sidebar:
             ("pad-tall", 344, 660),
             ("pad", 344, 339),
             ("panel", 353, 152),
-            ("planet", 344, 456),
+            ("planet", 310, 410),
             ("plate", 173, 112),
             ("stereo-tall", 344, 660),
             ("stereo", 344, 339),
             ("terminal-tall", 344, 660),
             ("terminal", 344, 339),
         ];
+        const MOVING: [&str; 6] = [
+            "case",
+            "case-tall",
+            "city",
+            "planet",
+            "stereo",
+            "stereo-tall",
+        ];
         let expected =
             PICTURES.map(|(name, width, height)| (format!("images/{name}.webp"), width, height));
 
         let template = load_bundled(CONTRABAND);
         let mut used = Vec::new();
+        let mut moving = Vec::new();
         for image in template.images() {
             match &image.origin {
                 ImageOrigin::File(path) => {
-                    assert!(!image.animated, "{} moves", image.origin);
+                    if image.animated {
+                        moving.push(path.as_str().to_string());
+                    }
                     used.push((path.as_str().to_string(), image.width, image.height));
                 }
                 ImageOrigin::Library(icon) => {
@@ -4338,6 +4349,10 @@ sidebar:
         }
         used.sort();
         assert_eq!(used, expected);
+        moving.sort();
+        let mut expected_moving = MOVING.map(|name| format!("images/{name}.webp"));
+        expected_moving.sort();
+        assert_eq!(moving, expected_moving, "the ones that move");
 
         let images = shipped_dir_path("contraband").join("images");
         let mut shipped: Vec<String> = std::fs::read_dir(images)

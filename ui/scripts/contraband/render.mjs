@@ -16,10 +16,21 @@ import { fileURLToPath } from "node:url";
 
 import { dress } from "../template-pictures/dress.mjs";
 import { renderAll } from "../template-pictures/encode.mjs";
-import { CLEAR, folderOf, PICTURES } from "./drawing.mjs";
+import { CLEAR, folderOf, LOOPS, PICTURES } from "./drawing.mjs";
 import { SHEET } from "./sheet.mjs";
 
 const TEMPLATES = new URL("../../../crates/plinth-tauri/bundled-templates/", import.meta.url);
+
+/**
+ * The second of its loop a picture starts at, 0 if it is not here. The first frame is all that is seen
+ * with Reduce motion: at 2 the freighter is whole, clear of the sign, which is lit, and the planet has land
+ * in front.
+ */
+const STARTS = { city: 2, planet: 2 };
+
+/** The colour of the city behind the planet, and how well it is saved: it is large and all of it turns. */
+const BEHIND = { planet: "#1d4550" };
+const QUALITIES = { planet: 55 };
 
 const args = process.argv.slice(2);
 if (args.includes("--yaml")) {
@@ -28,7 +39,11 @@ if (args.includes("--yaml")) {
 } else {
   await renderAll(args, {
     pictures: PICTURES,
+    loops: LOOPS,
+    starts: STARTS,
     clear: CLEAR,
+    behind: BEHIND,
+    qualities: QUALITIES,
     folderOf,
     template: "crates/plinth-tauri/bundled-templates/contraband",
     scratch: "contraband-pictures",

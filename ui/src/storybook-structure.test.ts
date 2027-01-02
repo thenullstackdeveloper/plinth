@@ -1,6 +1,7 @@
 import { storyNameFromExport } from "storybook/internal/csf";
 import { expect, test } from "vitest";
 
+import storybook from "../.storybook/main";
 import inventory from "./story-inventory.txt?raw";
 
 type StoryLike = { name?: string; tags?: string[] };
@@ -113,13 +114,22 @@ test.each([
   expect(stories, `no story loads ${name} with import()`).not.toEqual([]);
 });
 
+/** The moving pictures of the built-in templates, by the folder of each. */
+const MOVING = {
+  desktop: ["cabin", "scope", "games", "windows", "media"],
+  contraband: ["city", "planet", "case", "case-tall", "stereo", "stereo-tall"],
+};
+
 /**
- * The moving pictures of the built-in `desktop/` are over two megabytes, and its fixture, which
- * several stories take, only names them: they come from the folder of the template when one is shown.
+ * They are over two megabytes in `desktop/` and over four in `contraband/`, and the fixture of each,
+ * which several stories may take, only names them: they come from the folder of the template when one
+ * is shown.
  */
-test.each(["cabin", "scope", "games", "windows", "media"])("%s.webp of desktop is only loaded when it is shown", (name) => {
+test.each(
+  Object.entries(MOVING).flatMap(([template, names]) => names.map((name) => [name, template])),
+)("%s.webp of %s is only loaded when it is shown", (name, template) => {
   const picture = (query: string) =>
-    String.raw`["'\x60][^"'\x60\n]*\/bundled-templates\/desktop\/images\/${name}\.webp${query}["'\x60]`;
+    String.raw`["'\x60][^"'\x60\n]*\/bundled-templates\/${template}\/images\/${name}\.webp${query}["'\x60]`;
   const loads = (patterns: RegExp[]) =>
     sources.filter(([, source]) => patterns.some((pattern) => pattern.test(source))).map(([path]) => path);
   const eager = loads(onLoadingOf(picture(String.raw`[^"'\x60\n]*`)));
@@ -128,6 +138,12 @@ test.each(["cabin", "scope", "games", "windows", "media"])("%s.webp of desktop i
   expect(byUrl, `without ?inline ${name}.webp is a URL, which the panel does not paint`).toEqual([]);
   const onDemand = loads([onDemandOf(picture(String.raw`\?inline`))]);
   expect(onDemand, `nothing loads ${name}.webp?inline with import()`).not.toEqual([]);
+});
+
+/** They are outside `ui/`, and a story that asks for a file Vite does not serve shows nothing. */
+test.each(Object.keys(MOVING))("the Storybook serves the pictures of %s", async (template) => {
+  const { server } = await storybook.viteFinal!({}, {} as never);
+  expect(server?.fs?.allow).toContain(`../crates/plinth-tauri/bundled-templates/${template}/images`);
 });
 
 /** Without `?inline` a WebP comes as a URL, which the panel does not paint: it takes only `data:` images. */
