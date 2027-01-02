@@ -35,7 +35,7 @@ export function changedPercent(before, after) {
   return Math.round((changed / (before.length / 4)) * 1000) / 10;
 }
 
-const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off", "pictures", "out"];
+const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off", "pictures", "out", "script"];
 /** The options without a value: there or not. */
 const SWITCHES = ["hidden"];
 
@@ -76,6 +76,7 @@ export function parseOptions(argv, { cwd }) {
     display: given.display,
     exe: given.exe && resolve(cwd, given.exe),
     out: given.out && resolve(cwd, given.out),
+    script: given.script && resolve(cwd, given.script),
     hidden: given.hidden ?? false,
     windowsOff: windowsOff === "on",
   };
@@ -99,10 +100,10 @@ export function preferences(users, { display, motion, pictures, template, window
   };
 }
 
-/** What the Plinth measured is started with: `env`, its own folder and record, and no debugging port. */
-export function environment(env, { dir, record }) {
-  const { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: _, ...rest } = env;
-  return { ...rest, PLINTH_TEST_DIR: dir, PLINTH_TEST_RECORD: record };
+/** What the Plinth measured is started with: `env`, its own folder and record, the `script` its page runs, if any, and no debugging port. */
+export function environment(env, { dir, record, script }) {
+  const { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: _, PLINTH_TEST_SCRIPT: __, ...rest } = env;
+  return { ...rest, PLINTH_TEST_DIR: dir, PLINTH_TEST_RECORD: record, ...(script && { PLINTH_TEST_SCRIPT: script }) };
 }
 
 /** Why Plinth did not open the template asked for, from what it wrote in its `log`, or `undefined`. */
@@ -189,7 +190,7 @@ async function measure(options) {
   // `detached`: Node ends its ordinary children with itself, before Plinth can close as it should.
   const plinth = spawn(exe, [], {
     detached: true,
-    env: environment(process.env, { dir: data, record }),
+    env: environment(process.env, { dir: data, record, script: options.script }),
     // To a file, that outlives this process: WebView2 writes there as it closes.
     stdio: ["pipe", "ignore", openSync(log, "w")],
   });

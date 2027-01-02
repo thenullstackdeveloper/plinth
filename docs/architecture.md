@@ -799,7 +799,8 @@ boundary and **only sends intent, never keys**.
   a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
   it starts, and a line of its standard input picks an item of the tray's menu (`pick <id>`) or asks
   which templates it lists (`menu`), since no test can reach the tray. `PLINTH_TEST_DISPLAYS` gives the
-  window guard two displays made up on the only one there is. What the guard hears and does is written in
+  window guard two displays made up on the only one there is. `PLINTH_TEST_SCRIPT` is a file
+  that each page runs before anything of its own, for a measure of the panel with something changed. What the guard hears and does is written in
   `windows-off.log`, in the folder of the test: a line each, after the milliseconds since Plinth started, with
   the class and the program of each window moved, from where and to where, and never its title. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.

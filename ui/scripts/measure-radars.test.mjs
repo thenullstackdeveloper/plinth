@@ -18,6 +18,8 @@ const TEXTS = join(tauri, "tests", "fixtures", "night-shift-text");
 describe("what the radars cost", () => {
   it("is measured in turns", () => {
     expect(turns(3)).toEqual(["radars", "texts", "radars", "texts", "radars", "texts"]);
+    // With several, none of them is always the first, nor after the same one each time the computer warms up.
+    expect(turns(3, ["a", "b", "c", "d"])).toEqual(["a", "b", "c", "d", "b", "c", "d", "a", "c", "d", "a", "b"]);
   });
 
   it("is the median of the differences of each turn, with the noise there is between two times of the same", () => {
@@ -53,6 +55,26 @@ describe("what the radars cost", () => {
     expect(said([20], [12]), "there is one alone").toHaveLength(1);
   });
 
+  it("is told of each pace, over the same texts", () => {
+    const all = (...cpu) => cpu.map((one) => ({ cpu: one, gpu: null }));
+    const others = { ten: all(14, 15, 14.5), still: all(12.5, 12.6, 12.4) };
+    expect(summary(all(17, 18, 17.5), all(12.5, 12.5, 12.5), others)).toEqual([
+      "Radars: 17.5 % of a core (17.0, 18.0, 17.5); graphics card: not read",
+      "Radars at 10: 14.5 % of a core (14.0, 15.0, 14.5); graphics card: not read",
+      "Radars still: 12.5 % of a core (12.5, 12.6, 12.4); graphics card: not read",
+      "Texts: 12.5 % of a core (12.5, 12.5, 12.5); graphics card: not read",
+      "The radars cost +5.0 points of a core (noise 1.0)",
+      "At 10 they cost +2.0 points of a core (noise 1.0)",
+      "Still they cost +0.0 points of a core (noise 0.2)",
+    ]);
+    const undecided = summary(all(17, 17, 17), all(12.5, 12.5, 12.5), { ten: all(13, 14, 15) });
+    expect(undecided.slice(3)).toEqual([
+      "The radars cost +4.5 points of a core (noise 0.0)",
+      "At 10 they cost +1.5 points of a core (noise 2.0)",
+      "In some turns they cost over 1 point and in others they do not: it has to be measured for longer.",
+    ]);
+  });
+
   it("is of times that were measured in the same way", () => {
     const one = { size: { width: 1920, height: 480 }, counted: "cycles" };
     expect(apart([one, { ...one }])).toBeUndefined();
@@ -65,7 +87,8 @@ describe("the command", () => {
   const cwd = "/somewhere";
 
   it("needs nothing to measure what has to be measured", () => {
-    expect(parseOptions([], { cwd })).toEqual({ seconds: 60, times: 3, exe: undefined, display: undefined, alarm: false });
+    expect(parseOptions([], { cwd })).toEqual({ seconds: 60, times: 3, exe: undefined, display: undefined, alarm: false, paces: false });
+    expect(parseOptions(["--paces"], { cwd }).paces).toBe(true);
     expect(parseOptions(["--", "--seconds", "15", "--alarm", "--times", "1"], { cwd })).toMatchObject({ seconds: 15, times: 1, alarm: true });
   });
 
@@ -125,6 +148,7 @@ describe("how long it takes", () => {
     const options = parseOptions([], { cwd: "/" });
     expect(eachTime(options) * options.times).toBe(60);
     expect(minutes(options)).toBe(4);
+    expect(minutes({ ...options, paces: true }), "four of them and not two").toBe(8);
     // Never less than was asked for, and a whole number, which is what `measure.mjs` takes.
     expect(eachTime({ seconds: 10, times: 3 })).toBe(4);
   });

@@ -124,6 +124,10 @@ one more if they cost over a point in some turns and not in others:
 node ui/scripts/measure-radars.mjs
 ```
 
+With `--paces` it measures them at ten moves each second and still too, with the rest of Night Shift as it is: some
+eight minutes. A script does it in the page of the Plinth that is measured (`PLINTH_TEST_SCRIPT`, a file that only a
+test build reads), since Plinth has one pace.
+
 ## The Storybook
 
 It shows the design system: every component under each theme, the tones, the token reference and an

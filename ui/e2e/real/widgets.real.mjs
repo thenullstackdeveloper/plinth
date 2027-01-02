@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { expect, test as base } from "@playwright/test";
 
+import { paceScript } from "../../scripts/radar-pace.mjs";
+import { momentsOf } from "../moments.ts";
 import { dotsIn, isRed } from "../radar.ts";
 import { DATA_ROOT, shot, startPlinth } from "./plinth.mjs";
 import { click } from "./windows.mjs";
@@ -30,14 +32,16 @@ const SETTLES = { timeout: 90_000 };
 
 /** The real panel with `METERS`, which writes its keys down instead of sending them. */
 const test = base.extend({
+  /** What its page runs before anything of its own. */
+  script: [undefined, { option: true }],
   // Playwright reads the first parameter: it has to be a pattern.
-  plinth: async ({}, use) => {
+  plinth: async ({ script }, use) => {
     const dir = mkdtempSync(join(DATA_ROOT, "meters-"));
     const template = join(dir, "meters");
     mkdirSync(template);
     writeFileSync(join(template, "template.yaml"), METERS);
     try {
-      const plinth = await startPlinth({ template, record: true });
+      const plinth = await startPlinth({ template, record: true, script });
       try {
         await use(plinth);
       } finally {
@@ -135,3 +139,14 @@ test("a tap on a widget sends the keys of its button, and one that only shows se
   // Only those of the second: what the first had sent would come before.
   await expect.poll(() => plinth.recorded(), { timeout: 5_000 }).toBe("key 50 down\nkey 50 up\n");
 });
+
+// What `measure-radars.mjs --paces` measures: that the page of the real panel runs the script it is given.
+for (const [name, script, each] of [["as Plinth has them", undefined, 15], ["at ten", paceScript(10), 10], ["still", paceScript(0), 0]]) {
+  test.describe(`the radars ${name}`, () => {
+    test.use({ script });
+    test(`move ${each} times each second`, async ({ plinth: { page } }) => {
+      await until(page, "RAM", () => true, SETTLES);
+      expect((await momentsOf(page)).moments).toHaveLength(each);
+    });
+  });
+}

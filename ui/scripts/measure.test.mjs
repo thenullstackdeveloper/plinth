@@ -163,7 +163,7 @@ describe("the options", () => {
     expect(() => parse("--template", "cristal", "mosaico")).toThrow(/mosaico/);
   });
 
-  it.each(["--template", "--motion", "--seconds", "--display", "--exe", "--windows-off", "--pictures"])("names %s without its value", (option) => {
+  it.each(["--template", "--motion", "--seconds", "--display", "--exe", "--windows-off", "--pictures", "--script"])("names %s without its value", (option) => {
     const others = option === "--template" ? [] : ["--template", "cristal"];
     expect(() => parse(...others, option)).toThrow(option);
     // The next option is not its value.
@@ -298,6 +298,10 @@ describe("the Plinth that is measured", () => {
   it("has a folder and a record of its own, and opens no debugging port", () => {
     const env = { PATH: "p", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333", PLINTH_TEST_DIR: "x" };
     expect(environment(env, { dir: "d", record: "r" })).toEqual({ PATH: "p", PLINTH_TEST_DIR: "d", PLINTH_TEST_RECORD: "r" });
+    // One that was there for something else is not of this measure.
+    const script = { ...env, PLINTH_TEST_SCRIPT: "y" };
+    expect(environment(script, { dir: "d", record: "r" })).not.toHaveProperty("PLINTH_TEST_SCRIPT");
+    expect(environment(script, { dir: "d", record: "r", script: "s.js" })).toMatchObject({ PLINTH_TEST_SCRIPT: "s.js" });
   });
 
   it("says when it did not open the template asked for", () => {

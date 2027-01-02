@@ -2,7 +2,7 @@
 //! published program): it keeps its data in the folder `PLINTH_TEST_DIR`
 //! names, never in the user's; writes the keys and the launchers down in the
 //! file `PLINTH_TEST_RECORD` names, if there is one, instead of sending and
-//! opening them; waits before it deletes anything while a file says so; and closes when whoever started it goes.
+//! opening them; waits before it deletes anything while a file says so; runs a script in its pages if it is given one; and closes when whoever started it goes.
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;
@@ -17,7 +17,7 @@ use plinth_infra::cursor::Rect;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
 use plinth_infra::window_guard::{Display, Note};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{plugin, AppHandle, Builder, Manager, Runtime};
 
 use crate::commands::Outputs;
 use crate::tray::{self, TrayMenu, TrayTemplateItems};
@@ -40,6 +40,33 @@ pub const LANGUAGE_VARIABLE: &str = "PLINTH_TEST_LANGUAGE";
 /// `panel=0,0,1024,300;main=0,300,1024,468`: the corner of each, its width and
 /// its height.
 pub const DISPLAYS_VARIABLE: &str = "PLINTH_TEST_DISPLAYS";
+
+/// The file of a script that each page runs before anything of its own: a
+/// measure looks at the panel as it would be with something changed.
+pub const SCRIPT_VARIABLE: &str = "PLINTH_TEST_SCRIPT";
+
+/// What the file `path`, the one of [`SCRIPT_VARIABLE`], says, if it is set.
+pub fn page_script(path: Option<OsString>) -> Result<Option<String>, String> {
+    let read = |path| std::fs::read_to_string(path).map_err(|e| format!("{SCRIPT_VARIABLE}: {e}"));
+    path.map(read).transpose()
+}
+
+/// `builder` with the script of [`page_script`] in its pages, if there is
+/// one. If it cannot be read the process ends here, with code 2: without it
+/// another thing would be measured.
+pub fn with_page_script<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    match page_script(std::env::var_os(SCRIPT_VARIABLE)) {
+        Ok(None) => builder,
+        Ok(Some(script)) => {
+            let plugin = plugin::Builder::<R>::new("plinth-test-page");
+            builder.plugin(plugin.js_init_script(script).build())
+        }
+        Err(e) => {
+            eprintln!("plinth: {e}");
+            std::process::exit(2);
+        }
+    }
+}
 
 /// The displays `value`, the one of [`DISPLAYS_VARIABLE`], names.
 pub fn made_up_displays(value: &str) -> Option<Vec<Display>> {
@@ -363,6 +390,19 @@ mod tests {
             system_languages(Some("en-US,es-ES")),
             Some(tags(&["es-ES", "en-US"]))
         );
+    }
+
+    #[test]
+    fn the_script_of_the_page_is_what_its_file_says() {
+        let folder = Folder::new("page-script");
+        let file = folder.0.join("pace.js");
+        std::fs::write(&file, "document.title = 'slow';").unwrap();
+        assert_eq!(page_script(None), Ok(None), "the page is as it is");
+        let script = page_script(Some(file.clone().into()));
+        assert_eq!(script.unwrap().unwrap(), "document.title = 'slow';");
+        std::fs::remove_file(&file).unwrap();
+        let why = page_script(Some(file.into())).unwrap_err();
+        assert!(why.starts_with("PLINTH_TEST_SCRIPT: "), "{why}");
     }
 
     #[test]

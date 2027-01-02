@@ -13,12 +13,15 @@
 //
 // `--exe` measures a test build that is there already, `--seconds` is how long each one is measured in all, `--times`, in
 // how many times, and `--display`, where. `--alarm` has the radar of the memory in its alarm all the time, whose edge
-// beats, with the moving pictures on Balanced, which slow all the rest.
+// beats, with the moving pictures on Balanced, which slow all the rest. `--paces` measures the radars at ten moves each second
+// and still too, with the rest of Night Shift as it is: some eight minutes, and its lines are in `paces-of-radars.txt`.
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { paceScript } from "./radar-pace.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..");
@@ -29,8 +32,21 @@ const WIDGET = "widgets/performance-meter/widget.yaml";
 /** How this same file is asked to be the process of `sweeper`. */
 const SWEEP = "--sweep";
 
-/** What is measured and in which order: one of each, `times` times. */
-export const turns = (times) => Array.from({ length: times }, () => ["radars", "texts"]).flat();
+/** The two that are always measured. */
+const BOTH = ["radars", "texts"];
+
+/** What the radars would cost at another pace, with `--paces`: how many times they move each second, and how it is told. */
+const PACES = {
+  ten: { each: 10, name: "Radars at 10", say: "At 10 they cost" },
+  still: { each: 0, name: "Radars still", say: "Still they cost" },
+};
+
+/** What is measured with those options. */
+const measuredWith = ({ paces }) => (paces ? ["radars", ...Object.keys(PACES), "texts"] : BOTH);
+
+/** In which order `all` are measured: one of each, `times` times. Several begin each time with the next one, so that none is always the first. */
+export const turns = (times, all = BOTH) =>
+  Array.from({ length: times }, (_, time) => all.map((_, at) => all[(at + (all.length > 2 ? time : 0)) % all.length])).flat();
 
 /** What each time takes besides what it measures: Plinth starts, settles and closes. */
 const BESIDES_SECONDS = 20;
@@ -39,7 +55,7 @@ const BESIDES_SECONDS = 20;
 export const eachTime = ({ seconds, times }) => Math.ceil(seconds / times);
 
 /** How many minutes the panel is covered. */
-export const minutes = (options) => Math.ceil((2 * options.times * (eachTime(options) + BESIDES_SECONDS)) / 60);
+export const minutes = (options) => Math.ceil((measuredWith(options).length * options.times * (eachTime(options) + BESIDES_SECONDS)) / 60);
 
 const tenths = (number) => Math.round(number * 10) / 10;
 
@@ -79,26 +95,34 @@ export function apart(all) {
 }
 
 /**
- * The three lines: `radars` and `texts` are the results of `measure.mjs`, in the order they came. And one more if in
- * some turns it is over `AT_MOST` and in others it is not.
+ * The three lines: `radars` and `texts` are the results of `measure.mjs`, in the order they came. And two for each pace of
+ * `others`. What is over `AT_MOST` in some turns and not in others has one more after it.
  */
-export function summary(radars, texts) {
+export function summary(radars, texts, others = {}) {
   const line = (name, all) => {
     const cpu = all.map((one) => one.cpu);
     const gpu = all.map((one) => one.gpu).filter((one) => one !== null);
     const card = gpu.length < all.length ? "not read" : `${median(gpu).toFixed(1)} %`;
     return `${name}: ${median(cpu).toFixed(1)} % of a core (${cpu.map((one) => one.toFixed(1)).join(", ")}); graphics card: ${card}`;
   };
-  const of = (what) => compare(radars.map(what), texts.map(what));
-  const [cpu, hasCard] = [of(({ cpu }) => cpu), [...radars, ...texts].every(({ gpu }) => gpu !== null)];
-  const isOver = new Set(radars.map((one, turn) => tenths(one.cpu - texts[turn].cpu) > AT_MOST));
   const noise = ({ noise }) => (noise === null ? "with one of each, no noise to tell" : `noise ${noise.toFixed(1)}`);
-  const card = hasCard ? of(({ gpu }) => gpu) : null;
+  const cost = (say, all) => {
+    const of = (what) => compare(all.map(what), texts.map(what));
+    const cpu = of((one) => one.cpu);
+    const card = [...all, ...texts].every(({ gpu }) => gpu !== null) ? of(({ gpu }) => gpu) : null;
+    const isOver = new Set(all.map((one, turn) => tenths(one.cpu - texts[turn].cpu) > AT_MOST));
+    return [
+      `${say} ${signed(cpu.more)} points of a core (${noise(cpu)})${card === null ? "" : `, and ${signed(card.more)} of the graphics card (${noise(card)})`}`,
+      ...(isOver.size > 1 ? [`In some turns they cost over ${AT_MOST} point and in others they do not: it has to be measured for longer.`] : []),
+    ];
+  };
+  const paces = Object.entries(others);
   return [
     line("Radars", radars),
+    ...paces.map(([which, all]) => line(PACES[which].name, all)),
     line("Texts", texts),
-    `The radars cost ${signed(cpu.more)} points of a core (${noise(cpu)})${card === null ? "" : `, and ${signed(card.more)} of the graphics card (${noise(card)})`}`,
-    ...(isOver.size > 1 ? [`In some turns they cost over ${AT_MOST} point and in others they do not: it has to be measured for longer.`] : []),
+    ...cost("The radars cost", radars),
+    ...paces.flatMap(([which, all]) => cost(PACES[which].say, all)),
   ];
 }
 
@@ -122,12 +146,12 @@ export function withRadars(to, isAlarm = false) {
 
 /** What the command line `argv` asks for, with its paths from `cwd`. Throws an error for the user. */
 export function parseOptions(argv, { cwd }) {
-  const options = { seconds: 60, times: 3, exe: undefined, display: undefined, alarm: false };
+  const options = { seconds: 60, times: 3, exe: undefined, display: undefined, alarm: false, paces: false };
   const words = argv.filter((word) => word !== "--");
   while (words.length > 0) {
     const name = words.shift().replace(/^--/, "");
-    if (name === "alarm") {
-      options.alarm = true;
+    if (name === "alarm" || name === "paces") {
+      options[name] = true;
       continue;
     }
     if (!Object.hasOwn(options, name)) throw new Error(`Unknown option: ${name}`);
@@ -207,10 +231,10 @@ export function useless(result, log) {
 }
 
 /** One time of `measure.mjs` with the template in `folder`, which leaves all it has in `out`: its `result.json`. Throws what it said if it could not. */
-async function measured(folder, out, options, exe, clean) {
+async function measured(folder, out, options, exe, clean, script) {
   const { display, alarm } = options;
   const args = ["--template", folder, "--seconds", eachTime(options), "--exe", exe, "--out", out, "--pictures", alarm ? "balanced" : "quality"];
-  const child = spawn(process.execPath, [join(here, "measure.mjs"), ...args.map(String), ...(display ? ["--display", display] : [])], {
+  const child = spawn(process.execPath, [join(here, "measure.mjs"), ...args.map(String), ...(display ? ["--display", display] : []), ...(script ? ["--script", script] : [])], {
     stdio: ["ignore", "ignore", "pipe"],
   });
   clean.going(child.pid);
@@ -260,18 +284,23 @@ async function main(argv) {
   try {
     withRadars(join(folder, "radars"), options.alarm);
     withTexts(join(folder, "texts"));
-    const results = { radars: [], texts: [] };
-    for (const which of turns(options.times)) {
+    const all = measuredWith(options);
+    const results = Object.fromEntries(all.map((which) => [which, []]));
+    for (const which of turns(options.times, all)) {
       const out = join(folder, `${which}-${results[which].length}`);
-      const result = await measured(join(folder, which), out, options, exe, clean);
+      const pace = PACES[which];
+      const script = pace && join(folder, `${which}.js`);
+      if (pace) writeFileSync(script, paceScript(pace.each));
+      const result = await measured(join(folder, pace ? "radars" : which), out, options, exe, clean, script);
       results[which].push(result);
       console.log(`${which}: ${result.cpu} % of a core, ${passed()} s from the start`);
     }
-    const why = apart([...results.radars, ...results.texts]);
+    const why = apart(Object.values(results).flat());
     if (why !== undefined) throw new Error(why);
     const { width, height } = results.radars[0].size;
-    const lines = summary(results.radars, results.texts);
-    writeFileSync(join(root, options.alarm ? "alarm-of-radars.txt" : "radars.txt"), `${lines.join("\n")}\n`);
+    const { radars, texts, ...others } = results;
+    const lines = summary(radars, texts, others);
+    writeFileSync(join(root, options.alarm ? "alarm-of-radars.txt" : options.paces ? "paces-of-radars.txt" : "radars.txt"), `${lines.join("\n")}\n`);
     console.log(`\nAt ${width} × ${height}, in ${passed()} s:\n${lines.join("\n")}`);
   } finally {
     await clean.done();

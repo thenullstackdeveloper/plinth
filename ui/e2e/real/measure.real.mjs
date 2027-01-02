@@ -70,6 +70,7 @@ function environment(variables = {}) {
   for (const name of [
     "PLINTH_TEST_DIR",
     "PLINTH_TEST_RECORD",
+    "PLINTH_TEST_SCRIPT",
     "PLINTH_TEST_SETTINGS",
     "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
   ]) {
@@ -472,13 +473,14 @@ test("cut short, it leaves nothing behind", async ({ desk: { normal } }) => {
  * the one of anybody, so there is no limit: it is told, and it only fails if it cannot be measured. Each time takes
  * some twenty seconds more than it measures.
  */
-for (const { name, args, times } of [
+for (const { name, args, times, paces = false } of [
   { name: "what the radars of Night Shift cost is told", args: [], times: 3 },
   // The edge of a key in its alarm beats all the time, also with Balanced, which slows the rest.
   { name: "what the radars cost in their alarm with Balanced is told", args: ["--alarm", "--times", "1"], times: 1 },
+  { name: "what the radars would cost at another pace is told", args: ["--paces", "--times", "1", "--seconds", "5"], times: 1, paces: true },
 ]) {
   test(name, async () => {
-    test.setTimeout(2 * times * 90_000);
+    test.setTimeout((paces ? 4 : 2) * times * 90_000);
     const before = made();
     const users = contents(USERS);
     const from = Date.now();
@@ -497,13 +499,20 @@ for (const { name, args, times } of [
       const number = String.raw`\d+\.\d`;
       const each = Array(times).fill(number).join(", ");
       expect(lines[0]).toMatch(new RegExp(`^Radars: ${number} % of a core \\(${each}\\)`));
-      expect(lines[1]).toMatch(new RegExp(`^Texts: ${number} % of a core \\(${each}\\)`));
-      expect(lines[2]).toMatch(new RegExp(`^The radars cost [+−]${number} points of a core`));
+      if (paces) {
+        expect(lines[1]).toMatch(new RegExp(`^Radars at 10: ${number} % of a core`));
+        expect(lines[2]).toMatch(new RegExp(`^Radars still: ${number} % of a core`));
+      }
+      const rest = lines.slice(paces ? 3 : 1);
+      expect(rest[0]).toMatch(new RegExp(`^Texts: ${number} % of a core \\(${each}\\)`));
+      const cost = rest.slice(1).filter((line) => !line.startsWith("In some turns"));
+      const say = ["The radars cost", ...(paces ? ["At 10 they cost", "Still they cost"] : [])];
+      expect(cost).toEqual(say.map((words) => expect.stringMatching(new RegExp(`^${words} [+−]${number} points of a core`))));
       // Its own folders, and nothing of the user's.
       expect(made().filter((each) => each.startsWith("radars-") && !before.includes(each))).toEqual([]);
       expect(contents(USERS)).toEqual(users);
     } finally {
-      await cleanUp(measure, [], before.concat("radars.txt", "alarm-of-radars.txt"));
+      await cleanUp(measure, [], before.concat("radars.txt", "alarm-of-radars.txt", "paces-of-radars.txt"));
     }
   });
 }

@@ -374,6 +374,18 @@ fn setup() -> (Option<DataDir>, Outputs) {
     (Some(data), outputs)
 }
 
+/// What the windows are made with.
+#[cfg(not(feature = "test-mode"))]
+fn builder() -> tauri::Builder<tauri::Wry> {
+    tauri::Builder::default()
+}
+
+/// The same for a test build, with the script of the test in its pages.
+#[cfg(feature = "test-mode")]
+fn builder() -> tauri::Builder<tauri::Wry> {
+    test_mode::with_page_script(tauri::Builder::default())
+}
+
 pub fn run() {
     let (data, outputs) = setup();
     // A second Plinth ends here, before any window or tray icon exists.
@@ -382,7 +394,7 @@ pub fn run() {
         instance::Startup::AlreadyRunning => return,
         instance::Startup::Run(lock) => lock,
     };
-    tauri::Builder::default()
+    builder()
         .setup(move |app| {
             let data = data.ok_or(NO_CONFIG_DIR)?;
             // The built-in templates are installed next to the executable
