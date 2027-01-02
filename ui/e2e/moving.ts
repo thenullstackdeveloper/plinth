@@ -53,10 +53,10 @@ export type Apart = { frame: number; apart: number; square: [number, number] };
 
 /**
  * The frames of the animated WebP `uri`, each as it is seen once it is painted on those before it, against `drawn`,
- * which has as many. The picture may start at any of them: it is the one its first frame is nearest to. `worst` has
- * the farthest first. Both are compared over the colour `behind`.
+ * which has as many, or one for every so many of them. The picture may start at any of them: `start` is the one its
+ * first frame is nearest to. `worst` has the farthest first. Both are compared over the colour `behind`.
  */
-export const framesApart = (page: Page, uri: string, drawn: string[], behind: string): Promise<{ frames: number; worst: Apart[] }> =>
+export const framesApart = (page: Page, uri: string, drawn: string[], behind: string): Promise<{ frames: number; start: number; worst: Apart[] }> =>
   page.evaluate(
     async ({ uri, drawn, behind }) => {
       const SIDE = 16;
@@ -67,15 +67,13 @@ export const framesApart = (page: Page, uri: string, drawn: string[], behind: st
         context.drawImage(source, 0, 0);
         return context.getImageData(0, 0, width, height).data;
       };
-      const shots: Uint8ClampedArray[] = [];
-      let [width, height] = [0, 0];
-      for (const shot of drawn) {
+      const shotOf = async (at: number) => {
         const image = new Image();
-        image.src = shot;
+        image.src = drawn[at];
         await image.decode();
-        ({ width, height } = image);
-        shots.push(pixelsOf(image, width, height));
-      }
+        return { width: image.width, height: image.height, pixels: pixelsOf(image, image.width, image.height) };
+      };
+      const { width, height } = await shotOf(0);
       const farthest = (one: Uint8ClampedArray, other: Uint8ClampedArray) => {
         const across = Math.ceil(width / SIDE);
         const sums = [0, 1, 2].map(() => new Float64Array(across * Math.ceil(height / SIDE)));
@@ -99,21 +97,23 @@ export const framesApart = (page: Page, uri: string, drawn: string[], behind: st
       const decoder = new ImageDecoder({ data: bytes, type: "image/webp" });
       await decoder.tracks.ready;
       const frames = decoder.tracks.selectedTrack!.frameCount;
+      const every = frames / drawn.length;
       let start = 0;
       const worst = [];
-      for (let frame = 0; frame < frames; frame++) {
+      for (let frame = 0; frame < frames; frame += every) {
         const { image } = await decoder.decode({ frameIndex: frame });
         if (image.displayWidth !== width || image.displayHeight !== height) throw new Error(`${image.displayWidth} × ${image.displayHeight}, and it is drawn at ${width} × ${height}`);
         const seen = pixelsOf(image, width, height);
         image.close();
         if (frame === 0) {
-          const far = shots.map((shot) => farthest(seen, shot).whole);
+          const far: number[] = [];
+          for (let at = 0; at < drawn.length; at++) far.push(farthest(seen, (await shotOf(at)).pixels).whole);
           start = far.indexOf(Math.min(...far));
         }
-        const { apart, square } = farthest(seen, shots[(start + frame) % shots.length]);
+        const { apart, square } = farthest(seen, (await shotOf((start + frame / every) % drawn.length)).pixels);
         worst.push({ frame, apart, square });
       }
-      return { frames, worst: worst.sort((one, other) => other.apart - one.apart) };
+      return { frames, start: start * every, worst: worst.sort((one, other) => other.apart - one.apart) };
     },
     { uri, drawn, behind },
   );

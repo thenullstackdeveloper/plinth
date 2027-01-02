@@ -7,6 +7,7 @@ import { CLEAR, folderOf, LOOPS, PICTURES } from "./drawing.mjs";
 
 /** The pictures of Contraband, each with its width and its height. */
 const SIZES = {
+  amber: [353, 112],
   "bar-back": [264, 254],
   "bar-lock-off": [264, 254],
   "bar-lock-on": [264, 254],
@@ -16,12 +17,14 @@ const SIZES = {
   case: [344, 339],
   "case-tall": [344, 660],
   city: [1920, 480],
+  cyan: [353, 112],
   hour: [353, 112],
   pad: [344, 339],
   "pad-tall": [344, 660],
   panel: [353, 152],
   planet: [310, 410],
   plate: [173, 112],
+  red: [353, 112],
   stereo: [344, 339],
   "stereo-tall": [344, 660],
   terminal: [344, 339],
@@ -30,6 +33,8 @@ const SIZES = {
 const PIECES = ["case", "case-tall", "pad", "pad-tall", "planet", "stereo", "stereo-tall", "terminal", "terminal-tall"];
 /** The seconds of the loop of each picture that moves. The tall ones are those of the folders. */
 const SECONDS = { city: 8, planet: 8, case: 6, "case-tall": 6, stereo: 4, "stereo-tall": 4 };
+/** The screens under the two meters, which are of their widget. */
+const GLASSES = ["amber", "cyan", "red"];
 const CONTROLS = Object.keys(SIZES).filter((name) => name.startsWith("bar-"));
 
 const TEMPLATE = fileURLToPath(new URL("../../../crates/plinth-tauri/bundled-templates/contraband/", import.meta.url));
@@ -42,9 +47,11 @@ test("every picture is drawn here, of its size", () => {
 });
 
 test("every picture is in the folder of the template, and there is no other", () => {
-  const missing = Object.keys(PICTURES).filter((name) => !existsSync(`${TEMPLATE}${folderOf(name)}/${name}.webp`));
-  expect(missing).toEqual([]);
-  expect(readdirSync(`${TEMPLATE}images`).sort()).toEqual(Object.keys(SIZES).map((name) => `${name}.webp`).sort());
+  const places = Object.keys(SIZES).map((name) => `${GLASSES.includes(name) ? "widgets/performance-meter" : "images"}/${name}.webp`);
+  // Where `render.mjs` writes each, and where each is.
+  expect(Object.keys(PICTURES).map((name) => `${folderOf(name)}/${name}.webp`).sort()).toEqual(places.sort());
+  const there = ["images", "widgets/performance-meter"].flatMap((folder) => (existsSync(`${TEMPLATE}${folder}`) ? readdirSync(`${TEMPLATE}${folder}`).map((file) => `${folder}/${file}`) : []));
+  expect(there.filter((file) => !file.endsWith("/widget.yaml")).sort()).toEqual(places);
 });
 
 // Rust looks for the same in the source; this is what comes out of it.

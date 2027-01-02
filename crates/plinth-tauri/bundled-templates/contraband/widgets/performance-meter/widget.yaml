@@ -1,0 +1,15 @@
+version: 1
+# The two bars of Contraband, on the screen of an old tube: cyan, amber in the
+# warning and red in the alarm. Its limits are those the widget comes with.
+looks:
+  bar:
+    fill: "#7fe3e0"
+    fill_warn: "#f3c94b"
+    fill_alarm: "#ffb0bd"
+    key_warn: "#2c2206"
+    text_warn: "#ffeebb"
+    key_alarm: "#541422"
+    text_alarm: "#fff1ee"
+    glass: "cyan.webp"
+    glass_warn: "amber.webp"
+    glass_alarm: "red.webp"

@@ -1,9 +1,13 @@
-import type { RenderView } from "../adapters/panelApi";
+import type { ComponentDto, RenderView } from "../adapters/panelApi";
 import contraband from "./fixtures/bundled/contraband.json";
+import meters from "./fixtures/bundled/contraband-levels.json";
 import { looksOfPlinth } from "./looks";
 
 /** What the clock of the page `home` says in the stories, which have no computer to read. */
 const CLOCK = "21:36";
+
+/** The processor and the memory of `home`, calm, as Rust sends them, by their ids. */
+const METERS = Object.fromEntries((meters.levels.ok as unknown as ComponentDto[]).map((key) => [key.id, key]));
 
 /**
  * The moving pictures of the built-in `contraband/`, from the template's own folder, by the paths of
@@ -33,7 +37,7 @@ async function movingPictures(): Promise<Record<string, string>> {
 export async function contrabandPanel(): Promise<{ view: RenderView; images: Record<string, string>; looks: Record<string, string> }> {
   const view = contraband.view as unknown as RenderView;
   const { page } = view.view;
-  const components = page.components.map((key) => (key.id === "clock" ? { ...key, label: CLOCK } : key));
+  const components = page.components.map((key) => (key.id === "clock" ? { ...key, label: CLOCK } : (METERS[key.id] ?? key)));
   return {
     view: { ...view, view: { ...view.view, page: { ...page, components } } },
     images: { ...contraband.images, ...(await movingPictures()) },
