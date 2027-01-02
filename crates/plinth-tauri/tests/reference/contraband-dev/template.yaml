@@ -1,0 +1,355 @@
+# Contraband for developers: the keys of herdr-app, on the roof of Contraband. Its images are drawn by
+# ui/scripts/contraband-dev/.
+#
+# It is copied by hand to the folder of templates, and is not installed with Plinth. Each key sends a shortcut
+# that herdr-app has to have: the ones here are those of its author, and docs/your-templates.md says which.
+schema_version: "1"
+metadata:
+  name: "Contraband Dev"
+  game: "herdr-app"
+  version: "1"
+  author: "thenullstackdeveloper"
+grid: { rows: 4, cols: 10 }
+panel_background: { image: "images/roof.webp" }
+theme:
+  color.panel.background: "#0a131d"
+  color.sidebar.background: "#0a131d"
+  color.button.background.rest: "#111d26e6"
+  color.button.background.pressed: "#24505ce6"
+  color.button.background.toggled: "#d9b23c"
+  color.button.text.rest: "#eef6f2"
+  color.button.text.toggled: "#14110a"
+  color.button.icon.rest: "#86dcdc"
+  color.button.icon.toggled: "#14110a"
+  color.button.secondary.text.rest: "#ecc95e"
+  color.button.secondary.text.toggled: "#14110a"
+  color.button.border: "#6b98a0"
+  color.button.shadow: "#000000a6"
+  color.label.shadow: "#000000d9"
+  size.button.border-width: "0px"
+  size.button.radius: "4px"
+  size.button.halo: "0px"
+  size.button.backdrop-blur: "0px"
+  size.page.padding: "6px"
+  size.page.gap: "6px"
+  size.sidebar.padding: "6px"
+  size.sidebar.gap: "6px"
+  size.sidebar.width: "120px"
+  font.label.size: "12px"
+  font.label.weight: 700
+  font.label.line-height: 1.2
+  font.sublabel.size: "12px"
+pages:
+  - id: home
+    components:
+      - { id: clock, position: { row: 0, col: 0, col_span: 2 }, image: "images/hour.webp",
+          style: { color.button.background.rest: "#181408", color.button.text.rest: "#f3d479", color.button.icon.rest: "#d9b23c" }, label: "{value}", show: { source: clock },
+          icon: "lucide:clock" }
+      - { id: cpu, position: { row: 0, col: 2, col_span: 2 },
+          style: { color.button.background.rest: "#0a2027", color.button.background.pressed: "#16424c", color.button.text.rest: "#eef6f2", color.button.icon.rest: "#7fe3e0" },
+          keys: "ctrl+shift+esc", label: "CPU", widget: { name: performance-meter, look: bar, params: { measure: cpu } } }
+      - { id: memory, position: { row: 0, col: 4, col_span: 2 },
+          style: { color.button.background.rest: "#0a2027", color.button.background.pressed: "#16424c", color.button.text.rest: "#eef6f2", color.button.icon.rest: "#7fe3e0" },
+          label: "RAM", widget: { name: performance-meter, look: bar, params: { measure: memory } } }
+      - { id: launch_onepassword, position: { row: 0, col: 6 }, image: "images/plate.webp", action: "app.launch:onepassword",
+          style: { color.button.icon.rest: "#ecc95e" },
+          label: "1Password",
+          icon: "lucide:key-round", hide_label: true }
+      - { id: launch_slack, position: { row: 0, col: 7 }, image: "images/plate.webp", action: "app.launch:slack",
+          style: { color.button.icon.rest: "#f08bb4" },
+          label: "Slack",
+          icon: "lucide:message-square", hide_label: true }
+      - { id: volume_down, position: { row: 0, col: 8 }, image: "images/plate.webp", keys: "volumedown", hide_label: true,
+          label: { en: "Volume down", es: "Bajar volumen", pt-BR: "Diminuir volume", fr: "Baisser le son", de: "Ton leiser", pl: "Zmniejsz głośność",
+          ru: "Уменьшить громкость", zh-Hans: "降低音量", ja: "音量を下げる", ko: "볼륨 낮추기" },
+          icon: "lucide:volume-1" }
+      - { id: volume_up, position: { row: 0, col: 9 }, image: "images/plate.webp", keys: "volumeup", hide_label: true,
+          label: { en: "Volume up", es: "Subir volumen", pt-BR: "Aumentar volume", fr: "Monter le son", de: "Ton lauter", pl: "Zwiększ głośność",
+          ru: "Увеличить громкость", zh-Hans: "提高音量", ja: "音量を上げる", ko: "볼륨 높이기" },
+          icon: "lucide:volume-2" }
+      - { id: previous_agent, position: { row: 1, col: 0, row_span: 2 }, image: "images/side.webp", keys: "alt+up",
+          label: { en: "Previous agent", es: "Agente anterior", pt-BR: "Agente anterior", fr: "Agent préc.", de: "Voriger Agent", pl: "Poprz. agent",
+          ru: "Пред. агент", zh-Hans: "上一个代理", ja: "前のエージェント", ko: "이전 에이전트" },
+          icon: "lucide:chevron-left" }
+      - { id: open_agents, position: { row: 1, col: 1, row_span: 2, col_span: 2 }, image: "images/agents.webp", action: "app.open_folder:agents",
+          style: { color.button.background.rest: "#0a131d00", color.button.background.pressed: "#2f929833", color.button.shadow: "#00000000" },
+          label: { en: "Agents", es: "Agentes", pt-BR: "Agentes", fr: "Agents", de: "Agenten", pl: "Agenci",
+          ru: "Агенты", zh-Hans: "代理", ja: "エージェント", ko: "에이전트" } }
+      - { id: next_agent, position: { row: 1, col: 3, row_span: 2 }, image: "images/side.webp", keys: "alt+down",
+          label: { en: "Next agent", es: "Agente siguiente", pt-BR: "Próximo agente", fr: "Agent suivant", de: "Nächster Agent", pl: "Następny agent",
+          ru: "След. агент", zh-Hans: "下一个代理", ja: "次のエージェント", ko: "다음 에이전트" },
+          icon: "lucide:chevron-right" }
+      - { id: open_spaces, position: { row: 1, col: 4, row_span: 2, col_span: 2 }, image: "images/spaces.webp", action: "app.open_folder:spaces",
+          style: { color.button.background.rest: "#0a131d00", color.button.background.pressed: "#2f929833", color.button.shadow: "#00000000" },
+          label: { en: "Spaces", es: "Espacios", pt-BR: "Espaços", fr: "Espaces", de: "Bereiche", pl: "Obszary",
+          ru: "Пространства", zh-Hans: "空间", ja: "スペース", ko: "공간" } }
+      - { id: open_tabs, position: { row: 1, col: 6, row_span: 2, col_span: 2 }, image: "images/tabs.webp", action: "app.open_folder:tabs",
+          style: { color.button.background.rest: "#0a131d00", color.button.background.pressed: "#2f929833", color.button.shadow: "#00000000" },
+          label: { en: "Tabs", es: "Pestañas", pt-BR: "Guias", fr: "Onglets", de: "Tabs", pl: "Karty",
+          ru: "Вкладки", zh-Hans: "标签页", ja: "タブ", ko: "탭" } }
+      - { id: open_panes, position: { row: 1, col: 8, row_span: 2, col_span: 2 }, image: "images/panes.webp", action: "app.open_folder:panes",
+          style: { color.button.background.rest: "#0a131d00", color.button.background.pressed: "#2f929833", color.button.shadow: "#00000000" },
+          label: { en: "Panes", es: "Paneles", pt-BR: "Painéis", fr: "Volets", de: "Fenster", pl: "Panele",
+          ru: "Панели", zh-Hans: "窗格", ja: "ペイン", ko: "창" } }
+      - { id: terminal, position: { row: 3, col: 0, col_span: 2 }, image: "images/drawer-wide.webp", keys: "ctrl+shift+t",
+          style: { color.button.icon.rest: "#ecc95e" },
+          label: { en: "Terminal", es: "Terminal", pt-BR: "Terminal", fr: "Terminal", de: "Terminal", pl: "Terminal",
+          ru: "Терминал", zh-Hans: "终端", ja: "ターミナル", ko: "터미널" },
+          icon: "lucide:terminal" }
+      - { id: claude, position: { row: 3, col: 2, col_span: 2 }, image: "images/drawer-wide.webp", keys: "alt+shift+c",
+          style: { color.button.icon.rest: "#ecc95e" },
+          label: "Claude",
+          icon: "lucide:bot" }
+      - { id: new_worktree, position: { row: 3, col: 4 }, image: "images/drawer.webp", keys: "alt+shift+n",
+          label: { en: "New worktree", es: "Nuevo worktree", pt-BR: "Novo worktree", fr: "Nouveau worktree", de: "Neuer Worktree", pl: "Nowy worktree",
+          ru: "Новый worktree", zh-Hans: "新建 worktree", ja: "worktree を作成", ko: "새 worktree" },
+          icon: "lucide:git-branch-plus" }
+      - { id: open_worktree, position: { row: 3, col: 5 }, image: "images/drawer.webp", keys: "alt+shift+o",
+          label: { en: "Open worktree", es: "Abrir worktree", pt-BR: "Abrir worktree", fr: "Ouvrir worktree", de: "Worktree öffnen", pl: "Otwórz worktree",
+          ru: "Открыть worktree", zh-Hans: "打开 worktree", ja: "worktree を開く", ko: "worktree 열기" },
+          icon: "lucide:folder-git-2" }
+      - { id: previous_tab, position: { row: 3, col: 6 }, image: "images/drawer.webp", keys: "ctrl+shift+tab",
+          label: { en: "Previous tab", es: "Pestaña anterior", pt-BR: "Guia anterior", fr: "Onglet préc.", de: "Voriger Tab", pl: "Poprz. karta",
+          ru: "Пред. вкладка", zh-Hans: "上一个标签页", ja: "前のタブ", ko: "이전 탭" },
+          icon: "lucide:arrow-left-to-line" }
+      - { id: next_tab, position: { row: 3, col: 7 }, image: "images/drawer.webp", keys: "ctrl+tab",
+          label: { en: "Next tab", es: "Pestaña siguiente", pt-BR: "Próxima guia", fr: "Onglet suivant", de: "Nächster Tab", pl: "Następna karta",
+          ru: "След. вкладка", zh-Hans: "下一个标签页", ja: "次のタブ", ko: "다음 탭" },
+          icon: "lucide:arrow-right-to-line" }
+      - { id: changes, position: { row: 3, col: 8, col_span: 2 }, image: "images/drawer-wide.webp", keys: "alt+shift+g",
+          style: { color.button.icon.rest: "#f08bb4" },
+          label: { en: "Changes", es: "Cambios", pt-BR: "Alterações", fr: "Modifications", de: "Änderungen", pl: "Zmiany",
+          ru: "Изменения", zh-Hans: "更改", ja: "変更", ko: "변경 사항" },
+          icon: "lucide:file-diff" }
+folders:
+  - id: agents
+    name: { en: "Agents", es: "Agentes", pt-BR: "Agentes", fr: "Agents", de: "Agenten", pl: "Agenci",
+        ru: "Агенты", zh-Hans: "代理", ja: "エージェント", ko: "에이전트" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 10 }
+        components:
+          - { id: agents_previous, position: { row: 2, col: 0, col_span: 2 }, image: "images/panel.webp", keys: "alt+up",
+              label: { en: "Previous agent", es: "Agente anterior", pt-BR: "Agente anterior", fr: "Agent précédent", de: "Voriger Agent", pl: "Poprzedni agent",
+              ru: "Пред. агент", zh-Hans: "上一个代理", ja: "前のエージェント", ko: "이전 에이전트" },
+              icon: "lucide:chevron-left" }
+          - { id: agents_next, position: { row: 2, col: 2, col_span: 2 }, image: "images/panel.webp", keys: "alt+down",
+              label: { en: "Next agent", es: "Agente siguiente", pt-BR: "Próximo agente", fr: "Agent suivant", de: "Nächster Agent", pl: "Następny agent",
+              ru: "След. агент", zh-Hans: "下一个代理", ja: "次のエージェント", ko: "다음 에이전트" },
+              icon: "lucide:chevron-right" }
+          - { id: go_to, position: { row: 2, col: 4, col_span: 2 }, image: "images/panel.webp", keys: "alt+p",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Go to…", es: "Ir a…", pt-BR: "Ir para…", fr: "Aller à…", de: "Gehe zu…", pl: "Przejdź do…",
+              ru: "Перейти к…", zh-Hans: "转到…", ja: "移動先…", ko: "이동…" },
+              icon: "lucide:search" }
+  - id: spaces
+    name: { en: "Spaces", es: "Espacios", pt-BR: "Espaços", fr: "Espaces", de: "Bereiche", pl: "Obszary",
+        ru: "Пространства", zh-Hans: "空间", ja: "スペース", ko: "공간" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 10 }
+        components:
+          - { id: space_1, position: { row: 1, col: 0 }, image: "images/number.webp", keys: "ctrl+1",
+              label: { en: "Space 1", es: "Espacio 1", pt-BR: "Espaço 1", fr: "Espace 1", de: "Bereich 1", pl: "Obszar 1",
+              ru: "Место 1", zh-Hans: "空间 1", ja: "スペース 1", ko: "공간 1" },
+              icon: "images/digit-1.webp" }
+          - { id: space_2, position: { row: 1, col: 1 }, image: "images/number.webp", keys: "ctrl+2",
+              label: { en: "Space 2", es: "Espacio 2", pt-BR: "Espaço 2", fr: "Espace 2", de: "Bereich 2", pl: "Obszar 2",
+              ru: "Место 2", zh-Hans: "空间 2", ja: "スペース 2", ko: "공간 2" },
+              icon: "images/digit-2.webp" }
+          - { id: space_3, position: { row: 1, col: 2 }, image: "images/number.webp", keys: "ctrl+3",
+              label: { en: "Space 3", es: "Espacio 3", pt-BR: "Espaço 3", fr: "Espace 3", de: "Bereich 3", pl: "Obszar 3",
+              ru: "Место 3", zh-Hans: "空间 3", ja: "スペース 3", ko: "공간 3" },
+              icon: "images/digit-3.webp" }
+          - { id: space_4, position: { row: 1, col: 3 }, image: "images/number.webp", keys: "ctrl+4",
+              label: { en: "Space 4", es: "Espacio 4", pt-BR: "Espaço 4", fr: "Espace 4", de: "Bereich 4", pl: "Obszar 4",
+              ru: "Место 4", zh-Hans: "空间 4", ja: "スペース 4", ko: "공간 4" },
+              icon: "images/digit-4.webp" }
+          - { id: space_5, position: { row: 1, col: 4 }, image: "images/number.webp", keys: "ctrl+5",
+              label: { en: "Space 5", es: "Espacio 5", pt-BR: "Espaço 5", fr: "Espace 5", de: "Bereich 5", pl: "Obszar 5",
+              ru: "Место 5", zh-Hans: "空间 5", ja: "スペース 5", ko: "공간 5" },
+              icon: "images/digit-5.webp" }
+          - { id: space_6, position: { row: 1, col: 5 }, image: "images/number.webp", keys: "ctrl+6",
+              label: { en: "Space 6", es: "Espacio 6", pt-BR: "Espaço 6", fr: "Espace 6", de: "Bereich 6", pl: "Obszar 6",
+              ru: "Место 6", zh-Hans: "空间 6", ja: "スペース 6", ko: "공간 6" },
+              icon: "images/digit-6.webp" }
+          - { id: space_7, position: { row: 1, col: 6 }, image: "images/number.webp", keys: "ctrl+7",
+              label: { en: "Space 7", es: "Espacio 7", pt-BR: "Espaço 7", fr: "Espace 7", de: "Bereich 7", pl: "Obszar 7",
+              ru: "Место 7", zh-Hans: "空间 7", ja: "スペース 7", ko: "공간 7" },
+              icon: "images/digit-7.webp" }
+          - { id: space_8, position: { row: 1, col: 7 }, image: "images/number.webp", keys: "ctrl+8",
+              label: { en: "Space 8", es: "Espacio 8", pt-BR: "Espaço 8", fr: "Espace 8", de: "Bereich 8", pl: "Obszar 8",
+              ru: "Место 8", zh-Hans: "空间 8", ja: "スペース 8", ko: "공간 8" },
+              icon: "images/digit-8.webp" }
+          - { id: space_9, position: { row: 1, col: 8 }, image: "images/number.webp", keys: "ctrl+9",
+              label: { en: "Space 9", es: "Espacio 9", pt-BR: "Espaço 9", fr: "Espace 9", de: "Bereich 9", pl: "Obszar 9",
+              ru: "Место 9", zh-Hans: "空间 9", ja: "スペース 9", ko: "공간 9" },
+              icon: "images/digit-9.webp" }
+          - { id: new_space, position: { row: 2, col: 0, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+n",
+              label: { en: "New space", es: "Nuevo espacio", pt-BR: "Novo espaço", fr: "Nouvel espace", de: "Neuer Bereich", pl: "Nowy obszar",
+              ru: "Новое пространство", zh-Hans: "新建空间", ja: "新しいスペース", ko: "새 공간" },
+              icon: "lucide:plus" }
+          - { id: previous_space, position: { row: 2, col: 2, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+pageup",
+              label: { en: "Previous space", es: "Espacio anterior", pt-BR: "Espaço anterior", fr: "Espace précédent", de: "Voriger Bereich", pl: "Poprzedni obszar",
+              ru: "Пред. пространство", zh-Hans: "上一个空间", ja: "前のスペース", ko: "이전 공간" },
+              icon: "lucide:chevron-left" }
+          - { id: next_space, position: { row: 2, col: 4, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+pagedown",
+              label: { en: "Next space", es: "Espacio siguiente", pt-BR: "Próximo espaço", fr: "Espace suivant", de: "Nächster Bereich", pl: "Następny obszar",
+              ru: "След. пространство", zh-Hans: "下一个空间", ja: "次のスペース", ko: "다음 공간" },
+              icon: "lucide:chevron-right" }
+          - { id: rename_space, position: { row: 2, col: 6, col_span: 2 }, image: "images/panel.webp", keys: "shift+f2",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Rename", es: "Renombrar", pt-BR: "Renomear", fr: "Renommer", de: "Umbenennen", pl: "Zmień nazwę",
+              ru: "Новое имя", zh-Hans: "重命名", ja: "名前を変更", ko: "이름 바꾸기" },
+              icon: "lucide:pencil" }
+  - id: tabs
+    name: { en: "Tabs", es: "Pestañas", pt-BR: "Guias", fr: "Onglets", de: "Tabs", pl: "Karty",
+        ru: "Вкладки", zh-Hans: "标签页", ja: "タブ", ko: "탭" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 10 }
+        components:
+          - { id: tab_1, position: { row: 1, col: 0 }, image: "images/number.webp", keys: "alt+1",
+              label: { en: "Tab 1", es: "Pestaña 1", pt-BR: "Guia 1", fr: "Onglet 1", de: "Tab 1", pl: "Karta 1",
+              ru: "Вкладка 1", zh-Hans: "标签页 1", ja: "タブ 1", ko: "탭 1" },
+              icon: "images/digit-1.webp" }
+          - { id: tab_2, position: { row: 1, col: 1 }, image: "images/number.webp", keys: "alt+2",
+              label: { en: "Tab 2", es: "Pestaña 2", pt-BR: "Guia 2", fr: "Onglet 2", de: "Tab 2", pl: "Karta 2",
+              ru: "Вкладка 2", zh-Hans: "标签页 2", ja: "タブ 2", ko: "탭 2" },
+              icon: "images/digit-2.webp" }
+          - { id: tab_3, position: { row: 1, col: 2 }, image: "images/number.webp", keys: "alt+3",
+              label: { en: "Tab 3", es: "Pestaña 3", pt-BR: "Guia 3", fr: "Onglet 3", de: "Tab 3", pl: "Karta 3",
+              ru: "Вкладка 3", zh-Hans: "标签页 3", ja: "タブ 3", ko: "탭 3" },
+              icon: "images/digit-3.webp" }
+          - { id: tab_4, position: { row: 1, col: 3 }, image: "images/number.webp", keys: "alt+4",
+              label: { en: "Tab 4", es: "Pestaña 4", pt-BR: "Guia 4", fr: "Onglet 4", de: "Tab 4", pl: "Karta 4",
+              ru: "Вкладка 4", zh-Hans: "标签页 4", ja: "タブ 4", ko: "탭 4" },
+              icon: "images/digit-4.webp" }
+          - { id: tab_5, position: { row: 1, col: 4 }, image: "images/number.webp", keys: "alt+5",
+              label: { en: "Tab 5", es: "Pestaña 5", pt-BR: "Guia 5", fr: "Onglet 5", de: "Tab 5", pl: "Karta 5",
+              ru: "Вкладка 5", zh-Hans: "标签页 5", ja: "タブ 5", ko: "탭 5" },
+              icon: "images/digit-5.webp" }
+          - { id: tab_6, position: { row: 1, col: 5 }, image: "images/number.webp", keys: "alt+6",
+              label: { en: "Tab 6", es: "Pestaña 6", pt-BR: "Guia 6", fr: "Onglet 6", de: "Tab 6", pl: "Karta 6",
+              ru: "Вкладка 6", zh-Hans: "标签页 6", ja: "タブ 6", ko: "탭 6" },
+              icon: "images/digit-6.webp" }
+          - { id: tab_7, position: { row: 1, col: 6 }, image: "images/number.webp", keys: "alt+7",
+              label: { en: "Tab 7", es: "Pestaña 7", pt-BR: "Guia 7", fr: "Onglet 7", de: "Tab 7", pl: "Karta 7",
+              ru: "Вкладка 7", zh-Hans: "标签页 7", ja: "タブ 7", ko: "탭 7" },
+              icon: "images/digit-7.webp" }
+          - { id: tab_8, position: { row: 1, col: 7 }, image: "images/number.webp", keys: "alt+8",
+              label: { en: "Tab 8", es: "Pestaña 8", pt-BR: "Guia 8", fr: "Onglet 8", de: "Tab 8", pl: "Karta 8",
+              ru: "Вкладка 8", zh-Hans: "标签页 8", ja: "タブ 8", ko: "탭 8" },
+              icon: "images/digit-8.webp" }
+          - { id: tab_9, position: { row: 1, col: 8 }, image: "images/number.webp", keys: "alt+9",
+              label: { en: "Tab 9", es: "Pestaña 9", pt-BR: "Guia 9", fr: "Onglet 9", de: "Tab 9", pl: "Karta 9",
+              ru: "Вкладка 9", zh-Hans: "标签页 9", ja: "タブ 9", ko: "탭 9" },
+              icon: "images/digit-9.webp" }
+          - { id: tabs_terminal, position: { row: 2, col: 0, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+t",
+              label: { en: "Terminal", es: "Terminal", pt-BR: "Terminal", fr: "Terminal", de: "Terminal", pl: "Terminal",
+              ru: "Терминал", zh-Hans: "终端", ja: "ターミナル", ko: "터미널" },
+              icon: "lucide:terminal" }
+          - { id: tabs_previous, position: { row: 2, col: 2, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+tab",
+              label: { en: "Previous tab", es: "Pestaña anterior", pt-BR: "Guia anterior", fr: "Onglet précédent", de: "Voriger Tab", pl: "Poprzednia karta",
+              ru: "Пред. вкладка", zh-Hans: "上一个标签页", ja: "前のタブ", ko: "이전 탭" },
+              icon: "lucide:arrow-left-to-line" }
+          - { id: tabs_next, position: { row: 2, col: 4, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+tab",
+              label: { en: "Next tab", es: "Pestaña siguiente", pt-BR: "Próxima guia", fr: "Onglet suivant", de: "Nächster Tab", pl: "Następna karta",
+              ru: "След. вкладка", zh-Hans: "下一个标签页", ja: "次のタブ", ko: "다음 탭" },
+              icon: "lucide:arrow-right-to-line" }
+          - { id: rename_tab, position: { row: 2, col: 6, col_span: 2 }, image: "images/panel.webp", keys: "f2",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Rename", es: "Renombrar", pt-BR: "Renomear", fr: "Renommer", de: "Umbenennen", pl: "Zmień nazwę",
+              ru: "Новое имя", zh-Hans: "重命名", ja: "名前を変更", ko: "이름 바꾸기" },
+              icon: "lucide:pencil" }
+          - { id: close_tab, position: { row: 2, col: 8, col_span: 2 }, image: "images/panel.webp", keys: "alt+shift+w",
+              style: { color.button.icon.rest: "#f08bb4" },
+              label: { en: "Close tab", es: "Cerrar pestaña", pt-BR: "Fechar guia", fr: "Fermer l’onglet", de: "Tab schließen", pl: "Zamknij kartę",
+              ru: "Закрыть вкладку", zh-Hans: "关闭标签页", ja: "タブを閉じる", ko: "탭 닫기" },
+              icon: "lucide:x" }
+  - id: panes
+    name: { en: "Panes", es: "Paneles", pt-BR: "Painéis", fr: "Volets", de: "Fenster", pl: "Panele",
+        ru: "Панели", zh-Hans: "窗格", ja: "ペイン", ko: "창" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 10 }
+        components:
+          - { id: go_left, position: { row: 1, col: 0 }, image: "images/number.webp", keys: "alt+h",
+              label: { en: "Go left", es: "Ir a la izquierda", pt-BR: "Ir à esquerda", fr: "Aller à gauche", de: "Nach links", pl: "W lewo",
+              ru: "Влево", zh-Hans: "转到左侧", ja: "左へ", ko: "왼쪽으로" },
+              icon: "lucide:arrow-left" }
+          - { id: go_down, position: { row: 1, col: 1 }, image: "images/number.webp", keys: "alt+j",
+              label: { en: "Go down", es: "Ir abajo", pt-BR: "Ir abaixo", fr: "Aller en bas", de: "Nach unten", pl: "W dół",
+              ru: "Вниз", zh-Hans: "转到下方", ja: "下へ", ko: "아래로" },
+              icon: "lucide:arrow-down" }
+          - { id: go_up, position: { row: 1, col: 2 }, image: "images/number.webp", keys: "alt+k",
+              label: { en: "Go up", es: "Ir arriba", pt-BR: "Ir acima", fr: "Aller en haut", de: "Nach oben", pl: "W górę",
+              ru: "Вверх", zh-Hans: "转到上方", ja: "上へ", ko: "위로" },
+              icon: "lucide:arrow-up" }
+          - { id: go_right, position: { row: 1, col: 3 }, image: "images/number.webp", keys: "alt+l",
+              label: { en: "Go right", es: "Ir a la derecha", pt-BR: "Ir à direita", fr: "Aller à droite", de: "Nach rechts", pl: "W prawo",
+              ru: "Вправо", zh-Hans: "转到右侧", ja: "右へ", ko: "오른쪽으로" },
+              icon: "lucide:arrow-right" }
+          - { id: swap_left, position: { row: 1, col: 5 }, image: "images/number.webp", keys: "alt+shift+h",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Move left", es: "Mover a izquierda", pt-BR: "Mover à esquerda", fr: "Déplacer à gauche", de: "Links tauschen", pl: "Przenieś w lewo",
+              ru: "Сдвиг влево", zh-Hans: "移到左侧", ja: "左と入れ替え", ko: "왼쪽과 교체" },
+              icon: "lucide:arrow-left" }
+          - { id: swap_down, position: { row: 1, col: 6 }, image: "images/number.webp", keys: "alt+shift+j",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Move down", es: "Mover abajo", pt-BR: "Mover abaixo", fr: "Déplacer en bas", de: "Unten tauschen", pl: "Przenieś w dół",
+              ru: "Сдвиг вниз", zh-Hans: "移到下方", ja: "下と入れ替え", ko: "아래와 교체" },
+              icon: "lucide:arrow-down" }
+          - { id: swap_up, position: { row: 1, col: 7 }, image: "images/number.webp", keys: "alt+shift+k",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Move up", es: "Mover arriba", pt-BR: "Mover acima", fr: "Déplacer en haut", de: "Oben tauschen", pl: "Przenieś w górę",
+              ru: "Сдвиг вверх", zh-Hans: "移到上方", ja: "上と入れ替え", ko: "위와 교체" },
+              icon: "lucide:arrow-up" }
+          - { id: swap_right, position: { row: 1, col: 8 }, image: "images/number.webp", keys: "alt+shift+l",
+              style: { color.button.icon.rest: "#ecc95e" },
+              label: { en: "Move right", es: "Mover a derecha", pt-BR: "Mover à direita", fr: "Déplacer à droite", de: "Rechts tauschen", pl: "Przenieś w prawo",
+              ru: "Сдвиг вправо", zh-Hans: "移到右侧", ja: "右と入れ替え", ko: "오른쪽과 교체" },
+              icon: "lucide:arrow-right" }
+          - { id: split_right, position: { row: 2, col: 0, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+o",
+              label: { en: "Split right", es: "Dividir a la derecha", pt-BR: "Dividir à direita", fr: "Diviser à droite", de: "Rechts teilen", pl: "Podziel w prawo",
+              ru: "Разделить вправо", zh-Hans: "向右拆分", ja: "右に分割", ko: "오른쪽으로 나누기" },
+              icon: "lucide:columns-2" }
+          - { id: split_down, position: { row: 2, col: 2, col_span: 2 }, image: "images/panel.webp", keys: "ctrl+shift+e",
+              label: { en: "Split down", es: "Dividir abajo", pt-BR: "Dividir abaixo", fr: "Diviser en bas", de: "Unten teilen", pl: "Podziel w dół",
+              ru: "Разделить вниз", zh-Hans: "向下拆分", ja: "下に分割", ko: "아래로 나누기" },
+              icon: "lucide:rows-2" }
+          - { id: zoom_pane, position: { row: 2, col: 4, col_span: 2 }, image: "images/panel.webp", keys: "alt+z",
+              label: { en: "Zoom", es: "Ampliar", pt-BR: "Ampliar", fr: "Agrandir", de: "Vergrößern", pl: "Powiększ",
+              ru: "Развернуть", zh-Hans: "放大", ja: "拡大", ko: "확대" },
+              icon: "lucide:maximize-2" }
+          - { id: files, position: { row: 2, col: 6, col_span: 2 }, image: "images/panel.webp", keys: "alt+shift+f",
+              label: { en: "Files", es: "Ficheros", pt-BR: "Arquivos", fr: "Fichiers", de: "Dateien", pl: "Pliki",
+              ru: "Файлы", zh-Hans: "文件", ja: "ファイル", ko: "파일" },
+              icon: "lucide:folder" }
+          - { id: close_pane, position: { row: 2, col: 8, col_span: 2 }, image: "images/panel.webp", keys: "alt+w",
+              style: { color.button.icon.rest: "#f08bb4" },
+              label: { en: "Close pane", es: "Cerrar panel", pt-BR: "Fechar painel", fr: "Fermer le volet", de: "Fenster schließen", pl: "Zamknij panel",
+              ru: "Закрыть панель", zh-Hans: "关闭窗格", ja: "ペインを閉じる", ko: "창 닫기" },
+              icon: "lucide:x" }
+sidebar:
+  default_side: right
+  components:
+    - { id: back, position: { row: 0, col: 0 }, image: "images/bar-back.webp",
+        style: { color.button.background.rest: "#0a131d" }, action: "app.back",
+        label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz", ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, hide_label: true }
+    - { id: lock, position: { row: 1, col: 0 }, image: "images/bar-lock-off.webp",
+        style: { color.button.background.rest: "#0a131d", color.button.text.rest: "#eef6f2", color.button.icon.rest: "#86dcdc" }, action: "app.toggle_lock",
+        label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, hide_label: true,
+        show: { source: self.toggle, states: [{ value: on, image: "images/bar-lock-on.webp" }] } }
+    - { id: mouse, position: { row: 2, col: 0 }, image: "images/bar-mouse-off.webp",
+        style: { color.button.background.rest: "#0a131d", color.button.text.rest: "#eef6f2", color.button.icon.rest: "#86dcdc" }, action: "app.toggle_mouse_guard",
+        label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz", ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, hide_label: true,
+        show: { source: self.toggle, states: [{ value: on, image: "images/bar-mouse-on.webp" }] } }
+    - { id: quit, position: { row: 3, col: 0 }, image: "images/bar-quit.webp",
+        style: { color.button.background.rest: "#0a131d" }, action: "app.quit",
+        label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź", ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" }, hide_label: true }

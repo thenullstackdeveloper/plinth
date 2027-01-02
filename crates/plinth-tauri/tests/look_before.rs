@@ -60,7 +60,7 @@ const METERS: [&str; 2] = ["cpu", "memory"];
 const NEW: [(&str, &str); 1] = [("bundled/features.yaml", "root/meters")];
 
 /// The templates there were not.
-const NEW_TEMPLATES: [&str; 1] = ["bundled/contraband/"];
+const NEW_TEMPLATES: [&str; 2] = ["bundled/contraband/", "reference/contraband-dev/"];
 
 /// The rule of panel.css that painted Quit whatever its theme said, as it was before Quit could
 /// have a look of its own. While panel.css has it, it is what is seen; without it, Quit is painted

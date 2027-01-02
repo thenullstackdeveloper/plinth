@@ -1659,9 +1659,14 @@ async function openSized(page: Page, tag: string, size: { width: number; height:
 
 const buttonsOf = (page: Page) => page.locator(".page-slide .plinth-button");
 
+/** The one of those that is meant for the window too, as the ones Plinth brings. */
+const CONTRABAND_DEV = Object.fromEntries(Object.entries(REFERENCE).filter(([name]) => name === "contraband-dev/"));
+
+/** `views` is how many there are, a page in each state of its buttons: with fewer, something is no longer looked at. */
 const LOOKED_AT = [
-  { whose: "the templates Plinth brings", templates: BUNDLED, sizes: PANEL_SIZES, views: 20 },
-  { whose: "the templates of the Storybook", templates: REFERENCE, sizes: PANEL_SIZES.slice(1), views: 7 },
+  { whose: "the templates Plinth brings", templates: BUNDLED, sizes: PANEL_SIZES, views: 38 },
+  { whose: "the templates of the Storybook", templates: REFERENCE, sizes: PANEL_SIZES.slice(1), views: 13 },
+  { whose: "the pages of Contraband for developers", templates: CONTRABAND_DEV, sizes: PANEL_SIZES.slice(0, 1), views: 5 },
 ];
 
 for (const { whose, templates, size, views } of LOOKED_AT.flatMap(({ sizes, ...rest }) => sizes.map((size) => ({ ...rest, size })))) {
@@ -1686,7 +1691,7 @@ for (const { whose, templates, size, views } of LOOKED_AT.flatMap(({ sizes, ...r
         }
       }
       expect(faults).toEqual([]);
-      expect(seen).toBeGreaterThan(views);
+      expect(seen, "views looked at").toBeGreaterThanOrEqual(views);
     });
   }
 }
@@ -1792,16 +1797,16 @@ test("no_template_changes_its_colours", async ({ page }) => {
       note("locked", await paintedColours(page));
     }
   }
-  expect(Object.keys(seen)).toHaveLength(12);
+  expect(Object.keys(seen)).toHaveLength(13);
+  // The sidebar of Night Shift has other colours on purpose since it is the controls of a ship: of it only the
+  // size of each key is still the one it was.
+  for (const id of ["back", "lock", "mouse", "quit"]) for (const what of ["rest", "locked"]) delete seen["desktop/"][id][what];
   if (process.env.PLINTH_UPDATE_FIXTURES === "1") {
     // @ts-expect-error As above.
     const { writeFileSync } = await import("node:fs");
     writeFileSync("e2e/look-before.json", `${JSON.stringify(seen, null, 1)}\n`);
     return;
   }
-  // The sidebar of Night Shift has other colours on purpose since it is the controls of a ship: of it only the
-  // size of each key is still the one it was.
-  for (const id of ["back", "lock", "mouse", "quit"]) for (const what of ["rest", "locked"]) delete seen["desktop/"][id][what];
   // Each button of each template, as `look-before.json` has it from before the change.
   expect(seen).toEqual(lookBefore);
 });

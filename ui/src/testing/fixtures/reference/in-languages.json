@@ -1,4 +1,329 @@
 {
+  "contraband-dev/": {
+    "pages": {
+      "agents/main": {
+        "cols": 10,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "agents_previous", "imageId": "t1i24", "label": "Previous agent", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 2, "colSpan": 2, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "agents_next", "imageId": "t1i24", "label": "Next agent", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 4, "colSpan": 2, "enabled": true, "iconId": "t1i25", "iconMask": true, "id": "go_to", "imageId": "t1i24", "label": "Go to…", "row": 2, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }],
+        "rows": 3
+      },
+      "panes/main": {
+        "cols": 10,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i39", "iconMask": true, "id": "go_left", "imageId": "t1i26", "label": "Go left", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i40", "iconMask": true, "id": "go_down", "imageId": "t1i26", "label": "Go down", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i41", "iconMask": true, "id": "go_up", "imageId": "t1i26", "label": "Go up", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i42", "iconMask": true, "id": "go_right", "imageId": "t1i26", "label": "Go right", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i39", "iconMask": true, "id": "swap_left", "imageId": "t1i26", "label": "Move left", "row": 1, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 6, "enabled": true, "iconId": "t1i40", "iconMask": true, "id": "swap_down", "imageId": "t1i26", "label": "Move down", "row": 1, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 7, "enabled": true, "iconId": "t1i41", "iconMask": true, "id": "swap_up", "imageId": "t1i26", "label": "Move up", "row": 1, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 8, "enabled": true, "iconId": "t1i42", "iconMask": true, "id": "swap_right", "imageId": "t1i26", "label": "Move right", "row": 1, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "iconId": "t1i43", "iconMask": true, "id": "split_right", "imageId": "t1i24", "label": "Split right", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 2, "colSpan": 2, "enabled": true, "iconId": "t1i44", "iconMask": true, "id": "split_down", "imageId": "t1i24", "label": "Split down", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 4, "colSpan": 2, "enabled": true, "iconId": "t1i45", "iconMask": true, "id": "zoom_pane", "imageId": "t1i24", "label": "Zoom", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 6, "colSpan": 2, "enabled": true, "iconId": "t1i46", "iconMask": true, "id": "files", "imageId": "t1i24", "label": "Files", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 8, "colSpan": 2, "enabled": true, "iconId": "t1i38", "iconMask": true, "id": "close_pane", "imageId": "t1i24", "label": "Close pane", "row": 2, "style": { "--plinth-color-button-icon-rest": "#f08bb4" } }],
+        "rows": 3
+      },
+      "root/home": {
+        "cols": 10,
+        "components": [{ "actionKind": "none", "appAction": null, "col": 0, "colSpan": 2, "enabled": false, "iconId": "t1i2", "iconMask": true, "id": "clock", "imageId": "t1i1", "label": "–", "row": 0, "style": { "--plinth-color-button-background-rest": "#181408", "--plinth-color-button-icon-rest": "#d9b23c", "--plinth-color-button-secondary-text-rest": "#f3d479", "--plinth-color-button-text-rest": "#f3d479" } }, { "actionKind": "keys", "appAction": null, "col": 2, "colSpan": 2, "enabled": true, "id": "cpu", "imageId": "t1i53", "label": "CPU", "row": 0, "style": { "--plinth-color-button-background-pressed": "#16424c", "--plinth-color-button-background-rest": "#0a2027", "--plinth-color-button-icon-rest": "#7fe3e0", "--plinth-color-button-secondary-text-rest": "#eef6f2", "--plinth-color-button-text-rest": "#eef6f2" }, "widget": { "beats": false, "hideValue": false, "level": "ok", "look": "performance-meter/bar", "numbers": {}, "parts": { "fill": "#7fe3e0", "fill_alarm": "#ffb0bd", "fill_warn": "#f3c94b" }, "shape": "wide", "value": null } }, { "actionKind": "none", "appAction": null, "col": 4, "colSpan": 2, "enabled": false, "id": "memory", "imageId": "t1i53", "label": "RAM", "row": 0, "style": { "--plinth-color-button-background-pressed": "#16424c", "--plinth-color-button-background-rest": "#0a2027", "--plinth-color-button-icon-rest": "#7fe3e0", "--plinth-color-button-secondary-text-rest": "#eef6f2", "--plinth-color-button-text-rest": "#eef6f2" }, "widget": { "beats": false, "hideValue": false, "level": "ok", "look": "performance-meter/bar", "numbers": {}, "parts": { "fill": "#7fe3e0", "fill_alarm": "#ffb0bd", "fill_warn": "#f3c94b" }, "shape": "wide", "value": null } }, { "actionKind": "app", "appAction": "launch", "col": 6, "enabled": true, "hideLabel": true, "iconId": "t1i4", "iconMask": true, "id": "launch_onepassword", "imageId": "t1i3", "label": "1Password", "row": 0, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "app", "appAction": "launch", "col": 7, "enabled": true, "hideLabel": true, "iconId": "t1i5", "iconMask": true, "id": "launch_slack", "imageId": "t1i3", "label": "Slack", "row": 0, "style": { "--plinth-color-button-icon-rest": "#f08bb4" } }, { "actionKind": "keys", "appAction": null, "col": 8, "enabled": true, "hideLabel": true, "iconId": "t1i6", "iconMask": true, "id": "volume_down", "imageId": "t1i3", "label": "Volume down", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 9, "enabled": true, "hideLabel": true, "iconId": "t1i7", "iconMask": true, "id": "volume_up", "imageId": "t1i3", "label": "Volume up", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "previous_agent", "imageId": "t1i8", "label": "Previous agent", "row": 1, "rowSpan": 2 }, { "actionKind": "app", "appAction": "open_folder", "col": 1, "colSpan": 2, "enabled": true, "id": "open_agents", "imageId": "t1i10", "label": "Agents", "row": 1, "rowSpan": 2, "style": { "--plinth-color-button-background-pressed": "#2f929833", "--plinth-color-button-background-rest": "#0a131d00", "--plinth-color-button-shadow": "#00000000" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "next_agent", "imageId": "t1i8", "label": "Next agent", "row": 1, "rowSpan": 2 }, { "actionKind": "app", "appAction": "open_folder", "col": 4, "colSpan": 2, "enabled": true, "id": "open_spaces", "imageId": "t1i12", "label": "Spaces", "row": 1, "rowSpan": 2, "style": { "--plinth-color-button-background-pressed": "#2f929833", "--plinth-color-button-background-rest": "#0a131d00", "--plinth-color-button-shadow": "#00000000" } }, { "actionKind": "app", "appAction": "open_folder", "col": 6, "colSpan": 2, "enabled": true, "id": "open_tabs", "imageId": "t1i13", "label": "Tabs", "row": 1, "rowSpan": 2, "style": { "--plinth-color-button-background-pressed": "#2f929833", "--plinth-color-button-background-rest": "#0a131d00", "--plinth-color-button-shadow": "#00000000" } }, { "actionKind": "app", "appAction": "open_folder", "col": 8, "colSpan": 2, "enabled": true, "id": "open_panes", "imageId": "t1i14", "label": "Panes", "row": 1, "rowSpan": 2, "style": { "--plinth-color-button-background-pressed": "#2f929833", "--plinth-color-button-background-rest": "#0a131d00", "--plinth-color-button-shadow": "#00000000" } }, { "actionKind": "keys", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "terminal", "imageId": "t1i15", "label": "Terminal", "row": 3, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 2, "colSpan": 2, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "claude", "imageId": "t1i15", "label": "Claude", "row": 3, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "new_worktree", "imageId": "t1i18", "label": "New worktree", "row": 3 }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "open_worktree", "imageId": "t1i18", "label": "Open worktree", "row": 3 }, { "actionKind": "keys", "appAction": null, "col": 6, "enabled": true, "iconId": "t1i21", "iconMask": true, "id": "previous_tab", "imageId": "t1i18", "label": "Previous tab", "row": 3 }, { "actionKind": "keys", "appAction": null, "col": 7, "enabled": true, "iconId": "t1i22", "iconMask": true, "id": "next_tab", "imageId": "t1i18", "label": "Next tab", "row": 3 }, { "actionKind": "keys", "appAction": null, "col": 8, "colSpan": 2, "enabled": true, "iconId": "t1i23", "iconMask": true, "id": "changes", "imageId": "t1i15", "label": "Changes", "row": 3, "style": { "--plinth-color-button-icon-rest": "#f08bb4" } }],
+        "rows": 4
+      },
+      "spaces/main": {
+        "cols": 10,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i27", "id": "space_1", "imageId": "t1i26", "label": "Space 1", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i28", "id": "space_2", "imageId": "t1i26", "label": "Space 2", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i29", "id": "space_3", "imageId": "t1i26", "label": "Space 3", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i30", "id": "space_4", "imageId": "t1i26", "label": "Space 4", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i31", "id": "space_5", "imageId": "t1i26", "label": "Space 5", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i32", "id": "space_6", "imageId": "t1i26", "label": "Space 6", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 6, "enabled": true, "iconId": "t1i33", "id": "space_7", "imageId": "t1i26", "label": "Space 7", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 7, "enabled": true, "iconId": "t1i34", "id": "space_8", "imageId": "t1i26", "label": "Space 8", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 8, "enabled": true, "iconId": "t1i35", "id": "space_9", "imageId": "t1i26", "label": "Space 9", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "iconId": "t1i36", "iconMask": true, "id": "new_space", "imageId": "t1i24", "label": "New space", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 2, "colSpan": 2, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "previous_space", "imageId": "t1i24", "label": "Previous space", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 4, "colSpan": 2, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "next_space", "imageId": "t1i24", "label": "Next space", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 6, "colSpan": 2, "enabled": true, "iconId": "t1i37", "iconMask": true, "id": "rename_space", "imageId": "t1i24", "label": "Rename", "row": 2, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }],
+        "rows": 3
+      },
+      "tabs/main": {
+        "cols": 10,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i27", "id": "tab_1", "imageId": "t1i26", "label": "Tab 1", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i28", "id": "tab_2", "imageId": "t1i26", "label": "Tab 2", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i29", "id": "tab_3", "imageId": "t1i26", "label": "Tab 3", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i30", "id": "tab_4", "imageId": "t1i26", "label": "Tab 4", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i31", "id": "tab_5", "imageId": "t1i26", "label": "Tab 5", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i32", "id": "tab_6", "imageId": "t1i26", "label": "Tab 6", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 6, "enabled": true, "iconId": "t1i33", "id": "tab_7", "imageId": "t1i26", "label": "Tab 7", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 7, "enabled": true, "iconId": "t1i34", "id": "tab_8", "imageId": "t1i26", "label": "Tab 8", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 8, "enabled": true, "iconId": "t1i35", "id": "tab_9", "imageId": "t1i26", "label": "Tab 9", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "tabs_terminal", "imageId": "t1i24", "label": "Terminal", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 2, "colSpan": 2, "enabled": true, "iconId": "t1i21", "iconMask": true, "id": "tabs_previous", "imageId": "t1i24", "label": "Previous tab", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 4, "colSpan": 2, "enabled": true, "iconId": "t1i22", "iconMask": true, "id": "tabs_next", "imageId": "t1i24", "label": "Next tab", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 6, "colSpan": 2, "enabled": true, "iconId": "t1i37", "iconMask": true, "id": "rename_tab", "imageId": "t1i24", "label": "Rename", "row": 2, "style": { "--plinth-color-button-icon-rest": "#ecc95e" } }, { "actionKind": "keys", "appAction": null, "col": 8, "colSpan": 2, "enabled": true, "iconId": "t1i38", "iconMask": true, "id": "close_tab", "imageId": "t1i24", "label": "Close tab", "row": 2, "style": { "--plinth-color-button-icon-rest": "#f08bb4" } }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "back", "col": 0, "enabled": true, "hideLabel": true, "id": "back", "imageId": "t1i47", "label": "Back", "row": 0, "style": { "--plinth-color-button-background-rest": "#0a131d" } }, { "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "hideLabel": true, "id": "lock", "imageId": "t1i49", "label": "Lock", "row": 1, "style": { "--plinth-color-button-background-rest": "#0a131d", "--plinth-color-button-icon-rest": "#86dcdc", "--plinth-color-button-secondary-text-rest": "#eef6f2", "--plinth-color-button-text-rest": "#eef6f2" } }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "hideLabel": true, "id": "mouse", "imageId": "t1i50", "label": "Mouse", "row": 2, "style": { "--plinth-color-button-background-toggled": "#0a131d", "--plinth-color-button-icon-toggled": "#86dcdc", "--plinth-color-button-secondary-text-toggled": "#eef6f2", "--plinth-color-button-text-toggled": "#eef6f2" } }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "hideLabel": true, "id": "quit", "imageId": "t1i52", "label": "Quit", "row": 3, "style": { "--plinth-color-button-background-pressed": "#c64a58", "--plinth-color-button-background-rest": "#0a131d", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-shadow": "#00000000", "--plinth-color-button-text-rest": "#ffffff" } }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["Nächster Agent"]], "agents_previous": [["Voriger Agent"]], "go_to": [["Gehe zu…"]] }, "folder": "Agenten", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Fenster schließen"]], "files": [["Dateien"]], "go_down": [["Nach unten"]], "go_left": [["Nach links"]], "go_right": [["Nach rechts"]], "go_up": [["Nach oben"]], "split_down": [["Unten teilen"]], "split_right": [["Rechts teilen"]], "swap_down": [["Unten tauschen"]], "swap_left": [["Links tauschen"]], "swap_right": [["Rechts tauschen"]], "swap_up": [["Oben tauschen"]], "zoom_pane": [["Vergrößern"]] }, "folder": "Fenster", "name": null },
+          "root/home": { "buttons": { "changes": [["Änderungen"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["Neuer Worktree"]], "next_agent": [["Nächster Agent"]], "next_tab": [["Nächster Tab"]], "open_agents": [["Agenten"]], "open_panes": [["Fenster"]], "open_spaces": [["Bereiche"]], "open_tabs": [["Tabs"]], "open_worktree": [["Worktree öffnen"]], "previous_agent": [["Voriger Agent"]], "previous_tab": [["Voriger Tab"]], "terminal": [["Terminal"]], "volume_down": [["Ton leiser"]], "volume_up": [["Ton lauter"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["Neuer Bereich"]], "next_space": [["Nächster Bereich"]], "previous_space": [["Voriger Bereich"]], "rename_space": [["Umbenennen"]], "space_1": [["Bereich 1"]], "space_2": [["Bereich 2"]], "space_3": [["Bereich 3"]], "space_4": [["Bereich 4"]], "space_5": [["Bereich 5"]], "space_6": [["Bereich 6"]], "space_7": [["Bereich 7"]], "space_8": [["Bereich 8"]], "space_9": [["Bereich 9"]] }, "folder": "Bereiche", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Tab schließen"]], "rename_tab": [["Umbenennen"]], "tab_1": [["Tab 1"]], "tab_2": [["Tab 2"]], "tab_3": [["Tab 3"]], "tab_4": [["Tab 4"]], "tab_5": [["Tab 5"]], "tab_6": [["Tab 6"]], "tab_7": [["Tab 7"]], "tab_8": [["Tab 8"]], "tab_9": [["Tab 9"]], "tabs_next": [["Nächster Tab"]], "tabs_previous": [["Voriger Tab"]], "tabs_terminal": [["Terminal"]] }, "folder": "Tabs", "name": null }
+        },
+        "sidebar": {
+          "back": [["Zurück"]],
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["Next agent"]], "agents_previous": [["Previous agent"]], "go_to": [["Go to…"]] }, "folder": "Agents", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Close pane"]], "files": [["Files"]], "go_down": [["Go down"]], "go_left": [["Go left"]], "go_right": [["Go right"]], "go_up": [["Go up"]], "split_down": [["Split down"]], "split_right": [["Split right"]], "swap_down": [["Move down"]], "swap_left": [["Move left"]], "swap_right": [["Move right"]], "swap_up": [["Move up"]], "zoom_pane": [["Zoom"]] }, "folder": "Panes", "name": null },
+          "root/home": { "buttons": { "changes": [["Changes"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["New worktree"]], "next_agent": [["Next agent"]], "next_tab": [["Next tab"]], "open_agents": [["Agents"]], "open_panes": [["Panes"]], "open_spaces": [["Spaces"]], "open_tabs": [["Tabs"]], "open_worktree": [["Open worktree"]], "previous_agent": [["Previous agent"]], "previous_tab": [["Previous tab"]], "terminal": [["Terminal"]], "volume_down": [["Volume down"]], "volume_up": [["Volume up"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["New space"]], "next_space": [["Next space"]], "previous_space": [["Previous space"]], "rename_space": [["Rename"]], "space_1": [["Space 1"]], "space_2": [["Space 2"]], "space_3": [["Space 3"]], "space_4": [["Space 4"]], "space_5": [["Space 5"]], "space_6": [["Space 6"]], "space_7": [["Space 7"]], "space_8": [["Space 8"]], "space_9": [["Space 9"]] }, "folder": "Spaces", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Close tab"]], "rename_tab": [["Rename"]], "tab_1": [["Tab 1"]], "tab_2": [["Tab 2"]], "tab_3": [["Tab 3"]], "tab_4": [["Tab 4"]], "tab_5": [["Tab 5"]], "tab_6": [["Tab 6"]], "tab_7": [["Tab 7"]], "tab_8": [["Tab 8"]], "tab_9": [["Tab 9"]], "tabs_next": [["Next tab"]], "tabs_previous": [["Previous tab"]], "tabs_terminal": [["Terminal"]] }, "folder": "Tabs", "name": null }
+        },
+        "sidebar": {
+          "back": [["Back"]],
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["Agente siguiente"]], "agents_previous": [["Agente anterior"]], "go_to": [["Ir a…"]] }, "folder": "Agentes", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Cerrar panel"]], "files": [["Ficheros"]], "go_down": [["Ir abajo"]], "go_left": [["Ir a la izquierda"]], "go_right": [["Ir a la derecha"]], "go_up": [["Ir arriba"]], "split_down": [["Dividir abajo"]], "split_right": [["Dividir a la derecha"]], "swap_down": [["Mover abajo"]], "swap_left": [["Mover a izquierda"]], "swap_right": [["Mover a derecha"]], "swap_up": [["Mover arriba"]], "zoom_pane": [["Ampliar"]] }, "folder": "Paneles", "name": null },
+          "root/home": { "buttons": { "changes": [["Cambios"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["Nuevo worktree"]], "next_agent": [["Agente siguiente"]], "next_tab": [["Pestaña siguiente"]], "open_agents": [["Agentes"]], "open_panes": [["Paneles"]], "open_spaces": [["Espacios"]], "open_tabs": [["Pestañas"]], "open_worktree": [["Abrir worktree"]], "previous_agent": [["Agente anterior"]], "previous_tab": [["Pestaña anterior"]], "terminal": [["Terminal"]], "volume_down": [["Bajar volumen"]], "volume_up": [["Subir volumen"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["Nuevo espacio"]], "next_space": [["Espacio siguiente"]], "previous_space": [["Espacio anterior"]], "rename_space": [["Renombrar"]], "space_1": [["Espacio 1"]], "space_2": [["Espacio 2"]], "space_3": [["Espacio 3"]], "space_4": [["Espacio 4"]], "space_5": [["Espacio 5"]], "space_6": [["Espacio 6"]], "space_7": [["Espacio 7"]], "space_8": [["Espacio 8"]], "space_9": [["Espacio 9"]] }, "folder": "Espacios", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Cerrar pestaña"]], "rename_tab": [["Renombrar"]], "tab_1": [["Pestaña 1"]], "tab_2": [["Pestaña 2"]], "tab_3": [["Pestaña 3"]], "tab_4": [["Pestaña 4"]], "tab_5": [["Pestaña 5"]], "tab_6": [["Pestaña 6"]], "tab_7": [["Pestaña 7"]], "tab_8": [["Pestaña 8"]], "tab_9": [["Pestaña 9"]], "tabs_next": [["Pestaña siguiente"]], "tabs_previous": [["Pestaña anterior"]], "tabs_terminal": [["Terminal"]] }, "folder": "Pestañas", "name": null }
+        },
+        "sidebar": {
+          "back": [["Atrás"]],
+          "lock": [["Bloquear"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["Agent suivant"]], "agents_previous": [["Agent précédent"]], "go_to": [["Aller à…"]] }, "folder": "Agents", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Fermer le volet"]], "files": [["Fichiers"]], "go_down": [["Aller en bas"]], "go_left": [["Aller à gauche"]], "go_right": [["Aller à droite"]], "go_up": [["Aller en haut"]], "split_down": [["Diviser en bas"]], "split_right": [["Diviser à droite"]], "swap_down": [["Déplacer en bas"]], "swap_left": [["Déplacer à gauche"]], "swap_right": [["Déplacer à droite"]], "swap_up": [["Déplacer en haut"]], "zoom_pane": [["Agrandir"]] }, "folder": "Volets", "name": null },
+          "root/home": { "buttons": { "changes": [["Modifications"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["Nouveau worktree"]], "next_agent": [["Agent suivant"]], "next_tab": [["Onglet suivant"]], "open_agents": [["Agents"]], "open_panes": [["Volets"]], "open_spaces": [["Espaces"]], "open_tabs": [["Onglets"]], "open_worktree": [["Ouvrir worktree"]], "previous_agent": [["Agent préc."]], "previous_tab": [["Onglet préc."]], "terminal": [["Terminal"]], "volume_down": [["Baisser le son"]], "volume_up": [["Monter le son"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["Nouvel espace"]], "next_space": [["Espace suivant"]], "previous_space": [["Espace précédent"]], "rename_space": [["Renommer"]], "space_1": [["Espace 1"]], "space_2": [["Espace 2"]], "space_3": [["Espace 3"]], "space_4": [["Espace 4"]], "space_5": [["Espace 5"]], "space_6": [["Espace 6"]], "space_7": [["Espace 7"]], "space_8": [["Espace 8"]], "space_9": [["Espace 9"]] }, "folder": "Espaces", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Fermer l’onglet"]], "rename_tab": [["Renommer"]], "tab_1": [["Onglet 1"]], "tab_2": [["Onglet 2"]], "tab_3": [["Onglet 3"]], "tab_4": [["Onglet 4"]], "tab_5": [["Onglet 5"]], "tab_6": [["Onglet 6"]], "tab_7": [["Onglet 7"]], "tab_8": [["Onglet 8"]], "tab_9": [["Onglet 9"]], "tabs_next": [["Onglet suivant"]], "tabs_previous": [["Onglet précédent"]], "tabs_terminal": [["Terminal"]] }, "folder": "Onglets", "name": null }
+        },
+        "sidebar": {
+          "back": [["Retour"]],
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["次のエージェント"]], "agents_previous": [["前のエージェント"]], "go_to": [["移動先…"]] }, "folder": "エージェント", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["ペインを閉じる"]], "files": [["ファイル"]], "go_down": [["下へ"]], "go_left": [["左へ"]], "go_right": [["右へ"]], "go_up": [["上へ"]], "split_down": [["下に分割"]], "split_right": [["右に分割"]], "swap_down": [["下と入れ替え"]], "swap_left": [["左と入れ替え"]], "swap_right": [["右と入れ替え"]], "swap_up": [["上と入れ替え"]], "zoom_pane": [["拡大"]] }, "folder": "ペイン", "name": null },
+          "root/home": { "buttons": { "changes": [["変更"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["worktree を作成"]], "next_agent": [["次のエージェント"]], "next_tab": [["次のタブ"]], "open_agents": [["エージェント"]], "open_panes": [["ペイン"]], "open_spaces": [["スペース"]], "open_tabs": [["タブ"]], "open_worktree": [["worktree を開く"]], "previous_agent": [["前のエージェント"]], "previous_tab": [["前のタブ"]], "terminal": [["ターミナル"]], "volume_down": [["音量を下げる"]], "volume_up": [["音量を上げる"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["新しいスペース"]], "next_space": [["次のスペース"]], "previous_space": [["前のスペース"]], "rename_space": [["名前を変更"]], "space_1": [["スペース 1"]], "space_2": [["スペース 2"]], "space_3": [["スペース 3"]], "space_4": [["スペース 4"]], "space_5": [["スペース 5"]], "space_6": [["スペース 6"]], "space_7": [["スペース 7"]], "space_8": [["スペース 8"]], "space_9": [["スペース 9"]] }, "folder": "スペース", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["タブを閉じる"]], "rename_tab": [["名前を変更"]], "tab_1": [["タブ 1"]], "tab_2": [["タブ 2"]], "tab_3": [["タブ 3"]], "tab_4": [["タブ 4"]], "tab_5": [["タブ 5"]], "tab_6": [["タブ 6"]], "tab_7": [["タブ 7"]], "tab_8": [["タブ 8"]], "tab_9": [["タブ 9"]], "tabs_next": [["次のタブ"]], "tabs_previous": [["前のタブ"]], "tabs_terminal": [["ターミナル"]] }, "folder": "タブ", "name": null }
+        },
+        "sidebar": {
+          "back": [["戻る"]],
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["다음 에이전트"]], "agents_previous": [["이전 에이전트"]], "go_to": [["이동…"]] }, "folder": "에이전트", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["창 닫기"]], "files": [["파일"]], "go_down": [["아래로"]], "go_left": [["왼쪽으로"]], "go_right": [["오른쪽으로"]], "go_up": [["위로"]], "split_down": [["아래로 나누기"]], "split_right": [["오른쪽으로 나누기"]], "swap_down": [["아래와 교체"]], "swap_left": [["왼쪽과 교체"]], "swap_right": [["오른쪽과 교체"]], "swap_up": [["위와 교체"]], "zoom_pane": [["확대"]] }, "folder": "창", "name": null },
+          "root/home": { "buttons": { "changes": [["변경 사항"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["새 worktree"]], "next_agent": [["다음 에이전트"]], "next_tab": [["다음 탭"]], "open_agents": [["에이전트"]], "open_panes": [["창"]], "open_spaces": [["공간"]], "open_tabs": [["탭"]], "open_worktree": [["worktree 열기"]], "previous_agent": [["이전 에이전트"]], "previous_tab": [["이전 탭"]], "terminal": [["터미널"]], "volume_down": [["볼륨 낮추기"]], "volume_up": [["볼륨 높이기"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["새 공간"]], "next_space": [["다음 공간"]], "previous_space": [["이전 공간"]], "rename_space": [["이름 바꾸기"]], "space_1": [["공간 1"]], "space_2": [["공간 2"]], "space_3": [["공간 3"]], "space_4": [["공간 4"]], "space_5": [["공간 5"]], "space_6": [["공간 6"]], "space_7": [["공간 7"]], "space_8": [["공간 8"]], "space_9": [["공간 9"]] }, "folder": "공간", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["탭 닫기"]], "rename_tab": [["이름 바꾸기"]], "tab_1": [["탭 1"]], "tab_2": [["탭 2"]], "tab_3": [["탭 3"]], "tab_4": [["탭 4"]], "tab_5": [["탭 5"]], "tab_6": [["탭 6"]], "tab_7": [["탭 7"]], "tab_8": [["탭 8"]], "tab_9": [["탭 9"]], "tabs_next": [["다음 탭"]], "tabs_previous": [["이전 탭"]], "tabs_terminal": [["터미널"]] }, "folder": "탭", "name": null }
+        },
+        "sidebar": {
+          "back": [["뒤로"]],
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["Następny agent"]], "agents_previous": [["Poprzedni agent"]], "go_to": [["Przejdź do…"]] }, "folder": "Agenci", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Zamknij panel"]], "files": [["Pliki"]], "go_down": [["W dół"]], "go_left": [["W lewo"]], "go_right": [["W prawo"]], "go_up": [["W górę"]], "split_down": [["Podziel w dół"]], "split_right": [["Podziel w prawo"]], "swap_down": [["Przenieś w dół"]], "swap_left": [["Przenieś w lewo"]], "swap_right": [["Przenieś w prawo"]], "swap_up": [["Przenieś w górę"]], "zoom_pane": [["Powiększ"]] }, "folder": "Panele", "name": null },
+          "root/home": { "buttons": { "changes": [["Zmiany"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["Nowy worktree"]], "next_agent": [["Następny agent"]], "next_tab": [["Następna karta"]], "open_agents": [["Agenci"]], "open_panes": [["Panele"]], "open_spaces": [["Obszary"]], "open_tabs": [["Karty"]], "open_worktree": [["Otwórz worktree"]], "previous_agent": [["Poprz. agent"]], "previous_tab": [["Poprz. karta"]], "terminal": [["Terminal"]], "volume_down": [["Zmniejsz głośność"]], "volume_up": [["Zwiększ głośność"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["Nowy obszar"]], "next_space": [["Następny obszar"]], "previous_space": [["Poprzedni obszar"]], "rename_space": [["Zmień nazwę"]], "space_1": [["Obszar 1"]], "space_2": [["Obszar 2"]], "space_3": [["Obszar 3"]], "space_4": [["Obszar 4"]], "space_5": [["Obszar 5"]], "space_6": [["Obszar 6"]], "space_7": [["Obszar 7"]], "space_8": [["Obszar 8"]], "space_9": [["Obszar 9"]] }, "folder": "Obszary", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Zamknij kartę"]], "rename_tab": [["Zmień nazwę"]], "tab_1": [["Karta 1"]], "tab_2": [["Karta 2"]], "tab_3": [["Karta 3"]], "tab_4": [["Karta 4"]], "tab_5": [["Karta 5"]], "tab_6": [["Karta 6"]], "tab_7": [["Karta 7"]], "tab_8": [["Karta 8"]], "tab_9": [["Karta 9"]], "tabs_next": [["Następna karta"]], "tabs_previous": [["Poprzednia karta"]], "tabs_terminal": [["Terminal"]] }, "folder": "Karty", "name": null }
+        },
+        "sidebar": {
+          "back": [["Wstecz"]],
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["Próximo agente"]], "agents_previous": [["Agente anterior"]], "go_to": [["Ir para…"]] }, "folder": "Agentes", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Fechar painel"]], "files": [["Arquivos"]], "go_down": [["Ir abaixo"]], "go_left": [["Ir à esquerda"]], "go_right": [["Ir à direita"]], "go_up": [["Ir acima"]], "split_down": [["Dividir abaixo"]], "split_right": [["Dividir à direita"]], "swap_down": [["Mover abaixo"]], "swap_left": [["Mover à esquerda"]], "swap_right": [["Mover à direita"]], "swap_up": [["Mover acima"]], "zoom_pane": [["Ampliar"]] }, "folder": "Painéis", "name": null },
+          "root/home": { "buttons": { "changes": [["Alterações"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["Novo worktree"]], "next_agent": [["Próximo agente"]], "next_tab": [["Próxima guia"]], "open_agents": [["Agentes"]], "open_panes": [["Painéis"]], "open_spaces": [["Espaços"]], "open_tabs": [["Guias"]], "open_worktree": [["Abrir worktree"]], "previous_agent": [["Agente anterior"]], "previous_tab": [["Guia anterior"]], "terminal": [["Terminal"]], "volume_down": [["Diminuir volume"]], "volume_up": [["Aumentar volume"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["Novo espaço"]], "next_space": [["Próximo espaço"]], "previous_space": [["Espaço anterior"]], "rename_space": [["Renomear"]], "space_1": [["Espaço 1"]], "space_2": [["Espaço 2"]], "space_3": [["Espaço 3"]], "space_4": [["Espaço 4"]], "space_5": [["Espaço 5"]], "space_6": [["Espaço 6"]], "space_7": [["Espaço 7"]], "space_8": [["Espaço 8"]], "space_9": [["Espaço 9"]] }, "folder": "Espaços", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Fechar guia"]], "rename_tab": [["Renomear"]], "tab_1": [["Guia 1"]], "tab_2": [["Guia 2"]], "tab_3": [["Guia 3"]], "tab_4": [["Guia 4"]], "tab_5": [["Guia 5"]], "tab_6": [["Guia 6"]], "tab_7": [["Guia 7"]], "tab_8": [["Guia 8"]], "tab_9": [["Guia 9"]], "tabs_next": [["Próxima guia"]], "tabs_previous": [["Guia anterior"]], "tabs_terminal": [["Terminal"]] }, "folder": "Guias", "name": null }
+        },
+        "sidebar": {
+          "back": [["Voltar"]],
+          "lock": [["Bloquear"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["След. агент"]], "agents_previous": [["Пред. агент"]], "go_to": [["Перейти к…"]] }, "folder": "Агенты", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["Закрыть панель"]], "files": [["Файлы"]], "go_down": [["Вниз"]], "go_left": [["Влево"]], "go_right": [["Вправо"]], "go_up": [["Вверх"]], "split_down": [["Разделить вниз"]], "split_right": [["Разделить вправо"]], "swap_down": [["Сдвиг вниз"]], "swap_left": [["Сдвиг влево"]], "swap_right": [["Сдвиг вправо"]], "swap_up": [["Сдвиг вверх"]], "zoom_pane": [["Развернуть"]] }, "folder": "Панели", "name": null },
+          "root/home": { "buttons": { "changes": [["Изменения"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["Новый worktree"]], "next_agent": [["След. агент"]], "next_tab": [["След. вкладка"]], "open_agents": [["Агенты"]], "open_panes": [["Панели"]], "open_spaces": [["Пространства"]], "open_tabs": [["Вкладки"]], "open_worktree": [["Открыть worktree"]], "previous_agent": [["Пред. агент"]], "previous_tab": [["Пред. вкладка"]], "terminal": [["Терминал"]], "volume_down": [["Уменьшить громкость"]], "volume_up": [["Увеличить громкость"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["Новое пространство"]], "next_space": [["След. пространство"]], "previous_space": [["Пред. пространство"]], "rename_space": [["Новое имя"]], "space_1": [["Место 1"]], "space_2": [["Место 2"]], "space_3": [["Место 3"]], "space_4": [["Место 4"]], "space_5": [["Место 5"]], "space_6": [["Место 6"]], "space_7": [["Место 7"]], "space_8": [["Место 8"]], "space_9": [["Место 9"]] }, "folder": "Пространства", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["Закрыть вкладку"]], "rename_tab": [["Новое имя"]], "tab_1": [["Вкладка 1"]], "tab_2": [["Вкладка 2"]], "tab_3": [["Вкладка 3"]], "tab_4": [["Вкладка 4"]], "tab_5": [["Вкладка 5"]], "tab_6": [["Вкладка 6"]], "tab_7": [["Вкладка 7"]], "tab_8": [["Вкладка 8"]], "tab_9": [["Вкладка 9"]], "tabs_next": [["След. вкладка"]], "tabs_previous": [["Пред. вкладка"]], "tabs_terminal": [["Терминал"]] }, "folder": "Вкладки", "name": null }
+        },
+        "sidebar": {
+          "back": [["Назад"]],
+          "lock": [["Блокировка"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "agents/main": { "buttons": { "agents_next": [["下一个代理"]], "agents_previous": [["上一个代理"]], "go_to": [["转到…"]] }, "folder": "代理", "name": null },
+          "panes/main": { "buttons": { "close_pane": [["关闭窗格"]], "files": [["文件"]], "go_down": [["转到下方"]], "go_left": [["转到左侧"]], "go_right": [["转到右侧"]], "go_up": [["转到上方"]], "split_down": [["向下拆分"]], "split_right": [["向右拆分"]], "swap_down": [["移到下方"]], "swap_left": [["移到左侧"]], "swap_right": [["移到右侧"]], "swap_up": [["移到上方"]], "zoom_pane": [["放大"]] }, "folder": "窗格", "name": null },
+          "root/home": { "buttons": { "changes": [["更改"]], "claude": [["Claude"]], "clock": [["–"]], "cpu": [["CPU"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "memory": [["RAM"]], "new_worktree": [["新建 worktree"]], "next_agent": [["下一个代理"]], "next_tab": [["下一个标签页"]], "open_agents": [["代理"]], "open_panes": [["窗格"]], "open_spaces": [["空间"]], "open_tabs": [["标签页"]], "open_worktree": [["打开 worktree"]], "previous_agent": [["上一个代理"]], "previous_tab": [["上一个标签页"]], "terminal": [["终端"]], "volume_down": [["降低音量"]], "volume_up": [["提高音量"]] }, "folder": null, "name": null },
+          "spaces/main": { "buttons": { "new_space": [["新建空间"]], "next_space": [["下一个空间"]], "previous_space": [["上一个空间"]], "rename_space": [["重命名"]], "space_1": [["空间 1"]], "space_2": [["空间 2"]], "space_3": [["空间 3"]], "space_4": [["空间 4"]], "space_5": [["空间 5"]], "space_6": [["空间 6"]], "space_7": [["空间 7"]], "space_8": [["空间 8"]], "space_9": [["空间 9"]] }, "folder": "空间", "name": null },
+          "tabs/main": { "buttons": { "close_tab": [["关闭标签页"]], "rename_tab": [["重命名"]], "tab_1": [["标签页 1"]], "tab_2": [["标签页 2"]], "tab_3": [["标签页 3"]], "tab_4": [["标签页 4"]], "tab_5": [["标签页 5"]], "tab_6": [["标签页 6"]], "tab_7": [["标签页 7"]], "tab_8": [["标签页 8"]], "tab_9": [["标签页 9"]], "tabs_next": [["下一个标签页"]], "tabs_previous": [["上一个标签页"]], "tabs_terminal": [["终端"]] }, "folder": "标签页", "name": null }
+        },
+        "sidebar": {
+          "back": [["返回"]],
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#626a90",
+      "--plinth-color-button-background-pressed": "#24505ce6",
+      "--plinth-color-button-background-rest": "#111d26e6",
+      "--plinth-color-button-background-toggled": "#d9b23c",
+      "--plinth-color-button-border": "#6b98a0",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#86dcdc",
+      "--plinth-color-button-icon-toggled": "#14110a",
+      "--plinth-color-button-secondary-text-rest": "#ecc95e",
+      "--plinth-color-button-secondary-text-toggled": "#14110a",
+      "--plinth-color-button-shadow": "#000000a6",
+      "--plinth-color-button-text-rest": "#eef6f2",
+      "--plinth-color-button-text-toggled": "#14110a",
+      "--plinth-color-label-shadow": "#000000d9",
+      "--plinth-color-panel-background": "#0a131d",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-pressed": "#c64a58",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#0a131d",
+      "--plinth-color-surface-accent": "#e0b05c",
+      "--plinth-color-surface-base": "#11121a",
+      "--plinth-color-surface-raised": "#191b26",
+      "--plinth-color-text-default": "#e6e8f0",
+      "--plinth-color-text-on-accent": "#15161e",
+      "--plinth-color-tone-accent-background-pressed": "#635127",
+      "--plinth-color-tone-accent-background-rest": "#493c1d",
+      "--plinth-color-tone-accent-border": "#e2af36",
+      "--plinth-color-tone-accent-chip-background": "#00000000",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#f7f1e3",
+      "--plinth-color-tone-accent-text": "#f7f1e3",
+      "--plinth-color-tone-danger-background-pressed": "#63272c",
+      "--plinth-color-tone-danger-background-rest": "#491d20",
+      "--plinth-color-tone-danger-border": "#e23645",
+      "--plinth-color-tone-danger-chip-background": "#00000000",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#f7e3e5",
+      "--plinth-color-tone-danger-text": "#f7e3e5",
+      "--plinth-color-tone-group-1-background-pressed": "#402763",
+      "--plinth-color-tone-group-1-background-rest": "#2f1d49",
+      "--plinth-color-tone-group-1-border": "#985ee8",
+      "--plinth-color-tone-group-1-chip-background": "#00000000",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#ece3f7",
+      "--plinth-color-tone-group-1-text": "#ece3f7",
+      "--plinth-color-tone-group-2-background-pressed": "#275e63",
+      "--plinth-color-tone-group-2-background-rest": "#1d4649",
+      "--plinth-color-tone-group-2-border": "#36d4e2",
+      "--plinth-color-tone-group-2-chip-background": "#00000000",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#e3f5f7",
+      "--plinth-color-tone-group-2-text": "#e3f5f7",
+      "--plinth-color-tone-group-3-background-pressed": "#63274f",
+      "--plinth-color-tone-group-3-background-rest": "#491d3a",
+      "--plinth-color-tone-group-3-border": "#e236a9",
+      "--plinth-color-tone-group-3-chip-background": "#00000000",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#f7e3f0",
+      "--plinth-color-tone-group-3-text": "#f7e3f0",
+      "--plinth-color-tone-group-4-background-pressed": "#4a6327",
+      "--plinth-color-tone-group-4-background-rest": "#37491d",
+      "--plinth-color-tone-group-4-border": "#9be236",
+      "--plinth-color-tone-group-4-chip-background": "#00000000",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#eff7e3",
+      "--plinth-color-tone-group-4-text": "#eff7e3",
+      "--plinth-color-tone-group-5-background-pressed": "#633627",
+      "--plinth-color-tone-group-5-background-rest": "#49281d",
+      "--plinth-color-tone-group-5-border": "#e26136",
+      "--plinth-color-tone-group-5-chip-background": "#00000000",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#f7e8e3",
+      "--plinth-color-tone-group-5-text": "#f7e8e3",
+      "--plinth-color-tone-group-6-background-pressed": "#276354",
+      "--plinth-color-tone-group-6-background-rest": "#1d493e",
+      "--plinth-color-tone-group-6-border": "#36e2b7",
+      "--plinth-color-tone-group-6-chip-background": "#00000000",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#e3f7f2",
+      "--plinth-color-tone-group-6-text": "#e3f7f2",
+      "--plinth-color-tone-info-background-pressed": "#274563",
+      "--plinth-color-tone-info-background-rest": "#1d3349",
+      "--plinth-color-tone-info-border": "#368ce2",
+      "--plinth-color-tone-info-chip-background": "#00000000",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#e3edf7",
+      "--plinth-color-tone-info-text": "#e3edf7",
+      "--plinth-color-tone-muted-background-pressed": "#3d3f4d",
+      "--plinth-color-tone-muted-background-rest": "#2d2f39",
+      "--plinth-color-tone-muted-border": "#70758f",
+      "--plinth-color-tone-muted-chip-background": "#00000000",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#eaebf0",
+      "--plinth-color-tone-muted-text": "#eaebf0",
+      "--plinth-color-tone-success-background-pressed": "#27633b",
+      "--plinth-color-tone-success-background-rest": "#1d492c",
+      "--plinth-color-tone-success-border": "#36e270",
+      "--plinth-color-tone-success-chip-background": "#00000000",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#e3f7ea",
+      "--plinth-color-tone-success-text": "#e3f7ea",
+      "--plinth-color-tone-warning-background-pressed": "#634527",
+      "--plinth-color-tone-warning-background-rest": "#49331d",
+      "--plinth-color-tone-warning-border": "#e28c36",
+      "--plinth-color-tone-warning-chip-background": "#00000000",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#f7ede3",
+      "--plinth-color-tone-warning-text": "#f7ede3",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "12px",
+      "--plinth-font-label-weight": "700",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "0px",
+      "--plinth-size-button-border-width": "0px",
+      "--plinth-size-button-halo": "0px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "4px",
+      "--plinth-size-page-gap": "6px",
+      "--plinth-size-page-padding": "6px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "6px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "6px",
+      "--plinth-size-sidebar-width": "120px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
   "niebla/": {
     "pages": {
       "root/main": {

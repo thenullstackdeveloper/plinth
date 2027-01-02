@@ -4983,6 +4983,2793 @@
       "timeline": []
     },
     {
+      "component": "cpu",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "launch_onepassword",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "launch_slack",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "volume_down",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              114,
+              "down"
+            ],
+            [
+              114,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "volume_up",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_agent",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_agents",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "next_agent",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              108,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              108,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_spaces",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "open_tabs",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "open_panes",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "terminal",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "claude",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "new_worktree",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              49,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_worktree",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              24,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              24,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_tab",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_tab",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "changes",
+      "page": "root/home",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              34,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              34,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "agents_previous",
+      "page": "agents/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "agents_next",
+      "page": "agents/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              108,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              108,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "go_to",
+      "page": "agents/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              25,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_1",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              2,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_2",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_3",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              4,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              4,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_4",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              5,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              5,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_5",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              6,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              6,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_6",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              7,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              7,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_7",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              8,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              8,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_8",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              9,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              9,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "space_9",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              10,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              10,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "new_space",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              49,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_space",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              104,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              104,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_space",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              109,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              109,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "rename_space",
+      "page": "spaces/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              60,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              60,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_1",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              2,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_2",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_3",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              4,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              4,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_4",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              5,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              5,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_5",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              6,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              6,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_6",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              7,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              7,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_7",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              8,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              8,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_8",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              9,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              9,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tab_9",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              10,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              10,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tabs_terminal",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tabs_previous",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tabs_next",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "rename_tab",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              60,
+              "down"
+            ],
+            [
+              60,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_tab",
+      "page": "tabs/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "go_left",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "go_down",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "go_up",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              37,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              37,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "go_right",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "swap_left",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "swap_down",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "swap_up",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              37,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              37,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "swap_right",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "split_right",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              24,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              24,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "split_down",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "zoom_pane",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "files",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_pane",
+      "page": "panes/main",
+      "template": "reference/contraband-dev/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "press": 2,
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "press": 2,
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/contraband-dev/",
+      "timeline": []
+    },
+    {
       "component": "volume_down",
       "page": "root/home",
       "template": "reference/desktop-simple.yaml",

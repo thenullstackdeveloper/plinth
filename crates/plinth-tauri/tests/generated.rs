@@ -115,6 +115,9 @@ const REFERENCE_DIR: &str = "tests/reference";
 /// The reference template with moving pictures too large to be copied into its fixture.
 const NIEBLA: &str = "niebla/";
 
+/// Contraband for developers, whose fixture is as that of [`NIEBLA`].
+const CONTRABAND_DEV: &str = "contraband-dev/";
+
 /// What the reference templates draw, relative to this crate.
 const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
 
@@ -255,10 +258,19 @@ fn reference_fixtures() -> Vec<(String, String)> {
 /// `niebla/` with its fixture, as `reference_fixtures` gives those of the themes, but for its
 /// moving pictures.
 fn niebla_fixture() -> Vec<(String, String)> {
-    let package = reference_package(&TemplateDir::new(at(REFERENCE_DIR)), NIEBLA);
-    let panel = reference_panel(NIEBLA, &package);
-    let fixture = without_moving_pictures(NIEBLA, &package, &panel);
-    vec![reference_file("niebla", &fixture)]
+    designed_fixture(NIEBLA)
+}
+
+fn contraband_dev_fixture() -> Vec<(String, String)> {
+    designed_fixture(CONTRABAND_DEV)
+}
+
+fn designed_fixture(name: &str) -> Vec<(String, String)> {
+    let package = reference_package(&TemplateDir::new(at(REFERENCE_DIR)), name);
+    let mut panel = reference_panel(name, &package);
+    panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+    let fixture = without_moving_pictures(name, &package, &panel);
+    vec![reference_file(name.trim_end_matches('/'), &fixture)]
 }
 
 /// What `panel`, opened on `package`, draws, without copying its moving pictures: `files` has the
@@ -480,7 +492,7 @@ fn bundled_in_languages() -> Vec<(String, String)> {
 }
 
 fn reference_in_languages() -> Vec<(String, String)> {
-    let shown = |name: &str| name.starts_with("theme-") || name == "niebla/";
+    let shown = |name: &str| name.starts_with("theme-") || [NIEBLA, CONTRABAND_DEV].contains(&name);
     in_languages(&["tests/reference"], shown, REFERENCE_IN_LANGUAGES)
 }
 
@@ -1626,7 +1638,7 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 17] = [
+    let groups: [GeneratedFiles; 18] = [
         catalog_files,
         svg_stills,
         host_texts,
@@ -1639,6 +1651,7 @@ fn generated_files_are_up_to_date() {
         key_names,
         reference_fixtures,
         niebla_fixture,
+        contraband_dev_fixture,
         desktop_fixture,
         contraband_fixture,
         device_fits,
@@ -1798,6 +1811,28 @@ fn the_moving_pictures_of_contraband_are_not_copied() {
             (Some("open_media"), "stereo"),
         ],
         // The city alone is over four, as text.
+        3_000_000,
+    );
+}
+
+/// The same of the four of Contraband for developers, which is not installed: the roof, behind the
+/// panel, and those of three of its folders. That of the spaces is still, and its fixture has it.
+#[test]
+fn the_moving_pictures_of_contraband_dev_are_not_copied() {
+    if updating() {
+        // `generated_files_are_up_to_date` may be writing it.
+        return;
+    }
+    moving_pictures_are_not_copied(
+        &format!("{REFERENCE_FIXTURES_DIR}/contraband-dev.json"),
+        &["roof", "agents", "tabs", "panes"],
+        &[
+            (None, "roof"),
+            (Some("open_agents"), "agents"),
+            (Some("open_tabs"), "tabs"),
+            (Some("open_panes"), "panes"),
+        ],
+        // As that of Contraband: the roof alone would be over it, as text.
         3_000_000,
     );
 }

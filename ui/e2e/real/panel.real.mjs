@@ -392,21 +392,29 @@ for (const [language, tag] of [
   });
 }
 
-/** The template Plinth opens with, and what it says in each language, as `tests/generated.rs` writes it. */
-const DESKTOP = folder("../../../crates/plinth-tauri/bundled-templates/desktop");
-const SAID = JSON.parse(readFileSync(folder("../../src/testing/fixtures/bundled/in-languages.json"), "utf8"))["desktop/"].texts;
+/** What the templates of `whose` say in each language, as `tests/generated.rs` writes it. */
+const saidBy = (whose) => JSON.parse(readFileSync(folder(`../../src/testing/fixtures/${whose}/in-languages.json`), "utf8"));
 
-/**
- * Every launcher its keys name, as a program with no folder: those are shown without being looked for,
- * and with the ones of Plinth the keys of what this computer does not have would be missing.
- */
-const EVERY_LAUNCHER = {
-  launchers: [...new Set([...readFileSync(join(DESKTOP, "template.yaml"), "utf8").matchAll(/app\.launch:([a-z0-9_-]+)/g)].map(([, name]) => name))].map(
-    (name) => ({ name, target: "no-such-plinth.exe" }),
-  ),
+/** The template Plinth opens with, and Contraband for developers, whose names have the least room: each with its folder and what it says. */
+const NAMED = {
+  desktop: { template: folder("../../../crates/plinth-tauri/bundled-templates/desktop"), said: saidBy("bundled")["desktop/"].texts },
+  "contraband-dev": {
+    template: folder("../../../crates/plinth-tauri/tests/reference/contraband-dev"),
+    said: saidBy("reference")["contraband-dev/"].texts,
+  },
 };
 
-/** What says the time, and not a name: the two radars have one beside their number. */
+/**
+ * Every launcher the keys of `template` name, as a program with no folder: those are shown without being looked for,
+ * and with the ones of Plinth the keys of what this computer does not have would be missing.
+ */
+const everyLauncher = (template) => ({
+  launchers: [...new Set([...readFileSync(join(template, "template.yaml"), "utf8").matchAll(/app\.launch:([a-z0-9_-]+)/g)].map(([, name]) => name))].map(
+    (name) => ({ name, target: "no-such-plinth.exe" }),
+  ),
+});
+
+/** What says the time, and not a name: the two meters have one beside their number. */
 const READINGS = ["clock"];
 
 /** The names of the keys in `slide`, seen or hidden, in order: all but the clock. */
@@ -418,10 +426,14 @@ const namesOn = (slide) =>
       .sort(),
   );
 
-for (const [tag, { pages, sidebar }] of Object.entries(SAID)) {
-  test(`every_desktop_name_is_whole_on_windows in ${tag}`, async () => {
-    // What it presses is written down and not sent: one of its keys is F11.
-    const plinth = await startPlinth({ template: DESKTOP, launchers: EVERY_LAUNCHER, record: true, language: tag, prefs: { motion: "reduced" } });
+const IN_EACH_LANGUAGE = Object.entries(NAMED).flatMap(([name, { template, said }]) =>
+  Object.entries(said).map(([tag, { pages, sidebar }]) => ({ name, template, tag, pages, sidebar })),
+);
+
+for (const { name: which, template, tag, pages, sidebar } of IN_EACH_LANGUAGE) {
+  test(`every_${which.replace("-", "_")}_name_is_whole_on_windows in ${tag}`, async () => {
+    // What it presses is written down and not sent: one of the keys of Night Shift is F11.
+    const plinth = await startPlinth({ template, launchers: everyLauncher(template), record: true, language: tag, prefs: { motion: "reduced" } });
     try {
       const { page } = plinth;
       await expect(page.locator("html")).toHaveAttribute("lang", tag);
@@ -440,7 +452,7 @@ for (const [tag, { pages, sidebar }] of Object.entries(SAID)) {
         await settledOnAnyPage(page);
         await page.evaluate(() => document.fonts.ready);
         const place = `${key.split("/")[0]}${on.length > 0 ? "-on" : ""}`;
-        await shot(page, `desktop-${tag}-${place}`);
+        await shot(page, `${which}-${tag}-${place}`);
         const panel = page.locator(".panel");
         const wrong = [
           ...(await panel.evaluate(cutTextsIn)).map((text) => `${place}: cut: ${text}`),
@@ -469,7 +481,7 @@ for (const [tag, { pages, sidebar }] of Object.entries(SAID)) {
         faults.length > 0
           ? "none, as some are not whole"
           : `«${tightest.text}», in ${tightest.place}: ${(tightest.spare * 100).toFixed(1)} % of its ${tightest.room.toFixed(1)} px`;
-      console.log(`desktop in ${tag}, the name with the least room to spare: ${said}`);
+      console.log(`${which} in ${tag}, the name with the least room to spare: ${said}`);
       expect(faults, `${tag}: names that are not whole`).toEqual([]);
     } finally {
       await plinth.stop();

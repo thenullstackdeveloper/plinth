@@ -41,9 +41,11 @@ const NOTES = folder("./notes");
 const GLYPHS = folder("./glyphs");
 /** The largest there is: over five megabytes of pictures. */
 const NIEBLA = folder("../../../crates/plinth-tauri/tests/reference/niebla");
+/** The one for an application, as whoever copies it to their templates has it. */
+const CONTRABAND_DEV = folder("../../../crates/plinth-tauri/tests/reference/contraband-dev");
 
 /** A button only that template has, by what it says. */
-const MARKS = { mine: "Mine", notes: "Notes", glyphs: "Glyphs", niebla: "Map" };
+const MARKS = { mine: "Mine", notes: "Notes", glyphs: "Glyphs", niebla: "Map", dev: "Claude" };
 
 /** How long an application has to be in front to count. */
 const STEADY_MS = 500;
@@ -571,6 +573,33 @@ test("the largest template is on the panel in time", async ({ desk }) => {
   }
   // From one application to another that has its own, the chosen one is not seen in between.
   expect(panel.seen(from).map(({ template }) => template)).toEqual(["glyphs", "niebla", "glyphs", "niebla"]);
+  expectPlinthNeverInFront(front, from);
+});
+
+test("Contraband for developers is there with its application, and the chosen one is back with any other", async ({ desk }) => {
+  const { front } = desk;
+  // The Notepad is in the place of herdr-app, which this computer does not have.
+  const plinth = await desk.plinth({ "notepad.exe": "contraband-dev/" }, { templates: [CONTRABAND_DEV] });
+  await expectShown(plinth, "mine");
+  const saved = prefsOf(plinth);
+  const from = Date.now();
+
+  const notepad = await desk.notepad();
+  await expectShown(plinth, "dev");
+  await expectInFront(front, notepad.hwnd);
+  await shot(plinth.page, "applications-contraband-dev");
+
+  const charmap = await desk.charmap();
+  await expectShown(plinth, "mine");
+  await expectInFront(front, charmap.hwnd);
+
+  await toFront(notepad.hwnd);
+  await expectShown(plinth, "dev");
+  await expectInFront(front, notepad.hwnd);
+
+  expect(plinth.panel.seen(from).map(({ template }) => template)).toEqual(["mine", "dev", "mine", "dev"]);
+  expect(chosen(plinth)).toBe("mine/");
+  expect(prefsOf(plinth), "what is saved").toBe(saved);
   expectPlinthNeverInFront(front, from);
 });
 
