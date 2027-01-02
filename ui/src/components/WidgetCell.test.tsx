@@ -279,6 +279,18 @@ test.each([
 });
 
 test.each([
+  ["full", "2500ms", "38", 2533.333],
+  ["full", "4000ms", "60", 4000],
+  ["steps", "1250ms", "13", 1300],
+  ["still", "2500ms", "", 2500],
+] as const)("with %s a turn of %s is told in a whole number of steps, %s, and as long as they are", (motion, turn, steps, ms) => {
+  const { container } = render(cell({ widget: { ...CPU_46, parts: { ...CPU_46.parts, turn } }, motion }));
+  const { style } = rootIn(container)!.host as HTMLElement;
+  expect(style.getPropertyValue("--w-steps")).toBe(steps);
+  expect(parseFloat(style.getPropertyValue("--w-turn"))).toBeCloseTo(ms, 2);
+});
+
+test.each([
   ["as they are drawn", "always", "quality", "full"],
   ["slowed", "always", "balanced", "steps"],
   ["still", "always", "performance", "still"],

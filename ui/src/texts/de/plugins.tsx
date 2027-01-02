@@ -8,6 +8,7 @@ export const plugins: Texts["plugins"] = {
   off: "Aus",
   turnedOff: "Plinth hat es ausgeschaltet.",
   tryAgain: "Schalte es ein, um es noch einmal zu versuchen.",
+  unread: "Bis dahin gelten die Standardwerte. Eine Änderung hier versucht es noch einmal.",
   less: (name) => `„${name}“ senken`,
   more: (name) => `„${name}“ erhöhen`,
   asItComes: "Standard",

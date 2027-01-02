@@ -88,11 +88,15 @@ export function settled(template: EditTemplate, pictures: Record<string, string>
     return path === undefined ? picture : { kind: "file", path };
   };
   const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
-  const part = (value: PartValue): PartValue => (value.kind === "image" ? { ...value, image: one(value.image) ?? value.image } : value);
-  const inEach = <T, U>(all: Record<string, T>, to: (value: T) => U) => Object.fromEntries(Object.entries(all).map(([name, value]) => [name, to(value)]));
+  // The file of a widget names nothing out of its folder: one that has its file elsewhere is still new there.
+  const part = (widget: string, value: PartValue): PartValue => {
+    const image = value.kind === "image" ? one(value.image) : null;
+    return image?.kind === "file" && image.path.startsWith(`widgets/${widget}/`) ? { kind: "image", image } : value;
+  };
+  const inEach = <T, U>(all: Record<string, T>, to: (value: T, name: string) => U) => Object.fromEntries(Object.entries(all).map(([name, value]) => [name, to(value, name)]));
   return {
     ...template,
-    ...(template.widgetLooks !== undefined && { widgetLooks: inEach(template.widgetLooks, (looks) => inEach(looks, (parts) => inEach(parts, part))) }),
+    ...(template.widgetLooks !== undefined && { widgetLooks: inEach(template.widgetLooks, (looks, widget) => inEach(looks, (parts) => inEach(parts, (value) => part(widget, value)))) }),
     pages: template.pages.map((page) => ({ ...page, background: one(page.background) })),
     background: one(template.background),
     panelBackground: one(template.panelBackground),

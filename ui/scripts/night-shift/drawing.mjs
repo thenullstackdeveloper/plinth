@@ -1056,3 +1056,6 @@ export const PICTURES = {
 
 /** How many seconds the loop of each picture that moves lasts. */
 export const LOOPS = { cabin: 12, scope: 12, games: 2, windows: 2, media: 4 };
+
+/** The folder of the template the picture `name` is in: `images`, but for the two glasses of the meters, which are of their widget. */
+export const folderOf = (name) => (["green", "red"].includes(name) ? "widgets/performance-meter" : "images");

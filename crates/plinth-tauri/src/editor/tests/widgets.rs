@@ -15,6 +15,9 @@ mod looks;
 /// What is left by half, and what is gone back to.
 mod again;
 
+/// The template Plinth opens with, whose two radars have colours and glasses of its own.
+mod night_shift;
+
 /// A template with the CPU and the memory as texts, and with the three looks of the widget.
 const METERED: &str = r##"schema_version: "1"
 metadata: { name: "Metered", game: "Demo", version: "metered", author: "thenullstackdeveloper" }

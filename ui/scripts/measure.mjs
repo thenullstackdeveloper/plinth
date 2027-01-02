@@ -35,7 +35,7 @@ export function changedPercent(before, after) {
   return Math.round((changed / (before.length / 4)) * 1000) / 10;
 }
 
-const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off", "pictures"];
+const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off", "pictures", "out"];
 /** The options without a value: there or not. */
 const SWITCHES = ["hidden"];
 
@@ -75,6 +75,7 @@ export function parseOptions(argv, { cwd }) {
     seconds: Number(seconds),
     display: given.display,
     exe: given.exe && resolve(cwd, given.exe),
+    out: given.out && resolve(cwd, given.out),
     hidden: given.hidden ?? false,
     windowsOff: windowsOff === "on",
   };
@@ -167,7 +168,7 @@ async function measure(options) {
     return 2;
   }
 
-  const out = join(target, "real-panel", `measure-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+  const out = options.out ?? join(target, "real-panel", `measure-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   const data = join(out, "data");
   const name = basename(template);
   const isFolder = statSync(template).isDirectory();
@@ -227,6 +228,7 @@ async function measure(options) {
       hidden,
       windowsOff,
       cpu: corePercent(seen.cpuMs, seen.wallMs),
+      counted: seen.counted,
       gpu: seen.gpu,
       changed: hidden ? null : changedPercent(...raw.map((path) => readFileSync(path))),
       size: { width: seen.width, height: seen.height },

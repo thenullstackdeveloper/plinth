@@ -579,7 +579,7 @@ boundary and **only sends intent, never keys**.
   draft can be saved again (`OpenedTemplates::half_saved`). A file that cannot be read, or not changed piece by piece, is
   never written: `why_by_hand` says why in the card of the widget. Nor is any of a template with more than 1 MiB of them, which is
   what the 16 it can use have at the most: none is opened, and they are copied as they are. What is apart of a widget has a name that is only of Plinth:
-  what a cut leaves is not copied, and the next save that is done takes it away (`clear_apart`).
+  what a cut leaves, of an image of it too, is not copied, and the next save that is done takes it away (`clear_apart`).
   A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
   languages, its comments) is only there. Undoing what was saved goes back to a draft of an earlier
   text, and it is that one that is changed and written over the one there is, so what was taken away comes back
@@ -887,9 +887,11 @@ element that is not of SVG, an attribute that runs something, or anything that p
 They travel apart from the view, as the images do: `widget_looks` gives them by their key,
 `performance-meter/radar`. On its host each finds `data-level`; each number, as `--n-<name>` and
 `data-<name>`; each part of its own, as `--w-<part>`; and `data-motion`, `full`, `steps` or `still`, which is
-how the pictures of the panel move. In `steps` what turns does so `--w-steps` times each turn, ten each
-second. It draws the figure and no text. Its `shape` says where it goes: `square`, beside the texts or over
-them, or `wide`, under them. With `"beats": true` the edge of its key beats in the alarm.
+how the pictures of the panel move. What turns does so in `--w-steps` steps each turn: fifteen each second,
+as the pictures of a template are drawn, and ten with `steps`. With each step all of the panel is drawn again, so
+everything that moves does it at once: `WidgetCell` takes the turn to a whole number of steps, and begins what
+moves with a step of the clock of the page (`keepInStep`). It draws the figure and no text. Its `shape` says where it goes: `square`, beside the texts or over
+them, or `wide`, under them. With `"beats": true` the edge of its key beats in the alarm, with the same steps.
 
 **Its colours** (`drawing_colours`, in `widgets.rs`) come from the token its card says, with the `tone` and the
 `style` of the button. One that falls short of 3:1 against its key, at rest or as it is touched, goes lighter
@@ -913,13 +915,16 @@ only the settings that were changed, so a new value of a plugin reaches whoever 
 ```
 
 What this Plinth does not know in it, as a plugin it does not have, goes back to the file as it was. One that is not valid
-is put aside as `plugins.broken.json`; one that cannot be read is never written over. Of each setting the first that says
+is put aside as `plugins.broken.json`; one that cannot be read is never written over, and its page says why
+(`unread`) until it is, which the next change tries. Of each setting the first that says
 it wins, the user, the template or the card (`resolve`), and of two that cross the one that moves is not the user's.
 
 **Changing it** (`KeptPlugins`). One change at a time: the file is written first, with no panel taken, and then each panel
 is given what there is (`Panel::set_plugin_prefs`) and told with `panel-readings`, one after another. It asks its widgets
 again in the next look, with what was read last. If the file cannot be written nothing changes. While a button of the page is
-held down only the panels change, and the file is written once, as it is let go. The commands wait in line, in the order
+held down only the panels change, and the file is written once, as it is let go, or as the window closes with it held
+(`settings_closed`), or as Plinth ends, which waits for it three seconds at most (`leaving`): the panels never stay with
+what is not in the file. The commands wait in line, in the order
 they came, on threads that answer nobody else: the main one never waits for them. To read which templates use a plugin all
 of them are read, as the page opens and not with each change.
 
@@ -1040,6 +1045,9 @@ second game = a new implementation of the port, without touching the core.
   display, next to their own Plinth, and `measure.ps1` looks at it from outside: the processor
   time of Plinth and of the WebView2 processes of its folder, the graphics card from Windows'
   counters, and two pictures of the window. With `--hidden` it minimizes the panel first and takes none.
+  `measure-radars.mjs` runs it in turns with Night Shift as it is and as it was, with texts in the place of its
+  radars (`crates/plinth-tauri/tests/fixtures/night-shift-text/`), and says what the radars cost. GitHub runs it too, to
+  know that it works.
 
 Commands: see [Development](development.md) and [Input on Linux](input-linux.md).
 

@@ -207,9 +207,7 @@ export function WidgetParts({ card, look, parts, colours, keys, images, readOnly
     const label = look.parts.find((one) => one.id === part)?.label;
     return label === undefined ? [] : [say.partReadsBadly(label, number(contrastSaid(ratio)), number(required))];
   });
-  const isOverImage = Object.values(parts).some(({ kind }) => kind === "image");
-  const isAnyColour = Object.values(parts).some(({ kind }) => kind === "colour");
-  const said = [...(bad.length === 0 ? [] : [say.readsBadly(bad)]), ...(isOverImage && isAnyColour ? [say.notOverImage] : [])];
+  const said = [...(bad.length === 0 ? [] : [say.readsBadly(bad)]), ...(colours?.overImage === true ? [say.notOverImage] : [])];
   const groups = [
     { name: say.onDrawing, all: look.parts.filter(({ onKey = false }) => !onKey) },
     { name: say.onKey, all: look.parts.filter(({ onKey = false }) => onKey) },

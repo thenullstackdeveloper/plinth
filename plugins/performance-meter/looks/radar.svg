@@ -3,10 +3,11 @@
     :host { --signal: var(--w-signal); }
     :host([data-level="alarm"]) { --signal: var(--w-signal_alarm); }
     .lines { fill: none; stroke: var(--signal); }
-    .sweep { fill: var(--signal); transform-origin: 50px 50px; animation: turn var(--w-turn) linear infinite; }
-    /* Each fades from when the trail passes over it. They all do, seen or not: one that began later would be out of step. */
+    .sweep { fill: var(--signal); transform-origin: 50px 50px; animation: turn var(--w-turn) steps(var(--w-steps)) infinite; }
+    /* Each fades from when the trail passes over it, and begins with a step of it, so all that moves does it at once. They all
+       fade, seen or not: one that began later would be out of step. */
     .tenth { --seen: clamp(0, var(--n-points, 0) - var(--i), 1); fill: var(--signal);
-      animation: fade var(--w-turn) linear calc(var(--w-turn) * (var(--at) - 1)) infinite; }
+      animation: fade var(--w-turn) steps(var(--w-steps)) calc(var(--w-turn) * (round(var(--at) * var(--w-steps)) / var(--w-steps) - 1)) infinite; }
     .dot { opacity: var(--seen); }
     .glow { opacity: calc(var(--seen) * 0.22); }
     :host([data-mark="1"]) .tenth:nth-child(1),
@@ -19,9 +20,6 @@
     :host([data-mark="8"]) .tenth:nth-child(8),
     :host([data-mark="9"]) .tenth:nth-child(9),
     :host([data-mark="10"]) .tenth:nth-child(10) { fill: var(--w-mark); }
-    /* Ten steps each second, whatever a turn takes, and all at once: each begins to fade with a step of the trail. */
-    :host([data-motion="steps"]) :is(.sweep, .tenth) { animation-timing-function: steps(var(--w-steps)); }
-    :host([data-motion="steps"]) .tenth { animation-delay: calc(var(--w-turn) * (round(var(--at) * var(--w-steps)) / var(--w-steps) - 1)); }
     :host([data-motion="still"]) :is(.sweep, .tenth) { animation: none; }
     @keyframes turn { to { transform: rotate(1turn); } }
     @keyframes fade { from { opacity: 1; } to { opacity: 0.5; } }

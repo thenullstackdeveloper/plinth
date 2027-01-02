@@ -43,6 +43,17 @@ export const NoSettings: Story = {
   },
 };
 
+const UNREAD = "plugins.json cannot be read: The process cannot access the file because it is being used by another process. (os error 32)";
+
+/** What it says below is not what was chosen of it: that could not be read as Plinth started, and it says why. */
+export const Unread: Story = {
+  args: { plugin: { ...METER, unread: UNREAD } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(UNREAD, { exact: false })).toBeVisible();
+    await expect(canvas.getAllByRole("spinbutton")).toHaveLength(4);
+  },
+};
+
 /** Each stops next to the other, and says so to who does not see the buttons. */
 export const Limits: Story = {
   tags: ["!dev", "!autodocs"],

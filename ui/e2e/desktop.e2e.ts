@@ -1,12 +1,17 @@
+// @ts-expect-error The project has no types of Node, and only what is read from the disk here needs them.
+import { readFileSync } from "node:fs";
+
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { ComponentDto, Effects, PageDto, ThemeVars } from "../src/adapters/panelApi";
+import desktopLevels from "../src/testing/fixtures/bundled/desktop-levels.json" with { type: "json" };
 import bundledDesktop from "../src/testing/fixtures/bundled/desktop.json" with { type: "json" };
 import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
 import { cutTextsIn, roomWithout, splitWordsIn, STEP, tightestOf } from "./cutTexts";
 import {
   calls,
   emitPanelChanged,
+  emitWidgets,
   type FakeOptions,
   installFakeBackend,
   type SavedSettings,
@@ -15,6 +20,10 @@ import {
 } from "./fakeBackend";
 import { FOOT, footRoom } from "./footRoom";
 import { box } from "./gestures";
+import { unfitIn } from "./meters";
+import { momentsOf } from "./moments";
+import { type Dot, dotsIn, RADAR } from "./radar";
+import { windowsLetters } from "./windowsLetters";
 
 /** What a button says, once as it starts and once more for each state with its own: its label and its second line. */
 type Faces = string[][];
@@ -509,6 +518,202 @@ for (const size of [
       // Quit asks there too.
       await bar.getByRole("button", { name: "Quit", exact: true }).click();
       await expect(page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true })).toBeVisible();
+    });
+  }
+}
+
+// --- The two meters of `home`, the processor and the memory ---
+
+type Level = "ok" | "warn" | "alarm";
+
+/** The two keys in each level, as Rust sends them, and their pictures: `tests/night_shift.rs` of `plinth-tauri` writes them. */
+const METERS = desktopLevels as unknown as { levels: Record<Level | "unread", [ComponentDto, ComponentDto]>; images: Record<string, string> };
+const METER_IDS = ["cpu", "memory"];
+
+/** The smallest panel the template fits: `the_desktop_asks_for_640_by_272`. */
+const SMALLEST = { width: 640, height: 272 };
+const SIZES = [TOUCH, WINDOW, SMALLEST];
+
+const radarOfPlinth = (): string => readFileSync(new URL("../../plugins/performance-meter/looks/radar.svg", import.meta.url), "utf8");
+
+/** `desktop/` in the language `tag` with its two meters in `level`, their drawing and every picture of `home` that stands still. */
+function metered(level: Level, tag = "en"): FakeOptions {
+  const template = desktop(tag);
+  const home = template.pages![0].map((key) => METERS.levels[level].find(({ id }) => id === key.id) ?? key);
+  return {
+    ...template,
+    pages: [home],
+    images: { ...template.images, ...bundledDesktop.images, ...METERS.images },
+    looks: { [RADAR]: radarOfPlinth() },
+  };
+}
+
+/** One of the two meters: only the first does something. */
+const meter = (page: Page, id: string): Locator => page.locator(".page-slide .plinth-button", { has: page.getByText(id === "cpu" ? "CPU" : "RAM", { exact: true }) });
+
+/** Waits until both are drawn in `level`. */
+async function isIn(page: Page, level: Level): Promise<void> {
+  for (const id of METER_IDS) {
+    const told = () =>
+      meter(page, id).evaluate((key) => {
+        const host = [...key.querySelectorAll<HTMLElement>("*")].find((each) => each.shadowRoot !== null);
+        return host?.shadowRoot?.querySelector("svg") ? host.dataset.level : "no drawing";
+      });
+    await expect.poll(told, `${id} in ${level}`).toBe(level);
+  }
+}
+
+const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+/** As the sheet they were agreed on has them: how many dots, which of them is the mark, and the colours of the drawing and of the key. */
+const DRAWN = {
+  ok: { dots: { cpu: 4, memory: 8 }, marked: null, dot: "#7dffa0", key: ["#0a2415", "#d8ffe2", "#cdb88c"], glass: "green" },
+  warn: { dots: { cpu: 7, memory: 8 }, marked: "#ff5a3c", dot: "#7dffa0", key: ["#0a2415", "#d8ffe2", "#cdb88c"], glass: "green" },
+  alarm: { dots: { cpu: 9, memory: 9 }, marked: null, dot: "#ff7a5c", key: ["#5e1409", "#fff1dc", "#ff9a7a"], glass: "red" },
+} as const;
+
+/** The red, green and blue of `target` as it is painted, all of it together. */
+async function meanOf(target: Locator): Promise<number[]> {
+  const png = (await target.screenshot({ animations: "disabled" })).toString("base64");
+  return target.page().evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    return [0, 1, 2].map((channel) => data.reduce((sum, value, at) => (at % 4 === channel ? sum + value : sum), 0) / (data.length / 4));
+  }, png);
+}
+
+for (const size of SIZES) {
+  test(`its meters are green radars with their glass, and all red in the alarm, at ${size.width} × ${size.height}`, async ({ page }) => {
+    await open(page, metered("ok"), size);
+    for (const level of ["ok", "warn", "alarm", "ok"] as const) {
+      const now = METERS.levels[level].map(({ id, widget, style, imageId }) => [id, { widget: widget!, style: style ?? {}, imageId }] as const);
+      await emitWidgets(page, Object.fromEntries(now));
+      await isIn(page, level);
+      const { dots, marked, dot, key, glass } = DRAWN[level];
+      for (const id of ["cpu", "memory"] as const) {
+        const what = `${id}, ${level}`;
+        const count = dots[id];
+        const lit = async () => ((await meter(page, id).evaluate(dotsIn)) ?? []).filter(({ seen }: Dot) => seen === "yes").map(({ colour }) => colour);
+        const expected = Array.from({ length: count }, (_, at) => rgb(marked !== null && at === count - 1 ? marked : dot));
+        await expect.poll(lit, what).toEqual(expected);
+        const colours = () =>
+          meter(page, id).evaluate((button) => {
+            const numbers = (colour: string) => [...colour.matchAll(/[\d.]+/g)].map(Number).slice(0, 3);
+            const own = getComputedStyle(button);
+            return [own.backgroundColor, getComputedStyle(button.querySelector(".plinth-button__label")!).color, own.borderTopColor].map(numbers);
+          });
+        await expect.poll(colours, what).toEqual(key.map(rgb));
+        // Its picture is the one of its level, and it is what is seen behind.
+        const picture = meter(page, id).locator("img.plinth-button__image");
+        await expect(picture, what).toHaveAttribute("src", METERS.images[METERS.levels[level].find((one) => one.id === id)!.imageId!]);
+        await picture.evaluate((image: HTMLImageElement) => image.decode());
+        const [red, green] = await meanOf(meter(page, id));
+        expect(glass === "green" ? green - red : red - green, `${what}: ${red.toFixed()} of red and ${green.toFixed()} of green`).toBeGreaterThan(15);
+      }
+    }
+  });
+}
+
+test("a tap on the meter of the processor is a press, and the one of the memory takes none", async ({ page }) => {
+  await open(page, metered("ok"));
+  await isIn(page, "ok");
+  const presses = async () => (await calls(page)).filter(({ cmd }) => cmd === "press").map(({ args }) => (args as { componentId: string }).componentId);
+  // First the one that takes none: a press of it would come before the other.
+  for (const id of ["memory", "cpu"]) {
+    const { x, y, width, height } = await box(meter(page, id));
+    await page.mouse.click(x + width / 2, y + height / 2);
+  }
+  await expect.poll(presses).toEqual(["cpu"]);
+  await expect(page.getByRole("button", { name: /^CPU\b/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^RAM\b/ })).toHaveCount(0);
+});
+
+/** How long the shortest frame of an animated WebP is, in milliseconds: the three bytes after the box of each `ANMF`. */
+function shortestFrame(path: string): number {
+  const file: Uint8Array = readFileSync(new URL(`../../crates/plinth-tauri/bundled-templates/desktop/${path}`, import.meta.url));
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const frames: number[] = [];
+  for (let at = 12; at < file.length; ) {
+    const [name, size] = [String.fromCharCode(...file.subarray(at, at + 4)), view.getUint32(at + 4, true)];
+    if (name === "ANMF") frames.push(view.getUint32(at + 20, true) & 0xffffff);
+    at += 8 + size + (size % 2);
+  }
+  return Math.min(...frames);
+}
+
+test("its meters ask for no more pictures each second than the background there was", async ({ page }) => {
+  await open(page, metered("alarm"), TOUCH, "fill", "always");
+  await isIn(page, "alarm");
+  const { moments, animations } = await momentsOf(page);
+  expect(animations).toBeGreaterThanOrEqual(24);
+  const cabin = shortestFrame("images/cabin.webp");
+  expect(cabin).toBeGreaterThan(50);
+  expect(moments.length).toBeGreaterThan(0);
+  expect(moments.length).toBeLessThanOrEqual(Math.ceil(1000 / cabin));
+});
+
+for (const size of SIZES) {
+  test(`its meters take the room their readings took at ${size.width} × ${size.height}`, async ({ page }) => {
+    // As it was: two texts, in the same place.
+    const before = desktop();
+    before.pages = [before.pages![0].map(({ widget: _, ...key }) => (METER_IDS.includes(key.id) ? { ...key, label: key.id === "cpu" ? "CPU 46%" : "RAM 82%" } : key))];
+    await open(page, before, size);
+    const all = () => keysOf(page).evaluateAll((keys) => keys.map((key) => key.getBoundingClientRect().toJSON() as Box));
+    const were = await all();
+    await emitPanelChanged(page, metered("alarm"));
+    await isIn(page, "alarm");
+    expect(await all()).toEqual(were);
+  });
+}
+
+for (const size of SIZES) {
+  for (const isWindows of [false, true]) {
+    test(`home is whole with its meters in every language at ${size.width} × ${size.height}${isWindows ? ", with the letters of Windows" : ""}`, async ({ page }) => {
+      test.slow();
+      await open(page, metered("ok"), size);
+      const { family, css } = windowsLetters();
+      if (isWindows) {
+        await page.addStyleTag({ content: `${css}\n.panel * { font-family: ${family} !important; }` });
+      }
+      const wrong: string[] = [];
+      for (const { tag } of TEN_LANGUAGES) {
+        for (const level of ["ok", "warn", "alarm"] as const) {
+          const template = metered(level, tag);
+          await emitPanelChanged(page, template);
+          await expect(page.locator(".page-slide")).toHaveCount(1);
+          await expect(keysOf(page)).toHaveCount(template.pages![0].length);
+          await isIn(page, level);
+          if (isWindows) {
+            await page.evaluate(() => document.fonts.ready);
+            const faces = () => page.evaluate((name) => [...document.fonts].filter((face) => face.family === name).map(({ status }) => status), family);
+            await expect.poll(faces, "its text and its numbers are of those letters").toEqual(["loaded", "loaded"]);
+          }
+          const faults: string[] = [];
+          for (const id of METER_IDS) faults.push(...(await meter(page, id).evaluate(unfitIn)).map((what) => `${id}: ${what}`));
+          const slide = page.locator(".page-slide");
+          faults.push(...(await slide.evaluate(cutTextsIn)).map((text) => `«${text}» is cut`));
+          // In the smallest panel some names of the folders go on in another line, as they did: whole all the same.
+          for (const one of size === SMALLEST ? METER_IDS.map((id) => meter(page, id)) : [slide]) {
+            faults.push(...(await one.evaluate(splitWordsIn)).map((word) => `${word} is split`));
+          }
+          const area = await box(page.getByRole("region", { name: "Page" }));
+          const keys = await keysOf(page).evaluateAll((all) => all.map((key) => key.getBoundingClientRect().toJSON() as Box));
+          keys.forEach((at, index) => {
+            const inside = over(at, area);
+            if (inside.across < at.width - 0.5 || inside.down < at.height - 0.5) faults.push(`the key ${index} is out of the page`);
+            for (const there of keys.slice(index + 1)) {
+              const { across, down } = over(at, there);
+              if (across > 0.5 && down > 0.5) faults.push(`the key ${index} is over another`);
+            }
+          });
+          wrong.push(...faults.map((what) => `${tag}, ${level}: ${what}`));
+        }
+      }
+      expect(wrong).toEqual([]);
     });
   }
 }

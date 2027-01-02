@@ -40,16 +40,16 @@ test.each([
   expect(turn.selectedOptions[0].textContent).toBe(said);
 });
 
-test("over a picture it says that nothing is measured, and only if a colour is the template's", () => {
-  const glass: PartValue = { kind: "image", image: { kind: "file", path: "widgets/performance-meter/glass.svg" } };
-  const signal: PartValue = { kind: "colour", colour: "#7dffa0" };
-  const said = (parts: Record<string, PartValue>) => {
-    const box = draw({ parts });
-    const text = within(box).getByRole("status").textContent;
+test("over a picture, whosever it is, it says that nothing is measured as Rust says it", () => {
+  const said = (props: Partial<WidgetPartsProps>) => {
+    const text = within(draw(props)).getByRole("status").textContent;
     cleanup();
     return text;
   };
-  expect(said({ glass, signal })).toMatch(/over an image/i);
-  expect(said({ glass })).toBe("");
-  expect(said({ signal })).toBe("");
+  const signal: PartValue = { kind: "colour", colour: "#7dffa0" };
+  const colours = { colours: { signal: "#7dffa0" }, failures: [] };
+  // That of the button or of its page is in none of the parts.
+  expect(said({ parts: { signal }, colours: { ...colours, overImage: true } })).toMatch(/over an image/i);
+  expect(said({ parts: { signal }, colours })).toBe("");
+  expect(said({ parts: { signal } })).toBe("");
 });

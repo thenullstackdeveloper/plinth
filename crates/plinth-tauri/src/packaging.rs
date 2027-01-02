@@ -1021,7 +1021,9 @@ fn not_in_every_language(folders: &[&str]) -> Vec<String> {
                 .unwrap_or_else(|error| panic!("{folder}/{name} is read: {error}"));
             let mut texts = 0;
             each_key(&template, "", &mut |at, key, value| {
-                if ["label", "sublabel", "name"].contains(&key) {
+                // Which widget a button has is said by its name, which nobody reads.
+                let is_a_widget = key == "name" && at.ends_with(".widget");
+                if ["label", "sublabel", "name"].contains(&key) && !is_a_widget {
                     texts += 1;
                     // The title of a template can be a name of its own, as that of a
                     // game is, and then it is written once.

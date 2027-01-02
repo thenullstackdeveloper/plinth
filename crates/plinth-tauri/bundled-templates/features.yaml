@@ -86,6 +86,18 @@ pages:
             - value: on
               label: { en: "Caps on", es: "Mayús activadas", pt-BR: "Caps Lock ativado", fr: "Verr. Maj actif", de: "Feststell\u00ADtaste an", pl: "Caps Lock wł.",
                   ru: "Caps Lock вкл.", zh-Hans: "大写开启", ja: "Capsオン", ko: "Caps 켜짐" }
+  - id: meters
+    name: { en: "Meters", es: "Medidores", pt-BR: "Medidores", fr: "Indicateurs", de: "Messanzeigen", pl: "Mierniki",
+        ru: "Индикаторы", zh-Hans: "仪表", ja: "メーター", ko: "계기" }
+    # The widget of Plinth with each of its drawings, with the colours of the theme. They
+    # only show, but for the first: a tap on it writes a letter, as those of the page `keys`.
+    components:
+      - { id: cpu_radar, position: { row: 0, col: 0, col_span: 2 }, keys: "a", label: "CPU", widget: { name: performance-meter, look: radar, params: { measure: cpu } } }
+      - { id: cpu_gauge, position: { row: 0, col: 2 }, label: "CPU", widget: { name: performance-meter, look: gauge, params: { measure: cpu } } }
+      - { id: cpu_bar, position: { row: 0, col: 3, col_span: 2 }, label: "CPU", widget: { name: performance-meter, look: bar, params: { measure: cpu } } }
+      - { id: memory_radar, position: { row: 1, col: 0, col_span: 2 }, label: "RAM", widget: { name: performance-meter, look: radar, params: { measure: memory } } }
+      - { id: memory_gauge, position: { row: 1, col: 2 }, label: "RAM", widget: { name: performance-meter, look: gauge, params: { measure: memory } } }
+      - { id: memory_bar_gb, position: { row: 1, col: 3, col_span: 2 }, label: "RAM", widget: { name: performance-meter, look: bar, params: { measure: memory, unit: gb } } }
   - id: folders
     name: { en: "Folders", es: "Carpetas", pt-BR: "Pastas", fr: "Dossiers", de: "Ordner", pl: "Foldery",
         ru: "Папки", zh-Hans: "文件夹", ja: "フォルダー", ko: "폴더" }

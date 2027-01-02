@@ -24,6 +24,7 @@ import {
 
 const run = promisify(execFile);
 const MEASURE = fileURLToPath(new URL("../../scripts/measure.mjs", import.meta.url));
+const MEASURE_RADARS = fileURLToPath(new URL("../../scripts/measure-radars.mjs", import.meta.url));
 /** The reference template with glass over lights that move: about 8 % of a core. */
 const GLASS = fileURLToPath(
   new URL("../../../crates/plinth-tauri/tests/reference/theme-cristal-motion", import.meta.url),
@@ -463,5 +464,62 @@ test("cut short, it leaves nothing behind", async ({ desk: { normal } }) => {
   } finally {
     await cleanUp(measure, tree, before);
     removeFolder(from);
+  }
+});
+
+/**
+ * What the two radars of Night Shift cost beside the two texts there were, in turns. This computer has no graphics card and is not
+ * the one of anybody, so there is no limit: it is told, and it only fails if it cannot be measured. Each time takes
+ * some twenty seconds more than it measures.
+ */
+for (const { name, args, times } of [
+  { name: "what the radars of Night Shift cost is told", args: [], times: 3 },
+  // The edge of a key in its alarm beats all the time, also with Balanced, which slows the rest.
+  { name: "what the radars cost in their alarm with Balanced is told", args: ["--alarm", "--times", "1"], times: 1 },
+]) {
+  test(name, async () => {
+    test.setTimeout(2 * times * 90_000);
+    const before = made();
+    const users = contents(USERS);
+    const from = Date.now();
+    const child = spawn(process.execPath, [MEASURE_RADARS, "--seconds", "15", "--exe", EXE, ...args], { env: environment(), stdio: ["ignore", "pipe", "pipe"] });
+    const measure = { pid: child.pid };
+    let [said, wrong] = ["", ""];
+    child.stdout.setEncoding("utf8").on("data", (text) => (said += text));
+    child.stderr.setEncoding("utf8").on("data", (text) => (wrong += text));
+    const ended = new Promise((done) => child.once("close", done));
+    try {
+      expect(await ended, wrong).toBe(0);
+      const lines = said.trim().split(/\r?\n/).slice(-3);
+      console.log(`${lines.join("\n")}\nIt took ${Math.round((Date.now() - from) / 1000)} s.`);
+      const number = String.raw`\d+\.\d`;
+      const each = Array(times).fill(number).join(", ");
+      expect(lines[0]).toMatch(new RegExp(`^Radars: ${number} % of a core \\(${each}\\)`));
+      expect(lines[1]).toMatch(new RegExp(`^Texts: ${number} % of a core \\(${each}\\)`));
+      expect(lines[2]).toMatch(new RegExp(`^The radars cost [+−]${number} points of a core`));
+      // Its own folders, and nothing of the user's.
+      expect(made().filter((each) => each.startsWith("radars-") && !before.includes(each))).toEqual([]);
+      expect(contents(USERS)).toEqual(users);
+    } finally {
+      await cleanUp(measure, [], before.concat("radars.txt", "alarm-of-radars.txt"));
+    }
+  });
+}
+
+test("the measure of the radars, cut short, leaves nothing behind", async () => {
+  test.setTimeout(150_000);
+  const before = made();
+  const child = spawn(process.execPath, [MEASURE_RADARS, "--seconds", "60", "--times", "1", "--exe", EXE], { env: environment(), stdio: "ignore" });
+  const measure = { pid: child.pid };
+  let tree = [];
+  try {
+    tree = await treeWithWebView(child.pid, EXE);
+    expect(made().filter((name) => !before.includes(name))).toEqual([expect.stringMatching(/^radars-/)]);
+    // It alone, and not what it opened: who cleans after it is one of those.
+    child.kill();
+    await expect.poll(() => made().filter((name) => !before.includes(name)), { timeout: 90_000 }).toEqual([]);
+    await expect.poll(() => left(tree).filter(({ name }) => /plinth|webview2/i.test(name)), PROCESS).toEqual([]);
+  } finally {
+    await cleanUp(measure, tree, before);
   }
 });

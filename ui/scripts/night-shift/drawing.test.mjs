@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-import { LOOPS, PICTURES } from "./drawing.mjs";
+import { folderOf, LOOPS, PICTURES } from "./drawing.mjs";
 
 /**
  * The controls of the sidebar of Night Shift: a push button, a key, a lever and a lid, as they were
@@ -41,4 +41,21 @@ test("the controls of the bar are drawn here, each with its sign, and stand stil
     ].flat();
   });
   expect(wrong).toEqual([]);
+});
+
+const METER = fileURLToPath(new URL("../../../crates/plinth-tauri/bundled-templates/desktop/widgets/performance-meter/", import.meta.url));
+
+// Those of the two meters are in the folder of their widget, and nothing is left where they were.
+test("every picture that is drawn is in the template, once, and is written there", () => {
+  const places = Object.fromEntries(
+    Object.keys(PICTURES).map((name) => [name, Object.entries({ images: IMAGES, meter: METER }).filter(([, folder]) => existsSync(`${folder}${name}.webp`)).map(([place]) => place)]),
+  );
+  expect(places).toEqual(Object.fromEntries(Object.keys(PICTURES).map((name) => [name, [["green", "red"].includes(name) ? "meter" : "images"]])));
+  const render = readFileSync(fileURLToPath(new URL("./render.mjs", import.meta.url)), "utf8");
+  expect(render, "render.mjs would write them where nobody looks").toContain("widgets/performance-meter");
+});
+
+test("each picture is where its folder says", () => {
+  const template = fileURLToPath(new URL("../../../crates/plinth-tauri/bundled-templates/desktop/", import.meta.url));
+  expect(Object.keys(PICTURES).filter((name) => !existsSync(`${template}${folderOf(name)}/${name}.webp`))).toEqual([]);
 });

@@ -259,7 +259,7 @@ How much the backgrounds and the keys of any template move. It changes at once, 
 
 - **Quality**, the default, moves them as they are drawn.
 - **Balanced** shows about 10 pictures a second of each, as sharp as before and in the same time, so they
-  cost less to draw.
+  cost less to draw. A radar goes round in ten steps each second, and not in fifteen.
 - **Performance** leaves them still, on their first picture.
 
 Some move with **Balanced** as they are drawn: an animated SVG, and many GIF and WebP files, whose
@@ -462,7 +462,7 @@ or moves the panel.
 - **Turn it into a widget** is in every button of a page that shows the processor or the memory as a text. It keeps its place,
   its size, its name without the number, its colours, its image and what each gesture does, in every language. A widget has no second text,
   no icon and no states for a limit: what the button has of those goes, and so does what it said or the keys it
-  sent past a limit. It says which before you press it, and one undo brings it all back. In the file, a comment beside what goes, goes too.
+  sent past a limit. One with an `every_ms` is read every two seconds from then on. It says all of it before you press it, and one undo brings it all back. In the file, a comment beside what goes, goes too.
 - The **Name** changes in the language you see it in, and the others stay. If the button has none in yours, you
   see and change the English one, and it says so. Keys that change with the language of Windows change only in
   yours; another kind of action changes them in every language, and it says so first.
@@ -557,7 +557,8 @@ be done either, it says which file is the new one: save again, and the rest is w
 
 If the computer goes off while it saves, the template opens all the same. What it was writing of a widget is left beside its
 `widget.yaml`, in files called `.widget.yaml.plinth-new` and `.widget.yaml.plinth-old`, the second with what it said before. Plinth
-does not count them, nor does it copy them with the template, and your next save takes them away. If it was writing the template,
+does not count them, nor does it copy them with the template, and your next save takes them away, with what was written of an
+image of that widget. If it was writing the template,
 there is a `template.yaml.new` too, which stays: you can delete it.
 
 ### Applications
@@ -604,7 +605,8 @@ the processor or the memory in use, as a radar, a gauge or a bar. A template put
 [`widget`](templates.md#widget).
 
 Its numbers say when it warns and when it sounds the alarm, for the processor and for the memory. Change them with
-**−** and **+**, which go on while you hold them down, or write one and press `Enter`. The panel changes at once, and
+**−** and **+**, which go on while you hold them down, or write one and press `Enter`. One you were holding as the window,
+or Plinth, closed is kept too. The panel changes at once, and
 each number says whose it is:
 
 - **Default**, as it comes.
@@ -625,7 +627,8 @@ Under the numbers are the templates that use it, yours and those of Plinth, and 
 
 What you change is kept on this computer, in `plugins.json`, next to your settings: installing another version keeps
 it. If Plinth cannot understand that file it puts it aside, as `plugins.broken.json`, and starts with everything as it
-comes.
+comes. If another program has it as Plinth starts, this page says so, and everything is as it comes until the next change
+here, which reads it again before anything is written.
 
 ## Using a touch screen
 

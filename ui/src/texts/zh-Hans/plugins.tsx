@@ -7,6 +7,7 @@ export const plugins: Texts["plugins"] = {
   off: "已关闭",
   turnedOff: "Plinth 已将其关闭。",
   tryAgain: "开启即可重试。",
+  unread: "在能够读取之前，这里显示的是默认值。更改任意一项即可重试。",
   less: (name) => `调低“${name}”`,
   more: (name) => `调高“${name}”`,
   asItComes: "默认",

@@ -9,11 +9,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use plinth_application::theme_css::{button_vars, css_value, css_variable, theme_vars};
 use plinth_application::{
     changes, parts_of, seem_the_same, takes_part, tells, AppFollow, ApplicationsStore, Association,
-    ByHand, Cell, Change, Clock, ConfigStore, EditAction, EditApart, EditButton, EditError,
-    EditFace, EditFolder, EditGesture, EditLooks, EditPage, EditPart, EditStep, EditTemplate,
-    EditTheme, EditWidget, GameKeybindProvider, InputSender, KeyLabels, Launchers, Look,
-    LookColours, OnPanel, PartCard, PartKind, Picture, PictureProblem, Place, ReadProblem, Said,
-    Seen, Setting, SettingKind, Shape, StoreError, TemplateError, ThemeVar, WidgetRead, Widgets,
+    Cell, Change, Clock, ConfigStore, EditAction, EditApart, EditButton, EditError, EditFace,
+    EditFolder, EditGesture, EditLooks, EditPage, EditPart, EditStep, EditTemplate, EditTheme,
+    EditWidget, GameKeybindProvider, InputSender, KeyLabels, Launchers, Look, LookColours, OnPanel,
+    PartCard, PartKind, Picture, PictureProblem, Place, ReadProblem, Said, Seen, Setting,
+    SettingKind, Shape, StoreError, TemplateError, ThemeVar, WidgetRead, Widgets,
 };
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
@@ -216,9 +216,13 @@ pub enum OnPanelDto {
 
 /// What of the computer a button shows as a text: `"cpu"` or `"memory"`, in `"percent"` or `"gb"`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadsDto {
     pub measure: String,
     pub unit: String,
+    /// Whether it is read at a pace of its own, which a widget has not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_pace: bool,
 }
 
 /// The widget of a button, as its template writes it.
@@ -537,8 +541,8 @@ impl From<LookDto> for Look {
     }
 }
 
-impl From<(WidgetRead, MemoryUnit)> for ReadsDto {
-    fn from((measure, unit): (WidgetRead, MemoryUnit)) -> Self {
+impl ReadsDto {
+    fn new((measure, unit): (WidgetRead, MemoryUnit), own_pace: bool) -> Self {
         let measure = match measure {
             WidgetRead::Cpu => "cpu",
             WidgetRead::Memory => "memory",
@@ -550,11 +554,10 @@ impl From<(WidgetRead, MemoryUnit)> for ReadsDto {
         Self {
             measure: measure.to_string(),
             unit: unit.to_string(),
+            own_pace,
         }
     }
-}
 
-impl ReadsDto {
     /// What it says, if it is something there is.
     fn read(&self) -> Option<(WidgetRead, MemoryUnit)> {
         let measure = match self.measure.as_str() {
@@ -692,7 +695,9 @@ impl From<EditButton> for EditButtonDto {
                 })
                 .collect(),
             shows: button.shows,
-            reads: button.reads.map(Into::into),
+            reads: button
+                .reads
+                .map(|reads| ReadsDto::new(reads, button.own_pace)),
             widget: button.widget.map(Into::into),
             look: button.look.into(),
             copy_of: button.copy_of,
@@ -737,6 +742,7 @@ impl From<EditButtonDto> for EditButton {
                 })
                 .collect(),
             shows: button.shows,
+            own_pace: button.reads.as_ref().is_some_and(|reads| reads.own_pace),
             reads: button.reads.as_ref().and_then(ReadsDto::read),
             widget: button.widget.and_then(EditWidgetDto::read),
             look: button.look.into(),
@@ -1136,6 +1142,10 @@ pub struct NotSavedDto {
     #[serde(flatten)]
     pub reason: ReasonDto,
     pub changed: bool,
+    /// Whether the file of a widget is the new one and the template is not: what there is saved is not what
+    /// the draft was made of. It is only said then.
+    #[serde(skip_serializing_if = "is_false")]
+    pub half_saved: bool,
     /// The name of the folder the template would be, which the user has to accept.
     pub becomes_folder: Option<String>,
 }
@@ -1145,6 +1155,7 @@ impl NotSavedDto {
         Self {
             reason,
             changed: matches!(error, EditError::Changed | EditError::WidgetChanged(_)),
+            half_saved: matches!(error, EditError::HalfSaved { .. }),
             becomes_folder: match error {
                 EditError::NeedsFolder(folder) => Some(folder.clone()),
                 _ => None,
@@ -1280,9 +1291,14 @@ impl OpenedTemplates {
             kept.opened.key.as_deref() == Some(key) && kept.opened.revision == *from
         };
         for kept in state.1.iter_mut().filter(of_it) {
+            // After a save by half the draft is made of other widgets than those of the file, and still is.
+            let base = Texts {
+                template: to.text().to_string(),
+                widgets: kept.opened.base.texts().widgets.clone(),
+            };
             kept.opened = Arc::new(Opened {
                 revision: to.clone().with_unread_of(&kept.opened.revision),
-                base: to.clone(),
+                base: Revision::of(base),
                 ..(*kept.opened).clone()
             });
             change_each(&mut kept.before, changes);
@@ -1633,10 +1649,12 @@ pub fn check(
     let draft = &draft;
     let asked = changes(&opened.template, draft);
     changed_by_hand(opened, &asked)?;
+    // The draft may be of other texts than those of the file, and what cannot be read is there all the same.
+    let base = opened.base.clone().with_unread_of(&opened.revision);
     let Texts {
         template: yaml,
         widgets,
-    } = edited_texts(&opened.base, &asked, &opened.languages)?;
+    } = edited_texts(&base, &asked, &opened.languages)?;
     let assets = opened.assets.clone().with_new(files);
     let package = TemplatePackage {
         yaml,
@@ -1693,7 +1711,7 @@ fn changed_by_hand(opened: &Opened, asked: &[Change]) -> Result<(), EditError> {
         let file = widget_path(widget);
         let was_unread = opened.revision.unread().contains(widget);
         match opened.assets.why_by_hand(widget) {
-            Some(why) if was_unread || why == ByHand::TooMuch => {
+            Some(why) if was_unread => {
                 return Err(EditError::WidgetByHand { file, why });
             }
             // It can be read now, and the draft was not made of it.
@@ -1983,6 +2001,10 @@ pub struct WidgetColoursDto {
     /// Those that are not told from the key they are on, each once and by its worst. Over a picture none is
     /// measured.
     pub failures: Vec<PartFailureDto>,
+    /// Whether some of those the template writes are over a picture, be it of the look, of the button or of
+    /// its page: it is only said then.
+    #[serde(rename = "overImage", skip_serializing_if = "is_false")]
+    pub over_image: bool,
 }
 
 impl WidgetColoursDto {
@@ -1990,6 +2012,7 @@ impl WidgetColoursDto {
         let each = colours.colours.into_iter();
         let failures = colours.failures.into_iter();
         Self {
+            over_image: colours.is_over_image,
             colours: each
                 .map(|(part, colour)| {
                     let colour = css_value(&TokenValue::Color(colour));
@@ -2817,19 +2840,26 @@ fn situation_now(app: &AppHandle) -> Situation {
 
 /// Whether the files of the template `name` still are `revision`: its own and those of its widgets.
 fn as_it_was(folder: &TemplateDir, name: &str, revision: &Revision) -> Result<(), EditError> {
-    let now = match folder.read(name) {
-        Ok(package) => package.texts(),
+    let read = match folder.read(name) {
+        Ok(package) => Revision::read(&package),
         // Gone, or renamed, is another way to change.
         Err(TemplateError::Read(_)) => return Err(EditError::Changed),
         Err(error) => return Err(EditError::Template(error)),
     };
-    let (was, now) = (revision.texts(), &now);
+    let (was, now) = (revision.texts(), read.texts());
     if was.template != now.template {
         return Err(EditError::Changed);
     }
     let mut names = was.widgets.keys().chain(now.widgets.keys());
     match names.find(|name| was.widgets.get(*name) != now.widgets.get(*name)) {
         Some(name) => Err(EditError::WidgetChanged(widget_path(name))),
+        // None of them is read any more: what was written now could not be undone.
+        None if read.has_too_much() && !revision.has_too_much() => {
+            let mut new = read.unread().difference(revision.unread());
+            Err(new.next().map_or(EditError::Changed, |name| {
+                EditError::WidgetChanged(widget_path(name))
+            }))
+        }
         None => Ok(()),
     }
 }
@@ -3791,6 +3821,7 @@ mod tests {
             faces: Vec::new(),
             shows: false,
             reads: None,
+            own_pace: false,
             widget: None,
             look: Look::default(),
             copy_of: None,
@@ -5165,6 +5196,7 @@ mod tests {
             faces: Vec::new(),
             shows: false,
             reads: None,
+            own_pace: false,
             widget: None,
             look: Look::default(),
             copy_of: None,
@@ -8320,9 +8352,10 @@ sidebar:
         let bench = desktop_on_panel("desktop-edited");
         let (_, opened) = bench.open_shown();
         let mut draft = with_image(&opened, "open_games");
-        let hot = &mut button(&mut draft, "cpu").faces[0].look;
-        assert_eq!(hot.image, Some(Picture::File("images/red.webp".into())));
-        hot.image = Some(Picture::New(7));
+        let on = &mut button(&mut draft, "lock").faces[0].look;
+        let was = Picture::File("images/bar-lock-on.webp".into());
+        assert_eq!(on.image, Some(was));
+        on.image = Some(Picture::New(7));
         let checked = bench.check_pictured(&opened, &draft, &chosen(7, tape()));
         assert_eq!(checked.unwrap().not_shown, None);
         let saved = bench
@@ -8331,25 +8364,37 @@ sidebar:
 
         // It has the title of the original, with its number.
         assert_eq!(saved.key, "Night Shift 2/");
-        let pictures = |root: &Path| -> BTreeMap<String, Vec<u8>> {
+        let in_folder = |root: &Path| -> BTreeMap<String, Vec<u8>> {
             let of = |(path, bytes): (std::path::PathBuf, Vec<u8>)| {
                 (
                     path.file_name().unwrap().to_string_lossy().into_owned(),
                     bytes,
                 )
             };
-            files_in(&root.join("images")).into_iter().map(of).collect()
+            files_in(root).into_iter().map(of).collect()
         };
+        let pictures = |root: &Path| in_folder(&root.join("images"));
         let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates/desktop");
         let mut wanted = pictures(&bundled);
         wanted.insert("tape.webp".into(), tape().bytes.to_vec());
         assert!(pictures(&bench.root.join("user/Night Shift 2")) == wanted);
+        // And what it changes of its meters, as it is.
+        let meters = |root: &Path| in_folder(&root.join("widgets/performance-meter"));
+        let its = meters(&bundled);
+        assert_eq!(its.len(), 3, "{:?}", its.keys());
+        assert!(meters(&bench.root.join("user/Night Shift 2")) == its);
         let (now, _) = bench.open_shown();
         assert_eq!(now.key.as_deref(), Some("Night Shift 2/"));
         let mut template = EditTemplate::from(now.template);
         let image = Some(Picture::File("images/tape.webp".into()));
         assert_eq!(button(&mut template, "open_games").look.image, image);
-        assert_eq!(button(&mut template, "cpu").faces[0].look.image, image);
+        assert_eq!(button(&mut template, "lock").faces[0].look.image, image);
+        // The meters are two, and nobody touched them.
+        for id in ["cpu", "memory"] {
+            let meter = button(&mut template, id).clone();
+            assert!(meter.widget.is_some(), "{id} is no widget");
+            assert_eq!(meter.look.image, None, "{id}");
+        }
     }
 
     #[test]

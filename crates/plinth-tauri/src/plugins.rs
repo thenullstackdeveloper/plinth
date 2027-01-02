@@ -3,7 +3,10 @@
 //! panel at once.
 
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use plinth_application::{
     resolve, GameKeybindProvider, OnePlugin, Origin, PluginPrefs, PluginStore, Said, Setting,
@@ -73,6 +76,10 @@ pub struct PluginDto {
     pub on: bool,
     /// Why it stopped by itself, for anybody to read; `null` if it did not.
     pub stopped: Option<String>,
+    /// Why what was chosen of it is not known, for anybody to read: until it is, the rest is as
+    /// it comes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread: Option<String>,
     pub settings: Vec<PluginSettingDto>,
     /// The templates with a button that has it, those of Plinth first, and how many have it.
     pub used_by: Vec<UsedByDto>,
@@ -146,8 +153,8 @@ pub enum PluginError {
 pub struct KeptPlugins {
     store: Arc<dyn PluginStore>,
     widgets: Arc<dyn Widgets>,
-    /// What was chosen, which the next change starts from; `None` while it cannot be read.
-    chosen: Mutex<Option<PluginPrefs>>,
+    /// What was chosen, which the next change starts from; why it cannot be read, until it is.
+    chosen: Mutex<Result<PluginPrefs, StoreError>>,
     /// What the panels have, which is another while a button of the page is held down.
     shown: Mutex<PluginPrefs>,
     /// The templates there were the last time somebody looked.
@@ -171,7 +178,6 @@ impl KeptPlugins {
         if let Err(why) = &chosen {
             eprintln!("plinth: what was chosen of the plugins is not used: {why}");
         }
-        let chosen = chosen.ok();
         Self {
             store,
             widgets,
@@ -216,11 +222,11 @@ impl KeptPlugins {
         change: impl FnOnce(&mut OnePlugin),
     ) -> Result<(), PluginError> {
         let mut chosen = locked(&self.chosen);
-        let before = match chosen.take() {
-            Some(before) => before,
-            // It could not be read: perhaps now it can.
-            None => self.store.load().map_err(PluginError::Store)?,
-        };
+        if chosen.is_err() {
+            // Perhaps now it can be read.
+            *chosen = self.store.load();
+        }
+        let before = chosen.clone().map_err(PluginError::Store)?;
         let mut next = before.clone();
         change_one(&mut next, name, change);
         let kept = match keep && next != before {
@@ -230,7 +236,7 @@ impl KeptPlugins {
         let is_kept = keep && kept.is_ok();
         let shown = if kept.is_ok() { &next } else { &before };
         self.show(shown, screen, panels);
-        *chosen = Some(if is_kept { next } else { before });
+        *chosen = Ok(if is_kept { next } else { before });
         kept.map_err(PluginError::Store)
     }
 }
@@ -295,6 +301,70 @@ pub fn set_setting(
     })
 }
 
+/// Keeps what the panels have that is not kept yet, if there is something: the settings were
+/// closed with a button held down, and nobody will say that it was let go. What cannot be kept
+/// goes back in every panel, as in any other change. It writes a file and waits for the panels, so
+/// never on the main thread; and after the changes the page had asked for.
+pub fn keep_held(
+    kept: &KeptPlugins,
+    screen: Screen<'_>,
+    panels: &Panels,
+) -> Result<(), PluginError> {
+    let mut chosen = locked(&kept.chosen);
+    let held = kept.prefs();
+    // While it cannot be read there is nothing to compare with, and nothing could be held.
+    let Some(before) = chosen.as_ref().ok().filter(|before| **before != held) else {
+        return Ok(());
+    };
+    if let Err(why) = kept.store.save(&held) {
+        kept.show(before, screen, panels);
+        return Err(PluginError::Store(why));
+    }
+    *chosen = Ok(held);
+    Ok(())
+}
+
+/// Plinth settings are gone: what was held there is kept, on a thread of its own.
+pub fn settings_closed(app: &AppHandle) {
+    tauri::async_runtime::spawn(keep_what_was_held(app.clone()));
+}
+
+/// How long Plinth waits at the end for what was chosen to be kept. It is a small file: one that
+/// takes longer is not written, and Plinth has to close.
+const AT_THE_END: Duration = Duration::from_secs(3);
+
+/// Plinth is closing, which may be with a button of the settings held down: what was held is kept,
+/// and so is what was asked for just before, and nothing ends until it is.
+pub fn leaving(app: &AppHandle) {
+    if !is_done_in(AT_THE_END, keep_what_was_held(app.clone())) {
+        eprintln!("plinth: what was being changed of a plugin may not be kept: it took too long");
+    }
+}
+
+/// Whether `work` ends before `most` goes by, which is how long this waits for it.
+fn is_done_in(most: Duration, work: impl Future<Output = ()> + Send + 'static) -> bool {
+    let (ended, end) = channel();
+    tauri::async_runtime::spawn(async move {
+        work.await;
+        // Nobody waits any more if it was too late.
+        let _ = ended.send(());
+    });
+    end.recv_timeout(most).is_ok()
+}
+
+/// [`keep_held`], after the changes the page had asked for.
+async fn keep_what_was_held(app: AppHandle) {
+    let done = in_turn(app, |_, kept, screen, panels| {
+        if let Err(PluginError::Store(why)) = keep_held(kept, screen, panels) {
+            eprintln!("plinth: what was being changed of a plugin is as it was: {why}");
+        }
+        Ok(())
+    });
+    if let Err(why) = done.await {
+        eprintln!("plinth: what was being changed of a plugin may not be kept: {why:?}");
+    }
+}
+
 /// Turns off the plugins that have failed three times in a row, in all the panels together,
 /// since the last call, and keeps it: for after each round of readings. Gives each of them
 /// once, for the panel to say it, also if it could not be kept.
@@ -315,8 +385,8 @@ pub fn stop_failed(
         return Vec::new();
     }
     let mut chosen = locked(&kept.chosen);
-    let is_known = chosen.is_some();
-    let mut next = chosen.clone().unwrap_or_else(|| kept.prefs());
+    let is_known = chosen.is_ok();
+    let mut next = chosen.clone().unwrap_or_else(|_| kept.prefs());
     let mut said = Vec::new();
     for (name, stopped) in failed {
         let Some(card) = kept.widgets.card(&name) else {
@@ -340,7 +410,7 @@ pub fn stop_failed(
         if let Err(why) = kept.store.save(&next) {
             eprintln!("plinth: a plugin that stopped will be tried again after a restart: {why}");
         }
-        *chosen = Some(next.clone());
+        *chosen = Ok(next.clone());
     }
     kept.show(&next, screen, panels);
     said
@@ -358,7 +428,7 @@ pub fn take_untold(
         return Vec::new();
     }
     let mut chosen = locked(&kept.chosen);
-    let mut next = chosen.clone().unwrap_or_else(|| kept.prefs());
+    let mut next = chosen.clone().unwrap_or_else(|_| kept.prefs());
     let mut untold = Vec::new();
     for (name, one) in &mut next.plugins {
         if !std::mem::take(&mut one.untold) {
@@ -379,11 +449,11 @@ pub fn take_untold(
     for one in locked(&kept.shown).plugins.values_mut() {
         one.untold = false;
     }
-    if chosen.is_some() {
+    if chosen.is_ok() {
         if let Err(why) = kept.store.save(&next) {
             eprintln!("plinth: that a plugin stopped will be told again after a restart: {why}");
         }
-        *chosen = Some(next);
+        *chosen = Ok(next);
     }
     untold
 }
@@ -493,6 +563,9 @@ fn plugins_after(
     let title = key.as_deref().and_then(|key| titles.get(key).cloned());
     let title = title.unwrap_or_else(|| folders.title_of(key.as_deref(), language));
     let prefs = kept.prefs();
+    // A change holds it while it is written, so with no panel taken.
+    let unread = locked(&kept.chosen).as_ref().err().cloned();
+    let unread = unread.map(|why| language.explain(&Failure::Store(&why)));
     let cards = kept.widgets.cards().into_iter();
     let plugin = |card: Arc<WidgetCard>| {
         let one = prefs.plugins.get(&card.name).cloned().unwrap_or_default();
@@ -514,6 +587,7 @@ fn plugins_after(
             built_in: true,
             on: !one.off && one.stopped.is_none(),
             stopped: why.map(|why| language.explain(&Failure::PluginStopped(why))),
+            unread: unread.clone(),
             settings: settings_of(
                 &card,
                 &one.settings,
@@ -654,6 +728,26 @@ async fn change_and_list(
     app: AppHandle,
     change: impl FnOnce(&KeptPlugins, Screen<'_>, &Panels) -> Result<(), PluginError> + Send + 'static,
 ) -> Result<Vec<PluginDto>, ReasonDto> {
+    in_turn(app, move |app, kept, screen, panels| {
+        let language = language_now(app);
+        change(kept, screen, panels).map_err(|error| match error {
+            PluginError::Store(why) => language.reason(&Failure::Store(&why)),
+            PluginError::NotThere => language.reason(&Failure::Technical(
+                "there is no such plugin or setting, or it cannot have that value",
+            )),
+        })?;
+        Ok(plugins_after(kept, &app.state(), screen.0, language))
+    })
+    .await
+}
+
+/// Does `work` after the changes that were asked for before, and apart.
+async fn in_turn<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(&AppHandle, &KeptPlugins, Screen<'_>, &Panels) -> Result<T, ReasonDto>
+        + Send
+        + 'static,
+) -> Result<T, ReasonDto> {
     let kept = app.clone();
     let kept = kept.state::<KeptPlugins>();
     // Who waits here is called in the order they came, which a `Mutex` of `std` does not say.
@@ -661,14 +755,7 @@ async fn change_and_list(
     apart(app, move |app| {
         let (kept, panel) = (app.state::<KeptPlugins>(), app.state::<Mutex<AppPanel>>());
         let tell = |what| tell_screen(app, what);
-        let language = language_now(app);
-        change(&kept, (&panel, &tell), &app.state::<Panels>()).map_err(|error| match error {
-            PluginError::Store(why) => language.reason(&Failure::Store(&why)),
-            PluginError::NotThere => language.reason(&Failure::Technical(
-                "there is no such plugin or setting, or it cannot have that value",
-            )),
-        })?;
-        Ok(plugins_after(&kept, &app.state(), &panel, language))
+        work(app, &kept, (&panel, &tell), &app.state::<Panels>())
     })
     .await
 }
@@ -690,9 +777,9 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::mpsc::{channel, Receiver, Sender};
+    use std::sync::mpsc::{Receiver, Sender};
     use std::sync::Condvar;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use plinth_application::testing::{
         FakeReadings, FakeWidgets, InMemoryConfigStore, InMemoryPlugins,
@@ -2015,6 +2102,128 @@ pages:
         );
     }
 
+    // --- Closed with a button held down ---
+
+    /// What was seen on the panel is what is kept, and once: with nothing held there is nothing
+    /// to write.
+    #[test]
+    fn closing_the_settings_keeps_what_was_held() {
+        let (desk, store) = Desk::alone("closed", "plain.yaml", &[("memory_warn", number(50))]);
+        let close = || {
+            let panels = &desk.paired.panels;
+            desk.with_screen(|screen| keep_held(&desk.kept, screen, panels))
+        };
+        close().unwrap();
+        assert_eq!(store.saves(), 0, "nothing was held");
+
+        desk.set("cpu_warn", Some(71), false).unwrap();
+        desk.set("cpu_warn", Some(72), false).unwrap();
+        assert_eq!(store.saves(), 0);
+        close().unwrap();
+        let both = [("cpu_warn", number(72)), ("memory_warn", number(50))];
+        assert_eq!(kept_in(&store), with_settings(&both));
+        assert_eq!(desk.said("cpu_warn"), "72, mine, or 70");
+        assert_eq!(store.saves(), 1);
+        close().unwrap();
+        assert_eq!(store.saves(), 1, "it was kept already");
+
+        // And the next change goes over it.
+        desk.set("cpu_alarm", Some(90), true).unwrap();
+        assert_eq!(kept_in(&store).settings.len(), 3);
+
+        // One that was let go in time is kept by that, and once.
+        let before = store.saves();
+        desk.set("cpu_warn", Some(73), false).unwrap();
+        desk.set("cpu_warn", Some(73), true).unwrap();
+        close().unwrap();
+        assert_eq!(store.saves(), before + 1);
+    }
+
+    /// The panels never show what is not in the file: it would be lost with the next restart.
+    #[test]
+    fn what_was_held_as_the_settings_closed_and_cannot_be_kept_goes_back() {
+        let (desk, store) = Desk::alone("closed-full", "plain.yaml", &[("cpu_warn", number(40))]);
+        desk.read_at(0);
+        desk.set("cpu_warn", Some(50), false).unwrap();
+        desk.read_at(2000);
+        assert_eq!(desk.levels(), ["ok"]);
+        store.set_unwritable(true);
+        let panels = &desk.paired.panels;
+        let why = desk.with_screen(|screen| keep_held(&desk.kept, screen, panels));
+        assert!(matches!(why, Err(PluginError::Store(_))), "{why:?}");
+        assert_eq!(desk.said("cpu_warn"), "40, mine, or 70");
+        desk.read_at(4000);
+        assert_eq!(desk.levels(), ["warn"]);
+    }
+
+    /// The window is closed in many ways, and the last thing it says is that it is gone. The main
+    /// thread, which hears it, writes nothing itself.
+    #[test]
+    fn the_settings_say_so_as_they_close() {
+        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let (_, settings) = lib
+            .split_once("if window.label() == window::SETTINGS_WINDOW_LABEL {")
+            .expect("lib.rs hears the settings");
+        let (_, gone) = settings
+            .split_once("tauri::WindowEvent::Destroyed => {")
+            .expect("and that they are gone");
+        let (gone, _) = gone.split_once("_ => {}").unwrap();
+        assert!(
+            gone.contains("plugins::"),
+            "what is held is not kept: {gone}"
+        );
+        assert!(
+            !gone.contains("keep_held("),
+            "on the main thread it waits for every panel: {gone}"
+        );
+        // By a function of this file, which does it on a thread of its own and in its turn.
+        let here = include_str!("plugins.rs").replace("\r\n", "\n");
+        let (here, _) = here.split_once("#[cfg(test)]").unwrap();
+        let used: Vec<&str> = here.split("keep_held(").skip(1).collect();
+        assert!(used.len() >= 2, "nobody keeps what is held");
+    }
+
+    // --- Closed, all of it, with a button held down ---
+
+    /// Plinth ends once it is kept, and not before.
+    #[test]
+    fn plinth_waits_for_what_was_held_as_it_closes() {
+        let is_kept = Arc::new(AtomicBool::new(false));
+        let kept = Arc::clone(&is_kept);
+        let work = async move {
+            let slow = spawn_blocking(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                kept.store(true, Ordering::SeqCst);
+            });
+            slow.await.unwrap();
+        };
+        assert!(is_done_in(Duration::from_secs(60), work));
+        assert!(is_kept.load(Ordering::SeqCst));
+    }
+
+    /// And it ends all the same if it never is: a disk that does not answer closes nothing.
+    #[test]
+    fn plinth_does_not_wait_for_ever_as_it_closes() {
+        assert!(!is_done_in(
+            Duration::from_millis(50),
+            std::future::pending()
+        ));
+    }
+
+    #[test]
+    fn plinth_keeps_what_was_held_as_it_ends() {
+        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        let (_, end) = lib
+            .split_once("if let tauri::RunEvent::Exit = event {")
+            .expect("lib.rs hears the end");
+        let (end, _) = end.split_once("#[cfg(test)]").unwrap();
+        let keys = end.find("leave_all(").expect("the keys are let go");
+        let held = end
+            .find("plugins::leaving(")
+            .expect("and what was held is kept");
+        assert!(keys < held, "a key stays down meanwhile: {end}");
+    }
+
     // --- Nobody waits for the others ---
 
     /// A store in which each write waits until the test says so.
@@ -2127,6 +2336,41 @@ pages:
         assert_eq!(desk.said("cpu_warn"), "40, mine, or 70");
         let both = [("cpu_warn", number(40)), ("memory_warn", number(50))];
         assert_eq!(kept_in(&store.inside), with_settings(&both));
+    }
+
+    /// And the page says it, in the words of anybody, while what it shows is not what was chosen:
+    /// until it is read, which the next change does.
+    #[test]
+    fn what_could_not_be_read_is_said_on_the_page() {
+        let mine = of_the_meter(with_settings(&[("cpu_warn", number(40))]));
+        let store = Arc::new(Late {
+            inside: InMemoryPlugins::new(mine),
+            is_there: AtomicBool::new(false),
+        });
+        let on = ("plain.yaml", &[][..]);
+        let desk = Desk::new("late-said", plinths_own(), Arc::clone(&store) as _, on);
+        let unread = |language| serde_json::to_value(desk.meter_in(language)).unwrap();
+        for language in UiLanguage::ALL {
+            let why = StoreError {
+                file: "plugins.json",
+                problem: StoreProblem::Unreadable("it is in use".into()),
+            };
+            let said = language.explain(&Failure::Store(&why));
+            assert!(said.contains("plugins.json"), "{said}");
+            assert_eq!(unread(language)["unread"], said, "{}", language.tag());
+        }
+        // Nor does one that is refused take it away.
+        desk.set("memory_warn", Some(50), true).unwrap_err();
+        assert!(unread(ENGLISH)["unread"].is_string());
+
+        store.is_there.store(true, Ordering::SeqCst);
+        desk.set("memory_warn", Some(50), true).unwrap();
+        assert_eq!(desk.said("cpu_warn"), "40, mine, or 70");
+        assert_eq!(unread(ENGLISH).get("unread"), None);
+        // One that could be read has nothing to say, as the fixture of the page has it.
+        let (desk, _) = Desk::alone("read", "plain.yaml", &[]);
+        let meter = serde_json::to_value(desk.meter()).unwrap();
+        assert_eq!(meter.get("unread"), None);
     }
 
     // --- C16: whoever did not hear it is told ---
@@ -2252,11 +2496,14 @@ pages:
     #[test]
     fn one_turned_on_before_it_was_told_has_nothing_to_tell() {
         let on = ("plain.yaml", ["plain.yaml", "night/"]);
-        let (desk, _, fails) = failing("on-before", &in_memory(), (on.0, &on.1));
+        let store = in_memory();
+        let (desk, _, fails) = failing("on-before", &store, (on.0, &on.1));
         desk.round(0);
         fails.store(false, Ordering::SeqCst);
         desk.turn(true).unwrap();
         assert_eq!(desk.heard(), []);
+        // Nor after a restart: nothing is left to tell, and it did not stop.
+        assert_eq!(kept_in(&store), OnePlugin::default());
     }
 
     /// Nobody sees the page of a panel that is off this computer: it is told when it is back.

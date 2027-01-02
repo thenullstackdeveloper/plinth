@@ -69,8 +69,8 @@ use plinth_application::testing::{
 };
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{
-    changes, EditAction, EditButton, EditError, EditGesture, EditStep, GameKeybindProvider, Prefs,
-    TemplateError, ThemeVar, UprightBar,
+    changes, ByHand, EditAction, EditButton, EditError, EditGesture, EditStep, GameKeybindProvider,
+    Prefs, TemplateError, ThemeVar, UprightBar,
 };
 use plinth_domain::theme::Tone;
 use plinth_domain::{
@@ -82,6 +82,7 @@ use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::key_names::KEY_NAMES;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{default_launchers, LaunchTarget, TableLaunchers};
+use plinth_infra::plugins::WasmWidgets;
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_edit::{edited, open, Opened};
@@ -291,7 +292,7 @@ fn reference_package(dir: &TemplateDir, name: &str) -> TemplatePackage {
 
 /// The panel opened on the reference template `name`, without launchers.
 fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
-    Panel::new(
+    let mut panel = Panel::new(
         package,
         StaticKeybindProvider::demo(),
         FakeInputSender::new(),
@@ -299,7 +300,10 @@ fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
         InMemoryConfigStore::new(reference_prefs()),
         PANEL_SIZE,
     )
-    .unwrap_or_else(|e| panic!("{name} does not open: {e}"))
+    .unwrap_or_else(|e| panic!("{name} does not open: {e}"));
+    // Nothing is read: a widget has a dash, and the colours its template gives it.
+    panel.set_widgets(Arc::new(WasmWidgets::builtin(&at("../.."))));
+    panel
 }
 
 /// The templates of the tests of `device_fit.rs` on the screen of some devices, by the name of
@@ -675,6 +679,10 @@ fn editor_says() -> Vec<(String, String)> {
         needed: 44,
         available: 43,
     };
+    let by_hand = |why| EditError::WidgetByHand {
+        file: "widgets/performance-meter/widget.yaml".into(),
+        why,
+    };
     let edits = [
         ("tooSlow", EditError::Template(too_slow.into())),
         ("noName", EditError::NoName("button_1".into())),
@@ -692,6 +700,13 @@ fn editor_says() -> Vec<(String, String)> {
                 why: "Access is denied. (os error 5)".into(),
             },
         ),
+        ("notReadByHand", by_hand(ByHand::NotRead)),
+        ("notYamlByHand", by_hand(ByHand::NotYaml)),
+        ("tooLargeByHand", by_hand(ByHand::TooLarge)),
+        ("unknownVersionByHand", by_hand(ByHand::UnknownVersion)),
+        ("wrongKindByHand", by_hand(ByHand::WrongKind)),
+        ("shortcutsByHand", by_hand(ByHand::Shortcuts)),
+        ("tooMuchByHand", by_hand(ByHand::TooMuch)),
         ("originalGone", EditError::OriginalGone),
         (
             "doesNotFit",

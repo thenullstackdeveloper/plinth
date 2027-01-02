@@ -7,6 +7,7 @@ export const plugins: Texts["plugins"] = {
   off: "オフ",
   turnedOff: "Plinth がオフにしました。",
   tryAgain: "オンにすると、もう一度試します。",
+  unread: "読み取れるまでは既定値を表示します。ここで何かを変更すると、もう一度試します。",
   less: (name) => `「${name}」を下げる`,
   more: (name) => `「${name}」を上げる`,
   asItComes: "既定",

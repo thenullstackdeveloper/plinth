@@ -15,7 +15,7 @@ export interface WidgetCellProps {
   hideLabel: boolean;
   /** Whether the button has a picture under it, and so is never blank. */
   hasImage?: boolean;
-  /** How the drawing moves: as it is drawn, in steps, or not at all. */
+  /** How the drawing moves: as often as the pictures of a template, less, or not at all. */
   motion: "full" | "steps" | "still";
   /** The language the button says its value in, if it is not the one of the window and somebody says it. */
   language?: string | null;
@@ -56,10 +56,37 @@ function drawingOf(look: string): Element | null {
 /** How many letters the longest word of `name` has. */
 const longestWord = (name: string) => Math.max(1, ...name.split(/\s+/).map((word) => [...word].length));
 
-/** In how many steps the drawing of `parts` goes round when it goes in steps: ten each second. */
-function stepsOf(parts: WidgetDto["parts"]): { "--w-steps"?: number } {
+/**
+ * How many times each second what moves of a widget does: as the pictures of a template are drawn, and as they are when they
+ * are slowed. Each time all of the panel is drawn again, so with no steps it would be as often as the display can.
+ */
+const EACH_SECOND = { full: 15, steps: 10 } as const;
+
+/**
+ * In how many steps the drawing of `parts` goes round, and how long that takes: as near to what was asked for as a whole number
+ * of steps is, so that every drawing steps at once, whatever its turn.
+ */
+function turnOf(parts: WidgetDto["parts"], motion: WidgetCellProps["motion"]): { "--w-steps"?: number; "--w-turn"?: string } {
   const ms = parseFloat(parts.turn ?? "");
-  return Number.isNaN(ms) ? {} : { "--w-steps": Math.max(1, Math.round(ms / 100)) };
+  if (motion === "still" || Number.isNaN(ms)) return {};
+  const each = EACH_SECOND[motion];
+  const steps = Math.max(1, Math.round((ms * each) / 1000));
+  return { "--w-steps": steps, "--w-turn": `${(steps * 1000) / each}ms` };
+}
+
+/** Puts what moves in `cell`, its drawing too, in step with every other widget: as if it had begun with a step of theirs. */
+function keepInStep(cell: HTMLElement, motion: keyof typeof EACH_SECOND) {
+  // Where there are no animations, as in the tests of the components, nothing moves.
+  if (cell.getAnimations === undefined) return;
+  const drawing = cell.querySelector(".plinth-widget__drawing > *")?.shadowRoot;
+  for (const each of [...cell.getAnimations({ subtree: true }), ...(drawing?.getAnimations() ?? [])]) {
+    if (each.effect?.getComputedTiming().iterations !== Infinity) continue;
+    const step = 1000 / EACH_SECOND[motion];
+    const began = Number(each.startTime ?? document.timeline.currentTime) / step;
+    const nearest = Math.round(began);
+    // One that is in step already stays as it is.
+    if (each.startTime === null || Math.abs(began - nearest) > 1e-6) each.startTime = Math.floor(began) * step;
+  }
 }
 
 /** What `widget` tells its drawing, as the attributes and the properties of the element that holds it. */
@@ -70,7 +97,7 @@ function toldTo({ level, numbers, parts }: WidgetDto, motion: WidgetCellProps["m
     ...named("data-", numbers),
     "data-level": level,
     "data-motion": motion,
-    style: { ...named("--n-", numbers), ...named("--w-", parts), ...stepsOf(parts) } as CSSProperties,
+    style: { ...named("--n-", numbers), ...named("--w-", parts), ...turnOf(parts, motion) } as CSSProperties,
   };
 }
 
@@ -99,14 +126,21 @@ function Drawing(props: { drawing: Element; widget: WidgetDto; motion: WidgetCel
  * The drawing only gives the figure; the texts are Plinth's, as those of any other button. Without a drawing there are
  * only the texts, and the name is seen though it is hidden if nothing else would be: a button is never blank for a
  * widget that is not there. `panel.css` puts the drawing beside them, over them or under them, by its shape and that of
- * the button, and makes the edge of the button beat in the alarm if the widget asks for it.
+ * the button, and makes the edge of the button beat in the alarm if the widget asks for it. All that moves, in every
+ * button, does it at once.
  */
 export function WidgetCell({ widget, look, label, hideLabel, hasImage, motion, language }: WidgetCellProps) {
   const drawing = useMemo(() => drawingOf(look), [look]);
   const value = useWidgetValue(widget.value, language);
+  const cell = useRef<HTMLSpanElement>(null);
+  const { level, beats, parts } = widget;
+  // After the drawing is in its place: what is inside goes first.
+  useLayoutEffect(() => {
+    if (cell.current !== null && motion !== "still") keepInStep(cell.current, motion);
+  }, [drawing, motion, level, beats, parts.turn]);
   const isBlank = drawing === null && hasImage !== true && (widget.hideValue || widget.value === null);
   return (
-    <span className="plinth-widget" data-level={widget.level} data-beats={widget.beats ? "" : undefined} data-motion={motion}>
+    <span ref={cell} className="plinth-widget" data-level={widget.level} data-beats={widget.beats ? "" : undefined} data-motion={motion}>
       <span
         className="plinth-widget__face"
         data-shape={drawing === null ? undefined : widget.shape}

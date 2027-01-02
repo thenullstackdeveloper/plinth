@@ -190,6 +190,7 @@ export const editor: Texts["editor"] = {
   saysAtLimit: "За порогом больше не покажет другой текст.",
   sendsAtLimit: "За порогом больше не отправит другие клавиши.",
   saysAndSendsAtLimit: "За порогом больше не покажет другой текст и не отправит другие клавиши.",
+  readAsWidget: "Будет читаться каждые 2 секунды, а не в своём темпе.",
   lookTab: "Вид",
   lookOfTemplate: "Как в шаблоне",
   lookOfItsOwn: "Свой",

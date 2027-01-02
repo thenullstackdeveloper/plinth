@@ -68,6 +68,16 @@ export const AnotherText: Story = {
   },
 };
 
+/** It was read every ten seconds, or twice each one: a widget is read every two. */
+export const ItsOwnPace: Story = {
+  args: { button: having({ reads: { measure: "cpu", unit: "percent", ownPace: true } }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button")).toHaveAccessibleDescription(
+      "It can be a widget, with a drawing of the value. It will be read every 2 seconds, and no longer at its own pace.",
+    );
+  },
+};
+
 export const OtherKeys: Story = {
   args: { button: having({ faces: [past({ tap: KEYS })] }), readOnly: true },
   play: async ({ canvas }) => {

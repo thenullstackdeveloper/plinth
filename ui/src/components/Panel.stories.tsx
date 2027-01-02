@@ -73,9 +73,16 @@ export const Default: Story = {
   },
 };
 
+/**
+ * A meter is called by its name and then by its number, `CPU, 46%`, and has the number over the name: both are in what it is
+ * called, and in the other order.
+ */
+const WITH_METERS = { a11y: { config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } } };
+
 /** The built-in `desktop/`, the template Plinth opens with the first time, on its page `home`. */
 export const Desktop: Story = {
   name: "Desktop",
+  parameters: WITH_METERS,
   beforeEach: async () => {
     usePanelStore.setState(await desktopPanel());
   },
@@ -88,9 +95,10 @@ export const Desktop: Story = {
 /** With Reduce motion the cabin and the machines of its folders stand still, each on its first frame. */
 export const DesktopStandsStill: Story = {
   tags: ["!dev", "!autodocs"],
+  parameters: WITH_METERS,
   beforeEach: async () => {
-    const { view, images } = await desktopPanel();
-    usePanelStore.setState({ view: { ...view, motion: "reduced" }, images });
+    const { view, ...rest } = await desktopPanel();
+    usePanelStore.setState({ view: { ...view, motion: "reduced" }, ...rest });
   },
   play: async (context) => {
     await playDesktop(context);
@@ -112,8 +120,9 @@ const controlPicture = async (name: string): Promise<string | undefined> =>
  */
 export const NightShiftControls: Story = {
   name: "Night Shift controls",
+  parameters: WITH_METERS,
   beforeEach: async () => {
-    const { view, images } = await desktopPanel();
+    const { view, images, looks } = await desktopPanel();
     // The fixture has the panel unlocked: the lock is as it is on, like the mouse button.
     const onStyle = view.sidebar.find(({ id }) => id === "mouse")?.style;
     const seen: Record<string, Partial<ComponentDto>> = {
@@ -125,6 +134,7 @@ export const NightShiftControls: Story = {
     usePanelStore.setState({
       view: { ...view, locked: true, mouseGuard: true, sidebar: view.sidebar.map((button) => ({ ...button, ...seen[button.id] })) },
       images: { ...images, ...(turned !== undefined && { "lock-on": turned }) },
+      looks,
     });
   },
   play: async ({ canvas }) => {

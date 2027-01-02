@@ -190,6 +190,7 @@ export const editor: Texts["editor"] = {
   saysAtLimit: "Ao passar de um limite, não mostra mais outro texto.",
   sendsAtLimit: "Ao passar de um limite, não envia mais outras teclas.",
   saysAndSendsAtLimit: "Ao passar de um limite, não mostra mais outro texto nem envia outras teclas.",
+  readAsWidget: "Será lido a cada 2 segundos, e não mais no próprio ritmo.",
   lookTab: "Aparência",
   lookOfTemplate: "A do modelo",
   lookOfItsOwn: "Própria",

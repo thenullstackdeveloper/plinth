@@ -127,7 +127,7 @@ function backend(
   displays: Display[],
   saved: Partial<DisplaySettings> = {},
   failSet?: string,
-  panel?: { view: RenderView; images: Record<string, string> },
+  panel?: { view: RenderView; images: Record<string, string>; looks: Record<string, string> },
   followsApplications = false,
 ) {
   const placedFor = ({ monitor, fullScreen }: Pick<DisplaySettings, "monitor" | "fullScreen">) =>
@@ -148,6 +148,7 @@ function backend(
     if (cmd === "display_settings") return settings;
     if (cmd === "render_state") return panel?.view ?? panelNow();
     if (cmd === "template_images") return panel?.images ?? {};
+    if (cmd === "widget_looks") return panel?.looks ?? {};
     if (cmd === "list_templates") {
       const desktop = named("builtin:desktop/", "Night Shift");
       return { active: desktop, app: null, waiting: null, locked: false, panelOff: !settings.onScreen, question: null, builtin: [desktop], user: [], embedded: "Desktop" };

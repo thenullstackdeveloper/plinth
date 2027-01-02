@@ -148,3 +148,78 @@ fn the_copies_of_the_user_stay() {
     assert_eq!(left_in(&folder).len(), mine.len());
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The light goes while a picture of a widget is being written, before or after it has its place: neither it
+/// nor the empty file that keeps the place goes with a copy, and the next save takes them away. An empty
+/// file of the user is theirs.
+#[test]
+fn what_a_cut_leaves_of_a_picture_goes_too() {
+    const MINE: &str = "widgets/performance-meter/mine.png";
+    const GLASS: &str = "widgets/performance-meter/glass.png";
+    for (moment, has_place) in [(0, false), (1, true)] {
+        let (root, folder) = template_folder("left-picture", &[(MINE, b"")]);
+        let before = files(&folder);
+        let mut dir = TemplateDir::new(root.clone());
+        let seen = std::sync::atomic::AtomicUsize::new(0);
+        dir.at_each_step(move |step, _| {
+            let is_it = step == WriteStep::Placed
+                && seen.fetch_add(1, std::sync::atomic::Ordering::AcqRel) == moment;
+            assert!(!is_it, "the light goes");
+            Ok(())
+        });
+        let new = pictures(&[(GLASS, b"glass")]);
+        let save = || dir.write_over("t/", &texts(1, None), &texts(2, None), &new);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(save)).is_err());
+        assert_eq!(folder.join(GLASS).exists(), has_place);
+        assert_eq!(
+            files(&folder).len(),
+            before.len() + 1 + usize::from(has_place)
+        );
+
+        let dir = TemplateDir::new(root.clone());
+        let package = dir.read("t/").unwrap();
+        let copy = dir.copy_from(&package, &package.texts(), "copy").unwrap();
+        let copied = files(&root.join(copy));
+        assert_eq!(copied.len(), before.len(), "{:?}", copied.keys());
+
+        dir.write_over("t/", &texts(1, None), &texts(3, None), &Pictures::new())
+            .unwrap();
+        let left: Vec<_> = files(&folder).into_keys().collect();
+        assert_eq!(left, before.into_keys().collect::<Vec<_>>(), "{has_place}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+/// The one of before is not in the way of the same picture, which is written whole, and a picture that is
+/// there with that name is not written over though there is something of a cut beside it.
+#[test]
+fn a_picture_is_written_after_a_cut() {
+    const GLASS: &str = "widgets/performance-meter/glass.png";
+    let (root, folder) = template_folder("left-again", &[]);
+    let own = folder.join("widgets/performance-meter");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join(".glass.png.plinth-new"), b"half of i").unwrap();
+    let dir = TemplateDir::new(root.clone());
+    let new = pictures(&[(GLASS, b"glass")]);
+    dir.write_over("t/", &texts(1, None), &texts(2, Some(2)), &new)
+        .unwrap();
+    assert_eq!(std::fs::read(folder.join(GLASS)).unwrap(), b"glass");
+    assert_eq!(names_in(&own), ["glass.png", "widget.yaml"]);
+
+    std::fs::write(own.join(".glass.png.plinth-new"), b"half of i").unwrap();
+    let other = pictures(&[(GLASS, b"other")]);
+    assert!(dir
+        .write_over("t/", &texts(2, Some(2)), &texts(3, Some(2)), &other)
+        .is_err());
+    assert_eq!(std::fs::read(folder.join(GLASS)).unwrap(), b"glass");
+    dir.write_over(
+        "t/",
+        &texts(2, Some(2)),
+        &texts(3, Some(2)),
+        &Pictures::new(),
+    )
+    .unwrap();
+    assert_eq!(names_in(&own), ["glass.png", "widget.yaml"]);
+    assert_eq!(std::fs::read(folder.join(GLASS)).unwrap(), b"glass");
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -387,6 +387,18 @@ test("what cannot be kept is told at the foot, and everything is as it was", asy
   await expect(foot(page)).toHaveCount(0);
 });
 
+test("what was chosen and could not be read is told, until it is", async ({ page }) => {
+  await open(page, { plugins: { unread: UNREAD } }, "es");
+  const why = view(page).getByText(UNREAD);
+  await expect(why).toBeVisible();
+  // The rest is there all the same, as it comes, and can be changed.
+  await expectRow(page, "cpu_warn", 70, false, "es");
+  await row(page, "cpu_warn", "es").more.click();
+  await expectRow(page, "cpu_warn", 71, true, "es");
+  await expect(why).toHaveCount(0);
+  await expect(view(page)).not.toContainText("plugins.json");
+});
+
 // --- C16: one that stopped ---
 
 test("one that stopped is off and says why, and turning it on tries it again", async ({ page }) => {
@@ -535,6 +547,9 @@ function shortened(root: Element): string[] {
 const LONG = "Night Shift for the small touch panel";
 /** As long as people can make it. */
 const LONGEST = "W".repeat(8).concat(" a name of 80 letters, the most that a template can be called by those who ").padEnd(80, "x").slice(0, 80);
+/** As long as what Windows says of a file another program has. */
+const UNREAD =
+  "No se pudo leer plugins.json: El proceso no tiene acceso al archivo porque está siendo utilizado por otro proceso. (os error 32)";
 /** Each state with all there is to read in it. */
 const STATES: { name: string; options: FakeOptions }[] = [
   { name: "as it comes, on no template", options: {} },
@@ -554,6 +569,7 @@ const STATES: { name: string; options: FakeOptions }[] = [
     },
   },
   { name: "stopped", options: { plugins: { stopped: "outOfMemory", usedBy: [{ title: "Night Shift", buttons: 2 }] } } },
+  { name: "with a file that could not be read", options: { plugins: { unread: UNREAD } } },
 ];
 
 for (const tag of Object.keys(CATALOGUES) as UiLanguage[]) {
@@ -563,6 +579,7 @@ for (const tag of Object.keys(CATALOGUES) as UiLanguage[]) {
       await giveWindow(page);
       await open(page, options, tag);
       if (options.plugins?.stopped !== undefined) await expect(view(page)).toContainText(fixture.stopped[tag].outOfMemory);
+      if (options.plugins?.unread !== undefined) await expect(view(page)).toContainText(options.plugins.unread);
       await expectFits(page, `${tag}: Plugins, ${name}`);
       expect(await view(page).evaluate(shortened)).toEqual([]);
       // Each setting is in one line: its name, its number and who says it.

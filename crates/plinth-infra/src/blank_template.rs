@@ -304,6 +304,7 @@ mod tests {
             faces: Vec::new(),
             shows: false,
             reads: None,
+            own_pace: false,
             widget: None,
             look: Look::default(),
             copy_of: None,

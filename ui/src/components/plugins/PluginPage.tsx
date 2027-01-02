@@ -19,11 +19,14 @@ function limitsOf(setting: PluginSetting, all: PluginSetting[]): { min: number; 
   return { min: Math.max(setting.min ?? -Infinity, ...under), max: Math.min(setting.max ?? Infinity, ...over) };
 }
 
-/** A plugin: what it is, whether it is on, and why not if it stopped by itself; its settings, and the templates that use it. */
+/**
+ * A plugin: what it is, whether it is on, and why not if it stopped by itself; why what was chosen of it is not here, if it
+ * could not be read; its settings, and the templates that use it.
+ */
 export function PluginPage({ plugin, onTurn, onChange }: PluginPageProps) {
   const { plugins: texts } = useTexts();
   const name = useId();
-  const { settings, usedBy, stopped } = plugin;
+  const { settings, usedBy, stopped, unread } = plugin;
   return (
     <article className="plugin" aria-labelledby={name}>
       <header className="plugin__head">
@@ -52,6 +55,13 @@ export function PluginPage({ plugin, onTurn, onChange }: PluginPageProps) {
         {stopped !== null && (
           <>
             {texts.turnedOff} <span>{stopped}</span> {texts.tryAgain}
+          </>
+        )}
+      </p>
+      <p className="plugin__unread" role="status">
+        {unread !== undefined && (
+          <>
+            <span>{unread}</span> {texts.unread}
           </>
         )}
       </p>

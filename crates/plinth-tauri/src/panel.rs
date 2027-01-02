@@ -7195,12 +7195,14 @@ sidebar:
     }
 
     /// The panel on `desktop/`'s page `home`, reading from `readings`, its
-    /// launchers shown.
+    /// launchers shown, with the widgets of Plinth.
     fn on_home(
         readings: &Arc<plinth_application::testing::FakeReadings>,
     ) -> TestPanel<InMemoryConfigStore> {
         let mut panel = panel_of(&desktop(), small_keys());
         panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        panel.set_widgets(Arc::new(plinth_infra::plugins::WasmWidgets::builtin(&repo)));
         panel.set_readings(Arc::clone(readings) as Arc<dyn SystemReadings>);
         panel
     }
@@ -7330,10 +7332,10 @@ sidebar:
         assert_eq!(button_of(&panel, "clock")["label"], "13:05");
     }
 
-    /// `cpu` has colours of its own at rest, not the theme's, and others above 80. It used to be only
-    /// a reading, with nothing to press: a tap opens the Task Manager now, in both.
+    /// `cpu` has colours of its own at rest, not the theme's, and others in its alarm, which is at
+    /// 80 and not over it, as the other meters have it. A tap opens the Task Manager in both.
     #[test]
-    fn the_cpu_turns_red_above_eighty() {
+    fn the_cpu_turns_red_at_eighty() {
         let task_manager = {
             let mut panel = in_desktop_folder("windows");
             press_here(&mut panel, "task_manager").unwrap();
@@ -7341,14 +7343,15 @@ sidebar:
         };
         assert!(!task_manager.is_empty());
         let red = serde_json::json!("#5e1409");
-        for (load, is_red) in [(10, false), (80, false), (81, true), (90, true)] {
+        for (load, is_red) in [(10, false), (79, false), (80, true), (90, true)] {
             let readings = Arc::new(plinth_application::testing::FakeReadings::new());
             readings.set_cpu_load(Ok(Some(load)));
             let mut panel = on_home(&readings);
             assert!(panel.read_due(Instant::now()));
             assert_eq!(panel.render().view.key, "root/home");
             let cpu = button_of(&panel, "cpu");
-            assert_eq!(cpu["label"], format!("CPU {load}%"));
+            assert_eq!(cpu["label"], "CPU", "{load}");
+            assert_eq!(cpu["widget"]["value"]["text"], load.to_string());
             let background = &cpu["style"]["--plinth-color-button-background-rest"];
             assert!(background.is_string(), "{load}: {background}");
             assert_eq!(*background == red, is_red, "{load}: {background}");

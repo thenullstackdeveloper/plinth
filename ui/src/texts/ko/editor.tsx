@@ -189,6 +189,7 @@ export const editor: Texts["editor"] = {
   saysAtLimit: "한계를 넘어도 더는 다른 글자를 보여 주지 않아요.",
   sendsAtLimit: "한계를 넘어도 더는 다른 키를 보내지 않아요.",
   saysAndSendsAtLimit: "한계를 넘어도 더는 다른 글자를 보여 주거나 다른 키를 보내지 않아요.",
+  readAsWidget: "이제 자체 간격이 아니라 2초마다 읽어요.",
   lookTab: "모양",
   lookOfTemplate: "템플릿 그대로",
   lookOfItsOwn: "자기 모양",

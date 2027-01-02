@@ -1,5 +1,6 @@
 // Draws the images of the built-in `desktop/`, `bundled-templates/desktop/images/`, from
-// `drawing.mjs`: a still WebP of each, or an animated one of those that move (`LOOPS`).
+// `drawing.mjs`: a still WebP of each, or an animated one of those that move (`LOOPS`). The two
+// glasses of its meters go in the folder of their widget, `widgets/performance-meter/`.
 //
 //   node ui/scripts/night-shift/render.mjs [--write] [name…]
 //
@@ -9,7 +10,7 @@
 // the PATH: another version of any of them may give other bytes. Neither the build nor the tests run
 // it. Then the fixtures of the template are written again:
 //
-//   PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated
+//   PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated --test night_shift
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -18,10 +19,10 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
-import { LOOPS, PICTURES } from "./drawing.mjs";
+import { folderOf, LOOPS, PICTURES } from "./drawing.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const IMAGES = join(ROOT, "crates/plinth-tauri/bundled-templates/desktop/images");
+const TEMPLATE = join(ROOT, "crates/plinth-tauri/bundled-templates/desktop");
 const SCRATCH = join(ROOT, ".scratch/night-shift");
 const STILL_QUALITY = 80;
 const MOVING_QUALITY = 60;
@@ -199,8 +200,7 @@ if (missing.length > 0) {
   fail(`Not on the PATH: ${missing.join(", ")}. They come with libwebp: https://developers.google.com/speed/webp/download`);
 }
 
-const folder = args.includes("--write") ? IMAGES : SCRATCH;
-mkdirSync(folder, { recursive: true });
+const isWritten = args.includes("--write");
 mkdirSync(SCRATCH, { recursive: true });
 const frames = mkdtempSync(join(SCRATCH, "frames-"));
 const browser = await chromium.launch();
@@ -220,7 +220,7 @@ try {
       }, ms);
       return page.screenshot();
     };
-    const file = join(folder, `${name}.webp`);
+    const file = join(isWritten ? join(TEMPLATE, folderOf(name)) : SCRATCH, `${name}.webp`);
     const start = (STARTS[name] ?? 0) * 1000;
     if (!Object.hasOwn(LOOPS, name)) {
       const png = join(frames, `${name}.png`);

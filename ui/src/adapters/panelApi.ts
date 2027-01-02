@@ -770,7 +770,10 @@ export type PluginSetting = {
   moved: boolean;
 };
 
-/** A plugin as its page shows it. `stopped` says why it stopped by itself, and it is off then. */
+/**
+ * A plugin as its page shows it. `stopped` says why it stopped by itself, and it is off then. `unread` is there while what was
+ * chosen of it is not known, and says why: what the rest says is as it comes.
+ */
 export type PluginDto = {
   id: string;
   name: string;
@@ -779,6 +782,7 @@ export type PluginDto = {
   builtIn: boolean;
   on: boolean;
   stopped: string | null;
+  unread?: string;
   settings: PluginSetting[];
   usedBy: { title: string; buttons: number }[];
 };
@@ -907,7 +911,11 @@ export type EditButton = {
   onPanel: EditOnPanel;
 };
 
-export type EditReads = { measure: "cpu" | "memory"; unit: "percent" | "gb" };
+/**
+ * What of the computer a button shows as a text, and in what. `ownPace` is there, and true, if it is not read as often as
+ * a widget, which is every two seconds.
+ */
+export type EditReads = { measure: "cpu" | "memory"; unit: "percent" | "gb"; ownPace?: boolean };
 
 /** The widget of a button, as the template writes it: what it does not say is as the widget comes. */
 export type EditWidget = { name: string; look: string | null; params: Record<string, number | boolean | string>; hideValue: boolean };
@@ -1051,9 +1059,10 @@ export type Saved = {
 
 /**
  * Why a draft was not saved; `changed` when its file is not as it was opened, and `becomesFolder` when the template
- * has to be a folder, which would be called so, and the user has not said yes to that name.
+ * has to be a folder, which would be called so, and the user has not said yes to that name. With `halfSaved` the file of a
+ * widget is the new one and the template is not.
  */
-export type NotSaved = Reason & { changed: boolean; becomesFolder: string | null };
+export type NotSaved = Reason & { changed: boolean; halfSaved?: boolean; becomesFolder: string | null };
 
 /**
  * A picture the user chose, which is not saved yet; `was` is the size it had, if it was made smaller, and `weighed`, the
@@ -1143,8 +1152,9 @@ export type LooksDto = {
 /**
  * Each colour of a look as it is painted, by its part: the one the template writes, or the one the widget comes with, moved
  * if it had to be to be seen; and those that are not told from the key they are on, each once and by its worst.
+ * With `overImage` some of those the template writes are over a picture, be it of the look, of the button or of its page.
  */
-export type WidgetColours = { colours: Record<string, string>; failures: PartFailure[] };
+export type WidgetColours = { colours: Record<string, string>; failures: PartFailure[]; overImage?: boolean };
 
 /** A part that is not told from its key: the contrast there is and the one it takes. */
 export type PartFailure = { part: string; ratio: number; required: number };

@@ -90,20 +90,31 @@ pub(crate) fn with_edits(
 }
 
 /// What `text` has after the last line of the value at `path`, a map in lines: where a field more of it
-/// goes, and how far in those it has are; `None` if it is not one in lines, or has none.
+/// goes, which is after the comments that are further in than its fields, since they are of the last one; and
+/// how far in those it has are. `None` if it is not one in lines, or has none.
 pub(crate) fn room_in_lines(text: &str, path: &[Seg]) -> Option<(usize, usize, &'static str)> {
     let root = tree(text).ok()?;
     let map = root.at(path)?;
     let ((first, _), (_, last)) = (map.pairs().first()?, map.pairs().last()?);
     let lines = Lines(text, root.texts());
     let is_in_lines = !map.inline && lines.rest_is_free(last.end);
-    is_in_lines.then(|| {
-        (
-            lines.end(last.end),
-            lines.column(first.start),
-            lines.ending(),
-        )
-    })
+    if !is_in_lines {
+        return None;
+    }
+    let column = lines.column(first.start);
+    let (mut end, mut at) = (lines.end(last.end), lines.next(last.end));
+    while at < text.len() {
+        let line = &text[at..lines.end(at)];
+        let written = line.trim_start();
+        if !written.is_empty() {
+            if !written.starts_with('#') || line.len() - written.len() <= column {
+                break;
+            }
+            end = lines.end(at);
+        }
+        at = lines.next(at);
+    }
+    Some((end, column, lines.ending()))
 }
 
 /// Why `text` cannot be changed piece by piece, if so.

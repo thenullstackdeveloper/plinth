@@ -1,0 +1,296 @@
+# Night Shift: the cabin of a loading station at night. Its images are drawn by
+# ui/scripts/night-shift/. Its buttons are written here: keep those of
+# templates/desktop-fallback.yaml the same.
+schema_version: "1"
+metadata:
+  name: "Night Shift"
+  game: "Windows"
+  version: "desktop"
+  author: "thenullstackdeveloper"
+grid: { rows: 4, cols: 8 }
+panel_background: { image: "images/cabin.webp" }
+# The keys and the controls of the sidebar are things of the ship: they go down a
+# little under the finger. With less motion they stay as they are.
+effects: { press: sink }
+theme:
+  color.panel.background: "#1a0f08"
+  color.sidebar.background: "#24160c"
+  color.button.background.rest: "#24160cf0"
+  color.button.background.pressed: "#6b3a18"
+  color.button.background.toggled: "#f0924a"
+  color.button.text.rest: "#fff0d2"
+  color.button.text.toggled: "#1f0d03"
+  color.button.icon.rest: "#ffb95e"
+  color.button.icon.toggled: "#1f0d03"
+  color.button.secondary.text.rest: "#ffc97e"
+  color.button.secondary.text.toggled: "#1f0d03"
+  color.button.border: "#a5865a"
+  color.button.shadow: "#000000b3"
+  color.label.shadow: "#00000000"
+  # A thin edge and small letters: in the 900×300 window a key is 96 px wide, and
+  # the longest names in ten languages have to fit it.
+  size.button.border-width: "1px"
+  size.button.radius: "9px"
+  size.button.halo: "0px"
+  size.button.backdrop-blur: "0px"
+  size.page.padding: "2px"
+  size.page.gap: "4px"
+  size.sidebar.padding: "6px"
+  size.sidebar.gap: "10px"
+  size.sidebar.width: "96px"
+  font.label.size: "12px"
+  font.label.weight: 600
+  font.label.line-height: 1.2
+  font.sublabel.size: "12px"
+pages:
+  - id: home
+    components:
+      - { id: clock, position: { row: 0, col: 6, row_span: 2 }, image: "images/timer.webp",
+          style: { color.button.background.rest: "#2e1a08", color.button.text.rest: "#ffd08a", color.button.icon.rest: "#ffb347", color.button.border: "#cdb88c" },
+          label: "{value}", show: { source: clock } }
+      - { id: cpu, position: { row: 0, col: 7 }, image: "images/green.webp",
+          style: { color.button.background.rest: "#0a2415", color.button.background.pressed: "#114a2a", color.button.text.rest: "#d8ffe2", color.button.icon.rest: "#7dffa0", color.button.border: "#cdb88c" },
+          keys: "ctrl+shift+esc", label: "CPU {value}%", show: { source: system.cpu, states: [{
+            when: { above: 80 }, image: "images/red.webp",
+            style: { color.button.background.rest: "#5e1409", color.button.background.pressed: "#7d1d10", color.button.text.rest: "#fff1dc", color.button.icon.rest: "#ffb08a", color.button.border: "#ff9a7a" } }] } }
+      - { id: memory, position: { row: 1, col: 7 }, image: "images/green.webp",
+          style: { color.button.background.rest: "#0a2415", color.button.background.pressed: "#114a2a", color.button.text.rest: "#d8ffe2", color.button.icon.rest: "#7dffa0", color.button.border: "#cdb88c" },
+          label: "RAM {value}%", show: { source: system.memory, states: [{
+            when: { above: 85 }, image: "images/red.webp",
+            style: { color.button.background.rest: "#5e1409", color.button.background.pressed: "#7d1d10", color.button.text.rest: "#fff1dc", color.button.icon.rest: "#ffb08a", color.button.border: "#ff9a7a" } }] } }
+      - { id: volume_down, position: { row: 2, col: 6, row_span: 2 }, image: "images/bone-tall.webp",
+          style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+          keys: "volumedown", hide_label: true, label: { en: "Volume down", es: "Bajar volumen", pt-BR: "Diminuir volume", fr: "Baisser le son", de: "Ton leiser", pl: "Zmniejsz głośność",
+          ru: "Уменьшить громкость", zh-Hans: "降低音量", ja: "音量を下げる", ko: "볼륨 낮추기" }, icon: "lucide:volume-1" }
+      - { id: volume_up, position: { row: 2, col: 7, row_span: 2 }, image: "images/orange-tall.webp",
+          style: { color.button.background.rest: "#df7238", color.button.background.pressed: "#ffa56a", color.button.text.rest: "#200c02", color.button.icon.rest: "#2a1004", color.button.border: "#b8582a" },
+          keys: "volumeup", hide_label: true, label: { en: "Volume up", es: "Subir volumen", pt-BR: "Aumentar volume", fr: "Monter le son", de: "Ton lauter", pl: "Zwiększ głośność",
+          ru: "Увеличить громкость", zh-Hans: "提高音量", ja: "音量を上げる", ko: "볼륨 높이기" }, icon: "lucide:volume-2" }
+      - { id: open_apps, position: { row: 2, col: 2, row_span: 2 }, image: "images/apps.webp",
+          style: { color.button.background.rest: "#1c1108e6", color.button.border: "#cdb88c", color.button.background.pressed: "#6b3a18" },
+          action: "app.open_folder:apps", label: { en: "Apps", es: "Aplicaciones", pt-BR: "Aplicativos", fr: "Applications", de: "Apps", pl: "Aplikacje",
+          ru: "Приложения", zh-Hans: "应用", ja: "アプリ", ko: "앱" } }
+      - { id: open_games, position: { row: 2, col: 3, row_span: 2 }, image: "images/games.webp",
+          style: { color.button.background.rest: "#1c1108e6", color.button.border: "#cdb88c", color.button.background.pressed: "#6b3a18" },
+          action: "app.open_folder:games", label: { en: "Games", es: "Juegos", pt-BR: "Jogos", fr: "Jeux", de: "Spiele", pl: "Gry",
+          ru: "Игры", zh-Hans: "游戏", ja: "ゲーム", ko: "게임" } }
+      - { id: open_browser, position: { row: 0, col: 0, row_span: 4, col_span: 2 }, image: "images/scope.webp",
+          style: { color.button.background.rest: "#1c1108e6", color.button.border: "#cdb88c", color.button.background.pressed: "#6b3a18" },
+          sublabel: { en: "Hold to open it", es: "Mantén para abrirlo", pt-BR: "Segure para abrir", fr: "Maintenir : ouvrir", de: "Halten zum Öffnen", pl: "Trzymaj: otwórz", ru: "Держать: открыть", zh-Hans: "长按打开", ja: "長押しで開く", ko: "길게 눌러 열기" }, long_press: { action: "app.launch:browser" },
+          action: "app.open_folder:browser", label: { en: "Browser", es: "Navegador", pt-BR: "Navegador", fr: "Navigateur", de: "Browser", pl: "Przeglądarka",
+          ru: "Браузер", zh-Hans: "浏览器", ja: "ブラウザー", ko: "브라우저" } }
+      - { id: open_windows, position: { row: 2, col: 4, row_span: 2 }, image: "images/windows.webp",
+          style: { color.button.background.rest: "#1c1108e6", color.button.border: "#cdb88c", color.button.background.pressed: "#6b3a18" },
+          action: "app.open_folder:windows", label: { en: "Windows", es: "Escritorio", pt-BR: "Janelas", fr: "Fenêtres", de: "Fenster", pl: "Okna",
+          ru: "Окна", zh-Hans: "窗口", ja: "ウィンドウ", ko: "창" } }
+      - { id: open_media, position: { row: 2, col: 5, row_span: 2 }, image: "images/media.webp",
+          style: { color.button.background.rest: "#1c1108e6", color.button.border: "#cdb88c", color.button.background.pressed: "#6b3a18" },
+          action: "app.open_folder:media", label: { en: "Media", es: "Multimedia", pt-BR: "Mídia", fr: "Multimédia", de: "Medien", pl: "Multimedia",
+          ru: "Медиа", zh-Hans: "媒体", ja: "メディア", ko: "미디어" } }
+folders:
+  - id: apps
+    name: { en: "Apps", es: "Aplicaciones", pt-BR: "Aplicativos", fr: "Applications", de: "Apps", pl: "Aplikacje",
+        ru: "Приложения", zh-Hans: "应用", ja: "アプリ", ko: "앱" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 8 }
+        components:
+          - { id: launch_browser, position: { row: 2, col: 0 }, image: "images/orange.webp",
+              style: { color.button.background.rest: "#df7238", color.button.background.pressed: "#ffa56a", color.button.text.rest: "#200c02", color.button.icon.rest: "#2a1004", color.button.border: "#b8582a" },
+              action: "app.launch:browser", label: { en: "Browser", es: "Navegador", pt-BR: "Navegador", fr: "Navigateur", de: "Browser", pl: "Przeglądarka",
+              ru: "Браузер", zh-Hans: "浏览器", ja: "ブラウザー", ko: "브라우저" }, icon: "lucide:globe" }
+          - { id: launch_explorer, position: { row: 2, col: 1 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:explorer", label: { en: "Explorer", es: "Explorador", pt-BR: "Explorador", fr: "Explorateur", de: "Explorer", pl: "Eksplorator",
+              ru: "Проводник", zh-Hans: "资源管理器", ja: "エクスプローラー", ko: "파일 탐색기" }, icon: "lucide:folder" }
+          - { id: launch_calculator, position: { row: 2, col: 2 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:calculator", label: { en: "Calculator", es: "Calculadora", pt-BR: "Calculadora", fr: "Calculatrice", de: "Rechner", pl: "Kalkulator",
+              ru: "Калькулятор", zh-Hans: "计算器", ja: "電卓", ko: "계산기" }, icon: "lucide:calculator" }
+          - { id: launch_onepassword, position: { row: 2, col: 3 }, image: "images/bone-old.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:onepassword", label: "1Password", icon: "lucide:key-round" }
+          - { id: launch_gemini, position: { row: 2, col: 4 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:gemini", label: "Gemini", icon: "lucide:sparkles" }
+          - { id: launch_slack, position: { row: 2, col: 5 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:slack", label: "Slack", icon: "lucide:message-square" }
+          - { id: launch_telegram, position: { row: 2, col: 6 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:telegram", label: "Telegram", icon: "lucide:send" }
+          - { id: launch_whatsapp, position: { row: 2, col: 7 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:whatsapp", label: "WhatsApp", icon: "lucide:phone" }
+          - { id: launch_discord, position: { row: 0, col: 6 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              action: "app.launch:discord", label: "Discord", icon: "lucide:message-circle" }
+          - { id: launch_spotify, position: { row: 0, col: 7 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              action: "app.launch:spotify", label: "Spotify", icon: "lucide:headphones" }
+  - id: games
+    name: { en: "Games", es: "Juegos", pt-BR: "Jogos", fr: "Jeux", de: "Spiele", pl: "Gry",
+        ru: "Игры", zh-Hans: "游戏", ja: "ゲーム", ko: "게임" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 8 }
+        components:
+          - { id: launch_steam, position: { row: 2, col: 1, col_span: 2 }, image: "images/bone-wide.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:steam", label: "Steam", icon: "lucide:gamepad-2" }
+          - { id: launch_battlenet, position: { row: 2, col: 3, col_span: 2 }, image: "images/bone-wide.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:battlenet", label: "Battle.net", icon: "lucide:swords" }
+          - { id: launch_razer, position: { row: 2, col: 5, col_span: 2 }, image: "images/bone-wide.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              action: "app.launch:razer", label: "Razer", icon: "lucide:mouse" }
+  - id: browser
+    name: { en: "Browser", es: "Navegador", pt-BR: "Navegador", fr: "Navigateur", de: "Browser", pl: "Przeglądarka",
+        ru: "Браузер", zh-Hans: "浏览器", ja: "ブラウザー", ko: "브라우저" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 8 }
+        components:
+          - { id: new_tab, position: { row: 2, col: 0 }, image: "images/orange.webp",
+              style: { color.button.background.rest: "#df7238", color.button.background.pressed: "#ffa56a", color.button.text.rest: "#200c02", color.button.icon.rest: "#2a1004", color.button.border: "#b8582a" },
+              keys: "ctrl+t", label: { en: "New tab", es: "Nueva pestaña", pt-BR: "Nova guia", fr: "Nouvel onglet", de: "Neuer Tab", pl: "Nowa karta",
+              ru: "Новая вкладка", zh-Hans: "新建标签页", ja: "新しいタブ", ko: "새 탭" }, icon: "lucide:plus" }
+          - { id: close_tab, position: { row: 2, col: 1 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+w", label: { en: "Close tab", es: "Cerrar pestaña", pt-BR: "Fechar guia", fr: "Fermer l’onglet", de: "Tab schließen", pl: "Zamknij kartę",
+              ru: "Закрыть вкладку", zh-Hans: "关闭标签页", ja: "タブを閉じる", ko: "탭 닫기" }, icon: "lucide:x" }
+          - { id: reopen_tab, position: { row: 2, col: 2 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+shift+t", label: { en: "Reopen tab", es: "Reabrir pestaña", pt-BR: "Reabrir guia", fr: "Rouvrir l’onglet", de: "Tab wieder öffnen", pl: "Przywróć kartę",
+              ru: "Вернуть вкладку", zh-Hans: "恢复标签页", ja: "タブを復元", ko: "닫은 탭 열기" }, icon: "lucide:rotate-ccw" }
+          - { id: previous_tab, position: { row: 2, col: 3 }, image: "images/bone-old.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+shift+tab", label: { en: "Previous tab", es: "Pestaña anterior", pt-BR: "Guia anterior", fr: "Onglet précédent", de: "Vorheriger Tab", pl: "Poprzednia karta",
+              ru: "Пред. вкладка", zh-Hans: "上一个标签页", ja: "前のタブ", ko: "이전 탭" }, icon: "lucide:arrow-left-to-line" }
+          - { id: next_tab, position: { row: 2, col: 4 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+tab", label: { en: "Next tab", es: "Pestaña siguiente", pt-BR: "Próxima guia", fr: "Onglet suivant", de: "Nächster Tab", pl: "Następna karta",
+              ru: "След. вкладка", zh-Hans: "下一个标签页", ja: "次のタブ", ko: "다음 탭" }, icon: "lucide:arrow-right-to-line" }
+          - { id: reload, position: { row: 2, col: 5 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "f5", label: { en: "Reload", es: "Recargar", pt-BR: "Recarregar", fr: "Recharger", de: "Neu laden", pl: "Załaduj ponownie",
+              ru: "Обновить", zh-Hans: "重新加载", ja: "再読み込み", ko: "새로 고침" }, icon: "lucide:refresh-cw" }
+          - { id: full_screen, position: { row: 2, col: 7 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "f11", label: { en: "Full screen", es: "Pantalla completa", pt-BR: "Tela cheia", fr: "Plein écran", de: "Vollbild", pl: "Pełny ekran",
+              ru: "Полный экран", zh-Hans: "全屏", ja: "全画面表示", ko: "전체 화면" }, icon: "lucide:maximize", show: { source: self.toggle, states: [{ value: on, label: { en: "Exit full screen", es: "Pantalla normal", pt-BR: "Sair da tela cheia", fr: "Quitter le plein écran", de: "Vollbild beenden", pl: "Zamknij pełny ekran",
+              ru: "Обычный экран", zh-Hans: "退出全屏", ja: "全画面を終了", ko: "전체 화면 종료" } }] } }
+          - { id: address_bar, position: { row: 2, col: 6 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+l", label: { en: "Address bar", es: "Dirección web", pt-BR: "Barra de endereços", fr: "Barre d’adresse", de: "Adress\u00ADleiste", pl: "Pasek adresu",
+              ru: "Адресная строка", zh-Hans: "地址栏", ja: "アドレスバー", ko: "주소창" }, icon: "lucide:link" }
+          - { id: history, position: { row: 0, col: 6 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "ctrl+h", label: { en: "History", es: "Historial", pt-BR: "Histórico", fr: "Historique", de: "Verlauf", pl: "Historia",
+              ru: "История", zh-Hans: "历史记录", ja: "履歴", ko: "방문 기록" }, icon: "lucide:clock" }
+          - { id: downloads, position: { row: 0, col: 7 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "ctrl+j", label: { en: "Downloads", es: "Descargas", pt-BR: "Downloads", fr: "Télécharg.", de: "Downloads", pl: "Pobrane",
+              ru: "Загрузки", zh-Hans: "下载", ja: "ダウンロード", ko: "다운로드" }, icon: "lucide:download" }
+  - id: windows
+    name: { en: "Windows", es: "Escritorio", pt-BR: "Janelas", fr: "Fenêtres", de: "Fenster", pl: "Okna",
+        ru: "Окна", zh-Hans: "窗口", ja: "ウィンドウ", ko: "창" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 8 }
+        components:
+          - { id: copy, position: { row: 2, col: 0 }, image: "images/orange.webp",
+              style: { color.button.background.rest: "#df7238", color.button.background.pressed: "#ffa56a", color.button.text.rest: "#200c02", color.button.icon.rest: "#2a1004", color.button.border: "#b8582a" },
+              keys: "ctrl+c", label: { en: "Copy", es: "Copiar", pt-BR: "Copiar", fr: "Copier", de: "Kopieren", pl: "Kopiuj",
+              ru: "Копировать", zh-Hans: "复制", ja: "コピー", ko: "복사" }, icon: "lucide:copy" }
+          - { id: cut, position: { row: 2, col: 1 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+x", label: { en: "Cut", es: "Cortar", pt-BR: "Recortar", fr: "Couper", de: "Aus\u00ADschneiden", pl: "Wytnij",
+              ru: "Вырезать", zh-Hans: "剪切", ja: "切り取り", ko: "잘라내기" }, icon: "lucide:scissors" }
+          - { id: paste, position: { row: 2, col: 2 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+v", label: { en: "Paste", es: "Pegar", pt-BR: "Colar", fr: "Coller", de: "Einfügen", pl: "Wklej",
+              ru: "Вставить", zh-Hans: "粘贴", ja: "貼り付け", ko: "붙여넣기" }, icon: "lucide:clipboard-paste" }
+          - { id: undo, position: { row: 2, col: 3 }, image: "images/bone-old.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+z", label: { en: "Undo", es: "Deshacer", pt-BR: "Desfazer", fr: "Annuler", de: "Rückgängig", pl: "Cofnij",
+              ru: "Отменить", zh-Hans: "撤销", ja: "元に戻す", ko: "실행 취소" }, icon: "lucide:undo-2" }
+          - { id: redo, position: { row: 2, col: 4 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+y", label: { en: "Redo", es: "Rehacer", pt-BR: "Refazer", fr: "Rétablir", de: "Wiederholen", pl: "Ponów",
+              ru: "Повторить", zh-Hans: "重做", ja: "やり直し", ko: "다시 실행" }, icon: "lucide:redo-2" }
+          - { id: select_all, position: { row: 2, col: 5 }, image: "images/bone.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+a", label: { en: "Select all", es: "Seleccionar todo", pt-BR: "Selecionar tudo", fr: "Tout sélectionner", de: "Alles auswählen", pl: "Zaznacz wszystko",
+              ru: "Выделить всё", zh-Hans: "全选", ja: "すべて選択", ko: "모두 선택" }, icon: "lucide:square-dashed" }
+          - { id: find, position: { row: 2, col: 6 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "ctrl+f", label: { en: "Find", es: "Buscar", pt-BR: "Localizar", fr: "Rechercher", de: "Suchen", pl: "Znajdź",
+              ru: "Найти", zh-Hans: "查找", ja: "検索", ko: "찾기" }, icon: "lucide:search" }
+          - { id: task_manager, position: { row: 0, col: 6 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "ctrl+shift+esc", label: { en: "Task Manager", es: "Admin. de tareas", pt-BR: "Gerenciador de tarefas", fr: "Gestionnaire des tâches", de: "Task-Manager", pl: "Menedżer zadań",
+              ru: "Диспетчер задач", zh-Hans: "任务管理器", ja: "タスク マネージャー", ko: "작업 관리자" }, icon: "lucide:activity" }
+          - { id: show_desktop, position: { row: 0, col: 7 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "win+d", label: { en: "Show desktop", es: "Mostrar escritorio", pt-BR: "Ver área de trabalho", fr: "Afficher le bureau", de: "Desktop anzeigen", pl: "Pokaż pulpit",
+              ru: "Рабочий стол", zh-Hans: "显示桌面", ja: "デスクトップを表示", ko: "바탕 화면 보기" }, icon: "lucide:monitor" }
+          - { id: screenshot, position: { row: 2, col: 7 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "win+shift+s", label: { en: "Screenshot", es: "Recorte", pt-BR: "Captura de tela", fr: "Capture d’écran", de: "Screenshot", pl: "Wycinek ekranu",
+              ru: "Снимок экрана", zh-Hans: "截图", ja: "画面切り取り", ko: "화면 캡처" }, icon: "lucide:crop" }
+  - id: media
+    name: { en: "Media", es: "Multimedia", pt-BR: "Mídia", fr: "Multimédia", de: "Medien", pl: "Multimedia",
+        ru: "Медиа", zh-Hans: "媒体", ja: "メディア", ko: "미디어" }
+    after_press: stay
+    pages:
+      - id: main
+        grid: { rows: 3, cols: 8 }
+        components:
+          - { id: prev_track, position: { row: 2, col: 0, col_span: 2 }, image: "images/bone-wide.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "prevtrack", label: { en: "Previous", es: "Anterior", pt-BR: "Anterior", fr: "Précédent", de: "Voriger Titel", pl: "Poprzedni",
+              ru: "Предыдущий", zh-Hans: "上一首", ja: "前へ", ko: "이전" }, icon: "lucide:skip-back" }
+          - { id: play_pause, position: { row: 2, col: 2, col_span: 2 }, image: "images/orange-wide.webp",
+              style: { color.button.background.rest: "#df7238", color.button.background.pressed: "#ffa56a", color.button.text.rest: "#200c02", color.button.icon.rest: "#2a1004", color.button.border: "#b8582a" },
+              keys: "playpause", label: { en: "Play/Pause", es: "Reproducir / Pausa", pt-BR: "Reproduzir / Pausar", fr: "Lecture / Pause", de: "Play/Pause", pl: "Odtwórz / Pauza",
+              ru: "Старт / Пауза", zh-Hans: "播放/暂停", ja: "再生/一時停止", ko: "재생/일시 중지" }, icon: "lucide:play" }
+          - { id: next_track, position: { row: 2, col: 4, col_span: 2 }, image: "images/bone-wide.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "nexttrack", label: { en: "Next", es: "Siguiente", pt-BR: "Próxima", fr: "Suivant", de: "Nächster Titel", pl: "Następny",
+              ru: "Следующий", zh-Hans: "下一首", ja: "次へ", ko: "다음" }, icon: "lucide:skip-forward" }
+          - { id: stop_media, position: { row: 2, col: 6 }, image: "images/bone-sun.webp",
+              style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
+              keys: "stop", label: { en: "Stop", es: "Detener", pt-BR: "Parar", fr: "Arrêt", de: "Stopp", pl: "Zatrzymaj",
+              ru: "Стоп", zh-Hans: "停止", ja: "停止", ko: "중지" }, icon: "lucide:square" }
+          - { id: mute, position: { row: 2, col: 7 }, image: "images/umber.webp",
+              style: { color.button.background.rest: "#412a19", color.button.background.pressed: "#6b3a18", color.button.border: "#a5865a" },
+              keys: "mute", label: { en: "Mute", es: "Silenciar", pt-BR: "Silenciar", fr: "Couper le son", de: "Stumm", pl: "Wycisz",
+              ru: "Без звука", zh-Hans: "静音", ja: "ミュート", ko: "음소거" }, icon: "lucide:volume-x" }
+# The controls of the ship: a push button, a key, a lever and a lid. Their pictures have round corners, so
+# each has its own dark behind, in place of the orange of what is on and the red of the one that quits.
+sidebar:
+  default_side: right
+  components:
+    - { id: back, position: { row: 0, col: 0 }, action: "app.back", image: "images/bar-back.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603" },
+        label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+        ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, hide_label: true }
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", image: "images/bar-lock-off.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603", color.button.text.rest: "#fff0d2", color.button.icon.rest: "#ffb95e" },
+        label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, hide_label: true,
+        show: { source: self.toggle, states: [{ value: on, image: "images/bar-lock-on.webp" }] } }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", image: "images/bar-mouse-off.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603", color.button.text.rest: "#fff0d2", color.button.icon.rest: "#ffb95e" },
+        label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, hide_label: true,
+        show: { source: self.toggle, states: [{ value: on, image: "images/bar-mouse-on.webp" }] } }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", image: "images/bar-quit.webp",
+        style: { color.button.background.rest: "#24160c", color.button.border: "#0b0603", color.button.shadow: "#000000b3" },
+        label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" }, hide_label: true }

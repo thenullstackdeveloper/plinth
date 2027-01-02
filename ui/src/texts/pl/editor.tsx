@@ -190,6 +190,7 @@ export const editor: Texts["editor"] = {
   saysAtLimit: "Po przekroczeniu progu nie pokaże już innego tekstu.",
   sendsAtLimit: "Po przekroczeniu progu nie wyśle już innych klawiszy.",
   saysAndSendsAtLimit: "Po przekroczeniu progu nie pokaże już innego tekstu ani nie wyśle innych klawiszy.",
+  readAsWidget: "Będzie odczytywany co 2 sekundy, a nie we własnym tempie.",
   lookTab: "Wygląd",
   lookOfTemplate: "Jak w szablonie",
   lookOfItsOwn: "Własny",

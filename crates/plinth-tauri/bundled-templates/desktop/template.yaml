@@ -1,6 +1,7 @@
 # Night Shift: the cabin of a loading station at night. Its images are drawn by
 # ui/scripts/night-shift/. Its buttons are written here: keep those of
-# templates/desktop-fallback.yaml the same.
+# templates/desktop-fallback.yaml the same, but for its two radars, which are
+# texts there. What they have of this template is in widgets/performance-meter/.
 schema_version: "1"
 metadata:
   name: "Night Shift"
@@ -48,16 +49,12 @@ pages:
       - { id: clock, position: { row: 0, col: 6, row_span: 2 }, image: "images/timer.webp",
           style: { color.button.background.rest: "#2e1a08", color.button.text.rest: "#ffd08a", color.button.icon.rest: "#ffb347", color.button.border: "#cdb88c" },
           label: "{value}", show: { source: clock } }
-      - { id: cpu, position: { row: 0, col: 7 }, image: "images/green.webp",
+      - { id: cpu, position: { row: 0, col: 7 },
           style: { color.button.background.rest: "#0a2415", color.button.background.pressed: "#114a2a", color.button.text.rest: "#d8ffe2", color.button.icon.rest: "#7dffa0", color.button.border: "#cdb88c" },
-          keys: "ctrl+shift+esc", label: "CPU {value}%", show: { source: system.cpu, states: [{
-            when: { above: 80 }, image: "images/red.webp",
-            style: { color.button.background.rest: "#5e1409", color.button.background.pressed: "#7d1d10", color.button.text.rest: "#fff1dc", color.button.icon.rest: "#ffb08a", color.button.border: "#ff9a7a" } }] } }
-      - { id: memory, position: { row: 1, col: 7 }, image: "images/green.webp",
+          keys: "ctrl+shift+esc", label: "CPU", widget: { name: performance-meter, look: radar, params: { measure: cpu } } }
+      - { id: memory, position: { row: 1, col: 7 },
           style: { color.button.background.rest: "#0a2415", color.button.background.pressed: "#114a2a", color.button.text.rest: "#d8ffe2", color.button.icon.rest: "#7dffa0", color.button.border: "#cdb88c" },
-          label: "RAM {value}%", show: { source: system.memory, states: [{
-            when: { above: 85 }, image: "images/red.webp",
-            style: { color.button.background.rest: "#5e1409", color.button.background.pressed: "#7d1d10", color.button.text.rest: "#fff1dc", color.button.icon.rest: "#ffb08a", color.button.border: "#ff9a7a" } }] } }
+          label: "RAM", widget: { name: performance-meter, look: radar, params: { measure: memory } } }
       - { id: volume_down, position: { row: 2, col: 6, row_span: 2 }, image: "images/bone-tall.webp",
           style: { color.button.background.rest: "#dfcda3", color.button.background.pressed: "#fff4d8", color.button.text.rest: "#2a1608", color.button.icon.rest: "#8a3210", color.button.border: "#8f7750" },
           keys: "volumedown", hide_label: true, label: { en: "Volume down", es: "Bajar volumen", pt-BR: "Diminuir volume", fr: "Baisser le son", de: "Ton leiser", pl: "Zmniejsz głośność",

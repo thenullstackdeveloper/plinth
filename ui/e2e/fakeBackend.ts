@@ -398,6 +398,8 @@ export type FakePlugins = {
   usedBy?: PluginDto["usedBy"];
   /** Why nothing can be kept, in Rust's words. */
   fail?: string;
+  /** Why what was chosen could not be read, in Rust's words: until something is kept, it is as it comes. */
+  unread?: string;
 };
 
 /**
@@ -1982,6 +1984,7 @@ export function fakeWindow(
   /** What is kept of Performance Meter, and what the panel has, which is another while a button is held down. */
   let keptPlugin = { mine: setup.plugins.mine ?? {}, off: setup.plugins.off ?? false, stopped: setup.plugins.stopped ?? null, untold: setup.plugins.untold ?? false };
   let shownPlugin = keptPlugin;
+  let unreadPlugins = setup.plugins.unread;
   /** The numbers as Rust's `resolve` leaves them, in the language of now. */
   const pluginsNow = (): PluginDto[] => {
     const tag = language.chosen ?? language.system;
@@ -2009,12 +2012,13 @@ export function fakeWindow(
       moves.moved = true;
     }
     const why = stopped === null ? null : setup.plugins.says[tag][stopped];
-    return [{ ...card, on: !off && stopped === null, stopped: why, settings, usedBy: setup.plugins.usedBy ?? [] }];
+    const unread = unreadPlugins === undefined ? {} : { unread: unreadPlugins };
+    return [{ ...card, on: !off && stopped === null, stopped: why, ...unread, settings, usedBy: setup.plugins.usedBy ?? [] }];
   };
   /** Changes what was chosen of it, and keeps it unless it is only held. */
   const changePlugin = (next: typeof keptPlugin, keep = true): PluginDto[] => {
     const fails = keep && setup.plugins.fail !== undefined;
-    if (keep && !fails) keptPlugin = next;
+    if (keep && !fails) [keptPlugin, unreadPlugins] = [next, undefined];
     shownPlugin = fails ? keptPlugin : next;
     emit("panel-readings", null);
     if (fails) throw reason(setup.plugins.fail ?? "");
@@ -2711,8 +2715,11 @@ export function fakeWindow(
                 const tone = theme.tones[level === "warn" ? "warning" : "danger"];
                 return [[part, written[part] ?? parts[part] ?? setup.widgets.moved[name]?.[part] ?? tone[property(`color.button.${tokens[of]}`)]] as const];
               });
+              // Rust looks at each level, and at what is behind the page too: here, only at the key as it is.
+              const isMine = card.parts.some(({ id: part, kind }) => kind === "colour" && written[part] !== undefined && !/_(warn|alarm)$/.test(part));
+              const isOver = isMine && (written.glass !== undefined || draft.buttons.find((one) => one.id === id)?.look.image != null);
               const failures = written.glass !== undefined ? [] : setup.widgets.bad.filter((one) => one.look === name && written[one.part] === one.colour);
-              return [[id, { colours: Object.fromEntries(all), failures: failures.map(({ part, ratio, required }) => ({ part, ratio, required })) }] as const];
+              return [[id, { colours: Object.fromEntries(all), failures: failures.map(({ part, ratio, required }) => ({ part, ratio, required })), ...(isOver && { overImage: true }) }] as const];
             }),
           );
           const off = cardsNow().flatMap(({ id, on }) => (on ? [] : [id]));

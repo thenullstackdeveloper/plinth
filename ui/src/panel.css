@@ -936,6 +936,8 @@ main:has(> .panel) {
   min-width: 0;
   max-width: 100%;
   font-size: clamp(10px, min(var(--name), var(--name-room, var(--room)) / (var(--rt-name-letters) * 0.68)), 30px);
+  /* Its lines are shorter than the letters of Segoe UI, so their foot goes further under them: the more, the shorter. */
+  overflow-clip-margin: 0.12em;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -998,6 +1000,7 @@ main:has(> .panel) {
   .plinth-widget__face[data-shape="square"] > .plinth-button__text > .plinth-button__label {
     --name: 14cqmin;
     line-height: 1;
+    overflow-clip-margin: 0.17em;
   }
 
   /* There is no room for the two on a line: where they do not fit, the name goes over the value. */
@@ -1018,6 +1021,7 @@ main:has(> .panel) {
   .plinth-widget__face[data-shape="wide"] > .plinth-button__text > .plinth-button__label {
     --name: 14cqw;
     --name-room: var(--room);
+    overflow-clip-margin: 0.14em;
     -webkit-line-clamp: 2;
   }
 }
@@ -1044,13 +1048,22 @@ main:has(> .panel) {
   position: absolute;
   inset: 0;
   border-radius: calc(var(--plinth-size-button-radius) - var(--plinth-size-button-border-width));
-  box-shadow: inset 0 0 20px 4px var(--plinth-color-button-border);
+  /* Thinner in a small button, whose middle it would cover. */
+  box-shadow: inset 0 0 min(20px, 18cqmin) min(4px, 3.6cqmin) var(--plinth-color-button-border);
   opacity: 0.45;
-  animation: plinth-widget-alarm 2s ease-in-out infinite;
+  /* Fifteen times each second, as the pictures of a template: with no steps all of the panel would be drawn again as often
+     as the display can. Each way takes one of its two seconds. */
+  animation: plinth-widget-alarm 2s steps(15) infinite;
 }
 
 .plinth-widget[data-level="alarm"][data-beats][data-motion="still"]::before {
   animation: none;
+}
+
+/* With the pictures slowed, ten times each second and not fifteen, as what moves of a drawing (`EACH_SECOND`, in
+   WidgetCell.tsx). */
+.plinth-widget[data-level="alarm"][data-beats][data-motion="steps"]::before {
+  animation-timing-function: steps(10);
 }
 
 @keyframes plinth-widget-alarm {
@@ -1635,6 +1648,7 @@ main:has(> .panel) {
 
 .plugin__what,
 .plugin__stopped,
+.plugin__unread,
 .plugin__used {
   margin: 0;
   overflow-wrap: anywhere;
@@ -1649,7 +1663,8 @@ main:has(> .panel) {
   margin-top: 6px;
 }
 
-.plugin__stopped:not(:empty) {
+.plugin__stopped:not(:empty),
+.plugin__unread:not(:empty) {
   margin-top: 8px;
   color: var(--plinth-color-surface-accent);
 }
@@ -2735,8 +2750,6 @@ main:has(> .panel) {
 .editor-panel .plinth-widget__face > .plinth-button__text > .plinth-button__label {
   display: block;
   max-width: 50cqw;
-  overflow: clip;
-  overflow-clip-margin: 0.08em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -57,6 +57,15 @@ pub fn stilled(package: &TemplatePackage, template: &Template) -> Stilled {
             std::fs::write(file, &image.bytes).unwrap();
         }
     }
+    // What it changes of its widgets is in files of its folder too, and not in those it loads as.
+    if let TemplateAssets::Folder(own) = &package.assets {
+        for name in template.widgets().keys() {
+            let file = format!("widgets/{}/widget.yaml", name.as_str());
+            let there = folder.join(&file);
+            std::fs::create_dir_all(there.parent().unwrap()).unwrap();
+            std::fs::copy(own.join(&file), there).unwrap();
+        }
+    }
     Stilled {
         package: TemplatePackage {
             yaml: package.yaml.clone(),

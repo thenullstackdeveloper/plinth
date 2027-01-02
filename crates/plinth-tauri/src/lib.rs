@@ -576,6 +576,7 @@ pub fn run() {
                     tauri::WindowEvent::Destroyed => {
                         app.state::<editor::Unsaved>().set(false);
                         app.state::<editor::NewPictures>().forget();
+                        plugins::settings_closed(app);
                     }
                     _ => {}
                 }
@@ -657,6 +658,7 @@ pub fn run() {
                 if let Some(panel) = app.try_state::<Mutex<AppPanel>>() {
                     let hub = app.state::<Arc<KeyHub<Sender>>>();
                     leave_all(&hub, &panel, &app.state::<Panels>());
+                    plugins::leaving(app);
                 }
             }
         });

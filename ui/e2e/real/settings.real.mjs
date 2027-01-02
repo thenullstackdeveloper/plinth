@@ -1461,3 +1461,80 @@ test("a limit of Performance Meter, and turning it off, are seen on the panel at
     await plinth.stop();
   }
 });
+
+test("a number held as the settings close is the one that is kept", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/meter.yaml": METER },
+    prefs: { last_template: "meter.yaml" },
+    settings: true,
+    record: true,
+  });
+  const warnOf = (settings) => settings.getByRole("group", { name: "Memory: warning at", exact: true }).getByRole("spinbutton");
+  const goTo = (settings) => settings.locator(".settings-window__menu button").last().click();
+  const kept = (dir) => {
+    const file = join(dir, "plugins.json");
+    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).plugins["performance-meter"]?.settings?.memory_warn : undefined;
+  };
+  try {
+    const { settingsPage: settings, dir, child } = plinth;
+    await goTo(settings);
+    await expect(warnOf(settings)).toHaveValue("85", DONE);
+    const less = settings.getByRole("group", { name: "Memory: warning at", exact: true }).getByRole("button").first();
+    await less.hover();
+    await settings.mouse.down();
+    // It goes on by itself, and nothing is kept while it does.
+    await expect.poll(async () => Number(await warnOf(settings).inputValue()), DONE).toBeLessThan(80);
+    expect(kept(dir)).toBeUndefined();
+    await closeWindow(await settingsWindow(child.pid));
+    await expect.poll(() => kept(dir) ?? 85, DONE).toBeLessThan(80);
+    const value = kept(dir);
+
+    // And that is the one there is from then on.
+    const again = await plinth.restart();
+    await goTo(again.settingsPage);
+    await expect(warnOf(again.settingsPage)).toHaveValue(String(value), DONE);
+  } finally {
+    await plinth.stop();
+  }
+});
+
+test("a number held as Plinth ends is the one that is kept", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/meter.yaml": METER },
+    prefs: { last_template: "meter.yaml" },
+    settings: true,
+    record: true,
+  });
+  const warnOf = (settings) => settings.getByRole("group", { name: "Memory: warning at", exact: true }).getByRole("spinbutton");
+  const goTo = (settings) => settings.locator(".settings-window__menu button").last().click();
+  const kept = (dir) => {
+    const file = join(dir, "plugins.json");
+    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).plugins["performance-meter"]?.settings?.memory_warn : undefined;
+  };
+  try {
+    const { settingsPage: settings, dir, child } = plinth;
+    await goTo(settings);
+    await expect(warnOf(settings)).toHaveValue("85", DONE);
+    const less = settings.getByRole("group", { name: "Memory: warning at", exact: true }).getByRole("button").first();
+    await less.hover();
+    await settings.mouse.down();
+    // It goes on by itself, and nothing is kept while it does.
+    await expect.poll(async () => Number(await warnOf(settings).inputValue()), DONE).toBeLessThan(80);
+    expect(kept(dir)).toBeUndefined();
+    // As Quit does in the tray: `follow_stdin`.
+    const ended = new Promise((done) => child.once("exit", done));
+    child.stdin.end();
+    await ended;
+    await expect.poll(() => kept(dir) ?? 85, DONE).toBeLessThan(80);
+    const value = kept(dir);
+
+    // And that is the one there is from then on.
+    const again = await plinth.restart();
+    await goTo(again.settingsPage);
+    await expect(warnOf(again.settingsPage)).toHaveValue(String(value), DONE);
+  } finally {
+    await plinth.stop();
+  }
+});

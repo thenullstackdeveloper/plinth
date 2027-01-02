@@ -468,6 +468,13 @@ function only(options: FakeOptions, ...ids: string[]): FakeOptions {
   return { ...options, editor: { ...options.editor, template: { ...template, buttons } } };
 }
 
+/** The longest of the reasons Rust gives, in the language `tag`, why a file is only changed by hand. */
+function longestByHand(tag: string): string {
+  const all = Object.entries((rustSays as Record<string, Record<string, string>>)[tag]).filter(([key]) => key.endsWith("ByHand"));
+  if (all.length !== 7) throw new Error(`Rust says ${all.length} of the 7 reasons in ${tag}: see editor-says.json`);
+  return all.map(([, said]) => said).sort((a, b) => b.length - a.length)[0];
+}
+
 /** What of this has the most to say, and how it is come to. */
 const WHOLE: { name: string; options: (tag: string) => FakeOptions; reach: (page: Page) => Promise<void> }[] = [
   ...(["widgetChanged", "halfSaved"] as const).map((what) => ({
@@ -504,10 +511,10 @@ const WHOLE: { name: string; options: (tag: string) => FakeOptions; reach: (page
   },
   {
     name: "one that is only changed by hand",
-    options: () => only(TWO({ widgetByHand: { message: "`widgets/performance-meter/widget.yaml` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file.", original: null } }), "radar"),
+    options: (tag) => only(TWO({ widgetByHand: { message: longestByHand(tag), original: null } }), "radar"),
     reach: async (page) => {
       await small(page, "radar").click();
-      await expect(parts(page)).toContainText("YAML");
+      await expect(parts(page)).toContainText("widgets/");
     },
   },
   {

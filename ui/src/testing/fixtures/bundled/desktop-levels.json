@@ -1,0 +1,334 @@
+{
+  "images": {
+    "t1i62": "data:image/webp;base64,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",
+    "t1i63": "data:image/webp;base64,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"
+  },
+  "levels": {
+    "alarm": [
+      {
+        "actionKind": "keys",
+        "appAction": null,
+        "col": 7,
+        "enabled": true,
+        "id": "cpu",
+        "imageId": "t1i63",
+        "label": "CPU",
+        "row": 0,
+        "style": {
+          "--plinth-color-button-background-pressed": "#5e1409",
+          "--plinth-color-button-background-rest": "#5e1409",
+          "--plinth-color-button-border": "#ff9a7a",
+          "--plinth-color-button-icon-rest": "#fff1dc",
+          "--plinth-color-button-secondary-text-rest": "#fff1dc",
+          "--plinth-color-button-text-rest": "#fff1dc"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "alarm",
+          "look": "performance-meter/radar",
+          "numbers": {
+            "alarm": 80,
+            "fill": 91,
+            "mark": 0,
+            "points": 9,
+            "warn": 70
+          },
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": {
+            "text": "91",
+            "unit": "percent"
+          }
+        }
+      },
+      {
+        "actionKind": "none",
+        "appAction": null,
+        "col": 7,
+        "enabled": false,
+        "id": "memory",
+        "imageId": "t1i63",
+        "label": "RAM",
+        "row": 1,
+        "style": {
+          "--plinth-color-button-background-pressed": "#5e1409",
+          "--plinth-color-button-background-rest": "#5e1409",
+          "--plinth-color-button-border": "#ff9a7a",
+          "--plinth-color-button-icon-rest": "#fff1dc",
+          "--plinth-color-button-secondary-text-rest": "#fff1dc",
+          "--plinth-color-button-text-rest": "#fff1dc"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "alarm",
+          "look": "performance-meter/radar",
+          "numbers": {
+            "alarm": 95,
+            "fill": 96,
+            "mark": 0,
+            "points": 9,
+            "warn": 85
+          },
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": {
+            "text": "96",
+            "unit": "percent"
+          }
+        }
+      }
+    ],
+    "ok": [
+      {
+        "actionKind": "keys",
+        "appAction": null,
+        "col": 7,
+        "enabled": true,
+        "id": "cpu",
+        "imageId": "t1i62",
+        "label": "CPU",
+        "row": 0,
+        "style": {
+          "--plinth-color-button-background-pressed": "#114a2a",
+          "--plinth-color-button-background-rest": "#0a2415",
+          "--plinth-color-button-border": "#cdb88c",
+          "--plinth-color-button-icon-rest": "#7dffa0",
+          "--plinth-color-button-secondary-text-rest": "#d8ffe2",
+          "--plinth-color-button-text-rest": "#d8ffe2"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "ok",
+          "look": "performance-meter/radar",
+          "numbers": {
+            "alarm": 80,
+            "fill": 46,
+            "mark": 0,
+            "points": 4,
+            "warn": 70
+          },
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": {
+            "text": "46",
+            "unit": "percent"
+          }
+        }
+      },
+      {
+        "actionKind": "none",
+        "appAction": null,
+        "col": 7,
+        "enabled": false,
+        "id": "memory",
+        "imageId": "t1i62",
+        "label": "RAM",
+        "row": 1,
+        "style": {
+          "--plinth-color-button-background-pressed": "#114a2a",
+          "--plinth-color-button-background-rest": "#0a2415",
+          "--plinth-color-button-border": "#cdb88c",
+          "--plinth-color-button-icon-rest": "#7dffa0",
+          "--plinth-color-button-secondary-text-rest": "#d8ffe2",
+          "--plinth-color-button-text-rest": "#d8ffe2"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "ok",
+          "look": "performance-meter/radar",
+          "numbers": {
+            "alarm": 95,
+            "fill": 82,
+            "mark": 0,
+            "points": 8,
+            "warn": 85
+          },
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": {
+            "text": "82",
+            "unit": "percent"
+          }
+        }
+      }
+    ],
+    "unread": [
+      {
+        "actionKind": "keys",
+        "appAction": null,
+        "col": 7,
+        "enabled": true,
+        "id": "cpu",
+        "imageId": "t1i62",
+        "label": "CPU",
+        "row": 0,
+        "style": {
+          "--plinth-color-button-background-pressed": "#114a2a",
+          "--plinth-color-button-background-rest": "#0a2415",
+          "--plinth-color-button-border": "#cdb88c",
+          "--plinth-color-button-icon-rest": "#7dffa0",
+          "--plinth-color-button-secondary-text-rest": "#d8ffe2",
+          "--plinth-color-button-text-rest": "#d8ffe2"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "ok",
+          "look": "performance-meter/radar",
+          "numbers": {},
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": null
+        }
+      },
+      {
+        "actionKind": "none",
+        "appAction": null,
+        "col": 7,
+        "enabled": false,
+        "id": "memory",
+        "imageId": "t1i62",
+        "label": "RAM",
+        "row": 1,
+        "style": {
+          "--plinth-color-button-background-pressed": "#114a2a",
+          "--plinth-color-button-background-rest": "#0a2415",
+          "--plinth-color-button-border": "#cdb88c",
+          "--plinth-color-button-icon-rest": "#7dffa0",
+          "--plinth-color-button-secondary-text-rest": "#d8ffe2",
+          "--plinth-color-button-text-rest": "#d8ffe2"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "ok",
+          "look": "performance-meter/radar",
+          "numbers": {},
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": null
+        }
+      }
+    ],
+    "warn": [
+      {
+        "actionKind": "keys",
+        "appAction": null,
+        "col": 7,
+        "enabled": true,
+        "id": "cpu",
+        "imageId": "t1i62",
+        "label": "CPU",
+        "row": 0,
+        "style": {
+          "--plinth-color-button-background-pressed": "#114a2a",
+          "--plinth-color-button-background-rest": "#0a2415",
+          "--plinth-color-button-border": "#cdb88c",
+          "--plinth-color-button-icon-rest": "#7dffa0",
+          "--plinth-color-button-secondary-text-rest": "#d8ffe2",
+          "--plinth-color-button-text-rest": "#d8ffe2"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "warn",
+          "look": "performance-meter/radar",
+          "numbers": {
+            "alarm": 80,
+            "fill": 74,
+            "mark": 7,
+            "points": 7,
+            "warn": 70
+          },
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": {
+            "text": "74",
+            "unit": "percent"
+          }
+        }
+      },
+      {
+        "actionKind": "none",
+        "appAction": null,
+        "col": 7,
+        "enabled": false,
+        "id": "memory",
+        "imageId": "t1i62",
+        "label": "RAM",
+        "row": 1,
+        "style": {
+          "--plinth-color-button-background-pressed": "#114a2a",
+          "--plinth-color-button-background-rest": "#0a2415",
+          "--plinth-color-button-border": "#cdb88c",
+          "--plinth-color-button-icon-rest": "#7dffa0",
+          "--plinth-color-button-secondary-text-rest": "#d8ffe2",
+          "--plinth-color-button-text-rest": "#d8ffe2"
+        },
+        "widget": {
+          "beats": true,
+          "hideValue": false,
+          "level": "warn",
+          "look": "performance-meter/radar",
+          "numbers": {
+            "alarm": 95,
+            "fill": 88,
+            "mark": 8,
+            "points": 8,
+            "warn": 85
+          },
+          "parts": {
+            "mark": "#ff5a3c",
+            "signal": "#7dffa0",
+            "signal_alarm": "#ff7a5c",
+            "turn": "4000ms"
+          },
+          "shape": "square",
+          "value": {
+            "text": "88",
+            "unit": "percent"
+          }
+        }
+      }
+    ]
+  }
+}

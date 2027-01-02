@@ -105,14 +105,23 @@ It opens on the display and with the key size of your settings. To change that:
 - `--motion reduced` measures it with Reduce motion.
 - `--pictures balanced` or `--pictures performance` measures it with that choice of Moving pictures.
 - `--windows-off on` measures it while it keeps windows off the panel, which moves yours off that display.
+- `--out` leaves the figures and the pictures in another folder.
 - `--hidden` minimizes it first, to see what it costs while nobody sees it. It takes no pictures.
 
 It prints the processor and graphics card it used and how much of the picture changes. The figures and two
 pictures stay in `target/real-panel/`. It sends no key, opens no application, moves no mouse and takes no
 focus.
 
-**Give it a minute.** Windows counts the processor in steps of 15.6 ms, so in a few seconds a cheap template
-can read 0.
+**Give it a minute,** so that what moves goes round several times. What it used comes from the cycles of the processor.
+Where Windows does not say them, `counted` is `time` in `result.json`: that goes in steps of 15.6 ms, and in a few
+seconds a cheap template can read 0.
+
+What the two radars of Night Shift cost beside the texts they replaced has its own command, which builds Plinth and
+then covers the panel for some four minutes. It says so before it starts, and ends with three lines:
+
+```powershell
+node ui/scripts/measure-radars.mjs
+```
 
 ## The Storybook
 

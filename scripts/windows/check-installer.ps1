@@ -223,6 +223,13 @@ $found = (Get-ChildItem $templates | Sort-Object Name).Name -join ', '
 "Templates installed: $found"
 if ($found -ne 'desktop, features.yaml, v-rising') { throw 'not the three templates Plinth brings' }
 
+# What Night Shift changes of its two meters goes with it, and not the template with texts of the tests.
+$meters = Join-Path $templates 'desktop\widgets\performance-meter'
+$found = (Get-ChildItem $meters -ErrorAction SilentlyContinue | Sort-Object Name).Name -join ', '
+"Of the meters of Night Shift: $found"
+if ($found -ne 'green.webp, red.webp, widget.yaml') { throw 'not what Night Shift changes of its meters' }
+if (Get-ChildItem $installed -Recurse -Filter 'night-shift-text') { throw 'a template of the tests is installed' }
+
 # Of each widget, its card, its brain and its looks, and nothing of what makes them.
 $plugins = Join-Path $installed 'plugins'
 $found = (Get-ChildItem $plugins -Recurse -File | ForEach-Object { $_.FullName.Substring($plugins.Length + 1) } | Sort-Object) -join ', '

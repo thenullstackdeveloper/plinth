@@ -189,6 +189,8 @@ pub struct EditButton {
     pub shows: bool,
     /// What of the computer it shows as a text, which a widget can show too, and in what.
     pub reads: Option<(WidgetRead, MemoryUnit)>,
+    /// Whether it reads that as often as it says, and not as often as a widget does.
+    pub own_pace: bool,
     pub widget: Option<EditWidget>,
     pub look: Look,
     /// The button of the text the draft is made of that this one is a copy of.
@@ -1250,6 +1252,7 @@ mod tests {
             faces: Vec::new(),
             shows: false,
             reads: None,
+            own_pace: false,
             widget: None,
             look: Look::default(),
             copy_of: None,

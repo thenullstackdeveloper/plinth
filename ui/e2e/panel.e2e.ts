@@ -1621,7 +1621,9 @@ function* pagesIn(template: BundledInLanguages, tag: string) {
                 { id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name], grids: [{ rows, cols }] },
               ],
             };
-      yield { key, face, folder, lines: page.map(({ label, sublabel }) => `${label ?? ""}${sublabel ?? ""}`), options };
+      // A widget has its value over its name, which is a dash while nothing is read.
+      const lines = page.map(({ widget, label, sublabel }) => `${widget === undefined ? "" : "\u2013"}${label ?? ""}${sublabel ?? ""}`);
+      yield { key, face, folder, lines, options };
     }
   }
 }

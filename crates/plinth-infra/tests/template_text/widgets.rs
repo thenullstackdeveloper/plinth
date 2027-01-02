@@ -776,6 +776,24 @@ fn what_a_button_shows_of_the_computer_is_opened() {
     }
 }
 
+/// A widget is read every two seconds: what makes one of a text says so if that is another pace.
+#[test]
+fn a_text_with_a_pace_of_its_own_is_opened_so() {
+    let yaml = showing("cpu", "label: \"{value}%\"", "");
+    for (source, own_pace) in [
+        ("system.cpu", false),
+        ("system.cpu, every_ms: 2000", false),
+        ("system.cpu, every_ms: 10000", true),
+        ("system.memory, every_ms: 500", true),
+        // No widget shows it, so nobody asks.
+        ("clock, every_ms: 10000", false),
+    ] {
+        let template = opened_in(&yaml.replacen("system.cpu", source, 1), "es");
+        assert_eq!(template.buttons[0].own_pace, own_pace, "{source}");
+        assert!(!template.buttons[1].own_pace, "{source}: the other");
+    }
+}
+
 #[test]
 fn a_widget_is_opened_as_it_is_written() {
     let template = opened_in(METERS, "es");

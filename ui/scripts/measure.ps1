@@ -30,6 +30,37 @@ public static class Look {
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr device, uint flags);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int process);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+  [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+  [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+
+  // The cycles of the processor the process has had so far, or -1 if Windows does not say.
+  public static double Cycles(int process) {
+    IntPtr handle = OpenProcess(0x1000, false, process); // PROCESS_QUERY_LIMITED_INFORMATION
+    if (handle == IntPtr.Zero) return -1;
+    try {
+      ulong cycles;
+      return QueryProcessCycleTime(handle, out cycles) ? (double)cycles : -1;
+    } finally { CloseHandle(handle); }
+  }
+
+  // How many of them one core gives in a millisecond: the most that a busy thread had, since another may have
+  // had the core for some of the time.
+  public static double CyclesPerMs() {
+    double most = 0;
+    for (int turn = 0; turn < 10; turn++) {
+      ulong before, after;
+      if (!QueryThreadCycleTime(GetCurrentThread(), out before)) return 0;
+      var clock = System.Diagnostics.Stopwatch.StartNew();
+      while (clock.Elapsed.TotalMilliseconds < 20) { }
+      double ms = clock.Elapsed.TotalMilliseconds;
+      if (!QueryThreadCycleTime(GetCurrentThread(), out after)) return 0;
+      most = Math.Max(most, (after - before) / ms);
+    }
+    return most;
+  }
 
   // Per monitor, version 2: the window in physical pixels, at any scale.
   public static void UsePixels() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
@@ -99,10 +130,18 @@ function Get-Measured {
   @($Plinth) + $found
 }
 
-# The processor time of each process so far, in milliseconds. Windows counts it in steps of 15.6 ms
-# and only for whoever runs when one ends, so a short measure of something cheap can give none.
+# The processor time of each process so far, in milliseconds: from the cycles it has had, if Windows says them
+# ($perMs, how many there are in one). Otherwise from its time, which Windows counts in steps of 15.6 ms and only
+# for whoever runs when one ends, so a short measure of something cheap can give none.
 function Get-Cpu([int[]]$Ids) {
   $times = @{}
+  if ($perMs -gt 0) {
+    foreach ($id in $Ids) {
+      $cycles = [Look]::Cycles($id)
+      if ($cycles -ge 0) { $times[$id] = $cycles / $perMs }
+    }
+    return $times
+  }
   Get-Process -Id $Ids -ErrorAction SilentlyContinue | ForEach-Object { $times[$_.Id] = $_.TotalProcessorTime.TotalMilliseconds }
   $times
 }
@@ -139,6 +178,8 @@ if ($Hidden) {
 Start-Sleep -Seconds 5
 
 $ids = Get-Measured
+$perMs = [Look]::CyclesPerMs()
+if (@($ids | Where-Object { [Look]::Cycles($_) -lt 0 }).Count -gt 0) { $perMs = 0 }
 $before = Get-Cpu $ids
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $gpu = @()
@@ -166,6 +207,7 @@ if ($Hidden) {
 
 ConvertTo-Json -Compress @{
   cpuMs = $cpu
+  counted = $(if ($perMs -gt 0) { 'cycles' } else { 'time' })
   wallMs = $wall
   gpu = $(if ($gpu) { [Math]::Round(($gpu | Measure-Object -Average).Average, 1) } else { $null })
   processes = $ids.Count

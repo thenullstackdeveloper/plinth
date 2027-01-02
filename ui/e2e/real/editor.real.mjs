@@ -1701,7 +1701,8 @@ test("a_text_is_a_radar_on_the_panel_after_saving", async ({ editor }) => {
     const said = settings.locator(".editor__status");
     /** The keys of the panel with a radar that says a number, and as many dots as its tens: no reading is waited for by a time of its own. */
     const radars = async () => {
-      const keys = await page.locator(".plinth-button").all();
+      // Those there are now: one that goes meanwhile would be waited for, by its place, until the end.
+      const keys = await page.locator(".plinth-button").elementHandles();
       const seen = await Promise.all(keys.map(async (key) => ({ text: await key.innerText(), dots: await key.evaluate(dotsIn) })));
       return seen.filter(({ text, dots }) => dots !== null && /\d\s?%/.test(text)).length;
     };
@@ -1730,6 +1731,7 @@ test("a_text_is_a_radar_on_the_panel_after_saving", async ({ editor }) => {
 
     for (let n = 0; n < 2; n += 1) await settings.getByRole("button", { name: "Undo", exact: true }).click();
     await save(settings).click();
+    await expect(said, "what came of undoing both").toHaveText("Saved. The panel has it now.", TAKEN);
     await expect.poll(radars, READ).toBe(0);
     expect(file(), "the file is as it was").toBe(A_TEXT);
   } finally {

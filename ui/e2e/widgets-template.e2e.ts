@@ -108,7 +108,9 @@ test("the radar has the colours and the speed of the template", async ({ page })
   const [signal, alarm, mark] = ["#2060ff", "#ffc000", "#ff00ff"].map(rgb);
   await expect.poll(lit).toEqual([signal, signal]);
   const turn = await radar.evaluate(turnIn);
-  expect(turn).toMatchObject({ duration: 2500, iterations: Infinity, state: "running" });
+  expect(turn).toMatchObject({ iterations: Infinity, state: "running" });
+  // What the template says, 2.5 seconds, in a whole number of steps: there are fifteen each second.
+  expect(turn?.duration).toBeCloseTo((38 * 1000) / 15, 3);
   await go(page, "colours", "warn");
   await expect.poll(lit).toEqual([signal, signal, mark]);
   await go(page, "colours", "alarm");

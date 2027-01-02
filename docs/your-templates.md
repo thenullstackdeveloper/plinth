@@ -29,11 +29,15 @@ keys are the same in all of them. Yours can do it too: write `label: { en: "Jump
 For everyday use, drawn as the cabin of a loading station at night, with a picture on each key. The keys,
 those of the sidebar too, sink a little while you touch them, but for **Reduce motion**.
 
-Its only page, `home`, shows the time, the CPU load, which turns red above 80 %, and the memory in use,
-red above 85 % (see [`show`](templates.md#show)). A tap on the CPU opens the Task Manager. It has
-`Volume down` and `Volume up`, which show only their icon, and a key for each of five folders. The large
-one, `Browser`, also opens your browser if you hold it. A folder stays
-open after a key until `Back`, the first button of the sidebar, leaves it.
+Its only page, `home`, shows the time, and the CPU load and the memory in use as two green radars, with a
+dot for each ten per cent (see [`widget`](templates.md#widget)). One dot goes red as a warning, at 70 % of CPU
+and at 85 % of memory, and the whole key as an alarm, at 80 % and at 95 %. Other limits are set in
+[**Plugins**](using-plinth.md#plugins), without touching the template. A tap on the CPU opens the Task
+Manager.
+
+It has `Volume down` and `Volume up`, which show only their icon, and a key for each of five folders. The
+large one, `Browser`, also opens your browser if you hold it. A folder stays open after a key until `Back`,
+the first button of the sidebar, leaves it.
 
 | Folder | What it has |
 |---|---|
@@ -74,6 +78,7 @@ there.
 | `Hold and repeat` | Shift held until the next tap, a `.` every half second until the next tap, Backspace while you hold the key |
 | `Gestures` | One key: `a` on a tap, `b` on a long press, `c` on a double tap |
 | `Readings` | The time with seconds, the date, the CPU load (red above 80), the memory in GB, and Caps Lock, which reads `Caps on` after a tap |
+| `Meters` | The CPU load and the memory, each as a radar, a gauge and a bar, the memory's bar in GB. A tap on the CPU's radar types an `a` |
 | `Folders` | One that closes after a key, one that stays open until `Back` |
 | `Launchers` | The calculator and the file explorer |
 | `Icons` | The time, the CPU load and the memory, with an icon of Lucide and two of game-icons.net; the memory's is blue, like its text |

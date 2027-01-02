@@ -11,15 +11,17 @@
 //
 // It draws the ones named, such as `settings`, or all of them. By default it writes to `.scratch/`;
 // `--write` writes the docs' own. It draws with the Chromium of Playwright and the fonts of this
-// computer, so another one may give other bytes.
+// computer, so another one may give other bytes. The PNG have 256 colours at most (`palette-png.mjs`): with all of
+// theirs they would weigh three times as much.
 
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
+import { palettePng } from "./palette-png.mjs";
 import { SETTINGS_PICTURE } from "./settings-picture.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -70,6 +72,21 @@ async function drawn() {
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 }
 
+/** Gives, in the page, the size of the PNG `base64` and its pixels, as RGBA. */
+async function read(base64) {
+  const image = Object.assign(new Image(), { src: `data:image/png;base64,${base64}` });
+  await image.decode();
+  const { width, height } = image;
+  const context = new OffscreenCanvas(width, height).getContext("2d");
+  context.drawImage(image, 0, 0);
+  const reader = new FileReader();
+  await new Promise((done) => {
+    reader.onload = done;
+    reader.readAsDataURL(new Blob([context.getImageData(0, 0, width, height).data]));
+  });
+  return { width, height, pixels: reader.result.slice(reader.result.indexOf(",") + 1) };
+}
+
 const args = process.argv.slice(2);
 const names = args.filter((arg) => arg !== "--write");
 const unknown = names.filter((name) => !Object.hasOwn(PICTURES, name));
@@ -108,7 +125,13 @@ try {
       await page.evaluate(drawn);
     }
     const path = join(folder, `${name}.${type === "jpeg" ? "jpg" : type}`);
-    await page.locator(part).first().screenshot({ path, type, quality, animations: "disabled" });
+    const picture = await page.locator(part).first().screenshot({ type, quality, animations: "disabled" });
+    if (type === "png") {
+      const { width, height, pixels } = await page.evaluate(read, picture.toString("base64"));
+      writeFileSync(path, palettePng(width, height, Buffer.from(pixels, "base64")));
+    } else {
+      writeFileSync(path, picture);
+    }
     await page.close();
     console.log(`${path}: ${Math.round(statSync(path).size / 1000)} KB`);
   }

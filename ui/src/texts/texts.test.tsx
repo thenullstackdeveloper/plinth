@@ -18,8 +18,9 @@ function leavesOf(catalogue: object, under = ""): Map<string, unknown> {
   return leaves;
 }
 
-/** What `said` reads on screen, a text or what JSX draws. */
+/** What `said` reads on screen, a text or what JSX draws: a text is as it is, and there are thousands. */
 function drawn(said: unknown): string {
+  if (typeof said === "string") return said;
   const { container } = render(<>{said as ReactNode}</>);
   const text = container.textContent;
   cleanup();

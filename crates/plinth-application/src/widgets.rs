@@ -848,6 +848,8 @@ pub struct LookColours {
     /// Those somebody wrote that are not told from their key, each once and by its worst, with the
     /// contrast they need.
     pub failures: Vec<(Word, f64, f64)>,
+    /// Whether some of those somebody wrote are over a picture, where nobody can measure them.
+    pub is_over_image: bool,
 }
 
 /// How each colour of the look of `button` is painted, and which of those `template` writes are not told
@@ -882,11 +884,13 @@ pub fn look_colours(
         Some((part.id.clone(), painted?))
     });
     let mut worst: BTreeMap<Word, (f64, f64)> = BTreeMap::new();
-    for ((part, _), (ratio, needed)) in measured(theme, button, &changed, behind).short {
+    let measured = measured(theme, button, &changed, behind);
+    for ((part, _), (ratio, needed)) in measured.short {
         let one = worst.entry(part).or_insert((f64::INFINITY, needed));
         one.0 = one.0.min(ratio);
     }
     Some(LookColours {
+        is_over_image: measured.is_over_image,
         colours: colours.collect(),
         failures: worst
             .into_iter()

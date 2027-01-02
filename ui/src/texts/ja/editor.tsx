@@ -189,6 +189,7 @@ export const editor: Texts["editor"] = {
   saysAtLimit: "しきい値を超えても、別の文字は表示しなくなります。",
   sendsAtLimit: "しきい値を超えても、別のキーは送らなくなります。",
   saysAndSendsAtLimit: "しきい値を超えても、別の文字の表示も別のキーの送信もしなくなります。",
+  readAsWidget: "読み取りは 2 秒ごとになり、独自の間隔ではなくなります。",
   lookTab: "見た目",
   lookOfTemplate: "テンプレートのまま",
   lookOfItsOwn: "独自",

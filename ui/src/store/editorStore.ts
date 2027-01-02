@@ -452,6 +452,8 @@ type EditorState = {
   justSaved: JustSaved | null;
   /** Whether it was not saved because its file is another one now: it is read again or saved in a copy. */
   changedOutside: boolean;
+  /** Whether the last save was left by half: what the files say is not what is taken for saved, and there is something to save. */
+  halfSaved: boolean;
   saving: boolean;
   /** Why it was not opened or not saved. */
   error: Reason | null;
@@ -562,7 +564,7 @@ type EditorState = {
 const CARD = { pane: "button" } as const;
 
 /** What the draft is without a template, and right after opening one. */
-const UNTOUCHED = { dirty: false, problem: null, refused: null, canUndo: false, canRedo: false, changedOutside: false, error: null };
+const UNTOUCHED = { dirty: false, problem: null, refused: null, canUndo: false, canRedo: false, changedOutside: false, halfSaved: false, error: null };
 
 export const useEditorStore = create<EditorState>()((set, get) => {
   /** The last time it was opened: an older answer that comes later is not shown. */
@@ -632,11 +634,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
   /** Shows `moment` as the draft. */
   const show = (moment: Moment) => {
-    const { saved, changedOutside, error, problem } = get();
+    const { saved, changedOutside, halfSaved, error, problem } = get();
     const isSaved = (now: EditTemplate) =>
       sameTemplate(moment.template, now) ||
       sent.some(({ template, base, read }) => base === moment.base && sameTemplate(moment.template, template) && sameTemplate(read, now));
-    const dirty = saved !== null && !isSaved(saved);
+    const dirty = saved !== null && (halfSaved || !isSaved(saved));
     set({
       ...moment,
       dirty,
@@ -645,8 +647,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       justSaved: null,
       refused: null,
       notPut: null,
-      // A file that is another one now is still so, whatever is changed: it is answered.
-      ...(changedOutside ? { error } : { error: null }),
+      // A file that is another one now is still so, whatever is changed: it is answered. And so is one that was left by half.
+      ...(changedOutside || halfSaved ? { error } : { error: null }),
       ...((!dirty || (problem !== null && !isStill(problem, moment.template))) && { problem: null }),
     });
     if (dirty) return checkSoon();
@@ -1184,7 +1186,15 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
     discard() {
       const { saved, editor, template, chosen, page } = get();
-      if (saved === null || editor === null || template === null || sameTemplate(saved, template)) return;
+      if (saved === null || editor === null || template === null) return;
+      if (get().halfSaved) {
+        // What there is without the changes is what the files say, and not what was saved before.
+        forget();
+        set({ ...UNTOUCHED, template: saved });
+        void get().open();
+        return;
+      }
+      if (sameTemplate(saved, template)) return;
       const stays = saved.buttons.some(({ id }) => id === chosen);
       // The page shown may be a new one.
       const pages = saved.pages.map(({ place }) => placeKey(place));
@@ -1252,6 +1262,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           saved,
           template: draft,
           dirty: draft !== null && !sameTemplate(draft, saved),
+          halfSaved: false,
           justSaved: {
             name: nameOfTemplate(label),
             copy: isAnother && !isFolder,
@@ -1265,7 +1276,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           },
         });
       } catch (e) {
-        if (!isGone()) set({ error: reasonOf(e), changedOutside: (e as Partial<NotSaved>)?.changed === true });
+        const { changed, halfSaved } = (e ?? {}) as Partial<NotSaved>;
+        if (!isGone()) set({ error: reasonOf(e), changedOutside: changed === true, halfSaved: halfSaved === true || get().halfSaved });
       } finally {
         accepting = null;
         set({ saving: false, askingFolder: null });

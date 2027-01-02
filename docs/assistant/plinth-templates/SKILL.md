@@ -197,8 +197,10 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 use, drawn as the cabin of a loading station at night: a picture behind the panel, one on each key,
 and an icon of [Lucide](https://lucide.dev) on those of its folders and the volume, named as
 `lucide:<name>` (see [Icons Plinth brings](#icons-plinth-brings)). It opens on
-one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
-and the memory above 85 % (see [`show`](#show)), where a tap on the CPU opens the Task Manager,
+one page, `home`, with the time (see [`show`](#show)), and the CPU load and the memory in use as
+two green radars, which are all red from 80 % and from 95 % (see [`widget`](#widget), and their
+colours and glass in
+[What a template changes of a widget](#what-a-template-changes-of-a-widget)), where a tap on the CPU opens the Task Manager,
 `Volume down` and `Volume up`, told by their icon alone, and a key for
 each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
 `games`, of launchers (see [Launchers](#launchers)); `browser`, Microsoft Edge shortcuts, whose
@@ -297,7 +299,9 @@ says:
   [`loop`](#loop) of `.` every 500 ms, and a [`repeat`](#repeat) of Backspace while held);
   `gestures` (a tap, a [`long_press`](#long_press) and a [`double_tap`](#double_tap) on one
   key); `widgets`, «Readings» (the time with seconds, the date, the CPU in red above 80, the
-  memory in GB and Caps Lock as [a button of two states](#a-button-of-two-states)); `folders`
+  memory in GB and Caps Lock as [a button of two states](#a-button-of-two-states)); `meters` (the
+  CPU and the memory with the three drawings of a [`widget`](#widget), one of them in GB, and a tap
+  on the first that types an `a`); `folders`
   (one that closes after a key and one that stays open, left with `Back` in the sidebar, which
   also has `Mouse`, `app.toggle_mouse_guard`); and
   `launchers` (the calculator and the file explorer); and `icons`, «Iconos» (the time with
@@ -1190,7 +1194,7 @@ A template asks for one of those Plinth comes with, by its `name`:
 ```
 
 - **`performance-meter`** is the load of the CPU, or the memory in use. Its radar goes round
-  once every four seconds and has a dot for each 10 % it reaches. At its warning the dot of that ten
+  once every four seconds, in fifteen steps each second, and has a dot for each 10 % it reaches. At its warning the dot of that ten
   turns red: 70 % for the CPU and 85 % for the memory. At its alarm, 80 % and 95 %, all of it turns red,
   and so does the key. It is read every two seconds, while it is on screen.
 - **`look`** says which of its drawings: `radar`, which it has when nothing is written; `gauge`, an arc that
@@ -1267,7 +1271,8 @@ drawings by the name the `look` of a button has, and each one its parts. Those o
   `memory_alarm`, from 11 to 100. A warning goes under its alarm: one that does not is lowered until it does.
 - **A colour** is `"#rrggbb"` or `"#rrggbbaa"`, in quotes: without them YAML takes it for a comment. It is
   painted as it is written, and never goes lighter or darker by itself.
-- **A time** is `"4s"`, `"2.5s"` or `"2500ms"`.
+- **A time** is `"4s"`, `"2.5s"` or `"2500ms"`. A turn takes that to the nearest of its steps, which are fifteen each second,
+  and ten with **Balanced**.
 - **A picture** is a path from the folder of `widget.yaml`, with the rules of any other [path](#paths). It is an
   image like those of the template: it has the limits of the `image` of a button, and counts towards
   the 64 files and the 16 MiB, after all the others.

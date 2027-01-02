@@ -8,6 +8,7 @@ export const plugins: Texts["plugins"] = {
   off: "Apagado",
   turnedOff: "Plinth lo ha apagado.",
   tryAgain: "Enciéndelo para probar otra vez.",
+  unread: "Mientras no se pueda leer, esto es lo de serie. Al cambiar algo aquí se intenta otra vez.",
   less: (name) => `Bajar «${name}»`,
   more: (name) => `Subir «${name}»`,
   asItComes: "De serie",

@@ -365,6 +365,20 @@ impl TemplateAssets {
             .collect()
     }
 
+    /// What the files of `unread`, those of [`TemplateAssets::unread_widgets`], take of what is read of all of
+    /// them: each one has to be opened to know that it is no text.
+    pub(crate) fn weight_of_unread(&self, unread: &BTreeSet<WidgetName>) -> u64 {
+        let weight = |name: &WidgetName| {
+            let found = Found::in_folder(
+                self.folder()?,
+                widget_file(name).into_iter(),
+                MAX_WIDGET_FILE,
+            );
+            Some(weight_of(found.ok()?.bytes))
+        };
+        unread.iter().filter_map(weight).sum()
+    }
+
     /// Why what the template changes of the widget `name` can only be changed by hand, if so.
     pub fn why_by_hand(&self, name: &WidgetName) -> Option<ByHand> {
         let is_too_much = |folder: &Path| widgets_in(folder).is_none();
@@ -449,19 +463,20 @@ fn widget_texts_in(folder: &Path) -> BTreeMap<WidgetName, String> {
 
 /// The most that is read of the files of the widgets of a template to change it, all together: what the 16 a
 /// template can use have at the most. Somebody may have put thousands there.
-const MOST_OF_WIDGETS: u64 = 16 * MAX_WIDGET_FILE;
+pub(crate) const MOST_OF_WIDGETS: u64 = 16 * MAX_WIDGET_FILE;
 
 /// What a file of `bytes` takes of [`MOST_OF_WIDGETS`]: a small one has to be opened too.
 fn weight_of(bytes: u64) -> u64 {
     bytes.max(1024)
 }
 
-/// Whether `widgets`, once they are written, would be read again.
-pub(crate) fn would_be_read(widgets: &BTreeMap<WidgetName, String>) -> bool {
+/// Whether `widgets`, once they are written, would be read again, `unread` being what the files that are no
+/// text take.
+pub(crate) fn would_be_read(widgets: &BTreeMap<WidgetName, String>, unread: u64) -> bool {
     let weights = widgets
         .values()
         .map(|text| weight_of(u64::try_from(text.len()).unwrap_or(u64::MAX)));
-    weights.fold(0, u64::saturating_add) <= MOST_OF_WIDGETS
+    weights.fold(unread, u64::saturating_add) <= MOST_OF_WIDGETS
 }
 
 /// The path of what a template changes of the widget `name`, by its parts.
@@ -583,6 +598,9 @@ type ActOnPath = Box<dyn Fn(&Path) + Send + Sync>;
 pub enum WriteStep {
     /// What is new of it is written apart.
     Apart,
+    /// A part of an image is on the disk: what it is, apart, or the empty file that keeps its place, and
+    /// then both.
+    Placed,
     /// It is looked at for the last time.
     LastLook,
     /// What is new takes its place.
@@ -873,7 +891,13 @@ impl TemplateDir {
         {
             #[cfg(any(test, feature = "testing"))]
             self.ask(WriteStep::Apart, &folder.join(path.as_str()))?;
-            made.write_image(folder, path, bytes)?;
+            let placed = |file: &Path| -> std::io::Result<()> {
+                #[cfg(any(test, feature = "testing"))]
+                self.step(WriteStep::Placed, file)?;
+                let _ = file;
+                Ok(())
+            };
+            made.write_image(folder, path, bytes, placed)?;
         }
         let last = files.iter().rposition(OneFile::changes);
         for (at, file) in files.iter_mut().enumerate() {
@@ -1260,8 +1284,13 @@ fn clear_apart(folder: &Path) {
     }
     for own in of_kind(&all, std::fs::FileType::is_dir) {
         let files = of_kind(&own.path(), std::fs::FileType::is_file);
-        let left = files.iter().filter(|file| is_apart(&file.file_name()));
-        let gone = left.filter(|file| std::fs::remove_file(file.path()).is_ok());
+        let names: Vec<_> = files.iter().map(std::fs::DirEntry::file_name).collect();
+        // The empty ones go before what says that they are of Plinth.
+        let mut left: Vec<_> = files.iter().filter(|file| is_left(file, &names)).collect();
+        left.sort_by_key(|file| is_apart(&file.file_name()));
+        let gone = left
+            .into_iter()
+            .filter(|file| std::fs::remove_file(file.path()).is_ok());
         if gone.count() > 0 {
             let _ = std::fs::remove_dir(own.path());
             let _ = std::fs::remove_dir(&all);
@@ -1269,8 +1298,30 @@ fn clear_apart(folder: &Path) {
     }
 }
 
+/// Where an image of a widget, `file`, is written first.
+fn apart_of_image(file: &Path) -> PathBuf {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    file.with_file_name(format!(".{name}{APART_IMAGE}"))
+}
+
+/// How the files end where an image of a widget is written first: after a dot and its name.
+const APART_IMAGE: &str = ".plinth-new";
+
+/// Whether `name` is of a file that only a save writes, and takes away.
 fn is_apart(name: &OsStr) -> bool {
-    name.to_str().is_some_and(|name| name.starts_with(APART))
+    let is_image = |name: &str| name.starts_with('.') && name.ends_with(APART_IMAGE);
+    name.to_str()
+        .is_some_and(|name| name.starts_with(APART) || is_image(name))
+}
+
+/// Whether `file`, in a folder with `names`, is what a save left half way: one of those that only it
+/// writes, or the empty one that keeps the place of an image that is still beside it.
+fn is_left(file: &std::fs::DirEntry, names: &[std::ffi::OsString]) -> bool {
+    let name = file.file_name();
+    let apart = apart_of_image(Path::new(&name));
+    is_apart(&name)
+        || names.iter().any(|one| *one == *apart.as_os_str())
+            && file.metadata().is_ok_and(|meta| meta.len() == 0)
 }
 
 /// A file of a template that is written over: what it said, as it was read, and what it has to say; without
@@ -1444,7 +1495,7 @@ impl Made {
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
     ) -> Result<(), TemplateError> {
         for (path, bytes) in new {
-            self.write_image(root, path, bytes)?;
+            self.write_image(root, path, bytes, |_| Ok(()))?;
         }
         Ok(())
     }
@@ -1454,13 +1505,42 @@ impl Made {
         root: &Path,
         path: &ImagePath,
         bytes: &[u8],
+        placed: impl Fn(&Path) -> std::io::Result<()>,
     ) -> Result<(), TemplateError> {
         let mut file = root.to_path_buf();
         for part in path.parts() {
             self.is_folder(&file)?;
             file.push(part);
         }
-        self.write(&file, bytes).map_err(|e| io_err(&file, e))
+        let is_of_widget = path.parts().next() == Some(WIDGETS);
+        let written = match is_of_widget {
+            true => self.write_of_widget(&file, bytes, placed),
+            false => self.write(&file, bytes, placed),
+        };
+        written.map_err(|e| io_err(&file, e))
+    }
+
+    /// As [`Made::write`], for an image of a widget: what it is goes first, with a name that is only of
+    /// Plinth, so whenever it stops what is left can be told from what is of the user ([`clear_apart`]).
+    fn write_of_widget(
+        &mut self,
+        file: &Path,
+        bytes: &[u8],
+        placed: impl Fn(&Path) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        let apart = apart_of_image(file);
+        // One a Plinth that ended half way left.
+        let _ = std::fs::remove_file(&apart);
+        write_new(&apart, bytes)?;
+        let written = placed(file).and_then(|()| {
+            std::fs::File::create_new(file)?;
+            self.files.push(file.to_path_buf());
+            placed(file)?;
+            std::fs::rename(&apart, file)
+        });
+        written.inspect_err(|_| {
+            let _ = std::fs::remove_file(&apart);
+        })
     }
 
     /// `folder` as a real one, made if it is not there.
@@ -1482,16 +1562,23 @@ impl Made {
     /// Writes an image apart, and it takes its place whole. The place is taken
     /// first with an empty file, which fails if there is one: to take the name of
     /// another file would be to write over it.
-    fn write(&mut self, file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    fn write(
+        &mut self,
+        file: &Path,
+        bytes: &[u8],
+        placed: impl Fn(&Path) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         std::fs::File::create_new(file)?;
         self.files.push(file.to_path_buf());
+        placed(file)?;
         // No image of a template is called so.
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         let apart = file.with_file_name(format!(".{name}.new"));
         // One a Plinth that ended half way left.
         let _ = std::fs::remove_file(&apart);
         write_new(&apart, bytes)?;
-        std::fs::rename(&apart, file).inspect_err(|_| {
+        let written = placed(file).and_then(|()| std::fs::rename(&apart, file));
+        written.inspect_err(|_| {
             let _ = std::fs::remove_file(&apart);
         })
     }
@@ -1510,14 +1597,15 @@ impl Made {
 /// Copies the files of the folder `from`, and of those in it, to `to`, but for what
 /// a save left half way ([`clear_apart`]). No link is followed: a template cannot use one.
 fn copy_files(from: &Path, to: &Path) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
+    let entries = std::fs::read_dir(from)?.collect::<std::io::Result<Vec<_>>>()?;
+    let names: Vec<_> = entries.iter().map(std::fs::DirEntry::file_name).collect();
+    for entry in entries {
         let kind = entry.file_type()?;
         let target = to.join(entry.file_name());
         if kind.is_dir() {
             std::fs::create_dir_all(&target)?;
             copy_files(&entry.path(), &target)?;
-        } else if kind.is_file() && !is_apart(&entry.file_name()) {
+        } else if kind.is_file() && !is_left(&entry, &names) {
             // Its bytes and not its permissions: those of Plinth are only read.
             std::fs::write(&target, std::fs::read(entry.path())?)?;
         }

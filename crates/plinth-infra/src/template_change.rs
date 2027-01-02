@@ -9,6 +9,7 @@ use plinth_application::widget_name::without_value;
 use plinth_application::{
     BackgroundOf, Cell, Change, EditAction, EditApart, EditButton, EditError, EditFolder,
     EditGesture, EditPage, EditStep, EditTheme, EditWidget, Look, Picture, Place, WidgetRead,
+    ASK_EVERY,
 };
 use plinth_domain::{AfterPress, LanguageTag, MemoryUnit, ParamValue, WidgetName, Word};
 use serde_json::{json, Map, Value};
@@ -729,6 +730,14 @@ pub(crate) fn read_reads(button: &Value) -> Option<(WidgetRead, MemoryUnit)> {
         }
         _ => None,
     }
+}
+
+/// Whether `button` shows something of the computer that a widget can show, and is read at a pace of
+/// its own: a widget has none, and is read every [`ASK_EVERY`].
+pub(crate) fn has_own_pace(button: &Value) -> bool {
+    let every = button.get("show").and_then(|show| show.get("every_ms"));
+    let usual = u64::try_from(ASK_EVERY.as_millis()).ok();
+    every.is_some_and(|ms| ms.as_u64() != usual) && read_reads(button).is_some()
 }
 
 /// The edits that leave `new` at `path`: only the fields that change, when

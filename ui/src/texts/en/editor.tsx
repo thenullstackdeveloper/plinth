@@ -220,6 +220,7 @@ export const editor = {
   saysAtLimit: "Past a limit it no longer says another text.",
   sendsAtLimit: "Past a limit it no longer sends other keys.",
   saysAndSendsAtLimit: "Past a limit it no longer says another text or sends other keys.",
+  readAsWidget: "It will be read every 2 seconds, and no longer at its own pace.",
   /** How a button looks: in the colours of the template or in its own, and the list of icons, whose names are only in English. */
   lookTab: "Look",
   lookOfTemplate: "The template’s",

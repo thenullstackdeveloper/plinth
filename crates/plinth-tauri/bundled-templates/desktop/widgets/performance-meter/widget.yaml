@@ -1,0 +1,13 @@
+version: 1
+# The two radars of Night Shift: the green glass of its screens, and a red one in
+# the alarm. Its limits, and how fast it turns, are those the widget comes with.
+looks:
+  radar:
+    signal: "#7dffa0"
+    signal_alarm: "#ff7a5c"
+    mark: "#ff5a3c"
+    key_alarm: "#5e1409"
+    text_alarm: "#fff1dc"
+    border_alarm: "#ff9a7a"
+    glass: "green.webp"
+    glass_alarm: "red.webp"

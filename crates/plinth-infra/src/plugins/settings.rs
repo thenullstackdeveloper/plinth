@@ -70,7 +70,10 @@ impl PluginDto {
     /// Puts `one` in the place of what this Plinth knows of it.
     fn put(&mut self, one: &OnePlugin) {
         self.off = one.off;
-        self.stopped = one.stopped.as_ref().map(|stopped| word_for(&stopped.why));
+        // One it has still for the same reason keeps its word, which may be of a later version.
+        if self.stopped.as_deref().map(stopped_by) != one.stopped {
+            self.stopped = one.stopped.as_ref().map(|stopped| word_for(&stopped.why));
+        }
         self.untold = one.untold;
         self.settings
             .retain(|id, value| Word::new(id).is_none() || value_of(value).is_none());
@@ -403,6 +406,39 @@ mod tests {
         // Turned on, nothing of it stays.
         data.store.save(&PluginPrefs::default()).unwrap();
         assert_eq!(data.on_disk(), json!({ "plugins": {} }));
+    }
+
+    /// A later version may stop one for a reason this one has no word for. It is stopped here too,
+    /// and the word stays for that version, whatever else is changed meanwhile.
+    #[test]
+    fn why_a_later_version_stopped_it_is_kept() {
+        let data = Data::with(
+            "later-stop",
+            r#"{ "plugins": { "performance-meter": { "stopped": "too_hungry" } } }"#,
+        );
+        let stopped = || data.on_disk()["plugins"]["performance-meter"]["stopped"].clone();
+        for warn in [60, 65] {
+            let mut chosen = data.load_again();
+            let meters = chosen.plugins.get_mut(&meter()).expect("it is there");
+            assert!(meters.stopped.is_some());
+            meters.settings = values(&[("cpu_warn", ParamValue::Number(warn))]);
+            data.store.save(&chosen).unwrap();
+            assert_eq!(stopped(), "too_hungry", "with the warning at {warn}");
+        }
+        // Turned on it is forgotten, and if it fails here the reason is the one of now.
+        let mut chosen = data.load_again();
+        chosen.plugins.get_mut(&meter()).unwrap().stopped = None;
+        data.store.save(&chosen).unwrap();
+        assert_eq!(stopped(), Value::Null);
+        for (why, word) in [
+            (WidgetError::Crashed("unreachable".into()), "crashed"),
+            (WidgetError::OutOfTime, "out_of_time"),
+        ] {
+            let one = chosen.plugins.get_mut(&meter()).unwrap();
+            one.stopped = Some(Stopped { why });
+            data.store.save(&chosen).unwrap();
+            assert_eq!(stopped(), word);
+        }
     }
 
     /// Whoever wrote it by hand may mend it: Plinth starts as new, and never on top of it.

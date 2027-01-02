@@ -6,6 +6,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { ThemeVars, WidgetDto } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import { DANGER_STYLE, emitWidgets, type FakeOptions, installFakeBackend, keys, withWidget } from "./fakeBackend";
+import { FOOT, footRoom } from "./footRoom";
 import { BAR, FILLS, GAUGE, inGigabytes, meterAt, placeIn, unfitIn } from "./meters";
 import { CPU_46, CPU_91, dotsIn, RADAR, radarSaying } from "./radar";
 
@@ -478,6 +479,49 @@ test("with the pictures slowed the trail and the dots change at the same moments
   expect(moments).toBe(10);
 });
 
+for (const [movingPictures, least, most] of [["balanced", 19, 20], ["quality", 29, 30]] as const) {
+  test(`the edge of an alarm beats as slowly as the rest moves: ${movingPictures}`, async ({ page }) => {
+    await installFakeBackend(page, { motion: "always", movingPictures, pages: [[withWidget(keys("cpu", "CPU", 0, 0), CPU_91)]], looks: looksOfPlinth(RADAR) });
+    await page.goto("/");
+    await saying(page, CPU_91);
+    const seen = await key(page).evaluate((element) => {
+      const widget = element.querySelector(".plinth-widget")!;
+      const [beat] = widget.getAnimations({ subtree: true });
+      beat.pause();
+      // All of a beat, which takes two seconds.
+      return Array.from({ length: 200 }, (_, at) => {
+        beat.currentTime = at * 10 + 5;
+        return Number(getComputedStyle(widget, "::before").opacity);
+      });
+    });
+    // One more picture to draw each time it changes, which is all of the panel.
+    const changes = seen.slice(1).filter((opacity, at) => opacity !== seen[at]).length;
+    expect(changes).toBeGreaterThanOrEqual(least);
+    expect(changes).toBeLessThanOrEqual(most);
+    // It goes as far all the same.
+    expect(Math.min(...seen)).toBeLessThan(0.2);
+    expect(Math.max(...seen)).toBeGreaterThan(0.7);
+  });
+}
+
+test("the edge of an alarm is thinner in a small button, and leaves its middle seen", async ({ page }) => {
+  await installFakeBackend(page, { pages: [[withWidget(keys("cpu", "CPU", 0, 0), CPU_91)]], looks: looksOfPlinth(RADAR) });
+  await page.goto("/");
+  await saying(page, CPU_91);
+  /** How far it goes into the button, and the shortest side of it. */
+  const edge = () =>
+    key(page).evaluate((element) => {
+      const [, blur, spread] = /0px 0px ([\d.]+)px ([\d.]+)px inset/.exec(getComputedStyle(element.querySelector(".plinth-widget")!, "::before").boxShadow)!;
+      return { deep: Number(blur) + Number(spread), side: Math.min(element.clientWidth, element.clientHeight) };
+    });
+  expect((await edge()).deep, "in a large one").toBeCloseTo(24, 1);
+  await page.setViewportSize({ width: 220, height: 80 });
+  await expect.poll(async () => (await edge()).side).toBeLessThan(80);
+  const { deep, side } = await edge();
+  expect(deep).toBeGreaterThan(5);
+  expect(deep / side).toBeLessThan(0.25);
+});
+
 test("a lock that is on goes red in the alarm of its widget", async ({ page }) => {
   const toggled: ThemeVars = { ...DANGER_STYLE, "--plinth-color-button-background-toggled": "#491d20", "--plinth-color-button-text-toggled": "#f7e3e5" };
   const lock = { ...withWidget(keys("cpu", "CPU", 0, 0), CPU_91), actionKind: "app", appAction: "toggle_lock", style: toggled } as const;
@@ -489,7 +533,7 @@ test("a lock that is on goes red in the alarm of its widget", async ({ page }) =
   await expect(key(page).locator(".plinth-button__value")).toHaveCSS("color", "rgb(247, 227, 229)");
 });
 
-test("the radar goes without steps when nothing says otherwise", async ({ page }) => {
+test("the radar goes in fifteen steps each second when nothing says otherwise", async ({ page }) => {
   await installFakeBackend(page, { motion: "always", pages: [[withWidget(keys("cpu", "CPU", 0, 0), CPU_91)]], looks: looksOfPlinth(RADAR) });
   await page.goto("/");
   await saying(page, CPU_91);
@@ -498,12 +542,12 @@ test("the radar goes without steps when nothing says otherwise", async ({ page }
     const sweep = root.querySelector(".sweep")!;
     const [turn] = sweep.getAnimations();
     turn.pause();
-    return Array.from({ length: 10 }, (_, i) => {
-      turn.currentTime = i * 10;
+    return Array.from({ length: 100 }, (_, i) => {
+      turn.currentTime = i * 10 + 5;
       return getComputedStyle(sweep).transform;
     });
   });
-  expect(new Set(angles).size).toBe(10);
+  expect(new Set(angles).size).toBe(15);
 });
 
 const MEMORY_61 = radarSaying({ level: "ok", numbers: { fill: 61, points: 6, mark: 0, warn: 85, alarm: 95 }, value: { text: "61", unit: "percent" } });
@@ -574,4 +618,22 @@ for (const look of [RADAR, GAUGE, BAR] as const) {
       });
     }
   }
+}
+
+/** A key wider than half as much again as it is tall, one almost square, and the smallest there is. */
+for (const [what, width, height] of [["wide", 900, 300], ["almost square", 480, 300], ["the smallest", 314, 168]] as const) {
+  test(`the foot of the letters of the name of a widget is seen, whatever its drawing: ${what}`, async ({ page }) => {
+    const looks: WidgetDto[] = [CPU_46, meterAt(GAUGE, 46), meterAt(BAR, 46)];
+    const mine = looks.flatMap((shown, col) => [
+      withWidget(keys(`one${col}`, `Gpy${col}`, 0, col), shown),
+      withWidget(keys(`two${col}`, `Typing speed gauge${col}`, 1, col), shown),
+    ]);
+    await page.setViewportSize({ width, height });
+    await installFakeBackend(page, { pages: [mine], looks: looksOfPlinth(RADAR, GAUGE, BAR) });
+    await page.goto("/");
+    for (const [col, shown] of looks.entries()) await saying(page, shown, `Gpy${col}`);
+    const names = await footRoom(page.locator(".page-slide .plinth-button__label"));
+    expect(names).toHaveLength(6);
+    expect(names.filter(({ room }) => room < FOOT).map(({ text, room }) => `${text}, ${room.toFixed(3)}`)).toEqual([]);
+  });
 }

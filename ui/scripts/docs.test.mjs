@@ -990,6 +990,40 @@ describe("docs", () => {
     expect(guide.replace(/\s+/g, " ")).toContain("stays in **Built-in**, and so does `features.yaml`");
   });
 
+  // The two guides that say what Night Shift has: the one for people and the one of the format.
+  const ofNightShift = () => [
+    [YOURS, templateParts().find(({ name }) => name === "Night Shift").text],
+    ["docs/templates.md", prose(read("docs/templates.md")).split(/\n\s*\n/).find((each) => each.startsWith("**Night Shift**"))],
+  ];
+
+  it("the guides say what the meters of Night Shift show, and where their limits are changed", () => {
+    for (const [page, text] of ofNightShift()) {
+      expect(text, `${page} has no part of Night Shift`).toBeDefined();
+      const said = plain(text);
+      expect(said, page).toMatch(/\bradars?\b/i);
+      // The alarm of each, which is at its limit and not only over it.
+      for (const limit of ["80 %", "95 %"]) expect(said, page).toContain(limit);
+      expect(said, `${page} says what it was`).not.toMatch(/above 8[05] %/);
+      expect(said, page).toContain("opens the Task Manager");
+      expect(text, page).toMatch(/\]\((?:templates\.md)?#widget\)/);
+    }
+    // For who only wants another limit, and writes no template.
+    expect(ofNightShift()[0][1]).toContain("](using-plinth.md#plugins)");
+    expect(read("docs/status.md"), "the state of the widgets").toContain("Performance Meter");
+    expect(read("docs/status.md"), "what it was").not.toContain("The built-in `desktop/` and its copy without icons show the time, the CPU load (red above 80)");
+  });
+
+  it("the guides have every page of Features", () => {
+    const yaml = read("crates/plinth-tauri/bundled-templates/features.yaml").split(/^folders:/m)[0];
+    const pages = [...yaml.matchAll(/^  - id: (\w+)\n    name: \{ en: "([^"]+)"/gm)].map(([, id, name]) => ({ id, name }));
+    expect(pages.map(({ id }) => id)).toContain("meters");
+    const features = templateParts().find(({ name }) => name === "Features").text;
+    const rows = [...features.matchAll(/^\| `([^`]+)` \| (.+) \|$/gm)].map(([, name]) => name);
+    expect(rows, "the table of the pages").toEqual(pages.map(({ name }) => name));
+    const guide = prose(read("docs/templates.md")).split(/^- \*\*/m).find((each) => each.startsWith("`features.yaml`**"));
+    expect(pages.filter(({ id }) => !guide.includes(`\`${id}\``)).map(({ id }) => id), "pages the format guide does not say").toEqual([]);
+  });
+
   it("the docs name the V Rising template", () => {
     const vRising = templateParts().find(({ name }) => name === "V Rising");
     expect(vRising, "no part «V Rising»").toBeDefined();

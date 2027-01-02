@@ -406,15 +406,15 @@ const EVERY_LAUNCHER = {
   ),
 };
 
-/** What says the time or a reading, and not a name. */
-const READINGS = ["clock", "cpu", "memory"];
+/** What says the time, and not a name: the two radars have one beside their number. */
+const READINGS = ["clock"];
 
-/** The names of the keys in `slide`, seen or hidden, in order: all but the clock and the readings. */
+/** The names of the keys in `slide`, seen or hidden, in order: all but the clock. */
 const namesOn = (slide) =>
   slide.locator(".plinth-button__label, .plinth-visually-hidden").evaluateAll((labels) =>
     labels
       .map((label) => label.textContent)
-      .filter((name) => !/^(\d.*:.*|[–-]|(CPU|RAM) .*%)$/.test(name))
+      .filter((name) => !/^(\d.*:.*|[–-])$/.test(name))
       .sort(),
   );
 

@@ -1,14 +1,19 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 
+import { dotsIn } from "../../e2e/radar";
+
 /** What the stories the docs take their pictures from check once drawn. */
 type Drawn = Pick<StoryContext, "canvas" | "canvasElement">;
 
-/** What `desktop/` reads and only shows: a story has no clock or load of its own. */
-const READINGS = ["21:36", "RAM 41%"];
+/** The clock of `desktop/`, which only shows: a story has none of its own. */
+const CLOCK = "21:36";
 
-/** What it reads on a key: `cpu`, which was only a reading before, opens the Task Manager. */
-const CPU = "CPU 12%";
+/** Its two meters: that of the processor is a button, which opens the Task Manager, and that of the memory only shows. */
+const METERS = [
+  { role: "button", name: "CPU", says: /^46\s?%$/, dots: 4 },
+  { role: "meter", name: "RAM", says: /^82\s?%$/, dots: 8 },
+] as const;
 
 /** The folders of `desktop/`. A folder left without keys is not drawn, so all five need every launcher. */
 const FOLDERS = ["Apps", "Games", "Browser", "Windows", "Media"];
@@ -32,6 +37,16 @@ async function expectPictures(region: Element): Promise<void> {
   await expect(icons.map((key) => key.textContent).sort(), "keys with an icon").toEqual(VOLUME);
 }
 
+/** Each of its two meters says its number under its name, and has its radar, with a dot for each ten. */
+async function expectMeters(keys: Element[]): Promise<void> {
+  for (const { name, says, dots } of METERS) {
+    const key = keys.find((one) => one.querySelector(".plinth-button__label")?.textContent === name);
+    await expect(key?.querySelector(".plinth-button__value")?.textContent, name).toMatch(says);
+    // Its drawing may come after its texts.
+    await waitFor(() => expect((dotsIn(key!) ?? []).filter(({ seen }) => seen === "yes").length, `the dots of ${name}`).toBe(dots));
+  }
+}
+
 /** `Desktop`: the template Plinth opens the first time, whole, in the panel's window. */
 export async function playDesktop({ canvas, canvasElement }: Drawn): Promise<void> {
   const panel = canvasElement.querySelector(".panel[data-side]");
@@ -41,13 +56,13 @@ export async function playDesktop({ canvas, canvasElement }: Drawn): Promise<voi
 
   const region = canvas.getByRole("region", { name: "Page" });
   const page = within(region);
-  for (const reading of READINGS) {
-    await expect(page.getByRole("img", { name: reading })).toBeVisible();
-  }
-  for (const key of [CPU, ...VOLUME, ...FOLDERS]) {
+  await expect(page.getByRole("img", { name: CLOCK })).toBeVisible();
+  for (const key of [...VOLUME, ...FOLDERS]) {
     await expect(page.getByRole("button", { name: key })).toBeVisible();
   }
-  await expect(labelsIn(region)).toEqual([...READINGS, CPU, ...FOLDERS].sort());
+  await expectMeters([...region.querySelectorAll(".plinth-button")]);
+  for (const { role, name } of METERS) await expect(page.getByRole(role, { name: new RegExp(`^${name}\\b`) })).toBeVisible();
+  await expect(labelsIn(region)).toEqual([CLOCK, ...METERS.map(({ name }) => name), ...FOLDERS].sort());
   await expectPictures(region);
 }
 
@@ -78,4 +93,5 @@ export async function playWithATouchScreen({ canvas, canvasElement }: Drawn): Pr
   });
   await expect(labelsIn(small)).toEqual(expect.arrayContaining(FOLDERS));
   await expectPictures(small);
+  await expectMeters([...small.querySelectorAll(".plinth-button")]);
 }

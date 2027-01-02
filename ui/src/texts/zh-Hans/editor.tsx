@@ -189,6 +189,7 @@ export const editor: Texts["editor"] = {
   saysAtLimit: "超过限值时，不再显示其他文字。",
   sendsAtLimit: "超过限值时，不再发送其他按键。",
   saysAndSendsAtLimit: "超过限值时，不再显示其他文字，也不再发送其他按键。",
+  readAsWidget: "将每 2 秒读取一次，不再按自己的间隔读取。",
   lookTab: "外观",
   lookOfTemplate: "与模板相同",
   lookOfItsOwn: "自己的",

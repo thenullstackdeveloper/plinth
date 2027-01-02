@@ -13,10 +13,10 @@ use serde_json::Value;
 
 use crate::strict_yaml;
 use crate::template_change::{
-    action_field, at, button_lists, entry_of, has_keys_apart, items, others_of, own_count,
-    read_action, read_reads, read_widget, text, Seg,
+    action_field, at, button_lists, entry_of, has_keys_apart, has_own_pace, items, others_of,
+    own_count, read_action, read_reads, read_widget, text, Seg,
 };
-use crate::template_dir::{widget_path, would_be_read, TemplatePackage, Texts};
+use crate::template_dir::{widget_path, would_be_read, TemplatePackage, Texts, MOST_OF_WIDGETS};
 use crate::template_text::{comments_of, EditLanguages, TemplateText};
 use crate::widget_yaml::{read_widget as read_looks, with_part};
 
@@ -27,6 +27,8 @@ pub struct Revision {
     texts: Texts,
     /// The widgets that had a file which could not be read.
     unread: BTreeSet<WidgetName>,
+    /// What those take of what is read of all the files of widgets.
+    unread_weight: u64,
 }
 
 impl PartialEq for Revision {
@@ -47,6 +49,7 @@ impl Revision {
         Self {
             texts,
             unread: BTreeSet::new(),
+            unread_weight: 0,
         }
     }
 
@@ -54,19 +57,29 @@ impl Revision {
     pub fn read(package: &TemplatePackage) -> Self {
         let texts = package.texts();
         let unread = package.assets.unread_widgets(&texts.widgets);
-        Self { texts, unread }
+        Self {
+            unread_weight: package.assets.weight_of_unread(&unread),
+            texts,
+            unread,
+        }
     }
 
     /// The same, with the files that could not be read of `other`.
     pub fn with_unread_of(self, other: &Self) -> Self {
         Self {
             unread: other.unread.clone(),
+            unread_weight: other.unread_weight,
             ..self
         }
     }
 
     pub fn unread(&self) -> &BTreeSet<WidgetName> {
         &self.unread
+    }
+
+    /// Whether the files of its widgets were more than what is read of them, so none was.
+    pub fn has_too_much(&self) -> bool {
+        self.unread_weight > MOST_OF_WIDGETS
     }
 
     /// The text of the template.
@@ -157,7 +170,7 @@ pub fn edited_texts(
         };
         // Past what is read none of them could be changed again, nor this undone.
         let has_grown = widgets.values().map(String::len).sum::<usize>() > size;
-        if has_grown && !would_be_read(&widgets) {
+        if has_grown && !would_be_read(&widgets, revision.unread_weight) {
             return Err(EditError::WidgetByHand {
                 file: widget_path(widget),
                 why: ByHand::TooMuch,
@@ -392,6 +405,7 @@ fn button_of(node: &Value, place: &Place, languages: &EditLanguages) -> Option<E
         faces: faces_of(node, languages),
         shows: has("show") || has("widget"),
         reads: read_reads(node),
+        own_pace: has_own_pace(node),
         widget: node.get("widget").and_then(read_widget),
         look: look_of(node),
         copy_of: None,

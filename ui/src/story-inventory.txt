@@ -468,6 +468,7 @@ components/plugins/PluginsView.stories.tsx#InSpanish
 components/plugins/PluginsView.stories.tsx#TakingItAwayAsksForIt
 components/plugins/PluginPage.stories.tsx#On
 components/plugins/PluginPage.stories.tsx#NoSettings
+components/plugins/PluginPage.stories.tsx#Unread
 components/plugins/PluginPage.stories.tsx#Limits
 components/plugins/SettingRow.stories.tsx#ANumber
 components/plugins/SettingRow.stories.tsx#PressedByItself
@@ -599,6 +600,7 @@ components/editor/WidgetParts.stories.tsx#EachChangeIsToldOnce
 components/editor/ToWidget.stories.tsx#AllThatGoes
 components/editor/ToWidget.stories.tsx#NothingToLose
 components/editor/ToWidget.stories.tsx#AnotherText
+components/editor/ToWidget.stories.tsx#ItsOwnPace
 components/editor/ToWidget.stories.tsx#OtherKeys
 docs/Colors.stories.tsx#Palette
 docs/Sizes.stories.tsx#Scale

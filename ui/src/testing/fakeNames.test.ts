@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { fakeSetup, fakeWindow } from "../../e2e/fakeBackend";
-import type { EditButton, EditProblem, EditTemplate } from "../adapters/panelApi";
+import type { EditButton, EditProblem, EditTemplate, LooksDto } from "../adapters/panelApi";
 import answered from "./fixtures/editor-widget-looks.json";
 
 const OPENED = answered.opened as unknown as EditTemplate;
@@ -26,4 +26,21 @@ test("the fake asks for the name of a widget as Rust does: of one that loses it 
   expect(await checked("radar", {}, { label: "" })).toBe("no-name");
   expect(await checked("radar", { label: "" }, { label: "  " })).toBe("no-name");
   expect(await checked("map", { label: "" }, { widget: bar, shows: true })).toBe("no-name");
+});
+
+// As `what_the_page_asks_of_a_look_is_answered` of `editor/tests/widgets/looks.rs`.
+test("the fake says that a colour is over a picture when Rust does", async () => {
+  const picks = Array.from({ length: 7 }, (_, at) => ({ name: `${at}.svg`, uri: `data:${at}`, width: 8, height: 8 }));
+  const asked = answered.asked as unknown as { name: string; draft: EditTemplate; widgetColours: NonNullable<LooksDto["widgetColours"]> }[];
+  const overIn = (all: NonNullable<LooksDto["widgetColours"]>) => Object.keys(all).filter((id) => all[id].overImage === true);
+  expect(asked.filter(({ widgetColours }) => overIn(widgetColours).length > 0).map(({ name }) => name)).toEqual(["a new glass"]);
+  const w: Record<string, unknown> = {};
+  fakeWindow(fakeSetup({ editor: { template: OPENED, picks } }), w);
+  const { invoke } = (w as { __TAURI_INTERNALS__: { invoke: Invoke } }).__TAURI_INTERNALS__;
+  for (const _ of picks) await invoke("pick_picture", { use: "image" });
+  const { key, revision } = (await invoke("open_editor", {})) as { key: string; revision: number };
+  for (const { name, draft, widgetColours } of asked) {
+    const said = (await invoke("look_edit", { key, revision, base: revision, draft })) as LooksDto;
+    expect(overIn(said.widgetColours ?? {}), name).toEqual(overIn(widgetColours));
+  }
 });

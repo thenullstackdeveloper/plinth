@@ -1642,17 +1642,87 @@ mod tests {
         }
     }
 
+    /// Only the fallback: `desktop/` said them as texts too, and has them as radars now
+    /// (`the_home_has_two_radars`).
     #[test]
-    fn the_home_shows_the_cpu_and_the_memory() {
-        for (name, template) in [("desktop/", load_desktop()), ("fallback", load_fallback())] {
-            let (labels, calls) = home_page_read(&template);
-            let label = |id: &str| labels.get(id).map(String::as_str);
-            assert_eq!(label("cpu"), Some("CPU 17%"), "{name}");
-            assert_eq!(label("memory"), Some("RAM 75%"), "{name}");
-            // One reading of the CPU and one of the memory for the page.
-            assert_eq!(calls, (1, 1), "{name}");
-        }
+    fn the_fallback_shows_the_cpu_and_the_memory() {
+        let (labels, calls) = home_page_read(&load_fallback());
+        let label = |id: &str| labels.get(id).map(String::as_str);
+        assert_eq!(label("cpu"), Some("CPU 17%"));
+        assert_eq!(label("memory"), Some("RAM 75%"));
+        // One reading of the CPU and one of the memory for the page.
+        assert_eq!(calls, (1, 1));
     }
+
+    /// The colours of the two radars, those of the sheet they were agreed on, and the picture of
+    /// each level. There is nothing else in its `widget.yaml`: the limits and the speed are as the
+    /// widget comes.
+    #[test]
+    fn the_home_has_two_radars() {
+        use plinth_domain::testing::{choice, values, word};
+        use plinth_domain::{PartValue, Rgba8, WidgetName, WidgetUse};
+
+        let template = load_desktop();
+        let meter = WidgetName::new("performance-meter").unwrap();
+        for (id, label, measure) in [("cpu", "CPU", "cpu"), ("memory", "RAM", "memory")] {
+            let button = template.find_component(&ComponentId::new(id)).unwrap();
+            let Some(WidgetUse {
+                name,
+                look,
+                params,
+                hide_value,
+            }) = &button.widget
+            else {
+                panic!("{id} is no widget");
+            };
+            assert_eq!((name, *hide_value), (&meter, false), "{id}");
+            // What it is when nothing is written may be written or not.
+            let look = look.clone().unwrap_or(word("radar"));
+            assert_eq!(look, word("radar"), "{id}");
+            let mut all = values(&[("measure", choice("cpu"))]);
+            all.extend(params.clone());
+            assert_eq!(all, values(&[("measure", choice(measure))]), "{id}");
+            assert_eq!(button.visual.label.as_deref(), Some(label), "{id}");
+            assert_eq!(button.visual.image, None, "{id}: its glass is of the radar");
+            assert!(button.languages.is_empty(), "{id}: it says the same in all");
+        }
+
+        let changed = template.widgets();
+        assert_eq!(changed.keys().collect::<Vec<_>>(), [&meter]);
+        let changed = &changed[&meter];
+        assert!(changed.settings.is_empty(), "{:?}", changed.settings);
+        assert_eq!(changed.looks.keys().collect::<Vec<_>>(), [&word("radar")]);
+        let parts = &changed.looks[&word("radar")];
+        let colour = |r, g, b| PartValue::Colour(Rgba8 { r, g, b, a: 255 });
+        for (part, expected) in [
+            ("signal", colour(0x7d, 0xff, 0xa0)),
+            ("signal_alarm", colour(0xff, 0x7a, 0x5c)),
+            ("mark", colour(0xff, 0x5a, 0x3c)),
+            ("key_alarm", colour(0x5e, 0x14, 0x09)),
+            ("text_alarm", colour(0xff, 0xf1, 0xdc)),
+            ("border_alarm", colour(0xff, 0x9a, 0x7a)),
+        ] {
+            assert_eq!(parts.get(&word(part)), Some(&expected), "{part}");
+        }
+        let pictures: Vec<String> = ["glass", "glass_alarm"]
+            .into_iter()
+            .map(|part| {
+                let Some(PartValue::Image(path)) = parts.get(&word(part)) else {
+                    panic!("no {part}: {parts:?}");
+                };
+                let image = template.widget_picture(&meter, path).expect(part);
+                template.images()[image.0].origin.to_string()
+            })
+            .collect();
+        assert_eq!(pictures, DESKTOP_GLASSES);
+        assert_eq!(parts.len(), 8, "{parts:?}");
+    }
+
+    /// The pictures of the two radars, calm and in the alarm, in the folder of their widget.
+    const DESKTOP_GLASSES: [&str; 2] = [
+        "widgets/performance-meter/green.webp",
+        "widgets/performance-meter/red.webp",
+    ];
 
     /// Each button of `desktop/` that had an icon of its own, `icons/<x>.png`,
     /// and the Lucide icon it names now, `lucide:<x>`: the same picture. The five
@@ -1728,7 +1798,7 @@ mod tests {
     }
 
     /// The pictures of `desktop/`, files of its own.
-    const DESKTOP_IMAGES: [&str; 24] = [
+    const DESKTOP_IMAGES: [&str; 22] = [
         "images/apps.webp",
         "images/bar-back.webp",
         "images/bar-lock-off.webp",
@@ -1743,12 +1813,10 @@ mod tests {
         "images/bone.webp",
         "images/cabin.webp",
         "images/games.webp",
-        "images/green.webp",
         "images/media.webp",
         "images/orange-tall.webp",
         "images/orange-wide.webp",
         "images/orange.webp",
-        "images/red.webp",
         "images/scope.webp",
         "images/timer.webp",
         "images/umber.webp",
@@ -1779,7 +1847,7 @@ mod tests {
             }
         }
         files.sort();
-        assert_eq!(files, DESKTOP_IMAGES);
+        assert_eq!(files, [&DESKTOP_IMAGES[..], &DESKTOP_GLASSES].concat());
         assert_eq!(icons, DESKTOP_ICONS.len(), "one image per icon");
         let mut shipped: Vec<String> = std::fs::read_dir(shipped_desktop().join("images"))
             .unwrap()
@@ -2003,10 +2071,6 @@ sidebar:
         button
     }
 
-    /// The colours of a reading that is too high, as `style` in a template: those of its red
-    /// picture.
-    const HOT: &str = r##"color.button.background.rest: "#5e1409", color.button.background.pressed: "#7d1d10", color.button.text.rest: "#fff1dc", color.button.icon.rest: "#ffb08a", color.button.border: "#ff9a7a""##;
-
     /// What `open_browser` says under its name in each language.
     const HOLD_TO_OPEN: [(&str, &str); 10] = [
         ("en", "Hold to open it"),
@@ -2054,9 +2118,6 @@ sidebar:
         assert!(home.names().is_empty());
         assert_eq!((home.grid_size().rows, home.grid_size().cols), (4, 8));
         let b = desktop_button;
-        let hot = |source: &str, limit: u32| {
-            format!("show: {{ source: {source}, states: [{{ when: {{ above: {limit} }}, style: {{ {HOT} }} }}] }}")
-        };
         assert_eq!(
             desktop_buttons(&template, home.components()),
             by_id(vec![
@@ -2099,16 +2160,20 @@ sidebar:
                 b(
                     "cpu",
                     (0, 7, 1, 1),
-                    &format!("keys: \"ctrl+shift+esc\", {}", hot("system.cpu", 80)),
-                    ("CPU {value}%", "CPU {value}%"),
+                    "keys: \"ctrl+shift+esc\"",
+                    ("CPU", "CPU"),
                     ""
                 ),
-                b(
-                    "memory",
+                // With nothing to do, and no reading as a text: it has a widget
+                // (`the_home_has_two_radars`).
+                (
+                    "memory".to_string(),
                     (1, 7, 1, 1),
-                    &hot("system.memory", 85),
-                    ("RAM {value}%", "RAM {value}%"),
-                    ""
+                    None,
+                    None,
+                    "RAM".to_string(),
+                    "RAM".to_string(),
+                    String::new()
                 ),
                 b(
                     "volume_down",
@@ -2127,13 +2192,11 @@ sidebar:
             ])
         );
 
-        // Each with its picture, and a red one for a reading that is too high.
+        // Each with its picture, but for the two whose widget has them.
         assert_eq!(
             images_of(&template, home.components()),
             [
                 ("clock", "timer"),
-                ("cpu", "green"),
-                ("memory", "green"),
                 ("open_apps", "apps"),
                 ("open_browser", "scope"),
                 ("open_games", "games"),
@@ -2146,12 +2209,16 @@ sidebar:
             .into()
         );
         let of = |id: &str| template.find_component(&ComponentId::new(id)).unwrap();
+        // At rest they have the colours they had.
+        let green = features_button(
+            "x",
+            (0, 0),
+            r##"keys: "a", style: { color.button.background.rest: "#0a2415", color.button.background.pressed: "#114a2a", color.button.text.rest: "#d8ffe2", color.button.icon.rest: "#7dffa0", color.button.border: "#cdb88c" }"##,
+            ("x", "x"),
+        )
+        .style;
         for id in ["cpu", "memory"] {
-            let faces = &of(id).show.as_ref().unwrap().faces;
-            let image = faces[0]
-                .image
-                .map(|image| template.images()[image.0].origin.to_string());
-            assert_eq!(image.as_deref(), Some("images/red.webp"), "{id}");
+            assert_eq!(of(id).style, green, "{id}");
         }
 
         // Held, `open_browser` opens the browser itself, and says so. No other does more than its tap.
@@ -3070,6 +3137,7 @@ sidebar:
                 named("running", "Hold and repeat", "Mantener y repetir"),
                 named("gestures", "Gestures", "Gestos"),
                 named("widgets", "Readings", "Lecturas"),
+                named("meters", "Meters", "Medidores"),
                 named("folders", "Folders", "Carpetas"),
                 named("launchers", "Launchers", "Lanzadores"),
                 named("icons", "Icons", "Iconos"),
@@ -3223,9 +3291,11 @@ sidebar:
                 ),
             ],
         ];
+        // That of the meters is looked at with what it shows, in `tests/night_shift.rs`.
         let pages: Vec<Vec<_>> = template
             .pages()
             .iter()
+            .filter(|page| page.id().as_str() != "meters")
             .map(|page| buttons_of(page.components()))
             .collect();
         assert_eq!(pages, expected);
@@ -3633,13 +3703,23 @@ sidebar:
         ),
     ];
 
-    /// What the buttons of `desktop/` say and do but for the tap of `cpu`, which only it has: what
-    /// `task_manager` sends.
-    fn said_by_desktop_but_for_the_cpu() -> Said {
+    /// What the buttons of `desktop/` say and do but for what only it has: the tap of `cpu`, which
+    /// sends what `task_manager` does, and the two radars, which the others say as texts.
+    fn said_by_desktop_but_for_the_meters() -> Said {
         let mut said = said_by(&load_desktop());
         let task_manager = &said[&("windows".to_string(), "task_manager".to_string())];
         let sent = task_manager["tap"].clone();
         except(&mut said, ("root", "cpu"), "tap", Some(&sent), None);
+        for (id, label, source, limit) in [
+            ("cpu", "CPU", "SystemCpu", "Above(80)"),
+            ("memory", "RAM", "SystemMemory(Percent)", "Above(85)"),
+        ] {
+            let text = format!("{label} {{value}}%");
+            except(&mut said, ("root", id), "label", Some(label), Some(&text));
+            for (what, was) in [("source", source), ("state 1: limit", limit)] {
+                except(&mut said, ("root", id), what, None, Some(was));
+            }
+        }
         said
     }
 
@@ -3776,7 +3856,7 @@ sidebar:
             Err(error) => panic!("`{name}` must load as a single file: {}", error),
         };
 
-        let mut said = said_by_desktop_but_for_the_cpu();
+        let mut said = said_by_desktop_but_for_the_meters();
         for (button, what, was, is) in SHORTER {
             except(&mut said, button, what, Some(is), Some(was));
         }
@@ -3882,7 +3962,7 @@ sidebar:
     fn the_fallback_has_the_buttons_of_the_desktop() {
         let fallback = load_fallback();
         let desktop = load_desktop();
-        let mut said = said_by_desktop_but_for_the_cpu();
+        let mut said = said_by_desktop_but_for_the_meters();
         for (button, what, _, is) in SHORTER {
             // As short in both, not only the same.
             except(&mut said, button, what, Some(is), Some(is));

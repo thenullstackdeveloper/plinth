@@ -1354,6 +1354,7 @@ fn new_button(id: &str, place: Place) -> EditButton {
         faces: Vec::new(),
         shows: false,
         reads: None,
+        own_pace: false,
         widget: None,
         look: Look::default(),
         copy_of: None,

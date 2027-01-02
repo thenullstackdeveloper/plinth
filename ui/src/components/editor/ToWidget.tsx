@@ -23,7 +23,7 @@ export function ToWidget({ button, readOnly, onConvert }: ToWidgetProps) {
   return (
     <div className="to-widget">
       <p id={id} className="editor__hint">
-        {[say.canBeWidget, lost.length > 0 && say.losesAsWidget(lost.map((one) => say.lostAsWidget[one])), stops].filter(Boolean).join(" ")}
+        {[say.canBeWidget, lost.length > 0 && say.losesAsWidget(lost.map((one) => say.lostAsWidget[one])), stops, button.reads?.ownPace && say.readAsWidget].filter(Boolean).join(" ")}
       </p>
       <button type="button" className="settings-window__button" aria-describedby={id} disabled={readOnly} onClick={onConvert}>
         {say.toWidget}

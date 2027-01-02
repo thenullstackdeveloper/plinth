@@ -9,6 +9,8 @@ export const plugins = {
   /** Of one that failed: after it goes why, and then what there is to do. */
   turnedOff: "Plinth turned it off.",
   tryAgain: "Turn it on to try again.",
+  /** Of one whose settings could not be read: it goes after why. */
+  unread: "Until it can be read, this is how it comes. Changing anything here tries again.",
   /** What the two buttons beside a number do, by the name of its setting. */
   less: (name: string): string => `“${name}” down`,
   more: (name: string): string => `“${name}” up`,

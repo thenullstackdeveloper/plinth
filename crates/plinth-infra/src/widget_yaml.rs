@@ -207,18 +207,22 @@ fn put(
         return with_edits(text, said, &[Edit::Set(path.into(), new)]);
     }
     let its = json!({ part: new });
-    if !has_some(&path[..1]) {
-        return with_edits(text, said, &[Edit::Set(vec![looks], json!({ look: its }))]);
-    }
-    let edit = Edit::Set(path[..2].into(), its);
-    // A look more among others in lines is in lines too, as the guide writes it.
-    let is_new = at(said, &path[..2]).is_none();
-    if let Some((end, indent, ending)) = room_in_lines(text, &path[..1]).filter(|_| is_new) {
-        let spaces = " ".repeat(indent);
-        let field = format!(
-            "{ending}{spaces}{look}:{ending}{spaces}  {part}: {}",
-            written(value)
-        );
+    // What is not there goes among others in lines in lines too, as the guide writes it.
+    let (edit, among, names) = match has_some(&path[..1]) {
+        true => (Edit::Set(path[..2].into(), its), &path[..1], vec![look]),
+        false => {
+            let edit = Edit::Set(vec![looks], json!({ look: its }));
+            (edit, &path[..0], vec!["looks", look])
+        }
+    };
+    let is_new = at(said, &path[..=among.len()]).is_none();
+    if let Some((end, indent, ending)) = room_in_lines(text, among).filter(|_| is_new) {
+        let mut field = String::new();
+        for (depth, name) in names.iter().enumerate() {
+            field += &format!("{ending}{}{name}:", " ".repeat(indent + 2 * depth));
+        }
+        let spaces = " ".repeat(indent + 2 * names.len());
+        field += &format!("{ending}{spaces}{part}: {}", written(value));
         let mut after = text.to_string();
         after.insert_str(end, &field);
         let mut wanted = said.clone();

@@ -4,10 +4,14 @@
 //! with the lock on (`locked`) and with the mouse let onto the panel (`mouse_free`).
 //!
 //! Of each button: the eight colours it is painted with, what a tap does, whether it is `enabled`,
-//! its icon, its picture and its name. Quit's colour while it is pressed is left out: it changed on
+//! its icon and its picture, by the file or the name each has in the template, and its name. Quit's colour while it is pressed is left out: it changed on
 //! purpose. So are the colours, the icon and the picture of the sidebar of `desktop/` alone, which is
 //! the controls of a ship since then ([`IS_ANOTHER`]): what each does, whether it is `enabled` and its
-//! name are still compared, and so is all of the rest of that template.
+//! name are still compared, and so is all of the rest of that template. But for two: its processor and
+//! its memory are radars now, and no texts ([`METERS`]). Of them the picture and the name are left out,
+//! and their colours, calm, are the ones they had. `tests/night_shift.rs` looks at what they show.
+//!
+//! A page that is new, as that of the meters of `features.yaml`, had no look before ([`NEW`]).
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes. A change of colours is not a reason to rewrite it: it is what it is here to stop.
@@ -23,7 +27,7 @@ use plinth_application::ports::{
 };
 use plinth_application::testing::{InMemoryConfigStore, ShowAllLaunchers, Timeline};
 use plinth_application::Prefs;
-use plinth_domain::{Gesture, SidebarSide, STYLE_TOKENS};
+use plinth_domain::{Gesture, ImageAsset, SidebarSide, STYLE_TOKENS};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
@@ -47,6 +51,12 @@ const FOLDERS: [(&str, &str); 3] = [
 /// The template whose sidebar has another look on purpose: a picture for each of its four buttons,
 /// and another one for two of them while they are on.
 const IS_ANOTHER: &str = "bundled/desktop/";
+
+/// The two buttons of that template that were a text with a reading and have a widget now.
+const METERS: [&str; 2] = ["cpu", "memory"];
+
+/// The pages there were not when this was recorded: their template and their key.
+const NEW: [(&str, &str); 1] = [("bundled/features.yaml", "root/meters")];
 
 /// The rule of panel.css that painted Quit whatever its theme said, as it was before Quit could
 /// have a look of its own. While panel.css has it, it is what is seen; without it, Quit is painted
@@ -145,7 +155,21 @@ fn colours(view: &RenderView, button: &ComponentDto, css_paints_quit: bool) -> V
 
 /// How each button of `view`, of the template `of`, looks, by its id: those of the page and then the
 /// sidebar's.
-fn looks(of: &str, view: &RenderView, css_paints_quit: bool) -> Vec<(String, Value)> {
+///
+/// The id of an image counts those of its template, so one more or one less changes that of others:
+/// what is compared is which of `images` it is.
+fn looks(
+    of: &str,
+    images: &[ImageAsset],
+    view: &RenderView,
+    css_paints_quit: bool,
+) -> Vec<(String, Value)> {
+    let called = |id: &Option<String>| {
+        let id = id.as_deref()?;
+        let (_, index) = id.rsplit_once('i').expect("t<generation>i<index>");
+        let index: usize = index.parse().expect("the index of an image");
+        Some(images[index].origin.to_string())
+    };
     let page = view.view.page.components.iter().map(|b| ("page", b));
     let sidebar = view.sidebar.iter().map(|b| ("sidebar", b));
     page.chain(sidebar)
@@ -154,13 +178,17 @@ fn looks(of: &str, view: &RenderView, css_paints_quit: bool) -> Vec<(String, Val
                 "colours": colours(view, button, css_paints_quit),
                 "does": button.app_action.unwrap_or(button.action_kind),
                 "enabled": button.enabled,
-                "icon": button.icon_id,
-                "image": button.image_id,
+                "icon": called(&button.icon_id),
+                "image": called(&button.image_id),
                 "name": button.label,
             });
             if of == IS_ANOTHER && place == "sidebar" {
                 let look = look.as_object_mut().expect("a look is an object");
                 look.retain(|what, _| !["colours", "icon", "image"].contains(&what.as_str()));
+            }
+            if of == IS_ANOTHER && place == "page" && METERS.contains(&&*button.id) {
+                let look = look.as_object_mut().expect("a look is an object");
+                look.retain(|what, _| !["image", "name"].contains(&what.as_str()));
             }
             (format!("{place}/{}", button.id), look)
         })
@@ -204,6 +232,7 @@ fn views_of(of: &str, folder: &str, name: &str, css_paints_quit: bool) -> Value 
         .load_package(&package)
         .unwrap_or_else(|e| panic!("{name} does not load: {e}"));
     let opened = stilled(&package, &template);
+    let images = template.images();
     let folders = template.folders().iter().map(|f| f.id().as_str());
     let mut views = Map::new();
     for deck in std::iter::once(None).chain(folders.map(Some)) {
@@ -211,22 +240,23 @@ fn views_of(of: &str, folder: &str, name: &str, css_paints_quit: bool) -> Value 
         loop {
             let at = || panel_at(name, &opened.package, deck, page);
             let view = at().render();
-            let rest = looks(of, &view, css_paints_quit);
+            let rest = looks(of, images, &view, css_paints_quit);
             let with_the_lock = locked(name, &mut at()).map_or(Value::Null, |view| {
-                changed(&rest, looks(of, &view, css_paints_quit))
+                changed(&rest, looks(of, images, &view, css_paints_quit))
             });
             let mut free = at();
             free.set_keep_mouse_off(false);
             let free = free.render();
             assert!(!free.mouse_guard, "{name}: the mouse is let on");
-            views.insert(
-                view.view.key.clone(),
+            let is_new = NEW.contains(&(of, &view.view.key));
+            let seen = (!is_new).then(|| {
                 json!({
                     "rest": Value::Object(rest.iter().cloned().collect()),
                     "locked": with_the_lock,
-                    "mouse_free": changed(&rest, looks(of, &free, css_paints_quit)),
-                }),
-            );
+                    "mouse_free": changed(&rest, looks(of, images, &free, css_paints_quit)),
+                })
+            });
+            views.extend(seen.map(|seen| (view.view.key.clone(), seen)));
             page += 1;
             if page == view.view.location.page_count {
                 break;
@@ -329,15 +359,20 @@ fn the_record_has_what_can_change() {
     let locked = &templates["bundled/features.yaml"]["root/keys"]["locked"];
     assert_eq!(locked["sidebar/quit"]["enabled"], false);
 
-    // Only the look of the sidebar of one template is left out, and nothing else of anything.
+    // Only the look of the sidebar of one template is left out, with what its two meters show, and
+    // nothing else of anything.
     let whole = ["colours", "does", "enabled", "icon", "image", "name"];
     for (name, views) in templates {
         for (key, view) in views.as_object().unwrap() {
             for (button, look) in view["rest"].as_object().unwrap() {
                 let has: Vec<&str> = look.as_object().unwrap().keys().map(|k| &**k).collect();
                 let is_left = name == IS_ANOTHER && button.starts_with("sidebar/");
+                let is_meter =
+                    name == IS_ANOTHER && METERS.iter().any(|id| *button == format!("page/{id}"));
                 let wanted = if is_left {
                     &["does", "enabled", "name"][..]
+                } else if is_meter {
+                    &["colours", "does", "enabled", "icon"][..]
                 } else {
                     &whole
                 };

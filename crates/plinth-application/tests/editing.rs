@@ -42,6 +42,7 @@ fn button(id: &str, place: Place, cell: Cell, key: &str) -> EditButton {
         faces: Vec::new(),
         shows: false,
         reads: None,
+        own_pace: false,
         widget: None,
         look: Look::default(),
         copy_of: None,
@@ -1981,6 +1982,7 @@ fn converted(button: &EditButton) -> EditButton {
     EditButton {
         label: "CPU".into(),
         reads: None,
+        own_pace: false,
         widget: Some(meter("radar", "cpu")),
         faces: Vec::new(),
         look: Look {

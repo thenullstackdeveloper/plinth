@@ -1773,6 +1773,25 @@
       ]
     },
     {
+      "component": "cpu_radar",
+      "page": "root/meters",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ],
+            [
+              30,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "open_once",
       "page": "root/folders",
       "template": "bundled/features.yaml",

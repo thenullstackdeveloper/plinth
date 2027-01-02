@@ -60,3 +60,53 @@ fn one_with_a_comment_is_not_taken_away() {
         Ok(String::new())
     );
 }
+
+/// The comments under the last part of a look, and under the last limit, are of what is above them: a look
+/// that is added goes after them. One that is not as far in is of the file.
+#[test]
+fn a_comment_stays_with_what_it_is_under() {
+    for (text, added) in [
+        (
+            "version: 1\nlooks:\n  radar:\n    turn: 4s\n    # mark: '#ff0000'\n\n    # slow\n# The end.\n",
+            "# The end.\n",
+        ),
+        (
+            "version: 1\nlooks:\n  radar:\n    turn: 4s   # slow\n    # the end of it\n",
+            "",
+        ),
+        (
+            "version: 1\nlooks:\n  radar: { turn: 4s }\n    # deep\n  # of all of them\nsettings: { cpu_warn: 75 }\n",
+            "  # of all of them\nsettings: { cpu_warn: 75 }\n",
+        ),
+        (
+            "version: 1\nlooks:\n  radar:\n    turn: 4s\n    # no end",
+            "",
+        ),
+        (
+            "version: 1\nsettings:\n  cpu_warn: 75\n  # cpu_alarm: 90\n# The end.\n",
+            "# The end.\n",
+        ),
+    ] {
+        for end in ["\n", "\r\n"] {
+            let (text, added) = (text.replace('\n', end), added.replace('\n', end));
+            let red = colour(0xff, 0x20, 0x30, 255);
+            let after = with_part(&text, &word("bar"), &word("fill"), Some(&red)).unwrap();
+            let above = text.strip_suffix(&added).unwrap();
+            let above = above.strip_suffix(end).unwrap_or(above);
+            let rest = after.strip_prefix(above).unwrap_or_else(|| panic!("{after}"));
+            let look = rest.strip_suffix(&added).unwrap_or_else(|| panic!("{after}"));
+            assert!(look.contains("bar") && !look.contains('#') || look.contains("#ff2030"), "{after}");
+            let (read, notes) = read_widget(&after);
+            assert_eq!(notes, [], "{after}");
+            assert_eq!(read.looks[&word("bar")][&word("fill")], red, "{after}");
+            assert_eq!(comments_of(&after), comments_of(&text), "{after}");
+            // And it goes as it came; the last line has its end then.
+            let whole = match text.ends_with('\n') {
+                true => text.clone(),
+                false => format!("{text}{end}"),
+            };
+            let without = with_part(&after, &word("bar"), &word("fill"), None);
+            assert_eq!(without, Ok(whole), "{after}");
+        }
+    }
+}
