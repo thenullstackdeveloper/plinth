@@ -8,7 +8,7 @@ import type { Gesture } from "../../editorRules";
 import { type Say, useSay } from "../../keyNames";
 import { leaving } from "../../pagePlaces";
 import { asSeen, placeKey, type Told } from "../../store/editorStore";
-import { canBeWidget, cardOf, toWidget } from "../../widgets";
+import { canBeWidget, cardOf, keysWith, lookOfWidget, partsOf, toWidget, withoutParts, withPart } from "../../widgets";
 import { ReasonText } from "../ReasonText";
 import { WithNames } from "../WithNames";
 import { useLanguage, useLanguageNames } from "../../texts";
@@ -23,6 +23,7 @@ import { Sign } from "./Signs";
 import { StateTabs } from "./StateTabs";
 import { ToWidget } from "./ToWidget";
 import { WidgetPanel } from "./WidgetPanel";
+import { WidgetParts } from "./WidgetParts";
 
 export interface ButtonCardProps {
   template: EditTemplate;
@@ -47,6 +48,8 @@ export interface ButtonCardProps {
   problem?: (Reason & Partial<Pick<EditProblem, "face" | "gesture" | "step">>) | null;
   /** The button as it is after a change; `join` says that it goes on with the change before. */
   onChange: (button: EditButton, join?: string) => void;
+  /** What else of the template is changed from it: what it writes of the look of its widget. */
+  onTemplate?: (change: (template: EditTemplate) => EditTemplate, join?: string) => void;
   /** What was copied last, null for nothing yet. */
   copied?: EditAction | null;
   /** What the pages and the folders it leads to are called, if it is of another template. */
@@ -106,6 +109,7 @@ export function ButtonCard({
   readOnly,
   problem = null,
   onChange,
+  onTemplate = () => {},
   copied = null,
   copiedPlaces = null,
   onCopy,
@@ -195,6 +199,8 @@ export function ButtonCard({
   const going = asks && lost !== undefined ? leaving(template, { folder: lost.id }) : null;
   const page = template.pages.find(({ place }) => placeKey(place) === placeKey(button.place));
   const absent = whyAbsent(button, launchers, say, saved);
+  const card = button.widget == null ? undefined : cardOf(widgets, button.widget);
+  const look = button.widget == null || card === undefined ? undefined : lookOfWidget(card, button.widget);
   return (
     <section ref={tabs} className="editor-card" aria-label={name}>
       <div className="editor__field editor-card__top">
@@ -285,7 +291,24 @@ export function ButtonCard({
       )}
       <GestureTabs template={template} button={button} face={face} gesture={tab} onGesture={setTab}>
         {tab === "widget" ? (
-          <WidgetPanel button={button} card={button.widget == null ? undefined : cardOf(widgets, button.widget)} readOnly={readOnly} onChange={onChange} />
+          <WidgetPanel button={button} card={card} readOnly={readOnly} onChange={onChange}>
+            {card !== undefined && look !== undefined && (
+              <WidgetParts
+                // What is being chosen of a look is not for another one.
+                key={look.id}
+                card={card}
+                look={look}
+                parts={partsOf(template, card, look)}
+                colours={looks?.widgetColours?.[button.id]}
+                keys={keysWith(template, card, look)}
+                images={images}
+                readOnly={readOnly}
+                onPart={(part, value, join) => onTemplate((template) => withPart(template, card, look, part, value), join)}
+                onAllBack={() => onTemplate((template) => withoutParts(template, card, look))}
+                onPicture={onPicture}
+              />
+            )}
+          </WidgetPanel>
         ) : tab === "look" ? (
           <LookPanel
             // What is being chosen in a state is not for another one.

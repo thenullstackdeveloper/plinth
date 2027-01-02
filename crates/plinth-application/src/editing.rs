@@ -4,11 +4,13 @@
 //! [`changes`] between the template that was opened and the draft of the user,
 //! so what nobody touched stays as it is written.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
+use plinth_domain::theme::TokenValue;
 use plinth_domain::{
-    AfterPress, AppAction, ContrastFailure, ImageMeasure, ImageUse, LanguageTag, MemoryUnit,
-    ParamValue, TemplateInvalid, UnsupportedImage, WidgetName, Word,
+    AfterPress, AppAction, ContrastFailure, ImageMeasure, ImagePath, ImageUse, LanguageTag,
+    MemoryUnit, ParamValue, PartValue, Rgba8, TemplateInvalid, UnsupportedImage, WidgetName, Word,
 };
 
 use crate::dto::ThemeVar;
@@ -293,6 +295,66 @@ impl EditTheme {
     }
 }
 
+/// What a template writes for a part of a look of a widget, as the page changes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditPart {
+    /// As the format writes it, in small letters: `#rrggbb`, or `#rrggbbaa` if it is not opaque.
+    Colour(String),
+    /// A file is known by its path from the folder of the template, as any other picture of a
+    /// draft; the `widget.yaml` writes it from its own folder.
+    Image(Picture),
+    /// In milliseconds.
+    Time(u32),
+}
+
+impl EditPart {
+    /// `value`, of the widget `name`, as the page has it.
+    pub fn of(name: &WidgetName, value: &PartValue) -> Self {
+        match value {
+            PartValue::Colour(colour) => Self::Colour(TokenValue::Color(*colour).to_string()),
+            PartValue::Image(path) => {
+                Self::Image(Picture::File(path.in_widget(name).as_str().to_string()))
+            }
+            PartValue::Time(time) => {
+                Self::Time(u32::try_from(time.as_millis()).unwrap_or(u32::MAX))
+            }
+        }
+    }
+
+    /// It as the file of the widget `name` has it; `None` if it is nothing that can be written there: a
+    /// colour that is none, or a picture that is not in the folder of the widget.
+    pub fn value(&self, name: &WidgetName) -> Option<PartValue> {
+        match self {
+            Self::Colour(raw) => colour_in(raw).map(PartValue::Colour),
+            Self::Time(ms) => Some(PartValue::Time(Duration::from_millis((*ms).into()))),
+            Self::Image(Picture::File(path)) => {
+                let own = path.strip_prefix("widgets/")?.strip_prefix(name.as_str())?;
+                let path = ImagePath::parse(own.strip_prefix('/')?).ok()?;
+                Some(PartValue::Image(path))
+            }
+            Self::Image(Picture::Named(_) | Picture::New(_)) => None,
+        }
+    }
+}
+
+/// The colour `raw` writes, `#rrggbb` or `#rrggbbaa`.
+fn colour_in(raw: &str) -> Option<Rgba8> {
+    let digits = raw.strip_prefix('#')?;
+    if !matches!(digits.len(), 6 | 8) || !digits.bytes().all(|one| one.is_ascii_hexdigit()) {
+        return None;
+    }
+    let all = u32::from_str_radix(digits, 16).ok()?;
+    let [r, g, b, a] = match digits.len() {
+        8 => all,
+        _ => all << 8 | 0xff,
+    }
+    .to_be_bytes();
+    Some(Rgba8 { r, g, b, a })
+}
+
+/// What a template changes of the looks of a widget: the parts of each look, by its name.
+pub type EditLooks = BTreeMap<Word, BTreeMap<Word, EditPart>>;
+
 /// A template, to edit it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditTemplate {
@@ -306,6 +368,9 @@ pub struct EditTemplate {
     pub panel_background: Option<Picture>,
     pub long_press_ms: u32,
     pub double_tap_ms: u32,
+    /// What it changes of the looks of each widget, for all its buttons that have it. What its
+    /// `widget.yaml` says besides is not of a draft: it stays in the file.
+    pub widget_looks: BTreeMap<WidgetName, EditLooks>,
 }
 
 /// Where a background goes.
@@ -407,6 +472,14 @@ pub enum Change {
     ToWidget {
         id: String,
         widget: EditWidget,
+    },
+    /// A part of a look of a widget, in the `widget.yaml` of the template and not in its text; `None`
+    /// leaves the one the widget comes with.
+    WidgetPart {
+        widget: WidgetName,
+        look: Word,
+        part: Word,
+        value: Option<PartValue>,
     },
     /// A folder more, at the end of the others, without pages: each of them is
     /// an `AddPage`.
@@ -698,7 +771,44 @@ pub fn changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
                 cols: page.cols,
             }),
     );
+    all.extend(look_changes(from, to));
     all
+}
+
+/// The parts of the looks of the widgets of `template`, each by its widget, its look and its name; `None`
+/// for one that cannot be written.
+pub fn parts_of(
+    template: &EditTemplate,
+) -> BTreeMap<(&WidgetName, &Word, &Word), Option<PartValue>> {
+    let looks = template.widget_looks.iter();
+    let looks = looks.flat_map(|(name, looks)| looks.iter().map(move |look| (name, look)));
+    let parts = looks.flat_map(|(name, (look, parts))| {
+        let parts = parts.iter();
+        parts.map(move |(part, value)| ((name, look, part), value.value(name)))
+    });
+    parts.collect()
+}
+
+/// What changes of the looks of the widgets, part by part, in the order of their names. One that cannot be
+/// written is no change: [`parts_of`] says which.
+fn look_changes(from: &EditTemplate, to: &EditTemplate) -> Vec<Change> {
+    let (was, now) = (parts_of(from), parts_of(to));
+    let all: BTreeSet<_> = was.keys().chain(now.keys()).copied().collect();
+    let changed = all.into_iter().filter_map(|at| {
+        let value = match (was.get(&at), now.get(&at)) {
+            (was, Some(Some(now))) if was != Some(&Some(now.clone())) => Some(now.clone()),
+            (Some(_), None) => None,
+            _ => return None,
+        };
+        let (widget, look, part) = at;
+        Some(Change::WidgetPart {
+            widget: widget.clone(),
+            look: look.clone(),
+            part: part.clone(),
+            value,
+        })
+    });
+    changed.collect()
 }
 
 /// `old` with nothing of what a widget does not take, if `new` is that button with a
@@ -1022,6 +1132,24 @@ pub enum PictureProblem {
     Unreadable { file: String, detail: String },
 }
 
+/// Why the `widget.yaml` of a template can only be changed by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByHand {
+    /// It is a link, or cannot be opened.
+    NotRead,
+    /// It is no YAML Plinth reads, or is written in a way that it cannot change.
+    NotYaml,
+    /// It is as large as one can be, or larger.
+    TooLarge,
+    UnknownVersion,
+    /// Its `looks`, or one of them, are not parts with their values.
+    WrongKind,
+    /// It uses `&` or `*`.
+    Shortcuts,
+    /// The template has more of its widgets, all together, than what is read to change it.
+    TooMuch,
+}
+
 /// Why a template was not opened, or what was done to it not saved.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EditError {
@@ -1036,6 +1164,16 @@ pub enum EditError {
     /// Its file is not as it was when it was opened.
     #[error("the file changed since it was opened")]
     Changed,
+    /// What it changes of this widget is not as it was when it was opened.
+    #[error("the file `{0}` changed since it was opened")]
+    WidgetChanged(String),
+    /// The `widget.yaml` of this widget is the new one and the template is the one there was: the
+    /// second could not be written, nor the first one put back.
+    #[error("the file `{file}` was written and the template was not: {why}")]
+    HalfSaved { file: String, why: String },
+    /// What it changes of this widget is in `file`, and is not changed here.
+    #[error("the file `{file}` can only be changed by hand: {why:?}")]
+    WidgetByHand { file: String, why: ByHand },
     /// Its file, changed, would not say what was asked, so it was not written.
     #[error("the change could not be written without touching something else")]
     NotWhatWasAsked,
@@ -1147,6 +1285,7 @@ mod tests {
             panel_background: None,
             long_press_ms: 400,
             double_tap_ms: 300,
+            widget_looks: BTreeMap::new(),
         }
     }
 

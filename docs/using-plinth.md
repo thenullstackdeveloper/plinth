@@ -441,6 +441,20 @@ or moves the panel.
   (`Radar`, `Gauge` or `Bar`), and whether its **Number** is seen. The memory is said in percent or in gigabytes.
   While the button is called as Plinth called it, `CPU` or `RAM`, its name changes with what it measures; one of
   yours stays. Under **Look** there is no icon, and the image goes behind the drawing.
+- Under that, `Radar in this template` (or `Gauge`, or `Bar`) has the colours, the images and the time of the drawing that
+  the template can change: those of the drawing and those of the key. They are for every key of the template
+  with that drawing, on any page and in any folder, and it says how many there are. They are seen at once in the small
+  page, and on the panel once you save.
+  - A colour is shown as it is painted. One you do not choose goes lighter or darker by itself if it is not told from its
+    key; one you choose is used as it is, and it says there if it has too little contrast. Over an image Plinth cannot measure it.
+  - `Glass` is an image under the drawing, and `Glass in the alarm`, the one of the alarm. They are like any other image
+    of a button, and go in the folder of the template when you save.
+  - The arrow beside a part takes it back to the default, and **Back to the default**, at the end, all of those of the
+    drawing. Each one is undone at once.
+  - All of it is saved in a file of its own, `widget.yaml`, together with the template: both or neither. The limits it
+    may have stay as they are: here you change yours, in [Plugins](#plugins). If that file cannot be read, or changed without losing
+    something, it says why there, and is changed by hand: see
+    [What a template changes of a widget](templates.md#what-a-template-changes-of-a-widget).
 - The small page shows each widget with its drawing and its colours, those of the template too, always at 46 % for the
   processor and 61 % for the memory: nothing is read there. Your limits of [Plugins](#plugins) count there too. If you
   turned Performance Meter off there, or it stopped, its tab says so, and you can change it all the same. The list says
@@ -520,21 +534,31 @@ next time you open Plinth, and every application that used the other uses the co
 is only waiting, for its display or for room, it is still your choice, and the copy stays in your templates.
 If the list of applications cannot be read or written, the copy is saved all the same, and it says which ones go on with the other.
 
-**The first picture makes a folder of a template that is a single file,** which has no place for one. It asks when you
+**The first picture makes a folder of a template that is a single file,** which has no place for one, and so does the
+first colour, image or time of the drawing of a widget. It asks when you
 save, and says how the folder will be called: as the file, unless that name does not do for a folder or there is one
 called so. **Cancel** saves nothing, and your changes are still there.
 
 It is the same template, with its title and its applications, and the file goes at the end. If the list of
-applications cannot be written, or that it is the one you chose, the file stays, and it says so. Undoing takes the picture away, and the template is still
+applications cannot be written, or that it is the one you chose, the file stays, and it says so. Undoing takes the picture or the colour away, and the template is still
 a folder. A picture you no longer use stays in it: Plinth deletes none of yours.
 
-If the file changed outside Plinth since it was opened, nothing is written over it. Pick **Read it
+If the file changed outside Plinth since it was opened, or the `widget.yaml` of one of its widgets, nothing is written over
+it, not even in the other one. Pick **Read it
 again, without my changes**, or **Save mine in a copy**, which becomes the one you chose and leaves the
 applications as they are.
 
 In the file only what you changed is another: the comments, the order and the rest stay as they are. A
 comment in the same line as something that goes, goes with it. If the change cannot be written so, nothing
 is, and it says so. A template that uses the YAML signs `&` and `*` is shown, and is changed by hand.
+
+If Windows lets Plinth write the `widget.yaml` and not the template, the first one goes back to what it was. If that cannot
+be done either, it says which file is the new one: save again, and the rest is written.
+
+If the computer goes off while it saves, the template opens all the same. What it was writing of a widget is left beside its
+`widget.yaml`, in files called `.widget.yaml.plinth-new` and `.widget.yaml.plinth-old`, the second with what it said before. Plinth
+does not count them, nor does it copy them with the template, and your next save takes them away. If it was writing the template,
+there is a `template.yaml.new` too, which stays: you can delete it.
 
 ### Applications
 

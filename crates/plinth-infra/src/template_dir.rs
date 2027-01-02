@@ -18,21 +18,23 @@
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
 //!
 //! The images they put on a button or behind the panel and its pages go in the
-//! `images` of its folder, and never over a file that is there. For the first one of a template that is a file
+//! `images` of its folder, those of a widget in the folder of that widget, and never over a file that is there.
+//! What they change of the looks of a widget goes in its `widget.yaml`, which is written with the template, both or
+//! neither. For the first one of either of a template that is a file
 //! alone, with their yes, a folder is made with all of it, and the file goes
-//! last. An image nothing has any more stays.
+//! last. An image nothing has any more stays; a `widget.yaml` with nothing left in it goes, and its folder if it is empty.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use plinth_application::{ImageProblem, ReadProblem, TemplateError};
-use plinth_domain::{ImagePath, WidgetName};
+use plinth_application::{ByHand, ImageProblem, ReadProblem, TemplateError};
+use plinth_domain::{ImagePath, ImageUse, WidgetName};
 
 use crate::data_dir::DataDir;
-use crate::widget_yaml::WIDGET_FILE;
+use crate::widget_yaml::{why_by_hand, MAX_WIDGET_FILE, WIDGET_FILE};
 
 /// The file a template folder holds its YAML in.
 pub const FOLDER_TEMPLATE_FILE: &str = "template.yaml";
@@ -124,11 +126,41 @@ pub(crate) fn is_gone(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound)
 }
 
+/// The texts of a template: its own, and the `widget.yaml` of each widget it changes something of.
+/// One that is there and cannot be read as a text is not here.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Texts {
+    pub template: String,
+    pub widgets: BTreeMap<WidgetName, String>,
+}
+
+impl Texts {
+    /// Those of a template that changes nothing of any widget.
+    pub fn alone(template: impl Into<String>) -> Self {
+        Self {
+            template: template.into(),
+            widgets: BTreeMap::new(),
+        }
+    }
+
+    /// How many bytes they are.
+    pub fn size(&self) -> usize {
+        let widgets = self.widgets.values().map(String::len);
+        self.template.len() + widgets.sum::<usize>()
+    }
+}
+
 /// Why a template that is there was not written over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotWritten {
     /// It does not say what was read of it, or it is gone.
     Changed,
+    /// The `widget.yaml` of this widget does not say what was read of it, or it is gone, or there is
+    /// one where there was none.
+    WidgetChanged(WidgetName),
+    /// The `widget.yaml` of this widget says what is new, and the template what it said: it could not be
+    /// written, for this, nor the first one put back.
+    Half(WidgetName, TemplateError),
     Template(TemplateError),
 }
 
@@ -155,6 +187,14 @@ impl TemplatePackage {
             assets: TemplateAssets::None,
         }
     }
+
+    /// Its text and those of what it changes of its widgets.
+    pub fn texts(&self) -> Texts {
+        Texts {
+            template: self.yaml.clone(),
+            widgets: self.assets.widget_texts(),
+        }
+    }
 }
 
 /// Where a template's images are read from.
@@ -164,10 +204,12 @@ pub enum TemplateAssets {
     None,
     /// A template folder: its images are files below it.
     Folder(PathBuf),
-    /// Those of `folder`, if there is one, with `new` over them: images that are not written yet.
+    /// Those of `folder`, if there is one, with `new` over them: images that are not written yet. What
+    /// it changes of its widgets is `widgets`, if they are given, and not what its files say.
     WithNew {
         folder: Option<PathBuf>,
         new: Arc<BTreeMap<ImagePath, Arc<[u8]>>>,
+        widgets: Option<Arc<BTreeMap<WidgetName, String>>>,
     },
 }
 
@@ -179,7 +221,33 @@ impl TemplateAssets {
         }
         Self::WithNew {
             folder: self.folder().map(Path::to_path_buf),
+            widgets: self.given_widgets().cloned(),
             new: Arc::new(new),
+        }
+    }
+
+    /// These with `widgets` as what the template changes of its widgets, in the place of every text there
+    /// is of it in its folder. A file that cannot be read as a text stays.
+    pub fn with_widgets(self, widgets: BTreeMap<WidgetName, String>) -> Self {
+        Self::WithNew {
+            folder: self.folder().map(Path::to_path_buf),
+            new: self.new_ones(),
+            widgets: Some(Arc::new(widgets)),
+        }
+    }
+
+    /// The images that are not written yet.
+    pub fn new_ones(&self) -> Arc<BTreeMap<ImagePath, Arc<[u8]>>> {
+        match self {
+            Self::WithNew { new, .. } => Arc::clone(new),
+            Self::None | Self::Folder(_) => Arc::default(),
+        }
+    }
+
+    fn given_widgets(&self) -> Option<&Arc<BTreeMap<WidgetName, String>>> {
+        match self {
+            Self::WithNew { widgets, .. } => widgets.as_ref(),
+            Self::None | Self::Folder(_) => None,
         }
     }
 
@@ -224,40 +292,54 @@ impl TemplateAssets {
             return Err(TemplateError::Image(ImageProblem::SingleFile));
         };
         let found = Found::in_folder(root, path.parts(), max_bytes);
-        found.and_then(|found| found.read(max_bytes)).map_err(|e| {
-            let (path, max) = (shown(), max_bytes);
-            TemplateError::Image(match e {
-                FileProblem::LeavesTheFolder => ImageProblem::LeavesTheFolder { path },
-                FileProblem::System(e) => ImageProblem::Unreadable {
-                    path,
-                    detail: e.to_string(),
-                },
-                FileProblem::NotARegularFile => ImageProblem::NotARegularFile { path },
-                FileProblem::TooLarge { bytes } => ImageProblem::TooLarge { path, bytes, max },
-                FileProblem::Grew => ImageProblem::Grew { path, max },
-            })
-        })
+        let bytes = found.and_then(|found| found.read(max_bytes));
+        bytes.map_err(|e| e.of_an_image(path, max_bytes))
     }
 
     /// The image at `path` with what [`TemplateAssets::read`] checks before it opens
-    /// it, and without opening it. `None` if it cannot be read, or is not written yet.
-    pub(crate) fn find(&self, path: &ImagePath, max_bytes: u64) -> Option<Found> {
-        if self.unwritten(path).is_some() {
-            return None;
-        }
-        Found::in_folder(self.folder()?, path.parts(), max_bytes).ok()
+    /// it, and without opening it. One that is not written yet is not in the folder.
+    pub(crate) fn find(&self, path: &ImagePath, max_bytes: u64) -> Result<Found, TemplateError> {
+        let Some(folder) = self.folder() else {
+            return Err(TemplateError::Image(ImageProblem::SingleFile));
+        };
+        let found = Found::in_folder(folder, path.parts(), max_bytes);
+        found.map_err(|e| e.of_an_image(path, max_bytes))
+    }
+
+    /// Whether there is an image at `path` that can be one of `use_` by how large its file is: it is not
+    /// opened.
+    pub fn may_be_read(&self, path: &ImagePath, use_: ImageUse) -> bool {
+        self.find(path, use_.limits().max_bytes).is_ok()
     }
 
     /// Whether the template has something where what it changes of the widget `name`
     /// is said, be it a file that can be read or not. Of a name Windows keeps for a
     /// device it has nothing: no folder is called so.
-    pub(crate) fn has_widget_file(&self, name: &WidgetName) -> bool {
-        let Some(folder) = self.folder() else {
-            return false;
-        };
-        let mut file = folder.to_path_buf();
-        file.extend(widget_file(name));
-        !is_reserved(name.as_str()) && !is_gone(&file)
+    pub fn has_widget_file(&self, name: &WidgetName) -> bool {
+        let is_there = self.folder().is_some_and(|folder| {
+            !is_reserved(name.as_str()) && !is_gone(&widget_path_in(folder, name))
+        });
+        match self.given_widgets() {
+            Some(given) => {
+                given.contains_key(name)
+                    || is_there
+                        && self
+                            .folder()
+                            .is_some_and(|all| widget_text(all, name).is_none())
+            }
+            None => is_there,
+        }
+    }
+
+    /// The text of each file the template has of its widgets, of those that can be read as one: no link
+    /// is followed. If they are more than [`MOST_OF_WIDGETS`] there is none: they stay as they are, and
+    /// [`TemplateAssets::why_by_hand`] says it.
+    pub fn widget_texts(&self) -> BTreeMap<WidgetName, String> {
+        match (self.given_widgets(), self.folder()) {
+            (Some(given), _) => (**given).clone(),
+            (None, Some(folder)) => widget_texts_in(folder),
+            (None, None) => BTreeMap::new(),
+        }
     }
 
     /// Reads what the template changes of the widget `name`, at most `max_bytes`, with
@@ -267,14 +349,124 @@ impl TemplateAssets {
         name: &WidgetName,
         max_bytes: u64,
     ) -> Result<Vec<u8>, FileProblem> {
+        if let Some(text) = self.given_widgets().and_then(|given| given.get(name)) {
+            return Ok(text.clone().into_bytes());
+        }
         let folder = self.folder().ok_or(FileProblem::NotARegularFile)?;
         Found::in_folder(folder, widget_file(name).into_iter(), max_bytes)?.read(max_bytes)
     }
+
+    /// The widgets with a file in the folder of the template that is not one of [`TemplateAssets::widget_texts`],
+    /// `texts` being those.
+    pub fn unread_widgets(&self, texts: &BTreeMap<WidgetName, String>) -> BTreeSet<WidgetName> {
+        let all = self.folder().map(widgets_with_a_file).unwrap_or_default();
+        all.into_iter()
+            .filter(|name| !texts.contains_key(name))
+            .collect()
+    }
+
+    /// Why what the template changes of the widget `name` can only be changed by hand, if so.
+    pub fn why_by_hand(&self, name: &WidgetName) -> Option<ByHand> {
+        let is_too_much = |folder: &Path| widgets_in(folder).is_none();
+        if self.given_widgets().is_none() && self.folder().is_some_and(is_too_much) {
+            return Some(ByHand::TooMuch);
+        }
+        if !self.has_widget_file(name) {
+            return None;
+        }
+        match self.read_widget_file(name, MAX_WIDGET_FILE) {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => why_by_hand(&text),
+                Err(_) => Some(ByHand::NotYaml),
+            },
+            Err(FileProblem::TooLarge { .. } | FileProblem::Grew) => Some(ByHand::TooLarge),
+            Err(_) => Some(ByHand::NotRead),
+        }
+    }
+}
+
+/// The folder of a template where that of each widget is.
+pub(crate) const WIDGETS: &str = "widgets";
+
+/// The path of the file of the widget `name` from the folder of its template.
+pub fn widget_path(name: &WidgetName) -> String {
+    widget_file(name).join("/")
+}
+
+fn widget_path_in(folder: &Path, name: &WidgetName) -> PathBuf {
+    let mut file = folder.to_path_buf();
+    file.extend(widget_file(name));
+    file
+}
+
+/// What the file of the widget `name` says in `folder`, that of a template, if it is a text that is read.
+fn widget_text(folder: &Path, name: &WidgetName) -> Option<String> {
+    let parts = widget_file(name).into_iter();
+    let found = Found::in_folder(folder, parts, MAX_WIDGET_FILE).ok()?;
+    String::from_utf8(found.read(MAX_WIDGET_FILE).ok()?).ok()
+}
+
+/// The widgets with something in the place of their file in `folder`, that of a template, whatever it is.
+fn widgets_with_a_file(folder: &Path) -> BTreeSet<WidgetName> {
+    let all = folder.join(WIDGETS);
+    if !std::fs::symlink_metadata(&all).is_ok_and(|meta| meta.is_dir()) {
+        return BTreeSet::new();
+    }
+    let entries = std::fs::read_dir(all).into_iter().flatten().flatten();
+    // Written in capitals it is the same folder on many disks, and on the others it is none of a widget.
+    let names = entries.filter_map(|entry| {
+        let name = entry.file_name().to_str()?.to_ascii_lowercase();
+        WidgetName::new(&name)
+    });
+    names
+        .filter(|name| !is_reserved(name.as_str()) && !is_gone(&widget_path_in(folder, name)))
+        .collect()
+}
+
+/// Those whose file may be a text, or `None` if they are more, by their sizes, than [`MOST_OF_WIDGETS`]: none
+/// of them has been opened then.
+fn widgets_in(folder: &Path) -> Option<BTreeSet<WidgetName>> {
+    let mut left = MOST_OF_WIDGETS;
+    let mut all = BTreeSet::new();
+    for name in widgets_with_a_file(folder) {
+        let parts = widget_file(&name).into_iter();
+        let Ok(found) = Found::in_folder(folder, parts, MAX_WIDGET_FILE) else {
+            continue;
+        };
+        left = left.checked_sub(weight_of(found.bytes))?;
+        all.insert(name);
+    }
+    Some(all)
+}
+
+/// See [`TemplateAssets::widget_texts`].
+fn widget_texts_in(folder: &Path) -> BTreeMap<WidgetName, String> {
+    let names = widgets_in(folder).unwrap_or_default().into_iter();
+    names
+        .filter_map(|name| Some((name.clone(), widget_text(folder, &name)?)))
+        .collect()
+}
+
+/// The most that is read of the files of the widgets of a template to change it, all together: what the 16 a
+/// template can use have at the most. Somebody may have put thousands there.
+const MOST_OF_WIDGETS: u64 = 16 * MAX_WIDGET_FILE;
+
+/// What a file of `bytes` takes of [`MOST_OF_WIDGETS`]: a small one has to be opened too.
+fn weight_of(bytes: u64) -> u64 {
+    bytes.max(1024)
+}
+
+/// Whether `widgets`, once they are written, would be read again.
+pub(crate) fn would_be_read(widgets: &BTreeMap<WidgetName, String>) -> bool {
+    let weights = widgets
+        .values()
+        .map(|text| weight_of(u64::try_from(text.len()).unwrap_or(u64::MAX)));
+    weights.fold(0, u64::saturating_add) <= MOST_OF_WIDGETS
 }
 
 /// The path of what a template changes of the widget `name`, by its parts.
 fn widget_file(name: &WidgetName) -> [&str; 3] {
-    ["widgets", name.as_str(), WIDGET_FILE]
+    [WIDGETS, name.as_str(), WIDGET_FILE]
 }
 
 /// Why a file of a template is not read.
@@ -289,6 +481,23 @@ pub(crate) enum FileProblem {
     },
     /// It was small enough when it was looked at, and no longer.
     Grew,
+}
+
+impl FileProblem {
+    /// It, of the image at `path`, of which at most `max` bytes are read.
+    fn of_an_image(self, path: &ImagePath, max: u64) -> TemplateError {
+        let path = path.as_str().to_string();
+        TemplateError::Image(match self {
+            Self::LeavesTheFolder => ImageProblem::LeavesTheFolder { path },
+            Self::System(e) => ImageProblem::Unreadable {
+                path,
+                detail: e.to_string(),
+            },
+            Self::NotARegularFile => ImageProblem::NotARegularFile { path },
+            Self::TooLarge { bytes } => ImageProblem::TooLarge { path, bytes, max },
+            Self::Grew => ImageProblem::Grew { path, max },
+        })
+    }
 }
 
 /// A file of the folder of a template that can be opened: see
@@ -368,6 +577,24 @@ pub fn read_capped(reader: impl Read, max_bytes: u64) -> Result<Vec<u8>, CappedE
 #[cfg(any(test, feature = "testing"))]
 type ActOnPath = Box<dyn Fn(&Path) + Send + Sync>;
 
+/// What is done to a file to write over a template, one thing after another.
+#[cfg(any(test, feature = "testing"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WriteStep {
+    /// What is new of it is written apart.
+    Apart,
+    /// It is looked at for the last time.
+    LastLook,
+    /// What is new takes its place.
+    InPlace,
+    /// What there was takes its place again, or it goes if there was none: what came after failed.
+    PutBack,
+}
+
+/// What a test does at each of them, with the file it is for; an error is that of the system.
+#[cfg(any(test, feature = "testing"))]
+type AtStep = Box<dyn Fn(WriteStep, &Path) -> std::io::Result<()> + Send + Sync>;
+
 pub struct TemplateDir {
     root: PathBuf,
     /// What a test does right before the last look of a write.
@@ -376,6 +603,9 @@ pub struct TemplateDir {
     /// What a test does right before what is new is written apart, with its path.
     #[cfg(any(test, feature = "testing"))]
     before_apart: Option<ActOnPath>,
+    /// What a test does at each step of a write.
+    #[cfg(any(test, feature = "testing"))]
+    at_step: Option<AtStep>,
 }
 
 impl TemplateDir {
@@ -386,6 +616,8 @@ impl TemplateDir {
             before_last_look: None,
             #[cfg(any(test, feature = "testing"))]
             before_apart: None,
+            #[cfg(any(test, feature = "testing"))]
+            at_step: None,
         }
     }
 
@@ -403,6 +635,17 @@ impl TemplateDir {
     #[cfg(any(test, feature = "testing"))]
     pub fn before_apart(&mut self, act: impl Fn(&Path) + Send + Sync + 'static) {
         self.before_apart = Some(Box::new(act));
+    }
+
+    /// Does `act` right before each step of a write over a template that is there, with the file the
+    /// step is for, by the name it has in the end: the images that are new, each `widget.yaml` and the
+    /// template. An error of `act` is what the system says of that step, which is not done.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn at_each_step(
+        &mut self,
+        act: impl Fn(WriteStep, &Path) -> std::io::Result<()> + Send + Sync + 'static,
+    ) {
+        self.at_step = Some(Box::new(act));
     }
 
     /// The user's templates in `data`.
@@ -491,86 +734,276 @@ impl TemplateDir {
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
     ) -> Result<(), TemplateError> {
         // Reading it first refuses what is not a template.
-        let as_read = self.read(name)?.yaml;
-        self.write_over(name, &as_read, yaml, new)
+        let as_read = self.read(name)?.texts();
+        let texts = Texts {
+            template: yaml.to_string(),
+            widgets: as_read.widgets.clone(),
+        };
+        self.write_over(name, &as_read, &texts, new)
             .map_err(|error| match error {
-                NotWritten::Changed => {
+                NotWritten::Changed | NotWritten::WidgetChanged(_) => {
                     let why = std::io::Error::other(IN_THE_MEANTIME);
                     io_err(&self.yaml_of(name), why)
                 }
-                NotWritten::Template(error) => error,
+                NotWritten::Template(error) | NotWritten::Half(_, error) => error,
             })
     }
 
-    /// Writes `yaml` as the template `name`, by the name `list` gives it, over
+    /// Writes `texts` as the template `name`, by the name `list` gives it, over
     /// `as_read`, with the images `new`. All of it is written apart, the images
     /// too, and then takes its place, so a write that stops half way leaves the
-    /// one there was. The last thing before that is to look at the file again:
-    /// what somebody else wrote by then stays. If it is not written nothing of
-    /// it is left, and nothing else is taken away. No image goes over a file
-    /// that is there.
+    /// one there was. The last thing before that is to look at its files again:
+    /// what somebody else wrote by then stays, also in one that was not going to
+    /// change. If it is not written nothing of it is left, and nothing else is
+    /// taken away. No image goes over a file that is there.
+    ///
+    /// The `widget.yaml` of each widget goes first, and then the template. If one cannot take its place those
+    /// before it are put back; if that cannot be either, [`NotWritten::Half`] says what is left. A widget
+    /// that is not in `texts` has no file, nor a folder if nothing else is in it.
     pub fn write_over(
         &self,
         name: &str,
-        as_read: &str,
-        yaml: &str,
+        as_read: &Texts,
+        texts: &Texts,
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
     ) -> Result<(), NotWritten> {
         let package = match self.read(name) {
-            Ok(package) if package.yaml == as_read => package,
+            Ok(package) if package.yaml == as_read.template => package,
             // Gone, or renamed, is another way to change.
             Ok(_) | Err(TemplateError::Read(_)) => return Err(NotWritten::Changed),
             Err(error) => return Err(error.into()),
         };
-        let file = self.yaml_of(name);
-        may_change(&file, name)?;
-        let mut made = Made::default();
-        let images = match (package.assets.folder(), new.is_empty()) {
-            (_, true) => Ok(()),
-            (Some(folder), false) => made.write_all(folder, new),
-            (None, false) => Err(TemplateError::Image(ImageProblem::SingleFile)),
-        };
-        let apart = self.free_apart(&file);
-        #[cfg(any(test, feature = "testing"))]
-        if let Some(act) = &self.before_apart {
-            act(&apart);
+        let (was, there) = (&as_read.widgets, package.assets.widget_texts());
+        let mut names = was.keys().chain(there.keys());
+        if let Some(widget) = names.find(|widget| was.get(widget) != there.get(widget)) {
+            return Err(NotWritten::WidgetChanged(widget.clone()));
         }
-        let written = images.map_err(NotWritten::from).and_then(|()| {
-            // If it fails, what is there is of whoever made it meanwhile.
-            write_new(&apart, yaml.as_bytes()).map_err(|e| io_err(&file, e))?;
-            self.last_look(&file, name, as_read)
-                .and_then(|()| std::fs::rename(&apart, &file).map_err(|e| io_err(&file, e).into()))
-                .inspect_err(|_| {
-                    let _ = std::fs::remove_file(&apart);
-                })
-        });
+        let folder = package.assets.folder();
+        if folder.is_none() && !(new.is_empty() && texts.widgets.is_empty()) {
+            return Err(TemplateError::Image(ImageProblem::SingleFile).into());
+        }
+        let mut files = self.files_of(name, folder, as_read, texts);
+        let mut made = Made::default();
+        let written = self
+            .write_apart(&mut files, name, folder, new, &mut made)
+            .and_then(|()| self.last_look(&files, name))
+            .and_then(|()| self.put_in_place(&mut files));
+        for left in files
+            .iter_mut()
+            .flat_map(|one| [&mut one.apart, &mut one.kept])
+        {
+            if let Some(left) = left.take() {
+                let _ = std::fs::remove_file(left);
+            }
+        }
+        if let (Ok(()), Some(folder)) = (&written, folder) {
+            clear_apart(folder);
+        }
+        for file in files.iter().filter(|file| file.now.is_none()) {
+            if written.is_ok() || file.is_left {
+                file.take_empty_folders_away();
+            }
+        }
         if written.is_err() {
+            // What a widget that is the new one names has to be there.
+            let of_left = files.iter().filter(|file| file.is_left);
+            let folders: Vec<&Path> = of_left.filter_map(|file| file.path.parent()).collect();
+            made.files
+                .retain(|image| !folders.iter().any(|folder| image.starts_with(folder)));
             made.take_away();
         }
         written
     }
 
-    /// Whether `file`, of the template `name`, can still give its place to what
-    /// was made of `as_read`.
-    fn last_look(&self, file: &Path, name: &str, as_read: &str) -> Result<(), NotWritten> {
+    /// The files of `texts`, those of the widgets first and then the template `name`, with what each one
+    /// said in `as_read`.
+    fn files_of<'a>(
+        &self,
+        name: &str,
+        folder: Option<&Path>,
+        as_read: &'a Texts,
+        texts: &'a Texts,
+    ) -> Vec<OneFile<'a>> {
+        let (was, now) = (&as_read.widgets, &texts.widgets);
+        let names: BTreeSet<_> = was.keys().chain(now.keys()).collect();
+        let widgets = folder.into_iter().flat_map(|folder| {
+            let names = names.iter();
+            names.map(move |widget| {
+                let text = |all: &'a BTreeMap<WidgetName, String>| all.get(*widget);
+                OneFile {
+                    path: widget_path_in(folder, widget),
+                    widget: Some((*widget, folder.to_path_buf())),
+                    was: text(was).map(String::as_str),
+                    now: text(now).map(String::as_str),
+                    apart: None,
+                    kept: None,
+                    is_left: false,
+                }
+            })
+        });
+        let template = OneFile {
+            path: self.yaml_of(name),
+            widget: None,
+            was: Some(&as_read.template),
+            now: Some(&texts.template),
+            apart: None,
+            kept: None,
+            is_left: false,
+        };
+        widgets.chain([template]).collect()
+    }
+
+    /// Writes the images `new` and, apart, what each of `files` will say, and what one said that may have
+    /// to be put back.
+    fn write_apart(
+        &self,
+        files: &mut [OneFile<'_>],
+        name: &str,
+        folder: Option<&Path>,
+        new: &BTreeMap<ImagePath, Arc<[u8]>>,
+        made: &mut Made,
+    ) -> Result<(), NotWritten> {
+        // One that cannot be written over is no reason to begin.
+        for file in files.iter().filter(|file| file.changes()) {
+            file.may_be_changed(name)?;
+        }
+        for (folder, (path, bytes)) in folder
+            .iter()
+            .flat_map(|all| new.iter().map(move |one| (all, one)))
+        {
+            #[cfg(any(test, feature = "testing"))]
+            self.ask(WriteStep::Apart, &folder.join(path.as_str()))?;
+            made.write_image(folder, path, bytes)?;
+        }
+        let last = files.iter().rposition(OneFile::changes);
+        for (at, file) in files.iter_mut().enumerate() {
+            if !file.changes() {
+                continue;
+            }
+            if let Some(now) = file.now {
+                if let Some((widget, folder)) = &file.widget {
+                    made.is_folder(&folder.join(WIDGETS))?;
+                    made.is_folder(&folder.join(WIDGETS).join(widget.as_str()))?;
+                }
+                let apart = file.free_beside(NEW);
+                self.write_one_apart(&file.path, &apart, now)?;
+                file.apart = Some(apart);
+            }
+            if let Some(was) = file.was.filter(|_| Some(at) != last) {
+                let kept = file.free_beside(OLD);
+                self.write_one_apart(&file.path, &kept, was)?;
+                file.kept = Some(kept);
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes `text`, of `file`, in `apart`, where there is nothing. If it fails, what is there is of
+    /// whoever made it meanwhile.
+    fn write_one_apart(&self, file: &Path, apart: &Path, text: &str) -> Result<(), TemplateError> {
+        #[cfg(any(test, feature = "testing"))]
+        self.ask(WriteStep::Apart, file)?;
+        #[cfg(any(test, feature = "testing"))]
+        if let Some(act) = &self.before_apart {
+            act(apart);
+        }
+        write_new(apart, text.as_bytes()).map_err(|e| io_err(file, e))
+    }
+
+    /// Whether every one of `files`, of the template `name`, can still give its place to what was made of
+    /// what was read of it. Nothing comes between this and that.
+    fn last_look(&self, files: &[OneFile<'_>], name: &str) -> Result<(), NotWritten> {
         #[cfg(any(test, feature = "testing"))]
         if let Some(act) = &self.before_last_look {
             act();
         }
-        let there = std::fs::read_to_string(file);
-        if there.is_ok_and(|there| there == as_read) {
-            Ok(may_change(file, name)?)
-        } else {
-            Err(NotWritten::Changed)
+        for file in files {
+            #[cfg(any(test, feature = "testing"))]
+            self.ask(WriteStep::LastLook, &file.path)?;
+            if !file.says(file.was).unwrap_or(false) {
+                return Err(file.changed());
+            }
+            if file.changes() && file.was.is_some() {
+                may_change(&file.path, name)?;
+            }
         }
+        Ok(())
     }
 
-    /// Where what `file` will say is written first: a file that is not there. One
-    /// called so is the user's, or what a Plinth that ended half way left.
-    fn free_apart(&self, file: &Path) -> PathBuf {
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
-        let name = format!("{name}.new");
-        file.with_file_name(free_name(file.parent().unwrap_or(&self.root), &name))
+    /// Puts each of `files` that changes in its place, in their order. If one cannot be, those before it
+    /// are put back.
+    fn put_in_place(&self, files: &mut [OneFile<'_>]) -> Result<(), NotWritten> {
+        for at in 0..files.len() {
+            if !files[at].changes() {
+                continue;
+            }
+            if let Err(error) = self.replace(&mut files[at]) {
+                let error = io_err(&files[at].path, error);
+                return Err(self.put_back(&mut files[..at], error));
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts what `file` says now in its place, or takes the file away.
+    fn replace(&self, file: &mut OneFile<'_>) -> std::io::Result<()> {
+        #[cfg(any(test, feature = "testing"))]
+        self.step(WriteStep::InPlace, &file.path)?;
+        match &file.apart {
+            Some(apart) => std::fs::rename(apart, &file.path)?,
+            None => std::fs::remove_file(&file.path)?,
+        }
+        file.apart = None;
+        Ok(())
+    }
+
+    /// Puts each of `files` that was in its place back as it was, since one after them could not be
+    /// written, for `error`; and what there is to tell. What somebody else wrote meanwhile in one stays.
+    fn put_back(&self, files: &mut [OneFile<'_>], error: TemplateError) -> NotWritten {
+        let mut told = NotWritten::Template(error.clone());
+        for file in files.iter_mut().rev().filter(|file| file.changes()) {
+            let Some((widget, _)) = file.widget.clone() else {
+                continue;
+            };
+            match self.restore(file) {
+                Ok(true) => {}
+                Ok(false) if matches!(told, NotWritten::Half(..)) => {}
+                Ok(false) => told = NotWritten::WidgetChanged(widget.clone()),
+                Err(_) => {
+                    file.is_left = true;
+                    told = NotWritten::Half(widget.clone(), error.clone())
+                }
+            }
+        }
+        told
+    }
+
+    /// Puts back what `file` said, or takes it away if there was none; `false` if it is not as it was left,
+    /// and then it stays.
+    fn restore(&self, file: &mut OneFile<'_>) -> std::io::Result<bool> {
+        #[cfg(any(test, feature = "testing"))]
+        self.step(WriteStep::PutBack, &file.path)?;
+        if !file.says(file.now)? {
+            return Ok(false);
+        }
+        match &file.kept {
+            Some(kept) => std::fs::rename(kept, &file.path)?,
+            None => std::fs::remove_file(&file.path)?,
+        }
+        file.kept = None;
+        Ok(true)
+    }
+
+    /// What a test does before `step` of `file`, if anything.
+    #[cfg(any(test, feature = "testing"))]
+    fn step(&self, step: WriteStep, file: &Path) -> std::io::Result<()> {
+        self.at_step.as_ref().map_or(Ok(()), |act| act(step, file))
+    }
+
+    /// [`TemplateDir::step`], with its error as that of a template.
+    #[cfg(any(test, feature = "testing"))]
+    fn ask(&self, step: WriteStep, file: &Path) -> Result<(), TemplateError> {
+        self.step(step, file).map_err(|e| io_err(file, e))
     }
 
     /// The file the template `name` is written in.
@@ -594,17 +1027,19 @@ impl TemplateDir {
     }
 
     /// Makes the template `file` a folder ([`TemplateDir::folder_for`]), with
-    /// `yaml` and the images `new`, and gives the name `list` gives it. It is
+    /// `texts` and the images `new`, and gives the name `list` gives it. It is
     /// made apart and then takes its name. `file` stays.
     pub fn into_folder(
         &self,
         file: &str,
-        yaml: &str,
+        texts: &Texts,
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
     ) -> Result<String, TemplateError> {
         // One that would not be taken away later is no reason to begin.
         may_change(&self.file_path_of(file)?, file)?;
-        self.make_folder(&self.folder_for(file), yaml, new, |_| Ok(()))
+        let (name, unread) = (self.folder_for(file), BTreeSet::new());
+        self.make_folder(&name, (texts, &unread), new, |_| Ok(()))
+            .map_err(|error| self.not_made(&name, error))
     }
 
     /// Takes the template `file` away, only if it still says `as_read`.
@@ -712,36 +1147,64 @@ impl TemplateDir {
     }
 
     /// Puts here a new template folder named after `base`
-    /// ([`TemplateDir::free_name`]), with `yaml` as its template and the files
-    /// of `package`, and gives the name `list` gives it. It is made apart and
-    /// then takes its name, so one that stops half way is no template.
+    /// ([`TemplateDir::free_name`]), with `texts` as its template and as what it
+    /// changes of its widgets, and the files of `package`, and gives the name
+    /// `list` gives it. A widget that is not in `texts` has no file there, unless
+    /// that of `package` cannot be read as a text: that one goes as it is. It is
+    /// made apart and then takes its name, so one that stops half way is no template.
+    /// If something of `texts` cannot be in it, there is no copy.
     pub fn copy_from(
         &self,
         package: &TemplatePackage,
-        yaml: &str,
+        texts: &Texts,
         base: &str,
     ) -> Result<String, TemplateError> {
+        let read = package.assets.folder().map(widget_texts_in);
+        let unread = package.assets.unread_widgets(&read.unwrap_or_default());
+        self.copy_read(package, texts, &unread, base)
+            .map_err(|error| self.not_made(base, error))
+    }
+
+    /// Why the folder `name` was not made.
+    fn not_made(&self, name: &str, error: NotWritten) -> TemplateError {
+        match error {
+            NotWritten::Template(error) | NotWritten::Half(_, error) => error,
+            NotWritten::Changed | NotWritten::WidgetChanged(_) => {
+                let why = std::io::Error::other(IN_THE_MEANTIME);
+                io_err(&self.root.join(name), why)
+            }
+        }
+    }
+
+    /// [`TemplateDir::copy_from`], when it was read before: `unread` are the widgets whose file could not be
+    /// read then, which goes as it is. Of any other the copy has what `texts` says, or nothing, whatever
+    /// somebody has done since. One of `unread` that can be read now is told, and there is no copy: nobody
+    /// has seen it, and it would be neither what was opened nor what `texts` says.
+    pub fn copy_read(
+        &self,
+        package: &TemplatePackage,
+        texts: &Texts,
+        unread: &BTreeSet<WidgetName>,
+        base: &str,
+    ) -> Result<String, NotWritten> {
         self.ensure_exists()?;
-        let new = match &package.assets {
-            TemplateAssets::WithNew { new, .. } => Arc::clone(new),
-            TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
-        };
-        self.make_folder(&self.free_name(base), yaml, &new, |apart| {
+        let new = package.assets.new_ones();
+        self.make_folder(&self.free_name(base), (texts, unread), &new, |apart| {
             let from = package.assets.folder();
             from.map_or(Ok(()), |from| copy_files(from, apart))
         })
     }
 
     /// Makes the template folder `name`, which is free, with what `fill` puts in
-    /// it, the images `new` and `yaml`: apart, and then it takes its name, so
+    /// it, the images `new` and `texts`, `unread` being the widgets whose file stays as it is copied: apart, and then it takes its name, so
     /// one that stops half way is no template and leaves nothing.
     fn make_folder(
         &self,
         name: &str,
-        yaml: &str,
+        (texts, unread): (&Texts, &BTreeSet<WidgetName>),
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
         fill: impl FnOnce(&Path) -> std::io::Result<()>,
-    ) -> Result<String, TemplateError> {
+    ) -> Result<String, NotWritten> {
         let target = self.root.join(name);
         let apart = self.root.join(format!(".{name}.copying"));
         // One a Plinth that ended half way left.
@@ -750,13 +1213,15 @@ impl TemplateDir {
             .and_then(|()| fill(&apart))
             .map_err(|e| io_err(&target, e))
             .and_then(|()| Made::default().write_all(&apart, new))
+            .map_err(NotWritten::from)
+            .and_then(|()| write_widgets(&apart, &texts.widgets, unread))
             .and_then(|()| {
                 let file = apart.join(FOLDER_TEMPLATE_FILE);
                 // The one of what is copied.
                 let _ = std::fs::remove_file(&file);
-                write_new(&file, yaml.as_bytes())
+                write_new(&file, texts.template.as_bytes())
                     .and_then(|()| std::fs::rename(&apart, &target))
-                    .map_err(|e| io_err(&target, e))
+                    .map_err(|e| io_err(&target, e).into())
             });
         if made.is_err() {
             let _ = std::fs::remove_dir_all(&apart);
@@ -769,6 +1234,169 @@ impl TemplateDir {
             return Err(not_a_template(name));
         }
         Ok(self.root.join(name))
+    }
+}
+
+/// How the files that are written beside that of a widget, while it is saved, are called: this, and what
+/// each one is. Nobody else calls one so.
+const APART: &str = ".widget.yaml.plinth-";
+const NEW: &str = "new";
+const OLD: &str = "old";
+
+/// Takes away what a save that ended half way, as when the computer goes off, left beside the files of the
+/// widgets in `folder`, that of a template, and the folder that was made for it. One that is done has
+/// written over all it was for. What cannot be deleted now stays for the next time.
+fn clear_apart(folder: &Path) {
+    // `DirEntry::file_type` does not follow links.
+    let of_kind =
+        |folder: &Path, is_it: fn(&std::fs::FileType) -> bool| -> Vec<std::fs::DirEntry> {
+            let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+            let all = entries.filter(|entry| entry.file_type().is_ok_and(|kind| is_it(&kind)));
+            all.collect()
+        };
+    let all = folder.join(WIDGETS);
+    if !std::fs::symlink_metadata(&all).is_ok_and(|meta| meta.is_dir()) {
+        return;
+    }
+    for own in of_kind(&all, std::fs::FileType::is_dir) {
+        let files = of_kind(&own.path(), std::fs::FileType::is_file);
+        let left = files.iter().filter(|file| is_apart(&file.file_name()));
+        let gone = left.filter(|file| std::fs::remove_file(file.path()).is_ok());
+        if gone.count() > 0 {
+            let _ = std::fs::remove_dir(own.path());
+            let _ = std::fs::remove_dir(&all);
+        }
+    }
+}
+
+fn is_apart(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|name| name.starts_with(APART))
+}
+
+/// A file of a template that is written over: what it said, as it was read, and what it has to say; without
+/// either, it is not there.
+struct OneFile<'a> {
+    path: PathBuf,
+    /// The widget it is of, and the folder of the template; `None` for the template itself.
+    widget: Option<(&'a WidgetName, PathBuf)>,
+    was: Option<&'a str>,
+    now: Option<&'a str>,
+    /// Where what it has to say is, until it takes its place.
+    apart: Option<PathBuf>,
+    /// Where what it said is, in case it has to be put back.
+    kept: Option<PathBuf>,
+    /// Whether it is the new one and could not be put back.
+    is_left: bool,
+}
+
+impl OneFile<'_> {
+    /// Where what it has to say, or what it said, is written first: a file that is not there. That of a
+    /// widget is called as `end` says, which is only of Plinth, so that what a cut leaves can be told from
+    /// what is of the user; that of the template is called as it is and `.new`.
+    fn free_beside(&self, end: &str) -> PathBuf {
+        let name = match &self.widget {
+            Some(_) => format!("{APART}{end}"),
+            None => {
+                let own = self.path.file_name().unwrap_or_default();
+                format!("{}.new", own.to_string_lossy())
+            }
+        };
+        let folder = self.path.parent().unwrap_or(Path::new(""));
+        self.path.with_file_name(free_name(folder, &name))
+    }
+
+    fn changes(&self) -> bool {
+        self.was != self.now
+    }
+
+    /// Whether it says `text` on the disk now, or is not there with `None`. Of a widget no link is
+    /// followed to look.
+    fn says(&self, text: Option<&str>) -> std::io::Result<bool> {
+        let Some(text) = text else {
+            return Ok(is_gone(&self.path));
+        };
+        let Some((widget, folder)) = &self.widget else {
+            return std::fs::read_to_string(&self.path).map(|there| there == text);
+        };
+        let parts = widget_file(widget).into_iter();
+        let found = Found::in_folder(folder, parts, MAX_WIDGET_FILE);
+        match found.and_then(|found| found.read(MAX_WIDGET_FILE)) {
+            Ok(there) => Ok(there == text.as_bytes()),
+            Err(FileProblem::System(e)) if e.kind() == ErrorKind::NotFound => Ok(false),
+            // What it says now is not known.
+            Err(FileProblem::System(e)) => Err(e),
+            Err(_) => Ok(false),
+        }
+    }
+
+    /// Before anything is written, of the template `name`: a file that is there and can be changed, or
+    /// nothing in its place.
+    fn may_be_changed(&self, name: &str) -> Result<(), NotWritten> {
+        match self.was {
+            Some(_) => Ok(may_change(&self.path, name)?),
+            None if is_gone(&self.path) => Ok(()),
+            None => Err(self.changed()),
+        }
+    }
+
+    /// That it is not as it was read.
+    fn changed(&self) -> NotWritten {
+        match &self.widget {
+            Some((widget, _)) => NotWritten::WidgetChanged((*widget).clone()),
+            None => NotWritten::Changed,
+        }
+    }
+
+    /// Takes the folder of its widget away, and that of all of them, if nothing is left in them.
+    fn take_empty_folders_away(&self) {
+        let Some((_, folder)) = self.widget.as_ref().filter(|_| is_gone(&self.path)) else {
+            return;
+        };
+        if let Some(own) = self.path.parent() {
+            let _ = std::fs::remove_dir(own);
+        }
+        let _ = std::fs::remove_dir(folder.join(WIDGETS));
+    }
+}
+
+/// Leaves `widgets` as the files of the widgets in `folder`, that of a template that is being made: each one
+/// goes over whatever there is in its place, which here is a copy, and any other goes, but for those of
+/// `unread`. What is read there has to be `widgets` and nothing else: if it is not, one of `unread` is another
+/// one now, and it is told.
+fn write_widgets(
+    folder: &Path,
+    widgets: &BTreeMap<WidgetName, String>,
+    unread: &BTreeSet<WidgetName>,
+) -> Result<(), NotWritten> {
+    let is_there = |name: &WidgetName| {
+        let text = widgets.get(name);
+        text.is_some() && widget_text(folder, name).as_ref() == text
+    };
+    let there = widgets_with_a_file(folder);
+    for name in there.iter().filter(|name| !is_there(name)) {
+        let is_given = widgets.contains_key(name);
+        if !is_given && unread.contains(name) {
+            continue;
+        }
+        let file = widget_path_in(folder, name);
+        std::fs::remove_file(&file).map_err(|e| io_err(&file, e))?;
+        if !is_given {
+            let _ = std::fs::remove_dir(folder.join(WIDGETS).join(name.as_str()));
+            let _ = std::fs::remove_dir(folder.join(WIDGETS));
+        }
+    }
+    let mut made = Made::default();
+    for (name, text) in widgets.iter().filter(|(name, _)| !is_there(name)) {
+        let file = widget_path_in(folder, name);
+        made.is_folder(&folder.join(WIDGETS))?;
+        made.is_folder(&folder.join(WIDGETS).join(name.as_str()))?;
+        write_new(&file, text.as_bytes()).map_err(|e| io_err(&file, e))?;
+    }
+    let read = widget_texts_in(folder);
+    let mut names = widgets.keys().chain(read.keys());
+    match names.find(|name| widgets.get(*name) != read.get(*name)) {
+        Some(name) => Err(NotWritten::WidgetChanged(name.clone())),
+        None => Ok(()),
     }
 }
 
@@ -816,14 +1444,23 @@ impl Made {
         new: &BTreeMap<ImagePath, Arc<[u8]>>,
     ) -> Result<(), TemplateError> {
         for (path, bytes) in new {
-            let mut file = root.to_path_buf();
-            for part in path.parts() {
-                self.is_folder(&file)?;
-                file.push(part);
-            }
-            self.write(&file, bytes).map_err(|e| io_err(&file, e))?;
+            self.write_image(root, path, bytes)?;
         }
         Ok(())
+    }
+
+    fn write_image(
+        &mut self,
+        root: &Path,
+        path: &ImagePath,
+        bytes: &[u8],
+    ) -> Result<(), TemplateError> {
+        let mut file = root.to_path_buf();
+        for part in path.parts() {
+            self.is_folder(&file)?;
+            file.push(part);
+        }
+        self.write(&file, bytes).map_err(|e| io_err(&file, e))
     }
 
     /// `folder` as a real one, made if it is not there.
@@ -870,8 +1507,8 @@ impl Made {
     }
 }
 
-/// Copies the files of the folder `from`, and of those in it, to `to`. No link
-/// is followed: a template cannot use one.
+/// Copies the files of the folder `from`, and of those in it, to `to`, but for what
+/// a save left half way ([`clear_apart`]). No link is followed: a template cannot use one.
 fn copy_files(from: &Path, to: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
@@ -880,7 +1517,7 @@ fn copy_files(from: &Path, to: &Path) -> std::io::Result<()> {
         if kind.is_dir() {
             std::fs::create_dir_all(&target)?;
             copy_files(&entry.path(), &target)?;
-        } else if kind.is_file() {
+        } else if kind.is_file() && !is_apart(&entry.file_name()) {
             // Its bytes and not its permissions: those of Plinth are only read.
             std::fs::write(&target, std::fs::read(entry.path())?)?;
         }
@@ -930,6 +1567,18 @@ fn io_err(path: &Path, e: std::io::Error) -> TemplateError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The template and what it changes of its widgets, at once.
+    mod both;
+
+    /// More than one widget, and what is left when it cannot be all.
+    mod several;
+
+    /// What a save leaves when the computer goes off half way.
+    mod left;
+
+    /// A template with more of its widgets than what is read.
+    mod many;
 
     /// A fresh path under the system temp dir, unique to the test.
     fn temp_root(test: &str) -> PathBuf {
@@ -1282,7 +1931,12 @@ mod tests {
             let before = names_in(&root);
             dir.write("a.yaml", "a: 2\n").unwrap();
             assert_eq!(dir.read("a.yaml").unwrap().yaml, "a: 2\n");
-            let changed = dir.write_over("a.yaml", "a: 1\n", "a: 3\n", &BTreeMap::new());
+            let changed = dir.write_over(
+                "a.yaml",
+                &Texts::alone("a: 1\n"),
+                &Texts::alone("a: 3\n"),
+                &BTreeMap::new(),
+            );
             assert_eq!(changed, Err(NotWritten::Changed));
             assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), theirs);
             assert_eq!(names_in(&root), before);
@@ -1295,7 +1949,12 @@ mod tests {
         let file = folder.join(FOLDER_TEMPLATE_FILE);
         dir.before_last_look(move || std::fs::write(&file, "theirs: 1\n").unwrap());
         assert_eq!(
-            dir.write_over("t/", "x: 2\n", "x: 3\n", &BTreeMap::new()),
+            dir.write_over(
+                "t/",
+                &Texts::alone("x: 2\n"),
+                &Texts::alone("x: 3\n"),
+                &BTreeMap::new()
+            ),
             Err(NotWritten::Changed)
         );
         assert_eq!(
@@ -1315,7 +1974,12 @@ mod tests {
     fn a_file_somebody_makes_where_it_is_written_apart_stays() {
         let (root, mut dir) = two_templates("apart-taken");
         dir.before_apart(|apart| std::fs::write(apart, "theirs\n").unwrap());
-        let failed = dir.write_over("a.yaml", "a: 1\n", "a: 2\n", &BTreeMap::new());
+        let failed = dir.write_over(
+            "a.yaml",
+            &Texts::alone("a: 1\n"),
+            &Texts::alone("a: 2\n"),
+            &BTreeMap::new(),
+        );
         assert!(
             matches!(failed, Err(NotWritten::Template(TemplateError::Read(_)))),
             "{failed:?}"
@@ -1371,7 +2035,9 @@ mod tests {
         ];
         let (root, dir, package) = to_copy("copy-images", &files);
 
-        let name = dir.copy_from(&package, "x: 2\r\n", "v-rising").unwrap();
+        let name = dir
+            .copy_from(&package, &Texts::alone("x: 2\r\n"), "v-rising")
+            .unwrap();
 
         assert_eq!(name, "v-rising/");
         assert_eq!(dir.list().unwrap(), vec!["v-rising/"]);
@@ -1413,7 +2079,9 @@ mod tests {
         let dir = TemplateDir::new(root.join("templates"));
 
         let package = TemplatePackage::single_file("x: 1\n");
-        let name = dir.copy_from(&package, "x: 2\n", "desktop").unwrap();
+        let name = dir
+            .copy_from(&package, &Texts::alone("x: 2\n"), "desktop")
+            .unwrap();
 
         assert_eq!(name, "desktop/");
         assert_eq!(dir.list().unwrap(), vec!["desktop/"]);
@@ -1429,7 +2097,10 @@ mod tests {
     fn the_copy_takes_the_first_free_name() {
         let (root, dir, package) = to_copy("copy-names", &[]);
         assert_eq!(dir.free_name("v-rising"), "v-rising");
-        let copy = |yaml: &str| dir.copy_from(&package, yaml, "v-rising").unwrap();
+        let copy = |yaml: &str| {
+            dir.copy_from(&package, &Texts::alone(yaml), "v-rising")
+                .unwrap()
+        };
         assert_eq!(copy("x: 1\n"), "v-rising/");
 
         // A file takes the name too, and so does a folder that is no template.
@@ -1458,7 +2129,7 @@ mod tests {
         let icon = png(1, 1);
         let (root, dir, package) = to_copy("half-copy", &[("a.png", &icon), ("z.png", &icon)]);
         let held = root.join("t").join("z.png");
-        let copy = || dir.copy_from(&package, "x: 2\n", "v-rising");
+        let copy = || dir.copy_from(&package, &Texts::alone("x: 2\n"), "v-rising");
 
         // One of its images cannot be read.
         #[cfg(unix)]
@@ -1500,7 +2171,9 @@ mod tests {
     fn a_long_or_odd_name_is_listed() {
         let (root, dir, package) = to_copy("odd-names", &[]);
         let copy = |base: &str| {
-            let name = dir.copy_from(&package, "x: 2\n", base).unwrap();
+            let name = dir
+                .copy_from(&package, &Texts::alone("x: 2\n"), base)
+                .unwrap();
             assert!(
                 dir.list().unwrap().contains(&name),
                 "`{base}` gave `{name}`, which is not in the list"
@@ -1554,7 +2227,11 @@ mod tests {
         assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]);
 
         let package = TemplatePackage::single_file("c: 1\n");
-        assert_eq!(dir.copy_from(&package, "c: 2\n", "c").unwrap(), "c/");
+        assert_eq!(
+            dir.copy_from(&package, &Texts::alone("c: 2\n"), "c")
+                .unwrap(),
+            "c/"
+        );
 
         assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml", "c"]);
         assert_eq!(names_in(&root.join("c")), vec![FOLDER_TEMPLATE_FILE]);
@@ -1642,7 +2319,7 @@ mod tests {
         let package = TemplatePackage::single_file("a: 1\n");
         for expected in ["template/", "template 2/", "template 3/"] {
             assert_eq!(
-                dir.copy_from(&package, "a: 1\n", "霧の谷"),
+                dir.copy_from(&package, &Texts::alone("a: 1\n"), "霧の谷"),
                 Ok(expected.into())
             );
         }
@@ -2155,7 +2832,9 @@ mod tests {
                 yaml: package.yaml.clone(),
                 assets: assets.with_new(pictures(&NEW)),
             };
-            let name = dir.copy_from(&package, "x: 2\n", base).unwrap();
+            let name = dir
+                .copy_from(&package, &Texts::alone("x: 2\n"), base)
+                .unwrap();
             let copy = dir.read(&name).unwrap().assets;
             for (path, bytes) in NEW {
                 assert_eq!(copy.read(&image(path), 1 << 20).unwrap(), bytes, "{base}");
@@ -2179,7 +2858,7 @@ mod tests {
         assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"], "nothing is made");
 
         let name = dir
-            .into_folder("a.yaml", "a: 2\n", &pictures(&NEW))
+            .into_folder("a.yaml", &Texts::alone("a: 2\n"), &pictures(&NEW))
             .unwrap();
 
         assert_eq!(name, "a/");
@@ -2212,7 +2891,9 @@ mod tests {
         ] {
             std::fs::write(root.join(file), "x: 1\n").unwrap();
             assert_eq!(dir.folder_for(file), folder, "{file}");
-            let name = dir.into_folder(file, "x: 2\n", &pictures(&NEW)).unwrap();
+            let name = dir
+                .into_folder(file, &Texts::alone("x: 2\n"), &pictures(&NEW))
+                .unwrap();
             assert_eq!(name, format!("{folder}/"), "{file}");
             assert!(dir.list().unwrap().contains(&name), "{file}");
         }
@@ -2254,7 +2935,7 @@ mod tests {
         let before = files(&root);
 
         let name = dir
-            .into_folder("a.yaml", "a: 2\n", &pictures(&NEW))
+            .into_folder("a.yaml", &Texts::alone("a: 2\n"), &pictures(&NEW))
             .unwrap();
 
         assert_eq!(name, "a 3/");
@@ -2272,7 +2953,7 @@ mod tests {
         std::fs::write(root.join(".a.copying/images/left.png"), b"left").unwrap();
 
         assert!(dir
-            .into_folder("a.yaml", "a: 2\n", &pictures(&HALF))
+            .into_folder("a.yaml", &Texts::alone("a: 2\n"), &pictures(&HALF))
             .is_err());
 
         assert_eq!(names_in(&root), vec!["a.yaml", "b.yaml"]);
@@ -2281,7 +2962,7 @@ mod tests {
         std::fs::create_dir_all(root.join(".a.copying/images")).unwrap();
         std::fs::write(root.join(".a.copying/images/left.png"), b"left").unwrap();
         assert_eq!(
-            dir.into_folder("a.yaml", "a: 2\n", &pictures(&NEW)),
+            dir.into_folder("a.yaml", &Texts::alone("a: 2\n"), &pictures(&NEW)),
             Ok("a/".to_string())
         );
         assert_eq!(names_in(&root), vec!["a", "a.yaml", "b.yaml"]);
@@ -2298,7 +2979,7 @@ mod tests {
         let mut locked = writable.clone();
         locked.set_readonly(true);
         std::fs::set_permissions(&file, locked).unwrap();
-        let made = dir.into_folder("a.yaml", "a: 2\n", &pictures(&NEW));
+        let made = dir.into_folder("a.yaml", &Texts::alone("a: 2\n"), &pictures(&NEW));
         let gone = dir.remove_file("a.yaml", "a: 1\n");
         std::fs::set_permissions(&file, writable).unwrap();
         assert!(made.is_err());

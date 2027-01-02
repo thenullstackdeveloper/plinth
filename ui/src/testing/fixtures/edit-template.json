@@ -505,5 +505,26 @@
   "theme": {
     "base": "neon",
     "own": 3
+  },
+  "widgetLooks": {
+    "performance-meter": {
+      "radar": {
+        "glass": {
+          "image": {
+            "id": 9,
+            "kind": "new"
+          },
+          "kind": "image"
+        },
+        "signal": {
+          "colour": "#7dffa080",
+          "kind": "colour"
+        },
+        "turn": {
+          "kind": "time",
+          "ms": 2500
+        }
+      }
+    }
   }
 }

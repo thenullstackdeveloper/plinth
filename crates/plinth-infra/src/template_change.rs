@@ -356,6 +356,8 @@ pub(crate) fn plan(
             })
         }
         Change::Remove { id } => button_of(doc, id).map(|(_, path)| vec![Edit::Remove(path)]),
+        // It is of the file of the widget: [`widget_yaml::with_part`](crate::widget_yaml::with_part).
+        Change::WidgetPart { .. } => Some(Vec::new()),
         Change::Widget { id, widget } => {
             button_of(doc, id).and_then(|(_, path)| widget_edits(doc, &path, widget))
         }

@@ -6,31 +6,33 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use plinth_application::theme_css::{button_vars, css_variable, theme_vars};
+use plinth_application::theme_css::{button_vars, css_value, css_variable, theme_vars};
 use plinth_application::{
-    changes, seem_the_same, tells, AppFollow, ApplicationsStore, Association, Cell, Change, Clock,
-    ConfigStore, EditAction, EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture,
-    EditPage, EditStep, EditTemplate, EditTheme, EditWidget, GameKeybindProvider, InputSender,
-    KeyLabels, Launchers, Look, OnPanel, PartCard, PartKind, Picture, PictureProblem, Place,
-    ReadProblem, Said, Seen, Setting, SettingKind, Shape, StoreError, TemplateError, ThemeVar,
-    WidgetRead, Widgets,
+    changes, parts_of, seem_the_same, takes_part, tells, AppFollow, ApplicationsStore, Association,
+    ByHand, Cell, Change, Clock, ConfigStore, EditAction, EditApart, EditButton, EditError,
+    EditFace, EditFolder, EditGesture, EditLooks, EditPage, EditPart, EditStep, EditTemplate,
+    EditTheme, EditWidget, GameKeybindProvider, InputSender, KeyLabels, Launchers, Look,
+    LookColours, OnPanel, PartCard, PartKind, Picture, PictureProblem, Place, ReadProblem, Said,
+    Seen, Setting, SettingKind, Shape, StoreError, TemplateError, ThemeVar, WidgetRead, Widgets,
 };
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
     button_failures, key_capacity_with, needs_the_ground, sidebar_capacity_with, Action,
     AfterPress, AppAction, ComponentId, DeckId, Ground, ImageAsset, ImageKind, ImageOrigin,
     ImagePath, ImageRef, ImageUse, InvalidCode, LanguageTag, Location, MemoryUnit, NamedIcon,
-    NamedPart, PanelSize, ParamValue, Template, TemplateTitle, Theme, ThemeOverrides, TokenPath,
-    TokenValue, Values, WidgetName, Word, STYLE_TOKENS,
+    NamedPart, PanelSize, ParamValue, PartValue, Template, TemplateTitle, Theme, ThemeOverrides,
+    TokenPath, TokenValue, Values, WidgetName, Word, STYLE_TOKENS,
 };
 use plinth_infra::icon_library;
 use plinth_infra::image_import::{picked, resolve, NewPicture, Resolved};
 use plinth_infra::key_labels::labels_of;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
-use plinth_infra::template_dir::{NotWritten, TemplateAssets, TemplateDir, TemplatePackage};
-use plinth_infra::template_edit::{edited, open, retitled, Revision};
+use plinth_infra::template_dir::{
+    widget_path, NotWritten, TemplateAssets, TemplateDir, TemplatePackage, Texts,
+};
+use plinth_infra::template_edit::{edited, edited_texts, open, retitled, Revision};
 use plinth_infra::template_fs::{
-    own_values, style_of, themes, widget_changes, FsTemplateSource, WidgetChanges,
+    own_values, style_of, themes, widget_changes, FsTemplateSource, Loaded, WidgetChanges,
 };
 use plinth_infra::template_head::head_of;
 use plinth_infra::template_text::EditLanguages;
@@ -41,7 +43,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 mod small;
 
 pub use small::WidgetKeyDto;
-use small::{in_small, InSmall};
+use small::{changes_in, in_small, InSmall};
 
 use crate::applications::catch_up_apart;
 use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
@@ -66,7 +68,7 @@ const SMALLEST_KEY: u16 = 64;
 /// has just left may still be saved.
 const KEPT: usize = 4;
 
-/// How many bytes of the texts a template had before are kept, to undo what was
+/// How many bytes of the texts a template had before are kept, with those of its widgets, to undo what was
 /// saved: hundreds of saves of the largest templates there are. Their pictures
 /// are files, and are not in it.
 const KEPT_BEFORE: usize = 16 * 1024 * 1024;
@@ -313,6 +315,90 @@ pub struct EditTemplateDto {
     pub panel_background: Option<PictureDto>,
     pub long_press_ms: u32,
     pub double_tap_ms: u32,
+    /// What it changes of the looks of each widget, by its name; nothing is sent without any.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "read_looks"
+    )]
+    pub widget_looks: BTreeMap<String, EditLooksDto>,
+}
+
+/// What the page sends of the looks of each widget. One called as none can be would be lost in silence: it
+/// is refused.
+fn read_looks<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<BTreeMap<String, EditLooksDto>, D::Error> {
+    let all = BTreeMap::<String, EditLooksDto>::deserialize(from)?;
+    let widgets = all.keys().filter(|name| WidgetName::new(name).is_none());
+    let looks = all.values().flatten();
+    let words = looks.flat_map(|(look, parts)| std::iter::once(look).chain(parts.keys()));
+    let mut wrong = widgets.chain(words.filter(|name| Word::new(name).is_none()));
+    match wrong.next().cloned() {
+        Some(name) => Err(serde::de::Error::custom(name)),
+        None => Ok(all),
+    }
+}
+
+/// What a template writes for a part of a look of a widget: see [`EditPart`](plinth_application::EditPart).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum EditPartDto {
+    Colour { colour: String },
+    Image { image: PictureDto },
+    Time { ms: u32 },
+}
+
+/// The parts of each look of a widget, by the name of the look.
+pub type EditLooksDto = BTreeMap<String, BTreeMap<String, EditPartDto>>;
+
+impl From<EditPart> for EditPartDto {
+    fn from(part: EditPart) -> Self {
+        match part {
+            EditPart::Colour(colour) => Self::Colour { colour },
+            EditPart::Image(image) => Self::Image {
+                image: image.into(),
+            },
+            EditPart::Time(ms) => Self::Time { ms },
+        }
+    }
+}
+
+impl From<EditPartDto> for EditPart {
+    fn from(part: EditPartDto) -> Self {
+        match part {
+            EditPartDto::Colour { colour } => Self::Colour(colour),
+            EditPartDto::Image { image } => Self::Image(image.into()),
+            EditPartDto::Time { ms } => Self::Time(ms),
+        }
+    }
+}
+
+fn looks_sent(looks: BTreeMap<WidgetName, EditLooks>) -> BTreeMap<String, EditLooksDto> {
+    let parts = |parts: BTreeMap<Word, EditPart>| {
+        let parts = parts.into_iter();
+        parts.map(|(part, value)| (part.as_str().to_string(), value.into()))
+    };
+    let all = looks.into_iter().map(|(name, looks)| {
+        let looks = looks.into_iter();
+        let looks = looks.map(|(look, its)| (look.as_str().to_string(), parts(its).collect()));
+        (name.as_str().to_string(), looks.collect())
+    });
+    all.collect()
+}
+
+/// `looks` as they came, whose names [`read_looks`] looked at.
+fn looks_got(looks: BTreeMap<String, EditLooksDto>) -> BTreeMap<WidgetName, EditLooks> {
+    let parts = |parts: BTreeMap<String, EditPartDto>| {
+        let parts = parts.into_iter();
+        parts.filter_map(|(part, value)| Some((Word::new(&part)?, value.into())))
+    };
+    let all = looks.into_iter().filter_map(|(name, looks)| {
+        let looks = looks.into_iter();
+        let looks = looks.filter_map(|(look, its)| Some((Word::new(&look)?, parts(its).collect())));
+        Some((WidgetName::new(&name)?, looks.collect()))
+    });
+    all.collect()
 }
 
 impl From<Place> for PlaceDto {
@@ -704,6 +790,7 @@ impl From<EditTemplate> for EditTemplateDto {
             panel_background: template.panel_background.map(Into::into),
             long_press_ms: template.long_press_ms,
             double_tap_ms: template.double_tap_ms,
+            widget_looks: looks_sent(template.widget_looks),
         }
     }
 }
@@ -749,6 +836,7 @@ impl From<EditTemplateDto> for EditTemplate {
             panel_background: template.panel_background.map(Into::into),
             long_press_ms: template.long_press_ms,
             double_tap_ms: template.double_tap_ms,
+            widget_looks: looks_got(template.widget_looks),
         }
     }
 }
@@ -821,6 +909,10 @@ pub struct WidgetCardDto {
     pub name: String,
     /// Whether the user has it on.
     pub on: bool,
+    /// Why what the template changes of it can only be changed by hand, in its `widget.yaml`: it cannot
+    /// be read, or not changed without losing something. Nothing is sent without one.
+    #[serde(rename = "byHand", skip_serializing_if = "Option::is_none")]
+    pub by_hand: Option<ReasonDto>,
     /// What is chosen of it among some options.
     pub params: Vec<WidgetParamDto>,
     pub looks: Vec<WidgetLookDto>,
@@ -858,6 +950,9 @@ pub struct WidgetPartDto {
     pub label: String,
     /// `"colour"`, `"image"` or `"time"`.
     pub kind: &'static str,
+    /// Whether it is of the key, and not of the drawing: it is only said of those.
+    #[serde(rename = "onKey", skip_serializing_if = "is_false")]
+    pub on_key: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -867,11 +962,13 @@ pub struct WidgetPartDto {
 }
 
 /// The widgets there are, as the page offers them, in `language`. A setting that is not
-/// chosen among some options has no place in its card.
+/// chosen among some options has no place in its card. `by_hand` says why what the template
+/// changes of one can only be changed in its file.
 fn widget_cards(
     widgets: &dyn Widgets,
     off: &BTreeSet<WidgetName>,
     language: UiLanguage,
+    by_hand: impl Fn(&WidgetName) -> Option<ReasonDto>,
 ) -> Vec<WidgetCardDto> {
     let language = language.language();
     let said = |of: &Said| -> String {
@@ -909,6 +1006,7 @@ fn widget_cards(
             id: part.id.as_str().to_string(),
             label: said(&part.label),
             kind,
+            on_key: part.on_key,
             min: times.map(|(min, ..)| min),
             max: times.map(|(_, max, _)| max),
             default: times.map(|(.., default)| default),
@@ -934,6 +1032,7 @@ fn widget_cards(
                 id: name.as_str().to_string(),
                 name: said(&card.title),
                 on: !off.contains(name),
+                by_hand: by_hand(name),
                 params: card.params.iter().filter_map(param).collect(),
                 looks: looks.collect(),
             }
@@ -1045,7 +1144,7 @@ impl NotSavedDto {
     fn new(error: &EditError, reason: ReasonDto) -> Self {
         Self {
             reason,
-            changed: *error == EditError::Changed,
+            changed: matches!(error, EditError::Changed | EditError::WidgetChanged(_)),
             becomes_folder: match error {
                 EditError::NeedsFolder(folder) => Some(folder.clone()),
                 _ => None,
@@ -1094,10 +1193,11 @@ struct Kept {
 }
 
 impl Kept {
-    /// What comes before the one that follows it: its own text too.
+    /// What comes before the one that follows it: its own text too, which is the one a draft of it is made
+    /// of.
     fn and_itself(&self) -> Vec<(u64, Before)> {
         let Opened {
-            revision,
+            base: revision,
             languages,
             own,
             ..
@@ -1112,7 +1212,9 @@ impl Kept {
             }),
         ));
         let size = |all: &[(u64, Before)]| -> usize {
-            all.iter().map(|(_, text)| text.revision.text().len()).sum()
+            all.iter()
+                .map(|(_, text)| text.revision.texts().size())
+                .sum()
         };
         while before.len() > 1 && size(&before) > KEPT_BEFORE {
             before.remove(0);
@@ -1179,11 +1281,25 @@ impl OpenedTemplates {
         };
         for kept in state.1.iter_mut().filter(of_it) {
             kept.opened = Arc::new(Opened {
-                revision: to.clone(),
+                revision: to.clone().with_unread_of(&kept.opened.revision),
                 base: to.clone(),
                 ..(*kept.opened).clone()
             });
             change_each(&mut kept.before, changes);
+        }
+    }
+
+    /// The one of number `from`, whose files had `was`, was saved by half: they have `now`. What its draft is
+    /// made of and what comes before it stay, so the same draft can be saved again, and undone.
+    fn half_saved(&self, from: u64, was: &Revision, now: Revision) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_it = |kept: &&mut Kept| kept.number == from && kept.opened.revision == *was;
+        if let Some(kept) = state.1.iter_mut().find(is_it) {
+            kept.opened = Arc::new(Opened {
+                revision: now,
+                ..(*kept.opened).clone()
+            });
+            kept.changes = None;
         }
     }
 
@@ -1239,9 +1355,10 @@ impl OpenedTemplates {
             languages,
             own,
         } = &*before;
+        let Texts { template, widgets } = text.texts().clone();
         let package = TemplatePackage {
-            yaml: text.text().to_string(),
-            assets: opened.assets.clone(),
+            yaml: template,
+            assets: opened.assets.clone().with_widgets(widgets),
         };
         Ok(Arc::new(Opened {
             template: open(&package, languages)?.template,
@@ -1281,6 +1398,13 @@ impl OpenedTemplates {
         (changes, opened.languages.texts.clone())
     }
 
+    /// Where the images of the one of number `revision` are; nowhere if it is not kept.
+    fn assets_of(&self, revision: u64) -> TemplateAssets {
+        let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = state.1.iter().find(|kept| kept.number == revision);
+        kept.map_or(TemplateAssets::None, |kept| kept.opened.assets.clone())
+    }
+
     /// The values the text of number `base` has over its theme, for a draft of the one of
     /// number `revision`; none if it is not kept.
     fn own_of(&self, revision: u64, base: u64) -> Option<Vec<(String, TokenValue)>> {
@@ -1305,9 +1429,10 @@ fn change_each(before: &mut Vec<(u64, Before)>, changes: &[Change]) {
             own,
         } = &**text;
         match edited(revision, changes, languages) {
-            Ok(yaml) => {
+            Ok(template) => {
+                let widgets = revision.texts().widgets.clone();
                 *text = Arc::new(Text {
-                    revision: Revision::new(&yaml),
+                    revision: Revision::of(Texts { template, widgets }),
                     languages: languages.clone(),
                     own: own.clone(),
                 });
@@ -1406,6 +1531,10 @@ fn load(package: &TemplatePackage) -> Result<Template, TemplateError> {
     FsTemplateSource::new(StaticKeybindProvider::none().catalog())?.load_package(package)
 }
 
+fn load_noting(package: &TemplatePackage) -> Result<Loaded, TemplateError> {
+    FsTemplateSource::new(StaticKeybindProvider::none().catalog())?.load_noting(package)
+}
+
 fn read(folders: &TemplateFolders, key: Option<&str>) -> Result<TemplatePackage, TemplateError> {
     match key {
         Some(key) => folders.read(key),
@@ -1440,6 +1569,8 @@ impl Situation {
 #[derive(Debug)]
 pub struct Checked {
     pub package: TemplatePackage,
+    /// What it changes of its widgets, in the file of each.
+    pub widgets: BTreeMap<WidgetName, String>,
     pub template: EditTemplate,
     /// The values it has over its theme.
     pub own: Vec<(String, TokenValue)>,
@@ -1453,6 +1584,14 @@ pub struct Checked {
 }
 
 impl Checked {
+    /// What its files have to say.
+    fn texts(&self) -> Texts {
+        Texts {
+            template: self.package.yaml.clone(),
+            widgets: self.widgets.clone(),
+        }
+    }
+
     /// It is written as the template `name` of `user`: its pictures are read from
     /// there from now on. If it is gone already they are still as they were.
     fn is_in(&mut self, user: &TemplateDir, name: &str) {
@@ -1493,14 +1632,30 @@ pub fn check(
     } = resolve(draft, &opened.assets, pictures)?;
     let draft = &draft;
     let asked = changes(&opened.template, draft);
-    let yaml = edited(&opened.base, &asked, &opened.languages)?;
+    changed_by_hand(opened, &asked)?;
+    let Texts {
+        template: yaml,
+        widgets,
+    } = edited_texts(&opened.base, &asked, &opened.languages)?;
+    let assets = opened.assets.clone().with_new(files);
     let package = TemplatePackage {
         yaml,
-        assets: opened.assets.clone().with_new(files),
+        assets: assets.with_widgets(widgets.clone()),
     };
-    let loaded = load(&package).map_err(|error| cut_off(error, draft))?;
+    let Loaded {
+        template: loaded,
+        unread_pictures,
+        ..
+    } = load_noting(&package).map_err(|error| cut_off(error, draft))?;
+    // One that is left out does not stop a template, but it would be lost in silence.
+    if let Some(why) = pictures_of(&asked).find_map(|path| unread_pictures.get(&path)) {
+        return Err(EditError::Template(why.clone()));
+    }
     let template = open(&package, &opened.languages)?.template;
-    if !changes(&template, draft).is_empty() || !as_dressed_as(&template, draft, &opened.template) {
+    let is_it = changes(&template, draft).is_empty()
+        && as_dressed_as(&template, draft, &opened.template)
+        && parts_of(&template) == parts_of(draft);
+    if !is_it {
         return Err(EditError::NotWhatWasAsked);
     }
     let is_on_panel = situation.on_panel == opened.key;
@@ -1511,6 +1666,7 @@ pub fn check(
         not_shown => Ok(Checked {
             own: own_values(&package.yaml)?,
             package,
+            widgets,
             template,
             not_shown,
             pictures: names
@@ -1520,6 +1676,82 @@ pub fn check(
             unlocked: false,
         }),
     }
+}
+
+/// Whether nothing of `asked` is of the file of a widget that nobody could read when `opened` was: to write
+/// one would be to write over it. One that came after is a change of somebody else, which a save tells and a
+/// copy has nothing to do with.
+fn changed_by_hand(opened: &Opened, asked: &[Change]) -> Result<(), EditError> {
+    let read = &opened.revision.texts().widgets;
+    for change in asked {
+        let Change::WidgetPart { widget, .. } = change else {
+            continue;
+        };
+        if read.contains_key(widget) {
+            continue;
+        }
+        let file = widget_path(widget);
+        let was_unread = opened.revision.unread().contains(widget);
+        match opened.assets.why_by_hand(widget) {
+            Some(why) if was_unread || why == ByHand::TooMuch => {
+                return Err(EditError::WidgetByHand { file, why });
+            }
+            // It can be read now, and the draft was not made of it.
+            None if was_unread => return Err(EditError::WidgetChanged(file)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// The picture of each part that `asked` changes, by its path from the folder of the template.
+fn pictures_of(asked: &[Change]) -> impl Iterator<Item = ImagePath> + '_ {
+    asked.iter().filter_map(|change| match change {
+        Change::WidgetPart {
+            widget,
+            value: Some(PartValue::Image(path)),
+            ..
+        } => Some(path.in_widget(widget)),
+        _ => None,
+    })
+}
+
+/// Whether `widgets` take each part that is another one in `draft`: what the widget does not have, or out of
+/// what it can be, would be written and seen by nobody.
+fn takes_the_parts(
+    widgets: &dyn Widgets,
+    opened: &Opened,
+    draft: &EditTemplate,
+) -> Result<(), EditError> {
+    let was = parts_of(&opened.template);
+    let is_taken = |(at, value): (&(&WidgetName, &Word, &Word), &Option<PartValue>)| {
+        let (name, look, part) = *at;
+        was.get(at) == Some(value)
+            || value
+                .as_ref()
+                .is_some_and(|value| takes_part(widgets, name, look, part, value))
+    };
+    // A picture that is new has no path yet.
+    let is_new = |(name, look, part): &(&WidgetName, &Word, &Word)| {
+        let parts = draft
+            .widget_looks
+            .get(*name)
+            .and_then(|looks| looks.get(*look));
+        let value = parts.and_then(|parts| parts.get(*part));
+        matches!(value, Some(EditPart::Image(Picture::New(_))))
+            && takes_a_picture(widgets, name, look, part)
+    };
+    let all = parts_of(draft);
+    match all.iter().all(|one| is_new(one.0) || is_taken(one)) {
+        true => Ok(()),
+        false => Err(EditError::NotWhatWasAsked),
+    }
+}
+
+/// Whether `part` of `look`, of the widget `name`, is a picture.
+fn takes_a_picture(widgets: &dyn Widgets, name: &WidgetName, look: &Word, part: &Word) -> bool {
+    let any = ImagePath::parse("any.png").map(PartValue::Image);
+    any.is_ok_and(|any| takes_part(widgets, name, look, part, &any))
 }
 
 /// Whether each button of `template` looks as the one of `draft`, and each of its
@@ -1734,10 +1966,54 @@ pub struct LooksDto {
     /// turned off, or stop, with a draft that is not opened again. Nothing is sent without any.
     #[serde(rename = "widgetsOff", skip_serializing_if = "Vec::is_empty")]
     pub widgets_off: Vec<String>,
+    /// How the colours of the look of each button with a widget are, by its id. Nothing is sent without any.
+    #[serde(rename = "widgetColours", skip_serializing_if = "BTreeMap::is_empty")]
+    pub widget_colours: BTreeMap<String, WidgetColoursDto>,
 }
 
 /// What the widgets of the small panel show, in percent: the CPU and the memory.
 pub const SAMPLE: (u8, u8) = (46, 61);
+
+/// The colours of the look of a button, those of its drawing and those of its key.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WidgetColoursDto {
+    /// Each one as it is painted, by its part: the one the template writes, as it is, or the one the widget
+    /// comes with, changed if it had to be to be seen. As the format writes them.
+    pub colours: BTreeMap<String, String>,
+    /// Those that are not told from the key they are on, each once and by its worst. Over a picture none is
+    /// measured.
+    pub failures: Vec<PartFailureDto>,
+}
+
+impl WidgetColoursDto {
+    fn of(colours: LookColours) -> Self {
+        let each = colours.colours.into_iter();
+        let failures = colours.failures.into_iter();
+        Self {
+            colours: each
+                .map(|(part, colour)| {
+                    let colour = css_value(&TokenValue::Color(colour));
+                    (part.as_str().to_string(), colour)
+                })
+                .collect(),
+            failures: failures
+                .map(|(part, ratio, required)| PartFailureDto {
+                    part: part.as_str().to_string(),
+                    ratio,
+                    required,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A part that is not told from its key, with the contrast there is and the one it takes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PartFailureDto {
+    pub part: String,
+    pub ratio: f64,
+    pub required: f64,
+}
 
 /// How a draft looks, and what fits the panel with its theme.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1903,6 +2179,7 @@ pub fn looks_of(theme: &Theme, draft: &EditTemplate) -> Result<LooksDto, String>
         widgets: BTreeMap::new(),
         widget_keys: BTreeMap::new(),
         widgets_off: Vec::new(),
+        widget_colours: BTreeMap::new(),
     })
 }
 
@@ -2040,8 +2317,13 @@ impl LooksDto {
             button,
             widget,
             key,
+            colours,
         } in small
         {
+            if let Some(colours) = colours {
+                self.widget_colours
+                    .insert(button.clone(), WidgetColoursDto::of(colours));
+            }
             if let Some(key) = key {
                 if key.image.is_some() {
                     let its = self.buttons.iter_mut().filter(|one| one.button == button);
@@ -2103,10 +2385,11 @@ fn small_widgets_with(
     }
     let theme = theme_of_draft(all, revision, base, draft)?;
     let (changes, language) = all.changes_of(revision, widgets);
+    let assets = all.assets_of(revision);
     in_small(
         draft,
         theme,
-        (*changes).clone(),
+        changes_in(draft, &changes, &assets),
         language.as_ref(),
         (widgets, mine),
     )
@@ -2220,6 +2503,9 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
         | EditError::Shortcuts
         | EditError::Unreadable
         | EditError::Changed
+        | EditError::WidgetChanged(_)
+        | EditError::HalfSaved { .. }
+        | EditError::WidgetByHand { .. }
         | EditError::NotWhatWasAsked
         | EditError::NoWayIn(_)
         | EditError::NoWayOut(_)
@@ -2240,6 +2526,9 @@ fn problem_of(error: &EditError, name: &str, language: UiLanguage) -> ProblemDto
             EditError::Shortcuts => "shortcuts",
             EditError::Unreadable => "unreadable",
             EditError::Changed => "changed",
+            EditError::WidgetChanged(_) => "widget-changed",
+            EditError::HalfSaved { .. } => "half-saved",
+            EditError::WidgetByHand { .. } => "widget-by-hand",
             EditError::NotWhatWasAsked => "not-what-was-asked",
             EditError::OriginalGone => "original-gone",
             EditError::NoName(_) => "no-name",
@@ -2381,6 +2670,20 @@ where
         language.reason(&Failure::Edit { name, error })
     });
     let dto = EditTemplateDto::from(template.clone());
+    let assets = package.assets.clone();
+    let by_hand = |widget: &WidgetName| {
+        let why = assets.why_by_hand(widget)?;
+        let error = EditError::WidgetByHand {
+            file: widget_path(widget),
+            why,
+        };
+        let name = &label;
+        Some(language.reason(&Failure::Edit {
+            name,
+            error: &error,
+        }))
+    };
+    let widgets_sent = widget_cards(widgets.all.as_ref(), &widgets.off, language, by_hand);
     let revision = all.read(Opened {
         key: on_panel.clone(),
         base: opened.revision.clone(),
@@ -2419,7 +2722,7 @@ where
                 name: name.to_string(),
             })
             .collect(),
-        widgets: widget_cards(widgets.all.as_ref(), &widgets.off, language),
+        widgets: widgets_sent,
         read_only,
         revision,
         bases: all.bases(revision),
@@ -2486,7 +2789,14 @@ pub async fn check_edit(
         .get(key.as_deref(), revision, base)
         .and_then(|opened| {
             let pictures = app.state::<NewPictures>().all();
-            check(&opened, &draft.into(), &situation_now(&app), &pictures)
+            let draft = draft.into();
+            let widgets = {
+                let panel = app.state::<Mutex<AppPanel>>();
+                let panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
+                panel.chosen_widgets().all
+            };
+            takes_the_parts(widgets.as_ref(), &opened, &draft)?;
+            check(&opened, &draft, &situation_now(&app), &pictures)
         });
     Ok(checked.err().map(|error| {
         let language = language_now(&app);
@@ -2505,31 +2815,53 @@ fn situation_now(app: &AppHandle) -> Situation {
     Situation::of(&*panel)
 }
 
-/// Whether the file of the template `name` still is `revision`.
+/// Whether the files of the template `name` still are `revision`: its own and those of its widgets.
 fn as_it_was(folder: &TemplateDir, name: &str, revision: &Revision) -> Result<(), EditError> {
-    match folder.read(name) {
-        Ok(package) if package.yaml == revision.text() => Ok(()),
+    let now = match folder.read(name) {
+        Ok(package) => package.texts(),
         // Gone, or renamed, is another way to change.
-        Ok(_) | Err(TemplateError::Read(_)) => Err(EditError::Changed),
-        Err(error) => Err(EditError::Template(error)),
+        Err(TemplateError::Read(_)) => return Err(EditError::Changed),
+        Err(error) => return Err(EditError::Template(error)),
+    };
+    let (was, now) = (revision.texts(), &now);
+    if was.template != now.template {
+        return Err(EditError::Changed);
+    }
+    let mut names = was.widgets.keys().chain(now.widgets.keys());
+    match names.find(|name| was.widgets.get(*name) != now.widgets.get(*name)) {
+        Some(name) => Err(EditError::WidgetChanged(widget_path(name))),
+        None => Ok(()),
     }
 }
 
-/// Writes `yaml`, made of `revision`, as the template `name`, with the images
-/// `new`, if its file still is that one: what somebody else wrote meanwhile
+/// Writes `texts`, made of `revision`, as the template `name`, with the images
+/// `new`, if its files still are those: what somebody else wrote meanwhile
 /// stays.
 pub(crate) fn write_over(
     folder: &TemplateDir,
     name: &str,
     revision: &Revision,
-    yaml: &str,
+    texts: &Texts,
     new: &BTreeMap<ImagePath, Arc<[u8]>>,
 ) -> Result<(), EditError> {
-    let written = folder.write_over(name, revision.text(), yaml, new);
-    written.map_err(|error| match error {
+    let written = folder.write_over(name, revision.texts(), texts, new);
+    written.map_err(not_copied)
+}
+
+/// Why nothing was saved, or what was, for what a folder says of texts that are of a draft.
+pub(crate) fn not_copied(error: NotWritten) -> EditError {
+    match error {
         NotWritten::Changed => EditError::Changed,
+        NotWritten::WidgetChanged(widget) => EditError::WidgetChanged(widget_path(&widget)),
+        NotWritten::Half(widget, error) => EditError::HalfSaved {
+            file: widget_path(&widget),
+            why: match not_written(error) {
+                EditError::System(why) => why,
+                error => error.to_string(),
+            },
+        },
         NotWritten::Template(error) => not_written(error),
-    })
+    }
 }
 
 /// Why nothing was saved, for what a folder says of a template it did not
@@ -2798,9 +3130,10 @@ fn copies_of(
 /// The copy is made first: if the applications or the devices cannot be kept it
 /// stays, the panel has it, and it says which ones go on with the other.
 ///
-/// The new ones among `pictures` are written with it. One of the user's that is
-/// a file alone has no place for them: it becomes a folder ([`become_folder`]),
-/// only if `folder` is the name that one would have, which the user accepted.
+/// The new ones among `pictures` are written with it, and what it changes of its
+/// widgets. One of the user's that is a file alone has no place for them: it
+/// becomes a folder ([`become_folder`]), only if `folder` is the name that one
+/// would have, which the user accepted.
 pub fn save_on<I, P, C, S>(
     places: &Places<'_, I, P, C, S>,
     opened: &Opened,
@@ -2819,16 +3152,19 @@ where
     let user = &places.folders.user;
     let key = opened.key.as_deref();
     let own = own_name(key);
-    let situation = Situation::of(&*lock());
+    let (situation, widgets) = {
+        let panel = lock();
+        (Situation::of(&*panel), panel.chosen_widgets().all)
+    };
+    takes_the_parts(widgets.as_ref(), opened, draft)?;
     if let Some(name) = own.filter(|_| !as_copy) {
         as_it_was(user, name, &opened.revision)?;
         let mut checked = check(opened, draft, &situation, pictures)?;
-        let new = match &checked.package.assets {
-            TemplateAssets::WithNew { new, .. } => Arc::clone(new),
-            TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
-        };
+        let new = checked.package.assets.new_ones();
         let is_alone = opened.assets == TemplateAssets::None;
-        let becomes = (is_alone && !new.is_empty()).then(|| user.folder_for(name));
+        // What it changes of a widget is in a file of its own, as a picture.
+        let needs_folder = !new.is_empty() || !checked.widgets.is_empty();
+        let becomes = (is_alone && needs_folder).then(|| user.folder_for(name));
         if becomes.as_deref().is_some_and(|name| folder != Some(name)) {
             return Err(EditError::NeedsFolder(becomes.unwrap_or_default()));
         }
@@ -2837,7 +3173,7 @@ where
             as_it_was(user, name, &opened.revision)?;
             return become_folder(places, opened, name, checked);
         }
-        write_over(user, name, &opened.revision, &checked.package.yaml, &new)?;
+        write_over(user, name, &opened.revision, &checked.texts(), &new)?;
         checked.is_in(user, name);
         {
             let mut panel = lock();
@@ -2862,9 +3198,11 @@ where
     let mut checked = check(opened, draft, &situation, pictures)?;
     let free = places.folders.free_title_of_copy(key, places.language);
     checked.package.yaml = retitled(&checked.package.yaml, &free.title)?;
+    // As it was when it was opened, and not as somebody has left it since.
+    let unread = opened.revision.unread();
     let copy = user
-        .copy_from(&checked.package, &checked.package.yaml, &free.folder)
-        .map_err(not_written)?;
+        .copy_read(&checked.package, &checked.texts(), unread, &free.folder)
+        .map_err(not_copied)?;
     // From now on its pictures are its own.
     checked.is_in(user, &copy);
     let still = match own {
@@ -2919,10 +3257,7 @@ where
     S: ConfigStore,
 {
     let user = &places.folders.user;
-    let new = match &checked.package.assets {
-        TemplateAssets::WithNew { new, .. } => Arc::clone(new),
-        TemplateAssets::None | TemplateAssets::Folder(_) => Arc::default(),
-    };
+    let new = checked.package.assets.new_ones();
     let title = match head_of(&checked.package.yaml).title {
         Some(_) => None,
         // As much of it as a title can have.
@@ -2932,7 +3267,7 @@ where
         checked.package.yaml = retitled(&checked.package.yaml, title.as_str())?;
     }
     let key = user
-        .into_folder(name, &checked.package.yaml, &new)
+        .into_folder(name, &checked.texts(), &new)
         .map_err(not_written)?;
     checked.is_in(user, &key);
     let still = move_everywhere(places, Some(name), &key).err();
@@ -3220,7 +3555,12 @@ where
             asked.as_copy,
             asked.folder,
             asked.pictures,
-        )?;
+        )
+        .inspect_err(|error| {
+            if matches!(error, EditError::HalfSaved { .. }) {
+                left_by_half(places.folders, all, revision, &opened);
+            }
+        })?;
         let not_shown = checked.not_shown.take();
         let title = title.as_deref();
         Ok(NowOpen {
@@ -3236,6 +3576,17 @@ where
     })
 }
 
+/// The one of number `from` is, from now on, what there is of it in its files, where only the template is as
+/// `opened` has it.
+fn left_by_half(folders: &TemplateFolders, all: &OpenedTemplates, from: u64, opened: &Opened) {
+    let name = own_name(opened.key.as_deref());
+    let now = name.and_then(|name| folders.user.read(name).ok());
+    let now = now.filter(|now| now.yaml == opened.revision.text());
+    if let Some(now) = now {
+        all.half_saved(from, &opened.revision, Revision::read(&now));
+    }
+}
+
 /// Keeps `checked`, saved as the template `key` from the draft of `opened`, the
 /// one of number `from`.
 fn keep_saved(
@@ -3246,7 +3597,8 @@ fn keep_saved(
     key: &str,
     title: Option<&str>,
 ) -> u64 {
-    let revision = Revision::new(&checked.package.yaml);
+    let unread = Revision::read(&checked.package);
+    let revision = Revision::of(checked.texts()).with_unread_of(&unread);
     let saved = Opened {
         key: Some(key.to_string()),
         base: revision.clone(),
@@ -3275,7 +3627,8 @@ mod tests {
         FakeClock, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
     };
     use plinth_application::{
-        AppName, BackgroundOf, EditWidget, Front, FrontApp, Run, StoreProblem, WidgetRead, STEADY,
+        AppName, BackgroundOf, EditPart, EditWidget, Front, FrontApp, Run, StoreProblem,
+        WidgetRead, STEADY,
     };
     use plinth_domain::testing::{choice, word};
     use plinth_domain::{MemoryUnit, ParamValue, WidgetName};
@@ -3586,6 +3939,16 @@ mod tests {
             panel_background: Some(Picture::New(8)),
             long_press_ms: 400,
             double_tap_ms: 300,
+            widget_looks: {
+                let parts = [
+                    (word("signal"), EditPart::Colour("#7dffa080".into())),
+                    (word("glass"), EditPart::Image(Picture::New(9))),
+                    (word("turn"), EditPart::Time(2500)),
+                ];
+                let looks = [(word("radar"), parts.into())];
+                let name = WidgetName::new("performance-meter").unwrap();
+                [(name, looks.into())].into()
+            },
         }
     }
 
@@ -6067,7 +6430,8 @@ sidebar:
         let (read, yaml) = (Revision::new(TEMPLATE), titled(TEMPLATE, "Mist"));
         let outside = with(TEMPLATE, r#"keys: "b""#, r#"keys: "n""#);
         std::fs::write(bench.root.join("user/mine.yaml"), &outside).unwrap();
-        let over = |name| write_over(user, name, &read, &yaml, &BTreeMap::new());
+        let texts = Texts::alone(&yaml);
+        let over = |name| write_over(user, name, &read, &texts, &BTreeMap::new());
         assert_eq!(over("mine.yaml"), Err(EditError::Changed));
         assert_eq!(over("gone.yaml"), Err(EditError::Changed));
         assert_eq!(bench.file(), outside);

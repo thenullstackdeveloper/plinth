@@ -19,6 +19,7 @@ import backgroundEdits from "./fixtures/backgrounds.json";
 import themeEdits from "./fixtures/editor-theme.json";
 import togglesFixture from "./fixtures/editor-toggles.json";
 import pageEdits from "./fixtures/page-edits.json";
+import lookEdits from "./fixtures/editor-widget-looks.json";
 import widgetEdits from "./fixtures/editor-widgets.json";
 import plugins from "./fixtures/plugins.json";
 import unlocking from "./fixtures/unlocking.json";
@@ -355,6 +356,65 @@ describe("the e2e fake backend", () => {
     if (one.after === null) return;
     await invoke("save_edit", { ...sent, asCopy: false, folder: null });
     expect(await invoke("open_editor", {})).toMatchObject({ template: one.after });
+  });
+
+  /** What Rust answers to each draft with another look the window makes: `what_the_page_asks_of_a_look_is_answered` of `editor/tests/widgets/looks.rs`. */
+  const looks = lookEdits as unknown as {
+    opened: EditTemplate;
+    asked: {
+      name: string;
+      draft: EditTemplate;
+      widgets: Record<string, WidgetDto>;
+      widgetKeys: LooksDto["widgetKeys"];
+      widgetColours: NonNullable<LooksDto["widgetColours"]>;
+      problem: EditProblem | null;
+      after: EditTemplate;
+    }[];
+  };
+
+  test.each(looks.asked.map((one) => [one.name, one] as const))("the fake answers of the looks of a widget as Rust does: %s", async (_, one) => {
+    const w: Record<string, unknown> = {};
+    // Its picture is the seventh that is chosen.
+    const picks = Array.from({ length: 7 }, (_, at) => ({ name: at === 6 ? "fire.svg" : `${at}.svg`, uri: `data:${at}`, width: 8, height: 8 }));
+    // It measures nothing: it is told.
+    const badParts = Object.entries(one.widgetColours).flatMap(([id, { colours, failures }]) =>
+      failures.map((failure) => ({ ...failure, look: one.widgets[id].look.split("/")[1], colour: colours[failure.part] })),
+    );
+    fakeWindow(fakeSetup({ editor: { template: looks.opened, picks, badParts } }), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    for (const _ of picks) await invoke("pick_picture", { use: "image" });
+    const { key, revision, template } = (await invoke("open_editor", {})) as Editor;
+    expect(template).toEqual(looks.opened);
+    const sent = { key, revision, base: revision, draft: one.draft };
+    const said = JSON.parse(JSON.stringify(await invoke("look_edit", sent))) as LooksDto;
+    // A colour that nobody writes is moved by Rust until it is told from its key: that it is there is all that is asked.
+    const written = (look: string) => one.draft.widgetLooks?.["performance-meter"]?.[look] ?? {};
+    const bare = (look: string, parts: Record<string, string>) =>
+      Object.fromEntries(Object.entries(parts).map(([part, value]) => [part, part in written(look) || !value.startsWith("#") ? value : "#"]));
+    for (const [id, { look, parts }] of Object.entries(one.widgets)) {
+      const name = look.split("/")[1];
+      expect(bare(name, said.widgets?.[id].parts ?? {}), id).toEqual(bare(name, parts));
+      const { colours, failures } = one.widgetColours[id];
+      expect(bare(name, said.widgetColours?.[id]?.colours ?? {}), id).toEqual(bare(name, colours));
+      expect(said.widgetColours?.[id]?.failures, id).toEqual(failures);
+    }
+    expect(said.widgetKeys ?? {}).toEqual(one.widgetKeys);
+    expect(await invoke("check_edit", sent)).toEqual(one.problem);
+    await invoke("save_edit", { ...sent, asCopy: false, folder: null });
+    expect(((await invoke("open_editor", {})) as Editor).template).toEqual(one.after);
+  });
+
+  test("the fake asks for a folder for a colour of a widget in a template of a single file, as Rust does", async () => {
+    const active = { key: "editor.yaml", label: "editor" };
+    const { widgetLooks: _, ...template } = looks.opened;
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup({ templates: { active, user: [active] }, editor: { template } }), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    const { key, revision } = (await invoke("open_editor", {})) as Editor;
+    const save = (draft: EditTemplate, folder: string | null) => invoke("save_edit", { key, revision, base: revision, draft, asCopy: false, folder });
+    expect(await save(template, null), "nothing of it changes").toMatchObject({ key: "editor.yaml" });
+    await expect(save(looks.opened, null)).rejects.toMatchObject({ changed: false, becomesFolder: "editor" });
+    expect(await save(looks.opened, "editor")).toMatchObject({ key: "editor/", pictures: {} });
   });
 
   test("the fake has the widgets of Plinth in the language it speaks, and off when the user has them so", async () => {

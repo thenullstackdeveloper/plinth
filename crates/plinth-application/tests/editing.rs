@@ -2,12 +2,12 @@
 
 use plinth_application::editing::{
     changes, seem_the_same, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
-    EditFace, EditFolder, EditGesture, EditPage, EditTemplate, EditTheme, EditWidget, Look,
-    OnPanel, Picture, Place, Seen,
+    EditFace, EditFolder, EditGesture, EditPage, EditPart, EditTemplate, EditTheme, EditWidget,
+    Look, OnPanel, Picture, Place, Seen,
 };
 use plinth_application::{ThemeVar, WidgetRead};
 use plinth_domain::testing::{choice, word};
-use plinth_domain::{AfterPress, LanguageTag, MemoryUnit, WidgetName};
+use plinth_domain::{AfterPress, ImagePath, LanguageTag, MemoryUnit, PartValue, Rgba8, WidgetName};
 
 fn page(id: &str) -> Place {
     Place::Page {
@@ -94,6 +94,7 @@ fn template() -> EditTemplate {
         panel_background: None,
         long_press_ms: 500,
         double_tap_ms: 300,
+        widget_looks: Default::default(),
     }
 }
 
@@ -2185,4 +2186,122 @@ fn a_text_without_a_name_that_is_a_widget_is_given_one() {
     from.buttons[0].label = String::new();
     let all = changes_of(from, |to| to.buttons[0] = converted(&to.buttons[0]));
     assert_eq!(all, [to_widget("map"), called("map", "CPU")]);
+}
+
+// --- What the template changes of a widget ---
+
+fn in_widget(path: &str) -> EditPart {
+    EditPart::Image(Picture::File(format!("widgets/performance-meter/{path}")))
+}
+
+/// [`with_meters`], whose template changes a radar and a bar.
+fn with_colours() -> EditTemplate {
+    let mut from = with_meters();
+    let radar = [
+        (word("glass"), in_widget("glass.png")),
+        (word("signal"), EditPart::Colour("#7dffa0".into())),
+        (word("turn"), EditPart::Time(2000)),
+    ];
+    let bar = [(word("fill"), EditPart::Colour("#33ccff80".into()))];
+    let looks = [(word("bar"), bar.into()), (word("radar"), radar.into())];
+    let name = WidgetName::new("performance-meter").unwrap();
+    from.widget_looks = [(name, looks.into())].into();
+    from
+}
+
+fn part(look: &str, part: &str, value: Option<PartValue>) -> Change {
+    Change::WidgetPart {
+        widget: WidgetName::new("performance-meter").unwrap(),
+        look: word(look),
+        part: word(part),
+        value,
+    }
+}
+
+fn colour(r: u8, g: u8, b: u8, a: u8) -> Option<PartValue> {
+    Some(PartValue::Colour(Rgba8 { r, g, b, a }))
+}
+
+/// Each part that is another one, and no other: the picture from the folder of its widget, as its file
+/// writes it.
+#[test]
+fn a_part_of_a_look_is_one_change() {
+    let from = with_colours();
+    assert_eq!(changes(&from, &from.clone()), []);
+
+    let mut to = from.clone();
+    let looks = to.widget_looks.values_mut().next().unwrap();
+    let radar = looks.get_mut(&word("radar")).unwrap();
+    radar.insert(word("signal"), EditPart::Colour("#ff2030".into()));
+    radar.insert(word("glass"), in_widget("new/red.webp"));
+    radar.insert(word("signal_alarm"), EditPart::Colour("#01020304".into()));
+    radar.insert(word("turn"), EditPart::Time(2500));
+    let gauge = [(word("fill"), EditPart::Colour("#000000".into()))];
+    looks.insert(word("gauge"), gauge.into());
+    let red = ImagePath::parse("new/red.webp").unwrap();
+    let slow = std::time::Duration::from_millis(2500);
+    let wanted = [
+        part("gauge", "fill", colour(0, 0, 0, 255)),
+        part("radar", "glass", Some(PartValue::Image(red))),
+        part("radar", "signal", colour(0xff, 0x20, 0x30, 255)),
+        part("radar", "signal_alarm", colour(1, 2, 3, 4)),
+        part("radar", "turn", Some(PartValue::Time(slow))),
+    ];
+    assert_eq!(changes(&from, &to), wanted);
+}
+
+/// To go back to what the widget comes with is a change too: of one part, of a look and of all.
+#[test]
+fn a_part_that_goes_is_one_change() {
+    let gone = |edit: &dyn Fn(&mut EditTemplate)| {
+        let from = with_colours();
+        let mut to = from.clone();
+        edit(&mut to);
+        changes(&from, &to)
+    };
+    let radar = [
+        part("radar", "glass", None),
+        part("radar", "signal", None),
+        part("radar", "turn", None),
+    ];
+    let one = gone(&|to| {
+        let looks = to.widget_looks.values_mut().next().unwrap();
+        looks
+            .get_mut(&word("radar"))
+            .unwrap()
+            .remove(&word("signal"));
+    });
+    assert_eq!(one, [part("radar", "signal", None)]);
+    // Empty or not there, it is the same.
+    let emptied = gone(&|to| {
+        let looks = to.widget_looks.values_mut().next().unwrap();
+        looks.get_mut(&word("radar")).unwrap().clear();
+    });
+    assert_eq!(emptied, radar);
+    let taken = gone(&|to| {
+        let looks = to.widget_looks.values_mut().next().unwrap();
+        looks.remove(&word("radar"));
+    });
+    assert_eq!(taken, radar);
+    let all = gone(&|to| to.widget_looks.clear());
+    let [first, rest @ ..] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+    assert_eq!((first, rest), (&part("bar", "fill", None), &radar[..]));
+}
+
+/// With something of the buttons too, each thing is its own change, and a button that only has another
+/// look changes nothing of what the looks are.
+#[test]
+fn a_button_and_a_look_are_changed_apart() {
+    let from = with_colours();
+    let mut to = from.clone();
+    to.buttons[1].widget = Some(meter("bar", "cpu"));
+    let looks = to.widget_looks.values_mut().next().unwrap();
+    let bar = looks.get_mut(&word("bar")).unwrap();
+    bar.insert(word("fill"), EditPart::Colour("#ffffff".into()));
+    let all = changes(&from, &to);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(matches!(&all[0], Change::Widget { id, .. } if id == "bag"));
+    assert_eq!(all[1], part("bar", "fill", colour(255, 255, 255, 255)));
 }

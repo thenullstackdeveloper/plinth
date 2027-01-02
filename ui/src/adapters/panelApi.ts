@@ -912,18 +912,30 @@ export type EditReads = { measure: "cpu" | "memory"; unit: "percent" | "gb" };
 /** The widget of a button, as the template writes it: what it does not say is as the widget comes. */
 export type EditWidget = { name: string; look: string | null; params: Record<string, number | boolean | string>; hideValue: boolean };
 
+/**
+ * What a template writes for a part of a look of a widget: a colour as `#rrggbb`, or `#rrggbbaa` if it is not opaque; a
+ * picture, a file by its path from the folder of the template; or how long something takes.
+ */
+export type PartValue = { kind: "colour"; colour: string } | { kind: "image"; image: Picture } | { kind: "time"; ms: number };
+
+/** What a template changes of the looks of a widget: the parts of each look, by its name. */
+export type WidgetLooks = Record<string, Record<string, PartValue>>;
+
 /** A widget there is, in the language of Plinth; it is not `on` when the user has it off. Each look with its drawing, an SVG. */
 export type WidgetCardDto = {
   id: string;
   name: string;
   on: boolean;
+  /** Why what the template changes of it can only be changed by hand, in its file. Absent when it can be changed here. */
+  byHand?: Reason;
   params: { id: string; label: string; of: { id: string; label: string }[]; default: string }[];
   looks: {
     id: string;
     label: string;
     shape: "square" | "wide";
     drawing: string;
-    parts: { id: string; label: string; kind: "colour" | "image" | "time"; min?: number; max?: number; default?: number }[];
+    /** One that is `onKey` is of the key, and the others of the drawing. */
+    parts: { id: string; label: string; kind: "colour" | "image" | "time"; onKey?: boolean; min?: number; max?: number; default?: number }[];
   }[];
 };
 
@@ -961,6 +973,8 @@ export type EditTemplate = {
   panelBackground: Picture | null;
   longPressMs: number;
   doubleTapMs: number;
+  /** What it changes of the looks of each widget, by its id, for all its buttons that have it. Absent when it is nothing. */
+  widgetLooks?: Record<string, WidgetLooks>;
 };
 
 /** A theme of Plinth, with some of its colours and sizes, by the custom properties of the panel, to draw a sample of it. */
@@ -1122,7 +1136,18 @@ export type LooksDto = {
   widgetKeys?: Record<string, { image: string | null; vars: Record<string, string> }>;
   /** The widgets that are off now, by their ids: they may be turned off, or stop, with a draft open. Absent without any. */
   widgetsOff?: string[];
+  /** The colours of the look of each button with a widget, by its id. Absent without any. */
+  widgetColours?: Record<string, WidgetColours>;
 };
+
+/**
+ * Each colour of a look as it is painted, by its part: the one the template writes, or the one the widget comes with, moved
+ * if it had to be to be seen; and those that are not told from the key they are on, each once and by its worst.
+ */
+export type WidgetColours = { colours: Record<string, string>; failures: PartFailure[] };
+
+/** A part that is not told from its key: the contrast there is and the one it takes. */
+export type PartFailure = { part: string; ratio: number; required: number };
 
 /** How much fits the panel, the window and the sidebar with the theme of a draft. */
 export type Room = Pick<Editor, "maxRows" | "maxCols" | "windowRows" | "windowCols" | "maxSidebar">;

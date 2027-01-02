@@ -8,11 +8,16 @@
 
 use std::time::Duration;
 
-use plinth_application::WidgetNote;
+use plinth_application::{ByHand, EditError, WidgetNote};
+use plinth_domain::theme::TokenValue;
 use plinth_domain::{ImagePath, ParamValue, PartValue, WidgetLooks, Word};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::strict_yaml;
+use crate::template_change::{at, Edit, Seg};
+use crate::template_text::{
+    comments_of, has_comments, room_in_lines, why_not_by_pieces, with_edits,
+};
 use crate::theme_scalars::parse_hex_color;
 
 /// The file of a template that says what it changes of a widget, in
@@ -37,8 +42,7 @@ const MOST_TOLD: usize = 64;
 /// the others stay. Whether the widget has them is not said here.
 pub fn read_widget(text: &str) -> (WidgetLooks, Vec<WidgetNote>) {
     let nothing = |note| (WidgetLooks::default(), vec![note]);
-    // The mark some editors of Windows begin a file with.
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let text = text.strip_prefix(MARK).unwrap_or(text);
     let said = match strict_yaml::from_str_within(text, MOST_SAID) {
         Ok(Value::Object(said)) => said,
         // An empty one, or with nothing but comments, does not say its version.
@@ -68,6 +72,196 @@ pub fn read_widget(text: &str) -> (WidgetLooks, Vec<WidgetNote>) {
         }
     }
     (read, notes)
+}
+
+/// The mark some editors of Windows begin a file with.
+const MARK: char = '\u{feff}';
+
+/// Why Plinth does not change `text`, what the file of somebody says, if it does not: it could not tell
+/// what is said there, or would say something else besides. An empty one is that of a file to be made.
+pub fn why_by_hand(text: &str) -> Option<ByHand> {
+    if text.is_empty() {
+        return None;
+    }
+    value_of(text.strip_prefix(MARK).unwrap_or(text)).err()
+}
+
+/// What `text` says, once it is known that it can be changed here.
+fn value_of(text: &str) -> Result<Value, ByHand> {
+    let said = match strict_yaml::from_str_within(text, MOST_SAID) {
+        Ok(Value::Object(said)) => said,
+        Ok(Value::Null) => Map::new(),
+        Ok(_) | Err(_) => return Err(ByHand::NotYaml),
+    };
+    if said.get("version").and_then(Value::as_u64) != Some(VERSION) {
+        return Err(ByHand::UnknownVersion);
+    }
+    let is_map = |value: &Value| value.is_object() || value.is_null();
+    let looks = said.get("looks");
+    let is_well = looks.is_none_or(|looks| {
+        is_map(looks)
+            && looks
+                .as_object()
+                .into_iter()
+                .flatten()
+                .all(|(_, parts)| is_map(parts))
+    });
+    if !is_well {
+        return Err(ByHand::WrongKind);
+    }
+    match why_not_by_pieces(text) {
+        None => Ok(Value::Object(said)),
+        Some(EditError::Shortcuts) => Err(ByHand::Shortcuts),
+        Some(_) => Err(ByHand::NotYaml),
+    }
+}
+
+/// `text`, the `widget.yaml` of a template, with `value` as the part `part` of `look`, or without it
+/// with `None`: the rest stays as it is, to the last byte. An empty text is that of a file that is not
+/// there, and what comes out is empty when nothing is left to be said: then there is no file. One with
+/// comments goes on, whatever is left of it: somebody wrote it.
+pub fn with_part(
+    text: &str,
+    look: &Word,
+    part: &Word,
+    value: Option<&PartValue>,
+) -> Result<String, EditError> {
+    if text.is_empty() {
+        return Ok(value.map_or_else(String::new, |value| {
+            let (look, part) = (look.as_str(), part.as_str());
+            format!(
+                "version: {VERSION}\nlooks:\n  {look}:\n    {part}: {}\n",
+                written(value)
+            )
+        }));
+    }
+    let (mark, bare) = match text.strip_prefix(MARK) {
+        Some(bare) => (&text[..MARK.len_utf8()], bare),
+        None => ("", text),
+    };
+    let said = value_of(bare).map_err(|why| match why {
+        ByHand::Shortcuts => EditError::Shortcuts,
+        why => by_hand(why),
+    })?;
+    let (after, wanted) = match value {
+        Some(value) => put(bare, &said, look, part, value)?,
+        None => taken(bare, &said, look, part)?,
+    };
+    if after == bare {
+        return Ok(text.to_string());
+    }
+    let is_bare = |value: &Value| value.is_null() || value.as_object().is_some_and(Map::is_empty);
+    let fields = wanted.as_object().into_iter().flatten();
+    let mut others = fields.filter(|(key, _)| *key != "version");
+    let says_nothing = others.all(|(key, value)| match key.as_str() {
+        "settings" => is_bare(value),
+        "looks" => value
+            .as_object()
+            .into_iter()
+            .flatten()
+            .all(|(_, one)| is_bare(one)),
+        _ => false,
+    });
+    if value.is_none() && says_nothing && !has_comments(bare) {
+        return Ok(String::new());
+    }
+    // It is read again: what it says is that and nothing else, and no comment is lost.
+    let is_it = strict_yaml::from_str_within(&after, MOST_SAID).is_ok_and(|read| read == wanted);
+    if !is_it || comments_of(&after) != comments_of(bare) {
+        return Err(EditError::NotWhatWasAsked);
+    }
+    let after = format!("{mark}{after}");
+    // One that is not read any more would be without all of its colours.
+    let most = usize::try_from(MAX_WIDGET_FILE).unwrap_or(usize::MAX);
+    if after.len() > most && after.len() > text.len() {
+        return Err(by_hand(ByHand::TooLarge));
+    }
+    Ok(after)
+}
+
+/// Only its name is known here: who has it says where it is.
+fn by_hand(why: ByHand) -> EditError {
+    let file = WIDGET_FILE.to_string();
+    EditError::WidgetByHand { file, why }
+}
+
+/// `text`, which says `said`, with `value` as the part `part` of `look`, and what it says then.
+fn put(
+    text: &str,
+    said: &Value,
+    look: &Word,
+    part: &Word,
+    value: &PartValue,
+) -> Result<(String, Value), EditError> {
+    let (looks, look, part) = (Seg::from("looks"), look.as_str(), part.as_str());
+    let path = [looks.clone(), look.into(), part.into()];
+    if at(said, &path).is_some_and(|there| part_value(there, "").as_ref() == Ok(value)) {
+        return Ok((text.to_string(), said.clone()));
+    }
+    let new = json!(raw(value));
+    let has_some = |path: &[Seg]| {
+        let map = at(said, path).and_then(Value::as_object);
+        map.is_some_and(|map| !map.is_empty())
+    };
+    if has_some(&path[..2]) {
+        return with_edits(text, said, &[Edit::Set(path.into(), new)]);
+    }
+    let its = json!({ part: new });
+    if !has_some(&path[..1]) {
+        return with_edits(text, said, &[Edit::Set(vec![looks], json!({ look: its }))]);
+    }
+    let edit = Edit::Set(path[..2].into(), its);
+    // A look more among others in lines is in lines too, as the guide writes it.
+    let is_new = at(said, &path[..2]).is_none();
+    if let Some((end, indent, ending)) = room_in_lines(text, &path[..1]).filter(|_| is_new) {
+        let spaces = " ".repeat(indent);
+        let field = format!(
+            "{ending}{spaces}{look}:{ending}{spaces}  {part}: {}",
+            written(value)
+        );
+        let mut after = text.to_string();
+        after.insert_str(end, &field);
+        let mut wanted = said.clone();
+        edit.on_value(&mut wanted)
+            .ok_or(EditError::NotWhatWasAsked)?;
+        return Ok((after, wanted));
+    }
+    with_edits(text, said, &[edit])
+}
+
+/// `text`, which says `said`, without the part `part` of `look`, and what it says then: with the last one
+/// of a look goes the look, and with the last look the name of all of them.
+fn taken(text: &str, said: &Value, look: &Word, part: &Word) -> Result<(String, Value), EditError> {
+    let path: [Seg; 3] = ["looks", look.as_str(), part.as_str()].map(Seg::from);
+    if at(said, &path).is_none() {
+        return Ok((text.to_string(), said.clone()));
+    }
+    let is_alone = |path: &[Seg]| {
+        let map = at(said, path).and_then(Value::as_object);
+        map.is_some_and(|map| map.len() == 1)
+    };
+    let depth = match (is_alone(&path[..2]), is_alone(&path[..1])) {
+        (true, true) => 1,
+        (true, false) => 2,
+        (false, _) => 3,
+    };
+    with_edits(text, said, &[Edit::Remove(path[..depth].into())])
+}
+
+/// `value` as it is written in the file, without its quotes.
+fn raw(value: &PartValue) -> String {
+    match value {
+        PartValue::Colour(colour) => TokenValue::Color(*colour).to_string(),
+        PartValue::Image(path) => path.as_str().to_string(),
+        PartValue::Time(time) => match (time.as_millis() % 1000, time.as_secs()) {
+            (0, seconds) => format!("{seconds}s"),
+            _ => format!("{}ms", time.as_millis()),
+        },
+    }
+}
+
+fn written(value: &PartValue) -> String {
+    json!(raw(value)).to_string()
 }
 
 /// What the map `value`, called `at`, has. One with nothing in it, as when all of it
@@ -191,6 +385,13 @@ fn told(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is written in one.
+    mod writing;
+
+    /// What is said of those that are not written.
+    mod by_hand;
+
     use plinth_domain::testing::{choice, values, word};
     use plinth_domain::{ImagePath, ParamValue, PartValue, Rgba8, Word};
     use std::collections::BTreeMap;

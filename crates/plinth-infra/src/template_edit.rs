@@ -2,11 +2,13 @@
 //! is written here: what comes out has been read again and says what was asked
 //! and nothing else.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use plinth_application::{
-    Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditPage, EditStep,
-    EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
+    ByHand, Cell, Change, EditAction, EditButton, EditError, EditFace, EditFolder, EditLooks,
+    EditPage, EditPart, EditStep, EditTemplate, EditTheme, Look, OnPanel, Picture, Place,
 };
-use plinth_domain::{AfterPress, GestureTimes, LanguageTag, NamedIcon};
+use plinth_domain::{AfterPress, GestureTimes, LanguageTag, NamedIcon, WidgetName};
 use serde_json::Value;
 
 use crate::strict_yaml;
@@ -14,20 +16,67 @@ use crate::template_change::{
     action_field, at, button_lists, entry_of, has_keys_apart, items, others_of, own_count,
     read_action, read_reads, read_widget, text, Seg,
 };
-use crate::template_dir::TemplatePackage;
+use crate::template_dir::{widget_path, would_be_read, TemplatePackage, Texts};
 use crate::template_text::{comments_of, EditLanguages, TemplateText};
+use crate::widget_yaml::{read_widget as read_looks, with_part};
 
-/// The text of a template when it was opened: it is written only over that.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Revision(String);
+/// The texts of a template when it was opened: it is written only over them. Two with the same texts are
+/// the same one.
+#[derive(Debug, Clone)]
+pub struct Revision {
+    texts: Texts,
+    /// The widgets that had a file which could not be read.
+    unread: BTreeSet<WidgetName>,
+}
+
+impl PartialEq for Revision {
+    fn eq(&self, other: &Self) -> bool {
+        self.texts == other.texts
+    }
+}
+
+impl Eq for Revision {}
 
 impl Revision {
     pub fn new(yaml: &str) -> Self {
-        Self(yaml.to_string())
+        Self::of(Texts::alone(yaml))
     }
 
+    /// One that changes something of its widgets too.
+    pub fn of(texts: Texts) -> Self {
+        Self {
+            texts,
+            unread: BTreeSet::new(),
+        }
+    }
+
+    /// That of `package` as it is now.
+    pub fn read(package: &TemplatePackage) -> Self {
+        let texts = package.texts();
+        let unread = package.assets.unread_widgets(&texts.widgets);
+        Self { texts, unread }
+    }
+
+    /// The same, with the files that could not be read of `other`.
+    pub fn with_unread_of(self, other: &Self) -> Self {
+        Self {
+            unread: other.unread.clone(),
+            ..self
+        }
+    }
+
+    pub fn unread(&self) -> &BTreeSet<WidgetName> {
+        &self.unread
+    }
+
+    /// The text of the template.
     pub fn text(&self) -> &str {
-        &self.0
+        &self.texts.template
+    }
+
+    /// That one and those of its widgets.
+    pub fn texts(&self) -> &Texts {
+        &self.texts
     }
 }
 
@@ -45,9 +94,13 @@ pub fn open(package: &TemplatePackage, languages: &EditLanguages) -> Result<Open
     let doc = strict_yaml::from_str(&package.yaml)?;
     // It loads, so whatever it is, it can be looked at.
     let read_only = TemplateText::parse(&package.yaml).err();
+    let revision = Revision::read(package);
     Ok(Opened {
-        template: template_of(&doc, languages),
-        revision: Revision::new(&package.yaml),
+        template: EditTemplate {
+            widget_looks: looks_in(revision.texts()),
+            ..template_of(&doc, languages)
+        },
+        revision,
         read_only,
     })
 }
@@ -64,6 +117,76 @@ pub fn edited(
         return Err(EditError::NotWhatWasAsked);
     }
     Ok(text)
+}
+
+/// The texts of `revision` with `changes`: its own, as [`edited`] says it, and that of each widget they
+/// change something of, each one once it says that and nothing else. A widget without a file has one then,
+/// and one whose file is left with nothing has none.
+pub fn edited_texts(
+    revision: &Revision,
+    changes: &[Change],
+    languages: &EditLanguages,
+) -> Result<Texts, EditError> {
+    let mut widgets = revision.texts().widgets.clone();
+    let size = revision.texts().size() - revision.text().len();
+    for change in changes {
+        let Change::WidgetPart {
+            widget,
+            look,
+            part,
+            value,
+        } = change
+        else {
+            continue;
+        };
+        let text = widgets.get(widget).map_or("", String::as_str);
+        let after = with_part(text, look, part, value.as_ref()).map_err(|error| {
+            let file = widget_path(widget);
+            match error {
+                EditError::WidgetByHand { why, .. } => EditError::WidgetByHand { file, why },
+                EditError::Shortcuts => EditError::WidgetByHand {
+                    file,
+                    why: ByHand::Shortcuts,
+                },
+                error => error,
+            }
+        })?;
+        match after.is_empty() {
+            true => widgets.remove(widget),
+            false => widgets.insert(widget.clone(), after),
+        };
+        // Past what is read none of them could be changed again, nor this undone.
+        let has_grown = widgets.values().map(String::len).sum::<usize>() > size;
+        if has_grown && !would_be_read(&widgets) {
+            return Err(EditError::WidgetByHand {
+                file: widget_path(widget),
+                why: ByHand::TooMuch,
+            });
+        }
+    }
+    Ok(Texts {
+        template: edited(revision, changes, languages)?,
+        widgets,
+    })
+}
+
+/// What `texts` change of the looks of each widget, as the page has it. What is wrong is left out.
+fn looks_in(texts: &Texts) -> BTreeMap<WidgetName, EditLooks> {
+    let all = texts.widgets.iter().filter_map(|(name, text)| {
+        let (read, _) = read_looks(text);
+        let looks = read
+            .looks
+            .into_iter()
+            .filter(|(_, parts)| !parts.is_empty());
+        let looks = looks.map(|(look, parts)| {
+            let parts = parts.iter();
+            let parts = parts.map(|(part, value)| (part.clone(), EditPart::of(name, value)));
+            (look, parts.collect())
+        });
+        let looks: EditLooks = looks.collect();
+        (!looks.is_empty()).then(|| (name.clone(), looks))
+    });
+    all.collect()
 }
 
 /// The template `yaml` with `title` as its title, for every language.
@@ -151,6 +274,7 @@ fn template_of(doc: &Value, languages: &EditLanguages) -> EditTemplate {
         panel_background: background_of(doc, "panel_background"),
         long_press_ms: times("long_press_ms", default.long_press().as_millis()),
         double_tap_ms: times("double_tap_ms", default.double_tap().as_millis()),
+        widget_looks: Default::default(),
     }
 }
 

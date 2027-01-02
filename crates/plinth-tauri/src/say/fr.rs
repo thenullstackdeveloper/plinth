@@ -1,9 +1,9 @@
 //! French.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -458,12 +458,35 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("Le fichier `{file}` est un lien ou ne peut pas être ouvert."),
+        ByHand::NotYaml => format!("Le fichier `{file}` n’est pas un YAML que Plinth peut lire."),
+        ByHand::TooLarge => format!("Le fichier `{file}` ne peut pas dépasser 64 Ko."),
+        ByHand::UnknownVersion => format!("Le fichier `{file}` n’indique pas `version: 1`."),
+        ByHand::WrongKind => {
+            format!("Dans le fichier `{file}`, `looks` n’est pas écrit comme il faut.")
+        }
+        ByHand::TooMuch => {
+            "Ce modèle a dans `widgets/` plus que ce que Plinth lit pour le modifier.".to_string()
+        }
+        ByHand::Shortcuts => {
+            format!("Le fichier `{file}` utilise des raccourcis YAML, les signes & et *.")
+        }
+    };
+    format!("{why} On ne peut le modifier qu’à la main.")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("`{name}` utilise des raccourcis YAML, les signes & et *. On ne peut le modifier qu’à la main, dans son fichier."),
         EditError::Unreadable => format!("Tel qu’il est écrit, `{name}` ne peut être modifié qu’à la main, dans son fichier."),
         EditError::Changed => format!("Le fichier de `{name}` a changé depuis que vous l’avez ouvert : rien n’a été enregistré."),
+        EditError::WidgetChanged(file) => format!("Le fichier `{file}` a changé depuis que vous l’avez ouvert : rien n’a été enregistré."),
+        EditError::HalfSaved { file, why } => format!("Le fichier `{file}` a été enregistré, mais pas le modèle. Enregistrez à nouveau pour écrire ce qui manque. ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "Impossible d’écrire ce changement sans toucher à autre chose dans le fichier. Rien n’a été enregistré : faites-le à la main.".into(),
         EditError::OriginalGone => "Plinth n’a plus la version à laquelle revenir : il manquerait quelque chose. Rien n’a été enregistré : abandonnez les modifications.".into(),
         EditError::NoName(_) => "Il manque le nom du bouton.".into(),
@@ -474,7 +497,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("La page `{which}` n’aurait plus de boutons."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("Pour contenir des images, le modèle doit être un dossier, `{folder}`. Rien n’a été enregistré."),
+        EditError::NeedsFolder(folder) => format!("Pour contenir des images ou les couleurs d’un widget, le modèle doit être un dossier, `{folder}`. Rien n’a été enregistré."),
         EditError::System(why) => format!("Rien n’a été enregistré : {why}"),
     }
 }

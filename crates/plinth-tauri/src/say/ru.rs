@@ -1,9 +1,9 @@
 //! Russian.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -455,12 +455,31 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("Файл `{file}` — это ссылка, или его не удаётся открыть."),
+        ByHand::NotYaml => format!("Файл `{file}` — не YAML, который Plinth может прочитать."),
+        ByHand::TooLarge => format!("Файл `{file}` не может быть больше 64 КБ."),
+        ByHand::UnknownVersion => format!("В файле `{file}` нет `version: 1`."),
+        ByHand::WrongKind => format!("В файле `{file}` поле `looks` записано не так, как нужно."),
+        ByHand::TooMuch => {
+            "В `widgets/` этого шаблона больше, чем Plinth читает, чтобы его менять.".to_string()
+        }
+        ByHand::Shortcuts => format!("В файле `{file}` есть сокращения YAML, знаки & и *."),
+    };
+    format!("{why} Изменить это можно только вручную.")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("В `{name}` есть сокращения YAML, знаки & и *. Изменить это можно только вручную, в файле."),
         EditError::Unreadable => format!("`{name}` записан так, что менять его можно только вручную, в файле."),
         EditError::Changed => format!("Файл `{name}` изменился с тех пор, как был открыт, поэтому ничего не сохранено."),
+        EditError::WidgetChanged(file) => format!("Файл `{file}` изменился с тех пор, как был открыт, поэтому ничего не сохранено."),
+        EditError::HalfSaved { file, why } => format!("Файл `{file}` сохранён, а шаблон нет. Сохрани ещё раз, чтобы записать остальное. ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "Это изменение нельзя записать, не затронув что-то ещё в файле. Ничего не сохранено: внеси его вручную.".into(),
         EditError::OriginalGone => "У Plinth больше нет прежней версии, поэтому чего-то бы не хватало. Ничего не сохранено: откажись от изменений.".into(),
         EditError::NoName(_) => "Кнопке нужно название.".into(),
@@ -471,7 +490,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("Страница `{which}` осталась бы без кнопок."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("Чтобы в шаблоне были изображения, он должен быть папкой `{folder}`. Ничего не сохранено."),
+        EditError::NeedsFolder(folder) => format!("Чтобы в шаблоне были изображения или цвета виджета, он должен быть папкой `{folder}`. Ничего не сохранено."),
         EditError::System(why) => format!("Ничего не сохранено: {why}"),
     }
 }

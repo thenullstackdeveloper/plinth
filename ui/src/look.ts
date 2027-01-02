@@ -1,4 +1,4 @@
-import type { ButtonLookDto, EditAction, EditorImage, EditTemplate, Look, LooksDto, Picked, Picture } from "./adapters/panelApi";
+import type { ButtonLookDto, EditAction, EditorImage, EditTemplate, Look, LooksDto, PartValue, Picked, Picture } from "./adapters/panelApi";
 
 /** The look of a button that has none of its own. */
 export const NO_LOOK: Look = { icon: null, image: null, hideLabel: false, tone: null, style: {}, sublabel: null };
@@ -88,8 +88,11 @@ export function settled(template: EditTemplate, pictures: Record<string, string>
     return path === undefined ? picture : { kind: "file", path };
   };
   const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
+  const part = (value: PartValue): PartValue => (value.kind === "image" ? { ...value, image: one(value.image) ?? value.image } : value);
+  const inEach = <T, U>(all: Record<string, T>, to: (value: T) => U) => Object.fromEntries(Object.entries(all).map(([name, value]) => [name, to(value)]));
   return {
     ...template,
+    ...(template.widgetLooks !== undefined && { widgetLooks: inEach(template.widgetLooks, (looks) => inEach(looks, (parts) => inEach(parts, part))) }),
     pages: template.pages.map((page) => ({ ...page, background: one(page.background) })),
     background: one(template.background),
     panelBackground: one(template.panelBackground),

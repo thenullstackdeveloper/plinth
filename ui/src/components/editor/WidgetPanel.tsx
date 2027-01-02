@@ -1,8 +1,8 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import type { EditButton, WidgetCardDto } from "../../adapters/panelApi";
 import { useSay } from "../../keyNames";
-import { withWidget } from "../../widgets";
+import { lookOfWidget, withWidget } from "../../widgets";
 import { WithNames } from "../WithNames";
 import { Choices } from "./Choices";
 
@@ -14,6 +14,8 @@ export interface WidgetPanelProps {
   readOnly: boolean;
   /** The button as it is after a change. */
   onChange: (button: EditButton) => void;
+  /** What the template changes of its look, after all of that. */
+  children?: ReactNode;
 }
 
 type Param = WidgetCardDto["params"][number];
@@ -35,7 +37,7 @@ function ParamSelect({ id, param, value, disabled, onPick }: { id: string; param
  * What the widget of a button measures, with which drawing, and whether its number is seen and in what: the memory, in
  * percent or in gigabytes. What the template does not say, or says and the widget does not have, is as the widget comes.
  */
-export function WidgetPanel({ button, card, readOnly, onChange }: WidgetPanelProps) {
+export function WidgetPanel({ button, card, readOnly, onChange, children }: WidgetPanelProps) {
   const say = useSay();
   const id = useId();
   const { widget } = button;
@@ -53,7 +55,7 @@ export function WidgetPanel({ button, card, readOnly, onChange }: WidgetPanelPro
   };
   const unit = card.params.find((param) => param.id === "unit");
   const isMemory = valueOf(card.params.find((param) => param.id === "measure")) === "memory";
-  const look = card.looks.find((one) => one.id === widget.look) ?? card.looks.at(0);
+  const look = lookOfWidget(card, widget);
   const select = (param: Param) => (
     <ParamSelect
       id={`${id}-${param.id}`}
@@ -113,6 +115,7 @@ export function WidgetPanel({ button, card, readOnly, onChange }: WidgetPanelPro
         </span>
       </div>
       {!card.on && <p className="editor__hint">{say.widgetOff}</p>}
+      {children}
     </div>
   );
 }

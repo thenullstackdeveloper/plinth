@@ -25,7 +25,7 @@ import { duplicated, freeCells, moved, nudged, type NotDone, resized, type Size,
 import { isPanelToggle } from "../buttonStates";
 import { NO_LOOK, settled } from "../look";
 import { freshPlaceId, GESTURES, leaving, onlyOpenedBy, opensFolder, shut, type Target, unreachable, withItsLanguages } from "../pagePlaces";
-import { inOneOrder, newWidget } from "../widgets";
+import { cardOf, inOneOrder, looksInOneOrder, lookOfWidget, newWidget, partsOf } from "../widgets";
 
 /** A place as a text, to compare it. */
 export function placeKey(place: EditPlace): string {
@@ -304,6 +304,9 @@ export const themeOf = ({ theme }: Pick<EditTemplate, "theme">): string => theme
 function sameTemplate(a: EditTemplate, b: EditTemplate): boolean {
   const bare = (template: EditTemplate) => ({
     ...template,
+    // What it changes of its widgets is put last, and nothing is the same as not to say it.
+    widgetLooks: undefined,
+    looks: looksInOneOrder(template.widgetLooks),
     theme: { ...template.theme, base: themeOf(template) },
     // What a button does in its other languages is put last, wherever it was among its fields.
     buttons: template.buttons.map(({ apart = [], reads = null, widget = null, ...button }) => ({
@@ -1375,13 +1378,23 @@ useEditorStore.subscribe(({ dirty }, before) => {
 });
 
 /** Whether how `button` looks is of before the last change, and what it looks like now is still to come. */
-export function isLookPending({ looksOf, looksFailed, template }: Pick<EditorState, "looksOf" | "looksFailed" | "template">, button: EditButton): boolean {
+export function isLookPending(
+  { looksOf, looksFailed, template, editor }: Pick<EditorState, "looksOf" | "looksFailed" | "template" | "editor">,
+  button: EditButton,
+): boolean {
   if (looksOf === null || looksFailed || looksOf === template) return false;
   const colours = ({ tap, look, shows, faces, widget = null }: EditButton) => [tap, look, shows, faces, widget && inOneOrder(widget)];
   // Another theme is another look for all of them.
   if (template !== null && !same(looksOf.theme, template.theme)) return true;
   const before = looksOf.buttons.find(({ id }) => id === button.id);
-  return before === undefined || !same(colours(before), colours(button));
+  if (before === undefined || !same(colours(before), colours(button))) return true;
+  // What the template changes of its look is of every key with it.
+  const { widget } = button;
+  const card = widget == null ? undefined : cardOf(editor?.widgets ?? [], widget);
+  const look = widget == null || card === undefined ? undefined : lookOfWidget(card, widget);
+  if (template === null || card === undefined || look === undefined) return false;
+  const its = (one: EditTemplate) => looksInOneOrder({ [card.id]: { [look.id]: partsOf(one, card, look) } });
+  return !same(its(looksOf), its(template));
 }
 
 /** Whether the panel shows another template than the one that is changed. */

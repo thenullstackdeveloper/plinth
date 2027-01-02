@@ -1,6 +1,6 @@
 //! English.
 
-use plinth_application::{EditError, PictureProblem, TemplateError, WidgetError};
+use plinth_application::{ByHand, EditError, PictureProblem, TemplateError, WidgetError};
 use plinth_domain::{FitArea, ImageMeasure, ImageUse, InvalidCode, TemplateInvalid, TitleProblem};
 use plinth_infra::launchers::LAUNCHERS_FILE;
 use plinth_infra::streamdeck::{NoteReason, ProfileError};
@@ -220,12 +220,33 @@ fn weight(bytes: u64) -> String {
     super::weight(bytes, '.', ["KB", "MB"])
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("The file `{file}` is a link or cannot be opened."),
+        ByHand::NotYaml => format!("The file `{file}` is not YAML Plinth can read."),
+        ByHand::TooLarge => format!("The file `{file}` cannot be over 64 KB."),
+        ByHand::UnknownVersion => format!("The file `{file}` does not say `version: 1`."),
+        ByHand::WrongKind => {
+            format!("The `looks` of the file `{file}` are not written as they have to be.")
+        }
+        ByHand::TooMuch => {
+            "This template has more in `widgets/` than Plinth reads to change it.".to_string()
+        }
+        ByHand::Shortcuts => format!("The file `{file}` uses YAML shortcuts, the signs & and *."),
+    };
+    format!("{why} It can only be changed by hand.")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("`{name}` uses YAML shortcuts, the signs & and *. It can only be edited by hand, in its file."),
         EditError::Unreadable => format!("The way `{name}` is written can only be changed by hand, in its file."),
         EditError::Changed => format!("The file of `{name}` changed since you opened it, so nothing was saved."),
+        EditError::WidgetChanged(file) => format!("The file `{file}` changed since you opened it, so nothing was saved."),
+        EditError::HalfSaved { file, why } => format!("The file `{file}` was saved and the template was not. Save again to write what is missing. ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "This change cannot be written without touching something else in the file. Nothing was saved: make it by hand.".into(),
         EditError::OriginalGone => "Plinth no longer has what this goes back to, so something would be missing. Nothing was saved: discard the changes.".into(),
         EditError::NoName(_) => "The button needs a name.".into(),
@@ -236,7 +257,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("The page `{which}` would have no buttons."),
         EditError::Template(error) => error.to_string(),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("To have pictures the template has to be a folder, `{folder}`. Nothing was saved."),
+        EditError::NeedsFolder(folder) => format!("To have pictures or colours of a widget the template has to be a folder, `{folder}`. Nothing was saved."),
         EditError::System(why) => format!("Nothing was saved: {why}"),
     }
 }

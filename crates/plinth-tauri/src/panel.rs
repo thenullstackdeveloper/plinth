@@ -876,6 +876,7 @@ where
         let Loaded {
             template,
             widget_notes,
+            ..
         } = source.load_noting(package).map_err(NotShown::DidNotLoad)?;
         // Saved preferences win over the template; none yet means first launch.
         let saved = config.load().ok();
@@ -1324,6 +1325,7 @@ where
         let Loaded {
             template,
             widget_notes,
+            ..
         } = loaded;
         self.release_all();
         self.for_app = false;

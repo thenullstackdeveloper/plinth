@@ -1,9 +1,9 @@
 //! Japanese.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -438,12 +438,31 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("ファイル `{file}` はリンクか、開けないファイルです。"),
+        ByHand::NotYaml => format!("ファイル `{file}` は、Plinth が読める YAML ではありません。"),
+        ByHand::TooLarge => format!("ファイル `{file}` は 64 KB を超えられません。"),
+        ByHand::UnknownVersion => format!("ファイル `{file}` に `version: 1` がありません。"),
+        ByHand::WrongKind => format!("ファイル `{file}` の `looks` の書き方が正しくありません。"),
+        ByHand::TooMuch => "このテンプレートの `widgets/` には、変更のために Plinth が読み込む量を超える内容があります。".to_string(),
+        ByHand::Shortcuts => {
+            format!("ファイル `{file}` は YAML の省略記法（& と *）を使っています。")
+        }
+    };
+    format!("{why}変更するには、ファイルを直接編集してください。")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("`{name}` は YAML の省略記法（& と *）を使っています。変更するには、ファイルを直接編集してください。"),
         EditError::Unreadable => format!("`{name}` の書き方では、ファイルを直接編集して変更するしかありません。"),
         EditError::Changed => format!("`{name}` のファイルは、開いたあとに変更されています。何も保存していません。"),
+        EditError::WidgetChanged(file) => format!("ファイル `{file}` は、開いたあとに変更されています。何も保存していません。"),
+        EditError::HalfSaved { file, why } => format!("ファイル `{file}` は保存しましたが、テンプレートは保存できませんでした。もう一度保存して、残りを書き込んでください。 ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "この変更を書き込むと、ファイルのほかの部分も変わってしまいます。何も保存していません。ファイルを直接編集してください。".into(),
         EditError::OriginalGone => "元に戻すための以前の内容が Plinth に残っていないため、一部が失われます。何も保存していません。変更を破棄してください。".into(),
         EditError::NoName(_) => "ボタンの名前が必要です。".into(),
@@ -454,7 +473,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("ページ `{which}` のボタンがなくなります。"),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("画像を入れるには、テンプレートをフォルダー `{folder}` にする必要があります。何も保存していません。"),
+        EditError::NeedsFolder(folder) => format!("画像やウィジェットの色を入れるには、テンプレートをフォルダー `{folder}` にする必要があります。何も保存していません。"),
         EditError::System(why) => format!("何も保存していません: {why}"),
     }
 }

@@ -364,6 +364,7 @@ export function ButtonsView() {
               onRemoveFolder={(id) => void takeFolderAway(id)}
               onDuplicate={() => duplicate(chosen.id)}
               onSize={(size) => resizeButton(chosen.id, size)}
+              onTemplate={(fn, join) => change(fn, { join })}
               onChange={(button, join) =>
                 change((before) => changeButton(before, button.id, () => button), { join })
               }

@@ -157,6 +157,8 @@ pub struct Loaded {
     pub template: Template,
     /// What was not read of what it changes of its widgets, and of which one.
     pub widget_notes: Vec<(WidgetName, WidgetNote)>,
+    /// Why each picture of its widgets that is left out is, by its path from the folder of the template.
+    pub unread_pictures: BTreeMap<ImagePath, TemplateError>,
 }
 
 /// What a template changes of some widgets, and the images it does it with.
@@ -416,6 +418,7 @@ impl FsTemplateSource {
         Ok(Loaded {
             template,
             widget_notes: changed.notes,
+            unread_pictures: changed.unread,
         })
     }
 
@@ -1214,6 +1217,8 @@ struct ChangedWidgets {
     /// The image of each of their pictures, by its path from the template's folder.
     pictures: BTreeMap<ImagePath, ImageRef>,
     notes: Vec<(WidgetName, WidgetNote)>,
+    /// Why each picture that is left out is.
+    unread: BTreeMap<ImagePath, TemplateError>,
 }
 
 impl ChangedWidgets {
@@ -1255,15 +1260,19 @@ impl ChangedWidgets {
                 };
                 let path = path.in_widget(name);
                 let image = images.load_for_widget(path.clone());
+                let is_read = image.is_ok();
                 match image {
-                    Some(image) => {
+                    Ok(image) => {
                         self.pictures.insert(path, image);
                     }
-                    None => notes.push(WidgetNote::ImageNotRead {
-                        at: format!("{}.{}", look.as_str(), part.as_str()),
-                    }),
+                    Err(why) => {
+                        self.unread.insert(path, why);
+                        notes.push(WidgetNote::ImageNotRead {
+                            at: format!("{}.{}", look.as_str(), part.as_str()),
+                        });
+                    }
                 }
-                image.is_some()
+                is_read
             });
         }
         self.looks.insert(name.clone(), changed);
@@ -1376,24 +1385,35 @@ impl<'a> ImageLoader<'a> {
     }
 
     /// The picture at `path` for the key of a widget, with the limits of the image of a
-    /// button, or `None` if it cannot be one. One that goes wrong does not stop the
+    /// button, or why it cannot be one. One that goes wrong does not stop the
     /// template, so nothing else ends a file with thousands of them: one there is no
     /// room for is not read, and past [`MOST_LOOKED_FOR`] none is looked for.
-    fn load_for_widget(&mut self, path: ImagePath) -> Option<ImageRef> {
+    fn load_for_widget(&mut self, path: ImagePath) -> Result<ImageRef, TemplateError> {
         const USE: ImageUse = ImageUse::ButtonImage;
         if !self.by_path.contains_key(&path) {
             self.looked_for += 1;
+            let no_room = |bytes: u64| {
+                let (files, bytes) = (self.files + 1, self.bytes.saturating_add(bytes));
+                domain_err(InvalidCode::TemplateAssetsTooLarge { files, bytes }.into())
+            };
             if self.looked_for > MOST_LOOKED_FOR {
-                return None;
+                return Err(no_room(0));
             }
-            let found = self.assets.find(&path, USE.limits().max_bytes)?;
+            let max = USE.limits().max_bytes;
+            let (bytes, is_read) = match self.assets.unwritten(&path) {
+                Some(new) => (u64::try_from(new.len()).unwrap_or(u64::MAX), false),
+                None => {
+                    let found = self.assets.find(&path, max)?;
+                    (found.bytes, self.by_file.contains_key(&found.path))
+                }
+            };
             let has_room = self.files < MAX_TEMPLATE_IMAGES
-                && self.bytes.saturating_add(found.bytes) <= MAX_TEMPLATE_IMAGE_BYTES;
-            if !has_room && !self.by_file.contains_key(&found.path) {
-                return None;
+                && self.bytes.saturating_add(bytes) <= MAX_TEMPLATE_IMAGE_BYTES;
+            if !has_room && !is_read {
+                return Err(no_room(bytes));
             }
         }
-        self.load_file(path, USE).ok()
+        self.load_file(path, USE)
     }
 
     /// The icon Plinth brings named `raw`, only in an `icon`: taken from

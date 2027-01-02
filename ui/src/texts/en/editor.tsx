@@ -44,7 +44,7 @@ export const editor = {
   unsavedIn: (name: string): string => `There are unsaved changes in \`${name}\``,
   /** A template of a single file that has to be a folder to have a picture: before it is one, and after. */
   becomesFolder: (name: string): string => `The template will be a folder: \`${name}\``,
-  whyAFolder: "A template of a single file has no place for pictures. The folder will have the template and its pictures, and it is still the same template, with its applications.",
+  whyAFolder: "A template of a single file has no place for pictures, nor for the colours of a widget. The folder will have the template and all of them, and it is still the same template, with its applications.",
   cancel: "Cancel",
   savedFolder: (name: string): string => `Saved. The template is the folder \`${name}\` now.`,
   fileStays: "The file it was is still there:",
@@ -197,6 +197,16 @@ export const editor = {
   number: "Number",
   showNumber: "Show it",
   widgetOff: "This widget is off in the settings: on the panel the button only has its name. It can be changed all the same.",
+  /** What the template changes of the drawing of a widget, by the name of that one: how many keys it changes, its parts and the way back. */
+  lookHere: (look: string): string => `${look} in this template`,
+  changesKeys: (n: number): string => plural("en", n, { one: `Changes ${n} key of this template`, other: `Changes ${n} keys of this template` }),
+  onDrawing: "On the drawing",
+  onKey: "On the key",
+  backToBuiltIn: "Back to the default",
+  partBack: (part: string): string => `${part}: back to the default`,
+  seconds: (n: string): string => `${n} s`,
+  /** A colour that is not told from the key, as it goes in `readsBadly`. */
+  partReadsBadly: (part: string, now: string, least: string): string => `${part} ${now} (needs ${least})`,
   widgetNotHere: (name: string): string => `This Plinth does not have the widget \`${name}\`. What the template says of it stays as it is.`,
   /** A text that can be a widget: what it loses, each thing as it goes after «It loses», and what it stops doing past a limit. */
   toWidget: "Turn it into a widget",

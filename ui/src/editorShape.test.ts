@@ -106,6 +106,15 @@ const EVERY_KIND: EditTemplate = {
   ],
   longPressMs: 400,
   doubleTapMs: 300,
+  widgetLooks: {
+    "performance-meter": {
+      radar: {
+        signal: { kind: "colour", colour: "#7dffa080" },
+        glass: { kind: "image", image: { kind: "new", id: 9 } },
+        turn: { kind: "time", ms: 2500 },
+      },
+    },
+  },
 };
 
 test("the draft has the shape Rust gives and takes", () => {

@@ -681,6 +681,17 @@ fn editor_says() -> Vec<(String, String)> {
         ("noFolderName", EditError::NoFolderName("folder_1".into())),
         ("noWayIn", EditError::NoWayIn("Raid".into())),
         ("changed", EditError::Changed),
+        (
+            "widgetChanged",
+            EditError::WidgetChanged("widgets/performance-meter/widget.yaml".into()),
+        ),
+        (
+            "halfSaved",
+            EditError::HalfSaved {
+                file: "widgets/performance-meter/widget.yaml".into(),
+                why: "Access is denied. (os error 5)".into(),
+            },
+        ),
         ("originalGone", EditError::OriginalGone),
         (
             "doesNotFit",

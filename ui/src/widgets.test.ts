@@ -1,16 +1,17 @@
 import { describe, expect, test } from "vitest";
 
 import { widgetCardsIn } from "../e2e/fakeBackend";
-import type { EditAction, EditButton, EditFace } from "./adapters/panelApi";
+import type { EditAction, EditButton, EditFace, EditTemplate, PartValue } from "./adapters/panelApi";
 import { statesOf, withTap } from "./buttonStates";
 import { type Say } from "./keyNames";
 import { NO_LOOK } from "./look";
+import answeredLooks from "./testing/fixtures/editor-widget-looks.json";
 import answered from "./testing/fixtures/editor-widgets.json";
 import names from "./testing/fixtures/widget-names.json";
 import units from "./testing/fixtures/widget-units.json";
 import { CATALOGUES } from "./texts";
 import { LANGUAGES } from "./texts/languages";
-import { canBeWidget, GIGABYTES, lostAsWidget, lostAtLimits, toWidget, withWidget } from "./widgets";
+import { canBeWidget, GIGABYTES, keysWith, lostAsWidget, lostAtLimits, partsOf, timesOf, toWidget, withoutParts, withPart, withWidget } from "./widgets";
 
 const [METER] = widgetCardsIn("en");
 const keys = (key: string): EditAction => ({ kind: "keys", keys: [key] });
@@ -154,4 +155,87 @@ test("what a text no longer does past a limit is told apart: how it looks, what 
   expect(at({ look: { ...NO_LOOK, sublabel: "now" } })).toEqual({ ...nothing, says: true });
   expect(at({ tap: keys("h") })).toEqual({ ...nothing, sends: true });
   expect(at({ tap: keys("h") }, { label: "HOT" })).toEqual({ ...nothing, says: true, sends: true });
+});
+
+describe("what a template changes of a look", () => {
+  /** What Rust opens: a radar with its signal, its signal in the alarm and its turn, and a gauge with its fill. */
+  const OPENED = answeredLooks.opened as unknown as EditTemplate;
+  const lookOf = (id: string) => {
+    const look = METER.looks.find((one) => one.id === id);
+    if (look === undefined) throw new Error(`there is no ${id}`);
+    return look;
+  };
+  const [radar, gauge, bar] = ["radar", "gauge", "bar"].map(lookOf);
+  const red: PartValue = { kind: "colour", colour: "#ff2030" };
+  const draftOf = (name: string) => answeredLooks.asked.find((one) => one.name === name)?.draft as unknown as EditTemplate;
+
+  test("the parts of each look are those of the template, and none without any", () => {
+    expect(partsOf(OPENED, METER, radar)).toEqual({
+      signal: { kind: "colour", colour: "#7dffa0" },
+      signal_alarm: { kind: "colour", colour: "#ff7a5c" },
+      turn: { kind: "time", ms: 2000 },
+    });
+    expect(partsOf(OPENED, METER, bar)).toEqual({});
+    const { widgetLooks: _, ...bare } = OPENED;
+    expect(partsOf(bare, METER, radar)).toEqual({});
+  });
+
+  test("one is changed, or goes, and the rest of the template stays", () => {
+    const before = structuredClone(OPENED);
+    for (const [name, made] of [
+      ["another signal", withPart(OPENED, METER, radar, "signal", red)],
+      ["the first part of a look", withPart(OPENED, METER, bar, "fill", { kind: "colour", colour: "#102030" })],
+      ["another turn", withPart(OPENED, METER, radar, "turn", { kind: "time", ms: 12_500 })],
+      ["one back", withPart(OPENED, METER, radar, "signal", null)],
+      ["all of a look back", withoutParts(OPENED, METER, radar)],
+      ["a new glass", withPart(OPENED, METER, radar, "glass", { kind: "image", image: { kind: "new", id: 7 } })],
+    ] as const) {
+      expect(made, `${name}: it is what Rust is asked`).toEqual(draftOf(name));
+    }
+    expect(OPENED, "what there was is not touched").toEqual(before);
+  });
+
+  test("with the last part goes the look, and with the last look all of it", () => {
+    const one = withPart(OPENED, METER, gauge, "fill", null);
+    expect(Object.keys(one.widgetLooks?.[METER.id] ?? {})).toEqual(["radar"]);
+    const none = withoutParts(one, METER, radar);
+    expect(none.widgetLooks).toBeUndefined();
+    const again = withPart(none, METER, gauge, "fill", { kind: "colour", colour: "#33ccff" });
+    expect(again.widgetLooks).toEqual({ [METER.id]: { gauge: { fill: { kind: "colour", colour: "#33ccff" } } } });
+    // With nothing to take away it is the same template, and not another one that says the same.
+    expect(withPart(OPENED, METER, bar, "fill", null)).toBe(OPENED);
+    expect(withoutParts(OPENED, METER, bar)).toBe(OPENED);
+  });
+
+  test("the keys it changes are those with that look, wherever they are", () => {
+    expect([radar, gauge, bar].map((look) => keysWith(OPENED, METER, look))).toEqual([1, 1, 1]);
+    const inFolder = { kind: "page", folder: "raid", page: "one" } as const;
+    const widget = (look: string | null, name = METER.id) => ({ name, look, params: {}, hideValue: false });
+    const more: EditButton[] = [
+      // One that says none has the first one, and so has one whose look the widget does not have.
+      { ...RADAR, id: "a", widget: widget(null) },
+      { ...RADAR, id: "b", widget: widget("sonar") },
+      { ...RADAR, id: "c", widget: widget("radar"), place: inFolder },
+      { ...RADAR, id: "d", widget: widget("radar"), place: { ...inFolder, page: "two" } },
+      { ...RADAR, id: "e", widget: widget("bar") },
+      // Another widget with a look of that name is another thing.
+      { ...RADAR, id: "f", widget: widget("radar", "my-clock") },
+    ];
+    const template = { ...OPENED, buttons: [...OPENED.buttons, ...more] };
+    expect([radar, gauge, bar].map((look) => keysWith(template, METER, look))).toEqual([5, 1, 2]);
+  });
+
+  test("the times go from the least to the most, and the one there is can always be seen", () => {
+    const turn = radar.parts.find(({ id }) => id === "turn");
+    if (turn === undefined) throw new Error("a radar turns");
+    for (const now of [1000, 4000, 20_000, 2500, 12_500, 19_999]) {
+      const all = timesOf(turn, now);
+      expect([all[0], all.at(-1)], `${now}`).toEqual([1000, 20_000]);
+      expect(all, `${now}`).toContain(now);
+      expect(all, `${now}: the one it comes with`).toContain(4000);
+      expect(all, `${now}: each once and in order`).toEqual([...new Set(all)].sort((a, b) => a - b));
+      expect(all.length, `${now}: not too many to choose from`).toBeLessThanOrEqual(25);
+    }
+    expect(timesOf(turn, 4000).length).toBeGreaterThanOrEqual(5);
+  });
 });

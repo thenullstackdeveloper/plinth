@@ -34,27 +34,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Hintergrund im Alarm"
+                "label": "Hintergrund im Alarm",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Text im Alarm"
+                "label": "Text im Alarm",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Rand im Alarm"
+                "label": "Rand im Alarm",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Glas"
+                "label": "Glas",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Glas im Alarm"
+                "label": "Glas im Alarm",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -81,42 +86,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Hintergrund bei Warnung"
+                "label": "Hintergrund bei Warnung",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Text bei Warnung"
+                "label": "Text bei Warnung",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Rand bei Warnung"
+                "label": "Rand bei Warnung",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Hintergrund im Alarm"
+                "label": "Hintergrund im Alarm",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Text im Alarm"
+                "label": "Text im Alarm",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Rand im Alarm"
+                "label": "Rand im Alarm",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Glas"
+                "label": "Glas",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Glas im Alarm"
+                "label": "Glas im Alarm",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -143,42 +156,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Hintergrund bei Warnung"
+                "label": "Hintergrund bei Warnung",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Text bei Warnung"
+                "label": "Text bei Warnung",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Rand bei Warnung"
+                "label": "Rand bei Warnung",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Hintergrund im Alarm"
+                "label": "Hintergrund im Alarm",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Text im Alarm"
+                "label": "Text im Alarm",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Rand im Alarm"
+                "label": "Rand im Alarm",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Glas"
+                "label": "Glas",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Glas im Alarm"
+                "label": "Glas im Alarm",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -254,27 +275,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Background in the alarm"
+                "label": "Background in the alarm",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Text in the alarm"
+                "label": "Text in the alarm",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Border in the alarm"
+                "label": "Border in the alarm",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Glass"
+                "label": "Glass",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Glass in the alarm"
+                "label": "Glass in the alarm",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -301,42 +327,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Background in the warning"
+                "label": "Background in the warning",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Text in the warning"
+                "label": "Text in the warning",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Border in the warning"
+                "label": "Border in the warning",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Background in the alarm"
+                "label": "Background in the alarm",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Text in the alarm"
+                "label": "Text in the alarm",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Border in the alarm"
+                "label": "Border in the alarm",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Glass"
+                "label": "Glass",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Glass in the alarm"
+                "label": "Glass in the alarm",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -363,42 +397,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Background in the warning"
+                "label": "Background in the warning",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Text in the warning"
+                "label": "Text in the warning",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Border in the warning"
+                "label": "Border in the warning",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Background in the alarm"
+                "label": "Background in the alarm",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Text in the alarm"
+                "label": "Text in the alarm",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Border in the alarm"
+                "label": "Border in the alarm",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Glass"
+                "label": "Glass",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Glass in the alarm"
+                "label": "Glass in the alarm",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -474,27 +516,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fondo en alarma"
+                "label": "Fondo en alarma",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texto en alarma"
+                "label": "Texto en alarma",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Borde en alarma"
+                "label": "Borde en alarma",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Cristal"
+                "label": "Cristal",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Cristal en alarma"
+                "label": "Cristal en alarma",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -521,42 +568,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Fondo en aviso"
+                "label": "Fondo en aviso",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Texto en aviso"
+                "label": "Texto en aviso",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Borde en aviso"
+                "label": "Borde en aviso",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fondo en alarma"
+                "label": "Fondo en alarma",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texto en alarma"
+                "label": "Texto en alarma",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Borde en alarma"
+                "label": "Borde en alarma",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Cristal"
+                "label": "Cristal",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Cristal en alarma"
+                "label": "Cristal en alarma",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -583,42 +638,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Fondo en aviso"
+                "label": "Fondo en aviso",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Texto en aviso"
+                "label": "Texto en aviso",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Borde en aviso"
+                "label": "Borde en aviso",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fondo en alarma"
+                "label": "Fondo en alarma",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texto en alarma"
+                "label": "Texto en alarma",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Borde en alarma"
+                "label": "Borde en alarma",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Cristal"
+                "label": "Cristal",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Cristal en alarma"
+                "label": "Cristal en alarma",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -694,27 +757,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fond en alarme"
+                "label": "Fond en alarme",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texte en alarme"
+                "label": "Texte en alarme",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Bordure en alarme"
+                "label": "Bordure en alarme",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Vitre"
+                "label": "Vitre",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Vitre en alarme"
+                "label": "Vitre en alarme",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -741,42 +809,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Fond en avertissement"
+                "label": "Fond en avertissement",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Texte en avertissement"
+                "label": "Texte en avertissement",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Bordure en avertissement"
+                "label": "Bordure en avertissement",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fond en alarme"
+                "label": "Fond en alarme",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texte en alarme"
+                "label": "Texte en alarme",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Bordure en alarme"
+                "label": "Bordure en alarme",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Vitre"
+                "label": "Vitre",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Vitre en alarme"
+                "label": "Vitre en alarme",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -803,42 +879,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Fond en avertissement"
+                "label": "Fond en avertissement",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Texte en avertissement"
+                "label": "Texte en avertissement",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Bordure en avertissement"
+                "label": "Bordure en avertissement",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fond en alarme"
+                "label": "Fond en alarme",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texte en alarme"
+                "label": "Texte en alarme",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Bordure en alarme"
+                "label": "Bordure en alarme",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Vitre"
+                "label": "Vitre",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Vitre en alarme"
+                "label": "Vitre en alarme",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -914,27 +998,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "アラーム中の背景"
+                "label": "アラーム中の背景",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "アラーム中の文字"
+                "label": "アラーム中の文字",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "アラーム中の枠"
+                "label": "アラーム中の枠",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "ガラス"
+                "label": "ガラス",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "アラーム中のガラス"
+                "label": "アラーム中のガラス",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -961,42 +1050,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "警告中の背景"
+                "label": "警告中の背景",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "警告中の文字"
+                "label": "警告中の文字",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "警告中の枠"
+                "label": "警告中の枠",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "アラーム中の背景"
+                "label": "アラーム中の背景",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "アラーム中の文字"
+                "label": "アラーム中の文字",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "アラーム中の枠"
+                "label": "アラーム中の枠",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "ガラス"
+                "label": "ガラス",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "アラーム中のガラス"
+                "label": "アラーム中のガラス",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1023,42 +1120,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "警告中の背景"
+                "label": "警告中の背景",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "警告中の文字"
+                "label": "警告中の文字",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "警告中の枠"
+                "label": "警告中の枠",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "アラーム中の背景"
+                "label": "アラーム中の背景",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "アラーム中の文字"
+                "label": "アラーム中の文字",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "アラーム中の枠"
+                "label": "アラーム中の枠",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "ガラス"
+                "label": "ガラス",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "アラーム中のガラス"
+                "label": "アラーム中のガラス",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -1134,27 +1239,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "알람 중 배경"
+                "label": "알람 중 배경",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "알람 중 글자"
+                "label": "알람 중 글자",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "알람 중 테두리"
+                "label": "알람 중 테두리",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "유리"
+                "label": "유리",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "알람 중 유리"
+                "label": "알람 중 유리",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1181,42 +1291,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "경고 중 배경"
+                "label": "경고 중 배경",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "경고 중 글자"
+                "label": "경고 중 글자",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "경고 중 테두리"
+                "label": "경고 중 테두리",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "알람 중 배경"
+                "label": "알람 중 배경",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "알람 중 글자"
+                "label": "알람 중 글자",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "알람 중 테두리"
+                "label": "알람 중 테두리",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "유리"
+                "label": "유리",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "알람 중 유리"
+                "label": "알람 중 유리",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1243,42 +1361,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "경고 중 배경"
+                "label": "경고 중 배경",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "경고 중 글자"
+                "label": "경고 중 글자",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "경고 중 테두리"
+                "label": "경고 중 테두리",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "알람 중 배경"
+                "label": "알람 중 배경",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "알람 중 글자"
+                "label": "알람 중 글자",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "알람 중 테두리"
+                "label": "알람 중 테두리",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "유리"
+                "label": "유리",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "알람 중 유리"
+                "label": "알람 중 유리",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -1354,27 +1480,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Tło w alarmie"
+                "label": "Tło w alarmie",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Tekst w alarmie"
+                "label": "Tekst w alarmie",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Obramowanie w alarmie"
+                "label": "Obramowanie w alarmie",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Szkło"
+                "label": "Szkło",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Szkło w alarmie"
+                "label": "Szkło w alarmie",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1401,42 +1532,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Tło w ostrzeżeniu"
+                "label": "Tło w ostrzeżeniu",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Tekst w ostrzeżeniu"
+                "label": "Tekst w ostrzeżeniu",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Obramowanie w ostrzeżeniu"
+                "label": "Obramowanie w ostrzeżeniu",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Tło w alarmie"
+                "label": "Tło w alarmie",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Tekst w alarmie"
+                "label": "Tekst w alarmie",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Obramowanie w alarmie"
+                "label": "Obramowanie w alarmie",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Szkło"
+                "label": "Szkło",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Szkło w alarmie"
+                "label": "Szkło w alarmie",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1463,42 +1602,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Tło w ostrzeżeniu"
+                "label": "Tło w ostrzeżeniu",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Tekst w ostrzeżeniu"
+                "label": "Tekst w ostrzeżeniu",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Obramowanie w ostrzeżeniu"
+                "label": "Obramowanie w ostrzeżeniu",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Tło w alarmie"
+                "label": "Tło w alarmie",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Tekst w alarmie"
+                "label": "Tekst w alarmie",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Obramowanie w alarmie"
+                "label": "Obramowanie w alarmie",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Szkło"
+                "label": "Szkło",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Szkło w alarmie"
+                "label": "Szkło w alarmie",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -1574,27 +1721,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fundo no alarme"
+                "label": "Fundo no alarme",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texto no alarme"
+                "label": "Texto no alarme",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Borda no alarme"
+                "label": "Borda no alarme",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Vidro"
+                "label": "Vidro",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Vidro no alarme"
+                "label": "Vidro no alarme",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1621,42 +1773,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Fundo no aviso"
+                "label": "Fundo no aviso",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Texto no aviso"
+                "label": "Texto no aviso",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Borda no aviso"
+                "label": "Borda no aviso",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fundo no alarme"
+                "label": "Fundo no alarme",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texto no alarme"
+                "label": "Texto no alarme",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Borda no alarme"
+                "label": "Borda no alarme",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Vidro"
+                "label": "Vidro",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Vidro no alarme"
+                "label": "Vidro no alarme",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1683,42 +1843,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Fundo no aviso"
+                "label": "Fundo no aviso",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Texto no aviso"
+                "label": "Texto no aviso",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Borda no aviso"
+                "label": "Borda no aviso",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Fundo no alarme"
+                "label": "Fundo no alarme",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Texto no alarme"
+                "label": "Texto no alarme",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Borda no alarme"
+                "label": "Borda no alarme",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Vidro"
+                "label": "Vidro",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Vidro no alarme"
+                "label": "Vidro no alarme",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -1794,27 +1962,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Фон при тревоге"
+                "label": "Фон при тревоге",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Текст при тревоге"
+                "label": "Текст при тревоге",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Рамка при тревоге"
+                "label": "Рамка при тревоге",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Стекло"
+                "label": "Стекло",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Стекло при тревоге"
+                "label": "Стекло при тревоге",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1841,42 +2014,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Фон при предупреждении"
+                "label": "Фон при предупреждении",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Текст при предупреждении"
+                "label": "Текст при предупреждении",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Рамка при предупреждении"
+                "label": "Рамка при предупреждении",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Фон при тревоге"
+                "label": "Фон при тревоге",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Текст при тревоге"
+                "label": "Текст при тревоге",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Рамка при тревоге"
+                "label": "Рамка при тревоге",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Стекло"
+                "label": "Стекло",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Стекло при тревоге"
+                "label": "Стекло при тревоге",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -1903,42 +2084,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "Фон при предупреждении"
+                "label": "Фон при предупреждении",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "Текст при предупреждении"
+                "label": "Текст при предупреждении",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "Рамка при предупреждении"
+                "label": "Рамка при предупреждении",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "Фон при тревоге"
+                "label": "Фон при тревоге",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "Текст при тревоге"
+                "label": "Текст при тревоге",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "Рамка при тревоге"
+                "label": "Рамка при тревоге",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "Стекло"
+                "label": "Стекло",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "Стекло при тревоге"
+                "label": "Стекло при тревоге",
+                "onKey": true
               }
             ],
             "shape": "wide"
@@ -2014,27 +2203,32 @@
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "报警时的背景"
+                "label": "报警时的背景",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "报警时的文字"
+                "label": "报警时的文字",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "报警时的边框"
+                "label": "报警时的边框",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "玻璃"
+                "label": "玻璃",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "报警时的玻璃"
+                "label": "报警时的玻璃",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -2061,42 +2255,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "警告时的背景"
+                "label": "警告时的背景",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "警告时的文字"
+                "label": "警告时的文字",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "警告时的边框"
+                "label": "警告时的边框",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "报警时的背景"
+                "label": "报警时的背景",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "报警时的文字"
+                "label": "报警时的文字",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "报警时的边框"
+                "label": "报警时的边框",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "玻璃"
+                "label": "玻璃",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "报警时的玻璃"
+                "label": "报警时的玻璃",
+                "onKey": true
               }
             ],
             "shape": "square"
@@ -2123,42 +2325,50 @@
               {
                 "id": "key_warn",
                 "kind": "colour",
-                "label": "警告时的背景"
+                "label": "警告时的背景",
+                "onKey": true
               },
               {
                 "id": "text_warn",
                 "kind": "colour",
-                "label": "警告时的文字"
+                "label": "警告时的文字",
+                "onKey": true
               },
               {
                 "id": "border_warn",
                 "kind": "colour",
-                "label": "警告时的边框"
+                "label": "警告时的边框",
+                "onKey": true
               },
               {
                 "id": "key_alarm",
                 "kind": "colour",
-                "label": "报警时的背景"
+                "label": "报警时的背景",
+                "onKey": true
               },
               {
                 "id": "text_alarm",
                 "kind": "colour",
-                "label": "报警时的文字"
+                "label": "报警时的文字",
+                "onKey": true
               },
               {
                 "id": "border_alarm",
                 "kind": "colour",
-                "label": "报警时的边框"
+                "label": "报警时的边框",
+                "onKey": true
               },
               {
                 "id": "glass",
                 "kind": "image",
-                "label": "玻璃"
+                "label": "玻璃",
+                "onKey": true
               },
               {
                 "id": "glass_alarm",
                 "kind": "image",
-                "label": "报警时的玻璃"
+                "label": "报警时的玻璃",
+                "onKey": true
               }
             ],
             "shape": "wide"

@@ -588,6 +588,14 @@ components/editor/WidgetPanel.stories.tsx#WithNothingSaid
 components/editor/WidgetPanel.stories.tsx#Off
 components/editor/WidgetPanel.stories.tsx#ReadOnly
 components/editor/WidgetPanel.stories.tsx#AnotherMeasureCallsOnChange
+components/editor/WidgetParts.stories.tsx#AsItComes
+components/editor/WidgetParts.stories.tsx#Changed
+components/editor/WidgetParts.stories.tsx#OfAGauge
+components/editor/WidgetParts.stories.tsx#NotSeen
+components/editor/WidgetParts.stories.tsx#ByHand
+components/editor/WidgetParts.stories.tsx#ReadOnly
+components/editor/WidgetParts.stories.tsx#NotKnownYet
+components/editor/WidgetParts.stories.tsx#EachChangeIsToldOnce
 components/editor/ToWidget.stories.tsx#AllThatGoes
 components/editor/ToWidget.stories.tsx#NothingToLose
 components/editor/ToWidget.stories.tsx#AnotherText

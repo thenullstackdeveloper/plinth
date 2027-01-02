@@ -23,6 +23,9 @@ export const Asked: Story = {
     const dialog = await canvas.findByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAccessibleName(expect.stringContaining("Nebla"));
+    // It is asked for the colours of a widget too.
+    await expect(dialog).toHaveTextContent(/pictures/);
+    await expect(dialog).toHaveTextContent(/colours/);
     await expect(canvas.getAllByRole("button").map((button) => button.textContent)).toEqual(["Save", "Cancel"]);
     await expect(canvas.getByRole("button", { name: "Save" })).toHaveFocus();
   },

@@ -1,9 +1,9 @@
 //! Spanish.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -428,12 +428,32 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("El archivo `{file}` es un enlace o no se puede abrir."),
+        ByHand::NotYaml => format!("El archivo `{file}` no es un YAML que Plinth pueda leer."),
+        ByHand::TooLarge => format!("El archivo `{file}` no puede pasar de 64 KB."),
+        ByHand::UnknownVersion => format!("El archivo `{file}` no dice `version: 1`."),
+        ByHand::WrongKind => format!("El `looks` del archivo `{file}` no está escrito como debe."),
+        ByHand::TooMuch => {
+            "Esta plantilla tiene en `widgets/` más de lo que Plinth lee para cambiarla."
+                .to_string()
+        }
+        ByHand::Shortcuts => format!("El archivo `{file}` usa atajos de YAML, los signos & y *."),
+    };
+    format!("{why} Solo se puede cambiar a mano.")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("`{name}` usa atajos de YAML, los signos & y *. Solo se puede cambiar a mano, en su archivo."),
         EditError::Unreadable => format!("La forma en que está escrita `{name}` solo se puede cambiar a mano, en su archivo."),
         EditError::Changed => format!("El archivo de `{name}` ha cambiado desde que lo abriste, así que no se ha guardado nada."),
+        EditError::WidgetChanged(file) => format!("El archivo `{file}` ha cambiado desde que lo abriste, así que no se ha guardado nada."),
+        EditError::HalfSaved { file, why } => format!("El archivo `{file}` se ha guardado y la plantilla no. Guarda otra vez para escribir lo que falta. ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "Este cambio no se puede escribir sin tocar algo más del archivo. No se ha guardado nada: hazlo a mano.".into(),
         EditError::OriginalGone => "Plinth ya no tiene lo que había antes, así que faltaría algo. No se ha guardado nada: descarta los cambios.".into(),
         EditError::NoName(_) => "Falta el nombre del botón.".into(),
@@ -444,7 +464,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("La página `{which}` se quedaría sin botones."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("Para llevar imágenes, la plantilla tiene que ser una carpeta, `{folder}`. No se ha guardado nada."),
+        EditError::NeedsFolder(folder) => format!("Para llevar imágenes o colores de un widget, la plantilla tiene que ser una carpeta, `{folder}`. No se ha guardado nada."),
         EditError::System(why) => format!("No se ha guardado nada: {why}"),
     }
 }

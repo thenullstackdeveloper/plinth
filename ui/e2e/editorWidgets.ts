@@ -13,6 +13,11 @@ import { leaveSection } from "./windowSize";
  * - `.to-widget`, in the card of a text that can be a widget: its only `button` makes it one, and the rest of it says what goes.
  * - `.widget-panel`, what the tab of the widget has: a `select` for each setting, with its name in `data-param`; a `button`
  *   for each look, with its name in `data-look` and `aria-pressed`; and the only checkbox, whether the number is seen.
+ * - `.widget-parts`, in that tab, what the template changes of the look: a group with the name of the look, and `.widget-parts__keys`,
+ *   how many keys it changes. Each part is in a group of its own, with its name in `data-part`: a colour is a button,
+ *   `.widget-parts__colour`, with its swatch, that opens the dialog of one colour; a picture, a button, `.widget-parts__choose`; and a
+ *   time, a `select` in milliseconds. `.widget-parts__back` takes one back to what the widget comes with, and
+ *   `.widget-parts__all-back`, all of them: each is there only while there is something to take back.
  * - In the small panel a button has its `data-button`, as always, and its widget is a `WidgetCell`.
  */
 export const addWidget = (page: Page): Locator => page.locator(".editor__add-widget");
@@ -21,6 +26,32 @@ export const widgetPanel = (page: Page): Locator => page.locator(".editor-card .
 export const param = (page: Page, name: string): Locator => widgetPanel(page).locator(`select[data-param="${name}"]`);
 export const look = (page: Page, name: string): Locator => widgetPanel(page).locator(`button[data-look="${name}"]`);
 export const numberSeen = (page: Page): Locator => widgetPanel(page).locator('input[type="checkbox"]');
+
+export const parts = (page: Page): Locator => page.locator(".editor-card .widget-panel .widget-parts");
+export const partOf = (page: Page, name: string): Locator => parts(page).locator(`[data-part="${name}"]`);
+export const colourOf = (page: Page, name: string): Locator => partOf(page, name).locator(".widget-parts__colour");
+export const chooseOf = (page: Page, name: string): Locator => partOf(page, name).locator(".widget-parts__choose");
+export const turnOf = (page: Page): Locator => partOf(page, "turn").locator("select");
+export const backOf = (page: Page, name: string): Locator => partOf(page, name).locator(".widget-parts__back");
+export const allBack = (page: Page): Locator => parts(page).locator(".widget-parts__all-back");
+/** The dialog of a colour, and what is written in it as its code. */
+export const colourDialog = (page: Page): Locator => page.locator(".colour-field[open]");
+export const colourCode = (page: Page): Locator => colourDialog(page).locator(".colour-field__code");
+
+/** Gives the part `name` the colour `code` in its dialog, and closes it. */
+export async function paint(page: Page, name: string, code: string): Promise<void> {
+  await colourOf(page, name).click();
+  await colourCode(page).fill(code);
+  await page.keyboard.press("Escape");
+  await expect(colourDialog(page)).toHaveCount(0);
+}
+
+/** The colour of the swatch of the part `name`, as the page paints it. */
+export const swatchOf = (page: Page, name: string): Promise<string> =>
+  colourOf(page, name).evaluate((button) => {
+    const painted = [button, ...button.querySelectorAll("*")].map((one) => getComputedStyle(one).backgroundColor).filter((colour) => !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(colour));
+    return painted.at(-1) ?? "none";
+  });
 
 /** The button `id` in the small panel and in the list, and the tabs of the card: that of the widget is the first one. */
 export const small = (page: Page, id: string): Locator => page.locator(`.editor-panel [data-button="${id}"]`);

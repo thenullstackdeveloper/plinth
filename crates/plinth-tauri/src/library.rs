@@ -14,7 +14,7 @@ use plinth_domain::{TemplateTitle, TitleProblem};
 use plinth_infra::blank_template::{blank_template, BlankWords};
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::recycle_bin::has_gone;
-use plinth_infra::template_dir::TemplatePackage;
+use plinth_infra::template_dir::{TemplatePackage, Texts};
 use plinth_infra::template_edit::{edited, retitled, Revision};
 use plinth_infra::template_head::head_of;
 use plinth_infra::template_text::EditLanguages;
@@ -27,7 +27,7 @@ use crate::applications::{
 };
 use crate::commands::{is_listed, pick_template, AppPanel, SETTINGS_CHANGED_EVENT};
 use crate::displays::{follow_now, in_turn};
-use crate::editor::{not_written, write_over, OpenedTemplates, Places, StillDto};
+use crate::editor::{not_copied, not_written, write_over, OpenedTemplates, Places, StillDto};
 use crate::import::start_import_over_settings;
 use crate::panel::{Panel, StartupError};
 use crate::panels::{KeptDevices, Panels};
@@ -72,10 +72,15 @@ pub fn duplicate_on(
     let package = folders.read(key).map_err(LibraryError::Read)?;
     let free = folders.free_title_of_copy(Some(key), language);
     let yaml = retitled(&package.yaml, &free.title).map_err(LibraryError::Edit)?;
+    let read = Revision::read(&package);
+    let texts = Texts {
+        template: yaml,
+        ..read.texts().clone()
+    };
     folders
         .user
-        .copy_from(&package, &yaml, &free.folder)
-        .map_err(|error| LibraryError::Edit(not_written(error)))
+        .copy_read(&package, &texts, read.unread(), &free.folder)
+        .map_err(|error| LibraryError::Edit(not_copied(error)))
 }
 
 /// Copies the template `key`, as its file is now, and answers with the key of
@@ -158,10 +163,13 @@ pub fn rename_on(
     if changes.is_empty() {
         return Ok(());
     }
-    let from = Revision::new(&package.yaml);
-    let yaml = edited(&from, &changes, &EditLanguages::default()).map_err(LibraryError::Edit)?;
-    write_over(&folders.user, name, &from, &yaml, &BTreeMap::new()).map_err(LibraryError::Edit)?;
-    all.rewritten(key, &from, &Revision::new(&yaml), &changes);
+    let from = Revision::of(package.texts());
+    let texts = Texts {
+        template: edited(&from, &changes, &EditLanguages::default()).map_err(LibraryError::Edit)?,
+        widgets: from.texts().widgets.clone(),
+    };
+    write_over(&folders.user, name, &from, &texts, &BTreeMap::new()).map_err(LibraryError::Edit)?;
+    all.rewritten(key, &from, &Revision::of(texts), &changes);
     Ok(())
 }
 
@@ -228,10 +236,11 @@ pub fn create_on(
         }
         None => TemplatePackage::single_file(blank_in(&free.title, game, language)),
     };
+    let read = Revision::read(&package);
     let key = folders
         .user
-        .copy_from(&package, &package.yaml, &free.folder)
-        .map_err(|error| LibraryError::Edit(not_written(error)))?;
+        .copy_read(&package, read.texts(), read.unread(), &free.folder)
+        .map_err(|error| LibraryError::Edit(not_copied(error)))?;
     Ok((key, free.title))
 }
 

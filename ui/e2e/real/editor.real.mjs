@@ -1737,6 +1737,55 @@ test("a_text_is_a_radar_on_the_panel_after_saving", async ({ editor }) => {
   }
 });
 
+/** A radar by hand, in a template that changes nothing of it yet. */
+const A_RADAR = A_TEXT.replace('label: "CPU {value}%", show: { source: system.cpu }', 'label: "CPU", widget: { name: performance-meter }');
+
+test("a_colour_of_the_radar_is_on_the_panel_after_saving", async ({ editor }) => {
+  const folder = mkdtempSync(join(DATA_ROOT, "colours-"));
+  const template = join(folder, "meters");
+  mkdirSync(template);
+  writeFileSync(join(template, "template.yaml"), A_RADAR);
+  try {
+    const plinth = await editor(template);
+    const { page, settingsPage: settings } = plinth;
+    const mine = join(plinth.dir, "templates", "meters");
+    const text = () => readFileSync(join(mine, "template.yaml"), "utf8");
+    const colours = join(mine, "widgets", "performance-meter", "widget.yaml");
+    const signal = settings.locator('.widget-parts [data-part="signal"]');
+    /** The colour each radar of `where` is told to paint its signal with. */
+    const signals = (where) =>
+      where.locator("body").evaluate((body) =>
+        [...body.querySelectorAll("*")].filter((one) => one.shadowRoot !== null).map((one) => one.style.getPropertyValue("--w-signal").trim().toLowerCase()),
+      );
+    const saveIt = async () => {
+      await save(settings).click();
+      await expect(settings.locator(".editor__status")).toHaveText("Saved. The panel has it now.", TAKEN);
+    };
+
+    await settings.locator('.editor-panel [data-button="cpu"]').click();
+    await signal.locator(".widget-parts__colour").click();
+    await settings.locator(".colour-field[open] .colour-field__code").fill("#ffcc00");
+    await settings.keyboard.press("Escape");
+    await expect.poll(() => signals(settings), "in small, before it is saved").toContain("#ffcc00");
+    expect(existsSync(colours), "nothing is written before it is saved").toBe(false);
+    await shot(settings, "editor-widget-colours");
+    await saveIt();
+    await expect.poll(() => signals(page), TAKEN).toEqual(["#ffcc00"]);
+    await shot(page, "editor-widget-colours-panel");
+    expect(text(), "the template is as it was").toBe(A_RADAR);
+    expect(readFileSync(colours, "utf8")).toContain("#ffcc00");
+
+    // The file goes with the only thing it said, and its folders with it.
+    await settings.getByRole("button", { name: "Undo", exact: true }).click();
+    await saveIt();
+    await expect.poll(() => signals(page), TAKEN).not.toEqual(["#ffcc00"]);
+    expect(existsSync(join(mine, "widgets"))).toBe(false);
+    expect(text()).toBe(A_RADAR);
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test("the_panel_has_the_new_page_after_saving", async ({ editor }) => {
   const plinth = await editor();
   const { page, settingsPage: settings } = plinth;

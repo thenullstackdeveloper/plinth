@@ -3239,6 +3239,11 @@ main:has(> .panel) {
   .editor-gestures__one {
     padding: 6px 10px;
   }
+
+  /* Five of them have a line each in every language with a little less. */
+  .editor-gestures[data-many] > .editor-gestures__one {
+    padding-inline: 7px;
+  }
 }
 
 /* The five have their names whole in the window as it opens, and the longest tone too. */
@@ -3348,6 +3353,120 @@ p.widget-panel {
 
 .widget-panel__number {
   column-gap: 16px;
+}
+
+/* What the template changes of its look, apart from what is only of this button. Its dialog goes over it. */
+.widget-parts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--plinth-color-border-default);
+  anchor-name: --colours;
+}
+
+.widget-parts__top {
+  margin: 0;
+}
+
+.widget-parts__name {
+  margin-inline-end: 4px;
+  font-weight: 600;
+}
+
+/* Those of the drawing and those of the key, each under its name. */
+.widget-parts__group {
+  display: grid;
+  align-self: stretch;
+  gap: 6px;
+}
+
+.widget-parts__of {
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+}
+
+/* Three in a line, as the levels are: at rest, in the warning and in the alarm. A long name goes in two lines. */
+.widget-parts__all {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px 8px;
+}
+
+/* A file, with its name and its two buttons, needs more of it. */
+.widget-parts__all[data-kind="image"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* With one of them chosen, each has its line. */
+.widget-parts__all[data-kind="image"]:has(.look-panel__tile),
+.widget-parts__all[data-kind="time"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.widget-parts__one {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.widget-parts__one:has(> .widget-parts__colour) {
+  gap: 2px;
+}
+
+.widget-parts__colour {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.widget-parts .settings-window__select {
+  width: auto;
+  min-width: 0;
+}
+
+.widget-parts__picture {
+  flex-wrap: wrap;
+}
+
+.widget-parts__picture > .look-panel__what {
+  flex: 0 1 auto;
+}
+
+.widget-parts__back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.widget-parts__all-back {
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.widget-parts__all-back:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.widget-parts__all-back:focus-visible {
+  outline: 2px solid var(--plinth-color-surface-accent);
+  outline-offset: 1px;
 }
 
 /* What makes a widget of a text, after what goes with it. */

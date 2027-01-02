@@ -1,9 +1,9 @@
 //! Korean.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -421,12 +421,32 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("`{file}`: 파일이 링크이거나 열 수 없어요."),
+        ByHand::NotYaml => format!("`{file}`: Plinth가 읽을 수 있는 YAML이 아니에요."),
+        ByHand::TooLarge => format!("`{file}`: 파일은 64 KB를 넘을 수 없어요."),
+        ByHand::UnknownVersion => format!("`{file}`: 파일에 `version: 1`이 없어요."),
+        ByHand::WrongKind => format!("`{file}`: `looks`를 쓰는 방식이 잘못됐어요."),
+        ByHand::TooMuch => {
+            "이 템플릿의 `widgets/`에는 Plinth가 고치려고 읽는 양보다 많은 내용이 있어요."
+                .to_string()
+        }
+        ByHand::Shortcuts => format!("`{file}`: YAML 축약 기호(&와 *)를 쓰고 있어요."),
+    };
+    format!("{why} 파일에서 직접 고칠 수밖에 없어요.")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("`{name}`: YAML 축약 기호(&와 *)를 쓰고 있어서 파일에서 직접 고칠 수밖에 없어요."),
         EditError::Unreadable => format!("`{name}`: 쓰인 방식 때문에 파일에서 직접 고칠 수밖에 없어요."),
         EditError::Changed => format!("`{name}`: 연 뒤에 파일이 바뀌어서 아무것도 저장하지 않았어요."),
+        EditError::WidgetChanged(file) => format!("`{file}`: 연 뒤에 파일이 바뀌어서 아무것도 저장하지 않았어요."),
+        EditError::HalfSaved { file, why } => format!("`{file}`: 이 파일은 저장했지만 템플릿은 저장하지 못했어요. 나머지를 쓰려면 다시 저장하세요. ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "이 변경을 쓰면 파일의 다른 부분도 바뀌어요. 아무것도 저장하지 않았으니 파일에서 직접 고치세요.".into(),
         EditError::OriginalGone => "Plinth에 되돌릴 이전 내용이 남아 있지 않아 일부가 빠지게 돼요. 아무것도 저장하지 않았으니 변경 사항을 버리세요.".into(),
         EditError::NoName(_) => "버튼 이름이 필요해요.".into(),
@@ -437,7 +457,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("`{which}` 페이지에 버튼이 하나도 없게 돼요."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("이미지를 넣으려면 템플릿이 `{folder}` 폴더여야 해요. 아무것도 저장하지 않았어요."),
+        EditError::NeedsFolder(folder) => format!("이미지나 위젯의 색을 넣으려면 템플릿이 `{folder}` 폴더여야 해요. 아무것도 저장하지 않았어요."),
         EditError::System(why) => format!("아무것도 저장하지 않았어요: {why}"),
     }
 }

@@ -1,9 +1,9 @@
 //! Simplified Chinese.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -398,6 +398,22 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("文件 `{file}` 是链接，或者无法打开。"),
+        ByHand::NotYaml => format!("文件 `{file}` 不是 Plinth 能读取的 YAML。"),
+        ByHand::TooLarge => format!("文件 `{file}` 不能超过 64 KB。"),
+        ByHand::UnknownVersion => format!("文件 `{file}` 中没有 `version: 1`。"),
+        ByHand::WrongKind => format!("文件 `{file}` 中 `looks` 的写法不对。"),
+        ByHand::TooMuch => {
+            "此模板的 `widgets/` 中的内容超过了 Plinth 为修改它而读取的量。".to_string()
+        }
+        ByHand::Shortcuts => format!("文件 `{file}` 使用了 YAML 简写符号 & 和 *。"),
+    };
+    format!("{why}只能在文件中手动修改。")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
@@ -406,6 +422,13 @@ fn edit(name: &str, error: &EditError) -> String {
         }
         EditError::Unreadable => format!("`{name}` 的写法只能在文件中手动修改。"),
         EditError::Changed => format!("`{name}` 的文件在打开后有改动，因此没有保存任何内容。"),
+        EditError::WidgetChanged(file) => {
+            format!("文件 `{file}` 在打开后有改动，因此没有保存任何内容。")
+        }
+        EditError::HalfSaved { file, why } => {
+            format!("文件 `{file}` 已保存，但模板没有保存。请再次保存，以写入其余内容。（{why}）")
+        }
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => {
             "写入此更改会影响文件中的其他内容。没有保存任何内容，请手动修改。".into()
         }
@@ -421,9 +444,9 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("页面 `{which}` 将没有按钮。"),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => {
-            format!("要包含图片，模板必须是文件夹 `{folder}`。没有保存任何内容。")
-        }
+        EditError::NeedsFolder(folder) => format!(
+            "模板要包含图片或小组件的颜色，必须是一个文件夹：`{folder}`。没有保存任何内容。"
+        ),
         EditError::System(why) => format!("没有保存任何内容：{why}"),
     }
 }

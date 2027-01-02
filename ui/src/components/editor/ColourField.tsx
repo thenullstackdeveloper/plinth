@@ -5,8 +5,10 @@ import { useTexts } from "../../texts";
 import { NumberField } from "./Fields";
 
 export interface ColourFieldProps {
-  /** The token it is the colour of. */
+  /** The token it is the colour of, or what else it is known by. */
   token: string;
+  /** What it is called, if it is none of the eight of a button. */
+  name?: string;
   /** The colour there is, as `#rrggbb` or `#rrggbbaa`. */
   colour: string;
   /** Whether it is one of its own. */
@@ -26,7 +28,7 @@ const written = (rgb: string, alpha: number): string =>
   rgb.toLowerCase() + (alpha === 255 ? "" : alpha.toString(16).padStart(2, "0"));
 
 /** One colour of a button, to change it with the picker of the system, by its code and its opacity. */
-export function ColourField({ token, colour, isOwn, takesOpacity, back, onColour, onBack, onClose }: ColourFieldProps) {
+export function ColourField({ token, name: called, colour, isOwn, takesOpacity, back, onColour, onBack, onClose }: ColourFieldProps) {
   const { editor: say } = useTexts();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -50,7 +52,8 @@ export function ColourField({ token, colour, isOwn, takesOpacity, back, onColour
     // The one of the tone, written by its code, is one of its own: it stays when the tone changes.
     if (figures !== undefined && (!isOwn || `#${figures.toLowerCase()}` !== rgb)) change(`#${figures}`, `${token}/code`);
   };
-  const name = COLOURS.find(([, one]) => one === token)?.[0];
+  const ofButton = COLOURS.find(([, one]) => one === token)?.[0];
+  const name = called ?? (ofButton === undefined ? token : say.colourNames[ofButton]);
   return (
     <dialog
       ref={dialog}
@@ -63,7 +66,7 @@ export function ColourField({ token, colour, isOwn, takesOpacity, back, onColour
     >
       <div className="colour-field__row">
         <span id={`${id}-name`} className="colour-field__name">
-          {name === undefined ? token : say.colourNames[name]}
+          {name}
         </span>
         <button type="button" className="settings-window__button" onClick={onClose}>
           {say.close}

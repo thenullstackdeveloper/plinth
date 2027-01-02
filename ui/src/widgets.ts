@@ -1,5 +1,6 @@
-import type { EditButton, EditReads, EditWidget, LooksDto, WidgetCardDto } from "./adapters/panelApi";
+import type { EditButton, EditReads, EditTemplate, EditWidget, LooksDto, PartValue, WidgetCardDto } from "./adapters/panelApi";
 import { hasOwn } from "./buttonStates";
+import { pictureKey } from "./look";
 
 /** The widget that measures the CPU and the memory. */
 const METER = "performance-meter";
@@ -135,3 +136,67 @@ export const inOneOrder = ({ name, look, params, hideValue }: EditWidget): EditW
   params: Object.fromEntries(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : 1))),
   hideValue,
 });
+
+type Look = WidgetCardDto["looks"][number];
+
+/** What `template` writes for the parts of `look`, of `card`, by their names. */
+export function partsOf({ widgetLooks }: EditTemplate, card: WidgetCardDto, look: Look): Record<string, PartValue> {
+  return widgetLooks?.[card.id]?.[look.id] ?? {};
+}
+
+/** `template` with `parts` as all it writes for `look`: without any goes the look, and without looks the widget. */
+function withParts(template: EditTemplate, card: WidgetCardDto, look: Look, parts: Record<string, PartValue>): EditTemplate {
+  const { widgetLooks = {}, ...rest } = template;
+  const put = <T extends object>(all: Record<string, T>, name: string, one: T): Record<string, T> => {
+    const { [name]: _, ...others } = all;
+    return Object.keys(one).length === 0 ? others : { ...others, [name]: one };
+  };
+  const all = put(widgetLooks, card.id, put(widgetLooks[card.id] ?? {}, look.id, parts));
+  return Object.keys(all).length === 0 ? rest : { ...rest, widgetLooks: all };
+}
+
+/** `template` with `value` as the part `part` of `look`, or as the widget comes with null. */
+export function withPart(template: EditTemplate, card: WidgetCardDto, look: Look, part: string, value: PartValue | null): EditTemplate {
+  const { [part]: was, ...others } = partsOf(template, card, look);
+  if (value === null && was === undefined) return template;
+  return withParts(template, card, look, value === null ? others : { ...others, [part]: value });
+}
+
+/** `template` with every part of `look` as the widget comes. What it writes there and the widget does not have stays. */
+export function withoutParts(template: EditTemplate, card: WidgetCardDto, look: Look): EditTemplate {
+  const parts = partsOf(template, card, look);
+  const others = Object.entries(parts).filter(([part]) => !look.parts.some(({ id }) => id === part));
+  return others.length === Object.keys(parts).length ? template : withParts(template, card, look, Object.fromEntries(others));
+}
+
+/** The look of `card` a button with `widget` has: the first one, if it asks for none or for one the widget does not have. */
+export const lookOfWidget = (card: WidgetCardDto, widget: Pick<EditWidget, "look">): Look | undefined =>
+  card.looks.find(({ id }) => id === widget.look) ?? card.looks.at(0);
+
+/** How many keys of `template` have `look`, on all its pages and in all its folders. */
+export function keysWith({ buttons }: EditTemplate, card: WidgetCardDto, look: Look): number {
+  return buttons.filter(({ widget }) => widget?.name === card.id && lookOfWidget(card, widget)?.id === look.id).length;
+}
+
+/** The times that are offered for a part, in milliseconds: those of them it takes. */
+const TIMES = [100, 200, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10_000, 12_000, 15_000, 20_000, 30_000, 45_000, 60_000];
+
+/** The times to choose from for a part that takes from `min` to `max`, in milliseconds and in order, with the one there is `now`. */
+export function timesOf({ min = 0, max = min, default: own = min }: Look["parts"][number], now: number): number[] {
+  const all = [min, ...TIMES.filter((one) => one > min && one < max), max, own, now];
+  return [...new Set(all)].sort((a, b) => a - b);
+}
+
+/** `looks` with each thing always in the same order and nothing that is empty: Rust sends them in an order of its own. */
+export function looksInOneOrder(looks: EditTemplate["widgetLooks"] = {}): unknown[] {
+  const inOrder = <T>(all: Record<string, T>, one: (value: T) => unknown[]) =>
+    Object.entries(all)
+      .map(([name, value]) => [name, one(value)] as const)
+      .filter(([, value]) => value.length > 0)
+      .sort(([a], [b]) => (a < b ? -1 : 1));
+  const value = (part: PartValue): unknown[] => {
+    if (part.kind === "colour") return ["colour", part.colour];
+    return part.kind === "time" ? ["time", part.ms] : ["image", part.image.kind, pictureKey(part.image)];
+  };
+  return inOrder(looks, (its) => inOrder(its, (parts) => inOrder(parts, value)));
+}

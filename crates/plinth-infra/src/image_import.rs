@@ -17,13 +17,13 @@ use image::codecs::webp::WebPDecoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageResult, Limits};
-use plinth_application::{EditError, EditTemplate, Picture, PictureProblem};
+use plinth_application::{EditError, EditPart, EditTemplate, Picture, PictureProblem};
 use plinth_domain::{
     ImageFacts, ImageKind, ImageLimits, ImageMeasure, ImagePath, ImageUse, UnsupportedImage,
 };
 
 use crate::image_check::{describe, png_chunks, ImageError};
-use crate::template_dir::{read_capped, CappedError, TemplateAssets};
+use crate::template_dir::{read_capped, CappedError, TemplateAssets, WIDGETS};
 
 /// The most bytes of a file that are read.
 pub const MOST_READ: u64 = 32 * 1024 * 1024;
@@ -513,6 +513,23 @@ pub fn resolve(
     pictures: &BTreeMap<u64, Arc<NewPicture>>,
 ) -> Result<Resolved, EditError> {
     let mut template = draft.clone();
+    let mut given = Given {
+        assets,
+        pictures,
+        there: BTreeMap::new(),
+        files: BTreeMap::new(),
+        names: BTreeMap::new(),
+    };
+    // Those of a widget go first, and in its folder: its file names nothing out of it, and a button can have
+    // one that is there.
+    for (widget, looks) in &mut template.widget_looks {
+        let folder = format!("{WIDGETS}/{}", widget.as_str());
+        for part in looks.values_mut().flat_map(BTreeMap::values_mut) {
+            if let EditPart::Image(picture) = part {
+                given.settle(picture, &folder)?;
+            }
+        }
+    }
     let looks = template.buttons.iter_mut().flat_map(|button| {
         let faces = button.faces.iter_mut().map(|face| &mut face.look);
         std::iter::once(&mut button.look).chain(faces)
@@ -520,41 +537,66 @@ pub fn resolve(
     let backgrounds = [&mut template.background, &mut template.panel_background]
         .into_iter()
         .chain(template.pages.iter_mut().map(|page| &mut page.background));
-    let mut places: Vec<&mut Picture> = looks
+    let places = looks
         .flat_map(|look| [&mut look.icon, &mut look.image])
         .chain(backgrounds)
-        .flatten()
-        .filter(|picture| matches!(picture, Picture::New(_)))
-        .collect();
-    let mut files = BTreeMap::new();
-    let mut names = BTreeMap::new();
-    if !places.is_empty() {
-        let there = names_in(assets);
-        for place in &mut places {
-            let Picture::New(id) = **place else {
-                continue;
-            };
-            if let std::collections::btree_map::Entry::Vacant(name) = names.entry(id) {
-                let picture = pictures.get(&id).ok_or(EditError::OriginalGone)?;
-                name.insert(put(picture, assets, &there, &mut files)?);
+        .flatten();
+    for picture in places {
+        match picture {
+            Picture::New(id) if given.names.contains_key(id) => {
+                *picture = Picture::File(given.names[id].as_str().to_string());
             }
-            **place = Picture::File(names[&id].as_str().to_string());
+            _ => given.settle(picture, IMAGES)?,
         }
     }
     Ok(Resolved {
+        files: given.files,
+        names: given.names,
         template,
-        files,
-        names,
     })
 }
 
-/// What there is in the images of `assets`, whatever it is. A folder that is a
-/// link is not looked into: nothing can be written there.
-fn names_in(assets: &TemplateAssets) -> BTreeSet<String> {
-    let Some(folder) = assets.folder().map(|folder| folder.join(IMAGES)) else {
+/// The new pictures of a draft as they are given a file.
+struct Given<'a> {
+    assets: &'a TemplateAssets,
+    pictures: &'a BTreeMap<u64, Arc<NewPicture>>,
+    /// What there is in each folder that was looked into.
+    there: BTreeMap<String, BTreeSet<String>>,
+    files: BTreeMap<ImagePath, Arc<[u8]>>,
+    /// The file of each one: the first, if it is in more than one folder.
+    names: BTreeMap<u64, ImagePath>,
+}
+
+impl Given<'_> {
+    /// Makes `picture`, if it is new, the file it is in `folder`.
+    fn settle(&mut self, picture: &mut Picture, folder: &str) -> Result<(), EditError> {
+        let Picture::New(id) = *picture else {
+            return Ok(());
+        };
+        let new = self.pictures.get(&id).ok_or(EditError::OriginalGone)?;
+        let assets = self.assets;
+        let there = self
+            .there
+            .entry(folder.to_string())
+            .or_insert_with(|| names_in(assets, folder));
+        let path = put(new, assets, folder, there, &mut self.files)?;
+        *picture = Picture::File(path.as_str().to_string());
+        self.names.entry(id).or_insert(path);
+        Ok(())
+    }
+}
+
+/// What there is in `folder`, one of those of `assets`, whatever it is. One that is a
+/// link, or is behind one, is not looked into: nothing can be written there.
+fn names_in(assets: &TemplateAssets, folder: &str) -> BTreeSet<String> {
+    let Some(mut all) = assets.folder().map(Path::to_path_buf) else {
         return BTreeSet::new();
     };
-    let is_folder = std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir());
+    let is_folder = folder.split('/').all(|part| {
+        all.push(part);
+        std::fs::symlink_metadata(&all).is_ok_and(|meta| meta.is_dir())
+    });
+    let folder = all;
     let entries = is_folder.then(|| std::fs::read_dir(&folder).ok()).flatten();
     entries
         .into_iter()
@@ -564,18 +606,19 @@ fn names_in(assets: &TemplateAssets) -> BTreeSet<String> {
         .collect()
 }
 
-/// The name of `picture` among those `there` and those of `files`, where it goes
+/// The name of `picture` in `folder`, among those `there` and those of `files`, where it goes
 /// if it is new. `Fire.png` and `fire.png` are the same name: on many disks they
 /// are the same file.
 fn put(
     picture: &NewPicture,
     assets: &TemplateAssets,
+    folder: &str,
     there: &BTreeSet<String>,
     files: &mut BTreeMap<ImagePath, Arc<[u8]>>,
 ) -> Result<ImagePath, EditError> {
     let stem = stem_of(&picture.name);
     let size = u64::try_from(picture.bytes.len()).unwrap_or(u64::MAX);
-    let path = |name: &str| ImagePath::parse(&format!("{IMAGES}/{name}"));
+    let path = |name: &str| ImagePath::parse(&format!("{folder}/{name}"));
     for n in 1u32.. {
         let number = if n == 1 {
             String::new()
@@ -621,7 +664,8 @@ mod tests {
     use plinth_application::{
         Cell, EditAction, EditButton, EditFace, EditPage, EditTheme, Look, OnPanel, Picture, Place,
     };
-    use plinth_domain::{ImageMeasure, ImagePolicy, UnsupportedImage};
+    use plinth_domain::testing::word;
+    use plinth_domain::{ImageMeasure, ImagePolicy, UnsupportedImage, WidgetName};
     use std::io::Cursor;
     use std::path::PathBuf;
 
@@ -1622,6 +1666,7 @@ mod tests {
             panel_background: None,
             long_press_ms: 400,
             double_tap_ms: 300,
+            widget_looks: BTreeMap::new(),
         }
     }
 
@@ -1773,6 +1818,34 @@ mod tests {
         assert_ne!(done.names[&1].as_str(), format!("images/{}", long.name));
         assert_eq!(done.files[&done.names[&1]], long.bytes);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// One for a widget goes in its folder, and a button that has it too takes it from there. One for two
+    /// widgets is in both: neither can name what is in the folder of the other.
+    #[test]
+    fn a_picture_of_a_widget_goes_in_its_folder() {
+        let one = picture("fire.svg", "one");
+        let mut looks = draft(image(1));
+        for name in ["my-clock", "performance-meter"] {
+            let parts = [(word("glass"), EditPart::Image(Picture::New(1)))];
+            let all = [(word("radar"), parts.into())];
+            let name = WidgetName::new(name).unwrap();
+            looks.widget_looks.insert(name, all.into());
+        }
+        let done = resolve(&looks, &TemplateAssets::None, &all([one.clone()])).unwrap();
+        let paths: Vec<&str> = done.files.keys().map(ImagePath::as_str).collect();
+        let own = [
+            "widgets/my-clock/fire.svg",
+            "widgets/performance-meter/fire.svg",
+        ];
+        assert_eq!(paths, own);
+        assert_eq!(done.names[&1].as_str(), own[0]);
+        for (looks, path) in done.template.widget_looks.values().zip(own) {
+            let wanted = EditPart::Image(Picture::File(path.into()));
+            assert_eq!(looks[&word("radar")][&word("glass")], wanted);
+        }
+        let of_button = done.template.buttons[0].look.image.clone();
+        assert_eq!(of_button, Some(Picture::File(own[0].into())));
     }
 
     #[test]

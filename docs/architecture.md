@@ -570,6 +570,16 @@ boundary and **only sends intent, never keys**.
   and over the picture it has behind the whole panel, if any: the page works out none of it. The values
   over the theme are those of the text the draft is made of, which are kept already read. The page has the pictures by
   their name, and gets the icons Plinth brings 96 at a time (`find_icons`, over `icon_library::search`).
+  What a template changes of the looks of its widgets is of the draft too (`EditTemplate::widget_looks`), though it is in
+  the `widget.yaml` of each: a part is a `Change::WidgetPart`, and `widget_yaml::with_part` writes it there and leaves every
+  other byte as it was. So the text of a template is several, `Texts`, and it is those that are read (`Revision`), compared,
+  written and kept to undo. `TemplateDir::write_over` writes all apart, with a copy of what each widget said; looks at all of them for the
+  last time, also at one that was not going to change; and puts the widgets in their place and then the template. If one
+  cannot be, those before it are put back; and if that cannot be either, `EditError::HalfSaved` says which one is new, and the same
+  draft can be saved again (`OpenedTemplates::half_saved`). A file that cannot be read, or not changed piece by piece, is
+  never written: `why_by_hand` says why in the card of the widget. Nor is any of a template with more than 1 MiB of them, which is
+  what the 16 it can use have at the most: none is opened, and they are copied as they are. What is apart of a widget has a name that is only of Plinth:
+  what a cut leaves is not copied, and the next save that is done takes it away (`clear_apart`).
   A draft says too which text it is made of, its `base`: what the page does not know of a button (its other
   languages, its comments) is only there. Undoing what was saved goes back to a draft of an earlier
   text, and it is that one that is changed and written over the one there is, so what was taken away comes back
@@ -578,10 +588,10 @@ boundary and **only sends intent, never keys**.
   (`EditError::OriginalGone`), and a file changed by somebody else leaves nothing to undo.
   While the page has changes that are not saved (`editor_unsaved`), closing its window, quitting and a pick in the
   tray do nothing but ask (`asks_first`, `settings-close-asked`), and the page answers with `close_settings`.
-  One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_from`, apart and renamed), gives
+  One of Plinth is never written: `save_on` makes a copy (`TemplateDir::copy_read`, apart and renamed: what the draft has of a widget goes over whatever is in its file by then), gives
   it to the applications that had the original (`AppFollow::rename_template`) and then to the panel
   (`Panel::take_copy`), in that order and in one turn; if `applications.json` cannot be written, the copy stays.
-  A picture put in one of the user's that is a file alone makes a folder of it in the same way (`become_folder`),
+  A picture put in one of the user's that is a file alone, or a part of a look of a widget, makes a folder of it in the same way (`become_folder`),
   once they say yes to its name. If `applications.json` or `prefs.json` cannot be written, its file stays for whoever
   still names it. Its title stays, written in it if it had none, but its key is another one: what waited for the save goes on
   with the key it has by then (`KeyNow`).

@@ -1275,6 +1275,12 @@ drawings by the name the `look` of a button has, and each one its parts. Those o
   alarm in all of them and the warning in `gauge` and `bar`, neither is there, since it would hide the colour: only
   `glass_alarm`, in the alarm.
 
+**Plinth settings** change all of it but `settings`, in the **Widget** tab of a button: see
+Buttons. They write only what changes, and the rest of the file stays as it is, with its
+comments. A file that says nothing any more is taken away, unless it has a comment. One that uses the YAML
+signs `&` and `*`, that is not `version: 1` or that cannot be read is only changed by hand, and so are all of them in
+a template with more than 1 MiB of those files, or more than 1024.
+
 The file has 64 KB at most, and is read with the template, when it goes on the panel. Only the folders of the
 widgets its buttons ask for are read, 16 at most, and never through a link.
 

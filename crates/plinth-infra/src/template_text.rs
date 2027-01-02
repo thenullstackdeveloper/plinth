@@ -73,6 +73,53 @@ impl TemplateText {
     }
 }
 
+/// `text`, which says `value`, with `edits` done one after another, and what it has to say then. One
+/// with anchors or aliases is `EditError::Shortcuts`.
+pub(crate) fn with_edits(
+    text: &str,
+    value: &Value,
+    edits: &[Edit],
+) -> Result<(String, Value), EditError> {
+    let (mut text, mut value) = (text.to_string(), value.clone());
+    for edit in edits {
+        text = on_text(edit, &text, &value)?;
+        edit.on_value(&mut value)
+            .ok_or(EditError::NotWhatWasAsked)?;
+    }
+    Ok((text, value))
+}
+
+/// What `text` has after the last line of the value at `path`, a map in lines: where a field more of it
+/// goes, and how far in those it has are; `None` if it is not one in lines, or has none.
+pub(crate) fn room_in_lines(text: &str, path: &[Seg]) -> Option<(usize, usize, &'static str)> {
+    let root = tree(text).ok()?;
+    let map = root.at(path)?;
+    let ((first, _), (_, last)) = (map.pairs().first()?, map.pairs().last()?);
+    let lines = Lines(text, root.texts());
+    let is_in_lines = !map.inline && lines.rest_is_free(last.end);
+    is_in_lines.then(|| {
+        (
+            lines.end(last.end),
+            lines.column(first.start),
+            lines.ending(),
+        )
+    })
+}
+
+/// Why `text` cannot be changed piece by piece, if so.
+pub(crate) fn why_not_by_pieces(text: &str) -> Option<EditError> {
+    tree(text).err()
+}
+
+/// Whether `text` has any comment, one that fills a line or one beside a value.
+pub(crate) fn has_comments(text: &str) -> bool {
+    let texts = tree(text).map_or_else(|_| Vec::new(), |root| root.texts());
+    text.match_indices('#').any(|(at, _)| {
+        let starts = at == 0 || text[..at].ends_with(char::is_whitespace);
+        starts && !texts.iter().any(|text| text.contains(&at))
+    })
+}
+
 /// The comments that fill a line of `text`, in its order.
 pub(crate) fn comments_of(text: &str) -> Vec<&str> {
     let texts = tree(text).map_or_else(|_| Vec::new(), |root| root.texts());

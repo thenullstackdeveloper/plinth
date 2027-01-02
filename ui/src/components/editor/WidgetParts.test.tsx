@@ -1,0 +1,55 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { widgetCardsIn } from "../../../e2e/fakeBackend";
+import type { PartValue } from "../../adapters/panelApi";
+import { WidgetParts, type WidgetPartsProps } from "./WidgetParts";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+afterEach(cleanup);
+
+const [card] = widgetCardsIn("en");
+const [radar, , bar] = card.looks;
+
+function draw(props: Partial<WidgetPartsProps> = {}) {
+  const all = { card, look: radar, parts: {}, keys: 1, images: {}, readOnly: false, onPart: vi.fn(), onAllBack: vi.fn(), onPicture: vi.fn() };
+  return render(<WidgetParts {...all} {...props} />).container;
+}
+
+const partsIn = (name: string) => [...screen.getByRole("group", { name }).querySelectorAll("[data-part]")].map((one) => one.getAttribute("data-part"));
+
+test("those of the drawing and those of the key are apart, in the order of the levels, with the pictures and the times last", () => {
+  draw();
+  expect(partsIn("On the drawing")).toEqual(["signal", "mark", "signal_alarm", "turn"]);
+  expect(partsIn("On the key")).toEqual(["key_alarm", "text_alarm", "border_alarm", "glass", "glass_alarm"]);
+  cleanup();
+  draw({ look: bar });
+  expect(partsIn("On the drawing")).toEqual(["fill", "fill_warn", "fill_alarm"]);
+  expect(partsIn("On the key")).toHaveLength(8);
+});
+
+test.each([
+  [2000, "2 s"],
+  [2500, "2.5 s"],
+  [2250, "2.25 s"],
+  [1999, "1.999 s"],
+])("a turn of %i ms is said as it is: %s", (ms, said) => {
+  draw({ parts: { turn: { kind: "time", ms } } });
+  const turn = screen.getByRole<HTMLSelectElement>("combobox", { name: "One turn" });
+  expect(turn.selectedOptions[0].textContent).toBe(said);
+});
+
+test("over a picture it says that nothing is measured, and only if a colour is the template's", () => {
+  const glass: PartValue = { kind: "image", image: { kind: "file", path: "widgets/performance-meter/glass.svg" } };
+  const signal: PartValue = { kind: "colour", colour: "#7dffa0" };
+  const said = (parts: Record<string, PartValue>) => {
+    const box = draw({ parts });
+    const text = within(box).getByRole("status").textContent;
+    cleanup();
+    return text;
+  };
+  expect(said({ glass, signal })).toMatch(/over an image/i);
+  expect(said({ glass })).toBe("");
+  expect(said({ signal })).toBe("");
+});

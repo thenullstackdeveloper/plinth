@@ -548,6 +548,8 @@ fn expect(root: &mut Value, change: &Change, language: Option<&str>) {
     match change {
         Change::Widget { id, widget } => widgets::expect_changed(button(root, id), widget),
         Change::ToWidget { id, widget } => widgets::expect_converted(button(root, id), widget),
+        // It is of another file.
+        Change::WidgetPart { .. } => {}
         Change::States { id, on: true } => {
             let on = json!({ "source": "self.toggle", "states": [{ "value": "on" }] });
             button(root, id).insert("show".into(), on);
@@ -1181,7 +1183,7 @@ fn rank(change: &Change) -> usize {
         Change::OrderPages { .. } | Change::PageName { .. } => 5,
         Change::FolderName { .. } | Change::FolderAfterPress { .. } => 5,
         Change::Theme { .. } | Change::Background { .. } => 5,
-        Change::Grid { .. } => 5,
+        Change::Grid { .. } | Change::WidgetPart { .. } => 5,
         // Of the whole template: never in the changes of a draft.
         Change::Title { .. } | Change::Game(_) => 6,
     }
@@ -1212,7 +1214,7 @@ fn id_of(change: &Change) -> Option<&str> {
         | Change::RemoveFolder { .. }
         | Change::OrderPages { .. }
         | Change::PageName { .. } => None,
-        Change::Theme { .. } | Change::Background { .. } => None,
+        Change::Theme { .. } | Change::Background { .. } | Change::WidgetPart { .. } => None,
         Change::Title { .. } | Change::Game(_) => None,
     }
 }

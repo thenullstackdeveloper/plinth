@@ -737,7 +737,6 @@ pub enum ColourNote {
 /// if its tap turns something, also as it is while that is on. What the template does
 /// not write, Plinth chooses so that it is told ([`drawing_colours`]).
 pub fn check_colours(template: &Template, widgets: &dyn Widgets) -> Vec<(WidgetName, ColourNote)> {
-    let theme = template.theme();
     // By the widget, the look and the part, and then the level.
     let mut short: BTreeMap<(&WidgetName, Word, Word, usize), (f64, f64)> = BTreeMap::new();
     let mut over: BTreeSet<(&WidgetName, Word)> = BTreeSet::new();
@@ -751,36 +750,19 @@ pub fn check_colours(template: &Template, widgets: &dyn Widgets) -> Vec<(WidgetN
                 continue;
             };
             let changed = Changed::of(template, &used.name, look);
-            let written = &changed.colours;
-            for own in looks_of_key(theme, button) {
-                let of_drawing = failures_over(theme, &own, look, written)
-                    .into_iter()
-                    .filter(|failure| written.contains_key(&failure.part))
-                    .map(|failure| (failure, Requirement::NonText));
-                let of_text = text_failures(theme, &own, look, written)
-                    .into_iter()
-                    .map(|failure| (failure, Requirement::Text));
-                let failures: Vec<_> = of_drawing.chain(of_text).collect();
-                for (place, level) in LEVELS.into_iter().enumerate() {
-                    let on_picture = changed.picture(level, button.visual.image).is_some()
-                        || has_background
-                            && keys_in(look, level, theme, &own, written)
-                                .iter()
-                                .any(|key| key.opaque().is_none());
-                    if on_picture {
-                        if is_written_in(look, level, written) {
-                            over.insert((&used.name, look.id.clone()));
-                        }
-                        continue;
-                    }
-                    for (failure, needed) in failures.iter().filter(|(one, _)| one.level == level) {
-                        let (look, part) = (failure.look.clone(), failure.part.clone());
-                        let worst = short
-                            .entry((&used.name, look, part, place))
-                            .or_insert((f64::INFINITY, needed.minimum()));
-                        worst.0 = worst.0.min(failure.ratio);
-                    }
-                }
+            let behind = Behind {
+                image: button.visual.image,
+                has_background,
+            };
+            let measured = measured(template.theme(), button, &changed, behind);
+            if measured.is_over_image {
+                over.insert((&used.name, look.id.clone()));
+            }
+            for ((part, place), (ratio, needed)) in measured.short {
+                let worst = short
+                    .entry((&used.name, look.id.clone(), part, place))
+                    .or_insert((f64::INFINITY, needed));
+                worst.0 = worst.0.min(ratio);
             }
         }
     }
@@ -803,6 +785,128 @@ pub fn check_colours(template: &Template, widgets: &dyn Widgets) -> Vec<(WidgetN
 }
 
 const LEVELS: [Level; 3] = [Level::Ok, Level::Warn, Level::Alarm];
+
+/// The pictures that may be behind what a button shows: its own, and that of its page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Behind {
+    pub image: Option<ImageRef>,
+    pub has_background: bool,
+}
+
+/// What falls short of the colours somebody wrote for the look of one button.
+struct Measured {
+    /// By the part and the place of its level in [`LEVELS`]: the lowest contrast there is, and the one it
+    /// needs.
+    short: BTreeMap<(Word, usize), (f64, f64)>,
+    /// Whether some of them are over a picture, and are not measured.
+    is_over_image: bool,
+}
+
+/// Measures the colours `changed` writes on the key of `button`, in each way it is seen, in `theme`.
+fn measured(theme: &Theme, button: &Component, changed: &Changed<'_>, behind: Behind) -> Measured {
+    let (look, written) = (changed.look, &changed.colours);
+    let mut all = Measured {
+        short: BTreeMap::new(),
+        is_over_image: false,
+    };
+    for own in looks_of_key(theme, button) {
+        let of_drawing = failures_over(theme, &own, look, written)
+            .into_iter()
+            .filter(|failure| written.contains_key(&failure.part))
+            .map(|failure| (failure, Requirement::NonText));
+        let of_text = text_failures(theme, &own, look, written)
+            .into_iter()
+            .map(|failure| (failure, Requirement::Text));
+        let failures: Vec<_> = of_drawing.chain(of_text).collect();
+        for (place, level) in LEVELS.into_iter().enumerate() {
+            let on_picture = changed.picture(level, behind.image).is_some()
+                || behind.has_background
+                    && keys_in(look, level, theme, &own, written)
+                        .iter()
+                        .any(|key| key.opaque().is_none());
+            if on_picture {
+                all.is_over_image |= is_written_in(look, level, written);
+                continue;
+            }
+            for (failure, needed) in failures.iter().filter(|(one, _)| one.level == level) {
+                let worst = all
+                    .short
+                    .entry((failure.part.clone(), place))
+                    .or_insert((f64::INFINITY, needed.minimum()));
+                worst.0 = worst.0.min(failure.ratio);
+            }
+        }
+    }
+    all
+}
+
+/// How the colours of the look of one button are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LookColours {
+    /// Each one as it is painted in the level it is of, of the drawing and of the key.
+    pub colours: BTreeMap<Word, Rgba8>,
+    /// Those somebody wrote that are not told from their key, each once and by its worst, with the
+    /// contrast they need.
+    pub failures: Vec<(Word, f64, f64)>,
+}
+
+/// How each colour of the look of `button` is painted, and which of those `template` writes are not told
+/// from the key it is on, as [`check_colours`] measures them; `None` without a widget there is.
+pub fn look_colours(
+    template: &Template,
+    button: &Component,
+    widgets: &dyn Widgets,
+    behind: Behind,
+) -> Option<LookColours> {
+    let used = button.widget.as_ref()?;
+    let card = widgets.card(&used.name)?;
+    let look = card.look(used.look.as_ref())?;
+    let changed = Changed::of(template, &used.name, look);
+    let (theme, written) = (template.theme(), &changed.colours);
+    let own = theme.button_style(button.quits(), button.tone, &button.style);
+    let drawn = LEVELS.map(|level| drawing_colours(look, Some(level), theme, &own, written));
+    let colours = look.parts.iter().filter_map(|part| {
+        let PartKind::Colour { from, tone } = &part.kind else {
+            return None;
+        };
+        let place = LEVELS
+            .iter()
+            .position(|&level| is_painted_in(look, &part.id, level))?;
+        let painted = match part.on_key {
+            false => drawn[place].get(&part.id).copied(),
+            true => written
+                .get(&part.id)
+                .copied()
+                .or_else(|| colour_of(from, *tone, &ThemeOverrides::default(), theme)),
+        };
+        Some((part.id.clone(), painted?))
+    });
+    let mut worst: BTreeMap<Word, (f64, f64)> = BTreeMap::new();
+    for ((part, _), (ratio, needed)) in measured(theme, button, &changed, behind).short {
+        let one = worst.entry(part).or_insert((f64::INFINITY, needed));
+        one.0 = one.0.min(ratio);
+    }
+    Some(LookColours {
+        colours: colours.collect(),
+        failures: worst
+            .into_iter()
+            .map(|(part, (ratio, needed))| (part, ratio, needed))
+            .collect(),
+    })
+}
+
+/// Whether the look `look` of the widget `name` takes `value` as its part `part`.
+pub fn takes_part(
+    widgets: &dyn Widgets,
+    name: &WidgetName,
+    look: &Word,
+    part: &Word,
+    value: &PartValue,
+) -> bool {
+    let card = widgets.card(name);
+    let look = card.as_deref().and_then(|card| look_of(card, look));
+    look.is_some_and(|look| wrong_part(look, part, value).is_none())
+}
 
 /// Whether there is a picture behind the buttons of `container`.
 fn has_background(template: &Template, container: &Container<'_>) -> bool {

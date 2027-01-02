@@ -33,6 +33,8 @@ import type {
   OpenApplication,
   PageDto,
   Picked,
+  PartFailure,
+  PartValue,
   Picture,
   PluginDto,
   BarSide,
@@ -840,8 +842,14 @@ export type FakeEditor = {
   widgets?: WidgetCardDto[];
   /** Whether the user has the widgets of Plinth off. */
   widgetsOff?: boolean;
-  /** What the template changes of the drawings, by the look and its part; a `glass`, by its name in `images`. */
+  /** What the template changes of the drawings, by the look and its part; a `glass`, by its name in `images`. Over its `widgetLooks`. */
   widgetParts?: Record<string, Record<string, string>>;
+  /** Why what the template changes of the widgets can only be changed by hand. */
+  widgetByHand?: Reason;
+  /** What a part is painted with while the template writes nothing for it, by the look: Rust moves a colour that is not seen. */
+  movedParts?: Record<string, Record<string, string>>;
+  /** What `look_edit` says of a part while it is that `colour`: that it is not told from its key. The fake measures nothing. */
+  badParts?: (PartFailure & { look: string; colour: string })[];
 };
 
 /** A theme as its fixture has it: every colour, those of each tone, and the red of a button that quits. */
@@ -1064,7 +1072,11 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   language: LanguageSettings;
   editor: Editor;
   /** The widgets there are, by the language of Plinth, and what the template changes of their drawings. */
-  widgets: { cards: Record<string, WidgetCardDto[]>; parts: NonNullable<FakeEditor["widgetParts"]> };
+  widgets: {
+    cards: Record<string, WidgetCardDto[]>;
+    moved: NonNullable<FakeEditor["movedParts"]>;
+    bad: NonNullable<FakeEditor["badParts"]>;
+  };
   /** What the section of the buttons opens for a blank template. */
   blank: EditTemplate;
   /** What the colours of a draft come from: each theme with its tones, the values of the template, and what is said that reads badly. */
@@ -1086,6 +1098,18 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   hold: HeldCommand[];
   plugins: FakePlugins & { asItComes: Record<string, PluginDto>; says: Record<string, Record<FakeStop, string>> };
 };
+
+/** `template` with `parts`, as `FakeEditor.widgetParts` says them, as what it changes of the widget of Plinth. */
+function changing(template: EditTemplate, parts: FakeEditor["widgetParts"]): EditTemplate {
+  if (parts === undefined) return template;
+  const { widgetLooks: _, ...rest } = template;
+  const value = (raw: string): PartValue => {
+    if (raw.startsWith("#")) return { kind: "colour", colour: raw };
+    return /^\d+ms$/.test(raw) ? { kind: "time", ms: parseInt(raw) } : { kind: "image", image: { kind: "file", path: raw } };
+  };
+  const looks = Object.entries(parts).map(([look, its]) => [look, Object.fromEntries(Object.entries(its).map(([part, raw]) => [part, value(raw)]))]);
+  return looks.length === 0 ? rest : { ...rest, widgetLooks: { "performance-meter": Object.fromEntries(looks) } };
+}
 
 /** The setup of a fake backend for `options`. */
 export function fakeSetup(options: FakeOptions = {}): FakeSetup {
@@ -1116,7 +1140,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     language: { ...DEFAULT_LANGUAGE, ...options.language },
     editor: {
       ...DEFAULT_EDITOR,
-      template: options.editor?.template ?? DEFAULT_EDITOR.template,
+      template: changing(options.editor?.template ?? DEFAULT_EDITOR.template, options.editor?.widgetParts),
       ...(options.editor?.own === false && { own: false, key: "builtin:editor.yaml", copyName: "editor 2" }),
       ...options.editor?.limits,
       images: { ...DEFAULT_EDITOR.images, ...options.editor?.images },
@@ -1125,9 +1149,14 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     },
     widgets: {
       cards: Object.fromEntries(
-        TEN_LANGUAGES.map(({ tag }) => [tag, options.editor?.widgets ?? widgetCardsIn(tag)]),
+        TEN_LANGUAGES.map(({ tag }) => {
+          const byHand = options.editor?.widgetByHand;
+          const cards = options.editor?.widgets ?? widgetCardsIn(tag);
+          return [tag, byHand === undefined ? cards : cards.map((card) => ({ ...card, byHand }))];
+        }),
       ),
-      parts: options.editor?.widgetParts ?? {},
+      moved: options.editor?.movedParts ?? {},
+      bad: options.editor?.badParts ?? [],
     },
     blank: BLANK_EDITOR,
     looks: {
@@ -1313,7 +1342,14 @@ export function fakeWindow(
     const { base, own } = draft.theme;
     const stays = own === was.theme.own && isDefault(base) && isDefault(was.theme.base);
     const theme = stays ? was.theme : { base: isDefault(base) && own === 0 ? null : base, own };
-    return { ...draft, theme, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
+    // A look without parts is not written, nor a widget without looks; and all of them come in the order of their names.
+    const inOrder = <T>(all: Record<string, T>, isEmpty: (one: T) => boolean) =>
+      Object.fromEntries(Object.entries(all).filter(([, one]) => !isEmpty(one)).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const isBare = (one: object) => Object.keys(one).length === 0;
+    const { widgetLooks = {}, ...rest } = draft;
+    const looks = Object.entries(widgetLooks).map(([widget, all]) => [widget, inOrder(Object.fromEntries(Object.entries(all).map(([look, parts]) => [look, inOrder(parts, () => false)])), isBare)] as const);
+    const changed = inOrder(Object.fromEntries(looks), isBare);
+    return { ...rest, ...(!isBare(changed) && { widgetLooks: changed }), theme, pages, folders, buttons: buttons.map((button) => ({ ...button, copyOf: null })) };
   };
   /** `picture` as Rust says it: its copies are asked for apart. */
   const withoutCopies = <T extends FakeCopies>({ still, balanced, ...picture }: T) => ({
@@ -1332,12 +1368,18 @@ export function fakeWindow(
   /** What the folder is called the next times it is said. */
   const folderNames = [...setup.editorSays.folders];
   /** `template` with each new picture as `file` says, by its number. */
-  const withFiles = (template: EditTemplate, file: (id: number) => string): EditTemplate => {
+  const withFiles = (template: EditTemplate, file: (id: number, widget?: string) => string): EditTemplate => {
     const one = (picture: Picture | null): Picture | null =>
       picture?.kind === "new" ? { kind: "file", path: file(picture.id) } : picture;
     const look = (its: Look): Look => ({ ...its, icon: one(its.icon), image: one(its.image) });
+    // Those of the widgets go first: one of a button can be in the folder of a widget, and not the other way round.
+    const part = (widget: string, value: PartValue): PartValue =>
+      value.kind === "image" && value.image.kind === "new" ? { kind: "image", image: { kind: "file", path: file(value.image.id, widget) } } : value;
+    const inEach = <T, U>(all: Record<string, T>, to: (one: T, name: string) => U) => Object.fromEntries(Object.entries(all).map(([name, one]) => [name, to(one, name)]));
+    const widgetLooks = template.widgetLooks && inEach(template.widgetLooks, (looks, widget) => inEach(looks, (parts) => inEach(parts, (value) => part(widget, value))));
     return {
       ...template,
+      ...(widgetLooks !== undefined && { widgetLooks }),
       pages: template.pages.map((page) => ({ ...page, background: one(page.background) })),
       background: one(template.background),
       panelBackground: one(template.panelBackground),
@@ -2604,6 +2646,13 @@ export function fakeWindow(
           // What each widget shows in small: always the same readings, with the limits the panel has. Rust moves a colour
           // that is not told from its key, and the fake measures nothing.
           const limits = new Map(pluginsNow().flatMap(({ settings }) => settings.map(({ id, value }) => [id, Number(value)] as const)));
+          /** What the draft writes for a look, as the panel is sent it: a colour, a time or the name of a picture. */
+          const writtenIn = (widget: string, look: string): Record<string, string> => {
+            const parts = Object.entries(draft.widgetLooks?.[widget]?.[look] ?? {});
+            const raw = (value: PartValue) => (value.kind === "colour" ? value.colour : value.kind === "time" ? `${value.ms}ms` : nameOf(value.image));
+            return Object.fromEntries(parts.map(([part, value]) => [part, raw(value)]));
+          };
+          const nameOf = (picture: Picture) => (picture.kind === "new" ? `new:${picture.id}` : picture.kind === "file" ? picture.path : picture.name);
           const shown = draft.buttons.flatMap(({ id, look, widget, tap }): [string, WidgetDto][] => {
             if (widget == null) return [];
             const hideValue = widget.hideValue;
@@ -2623,7 +2672,7 @@ export function fakeWindow(
               fill_alarm: theme.tones.danger[icon],
             };
             const parts = drawn.parts.flatMap((part): [string, string][] => {
-              const written = setup.widgets.parts[drawn.id]?.[part.id];
+              const written = writtenIn(widget.name, drawn.id)[part.id] ?? setup.widgets.moved[drawn.id]?.[part.id];
               if (part.kind === "time") return [[part.id, written ?? `${part.default}ms`]];
               return part.id in ofDrawing ? [[part.id, written ?? ofDrawing[part.id]]] : [];
             });
@@ -2642,24 +2691,43 @@ export function fakeWindow(
           const keys = Object.fromEntries(
             shown.flatMap(([id, { look, level }]) => {
               const name = look.split("/")[1] ?? "";
-              const { glass, glass_alarm: red } = setup.widgets.parts[name] ?? {};
+              const { glass, glass_alarm: red } = writtenIn(look.split("/")[0], name);
               const tone = level === "alarm" ? "danger" : level === "warn" && name !== "radar" ? "warning" : null;
               if (tone !== null) return [[id, { image: (level === "alarm" && red) || null, vars: theme.tones[tone] }]];
               return glass === undefined ? [] : [[id, { image: glass, vars: {} }]];
             }),
           );
+          // Every colour of the look of each one, those of the key too; over a picture nothing is measured.
+          const colours = Object.fromEntries(
+            shown.flatMap(([id, { look, parts }]) => {
+              const [widget, name = ""] = look.split("/");
+              const card = cardsNow().find((one) => one.id === widget)?.looks.find((one) => one.id === name);
+              if (card === undefined) return [];
+              const written = writtenIn(widget, name);
+              const tokens: Record<string, string> = { key: "background.rest", text: "text.rest", border: "border" };
+              const all = card.parts.flatMap(({ id: part, kind }) => {
+                if (kind !== "colour") return [];
+                const [of, level = ""] = part.split("_");
+                const tone = theme.tones[level === "warn" ? "warning" : "danger"];
+                return [[part, written[part] ?? parts[part] ?? setup.widgets.moved[name]?.[part] ?? tone[property(`color.button.${tokens[of]}`)]] as const];
+              });
+              const failures = written.glass !== undefined ? [] : setup.widgets.bad.filter((one) => one.look === name && written[one.part] === one.colour);
+              return [[id, { colours: Object.fromEntries(all), failures: failures.map(({ part, ratio, required }) => ({ part, ratio, required })) }] as const];
+            }),
+          );
           const off = cardsNow().flatMap(({ id, on }) => (on ? [] : [id]));
           // Those of the tones go apart.
-          const colours = Object.entries(theme.vars).filter(
+          const ofTheme = Object.entries(theme.vars).filter(
             ([name]) => name === "--plinth-font-label-size" || (name.startsWith("--plinth-color-") && !name.startsWith("--plinth-color-tone-")),
           );
           return {
-            panel: Object.fromEntries(colours),
+            panel: Object.fromEntries(ofTheme),
             tones: Object.fromEntries(Object.keys(theme.tones).map((tone) => [tone, varsOf(tone, {})])),
             buttons,
             ...(shown.length > 0 && { widgets: Object.fromEntries(shown) }),
             ...(Object.keys(keys).length > 0 && { widgetKeys: keys }),
             ...(off.length > 0 && { widgetsOff: off }),
+            ...(Object.keys(colours).length > 0 && { widgetColours: colours }),
             room: roomOf(draft),
           } satisfies LooksDto & { room: ReturnType<typeof roomOf> };
         }
@@ -2717,7 +2785,10 @@ export function fakeWindow(
           }
           const isNew = (id: string) => !opened.template.buttons.some((button) => button.id === id);
           for (const button of draft.buttons) {
-            if (button.label.trim() === "") return of("no-name", "The button needs a name.", button);
+            // A widget that had none goes on without it. Rust says so of any button, and the fake only of these.
+            const was = [button.id, button.copyOf].map((id) => opened.template.buttons.find((one) => one.id === id)).find((one) => one !== undefined);
+            const hadNone = was?.widget != null && was.label === button.label;
+            if (button.label.trim() === "" && !hadNone) return of("no-name", "The button needs a name.", button);
             if (isNew(button.id) && button.tap === null && !button.shows) {
               return of("no-action", "Choose what the button does.", button);
             }
@@ -2754,18 +2825,20 @@ export function fakeWindow(
           if (!before.bases.includes(base)) throw setup.originalGone;
           const isCopy = asCopy || !before.own;
           const pictures: Record<string, string> = {};
-          const draft = withFiles(sent, (id) => {
+          const draft = withFiles(sent, (id, widget) => {
             const picture = picked[id - 1];
             if (picture === undefined) throw setup.originalGone;
-            return (pictures[id] = `images/${picture.name}`);
+            return (pictures[id] ??= widget === undefined ? `images/${picture.name}` : `widgets/${widget}/${picture.name}`);
           });
-          const isNewFolder = !isCopy && from?.endsWith(".yaml") === true && Object.keys(pictures).length > 0;
+          // The colours of a widget are in a file of its own, as the pictures: a template of a single file has no place for them.
+          const isOther = JSON.stringify(readAgain(draft, before.template).widgetLooks) !== JSON.stringify(readAgain(before.template, before.template).widgetLooks);
+          const isNewFolder = !isCopy && from?.endsWith(".yaml") === true && (Object.keys(pictures).length > 0 || isOther);
           const folderName = folderNames[0];
           if (isNewFolder && folder !== folderName) {
             // Somebody takes the name while it is being asked, if there is another one.
             if (folderNames.length > 1) folderNames.shift();
             throw {
-              message: `The template has to be the folder \`${folderName}\` to have pictures.`,
+              message: `To have pictures or colours of a widget the template has to be a folder, \`${folderName}\`. Nothing was saved.`,
               original: null,
               changed: false,
               becomesFolder: folderName,

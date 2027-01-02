@@ -9,6 +9,12 @@ use plinth_infra::plugins::WasmWidgets;
 
 use super::*;
 
+/// What the template changes of its looks, from the card of a button.
+mod looks;
+
+/// What is left by half, and what is gone back to.
+mod again;
+
 /// A template with the CPU and the memory as texts, and with the three looks of the widget.
 const METERED: &str = r##"schema_version: "1"
 metadata: { name: "Metered", game: "Demo", version: "metered", author: "thenullstackdeveloper" }
@@ -843,9 +849,9 @@ fn another_glass_is_seen_once_it_is_opened_again() {
     let bench = metered("another", METERED, None);
     with_glass(&bench, GLASS);
     let desk = Desk::new(&bench);
-    let (_, draft) = desk.moment();
+    // The draft has what the template changes: that of each opening.
     let signal = |desk: &Desk<'_>| {
-        let small = in_small(&bench, desk, &draft);
+        let small = in_small(&bench, desk, &desk.moment().1);
         small["radar"].parts["signal"].clone()
     };
     assert_eq!(signal(&desk), "#7dffa0");

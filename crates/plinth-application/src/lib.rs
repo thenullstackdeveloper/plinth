@@ -32,9 +32,10 @@ pub use dto::{
     ThemeVar, WidgetUnit, WidgetValueView, WidgetView,
 };
 pub use editing::{
-    changes, seem_the_same, tells, BackgroundOf, Cell, Change, EditAction, EditApart, EditButton,
-    EditError, EditFace, EditFolder, EditGesture, EditPage, EditStep, EditTemplate, EditTheme,
-    EditWidget, Look, OnPanel, Picture, PictureProblem, Place, Seen,
+    changes, parts_of, seem_the_same, tells, BackgroundOf, ByHand, Cell, Change, EditAction,
+    EditApart, EditButton, EditError, EditFace, EditFolder, EditGesture, EditLooks, EditPage,
+    EditPart, EditStep, EditTemplate, EditTheme, EditWidget, Look, OnPanel, Picture,
+    PictureProblem, Place, Seen,
 };
 pub use key_hub::{HubSender, KeyHub};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
@@ -57,10 +58,11 @@ pub use usecases::{
     Outcome, MACRO_STEP_GAP,
 };
 pub use widgets::{
-    ask_widgets, check_colours, check_widgets, drawing_colours, look_failures, look_key,
-    read_for_widgets, resolve, Asked, ColourNote, LookCard, LookFailure, NoWidgets, NotingStops,
-    Origin, PartCard, PartKind, Resolved, Said, Setting, SettingKind, Shape, Stopped, WidgetCard,
-    WidgetError, WidgetNote, WidgetRead, Widgets, ASK_EVERY,
+    ask_widgets, check_colours, check_widgets, drawing_colours, look_colours, look_failures,
+    look_key, read_for_widgets, resolve, takes_part, Asked, Behind, ColourNote, LookCard,
+    LookColours, LookFailure, NoWidgets, NotingStops, Origin, PartCard, PartKind, Resolved, Said,
+    Setting, SettingKind, Shape, Stopped, WidgetCard, WidgetError, WidgetNote, WidgetRead, Widgets,
+    ASK_EVERY,
 };
 
 #[cfg(test)]

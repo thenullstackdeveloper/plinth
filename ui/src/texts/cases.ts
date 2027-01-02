@@ -57,6 +57,11 @@ export const cases: Record<string, unknown[][]> = {
   "editor.inTheWay": [["‹label›"]],
   "editor.copied": [["‹what›"]],
   "editor.widgetNotHere": [["‹name›"]],
+  "editor.lookHere": [["‹name›"]],
+  "editor.changesKeys": [[1], [2], [5], [41]],
+  "editor.partBack": [["‹name›"]],
+  "editor.seconds": [["‹now›"]],
+  "editor.partReadsBadly": [["‹name›", "‹now›", "‹least›"]],
   "editor.losesAsWidget": [[["‹icon›"]], [["‹text›", "‹icon›"]]],
   "editor.readsBadly": [[["‹name›"]], [["‹name›", "‹icon›"]]],
   "editor.badThings.name": [["‹now›", "‹least›"]],
@@ -179,11 +184,11 @@ const BRANDS = [
 
 /** The texts that are written in a language as in English, by their paths. */
 export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
-  es: ["settings.plugins", "settings.check.widget", "editor.widgetTab", "editor.sampleLetters", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.aMacro", ...BRANDS, "settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert", "editor.colourNames.halo"],
-  "pt-BR": ["settings.plugins", "settings.check.widget", "editor.widgetTab", "editor.themes.default", "editor.themes.neon", "editor.sampleLetters", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.aMacro", ...BRANDS, "settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH, "editor.colourNames.halo"],
-  fr: ["settings.plugins", "editor.widgetTab", "editor.themes.default", "editor.themes.arte", "editor.sampleLetters", "editor.pageNumber", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.image", "editor.aMacro", "editor.application", "editor.actionOfPlinth", ...BRANDS, "applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu", "editor.tones.accent", "editor.tones.danger", "editor.colourNames.halo", "editor.colourCode"],
-  de: ["settings.plugins", "settings.check.widget", "editor.widgetTab", "editor.themes.default", "editor.themes.neon", "editor.sampleLetters", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.name", "editor.launchers.browser", ...BRANDS, "settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win", "editor.colourCode"],
-  pl: ["settings.check.widget", "editor.widgetTab", "editor.themes.default", "editor.themes.neon", "editor.sampleLetters", "editor.aFolder", "editor.goesButton", "editor.msUnit", ...BRANDS, "panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display", "editor.panel", "editor.folder", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
+  es: ["editor.seconds", "settings.plugins", "settings.check.widget", "editor.widgetTab", "editor.sampleLetters", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.aMacro", ...BRANDS, "settings.panel", "settings.map.display", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.insert", "editor.colourNames.halo"],
+  "pt-BR": ["editor.seconds", "settings.plugins", "settings.check.widget", "editor.widgetTab", "editor.themes.default", "editor.themes.neon", "editor.sampleLetters", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.aMacro", ...BRANDS, "settings.map.display", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH, "editor.colourNames.halo"],
+  fr: ["editor.seconds", "settings.plugins", "editor.widgetTab", "editor.themes.default", "editor.themes.arte", "editor.sampleLetters", "editor.pageNumber", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.image", "editor.aMacro", "editor.application", "editor.actionOfPlinth", ...BRANDS, "applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title", "editor.pages", "editor.page", "editor.numpad", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.alt", "editor.keys.win", "editor.keys.menu", "editor.tones.accent", "editor.tones.danger", "editor.colourNames.halo", "editor.colourCode"],
+  de: ["editor.seconds", "settings.plugins", "settings.check.widget", "editor.widgetTab", "editor.themes.default", "editor.themes.neon", "editor.sampleLetters", "editor.goesButton", "editor.msUnit", "editor.stateNormal", "editor.name", "editor.launchers.browser", ...BRANDS, "settings.panel", "settings.buttons", "settings.map.display", "editor.buttons", "editor.panel", "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.alt", "editor.keys.win", "editor.colourCode"],
+  pl: ["editor.seconds", "settings.check.widget", "editor.widgetTab", "editor.themes.default", "editor.themes.neon", "editor.sampleLetters", "editor.aFolder", "editor.goesButton", "editor.msUnit", ...BRANDS, "panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display", "editor.panel", "editor.folder", "editor.numpad", "editor.keys.menu", ...NAMED_AS_IN_ENGLISH],
   ru: ["settings.check.widget", "editor.themes.default", "editor.goesButton", ...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
   ko: ["settings.check.widget", "editor.themes.default", ...BRANDS, "settings.map.display", "editor.numpad", ...NAMED_AS_IN_ENGLISH],
   "zh-Hans": ["editor.themes.default", ...BRANDS, "editor.numpad", "editor.keys.esc", "editor.keys.tab", "editor.keys.ctrl", "editor.keys.shift", "editor.keys.alt", "editor.keys.win", "editor.keys.home", "editor.keys.end", "editor.keys.pageup", "editor.keys.pagedown", "editor.keys.insert", "editor.keys.delete", "editor.keys.capslock", "editor.keys.numlock", "editor.keys.scrolllock", "editor.keys.printscreen"],
@@ -210,7 +215,7 @@ export const sameInSeveral: Record<string, string[]> = {
     "settings.check.languages", "settings.check.missing",
   ],
   "zh-Hans,ja": [
-    "editor.save", "editor.actionOfPlinth", "editor.tones.warning", "editor.tones.success", "editor.colourNames.rest",
+    "editor.seconds", "editor.save", "editor.actionOfPlinth", "editor.tones.warning", "editor.tones.success", "editor.colourNames.rest",
     "editor.colourNames.text", "editor.opacity", "editor.rows", "editor.columns", "editor.background",
     "editor.keys.rshift", "editor.keys.rctrl", "editor.keys.ralt", "editor.keys.stop", "editor.keyGroups.digits",
     "library.blank", "panel.levelSaid", "settings.keySize.small", "settings.keySize.medium", "settings.keySize.large",

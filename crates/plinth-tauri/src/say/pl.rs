@@ -1,9 +1,9 @@
 //! Polish.
 
 use plinth_application::{
-    EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, PictureProblem,
-    ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem,
-    VersionProblem, WidgetError,
+    ByHand, EditError, IconProblem, ImageProblem, InputError, KeyProblem, LaunchError,
+    PictureProblem, ReadProblem, ShapeProblem, ShapeType, StoreError, StoreProblem, TemplateError,
+    ThemeProblem, VersionProblem, WidgetError,
 };
 use plinth_domain::{
     app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
@@ -438,12 +438,35 @@ fn not_supported(reason: UnsupportedImage) -> &'static str {
     }
 }
 
+/// Why what the template changes of a widget, in `file`, can only be changed by hand.
+fn by_hand(file: &str, why: ByHand) -> String {
+    let why = match why {
+        ByHand::NotRead => format!("Plik `{file}` jest dowiązaniem albo nie da się go otworzyć."),
+        ByHand::NotYaml => {
+            format!("Plik `{file}` nie jest plikiem YAML, który Plinth potrafi odczytać.")
+        }
+        ByHand::TooLarge => format!("Plik `{file}` nie może mieć ponad 64 KB."),
+        ByHand::UnknownVersion => format!("W pliku `{file}` nie ma `version: 1`."),
+        ByHand::WrongKind => {
+            format!("W pliku `{file}` pole `looks` nie jest zapisane tak, jak trzeba.")
+        }
+        ByHand::TooMuch => {
+            "Ten szablon ma w `widgets/` więcej, niż Plinth odczytuje, aby go zmieniać.".to_string()
+        }
+        ByHand::Shortcuts => format!("Plik `{file}` używa skrótów YAML, znaków & i *."),
+    };
+    format!("{why} Można to zmienić tylko ręcznie.")
+}
+
 /// Why what was changed of a template is not saved, or it cannot be opened.
 fn edit(name: &str, error: &EditError) -> String {
     match error {
         EditError::Shortcuts => format!("`{name}` używa skrótów YAML, znaków & i *. Można to zmienić tylko ręcznie, w pliku."),
         EditError::Unreadable => format!("Sposób zapisu `{name}` pozwala zmieniać go tylko ręcznie, w pliku."),
         EditError::Changed => format!("Plik `{name}` zmienił się od otwarcia, więc nic nie zapisano."),
+        EditError::WidgetChanged(file) => format!("Plik `{file}` zmienił się od otwarcia, więc nic nie zapisano."),
+        EditError::HalfSaved { file, why } => format!("Plik `{file}` zapisano, a szablonu nie. Zapisz jeszcze raz, aby dopisać resztę. ({why})"),
+        EditError::WidgetByHand { file, why } => by_hand(file, *why),
         EditError::NotWhatWasAsked => "Tej zmiany nie da się zapisać bez ruszania czegoś innego w pliku. Nic nie zapisano: zrób ją ręcznie.".into(),
         EditError::OriginalGone => "Plinth nie ma już wcześniejszej wersji, więc czegoś by brakowało. Nic nie zapisano: odrzuć zmiany.".into(),
         EditError::NoName(_) => "Przycisk potrzebuje nazwy.".into(),
@@ -454,7 +477,7 @@ fn edit(name: &str, error: &EditError) -> String {
         EditError::EmptyPage { name: which, .. } => format!("Strona `{which}` zostałaby bez przycisków."),
         EditError::Template(error) => template_error(error),
         EditError::DoesNotFit(error) => does_not_fit(name, error),
-        EditError::NeedsFolder(folder) => format!("Aby mieć obrazy, szablon musi być folderem `{folder}`. Nic nie zapisano."),
+        EditError::NeedsFolder(folder) => format!("Aby mieć obrazy lub kolory widgetu, szablon musi być folderem `{folder}`. Nic nie zapisano."),
         EditError::System(why) => format!("Nic nie zapisano: {why}"),
     }
 }
