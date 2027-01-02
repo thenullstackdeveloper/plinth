@@ -114,14 +114,15 @@ test.each([
   expect(stories, `no story loads ${name} with import()`).not.toEqual([]);
 });
 
-/** The moving pictures of the built-in templates, by the folder of each. */
+/** The moving pictures of the templates with several, by the folder of each from that of the program. */
 const MOVING = {
-  desktop: ["cabin", "scope", "games", "windows", "media"],
-  contraband: ["city", "planet", "case", "case-tall", "stereo", "stereo-tall"],
+  "bundled-templates/desktop": ["cabin", "scope", "games", "windows", "media"],
+  "bundled-templates/contraband": ["city", "planet", "case", "case-tall", "stereo", "stereo-tall"],
+  "tests/reference/contraband-dev": ["roof", "agents", "tabs", "panes"],
 };
 
 /**
- * They are over two megabytes in `desktop/` and over four in `contraband/`, and the fixture of each,
+ * They are over two megabytes in `desktop/`, over four in `contraband/` and near them in `contraband-dev/`, and the fixture of each,
  * which several stories may take, only names them: they come from the folder of the template when one
  * is shown.
  */
@@ -129,7 +130,7 @@ test.each(
   Object.entries(MOVING).flatMap(([template, names]) => names.map((name) => [name, template])),
 )("%s.webp of %s is only loaded when it is shown", (name, template) => {
   const picture = (query: string) =>
-    String.raw`["'\x60][^"'\x60\n]*\/bundled-templates\/${template}\/images\/${name}\.webp${query}["'\x60]`;
+    String.raw`["'\x60][^"'\x60\n]*\/${template.replaceAll("/", String.raw`\/`)}\/images\/${name}\.webp${query}["'\x60]`;
   const loads = (patterns: RegExp[]) =>
     sources.filter(([, source]) => patterns.some((pattern) => pattern.test(source))).map(([path]) => path);
   const eager = loads(onLoadingOf(picture(String.raw`[^"'\x60\n]*`)));
@@ -143,7 +144,10 @@ test.each(
 /** They are outside `ui/`, and a story that asks for a file Vite does not serve shows nothing. */
 test.each(Object.keys(MOVING))("the Storybook serves the pictures of %s", async (template) => {
   const { server } = await storybook.viteFinal!({}, {} as never);
-  expect(server?.fs?.allow).toContain(`../crates/plinth-tauri/bundled-templates/${template}/images`);
+  // Its own folder, or one it is in.
+  const pictures = `../crates/plinth-tauri/${template}/images`;
+  const allowed = (server?.fs?.allow ?? []).filter((folder) => folder !== "." && `${pictures}/`.startsWith(`${folder}/`));
+  expect(allowed, `nothing serves ${pictures}`).not.toEqual([]);
 });
 
 /** Without `?inline` a WebP comes as a URL, which the panel does not paint: it takes only `data:` images. */

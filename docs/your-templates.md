@@ -6,6 +6,7 @@ making your own.
 
 - [The templates that come with Plinth](#the-templates-that-come-with-plinth)
 - [Your own templates](#your-own-templates)
+- [Contraband Dev, for herdr-app](#contraband-dev-for-herdr-app)
 - [Importing a Stream Deck profile](#importing-a-stream-deck-profile)
 - [With an AI assistant](#with-an-ai-assistant)
 - [Your first template](#your-first-template)
@@ -80,6 +81,13 @@ and a street stereo for `Media`.
 - The CPU load and the memory in use are two bars, with the warning and the alarm of **Night Shift**.
 - In the sidebar, the bolt runs into its keeper when the panel is locked, and the plug comes out of its
   socket while the mouse is held off the panel.
+
+Its background moves, with the rain, the cars and a freighter, and so do three of its pieces: the planet turns,
+a module of the case floats and the stereo plays. **Moving pictures**, in
+[Plinth settings](using-plinth.md), slows all of it down or stops it, and so does **Reduce motion** in Windows.
+
+For who works with agents in herdr-app there is another one with the same look, which does not come with Plinth:
+[Contraband Dev](#contraband-dev-for-herdr-app).
 
 It has ten columns, so it asks for more room: it fits the 900×300 window, with the smallest keys if they are
 fixed, and any screen of 826×286 or more, after Windows' scale.
@@ -173,6 +181,50 @@ each message means is in [When a template is refused](templates.md#when-a-templa
 **If you used an early version of Plinth,** your folder may have copies of two World of Warcraft templates
 Plinth no longer brings. They stay there. A copy that names one of the game's actions no longer loads: put
 the key in its place, as in `keys: "m"`.
+
+## Contraband Dev, for herdr-app
+
+[`contraband-dev`](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/contraband-dev)
+is [Contraband](#contraband) for who works with agents in herdr-app. It does not come with Plinth. On its
+first page are the agent before and the next one, a new terminal, the tab before and the next one, the panel of
+changes, 1Password and Slack, and a key for each of four folders: `Agents`, `Spaces`, `Tabs` and `Panes`. A
+folder stays open until `Back`.
+
+1. Copy the whole folder, with its `template.yaml`, its `images` and its `widgets`, to
+   `%APPDATA%\plinth\templates`.
+2. Pick **Reload templates** in the tray. It is under **My templates**, as **Contraband Dev**.
+3. To see it only while you use herdr-app, leave the template you had chosen, open herdr-app and add it in
+   [**Applications**](using-plinth.md#applications) with this one.
+
+**Its keys send shortcuts, and herdr-app has to have them.** These are those of who made the template, not the ones
+herdr-app comes with. With those, the keys of the spaces choose tabs and the ones of the tabs, spaces, and some
+do nothing. Change them in the `keys.json` of herdr-app, or here, in `keys`:
+
+| Keys of the template | Shortcut | What herdr-app has to do |
+|---|---|---|
+| `Previous agent`, `Next agent` | Alt+Up, Alt+Down | `agent.prev`, `agent.next` |
+| `Go to…` | Alt+P | `mod.open:picker` |
+| `Terminal` | Ctrl+Shift+T | `tab.new` |
+| `Claude` | Alt+Shift+C | `tab.new`, with `"args": { "argv": ["claude"] }` |
+| `New worktree`, `Open worktree` | Alt+Shift+N, Alt+Shift+O | The same as in its `+` menu: see below |
+| `Previous tab`, `Next tab` | Ctrl+Shift+Tab, Ctrl+Tab | `tab.prev`, `tab.next` |
+| `Tab 1` to `Tab 9` | Alt+1 to Alt+9 | `tab.select:1` to `tab.select:9` |
+| `Rename`, `Close tab` | F2, Alt+Shift+W | `tab.rename`, `tab.close` |
+| `Space 1` to `Space 9` | Ctrl+1 to Ctrl+9 | `space.select:1` to `space.select:9` |
+| `New space`, `Previous space`, `Next space`, `Rename` | Ctrl+Shift+N, Ctrl+Shift+Page Up, Ctrl+Shift+Page Down, Shift+F2 | `space.new`, `space.prev`, `space.next`, `space.rename` |
+| `Go left`, `Go down`, `Go up`, `Go right` | Alt+H, Alt+J, Alt+K, Alt+L | `pane.go:left`, `pane.go:down`, `pane.go:up`, `pane.go:right` |
+| `Move left`, `Move down`, `Move up`, `Move right` | Alt+Shift+H, Alt+Shift+J, Alt+Shift+K, Alt+Shift+L | `pane.swap:left`, `pane.swap:down`, `pane.swap:up`, `pane.swap:right` |
+| `Split right`, `Split down` | Ctrl+Shift+O, Ctrl+Shift+E | `pane.split:right`, `pane.split:down` |
+| `Zoom`, `Close pane` | Alt+Z, Alt+W | `pane.zoom`, `pane.close` |
+| `Changes`, `Files` | Alt+Shift+G, Alt+Shift+F | `layout.select`, in the part of each layout that has those panels: see below |
+
+- **`New worktree` and `Open worktree`** have no command of their own in herdr-app. A small mod for each, which opens
+  the dialog of the `+` menu, gives them one: `mod.open:worktree-new` and `mod.open:worktree-open`.
+- **`Changes` and `Files`** only answer with the layouts `main` and `herdr-world` of herdr-app on, which have those
+  panels and the shortcuts for them. In another they do nothing until its shortcuts are written too.
+- **`1Password` and `Slack`** open the program, or bring it to the front. If the template is only for herdr-app, the
+  panel goes then to the one you had chosen, and comes back with herdr-app.
+- It fits what [Contraband](#contraband) fits.
 
 ## Importing a Stream Deck profile
 
@@ -273,4 +325,5 @@ JPEG, GIF and SVG images, still or moving, for the buttons, their icons and the 
 - [`niebla`](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/niebla),
   a whole template for Enshrouded with a background that moves, to look at or to copy. It is an unofficial
   fan template, not affiliated with Keen Games.
+- [Contraband Dev](#contraband-dev-for-herdr-app), a whole template for an application, herdr-app.
 - [The template schema](../schema/plinth.template.schema.json), for an editor that checks as you type.

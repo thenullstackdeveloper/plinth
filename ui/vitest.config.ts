@@ -15,7 +15,7 @@ export default mergeConfig(
           extends: true,
           // The pictures of the built-in templates and the drawings of the widgets are outside `ui/`, and Vite only
           // gives those it is told.
-          server: { fs: { allow: [".", "../crates/plinth-tauri/bundled-templates", "../plugins"] } },
+          server: { fs: { allow: [".", "../crates/plinth-tauri/bundled-templates", "../crates/plinth-tauri/tests/reference", "../plugins"] } },
           test: {
             name: "unit",
             include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],

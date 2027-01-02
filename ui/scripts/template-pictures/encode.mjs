@@ -295,6 +295,8 @@ async function shown(page, svg, isClear) {
       },
       { time: ms, again },
     );
+    // With the computer busy the picture could be taken before the browser paints that moment.
+    await page.evaluate(() => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted))));
     return page.screenshot({ omitBackground: isClear });
   };
 }

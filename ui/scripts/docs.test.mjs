@@ -434,6 +434,8 @@ const NOT_OF_PLINTH = {
   ],
   "docs/your-templates.md": [
     ...["Apps and Games open programs", "The media and volume keys", "Websites and programs", "Two pages", "Each button"],
+    // Its title, once it is copied.
+    "Contraband Dev",
     "Delete the application data",
   ],
   "docs/templates.md": [
@@ -443,9 +445,12 @@ const NOT_OF_PLINTH = {
   "docs/theming.md": [],
 };
 
+const CONTRABAND_DEV_PART = "Contraband Dev, for herdr-app";
+
 const YOURS_PARTS = [
   "The templates that come with Plinth",
   "Your own templates",
+  CONTRABAND_DEV_PART,
   "Importing a Stream Deck profile",
   "With an AI assistant",
   "Your first template",
@@ -477,6 +482,72 @@ const templateParts = () =>
       const [heading, ...text] = piece.split("\n");
       return { name: heading.trim().replace(/^`(.*)`$/, "$1"), text: text.join("\n") };
     });
+
+// The folder of Contraband for developers, which is not installed.
+const CONTRABAND_DEV = "crates/plinth-tauri/tests/reference/contraband-dev";
+
+// The names of the front page of a template in a table.
+const HOME = /^(?:the )?(?:home|front|main)(?: page)?$/i;
+
+// The keys of Contraband for developers that are of Windows, and not of herdr-app.
+const OF_WINDOWS = ["cpu", "volume_down", "volume_up"];
+
+// The buttons of a template that send keys, each with the name of its folder in English (none on the front page), its own
+// name and its keys. It reads the file as `contraband-dev/` is written: each button begins with its `id`.
+const keysOf = (template) => {
+  const yaml = read(`${template}/template.yaml`).split(/^sidebar:/m)[0];
+  const [front, folders = ""] = yaml.split(/^folders:/m);
+  const english = (text) => text.match(/\b(?:label|name): (?:\{ en: )?"([^"]+)"/)?.[1];
+  const buttons = (text, folder) =>
+    text
+      .split(/^ *- (?=\{ id: )/m)
+      .slice(1)
+      .map((button) => ({
+        id: button.match(/^\{ id: (\w+)/)[1],
+        folder,
+        name: english(button),
+        keys: button.match(/\bkeys: "([^"]+)"/)?.[1],
+      }))
+      .filter(({ keys }) => keys !== undefined);
+  return [
+    ...buttons(front.split(/^pages:/m)[1], undefined),
+    ...folders.split(/^  - (?=id: )/m).slice(1).flatMap((text) => buttons(text, english(text))),
+  ];
+};
+
+// A shortcut as the template writes it, whatever the page does: `Ctrl + Page Up` is `ctrl+pageup`.
+const chordOf = (text) =>
+  text
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/↑|arrowup|uparrow/, "up")
+    .replace(/↓|arrowdown|downarrow/, "down")
+    .replace(/pgup/, "pageup")
+    .replace(/pgdn|pgdown/, "pagedown");
+
+// What a cell of a table names: what is in code or in bold in it or, without any, what it has between commas. Two that end
+// in a digit with `to` or a dash between them are all from one to the other: «`Tab 1` to `Tab 9`».
+const namedIn = (cell) => {
+  const marked = /`[^`]+`|\*\*[^*]+\*\*/.test(cell);
+  const range = /^(?:to|[–—-]|…)$/;
+  const words = marked
+    ? cell.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((word) => word.replace(/`|\*\*/g, "").trim()).filter((word) => word !== "" && word !== ",")
+    : cell.split(/,|\s(to|–|—)\s/).filter((word) => word?.trim()).map((word) => word.trim());
+  return words.flatMap((word, at) => {
+    if (range.test(word)) return [];
+    const [from, to] = [words[at - 2], word].map((each) => each?.match(/^(.*?)(\d+)$/));
+    if (!range.test(words[at - 1] ?? "") || !from || !to || from[1] !== to[1]) return [word];
+    return Array.from({ length: Number(to[2]) - Number(from[2]) }, (_, step) => `${to[1]}${Number(from[2]) + step + 1}`);
+  });
+};
+
+// The rows of the tables of `markdown`, without their headings: the cells of each.
+const rowsOf = (markdown) =>
+  prose(markdown)
+    .split(/\n\s*\n/)
+    .filter((block) => /^\s*\|/.test(block))
+    .flatMap((table) => table.trim().split("\n").slice(2))
+    .map((row) => row.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim()));
 
 const DEVELOPMENT_PARTS = [
   "What you need",
@@ -1011,6 +1082,132 @@ describe("docs", () => {
     expect(ofNightShift()[0][1]).toContain("](using-plinth.md#plugins)");
     expect(read("docs/status.md"), "the state of the widgets").toContain("Performance Meter");
     expect(read("docs/status.md"), "what it was").not.toContain("The built-in `desktop/` and its copy without icons show the time, the CPU load (red above 80)");
+  });
+
+  it("the guide says what moves in Contraband, how to slow it, and the screen it asks for", () => {
+    const { text } = templateParts().find(({ name }) => name === "Contraband");
+    const said = plain(text);
+    expect(said, "nothing says that it moves").toMatch(/\b(?:moves?|moving|motion)\b/i);
+    // Each of the two settings, by its name.
+    expect(said, "what stands it still").toMatch(/\bReduce motion\b/);
+    expect(said, "what slows it").toMatch(/\bMoving pictures\b/);
+    expect(said).toMatch(/\b826\s?×\s?286\b/);
+    // The one for developers is not installed, so it is told apart.
+    expect(relativeLinks(text)).toContain(`#${anchorOf(CONTRABAND_DEV_PART)}`);
+  });
+
+  // Its part of the page, whole.
+  const ofContrabandDev = () => {
+    const text = section(read(YOURS), CONTRABAND_DEV_PART);
+    expect(text, `no part «${CONTRABAND_DEV_PART}»`).toBeDefined();
+    return text;
+  };
+
+  it("the guide says where Contraband Dev is, how to copy it and how to give it to herdr-app", () => {
+    const text = ofContrabandDev();
+    const said = plain(text);
+    expect(inRepo(`${CONTRABAND_DEV}/template.yaml`), `${CONTRABAND_DEV} has no template`).toBe(true);
+    const folders = [`${REFERENCE}/contraband-dev`, `](../${CONTRABAND_DEV}`];
+    expect(folders.some((folder) => hasAddress(text, folder)), "no link to its folder").toBe(true);
+    expect(said, "it does not come with Plinth").toMatch(/\bnot\b[^.]*\b(?:come|installed|bring|brings)\b|\bPlinth does not\b/i);
+    const copied = paragraphs(text).find((each) => each.includes("%APPDATA%\\plinth\\templates"));
+    expect(copied, "nothing says where it is copied to").toBeDefined();
+    expect(plain(copied)).toMatch(/\bcopy\b/i);
+    expect(said).toContain("Reload templates");
+    // To herdr-app alone, which is set in a part of the window.
+    const given = paragraphs(text).filter((each) => relativeLinks(each).includes(`using-plinth.md#${anchorOf("Applications")}`));
+    expect(given.length, "no link to «Applications»").toBeGreaterThan(0);
+    expect(given.map(plain).join(" ")).toMatch(/\bherdr-app\b/);
+  });
+
+  it("the guide warns that the shortcuts of Contraband Dev are those of its author", () => {
+    const text = ofContrabandDev();
+    const notice = paragraphs(text).map(plain).filter((each) => /\bauthor\b|\bwho made (?:it|the template)\b/i.test(each) && /\bdefaults?\b|\bnot\b[^.]*\b(?:comes? with|brings?|out of the box)\b/i.test(each));
+    expect(notice.length, "no paragraph says whose they are, and that they are not the default ones").toBeGreaterThan(0);
+    // With those of herdr-app, a number of a space is one of a tab.
+    const numbers = [/\bspaces?\b/i, /\btabs?\b/i, /\bdefaults?\b|\bwith (?:those|them)\b|\bcomes? with\b/i];
+    expect(notice.some((each) => numbers.every((word) => word.test(each))), "nothing says that those of the spaces and of the tabs change places").toBe(true);
+  });
+
+  it("the guide says in which layouts Changes and Files of Contraband Dev answer", () => {
+    const text = ofContrabandDev();
+    // These two only answer in the layouts that have them.
+    const layouts = paragraphs(text).map(plain).find((each) => /\bherdr-world\b/.test(each)) ?? "";
+    for (const word of [/\bmain\b/, /\bChanges\b/, /\bFiles\b/]) expect(layouts, "where Changes and Files answer").toMatch(word);
+  });
+
+  it("the guide says what the panel does when 1Password or Slack come to the front", () => {
+    const said = paragraphs(ofContrabandDev()).map(plain).filter((each) => /\b1Password\b/.test(each) && /\bSlack\b/.test(each));
+    expect(said.length, "nothing names the two").toBeGreaterThan(0);
+    expect(said.some((each) => /\bback\b|\breturns?\b/i.test(each) && /\btemplate\b/i.test(each)), "nothing says that the panel changes and comes back").toBe(true);
+  });
+
+  it("the table of Contraband Dev has the shortcut of each of its keys, button by button", () => {
+    const buttons = keysOf(CONTRABAND_DEV);
+    // The 52 that `key_timeline.rs` has for herdr-app, and the three of Windows.
+    expect(buttons.length).toBe(55);
+    expect(new Set(buttons.map(({ folder }) => folder))).toEqual(new Set([undefined, "Agents", "Spaces", "Tabs", "Panes"]));
+    expect(buttons.at(-1)).toEqual({ id: "close_pane", folder: "Panes", name: "Close pane", keys: "alt+w" });
+
+    const folders = [...new Set(buttons.map(({ folder }) => folder).filter(Boolean))];
+    const rows = rowsOf(ofContrabandDev());
+    expect(rows.length, "no table").toBeGreaterThan(0);
+    // Each name of a row with its shortcut, and the folder the row says, if it says one.
+    const told = rows.flatMap((cells) => {
+      const all = cells.map(namedIn);
+      const isPlace = HOME.test(all[0][0]) || (folders.includes(all[0][0]) && cells.length > 2);
+      const place = isPlace ? all[0][0] : undefined;
+      const [names, chords] = isPlace ? all.slice(1) : all;
+      expect(names.length, `as many names as shortcuts in: ${cells.join(" | ")}`).toBe(chords.length);
+      return names.map((name, at) => ({ place, name, keys: chordOf(chords[at]) }));
+    });
+    const isAt = (place, folder) => place === undefined || (folder === undefined ? HOME.test(place) : place === folder);
+    const places = told.map(({ place }) => place).filter((place) => place !== undefined && !HOME.test(place));
+    expect(places.filter((place) => !folders.includes(place)), "folders it does not have").toEqual([]);
+
+    const say = ({ folder, place, name, keys }) => `${folder ?? place ?? "home"} / ${name}: ${keys}`;
+    const missing = buttons
+      .filter(({ id }) => !OF_WINDOWS.includes(id))
+      .filter(({ folder, name, keys }) => !told.some((row) => row.name === name && row.keys === keys && isAt(row.place, folder)));
+    expect(missing.map(say), "keys the table does not have").toEqual([]);
+    const old = told.filter((row) => !buttons.some(({ folder, name, keys }) => row.name === name && row.keys === keys && isAt(row.place, folder)));
+    expect(old.map(say), "rows that are of no key").toEqual([]);
+  });
+
+  it("the format guide names contraband-dev among the reference templates", () => {
+    const list = section(read("docs/templates.md"), "The reference templates") ?? "";
+    const item = list.split(/^- /m).find((each) => each.startsWith("`contraband-dev/`"));
+    expect(item, "no `contraband-dev/` in the list").toBeDefined();
+    expect(plain(item)).toMatch(/\bherdr-app\b/);
+  });
+
+  it.each([
+    ["Contraband", "crates/plinth-tauri/bundled-templates/contraband"],
+    ["Contraband Dev", CONTRABAND_DEV],
+  ])("development says what %s weighs, as it is", (name, folder) => {
+    const weight = readdirSync(join(repo, folder), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
+    // In millions of bytes, with one decimal, which may be left out when it is a zero.
+    const figure = (weight / 1e6).toFixed(1);
+    const said = new RegExp(`(?<![\\d.])${figure.replace(/\.0$/, "(?:.0)?").replaceAll(".", "\\.")}\\s?MB\\b`);
+    // By its title, whether the page writes that or its folder.
+    const about = paragraphs(read(DEVELOPMENT))
+      .filter((each) => /\bMB\b/.test(each) && /\bcontraband\b/i.test(each))
+      .map((each) => plain(each).replace(/`contraband-dev\/?`/g, "Contraband Dev").replace(/`contraband\/?`/g, "Contraband"))
+      .join(" ");
+    // What is between each of the two and the next one is about it.
+    const pieces = about.split(/\b(Contraband Dev|Contraband)\b/);
+    const isSaid = [1, -1].some((side) => pieces.some((piece, at) => at % 2 === 0 && pieces[at - side] === name && said.test(piece)));
+    expect(isSaid, `no paragraph says that ${name} weighs ${figure} MB`).toBe(true);
+  });
+
+  it("development says what a template is advised to weigh, and how to measure the three", () => {
+    const advice = paragraphs(read(DEVELOPMENT)).map(plain).filter((each) => /\b4\s?MB\b/.test(each));
+    expect(advice.some((each) => /\brecommend|\badvis/i.test(each)), "4 MB as an advice").toBe(true);
+    const measure = section(read(DEVELOPMENT), "Measure a template");
+    const commands = codeOf(measure).filter((line) => line.startsWith("node ui/scripts/measure-templates.mjs"));
+    expect(commands.length, "no command of measure-templates.mjs").toBeGreaterThan(0);
   });
 
   it("the guides have every page of Features", () => {
