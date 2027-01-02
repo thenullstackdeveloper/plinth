@@ -111,6 +111,10 @@ components/PageView.stories.tsx#WideButtonPutsTheIconBeside
 components/Panel.stories.tsx#Default
 components/Panel.stories.tsx#Desktop
 components/Panel.stories.tsx#DesktopStandsStill
+components/Panel.stories.tsx#Contraband
+components/Panel.stories.tsx#ContrabandFullScreen
+components/Panel.stories.tsx#ContrabandStandsStill
+components/Panel.stories.tsx#ContrabandDev
 components/Panel.stories.tsx#NightShiftControls
 components/Panel.stories.tsx#SidebarLeft
 components/Panel.stories.tsx#SidebarRight

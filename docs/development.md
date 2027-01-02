@@ -128,6 +128,13 @@ With `--paces` it measures them at ten moves each second and still too, with the
 eight minutes. A script does it in the page of the Plinth that is measured (`PLINTH_TEST_SCRIPT`, a file that only a
 test build reads), since Plinth has one pace.
 
+What the templates with pictures that move cost beside each other, in turns, has one too. It measures Night Shift,
+Contraband and Contraband Dev, or the folders it is given, and covers the panel for some six minutes:
+
+```powershell
+node ui/scripts/measure-templates.mjs
+```
+
 ## The Storybook
 
 It shows the design system: every component under each theme, the tones, the token reference and an
@@ -186,8 +193,10 @@ The installer ends up in `target/release/bundle/nsis/`.
 What Plinth adds to the one Tauri makes is in `crates/plinth-tauri/windows/hooks.nsh`. Only Windows can run it:
 `scripts/windows/check-installer.ps1` tries it on GitHub.
 
-The same job shows what the folder of `desktop/` and the installer weigh. That folder is advised to weigh 5 MB at
-most, as its pictures hardly compress: over it the job warns, and does not fail.
+The same job shows what the folders of `desktop/` and `contraband/` and the installer weigh. Each folder is advised
+to weigh 4 MB at most, as its pictures hardly compress: over it the job warns, and does not fail. That of
+`contraband/` weighs 5.0 MB, and stays so on purpose. `contraband-dev/`, a reference template, weighs 4.0 MB and is
+not installed.
 
 ### The third-party notices
 

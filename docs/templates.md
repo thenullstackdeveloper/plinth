@@ -2099,6 +2099,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   It is also the most complete example of the format.
 - `niebla/`, «Niebla», a whole template for a game, Enshrouded, with pictures that move behind the
   panel and on a key. It is an unofficial fan template, not affiliated with Keen Games.
+- `contraband-dev/`, «Contraband Dev», a whole template for an application, herdr-app, with the look of the built-in
+  `contraband/`: see [Contraband Dev, for herdr-app](your-templates.md#contraband-dev-for-herdr-app).
 
 They are a regression net that can be edited: when the format changes on purpose they are
 rewritten with it, and the change says which premise changed. To add one, put a new `.yaml` file

@@ -49,7 +49,7 @@ export const turns = (times, all = BOTH) =>
   Array.from({ length: times }, (_, time) => all.map((_, at) => all[(at + (all.length > 2 ? time : 0)) % all.length])).flat();
 
 /** What each time takes besides what it measures: Plinth starts, settles and closes. */
-const BESIDES_SECONDS = 20;
+export const BESIDES_SECONDS = 20;
 
 /** How long each of the times is measured, of the `seconds` there are for each template. */
 export const eachTime = ({ seconds, times }) => Math.ceil(seconds / times);
@@ -67,7 +67,7 @@ export function median(all) {
 }
 
 /** How far apart are the least and the most of `all`. */
-const spread = (all) => Math.max(...all) - Math.min(...all);
+export const spread = (all) => Math.max(...all) - Math.min(...all);
 
 /**
  * What `radars` cost over `texts`, which were measured in turns: the median of the differences between each of the first and
@@ -231,7 +231,7 @@ export function useless(result, log) {
 }
 
 /** One time of `measure.mjs` with the template in `folder`, which leaves all it has in `out`: its `result.json`. Throws what it said if it could not. */
-async function measured(folder, out, options, exe, clean, script) {
+export async function measured(folder, out, options, exe, clean, script) {
   const { display, alarm } = options;
   const args = ["--template", folder, "--seconds", eachTime(options), "--exe", exe, "--out", out, "--pictures", alarm ? "balanced" : "quality"];
   const child = spawn(process.execPath, [join(here, "measure.mjs"), ...args.map(String), ...(display ? ["--display", display] : []), ...(script ? ["--script", script] : [])], {
@@ -253,7 +253,7 @@ async function measured(folder, out, options, exe, clean, script) {
 }
 
 /** Builds the interface and then the Plinth to be measured, and gives its path. */
-function built() {
+export function built() {
   for (const command of [
     "pnpm --dir ui install --frozen-lockfile",
     "pnpm --dir ui build",

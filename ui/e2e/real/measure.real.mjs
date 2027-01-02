@@ -25,6 +25,7 @@ import {
 const run = promisify(execFile);
 const MEASURE = fileURLToPath(new URL("../../scripts/measure.mjs", import.meta.url));
 const MEASURE_RADARS = fileURLToPath(new URL("../../scripts/measure-radars.mjs", import.meta.url));
+const MEASURE_TEMPLATES = fileURLToPath(new URL("../../scripts/measure-templates.mjs", import.meta.url));
 /** The reference template with glass over lights that move: about 8 % of a core. */
 const GLASS = fileURLToPath(
   new URL("../../../crates/plinth-tauri/tests/reference/theme-cristal-motion", import.meta.url),
@@ -532,5 +533,34 @@ test("the measure of the radars, cut short, leaves nothing behind", async () => 
     await expect.poll(() => left(tree).filter(({ name }) => /plinth|webview2/i.test(name)), PROCESS).toEqual([]);
   } finally {
     await cleanUp(measure, tree, before);
+  }
+});
+
+/** What Night Shift and the two Contraband cost, once each and for a short time: here it is only told, as for the radars. */
+test("what the three templates with a city or a cabin that moves cost is told, and nothing is left behind", async () => {
+  test.setTimeout(3 * 90_000);
+  const before = made();
+  const users = contents(USERS);
+  const from = Date.now();
+  const child = spawn(process.execPath, [MEASURE_TEMPLATES, "--seconds", "15", "--times", "1", "--exe", EXE], { env: environment(), stdio: ["ignore", "pipe", "pipe"] });
+  const measure = { pid: child.pid };
+  let [said, wrong] = ["", ""];
+  child.stdout.setEncoding("utf8").on("data", (text) => (said += text));
+  child.stderr.setEncoding("utf8").on("data", (text) => (wrong += text));
+  const ended = new Promise((done) => child.once("close", done));
+  try {
+    expect(await ended, wrong).toBe(0);
+    // The last three: it says more while it measures.
+    const lines = said.trim().split(/\r?\n/).slice(-3);
+    console.log(`${lines.join("\n")}\nIt took ${Math.round((Date.now() - from) / 1000)} s.`);
+    expect(lines).toEqual(
+      ["desktop", "contraband", "contraband-dev"].map((name) => expect.stringMatching(new RegExp(String.raw`^${name}: \d+\.\d % of a core\b.*graphics card: `))),
+    );
+    expect(readFileSync(join(DATA_ROOT, "templates.txt"), "utf8").trim().split(/\r?\n/)).toEqual(lines);
+    // Its own folders are gone, and nothing of the user's changed.
+    expect(made().filter((name) => !before.includes(name) && name !== "templates.txt")).toEqual([]);
+    expect(contents(USERS)).toEqual(users);
+  } finally {
+    await cleanUp(measure, [], before.concat("templates.txt"));
   }
 });

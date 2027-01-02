@@ -9,6 +9,9 @@ import continuo from "../testing/fixtures/reference/continuo.json";
 import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
+import { contrabandPanel } from "../testing/contraband";
+import { contrabandDevPanel } from "../testing/contrabandDev";
+import { playContraband, playContrabandDev, playContrabandFullScreen, playContrabandStandsStill } from "../testing/contrabandPlay";
 import { desktopPanel } from "../testing/desktop";
 import { playDesktopMoves, playDesktopStandsStill } from "../testing/desktopPlay";
 import { playDesktop } from "../testing/docsPlay";
@@ -104,6 +107,47 @@ export const DesktopStandsStill: Story = {
     await playDesktop(context);
     await playDesktopStandsStill(context);
   },
+};
+
+/** The built-in `contraband/`, the keys of `desktop/` on a roof in the rain, on its page `home`. */
+export const Contraband: Story = {
+  name: "Contraband",
+  parameters: WITH_METERS,
+  beforeEach: async () => {
+    usePanelStore.setState(await contrabandPanel());
+  },
+  play: playContraband,
+};
+
+/** «Contraband» in full screen on a touch screen of 1920 × 480, the size it was drawn for. */
+export const ContrabandFullScreen: Story = {
+  name: "Contraband, full screen",
+  parameters: { ...WITH_METERS, window: "display" },
+  beforeEach: async () => {
+    usePanelStore.setState(await contrabandPanel());
+  },
+  play: playContrabandFullScreen,
+};
+
+/** With Reduce motion the city and the pieces stand still, each on its first frame. */
+export const ContrabandStandsStill: Story = {
+  tags: ["!dev", "!autodocs"],
+  parameters: WITH_METERS,
+  beforeEach: async () => {
+    const { view, ...rest } = await contrabandPanel();
+    usePanelStore.setState({ view: { ...view, motion: "reduced" }, ...rest });
+  },
+  play: playContrabandStandsStill,
+};
+
+/** The reference template `contraband-dev/`, for who works with agents in herdr-app. It does not come with Plinth. */
+export const ContrabandDev: Story = {
+  name: "Contraband Dev",
+  parameters: { ...WITH_METERS, window: "display", caption: "For herdr-app. It is copied by hand to the folder of templates, and its keys send the shortcuts of who made it." },
+  beforeEach: async () => {
+    usePanelStore.setState(await contrabandDevPanel());
+  },
+  play: playContrabandDev,
 };
 
 /** What loads each picture of the sidebar of `desktop/`, by its path: nothing for a file that is not there. */

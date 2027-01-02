@@ -49,8 +49,11 @@ type Workshop = {
   drawing: () => Promise<Drawing>;
   /** The pages of its folders, by their view key. */
   folders: string[];
-  /** The picture behind the panel, which is opaque and moves. */
+  /** The picture behind the panel, which is opaque and moves, and how many frames it has. */
   behind: string;
+  frames: number;
+  /** The colour there is behind a piece that has it mixed into its own, for it to weigh little: what it is compared over. */
+  over?: Record<string, string>;
   /** The pieces that move, with how many frames each has. */
   moving: Record<string, number>;
   /** Some of the pictures with nothing behind what they paint. */
@@ -67,6 +70,9 @@ const CONTRABAND: Workshop = {
   drawing: async () => ({ PICTURES, LOOPS, STARTS, CLEAR }),
   folders: ["apps/main", "browser/main", "games/main", "media/main", "windows/main"],
   behind: "city",
+  frames: 120,
+  // All the frames of the planet are as clear as each other, which is not as its drawing is where it turns.
+  over: { planet: "#1d4550" },
   moving: { planet: 120, case: 90, "case-tall": 90, stereo: 60, "stereo-tall": 60 },
   clear: ["planet", "case", "pad", "terminal", "stereo"],
 };
@@ -87,6 +93,7 @@ const CONTRABAND_DEV: Workshop = {
   },
   folders: ["agents/main", "spaces/main", "tabs/main", "panes/main"],
   behind: "roof",
+  frames: 120,
   moving: { agents: 120, tabs: 60, panes: 2 },
   clear: ["agents", "spaces", "tabs", "panes", ...DIGITS.map((digit) => `digit-${digit}`)],
 };
@@ -470,13 +477,7 @@ for (const of of WORKSHOPS) test(`the roof is seen at the corners of the pieces 
 
 /** A colour no drawing has: what is clear in a frame and not in its drawing, or the other way, is seen. */
 const NO_DRAWING_HAS = "#ff00ff";
-/**
- * What the planet is compared over, the colour of the city: to weigh little, all its frames are as clear as each other,
- * less than the drawing where it turns, with that colour mixed into theirs.
- */
-const BEHIND: Record<string, string> = { planet: "#1d4550" };
-
-for (const { of, name, count } of WORKSHOPS.flatMap((of) => Object.entries({ [of.behind]: 120, ...of.moving }).map(([name, count]) => ({ of, name, count })))) {
+for (const { of, name, count } of WORKSHOPS.flatMap((of) => Object.entries({ [of.behind]: of.frames, ...of.moving }).map(([name, count]) => ({ of, name, count })))) {
   // One frame is painted over the others: what it does not repaint is still there.
   test(`each frame of the ${name} of ${of.name} is its drawing at that time, and nothing of the others is left`, async ({ page }) => {
     test.slow();
@@ -484,7 +485,7 @@ for (const { of, name, count } of WORKSHOPS.flatMap((of) => Object.entries({ [of
     await open(page, contraband("en", { of }), WINDOW);
     // Of what is behind the panel one of every six is looked at: all its drawings are too much for a page.
     const drawn = await drawnFrames(page, PICTURES[name], LOOPS?.[name], name === of.behind ? count / 6 : count);
-    const { frames, start, worst } = await framesApart(page, pictureOf(name, of), drawn, BEHIND[name] ?? NO_DRAWING_HAS);
+    const { frames, start, worst } = await framesApart(page, pictureOf(name, of), drawn, of.over?.[name] ?? NO_DRAWING_HAS);
     expect(frames).toBe(count);
     // What is seen with Reduce motion. What slows down to turn back is nearly the same for a few frames.
     const early = start / count - (STARTS[name] ?? 0) / LOOPS![name];
@@ -592,6 +593,8 @@ for (const { of, size } of WORKSHOPS.flatMap((of) => [WINDOW, TOUCH].map((size) 
     ]);
     expect(wrong).toEqual([]);
     expect(locked.contrast, "Quit with the lock on is as Quit without it").toBeLessThan(controls["bar-quit"].contrast);
+    // It cannot be pressed, and it is still seen what it is.
+    expect(locked.contrast, "Quit with the lock on").toBeGreaterThanOrEqual(2);
   });
 }
 
